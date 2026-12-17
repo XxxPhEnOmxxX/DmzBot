@@ -484,6 +484,8 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const ownKey = state.config?.treg?.configured === true, included = state.config?.xResearch?.included === true;
   const available = ownKey || included;
+  // It spends the company's paid key, so on a server only whoever manages bots changes it (2026-12-17-32).
+  const admin = useCan("bots.manage");
   const on = bot.xResearch !== false;
   const line = !available ? t("research.addKey")
     : !on ? t("research.off") : t(ownKey ? "research.ownOn" : "research.planOn");
@@ -492,6 +494,7 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
       <div>
         <div className="text-[15px] font-medium text-ink">{t("research.title")}</div>
         <div className="mt-0.5 text-[13px] text-ink-secondary">{line}</div>
+        {available && admin === false && <div className="mt-0.5 text-[12px] text-ink-secondary">{t("research.adminsOnly")}</div>}
         {!available && (
           <button type="button" className="ui-button mt-2" onClick={() => dispatch(openKeySettings("treg"))}>
             {t("research.openKeys")}
@@ -501,7 +504,7 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
       <Switch
         checked={available && on}
         aria-label={t("research.switch")}
-        disabled={!available}
+        disabled={!available || admin === false}
         onClick={() => patch({ xResearch: !on })}
         className="disabled:cursor-not-allowed"
       />

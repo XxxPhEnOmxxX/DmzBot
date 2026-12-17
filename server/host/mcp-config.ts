@@ -15,7 +15,7 @@ export interface McpConfigDeps {
   cfg: Pick<AppConfig, "mcpServers" | "postiz">;
   sessions: Pick<SessionRegistry, "isLive">;
   mcpOAuth: McpOAuthManager;
-  teamConnections: Pick<TeamConnectionsHost, "personMcp" | "people"> & Partial<Pick<TeamConnectionsHost, "serverAdded">>;
+  teamConnections: Pick<TeamConnectionsHost, "personMcp" | "people"> & Partial<Pick<TeamConnectionsHost, "serverAdded" | "rules">>;
   fallbackPublicUrl: string | null;
   mcpConfigBusy: BusyFlag;
   /** Secrets as booleans, sign-in state attached. */

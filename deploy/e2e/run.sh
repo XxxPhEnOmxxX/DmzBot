@@ -119,7 +119,39 @@ prepare_like_a_server() {
     fi
   done
 }
+# GitHub's hosted runners sometimes start with a service of the image on port 443 (outbound-proxy, seen 2026-12-17), which
+# a fresh server has not. Only there, it is stopped for this run and started again at the end; the installer's own check
+# is never weakened. Anything that is not a service, or a runner left without its network, ends the run saying so.
+STOPPED_UNITS=()
+start_stopped_units() {
+  local unit
+  for unit in "${STOPPED_UNITS[@]}"; do sudo systemctl start "$unit" || echo "CI host: $unit did not start again"; done
+}
+free_the_ports() {
+  local port line pid unit
+  [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || return 0
+  for port in 80 443; do
+    line=$(sudo ss -Hltnp "sport = :$port" | head -n 1)
+    [ -n "$line" ] || continue
+    echo "CI host: port $port is taken: $line"
+    pid=$(printf '%s' "$line" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+    unit=$(ps -o unit= -p "${pid:-0}" 2>/dev/null | tr -d ' ' || true)
+    case "$unit" in
+      docker.service | containerd.service | "" | -) fail "port $port is taken on this CI host by something that is not a service of its own" ;;
+      *.service) ;;
+      *) fail "port $port is taken on this CI host by $unit, which is not a service" ;;
+    esac
+    systemctl status --no-pager --lines 0 "$unit" || true
+    sudo systemctl stop "$unit"
+    STOPPED_UNITS+=("$unit")
+    [ -z "$(sudo ss -Hltn "sport = :$port")" ] || fail "port $port is still taken after $unit stopped"
+    curl -sS -o /dev/null --retry 3 --retry-all-errors --max-time 15 https://api.github.com/ || fail "this CI host has no network without $unit"
+    echo "CI host: $unit stopped for this run, as a server has port $port free"
+  done
+}
 prepare_like_a_server
+trap start_stopped_units EXIT
+free_the_ports
 echo "host: Ubuntu $OS_VERSION, kernel $(uname -r)"
 for f in /proc/sys/kernel/apparmor_restrict_unprivileged_userns /proc/sys/user/max_user_namespaces /proc/sys/kernel/unprivileged_userns_clone; do echo "$f: $(cat "$f" 2>/dev/null || echo absent)"; done
 # As a stock Ubuntu 24.04 server has it; a CI runner may relax it. 22.04 has no such setting.

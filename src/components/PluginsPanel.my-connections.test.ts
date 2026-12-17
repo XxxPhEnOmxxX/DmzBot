@@ -60,12 +60,12 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe("the company's catalog beside My connections", () => {
-  it("leaves out the apps the section lists, whether or not they can be connected now", async () => {
+  it("leaves out the apps the section lists while it is open, and keeps them while closed, so their tiles say why", async () => {
     for (const available of [true, false]) {
       fixture.mine = { available, apps: [{ slug: "gmail", name: "Gmail", connected: false }, { slug: "googlecalendar", name: "Google Calendar", connected: false }], bots: [] };
       await open();
       expect(host.querySelector("[data-my-connections]")).not.toBeNull();
-      expect(offered(), String(available)).toEqual(["slack"]);
+      expect(offered(), String(available)).toEqual(available ? ["slack"] : ["gmail", "googlecalendar", "slack"]);
       act(() => root.unmount());
       root = createRoot(host);
     }

@@ -20,6 +20,8 @@ export interface CardPlace {
   /** Whom a question here is for (ask-routing.ts): its private chat's person, else the bot's active owner, else null. */
   asked: string | null;
   visible: Pick<VisibleSet, "thread" | "group">;
+  /** For a skill card, whose the bot it changes is now; else null. */
+  skillOwner?: string | null;
 }
 
 type Card = { teamMemoryRequest?: unknown; outsideWrite?: { kind: "memory" } | { kind: "room-bulletin"; roomId: string } } | Pick<NonNullable<Message["card"]>, "teamMemoryRequest" | "outsideWrite">;
@@ -36,6 +38,8 @@ export function personCardRefusal(auth: RequestAuth, card: Card | undefined, kno
     return managesHere && (write.kind !== "room-bulletin" || place.visible.group(write.roomId)) ? null : "Only someone who manages bots and reads this conversation can save what came in from outside.";
   }
   if (card?.teamMemoryRequest) return managesHere ? null : "Only someone who manages bots and reads this conversation can review the bot's shared memory.";
+  // A change to a bot's skills is its owner's now, or a manager's: not whoever asked while the bot was still theirs.
+  if (place.skillOwner && self !== place.skillOwner && !may(auth, "bots.manage")) return "Only the person this bot belongs to, or someone who manages bots, can answer this card.";
   const people = known.map(namedPerson).filter((person): person is string => Boolean(person));
   // Answering never opens a conversation the person cannot read.
   if (self && readsHere && (people.includes(self) || self === place.asked)) return null;

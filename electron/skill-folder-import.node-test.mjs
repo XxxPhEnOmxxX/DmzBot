@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { readChosenSkillFolder } from "./skill-folder-import.mjs";
-import { SKILL_FOLDER_LIMITS } from "./skill-folder-plan.mjs";
+import { SKILL_FOLDER_LIMITS } from "../shared/skill-folder-plan.mjs";
 
 test("reads the chosen skill's files within the folder limits and skips links", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "dmz-skill-folder-"));

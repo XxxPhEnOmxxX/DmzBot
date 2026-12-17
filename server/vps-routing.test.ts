@@ -935,6 +935,65 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
     }
   }, 30_000);
 
+  it("shares a canceled preview with retries and opens control without racing destructive actions", async () => {
+    expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" });
+    const fixtureDir = dirname(dockerLog);
+    const hold = join(fixtureDir, "hold-capture");
+    const started = join(fixtureDir, "capture-started");
+    const failed = join(fixtureDir, "fail-capture");
+    const captures = () => readFileSync(dockerLog, "utf8").split("\n").filter(line => line.includes("--screenshot-out-file")).length;
+    const path = `/api/bots/${bot.id}/computer`;
+    let retries: Array<Promise<{ status: number; body: any }>> = [];
+    try {
+      writeFileSync(hold, "hold");
+      rmSync(started, { force: true });
+      const before = captures();
+      const cancel = new AbortController();
+      const first = fixtureFetch(`${BASE}${path}/screenshot`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: cancel.signal,
+      }, owner!.auth);
+      await until(async () => existsSync(started), "the pending preview");
+      cancel.abort();
+      await expect(first).rejects.toThrow();
+      retries = [api("POST", `${path}/screenshot`, {}), api("POST", `${path}/screenshot`, {})];
+
+      for (const action of ["provision", "sleep", "remove"]) {
+        const blocked = await api("POST", `${path}/${action}`, {});
+        expect(blocked.status, action).toBe(409);
+        expect(blocked.body.error).toMatch(/preview.*refreshing/);
+      }
+      expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(409);
+      expect((await api("PUT", "/api/config", { vps: { sshAlias: "other-vps" } })).status).toBe(409);
+
+      expect((await api("POST", `${path}/control`, { action: "take" })).status).toBe(200);
+      const joined = await api("POST", `${path}/join`, {});
+      expect(joined.status, JSON.stringify(joined.body)).toBe(200);
+      expect(joined.body.joinUrl).toMatch(/^\/desktop-viewer#target=vps%2F/);
+      expect(captures() - before).toBe(1);
+      rmSync(hold, { force: true });
+      for (const result of await Promise.all(retries)) {
+        expect(result.status).toBe(200);
+        expect(result.body).toMatchObject({ format: "png", png: expect.any(String) });
+      }
+      expect(captures() - before).toBe(1);
+
+      writeFileSync(failed, "fail");
+      const failure = await api("POST", `${path}/screenshot`, {});
+      expect(failure.status).toBe(500);
+      expect(failure.body.error).toMatch(/fixture capture failed/);
+      rmSync(failed, { force: true });
+      expect((await api("POST", `${path}/screenshot`, {})).status).toBe(200);
+    } finally {
+      rmSync(hold, { force: true });
+      rmSync(failed, { force: true });
+      await Promise.allSettled(retries);
+      await api("POST", `${path}/viewer-close`, {});
+      await api("POST", `${path}/control`, { action: "release" });
+    }
+  }, 30_000);
+
   // Local mode: the viewer's address there is the tunnel on this machine; in server mode the server relays it at /desktop-viewer.
   describe("in local mode", () => {
     beforeAll(async () => {
@@ -979,64 +1038,5 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
         await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: 480 } });
       }
     }, 25_000);
-
-    it("shares a canceled preview with retries and opens control without racing destructive actions", async () => {
-      expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
-      await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" });
-      const fixtureDir = dirname(dockerLog);
-      const hold = join(fixtureDir, "hold-capture");
-      const started = join(fixtureDir, "capture-started");
-      const failed = join(fixtureDir, "fail-capture");
-      const captures = () => readFileSync(dockerLog, "utf8").split("\n").filter(line => line.includes("--screenshot-out-file")).length;
-      const path = `/api/bots/${bot.id}/computer`;
-      let retries: Array<Promise<{ status: number; body: any }>> = [];
-      try {
-        writeFileSync(hold, "hold");
-        rmSync(started, { force: true });
-        const before = captures();
-        const cancel = new AbortController();
-        const first = fetch(`${BASE}${path}/screenshot`, {
-          method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: cancel.signal,
-        });
-        await until(async () => existsSync(started), "the pending preview");
-        cancel.abort();
-        await expect(first).rejects.toThrow();
-        retries = [api("POST", `${path}/screenshot`, {}), api("POST", `${path}/screenshot`, {})];
-
-        for (const action of ["provision", "sleep", "remove"]) {
-          const blocked = await api("POST", `${path}/${action}`, {});
-          expect(blocked.status, action).toBe(409);
-          expect(blocked.body.error).toMatch(/preview.*refreshing/);
-        }
-        expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(409);
-        expect((await api("PUT", "/api/config", { vps: { sshAlias: "other-vps" } })).status).toBe(409);
-
-        expect((await api("POST", `${path}/control`, { action: "take" })).status).toBe(200);
-        const joined = await api("POST", `${path}/join`, {});
-        expect(joined.status, JSON.stringify(joined.body)).toBe(200);
-        expect(joined.body.joinUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/vnc\.html#/);
-        expect(captures() - before).toBe(1);
-        rmSync(hold, { force: true });
-        for (const result of await Promise.all(retries)) {
-          expect(result.status).toBe(200);
-          expect(result.body).toMatchObject({ format: "png", png: expect.any(String) });
-        }
-        expect(captures() - before).toBe(1);
-
-        writeFileSync(failed, "fail");
-        const failure = await api("POST", `${path}/screenshot`, {});
-        expect(failure.status).toBe(500);
-        expect(failure.body.error).toMatch(/fixture capture failed/);
-        rmSync(failed, { force: true });
-        expect((await api("POST", `${path}/screenshot`, {})).status).toBe(200);
-      } finally {
-        rmSync(hold, { force: true });
-        rmSync(failed, { force: true });
-        await Promise.allSettled(retries);
-        await api("POST", `${path}/viewer-close`, {});
-        await api("POST", `${path}/control`, { action: "release" });
-      }
-    }, 30_000);
   });
 });

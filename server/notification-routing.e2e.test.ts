@@ -81,14 +81,6 @@ const createBot = async (name: string, instanceId: string, model = "claude-sonne
   return patched.body.bot;
 };
 
-/** A server tells the person in their own inbox, a conversation of their DmzBot, and not where the work is. */
-const expectInInbox = async (notification: { botId: string; threadId: string; forPerson?: string }) => {
-  expect(notification.forPerson).toBe(ownerKey);
-  const inbox = await botState(notification.botId);
-  expect(inbox?.name).toBe("DmzBot");
-  expect(inbox.tasks.map((task: { threadId: string }) => task.threadId)).toContain(notification.threadId);
-};
-
 const cleanup = async (groupIds: Array<string | undefined>, botIds: string[]) => {
   for (const groupId of groupIds) {
     if (groupId) await api("POST", `/api/groups/${groupId}/interrupt`, {}).catch(() => undefined);
@@ -257,7 +249,7 @@ describe("a room turn belongs to the room", () => {
     }
   }, 40_000);
 
-  it("keeps a sign-in request raised mid-room in the room and tells only the person it is for, in their inbox", async () => {
+  it("keeps a sign-in request raised mid-room in the room and tells only the person it is for", async () => {
     const bot = await createBot("Handsy", "stuck");
     let roomId: string | undefined;
     try {
@@ -296,9 +288,9 @@ describe("a room turn belongs to the room", () => {
           title: "Handsy in War Room needs you to sign in to example.com",
           body: "the login page wants a code",
         });
-        expect(frame.notification.threadId).not.toBe(bot.threadId);
-        await expectInInbox(frame.notification);
-        // The work the notice is about stays in the room.
+        // Said where it was asked, to the person it is for (2026-12-17-07).
+        expect(frame.notification.threadId).toBe(room.threadId);
+        expect(frame.notification.forPerson).toBe(ownerKey);
         expect(JSON.stringify((await api("GET", `/api/threads/${room.threadId}/messages`)).body.messages)).toContain("the login page wants a code");
         // A bot patch is an ordering barrier: once the other person's stream has it, it has every earlier notification.
         expect((await api("PATCH", `/api/bots/${bot.id}`, { name: "Handsy observed" })).status).toBe(200);
@@ -640,7 +632,8 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
         20_000,
       );
       expect(frame.notification).toMatchObject({ title: "Sage has a question", body: "Which color?" });
-      await expectInInbox(frame.notification);
+      expect(frame.notification.threadId).toBe(workThread);
+      expect(frame.notification.forPerson).toBe(ownerKey);
       expect((await api("GET", "/api/needs-you")).body.items).toEqual(expect.arrayContaining([
         expect.objectContaining({ kind: "question", botId: peer.id, threadId: workThread }),
       ]));

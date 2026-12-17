@@ -94,7 +94,8 @@ describe("a turn a member asked for", () => {
     expect(await post("share", { action: "export" })).toMatchObject(REFUSED("bots.manage"));
     expect(await post("team-setup-requests", { plan: { reason: "Hands", operations: [{ action: "create", key: "a", fields: { name: "Atlas" } }] } })).toMatchObject(REFUSED("bots.create"));
     for (const path of ["profile-requests", "model-requests"]) expect(await post(path, { changes: { title: "Counts" }, reason: "Because" })).toMatchObject(REFUSED("bots.manage"));
-    for (const path of ["memory", "memory/log"]) expect(await post(path, { action: "append", text: "The hall has nine chairs." })).toMatchObject(REFUSED("bots.manage"));
+    // A room's memory is its readers' to add to (2026-12-17-28); memory-room-member.e2e.test.ts has what stays with bots.manage.
+    for (const path of ["memory", "memory/log"]) expect((await post(path, { action: "append", text: "The hall has nine chairs." })).status).toBe(200);
   });
 
   it("is refused the same way through the HTTP MCP transport: the route behind it checks its own permission", async () => {
@@ -212,4 +213,40 @@ describe("the test route that makes a turn's bearer", () => {
     const nobodys = await mint(first.url, silent.threadId, KEY);
     expect(await call({ url: first.url, token: String(nobodys.body.token) }, "POST", "/api/internal/create-room", {})).toMatchObject(REFUSED("rooms.create"));
   }, 180_000);
+});
+
+describe("the credential a conversation's turns carry", () => {
+  it("is honoured only while a turn runs, and is retired on Stop, a lower approval level and bot deletion", async () => {
+    const made = (await server.answer("POST", "/api/bots", owner, {}, { name: "Vesta" })).body.bot as { id: string; threadId: string };
+    const conversation = `/api/bots/${made.id}/tasks/${made.threadId}`;
+    const line = (text: string) => started(() => server.answer("POST", `/api/bots/${made.id}/messages`, owner, {}, { text, threadId: made.threadId, sendId: randomUUID() }), text);
+    const agents = async (launch: Launch) => (await call(launch, "GET", "/api/internal/agents")).status;
+    rmSync(release, { force: true });
+
+    const first = await line("first question");
+    expect(await agents(first)).toBe(200);
+    await settle(first);
+
+    const second = await line("second question");
+    expect(second.token).toBe(first.token);
+    expect(await agents(second)).toBe(200);
+    expect((await server.answer("POST", `/api/bots/${made.id}/interrupt`, owner, {}, { threadId: made.threadId })).status).toBe(200);
+    expect(await agents(second)).toBe(401);
+
+    const restarted = await line("start again");
+    expect(restarted.token).not.toBe(second.token);
+    expect([await agents(second), await agents(restarted)]).toEqual([401, 200]);
+    await settle(restarted);
+
+    expect((await server.answer("PATCH", conversation, owner, {}, { approvalMode: "edits" })).status).toBe(200);
+    const raised = await line("edit freely");
+    await settle(raised);
+    expect((await server.answer("PATCH", conversation, owner, {}, { approvalMode: "ask" })).status).toBe(200);
+    const lowered = await line("ask first now");
+    expect(lowered.token).not.toBe(raised.token);
+    expect([await agents(raised), await agents(lowered)]).toEqual([401, 200]);
+
+    expect((await server.answer("DELETE", `/api/bots/${made.id}`, owner)).status).toBe(200);
+    expect(await agents(lowered)).toBe(401);
+  }, 120_000);
 });

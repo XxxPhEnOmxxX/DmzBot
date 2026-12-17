@@ -2481,3 +2481,152 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - desativar a pessoa revoga as conexões dela;
   - a instalação usa um id próprio, sorteado uma vez e mantido pela 2026-12-13-12 (emenda à Q270);
   - a tela avisa a quem conecta que quem controla a conta Composio da empresa alcança as conexões por fora do DmzBot.
+
+<a id="cinco-pontos-antes-do-4b"></a>
+
+## 2026-12-17 — Cinco pontos de paridade e privacidade antes do passo 4b
+
+- **Pergunta:** "Você aprova esses cinco pontos?", sobre: conexões próprias só com a caixa de isolamento ligada; dono poder apagar o próprio bot quando ninguém mais tiver conversas com ele; quem gerencia bots deixar de ver decisões de conversas privadas alheias; skill em todos os bots da própria pessoa, inclusive os futuros; "lembre disso" de qualquer membro na sala.
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-17-21, 2026-12-17-25, 2026-12-17-27, 2026-12-17-28 e 2026-12-17-29.
+- **Validade:** até a entrega da 2026-12-14-26; tudo antes do passo 4b.
+- **Efeito:**
+  1. **Conexões próprias (17-21):** só funcionam em servidor com a caixa de isolamento (`DMZ_BOT_BOX`) ligada; sem ela, a tela diz o motivo e nada conecta.
+  2. **Apagar o próprio bot (17-29):** o dono apaga sem `bots.manage` quando ninguém mais tem conversas com o bot; havendo conversas de outra pessoa, continua exigindo `bots.manage`.
+  3. **Atividade do bot (17-25):** quem tem `bots.manage` deixa de ver decisões tomadas em conversas privadas de outras pessoas.
+  4. **Skill em todos os bots (17-27):** volta para os bots da própria pessoa, inclusive os que ela criar depois; nunca alcança bot alheio.
+  5. **Memória da sala (17-28):** "lembre disso" de qualquer membro que lê a sala grava na memória da sala; desfazer e arrumar seguem com `bots.manage`. Altera, só para a camada de sala, o item 2 da decisão sobre a Q195 (2026-12-13-05, Tarefa 3).
+
+<a id="fim-da-chamada-de-voz"></a>
+
+## 2026-12-17 — A chamada de voz termina na tela quando o bot ou a conversa é excluído
+
+- **Pergunta:** "Você aprova corrigir o fim da chamada de voz quando o bot ou a conversa é excluído, parando o microfone e avisando só quem estava na chamada?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-16-23.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o quadro de fim da chamada chega só à conexão que já recebia aquela chamada; o microfone para também quando o bot some da tela; a mensagem com o motivo volta se o modo local a mostra.
+
+<a id="cofres-por-pessoa"></a>
+
+## 2026-12-17 — Senhas de cartão e caixa de e-mail só de quem as salvou
+
+- **Pergunta:** "Você aprova corrigir já as senhas salvas por cartão, para servirem só a quem as salvou, e corrigir a caixa de e-mail por pessoa logo depois da primeira parte das conexões próprias?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-34 (senhas por cartão) e 2026-12-17-35 (caixa de e-mail IMAP).
+- **Validade:** até a entrega da 2026-12-14-26; as duas vêm antes do passo 4b.
+- **Efeito:**
+  - **senhas por cartão, já:** a salva numa conversa privada serve só a quem a salvou e só ali; sala, rotina sem pessoa e conversa compartilhada usam só as da empresa; admin não vê as dos outros. As já gravadas sem dono continuam da empresa;
+  - **caixa de e-mail, depois do PR 1 da 2026-12-17-21:** um cofre por pessoa, com as regras das conexões próprias (`#conexoes-proprias` e `#cinco-pontos-antes-do-4b`), inclusive a caixa de isolamento ligada. Caixa já gravada sem dono não vai a ninguém; a tela avisa e nada é apagado sozinho. Rotina fica sem essa caixa até o PR 3 da 2026-12-17-21.
+
+<a id="dono-configura-o-proprio-bot"></a>
+
+## 2026-12-17 — O dono configura o próprio bot por inteiro, na tela e conversando
+
+- **Pergunta:** "Você aprova liberar esses ajustes ao dono do bot na tela e na conversa, corrigir a ordem dos bots e manter a busca no X só com quem gerencia bots?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-32.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:**
+  - o dono sem `bots.manage` muda, na tela e na conversa: `voiceNotes`, `voiceNoteEveryReply`, `memoryEnabled`, `memoryUpkeep`, `memoryLearnAboutMe`, `browser`, `recordBrowserSteps`, `cacheKeepWarm`, `helperModel` e `parkDirectMessages`;
+  - pedindo ao bot, o dono faz o que a tela já permite: skills do próprio bot, aparência, estilo de resposta, arquivar, fixar e os fluxos que ele salvou. Só em pedido dele, na conversa dele e em bots dele; colega, sala, rotina e webhook seguem como antes;
+  - a ordem dos bots pedida na conversa passa a ser a de quem pediu;
+  - `xResearch` segue em `bots.manage`, por gastar chave paga da empresa;
+  - não mudam: modo de aprovação, pasta, computador e `autoStartVps` (`bots.trust`), departamentos e apagar bot pela conversa (Q196).
+
+<a id="cli-e-avisos-do-chief"></a>
+
+## 2026-12-17 — O que a linha de comando e os avisos do Chief perdem com a retirada do modo local
+
+- **Pergunta:** "Posso seguir as três recomendações: (1) desenhar `team apply`/`export` dentro do contêiner, (2) retirar os comandos de token do CLI e (3) aceitar a saída dos avisos do Chief?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-14-26 (passo 5) e 2026-12-17-42.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  1. **Equipe por arquivo (2026-12-17-42):** `team apply` e `team export` continuam só dentro do contêiner do servidor, em nome de uma pessoa e com registro na atividade. Está aprovado desenhar; por ser caminho privilegiado novo, o desenho volta ao usuário antes do código. O token de script continua sem permissão administrativa.
+  2. **Tokens no CLI:** `token create`, `token list` e `token revoke` saem no passo 5, com mensagem que aponta "Minha conta". Revê o item 5.1 do plano e a lista "Fica" da spec: criar token exige sessão com reautenticação recente, e o `login` do CLI sai no mesmo passo.
+  3. **Avisos do Chief:** no modo servidor não voltam as linhas "Waiting on your approval", "got your approval", "request was denied", "Nobody answered" e "needs your input"; o cartão na conversa do Chief mostra o pedido e o desfecho.
+
+<a id="falhas-dos-bots-da-pessoa"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa cuida das falhas dos bots dela
+
+- **Pergunta:** "Posso abrir essa correção, para entrar antes do passo 4b, com o DmzBot de cada pessoa tentando de novo e avisando sobre falhas só dos bots dela?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, quando a pessoa não tem Chief, o turno falho de um bot dela ganha a tentativa automática única que o modo local dá, e o DmzBot dela recebe o aviso de como terminou;
+  - o DmzBot da pessoa continua sem nascer Chief ([decisão](#respostas-antes-do-4b)) e não ganha outro poder de Chief;
+  - vale só para os bots da própria pessoa; o que falhou na conversa de outra pessoa não chega a ele.
+
+<a id="postiz-na-rede-da-empresa"></a>
+
+## 2026-12-17 — O Postiz na rede da empresa, liberado por um administrador
+
+- **Pergunta:** "Posso registrar essa mudança, com a liberação do endereço do Postiz feita só por administrador?"
+- **Citação:** "POde"
+- **Escopo:** 2026-12-17-44.
+- **Validade:** até a entrega da 2026-12-17-44.
+- **Efeito:**
+  - está aprovado registrar e desenhar; por abrir exceção num bloqueio fixo da ADR 0012, o desenho volta ao usuário antes do código;
+  - direção do desenho: só um administrador libera, e só o endereço exato do Postiz da empresa; o resto da máquina e da rede privada segue bloqueado.
+
+<a id="login-da-empresa-so-de-quem-comecou"></a>
+
+## 2026-12-17 — O login de MCP da empresa só termina com quem o começou
+
+- **Pergunta:** "Posso abrir essa correção, para que o login de MCP da empresa só termine no navegador do administrador que o começou?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-45.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, o retorno do login só troca o código na sessão do administrador que o começou; em outra sessão, ou sem sessão, nada é pedido ao provedor nem guardado;
+  - quem usa o DmzBot por um endereço diferente do `DMZ_PUBLIC_URL` vê o aviso e refaz o login pelo endereço oficial.
+
+<a id="rotina-so-do-autor-na-lista"></a>
+
+## 2026-12-17 — A rotina num bot compartilhado aparece só ao autor e a quem gerencia bots
+
+- **Pergunta:** "Posso abrir a correção para que a rotina criada num bot compartilhado apareça só ao autor e a quem gerencia bots?"
+- **Citação:** "Prossiga com oque for a opção recomendada que atenda os criterios"
+- **Escopo:** 2026-12-17-46.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - o nome, o prompt, a agenda e o estado da rotina deixam de aparecer aos colegas que usam o mesmo bot; o autor sempre a vê, e quem tem `bots.manage` continua podendo pausá-la ou assumi-la;
+  - as execuções seguem só do autor (2026-12-17-39), e as rotinas de sala não mudam.
+
+<a id="logins-do-navegador-por-pessoa"></a>
+
+## 2026-12-17 — Login do navegador salvo por cartão só de quem o salvou
+
+- **Pergunta:** "Você aprova corrigir os logins do navegador salvos por cartão, para servirem só a quem os salvou?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-38.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o login salvo numa conversa privada serve só a quem o salvou, nas conversas privadas dessa pessoa; cada um vê e apaga os próprios. Os criados nas Configurações por quem tem `connectors.manage` continuam da empresa, e os já salvos por cartão sem dono também.
+
+<a id="automacao-de-quem-criou"></a>
+
+## 2026-12-17 — Rotina, webhook e gatilho de app rodam na conversa de quem os criou
+
+- **Pergunta:** "Você aprova que, nos bots da organização ou de um setor, cada rotina, webhook ou gatilho de app rode na conversa privada de quem o criou, e não na do admin?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-39.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - a conversa de cada execução nasce privada do autor da automação, com a memória, as conversas, os arquivos e o navegador dele; o autor vê o resultado, e o dono do bot deixa de ver o das automações alheias. Salas não mudam;
+  - emenda o item 2.7 da ADR 0011, que a punha na conversa do dono do bot.
+- **Modelo confirmado pelo usuário na mesma conversa:**
+  - "Não existe essa do dono do Bot compartilhar o acesso ao mesmo bot para outra pessoa"; bot usado por várias pessoas é da organização, do setor ou da equipe, e "quem define isso é o admin";
+  - o admin "pode permitir que bots pessoais de outras pessoas possam conversar com o bot da organização, do setor". Hoje só o DmzBot de cada pessoa alcança esses bots; para os outros bots pessoais falta plano próprio.
+
+<a id="porta-443-no-ci"></a>
+
+## 2026-12-17 — O teste do instalador libera a porta 443 na máquina do GitHub
+
+- **Pergunta:** "Posso abrir esse ajuste no teste do instalador (2026-12-17-53)?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-53.
+- **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
+- **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.

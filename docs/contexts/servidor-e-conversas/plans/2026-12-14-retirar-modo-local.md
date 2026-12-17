@@ -144,10 +144,28 @@ Antes de cada PR, o ledger lista os arquivos do lote e as invariantes de seguran
 
 ## Passo 4a — turno, módulos que mudam de pasta e folhas (PR 4a)
 
+Conferido com o código em 2026-12-17 (`main` `d575a969` junto da branch do 3c). As listas de imports saíram dos imports relativos dessa árvore; o executor refaz a conta na hora. `server/index.ts`, `server/identity/route-permissions.ts`, `scripts/bundle-server.mjs` e as catracas mudam em quase todas as tarefas e não se repetem nas listas.
+
+**Critério do 4a:** nada do que o modo servidor faz hoje se perde. Um arquivo que o M1 lista como folha e que o modo servidor usa fica, ou é reduzido.
+
+### Lotes, ordem e cruzamentos
+
+| Lote | Tarefas | Tamanho (produto / teste, arquivos inteiros) | Espera |
+| --- | --- | --- | --- |
+| L0 | 4a.1 e 4a.2 (em paralelo; em comum só `cli.ts`, se o compilador pedir) | ~3 mil / ~3 mil | 4a.1 depois da 2026-12-17-32 (`request-auth.ts`) |
+| A | 4a.3 meetbot e extensão | ~2,3 mil / ~1,1 mil | L0 |
+| B | 4a.5, depois o backup da 4a.3 | ~10 mil / ~14 mil | L0 |
+| C | 4a.4 e 4a.7 | ~7 mil / ~11 mil | L0; a 4a.7 depois da 2026-12-17-21 (drivers, `surface-pins.e2e`) |
+| D | 4a.6 | ~14 mil / ~16 mil | C (`routes/bot-patch.ts`, `host/secret-cards.ts`); a 2026-12-17-32 mexe em `app-settings/host.ts` |
+| E | 4a.3 frota, 4a.8 e 4a.9, nesta ordem (`cli.ts`) | ~4 mil / ~4,4 mil | todos; a 4a.8 depois da 2026-12-17-21 (`user-errors.ts`, testes novos dela) |
+
+A, B e C correm em paralelo. Ficam em comum, na junção: `routes/computers.ts` e `memory-dream.test.ts` (B e C); `request-auth.test.ts` (B e D), que sai do caminho porque o `desktopMainMover` fica até o 4b. A 2026-12-17-29 só cruza nos arquivos de todos e em `user-errors.ts`.
+
 ### Tarefa 4a.1: auth do turno
 - **Arquivos:**
   - `server/request-auth.ts`: o tipo `RequestAuth` ganha `{ kind: "turn" }` e o ramo da rota de regra `turn` passa a devolvê-lo;
-  - os sete pontos do M1 §4.1, `viewerFor` e os consumidores que o compilador apontar.
+  - os sete pontos do M1 §4.1, `viewerFor` e os consumidores que o compilador apontar;
+  - pontos além dos sete, a conferir um a um, porque um `else` pode tratar o turno como outro tipo sem erro de compilação: `live-access.ts:26,49`; `routes/secret-cards.ts:27` (o turno cairia no ramo seguinte); `routes/update-check.ts:59`; `move-back.ts:66` (o `desktopMainMover` fica até o 4b); `index.ts` (as funções que leem `auth.trust`, perto das linhas 812 a 1080).
 - **Teste vermelho:** em `server/request-auth-identity.test.ts` e nos testes de cada ponto, o auth do turno:
   - não é dono;
   - não passa em `may` nem em `ownerOrAdmin`;
@@ -160,32 +178,105 @@ Antes de cada PR, o ledger lista os arquivos do lote e as invariantes de seguran
 - **Arquivos:**
   - os quatro módulos de M2 §0 A1 vão para `server/` ou `shared/`, com os testes;
   - os auxiliares de A2 (`server-address.mjs`) e `QUIET_MS` (M2 §2.1, RD3);
-  - novo `scripts/testing/electron-import-ratchet.test.ts`, com a lista fechada dos imports `../electron/` vindos de `server/`, `shared/`, `src/` e `scripts/`.
+  - novo `scripts/testing/electron-import-ratchet.test.ts`, com a lista fechada dos imports `../electron/` vindos de `server/`, `shared/`, `src/` e `scripts/`. A lista inclui `launch-probes.mjs` (usado por `server/perf/launch-probe.ts`, que fica) e `browser-pane-wire.mjs` (usado por `server/browser/pane/` e `server/browser/cookies/requests.ts`; é o painel nativo, perda aceita em C-17, e sai com o 6a).
 - **Teste vermelho:** a catraca nova com a lista-alvo falha antes da mudança.
 - **Commit:** `refactor(plataforma): módulos usados pelo servidor saem de electron/ (2026-12-14-26)`.
 
-### Tarefa 4a.3 a 4a.9: folhas
-Uma tarefa e um commit por folha, `refactor(<contexto>): retirar <folha> (2026-12-14-26)`, cada um com as rotas, as linhas `off`, os testes, os usos no `index.ts` e as catracas que baixam. A ordem:
-1. **4a.3:** meetbot, frota, backup do workspace e extensão do Chrome (M1 §4.2).
-2. **4a.4:** empréstimo e MCP emprestado, e a VM local (M1 §4.2). `vps-*` e `computer-*` ficam.
-3. **4a.5:** bot-link, movimentação, lugares e setup-import. Antes, a lista da 13-06; o que ela levou não entra.
-4. **4a.6:** celular (M1 §4.3): `companion/` e `server/phones/`; `packages/phone-protocol` fica.
-5. **4a.7:** CUA, voz e computador local (M1 §4.4).
-   - A injeção da ferramenta `local-computer` nos drivers é apagada, e os testes dos drivers confirmam que as outras ferramentas não mudaram.
-   - O `desktop-viewer` é conferido e decidido pelo critério da spec, com registro no ledger.
-6. **4a.8:** pareamento, sessões locais e lista de e-mails (M1 §4.5).
-   - O `SessionRecord` vai para `server/identity/` antes.
-   - `server/identity/sessions.ts` e o teste dele ficam.
-   - `importExistingPeople` (`server/identity/service.ts:77`), que importa a lista de e-mails para o `identity.db`, sai junto com ela.
-   - Saem também `server/routes/share-computer.ts` e `server/lan-share.ts`, que abrem pareamento pela rede de casa (tabela do 4b.4, §2.3).
-   - Só entra depois do merge da 2026-12-12-09, que tira a lista do instalador (Q340). Se a 12-09 atrasar, o 4a sai sem o 4a.8, e o item passa ao 4b, antes do 4b.1.
-7. **4a.9:** Tailscale (M1 §4.6).
+### Tarefas 4a.3 a 4a.9: folhas
+Uma tarefa e um commit por folha, `refactor(<contexto>): retirar <folha> (2026-12-14-26)`, cada um com as rotas, as linhas `off`, os testes, os usos no `index.ts` e as catracas que baixam. A ordem de execução é a dos lotes acima.
 
 Para todas as folhas:
 - a interface (`src/`) que chama as rotas retiradas fica até o 6a ou o 7;
-- testes de `src/` que quebrarem por import saem com o que cobrem.
+- testes de `src/` que quebrarem por import saem com o que cobrem;
+- **prova de que nada se perde:** cada lote roda, antes e depois, os testes nomeados nele. Onde nenhum teste cobre a ligação, o executor escreve primeiro um teste do modo servidor, verde antes da retirada. Um e2e novo com `startIdentityServer` entra em `RENDERER_TESTS_ELSEWHERE` de `scripts/ci-scope.mjs`.
 
-**Gate do 4a:** lint, typecheck, `i18n:check`, os testes tocados e as catracas de rota; PR com `full-ci`.
+### Tarefa 4a.3: meetbot, frota, backup do workspace e extensão do Chrome (M1 §4.2; Q305)
+- **Meetbot** (lote A). Sai `server/meetings/` e `host/meetings-host.ts`; a linha de `meetings/meetbot.ts` em `bundle-server.mjs`. O grupo de ferramentas `meetings` de `ToolGroupsCard.tsx` sai no 7. Quebram:
+  - produto: `host/meetings-host.ts` (usa meetings/cards, meetings/engine, meetings/manager, meetings/prompt, meetings/routes, meetings/speech).
+  - testes e verificação: `turn-prompt-budget.test.ts` (usa meetings/prompt).
+- **Extensão do Chrome** (lote A). Saem `routes/extension-login.ts` e `routes/pair-extension.ts`. Ficam `shared/extension-login.ts` (`routes/member-code.ts` e a interface) e `server/browser/extensions.ts` (extensões do navegador dos bots). Quebram:
+  - nenhum além do `index.ts`.
+- **Backup do workspace** (lote B, depois da 4a.5). Saem os `workspace-backup*`, o worker em `bundle-server.mjs` e o trecho de `scripts/smoke-packaged-server.mjs:268-317` que chama a exportação. **Fica** `workspace-backup-paths.ts`, ou as peças `INSTRUCTION_FILE` e `restorePaths`, porque `moved-paths-repair.ts` fica. `excludedWorkspaceAuthPath` (em `workspace-backup-policy.ts`) é usado por testes que ficam, um deles da 2026-12-17-21: muda de lugar antes. Quebram:
+  - produto: `scripts/bench-workspace-maintenance.ts` (usa workspace-backup).
+  - testes e verificação: `boat-sign-in.test.ts` (usa workspace-backup-policy); `chatgpt-plan-api.test.ts` (usa workspace-backup-policy); `drivers/claude.test.ts` (usa workspace-backup-policy); `host/team-connections-host.test.ts` (usa workspace-backup-policy); `managed-desktop.test.ts` (usa workspace-backup-policy); `registry-c1-backups.test.ts` (usa workspace-backup); `registry-c1-history.test.ts` (usa workspace-backup-policy, workspace-backup); `registry-c2-recovery.test.ts` (usa workspace-backup-policy); `secret-folder.test.ts` (usa workspace-backup-policy, workspace-backup); `webhook-ingress.test.ts` (usa workspace-backup-maintenance).
+  - de outra folha (ajustar se ela ainda não saiu): `cloud-send-files.ts`.
+- **Frota** (lote E). Saem `fleet*` e o campo de frota de `routes/status.ts`; a linha `off` de `/api/fleet/*` sai quando `WorkspacesSection` sair (7). Quebram:
+  - produto: `browser/egress/registry.ts` (usa fleet); `cli.ts` (usa fleet-agent, fleet-cli, fleet); `routes/status.ts` (usa fleet-client).
+
+### Tarefa 4a.4: empréstimo, MCP emprestado e VM local (lote C; Q305)
+- **Empréstimo.** Saem os `lent-*`, `lending-*`, `shared-computer*`, `routes/shared-computers.ts`, `host/shared-vm-control.ts`, `own-server-lending-refusal.ts`, `routine-lending.ts` e `browser/lent-chrome.ts`. **`cloud-lending.ts` é reduzido, não apagado:** `host/acting-person.ts` usa `answeredByPerson`, `host/team-routines.ts` usa `createCloudRoutineAuthors`, `memory-dream.test.ts` usa `ownerOnlyConversation`. Quebram:
+  - produto: `computer-asks.ts` (usa lent-computers); `host/browser.ts` (usa browser/lent-chrome); `host/mcp-chat.ts` (usa lent-mcp); `routes/config.ts` (usa shared-computer-control, shared-computers); `routes/routines.ts` (usa routine-lending); `surface.ts` (usa lent-computers).
+  - testes e verificação: `computer-asks.test.ts` (usa lent-computers); `host/browser.test.ts` (usa browser/lent-chrome); `person-key.test.ts` (usa shared-computers); `testing/lent-online-clock-hooks.mjs` (usa shared-computers).
+  - de outra folha (ajustar se ela ainda não saiu): `device-links.test.ts`, `routes/phones.ts`.
+- **VM local.** Saem os `local-vm-*`, `container-mcp.ts` e o que em `container-*` só a VM usa. **Ficam**, reduzidos: `container-computer.ts` (o VPS usa a imagem e o CUA; `pages/bundle.ts`, `published-pages`, `app-hosting`, `native-skills` e `bot-file-save` usam `VM_WORKSPACE_GUEST`; `skill-burger/vm-fallback.test.ts` usa `containerExec`), `container-init.ts` (`server-launcher.ts`, a entrada da imagem), `container-limits.ts` e `container-isolation.ts` (VPS). Saem as linhas de `proxy-paths.ts` e de `bundle-server.mjs` para `container-mcp.ts`. Quebram:
+  - produto: `config.ts` (usa local-vm-settings); `desktop-updates.ts` (usa local-vm-inventory, local-vm-profiles); `routes/bot-patch.ts` (usa local-vm-settings); `routes/computers.ts` (usa local-vm-lease, local-vm-profiles).
+
+### Tarefa 4a.5: bot-link, movimentação, lugares e setup-import (lote B; Q305, Q334, ADR 0016 §3)
+Antes, a lista da 13-06; o que ela levou não entra.
+- **Bot-link.** Sai `server/bot-link/` e `routes/bot-link.ts`. Quebram:
+  - produto: `host/bot-link-host.ts` (usa bot-link/dial, bot-link/link-grants, bot-link/link, bot-link/owner-lineage, bot-link/protocol, routes/bot-link); `host/bot-link-rooms.ts` (usa bot-link/owner-lineage, bot-link/protocol); `host/linked-roster.ts` (usa bot-link/protocol); `host/message-person-bots.ts` (usa bot-link/protocol); `host/room-access.ts` (usa bot-link/protocol); `routes/bots-create.ts` (usa bot-link/protocol); `too-long.ts` (usa bot-link/protocol).
+  - testes e verificação: `electron/own-places.node-test.mjs` (usa bot-link/protocol); `bot-move-places.e2e.test.ts` (usa bot-link/protocol); `host/linked-roster.test.ts` (usa bot-link/link, bot-link/protocol).
+  - de outra folha (ajustar se ela ainda não saiu): `bot-moves-places.test.ts`, `bot-moves.ts`, `routes/pair-extension.test.ts`, `routes/pair-extension.ts`.
+- **Movimentação e lugares.** Saem os `cloud-send*`, `cloud-connections*`, `cloud-chat-merge`, `cloud-owner-lines`, `cloud-move-http`, `own-home`, `bot-moves`, `move-*`, `places*` e as rotas deles. **Fica até o 4b** `move-back.ts` (o `desktopMainMover` é o portão de `routes/config-reload.ts`). `launcherOf`, de `cloud-connections.ts`, muda de lugar (`mcp-start-time.ts`). Quebram:
+  - produto: `bot-move-size.ts` (usa cloud-send-files); `host/bot-link-host.ts` (usa places-elsewhere); `host/message-person-bots.ts` (usa places-elsewhere); `host/stand-in-guard.ts` (usa bot-moves); `login-handoff.ts` (usa cloud-send-verify); `mcp-start-time.ts` (usa cloud-connections); `routes/bots-create.ts` (usa bot-moves); `routes/computers.ts` (usa routes/cloud-computer-recovery); `routes/table.ts` (usa places/place-proxy).
+  - testes e verificação: `bot-move-size.test.ts` (usa cloud-send-files); `default-bot.test.ts` (usa cloud-send-kinds); `host/proactive-dmzbot.test.ts` (usa cloud-send-kinds, cloud-send); `identity/http-guard.test.ts` (usa places/place-proxy); `login-handoff.test.ts` (usa cloud-send-verify); `memory-dream.test.ts` (usa cloud-owner-lines); `memory-upkeep-lifecycle.test.ts` (usa move-freeze); `routine-list.test.ts` (usa cloud-send-kinds); `secret-folder.test.ts` (usa cloud-send-files); `share-computer.test.ts` (usa own-home); `team-move-scope.test.ts` (usa cloud-send-kinds, cloud-send).
+- **Setup-import.** Saem `routes/setup-import.ts` (ler a própria máquina; já `off`) e, em `setup-import.ts`, só o que a detecção da máquina usa. **Ficam** `server/setup-import.ts`, `setup-import-upload.ts`, `routes/setup-import-upload.ts` e `shared/setup-import.ts`: a importação por envio (2026-12-17-17) usa `findTools` e `uploadedSkills`, e `drivers/claude-model-access.ts` usa `topLevelJsonMember`. Quebram:
+  - nenhum além do `index.ts`.
+
+### Tarefa 4a.6: celular (lote D; M1 §4.3; Q303)
+Saem `companion/`, `server/phones/`, `server/phone-*`, `host/phones.ts`, `routes/phone*`, `drivers/phone-proxy.ts`; `packages/phone-protocol` fica. Junto, porque senão o build e o CI quebram: os scripts `companion` e `build:companion` e o passo em `package:prepare` (`package.json`), `tsconfig.companion.build.json`, `electron-builder.yml:84-85`, o smoke `smoke-phone-relay-auth` do `ci.yml` (Q335), a linha do `phone-proxy` em `bundle-server.mjs` e a fixture `server/testing/index-fixture.ts`. `request-auth.ts` importa de `companion/src/routes.ts`. Quebram:
+  - produto: `scripts/phone-screen-probe.ts` (usa drivers/phone-proxy, phone-screen/scrcpy-server-file, phone-screen/scrcpy-wire, phone-screen/session); `app-settings/host.ts` (usa host/phones); `drivers/own-mcp-session-budget.ts` (usa phones/tools); `harness-mcp-request.ts` (usa phones/instructions); `host/secret-cards.ts` (usa phone-secret); `own-window-sends.ts` (usa phones/sends); `request-auth.ts` (usa companion/src/routes); `routes/bot-messages.ts` (usa phone-secret); `routes/bot-patch.ts` (usa phones/access); `routes/channels.ts` (usa phone-secret); `routes/secret-cards.ts` (usa phone-secret); `routes/tasks.ts` (usa phone-secret); `typed-sends.ts` (usa phones/sends).
+  - testes e verificação: `scripts/testing/secret-card-descriptions.test.ts` (usa phone-secret); `app-settings/host.test.ts` (usa host/phones); `drivers/own-mcp-session-budget.test.ts` (usa phones/tools); `harness-mcp-proxy.test.ts` (usa phones/instructions, phones/jobs); `index-7.test.ts` (usa phone-secret); `request-auth.test.ts` (usa companion/src/session-route); `testing/index-fixture.ts` (usa phone-secret); `testing/scrcpy-video.ts` (usa phone-screen/scrcpy-wire); `themes/tool.test.ts` (usa host/phones); `src/lib/fixed-server-lines.test.ts` (usa phones/access, phones/summary).
+  - de outra folha (ajustar se ela ainda não saiu): `shared/pairing-link.test.ts`.
+
+### Tarefa 4a.7: CUA, voz e computador local (lote C; M1 §4.4; Q307)
+- **Sai:** `local-computer.ts`, `local-computer-proxy.ts`, `desktop-computer.ts`, `routes/local-computer*`, as rotas `/api/local-computer/*` e `/api/bots/:id/local-computer/*`, as linhas deles em `proxy-paths.ts` e `bundle-server.mjs`, e o que em `local-computer-guidance.ts` é só do computador da pessoa (`surface.ts` usa `PLAIN_WORDS`, que fica).
+- **Nos drivers e no `index.ts`, sai só o ramo do computador da pessoa** (`scope === "local-computer"`, `mountHostComputer`, `gatedLocalComputer`). **`integrations.localComputer` fica:** é a vaga de todos os computadores (VPS, computador do time, Boat do bot), injetada como `computer` (`claude.ts`, `codex.ts`, `chat-mcp-tools.ts`). O nome pode mudar em outra mudança, não nesta.
+- **Ficam:** `live-codex.ts`, `live-access.ts` e `live-session-wiring.ts` (a chamada pelo Codex só fica parada até a 2026-12-14-27, `decisions.md#planos-de-paridade`, e o plano dela reaproveita esses arquivos); `desktop-viewer-targets.ts` e `routes/desktop-viewer.ts` (servem o visor do VPS; só os alvos da VM local saem, com a 4a.4); `saved-steps/` inteiro (`mcp-bridge.ts`, usado pelo `vps-container-mcp.ts`, importa `journal-tap`; o Skill Burger importa `resolve`, `rules`, `driver-wire`, `journal` e `computer-client`).
+- **`claude-sign-in-viewer.ts` sai, mas não sozinho:** `routes/instances.ts` o usa. O campo `claudeSignIn` passa a `"in-app"`, as rotas `auth/terminal` saem, e o caso do teste vai para `routes/instances.test.ts`.
+- **O que deixa de gravar** (consequência da Q305 e da Q307, sem perda nova): passos de computador por elemento na VM local e no computador da pessoa. O Boat do bot continua gravando e repetindo (`burgerDesk.cloud`); VPS e computador do time nunca gravaram. Os "passos salvos" já não gravam no modo servidor. Um passo de computador já gravado que não acha o seu computador passa ao bot (`computer-step.ts`), sem falhar a execução.
+- Quebram:
+  - produto: `drivers/chat-mcp-tools.ts` (usa local-computer); `routes/instances.ts` (usa claude-sign-in-viewer); `surface.ts` (usa local-computer-guidance).
+  - testes e verificação: `host-files.e2e.test.ts` (usa local-computer); `host-files.test.ts` (usa local-computer); `mcp-list-front.proxies.test.ts` (usa local-computer); `skill-burger/desk-caller.test.ts` (usa local-computer); `start-failure-text.test.ts` (usa desktop-computer); `surface-pins.e2e.test.ts` (usa local-computer).
+
+### Tarefa 4a.8: pareamento, sessões locais e lista de e-mails (lote E; M1 §4.5; Q303, Q308, Q340)
+- O `SessionRecord` vai para `server/identity/` antes.
+- `server/identity/sessions.ts` e o teste dele ficam.
+- `importExistingPeople` (`server/identity/service.ts`), que importa a lista de e-mails para o `identity.db`, sai junto com ela, com `identity/import.ts`.
+- Saem também `server/routes/share-computer.ts` e `server/lan-share.ts`, que abrem pareamento pela rede de casa (tabela do 4b.4, §2.3), `routes/email-sign-in.ts`, `routes/member-code.ts` (rota já `off`) e `pair-cli.ts`.
+- **Fica** o multiplexador de `device-links.ts` (`createLinkMux` e tipos), usado por `network-connectors.ts`, `network-route.ts` e `bot-box/egress-gate.ts`: muda de lugar antes.
+- Referências que não são import: `bundle-server.mjs` (`pair-cli.ts`), `docker.yml:120` e `npm-package.yml`.
+- Só entra depois do merge da 2026-12-12-09, que tira a lista do instalador (Q340). Se a 12-09 atrasar, o 4a sai sem o 4a.8, e o item passa ao 4b, antes do 4b.1. (Em 2026-12-17 a 12-09 não está na `main`.)
+- Quebram:
+  - produto: `bot-box/egress-gate.ts` (usa device-links); `cli.ts` (usa account-signin, cli-pairing, shared/pairing-link); `host/browser.ts` (usa device-links); `host/cloud-team-host.ts` (usa sessions); `host/mcp-config.ts` (usa sessions); `host/person-names.ts` (usa sessions); `host/team-presence-host.ts` (usa sessions); `identity/service.ts` (usa identity/import, sessions); `identity/sessions.ts` (usa sessions); `network-connectors.ts` (usa device-links); `network-route.ts` (usa device-links); `person-key.ts` (usa sessions); `request-auth.ts` (usa sessions); `routes/bot-patch.ts` (usa sessions); `routes/computers.ts` (usa sessions); `routes/config.ts` (usa sessions); `routes/instances.ts` (usa sessions); `routes/jobs.ts` (usa sessions); `routes/me.ts` (usa sessions); `routes/member-code.ts` (usa sessions); `routes/own-sign-in.ts` (usa sessions); `routes/seats.ts` (usa account-signin, sessions); `routes/team-phone.ts` (usa sessions); `user-errors.ts` (usa shared/pairing-code); `src/components/PhoneSetupFlow.tsx` (usa shared/pairing-link); `src/lib/companion-pairing.ts` (usa shared/pairing-link); `src/lib/companion-types.ts` (usa shared/pairing-link); `src/pair/PairPage.tsx` (usa shared/pairing-code); `src/phone-relay-preview.tsx` (usa shared/pairing-link).
+  - testes e verificação: `scripts/testing/analytics-docs.test.ts` (usa account-signin); `admin-activity.e2e.test.ts` (usa sessions); `bot-visibility.e2e.test.ts` (usa sessions); `browser/egress/hostile-pages.e2e.test.ts` (usa device-links); `card-answerers.e2e.test.ts` (usa sessions); `cli-lifecycle.test.ts` (usa cli-pairing); `cli-printed-commands.test.ts` (usa cli-pairing); `cli.test.ts` (usa cli-pairing); `headless/token.test.ts` (usa pairing-request, sessions); `host/github-sign-in-cards.test.ts` (usa sessions); `host/member-uploads.test.ts` (usa sessions); `host/team-presence-host.test.ts` (usa sessions); `identity/server-mode.test.ts` (usa cli-pairing); `live-access.test.ts` (usa sessions); `mcp-sign-in-card.test.ts` (usa sessions); `message-media-links.test.ts` (usa sessions); `person-key.test.ts` (usa sessions); `remote-sessions.test.ts` (usa sessions); `request-auth-identity.test.ts` (usa sessions); `request-auth.test.ts` (usa sessions); `routes/bot-computers.test.ts` (usa sessions); `routes/bot-skills.test.ts` (usa sessions); `routes/github-sign-in.test.ts` (usa sessions); `routes/instances.test.ts` (usa sessions); `routes/me.test.ts` (usa sessions); `routes/notifications-admin.test.ts` (usa sessions); `routes/secret-cards.test.ts` (usa sessions); `routes/team-owners.test.ts` (usa sessions); `routes/team-phone.test.ts` (usa sessions); `share-computer.test.ts` (usa lan-share, routes/share-computer, sessions); `sign-in-mail.test.ts` (usa account-signin); `src/lib/companion-pairing.test.ts` (usa shared/pairing-link).
+  - de outra folha (ajustar se ela ainda não saiu): `bot-link/link-dial.test.ts`, `bot-link/link.test.ts`, `bot-link/multi-link.test.ts`, `browser/lent-chrome.test.ts`, `browser/lent-chrome.ts`, `claude-sign-in-viewer.test.ts`, `host/phones-revocation.test.ts`, `host/phones.test.ts`, `host/phones.ts`, `own-home.test.ts`, `own-home.ts`, `routes/desktop-viewer.test.ts`, `routes/extension-login.test.ts`, `routes/extension-login.ts`, `routes/pair-extension.test.ts`, `routes/pair-extension.ts`, `routes/phone-screen.test.ts`, `routes/shared-computers.ts`, `shared-computers.ts`, `workspace-backup-http.test.ts`, `workspace-backup.test.ts`.
+
+### Tarefa 4a.9: Tailscale (lote E; M1 §4.6; Q301)
+Saem `tailscale.ts`, `tailnet-listener.ts` e `cli-reach.ts`. Se a 4a.8 passar ao 4b, a 4a.9 muda o `lan-share.ts`. Quebram:
+  - produto: `cli.ts` (usa cli-reach, tailscale).
+  - testes e verificação: `cli-lifecycle.test.ts` (usa tailscale); `cli-printed-commands.test.ts` (usa cli-reach).
+  - de outra folha (ajustar se ela ainda não saiu): `companion/test/tailscale-cli.test.ts`, `cli-pair.test.ts`, `lan-share.ts`.
+
+### Prova de que nada se perde, por lote
+
+Os caminhos são de `server/`. Cada lote roda os seus antes e depois; "novo" é escrito antes da retirada.
+
+| Lote | O que continua | Teste |
+| --- | --- | --- |
+| L0 | o turno não vira dono; o servidor segue usando os módulos movidos | `request-auth-identity.test.ts`, `host/internal-turn-gate.test.ts`, `identity/route-gate.test.ts`; `scripts/testing/electron-import-ratchet.test.ts` |
+| A | navegador dos bots e suas extensões; o prompt do turno | `turn-prompt-budget.test.ts` e `browser/extensions.test.ts` |
+| B | importação da 17-17 | `setup-import-upload.test.ts`, `identity/setup-import.e2e.test.ts` |
+| B | configurações recarregadas; instruções dos bots com caminhos movidos | `routes/config-reload.test.ts`, `moved-paths-repair.test.ts` |
+| C | computador VPS no turno (ferramenta `computer`) | `vps-computer.test.ts`, `vps-computer-rpc.test.ts`, `vps-container-mcp.test.ts`, `vps-routing.test.ts`, `drivers/chat-mcp-tools.test.ts`; **novo** `identity/computer-mount.e2e.test.ts`: o turno de um bot com VPS e o de um bot com computador de nuvem recebem `computer` no motor falso |
+| C | visor do VPS | `routes/desktop-viewer.test.ts` (casos `vps/`) |
+| C | voz ao vivo | `live-call.e2e.test.ts`, `live-call-people.test.ts`, `live-session-wiring.test.ts`, `live-codex.test.ts`, `routes/live.test.ts` |
+| C | login de provedor | `routes/instances.test.ts` (com o caso `claudeSignIn: "in-app"`) |
+| C | fluxos salvos (Skill Burger), inclusive gravação na nuvem | `skill-burger/desk.test.ts`, `desk-record.test.ts`, `computer-step.test.ts`, `desk-caller.test.ts`, `routes.test.ts`, `saved-steps/journal*.test.ts`, `mcp-bridge.test.ts` |
+| D | cartões de segredo, envio de mensagem, tarefas e canais sem o ramo do celular | `routes/secret-cards.test.ts`, `host/secret-cards.test.ts` e os testes de `routes/` dos arquivos mudados |
+| E | login e sessões do modo servidor; conectores de rede e saída da caixa | `identity/sessions.test.ts`, `identity/routes.e2e.test.ts`, `identity/sign-in.test.ts` e `network-connectors.test.ts`, `network-connectors.e2e.test.ts`, `bot-box/egress-gate.test.ts` |
+
+**Gate do 4a:** lint, typecheck, `i18n:check`, os testes tocados, os da tabela acima e as catracas de rota; PR com `full-ci`.
 
 ## Passo 4b — núcleo (PR 4b)
 
@@ -246,7 +337,8 @@ Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5.
 1. **5.1:** CLI.
    - Saem `dmzbot`/`start`/`setup`, `service`, `login` e `connect --code` do headless, `cli-usage`, `caddy*`, `custom-domain*` e `cli-reach`.
    - `serve` encolhe.
-   - `token create` passa a criar o token por `POST /api/identity/me/tokens` (`tokens.create`), sem `--scope`: o token leva as permissões do perfil de quem o cria, menos `tokens.create`. Hoje ele chama `/api/auth/pairing` e `/api/auth/pair`, que o servidor já fecha.
+   - `token create`, `token list` e `token revoke` saem, com mensagem que aponta “Minha conta” ([decisão](../../../changes/decisions.md#cli-e-avisos-do-chief), que revê a versão anterior deste item). O 403 do cliente headless (`server/headless/client.ts`) deixa de aconselhar `dmzbot token create`, e `docs/headless-cli.md` acompanha.
+   - `team apply` e `team export` ficam para a 2026-12-17-42.
    - Teste vermelho em `cli-program.test.ts`: os comandos retirados dão “unknown command”, e `serve` não aceita `--lan`, `--tailscale`, `--domain` nem `--no-pair`.
 2. **5.2:** `deploy/`.
    - Saem `deploy/podman/`, `deploy/local/`, o `compose.yaml` da raiz, `deploy/e2e/podman.sh` e `podman-service.yml`, com os testes deles.

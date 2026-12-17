@@ -62,7 +62,7 @@ export interface AppTriggerManagerOptions {
   /** Whether app events can work here at all, and why not. Checked on every loop, since access arrives late. */
   service: () => { available: true } | { available: false; reason: "self-hosted" | "unavailable" | "off" };
   connectedApps: () => Promise<ConnectedApps>;
-  canChooseEventThread?: (botId: string, threadId: string) => boolean;
+  canChooseEventThread?: (botId: string, threadId: string, author?: string) => boolean;
   botState: (botId: string) => "ready" | "busy" | "missing";
   /** The account ids of an app a bot may use, from its Access settings; undefined when it may use every account. */
   accountLimit?: (botId: string, app: string) => string[] | undefined;
@@ -383,7 +383,7 @@ export class AppTriggerManager {
         const refusal = instructionsUpdateRefusal(trigger.prompt, patch.prompt);
         if (refusal) throw new AppTriggerError(refusal, 409);
       }
-      if (patch.preferredThreadId && !this.options.canChooseEventThread?.(trigger.botId, patch.preferredThreadId)) throw new AppTriggerError("Choose an available conversation belonging to this bot");
+      if (patch.preferredThreadId && !this.options.canChooseEventThread?.(trigger.botId, patch.preferredThreadId, trigger.createdBy)) throw new AppTriggerError("Choose an available conversation belonging to this bot");
       if (patch.preferredThreadId) trigger.preferredThreadId = patch.preferredThreadId;
       else if (patch.preferredThreadId === null) delete trigger.preferredThreadId;
       const previous = trigger.remote.triggerId;
@@ -421,7 +421,7 @@ export class AppTriggerManager {
 
   private resultsThreadId(trigger: AppTrigger): string | undefined {
     const id = trigger.preferredThreadId ?? trigger.lastReportedThreadId;
-    return id && this.options.canChooseEventThread?.(trigger.botId, id) ? id : undefined;
+    return id && this.options.canChooseEventThread?.(trigger.botId, id, trigger.createdBy) ? id : undefined;
   }
 
   rememberReport(id: string, botId: string, threadId: string): void {

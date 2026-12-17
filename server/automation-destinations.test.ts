@@ -78,10 +78,10 @@ describe("where a routine made in someone's private chat reports on a server", (
     const opened: string[][] = [];
     const store = { bot: () => ({ id: "bot" }), messagesFor: () => [], taskByThread: (_botId: string, threadId: string) => tasks.get(threadId),
       createTask: (...args: unknown[]) => { const task = { threadId: "made", title: String(args[1]) }; tasks.set("made", task); (args[8] as ((task: unknown) => void) | undefined)?.(task); return task; } } as unknown as AutomationDestinationDeps["store"];
-    const home = (one?: Routine) => (one?.sourceThreadId ? ana : null);
+    const home = (one?: object) => ((one as Routine | undefined)?.sourceThreadId ? ana : null);
     return { opened, ...createAutomationDestinations({ store, mainThread: () => "main", runs: () => [],
       ownersChat: (_botId, threadId, one) => people[threadId] === (home(one) ?? diego),
-      homes: { home, opened: (threadId, person) => { opened.push([threadId, person]); } } }) };
+      homes: { home: (_botId, one) => home(one), opened: (threadId, person) => { opened.push([threadId, person]); } } }) };
   }
 
   it("goes to the chat it was made in, never the bot's owner's", () => {

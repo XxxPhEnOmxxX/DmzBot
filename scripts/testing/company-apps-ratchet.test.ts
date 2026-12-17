@@ -10,13 +10,16 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   "server/connected-app-tools.e2e.test.ts": "how a bridge spells the app tools' names, on the company's Gmail",
   "server/email-draft-card.e2e.test.ts": "the draft card's save and send, on the company's Gmail",
+  "server/index-13.test.ts": "connect cards and what the bot is told, on the company's Gmail",
+  "server/index-14.test.ts": "per-bot connector tool grants, on the company's Gmail",
+  "server/read-and-draft-fence.e2e.test.ts": "who may make a send or a draft, on the company's Gmail",
   "server/runtime-roots.e2e.test.ts": "a turn parked on connect cards and run again",
   "server/setup-connect-card.e2e.test.ts": "the setup chat's connect card",
   "server/trust-controls.e2e.test.ts": "approvals, sending limits and account scopes on the company's Gmail",
 };
 /** What names the switch without asking for it: the switch itself, what carries it, and their tests. */
 const SWITCH = ["server/personal-connections-test-hook.ts", "server/personal-connections-test-hook.test.ts", "server/testing/company-apps.ts",
-  "server/testing/fixture-fetch.ts", "scripts/testing/company-apps-ratchet.test.ts"];
+  "server/testing/fixture-fetch.ts", "scripts/testing/company-apps-ratchet.test.ts", "server/bot-box/env.test.ts"];
 
 describe("fixtures that run without the rules of each person's own", () => {
   it("are exactly the listed ones", () => {

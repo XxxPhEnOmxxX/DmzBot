@@ -282,6 +282,8 @@ describe("CI outputs", () => {
       "server/host/devs-reports.test.ts",
       "server/automation-reports.test.ts",
       "server/incidents.test.ts",
+      "server/routes/server-company-mcp-sign-in.test.ts",
+      "server/routes/server-personal-mcp-sign-in.test.ts",
       "server/routine-run-card.test.ts",
       "server/host/chief-notices-retry.test.ts",
       "server/connector-card-text.test.ts",
@@ -649,7 +651,7 @@ describe("jobs that load only part of the server", () => {
     expect(reach["behavior-evals"]("shared/activity.ts")).toBe(true);
     expect(selectCiScope(["shared/activity.ts"], { reach }).checks).toContain("behavior-evals");
     // A JavaScript module's declaration file is what tsc reads for it.
-    expect(importGraph(ROOT, { types: true }).imports("server/browser/egress/policy.ts")).toContain("electron/egress-addresses.d.mts");
+    expect(importGraph(ROOT, { types: true }).imports("server/browser/egress/policy.ts")).toContain("shared/egress-addresses.d.mts");
   });
 
   it("counts a file beside one a job loads, other than code, as read by it", () => {

@@ -4,6 +4,7 @@ import { reserveConnectionPage } from "@/lib/connector-oauth";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { AppsSection } from "./AppsSection";
+import { MyServers, type MyServer } from "./MyServers";
 import { ServiceIcon } from "./ServiceIcon";
 import { Switch } from "./SettingsPrimitives";
 
@@ -15,6 +16,7 @@ interface Mine {
   ownApps?: "needs-key";
   apps?: Array<{ slug: string; name: string; connected: boolean; reconnect?: boolean }>;
   bots?: Array<{ id: string; name: string; own: boolean; allowed: boolean; sharedFolder: boolean }>;
+  mcp?: MyServer[];
 }
 
 const ACTION = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors hover:bg-raised-hover disabled:opacity-40";
@@ -23,9 +25,12 @@ const PATH = "/api/team/my-connections";
 const RECHECK_MS = 5_000;
 
 /** A person's own accounts and the bots they serve. Nothing at all on a server without personal connections.
- * `onApps` hears which apps are listed here, so the company's catalog leaves them out: none while there is no section. */
-export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }) {
+ * `onApps` hears which apps are listed here, so the company's catalog leaves them out: none while there is no section or
+ * it is closed, when their tiles there say why. `standalone` is for when this is the whole screen: it then says that it is
+ * loading, or that the read failed, where beside the catalog it says nothing. */
+export function MyConnections({ onApps, standalone }: { onApps?: (slugs: string[]) => void; standalone?: boolean }) {
   const [mine, setMine] = useState<Mine | null>(null);
+  const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [signIn, setSignIn] = useState<{ slug: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +39,12 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
   const load = useCallback(() => {
     const read = ++reads.current;
     return api<Mine>(PATH).then((answer) => {
-      if (read === reads.current) setMine(answer);
+      if (read !== reads.current) return;
+      setMine(answer);
+      setUnread(false);
     }, () => {
       // Refused or absent: this server or this session has none, which is not this person's error to read.
+      if (read === reads.current) setUnread(true);
     });
   }, []);
   useEffect(() => {
@@ -78,9 +86,21 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
     await load();
   });
 
-  const listed = mine?.available === undefined ? "" : (mine.apps ?? []).map((app) => app.slug).join(",");
+  const listed = mine?.available ? (mine.apps ?? []).map((app) => app.slug).join(",") : "";
   useEffect(() => { onApps?.(listed ? listed.split(",") : []); }, [listed, onApps]);
 
+  if (standalone && !mine) {
+    return unread ? (
+      <div role="alert" className="flex flex-col items-start gap-3 px-2">
+        <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.empty.errorTitle")}</p>
+        <button type="button" className={ACTION} onClick={() => { setUnread(false); void load(); }}>{t("connectors.action.retry")}</button>
+      </div>
+    ) : (
+      <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-secondary">
+        <Loader2 size={14} className="animate-spin" /> {t("connectors.loadingCatalog")}
+      </div>
+    );
+  }
   if (!mine || mine.available === undefined) return null;
   const blocked = mine.checking ? t("serverError.connections.checking") : !mine.available ? t("serverError.connections.unavailable") : null;
   // With no Composio key there is no app to connect, but which bots her own sign-ins serve is still hers to choose.
@@ -124,6 +144,7 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
               ))}
             </AppsSection>
           )}
+          <MyServers path={PATH} servers={mine.mcp ?? []} reload={load} />
           <section aria-labelledby="my-connections-bots">
             <h3 id="my-connections-bots" className="mb-1.5 px-2 text-[14px] font-semibold leading-5 text-ink">{t("myConnections.bots")}</h3>
             {(mine.bots ?? []).map((bot) => (

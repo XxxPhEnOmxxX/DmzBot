@@ -260,6 +260,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/tts/voices"),
   base(["GET"], "/api/updates/check"),
   base(["GET"], "/api/vault"),
+  base(["DELETE"], "/api/vault/logins/:id"),
   base(["DELETE"], "/api/vault/secrets/:id"),
   base(["GET"], "/api/webhooks"),
   base(["GET"], "/api/workspace/banner"),
@@ -267,7 +268,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
 
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
-  need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"),
+  // Its owner too, while nobody else has anything with it (server/host/bot-delete-refusal.ts).
+  { ...need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"), ownerToo: true },
   need("bots.manage", "/api/bots/:id/access", ["PUT"], "who may use a bot is for who manages bots to say, not for its owner"),
   need("rooms.create", "/api/groups", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/default", ["POST"], "a new room"),
@@ -355,6 +357,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/bursts/*"),
   need("server.manage", "/api/inbox/*"),
   need("server.manage", "/api/team/*"),
+  need("connectors.manage", "/api/team/connection-scopes", ["PUT"], "who connects an app or a server is a choice about connectors"),
   need("bots.manage", "/api/team/reports-to", ["PUT"], "who owns many bots at once"),
   need("server.manage", "/api/threads/*"),
   need("server.manage", "/api/groups/*"),
@@ -381,6 +384,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["POST"], "history/rollback"),
   ownerToo(["GET", "POST"], "skills"),
   ownerToo(["GET", "PATCH", "DELETE"], "skills/:name"),
+  ownerToo(["POST", "DELETE"], "skills/:name/all-bots"),
   ownerToo(["POST"], "skill-template"),
   ownerToo(["PUT"], "skills-library"),
   ownerToo(["DELETE"], "skills-library/:name"),
@@ -424,6 +428,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/fleet/*", "no route here: the client still names it (WorkspacesSection), and the line goes with it"),
   off("/api/phones/*", "phones of a Team Cloud"),
   off("/api/usb-phones/*", "phones of a Team Cloud"),
+  // Each person brings their own AI apps' folders into their own bots (2026-12-17-17); the handler decides the rest.
+  base(["POST"], "/api/setup-import/preview"),
+  base(["POST"], "/api/setup-import/apply"),
   off("/api/setup-import/*", "the import of a Cloud's setup"),
   off("/api/places/*", "local mode: the person's other places, 2026-12-14-26"),
   off("/api/desktop/*", "local mode: a lent computer's control, 2026-12-14-26"),

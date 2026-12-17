@@ -19,6 +19,8 @@ export interface MemoryHistoryDeps {
   /** Throws the spend limit's own refusal (`code` "spend_cap") when it stops a model call for this layer's bot now. */
   assertWithinLimit(layer: string): void;
   threadTitle(layer: string, threadId: string): string | undefined;
+  /** What a person is called; a history never shows their key. */
+  nameOf?(person: string): string | undefined;
 }
 
 const OWN = /^\/api\/bots\/([\w-]+)\/memory\/mine\/(journal|upkeep|tidy|journal\/([\w-]+)\/revert)$/;
@@ -37,9 +39,10 @@ export function createMemoryHistoryRoutes(deps: MemoryHistoryDeps): RouteHandler
     // A room's history never shows what came from a conversation that is not the room's.
     const shown = (entry: MemoryJournalEntry) => !room || !entry.threadId || deps.ofRoom(room[1]!, entry.threadId);
     const forClient = (entry: MemoryJournalEntry) => {
-      const { before: _before, ...visible } = entry;
+      const { before: _before, by, ...visible } = entry;
       const threadTitle = entry.threadId ? deps.threadTitle(layer, entry.threadId) : undefined;
-      return threadTitle ? { ...visible, threadTitle } : visible;
+      const name = by ? deps.nameOf?.(by) : undefined;
+      return { ...visible, ...(threadTitle ? { threadTitle } : {}), ...(name ? { by: name } : {}) };
     };
 
     if (what === "upkeep") return json(res, 200, { enabled: deps.upkeepOn(layer), ...deps.upkeep.status(layer) });

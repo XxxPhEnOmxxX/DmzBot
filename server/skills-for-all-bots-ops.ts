@@ -8,7 +8,7 @@ import { installLibrarySkill, readLibrarySkillFile, readSkillLibraryIndex, retir
 import { librarySkillFiles, ownSkillFiles } from "./skill-side-files.ts";
 import { installSkill, listSkills, readManifest, readSkillFile, removeSkill, setSharedSkillMark, setSharedSkills, setSkillEnabled } from "./skills.ts";
 import {
-  allBotsRoot, allBotsScopeOfBot, allBotsStore, botsInAllBotsScope, ensureAllBotsStore, entryKey, forgetAllBotsStore, sharedMarkCurrent,
+  allBotsDeliversTo, allBotsPerPerson, allBotsRoot, allBotsScopeOfBot, allBotsStore, botsInAllBotsScope, ensureAllBotsStore, entryKey, forgetAllBotsStore, sharedMarkCurrent,
   wireSkillsForAllBots, type AllBotsBot,
 } from "./skills-for-all-bots.ts";
 
@@ -44,12 +44,15 @@ const syncing = new Set<string>();
 /** Own copies already found to differ from the person's, so a listing does not read them again. */
 const differs = new Set<string>();
 
-function installCopy(botId: string, scope: string, store: string, name: string, enabled: boolean, adopted?: true): boolean {
+/** `asked`: the bot the change was asked through. In server mode a copy the security check flagged arrives off on every
+ * other bot, one made later too, until the person turns it on there. */
+function installCopy(botId: string, scope: string, store: string, name: string, enabled: boolean, adopted?: true, asked?: boolean): boolean {
   const copy = sharedCopy(scope, name), entry = allBotsStore(scope).entries[name];
   if (!copy || !entry) return false;
   const installed = installSkill(botId, copy.source, [{ path: "SKILL.md", content: copy.skillMd }, ...copy.files]);
   if ("error" in installed) return false;
-  if (enabled && "error" in setSkillEnabled(botId, name, true)) return false;
+  const held = allBotsPerPerson() && !asked && installed.warnings.length > 0;
+  if (enabled && !held && "error" in setSkillEnabled(botId, name, true)) return false;
   setSharedSkillMark(botId, name, { store, sha256: entryKey(entry), ...(adopted ? { adopted } : {}) });
   return true;
 }
@@ -68,7 +71,8 @@ export function wireAllBotsSkills(next: Parameters<typeof wireSkillsForAllBots>[
   setSharedSkills(next ? { list: (botId) => { syncBotCopies(next.bot(botId)); }, current: sharedMarkCurrent } : null);
 }
 
-export function syncInScope(botId: string, scope: string): string[] {
+export function syncInScope(botId: string, scope: string, asked?: string): string[] {
+  if (!allBotsDeliversTo(botId, scope)) return [];
   const store = allBotsStore(scope);
   if (!store.id || syncing.has(botId)) return [];
   syncing.add(botId);
@@ -83,13 +87,13 @@ export function syncInScope(botId: string, scope: string): string[] {
         if (mark.adopted) setSharedSkillMark(botId, name, undefined);
         else if ("error" in removeSkill(botId, name)) failed.push(name);
       } else if (mark.sha256 !== entryKey(wanted)) {
-        if ("error" in removeSkill(botId, name) || !installCopy(botId, scope, store.id, name, entry.enabled, mark.adopted)) failed.push(name);
+        if ("error" in removeSkill(botId, name) || !installCopy(botId, scope, store.id, name, entry.enabled, mark.adopted, asked === name)) failed.push(name);
       }
     }
     for (const [name, wanted] of Object.entries(store.entries)) {
       const entry = manifest[name];
       if (!entry) {
-        if (!installCopy(botId, scope, store.id, name, true)) failed.push(name);
+        if (!installCopy(botId, scope, store.id, name, true, undefined, asked === name)) failed.push(name);
         continue;
       }
       if (entry.allBots?.store === store.id) continue;
@@ -111,24 +115,27 @@ export interface Fanned {
   kept: string[];
   /** Bots that could not be brought in step yet; their next listing tries again. */
   failed: string[];
+  /** Server mode: bots where a flagged skill arrived turned off. */
+  off?: string[];
 }
 
-function fanOut(scope: string, name: string): Fanned {
-  const kept: string[] = [], failed: string[] = [];
+function fanOut(scope: string, name: string, askedBy?: string): Fanned {
+  const kept: string[] = [], failed: string[] = [], off: string[] = [];
   const store = allBotsStore(scope);
   for (const bot of botsInAllBotsScope(scope)) {
-    if (syncInScope(bot.id, scope).includes(name)) failed.push(bot.id);
+    if (syncInScope(bot.id, scope, bot.id === askedBy ? name : undefined).includes(name)) failed.push(bot.id);
     const entry = readManifest(bot.id)[name];
     if (store.entries[name] && entry && entry.allBots?.store !== store.id) kept.push(bot.id);
+    else if (allBotsPerPerson() && bot.id !== askedBy && entry && !entry.enabled && entry.warnings.length) off.push(bot.id);
   }
-  return { kept, failed };
+  return { kept, failed, ...(off.length ? { off } : {}) };
 }
 
 /** Adds the skill to every bot of the person's, or replaces the copy they share. The record changes all at once or not at
  * all: when a replacement cannot be stored, the copy it replaced is put back. */
-export function putOnAllBots(scope: string, name: string, copy: SkillCopy): Fanned | { error: string } {
+export function putOnAllBots(scope: string, name: string, copy: SkillCopy, askedBy?: string): Fanned | { error: string } {
   const root = allBotsRoot(scope);
-  ensureAllBotsStore(scope);
+  if (!ensureAllBotsStore(scope)) return { error: "the folder of your skills for all bots belongs to someone else; nothing was changed" };
   const current = readSkillLibraryIndex(root)[name];
   const existing = current ? sharedCopy(scope, name) : null;
   if (current && !existing) return { error: `the copy of "${name}" on all your bots changed outside DmzBot; remove it and add it again` };
@@ -154,7 +161,7 @@ export function putOnAllBots(scope: string, name: string, copy: SkillCopy): Fann
   } finally {
     forgetAllBotsStore(scope);
   }
-  return fanOut(scope, name);
+  return fanOut(scope, name, askedBy);
 }
 
 export interface Removed extends Fanned {

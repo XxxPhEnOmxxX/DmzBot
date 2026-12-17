@@ -29,8 +29,8 @@ vi.mock("node:dns/promises", async (original) => {
   return { ...actual, lookup };
 });
 
-vi.mock("../electron/egress-addresses.mjs", async (original) => {
-  const actual = await original<typeof import("../electron/egress-addresses.mjs")>();
+vi.mock("../shared/egress-addresses.mjs", async (original) => {
+  const actual = await original<typeof import("../shared/egress-addresses.mjs")>();
   return { ...actual, addressClass: (address: string, own?: Parameters<typeof actual.addressClass>[1]) => (treatedPublic.has(address) ? "public" : actual.addressClass(address, own)) };
 });
 

@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { cleanWorkspaceDir, profileDir, profilesDir } from "./clean-workspace.mjs";
-import { acquireDataDirLease, clearRecordsAnotherMachineLeftInOwnFolder } from "./data-dir-lease.mjs";
+import { acquireDataDirLease, clearRecordsAnotherMachineLeftInOwnFolder } from "../shared/data-dir-lease.mjs";
 import { acquireOwnFolderLease, ownFolder } from "./own-folder-lease.mjs";
 
 // "This computer" on the rail that never opens, at every start: its profile's folder holds a lease record another

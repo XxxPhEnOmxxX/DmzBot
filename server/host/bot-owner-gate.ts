@@ -27,7 +27,8 @@ const refuse = (status: number, error: string): never => {
   throw Object.assign(new Error(error), { status });
 };
 const hiddenRow = (visible: VisibleSet, row: Row): boolean => {
-  if (typeof row.threadId === "string" && visible.hides(row.threadId)) return true;
+  // An empty id is no conversation at all (a page's connector call, connector-gate.ts).
+  if (typeof row.threadId === "string" && row.threadId && visible.hides(row.threadId)) return true;
   const notes = typeof row.path === "string" ? /^memory\/threads\/([\w-]+)\.md$/.exec(row.path)?.[1] : undefined;
   return notes !== undefined && row.path === threadNotesPath(notes) && visible.hides(notes);
 };
@@ -37,7 +38,7 @@ export function createBotOwnerGate(deps: BotOwnerGateDeps) {
   return function ownerRefusal(req: IncomingMessage, res: ServerResponse | undefined, auth: RequestAuth, method: string, path: string, visible: VisibleSet) {
     if (auth.kind !== "session" || !auth.principal || !findRoute(method, path)?.ownerToo) return null;
     const roomId = /^\/api\/groups\/([\w-]+)$/.exec(path)?.[1];
-    const botId = /^\/api\/bots\/([\w-]+)\//.exec(path)?.[1] ?? "";
+    const botId = /^\/api\/bots\/([\w-]+)(?:\/|$)/.exec(path)?.[1] ?? "";
     // Removing a skill from every bot is the company's, not one bot's.
     const everyBot = new URL(req.url ?? "/", "http://local").searchParams.get("scope") === "all-bots";
     const judge = () => {

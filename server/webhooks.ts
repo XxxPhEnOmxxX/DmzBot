@@ -65,7 +65,7 @@ export interface WebhookManagerOptions {
   file?: string;
   now?: () => number;
   emit?: (event: WebhookManagerEvent) => void;
-  canChooseEventThread?: (botId: string, threadId: string) => boolean;
+  canChooseEventThread?: (botId: string, threadId: string, author?: string) => boolean;
   botState: (botId: string) => "ready" | "busy" | "missing";
   enqueue: (input: {
     webhookId: string;
@@ -555,7 +555,7 @@ export class WebhookManager {
     });
     if (this.options.botState(clean.botId) === "missing") fail(400, "That bot no longer exists");
     if (clean.groupId) this.assertRoomMember(clean.botId, clean.groupId);
-    if (patch.preferredThreadId && (clean.groupId || !this.options.canChooseEventThread?.(clean.botId, patch.preferredThreadId))) fail(400, "Choose an available conversation belonging to this bot");
+    if (patch.preferredThreadId && (clean.groupId || !this.options.canChooseEventThread?.(clean.botId, patch.preferredThreadId, trigger.createdBy))) fail(400, "Choose an available conversation belonging to this bot");
     if (clean.botId !== trigger.botId || clean.groupId) {
       delete trigger.lastReportedThreadId;
       delete trigger.resultsThreadId;
@@ -853,7 +853,7 @@ export class WebhookManager {
     if ("receipt" in admitted) return admitted.receipt;
     const { deliveryId } = admitted;
     const choice = trigger.preferredThreadId ?? trigger.lastReportedThreadId;
-    const preferred = choice && this.options.canChooseEventThread?.(trigger.botId, choice) ? choice : undefined;
+    const preferred = choice && this.options.canChooseEventThread?.(trigger.botId, choice, trigger.createdBy) ? choice : undefined;
     if (trigger.delivery === "post") {
       // Never fall through to a task run.
       if (!this.options.post) fail(503, "This server cannot post webhook messages to chat");
@@ -867,7 +867,7 @@ export class WebhookManager {
       const text =
         raw && typeof raw === "object" && typeof raw.text === "string" && raw.text.trim() ? raw.text : serializePayload(event.payload);
       this.options.post(trigger.botId, threadId, text.slice(0, 20000));
-      if (this.options.canChooseEventThread?.(trigger.botId, threadId)) trigger.lastReportedThreadId = threadId;
+      if (this.options.canChooseEventThread?.(trigger.botId, threadId, trigger.createdBy)) trigger.lastReportedThreadId = threadId;
       this.deliveries.push({ key: `${trigger.endpointId}:${deliveryId}`, runId: "post", at: now });
       if (this.deliveries.length > MAX_DELIVERIES) this.deliveries.splice(0, this.deliveries.length - MAX_DELIVERIES);
       trigger.lastReceivedAt = now;

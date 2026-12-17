@@ -87,7 +87,7 @@ it("creates new bots at Full access by default, and keeps the narrower level a p
 });
 
 describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (prefix, level) => {
-  // Server mode keeps one Chief per person, so each level promotes its own; a bot's capability acts for whoever wrote in
+  // Each level promotes its own Chief; a bot's capability acts for whoever wrote in
   // the conversation, so the owner asks it for the work first.
   beforeAll(async () => {
     const chief = await bot(`${prefix} Chief`);
