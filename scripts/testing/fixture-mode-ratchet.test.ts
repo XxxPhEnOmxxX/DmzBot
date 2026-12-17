@@ -241,13 +241,11 @@ const STILL_LOCAL: readonly string[] = [
   "server/team-lifecycle.e2e.test.ts",
   "server/team-setup.e2e.test.ts",
   "server/themes.tool.e2e.test.ts",
-  "server/thread-aware-bots.e2e.test.ts",
   "server/thread-memory.e2e.test.ts",
   "server/trust-controls.e2e.test.ts",
   "server/two-places.e2e.test.ts",
   "server/usage-attribution.e2e.test.ts",
   "server/verification-fixture.e2e.test.ts",
-  "server/vps-routing.test.ts",
   "server/workspace-backup-workflow.test.ts",
   "server/x-research.e2e.test.ts",
 ];
