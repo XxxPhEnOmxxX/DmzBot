@@ -60,6 +60,9 @@ export interface TeamConnectionsHostDeps {
   /** A Team Cloud's team; in server mode this installation, its id the one Composio users are made from. */
   team: Pick<CloudTeam, "id" | "name"> | null;
   server?: ServerConnectionRules;
+  /** A sign-in of a person's own kept outside this host, by the name a bot calls it ("GitHub"); null when they have
+   * none. Counted with their apps and servers for handing work on. */
+  ownElsewhere?(person: string): string | null;
   dataDir: string;
   cfg: () => AppConfig;
   /** The Admin's origin (DMZ_CLOUD_ADMIN_URL): a member connects their own on their team's page there. */
@@ -287,6 +290,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   };
   /** Whether a person connected anything of their own here: an app installation, or a key or sign-in for a server. */
   const hasOwn = (person: string): boolean => {
+    if (deps.ownElsewhere?.(person)) return true;
     if (personApps().length && people.appsAccess(person)) return true;
     return personMcp().some((name) => {
       const server = teamServer(name);
@@ -498,7 +502,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       const acting = person ? null : actingFor(threadId, generation);
       if (acting) {
         const who = nameOf(acting);
-        const these = `${list(names)} ${names.length === 1 ? "is" : "are"} each person's own in ${team.name}`;
+        const elsewhereName = deps.ownElsewhere?.(acting);
+        const all = elsewhereName ? [...names, elsewhereName] : names;
+        const these = `${list(all)} ${all.length === 1 ? "is" : "are"} each person's own in ${team.name}`;
         return hasOwn(acting)
           ? ` ${these}, used only in a chat that is theirs alone. Others read this chat, so ${who}'s own aren't here: what they bring back would be read here. If the task needs one, don't try it another way (the browser or another tool). ${handOnHow(who)}`
           : ` ${these}, and ${who} hasn't connected any yet. If the task needs one, don't try it another way (the browser or another tool): reply with one plain line and nothing more about it: "Connect your <name> ${ownPage(acting) ? `here: ${ownPage(acting)}` : elsewhere}".`;

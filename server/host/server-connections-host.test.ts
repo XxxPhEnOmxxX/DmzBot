@@ -19,7 +19,7 @@ const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "ben-
 /** Whose bot each is. */
 const OWNERS: Record<string, string | null> = { adas: ADA, bens: BEN, nobodys: null };
 
-function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown> } = {}) {
+function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown>; ownElsewhere?: (person: string) => string | null } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-connections-"));
   const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN, "room-chat": ADA, "adm-chat": ADM, ...options.requester };
   const state = { available: true, checking: false, disabled: new Set<string>(), unreadable: new Set<string>() };
@@ -55,6 +55,7 @@ function setup(options: { requester?: Record<string, string>; servers?: Record<s
       return [name, { type: "http", url: server.url, headers: server.headers } as McpServerSpec];
     })),
     isOwnerLive: () => true,
+    ...(options.ownElsewhere ? { ownElsewhere: options.ownElsewhere } : {}),
     composio: composio as never,
   });
   /** As if each had connected before: their Composio user in the company's project. */
@@ -157,6 +158,26 @@ describe("whether her own sign-ins serve a bot, for another kind of connection",
     state.disabled.clear();
     state.available = false;
     expect(host.serves(ADA, "adas")).toBe(false);
+  });
+});
+
+describe("a sign-in of hers kept elsewhere (GitHub)", () => {
+  const github = { ownElsewhere: (person: string) => (person === ADA ? "GitHub" : null) };
+  it("hands her room request on to her private chat, with no app or server of hers", () => {
+    expect(setup(github).host.handOnFor("room-chat", "gen")).toBe(ADA);
+    expect(setup().host.handOnFor("room-chat", "gen")).toBeNull();
+    expect(setup({ ...github, requester: { "room-chat": BEN } }).host.handOnFor("room-chat", "gen")).toBeNull();
+  });
+  it("is named where others read, with how to get it done", () => {
+    const told = setup(github).host.prompt("room-chat", "gen", {}, "adas");
+    expect(told).toMatch(/GitHub/);
+    expect(told).toMatch(/hand that part on/);
+    expect(setup().host.prompt("room-chat", "gen", {}, "adas")).not.toMatch(/GitHub|hand that part on/);
+  });
+  it("hands nothing on while the server may not hold connections", () => {
+    const { host, state } = setup(github);
+    state.available = false;
+    expect(host.handOnFor("room-chat", "gen")).toBeNull();
   });
 });
 
