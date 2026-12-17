@@ -33,7 +33,8 @@ describe("the route-permission table", () => {
 
   // Server mode gives any person these on purpose, which local mode keeps to its admin (2026-12-17-08: voice, checked
   // per person by server/host/voice-access.ts).
-  const RELEASED = new Set(["/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe"]);
+  const RELEASED = new Set(["/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
+    "/api/check-backs/:id/cancel", "/api/groups/order", "/api/groups/:id/holds"]); // 2026-12-17-10: the line's asker or the room, checked by their routes
 
   it("never gives a person more than the scope gate does", () => {
     const wrong: string[] = [];

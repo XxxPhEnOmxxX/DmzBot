@@ -20,7 +20,8 @@ export interface RouteEntry {
   path: string;
   rule: RouteRule;
   why?: string;
-  /** The bot's owner passes too, without the permission (server/host/bot-owner-gate.ts, which refuses everyone else). */
+  /** The bot's owner, or the room's creator, passes too without the permission (server/host/bot-owner-gate.ts, which
+   * refuses everyone else). */
   ownerToo?: true;
 }
 
@@ -154,6 +155,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/events"),
   base(["POST"], "/api/files"),
   base(["PATCH"], "/api/groups/:id"),
+  base(["POST"], "/api/check-backs/:id/cancel"),
+  base(["PUT"], "/api/groups/order"),
+  base(["POST"], "/api/groups/:id/holds"),
   base(["POST"], "/api/groups/:id/interrupt"),
   base(["POST"], "/api/groups/:id/members/:id/compact"),
   base(["POST"], "/api/groups/:id/messages"),
@@ -334,6 +338,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.manage", "/api/team/reports-to", ["PUT"], "who owns many bots at once"),
   need("server.manage", "/api/threads/*"),
   need("server.manage", "/api/groups/*"),
+  // Whoever created a room deletes it (2026-12-17-10).
+  { ...row(["DELETE"], "/api/groups/:id", "server.manage"), ownerToo: true },
   need("server.manage", "/api/tts/*"),
   need("server.manage", "/api/auth/sessions/*"),
   need("server.manage", "/api/files", ["GET", "PUT", "PATCH", "DELETE"]),

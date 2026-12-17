@@ -15,6 +15,7 @@ import { may, type RequestAuth } from "../request-auth.ts";
 
 export interface BotOwnerGateDeps {
   bot(botId: string): OwnedBot | undefined;
+  room?(groupId: string): { createdBy?: string } | undefined;
   /** Throws the refusal of new spending a reached budget or usage cap holds. */
   assertBudget?(botId: string): void;
 }
@@ -33,7 +34,10 @@ const hiddenRow = (visible: VisibleSet, row: Row): boolean => {
 export function createBotOwnerGate(deps: BotOwnerGateDeps) {
   /** Null to let the request through, else the refusal (403). Throws the 404 of what names another person's conversation. */
   return function ownerRefusal(req: IncomingMessage, res: ServerResponse | undefined, auth: RequestAuth, method: string, path: string, visible: VisibleSet) {
-    if (auth.kind !== "session" || !auth.principal || !findRoute(method, path)?.ownerToo || may(auth, "bots.manage")) return null;
+    if (auth.kind !== "session" || !auth.principal || !findRoute(method, path)?.ownerToo) return null;
+    const roomId = /^\/api\/groups\/([\w-]+)$/.exec(path)?.[1];
+    if (roomId) return may(auth, "server.manage") || deps.room?.(roomId)?.createdBy === personKey(auth.session) ? null : permissionRefusal("server.manage");
+    if (may(auth, "bots.manage")) return null;
     const botId = /^\/api\/bots\/([\w-]+)\//.exec(path)?.[1] ?? "";
     const bot = deps.bot(botId);
     const owns = bot !== undefined && botOwner(bot) === personKey(auth.session);

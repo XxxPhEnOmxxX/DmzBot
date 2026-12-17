@@ -130,7 +130,7 @@ export function createBotAccessHost(deps: BotAccessHostDeps) {
     run: (id) => runOf(deps.routines(), id),
     routineWriter: deps.routineWriter,
   });
-  const ownerRefusal = createBotOwnerGate({ bot: (id) => deps.store().bot(id) ?? undefined, assertBudget: deps.assertBudget });
+  const ownerRefusal = createBotOwnerGate({ bot: (id) => deps.store().bot(id) ?? undefined, room: (id) => deps.store().group(id), assertBudget: deps.assertBudget });
   const accessRefusal = (req: IncomingMessage, auth: RequestAuth, method: string, path: string, visible: VisibleSet, res?: ServerResponse) =>
     ownerRefusal(req, res, auth, method, path, visible) ?? resourceRefusal(req, auth, method, path, visible);
   function cardRefusal(auth: RequestAuth, threadId: string, requestId: string): string | null {
