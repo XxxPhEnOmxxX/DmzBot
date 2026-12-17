@@ -192,7 +192,7 @@ describe("input to a page on the default browser engine", () => {
     const results = () => evidence().flatMap((turn: any) => turn.evidence).filter((entry: any) => entry.step?.server === "browser").map((entry: any) => entry.response.result.isError === true);
     await expect.poll(results, { timeout: 180_000, interval: 200 }).toEqual([false, false, false, true]);
     await expect.poll(() => seen.includes("click:true") && seen.includes("input:hello"), { timeout: 15_000, interval: 100 }).toBe(true);
-    await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: bot click dropped reason=target_not_found engine=agent-browser transport=tools");
+    await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: bot click dropped reason=target_not_found engine=chrome transport=tools");
     expect(serverLog()).not.toContain("#missing");
   }, 300_000);
 
@@ -220,7 +220,7 @@ describe("input to a page on the default browser engine", () => {
       expect(await post({ type: "release" })).toEqual({ status: 200, body: { ok: true } });
       const refused = await post(mouse("down", PRESS));
       expect(refused).toEqual({ status: 409, body: { error: "Browser control changed. Try again." } });
-      await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: person input_mouse dropped reason=not_controlling engine=agent-browser transport=v1");
+      await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: person input_mouse dropped reason=not_controlling engine=chrome transport=v1");
       expect(seen.filter((entry) => entry.startsWith("click:"))).toEqual(["click:true"]);
     } finally {
       await post({ type: "release" }).catch(() => undefined);
