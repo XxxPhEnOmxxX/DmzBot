@@ -94,7 +94,8 @@ describe("a turn a member asked for", () => {
     expect(await post("share", { action: "export" })).toMatchObject(REFUSED("bots.manage"));
     expect(await post("team-setup-requests", { plan: { reason: "Hands", operations: [{ action: "create", key: "a", fields: { name: "Atlas" } }] } })).toMatchObject(REFUSED("bots.create"));
     for (const path of ["profile-requests", "model-requests"]) expect(await post(path, { changes: { title: "Counts" }, reason: "Because" })).toMatchObject(REFUSED("bots.manage"));
-    for (const path of ["memory", "memory/log"]) expect(await post(path, { action: "append", text: "The hall has nine chairs." })).toMatchObject(REFUSED("bots.manage"));
+    // A room's memory is its readers' to add to (2026-12-17-28); memory-room-member.e2e.test.ts has what stays with bots.manage.
+    for (const path of ["memory", "memory/log"]) expect((await post(path, { action: "append", text: "The hall has nine chairs." })).status).toBe(200);
   });
 
   it("is refused the same way through the HTTP MCP transport: the route behind it checks its own permission", async () => {

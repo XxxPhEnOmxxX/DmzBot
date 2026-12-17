@@ -7763,6 +7763,7 @@
   "memory.source.organize": "organizado em tópicos",
   "memory.source.capture": "identificado em uma conversa",
   "memory.source.captureWithTitle": "identificado na conversa “{title}”",
+  "memory.requestedBy": "pedido por {name}",
   "memory.source.chat": "da conversa “{title}”",
   "memory.source.task": "durante uma tarefa",
   "memory.source.settings": "em Configurações",

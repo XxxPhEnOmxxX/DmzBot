@@ -13620,7 +13620,15 @@
       "server.automations.pausedTitle": "c3227057ef742dde6a7ae43e9371a91fa2830da6035244f0cc76dc5a33c2679a",
       "server.automations.pausedNotice": "ddf0d2f6addfab04d5f2a676da58f6021f2e248f964ea131ac5a1ab54dddcce5",
       "server.automations.noAuthorNotice": "5b58179026d9c0ad6de6b66d7d2abecd42c3d7db20dcc819032dbdc7aeaa20af",
-      "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6"
+      "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6",
+      "approvalMode.customNeedsAdmin": "c63df80f197283a3eb92c18f52f34b136d2a356f9d6084d86de6ed7be3020643",
+      "approvalMode.customNeedsAdminDot": "ba3b59fa2d449dfc4e6f5c8a2de59fea6431edabfaa42b12d406e04bd6a69262",
+      "engineCliReason.engineChecking": "29216dd12598e3b5ed5fe29aa86755bbd095feb295d05b9b9e711d6ebc86d61b",
+      "room.panel.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
+      "room.panel.memory.intro": "e45c80c9fe64612c431563874edfc068ac4a16e01aadb17294d3b78b4f11cfc3",
+      "memory.history.readOnly": "1887cb675bb17825d088c27bf9951c01bc0ece850248054df89506f25d50b31f",
+      "memory.requestedBy": "94a960634f2d0490f4a3f0a2054387d62f4517fa1216bcc39d0f14944c5e25d0",
+      "brief.card.introInternal": "4fa7b126e9faad4bbfb0b7a5c350e1915296d222e96c84801fecf9828063358a"
     }
   }
 }

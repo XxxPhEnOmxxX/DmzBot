@@ -57,6 +57,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/host/session-bearer.e2e.test.ts",
   "server/forgotten-per-person.e2e.test.ts",
   "server/memory-history.e2e.test.ts",
+  "server/memory-room-member.e2e.test.ts",
   "server/identity/automation-authorship.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",
   "server/identity/deleted-conversations.e2e.test.ts",
