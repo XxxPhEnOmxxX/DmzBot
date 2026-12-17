@@ -175,7 +175,7 @@ export function createBotLinkHost(deps: BotLinkHostDeps) {
     // A personal Cloud issues no session without its owner's scopes, so the link's carries them; `linkSessionRefusal`
     // (wired where requests are admitted) keeps it to the link's own routes.
     issue: (auth, label, computerId, invite) => {
-      const issued = deps.sessions.issue({ label, scopes: [...auth.scopes], userId: invite ? inviteSessionUser(computerId) : linkSessionUser(computerId), ...(invite ? { expiresInMs: INVITE_MS } : {}),
+      const issued = deps.sessions.issue({ label, scopes: auth.kind === "turn" ? [] : [...auth.scopes], userId: invite ? inviteSessionUser(computerId) : linkSessionUser(computerId), ...(invite ? { expiresInMs: INVITE_MS } : {}),
         ...(auth.kind === "session" && auth.session.email ? { email: auth.session.email } : {}) });
       return { token: issued.token, sessionId: issued.session.id };
     },

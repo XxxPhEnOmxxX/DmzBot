@@ -993,3 +993,45 @@ Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada
 - A guarda contra chamadas bloqueantes (`electron/cua-launch.test.mjs`) passa a cobrir também `shared/`.
 - Depois de juntar a `main` com o 4a.0: 372 testes em 10 arquivos (catraca, `ci-scope`, tamanho de arquivo, `safe-fetch`, portão de rede, vínculo de aparelhos, textos), limites de camada e typecheck sem erro. A suíte ampla fica no CI.
 - Limite: Windows não verificado (`docs/changes/decisions.md#windows-fora-do-ci`), inclusive os casos de Windows de `data-dir-lease`.
+
+## Passo 4a.1: auth próprio do turno (17/12)
+
+- `RequestAuth` ganha `{ kind: "turn" }`, sem `scopes` nem `trust`, devolvido só pelo ramo da regra `turn` (modo servidor). O portão o recusa (403) fora de `/api/internal/`, mesmo que a tabela e o juiz aceitem. O modo local não muda.
+- Quem o turno representa continua em `turnActors.turnActorOf`; o que ele pode, em `mayTurn`. Nenhuma fonte nova.
+- O filtro de visibilidade de pessoa, no portão do `index.ts`, fica explicitamente fora do turno, como antes: com `viewerFor` cego e sem a exceção, o turno recebia 404 ao ler a própria conversa e os bots das respostas internas ganhavam `yourAccess`.
+- Respondem "não" agora, e antes respondiam "sim" ao auth de serviço (nenhum alcançável por um turno): `trustRefusal`, `mayRunCommands`, `memberDeleteRefusal`, a continuação de trabalho parado (`limit-resume-access`), `PUT /api/config`, criar e alterar bot pelas rotas de pessoa, e a visão do X de quem administra provedores. `team-owners.viewer` deixa de dar `admin` ao turno e mantém `service`.
+- `github/git-credential.ts`: o turno é recusado. A rota não é interna (`server.manage` em `route-permissions.ts`), o turno nunca chega a ela, e ela não passa a usar `mayTurn`.
+- Lido e não corrigido (fora do plano, não testado): no modo servidor o helper de git sem caixa leva sempre 401, porque o segredo dele não é sessão (`server/github/git-credential.ts:55`, `server/identity/route-permissions.ts:347`, `enabled: () => !botBox.enabled()` no `index.ts`).
+
+### Leitores que seguem tratando o turno como o chamador local
+
+Perguntam só "é sessão?". Só rotas de pessoa os alcançam, e o portão não leva o turno a elas. Não endurecidos um a um (decisão da sessão Chefe):
+
+- portões que deixam passar: `host/bot-owner-gate.ts`, `host/bot-access-gate.ts` (chamado no portão também para o turno, e precisa continuar deixando), `host/team-routines.ts` (`justMe`), `routes/pairing-code.ts` (não confere quem pede);
+- sem efeito de permissão (chave, nome, filtro ou "não é pessoa"): `automation-authority`, `bot-delete-refusal`, `email-draft-host`, `mcp-sign-in-cards`, `own-dmzbot`, `own-home`, `person-bot-order`, `person-cards`, `private-records`, `room-reads`, `run-owner`, `team-messages`, `team-presence-host`, `vault-readers`, `voice-access`, `workspace-requester`, `live-call-controller`, `message-media-links`, `new-bot-sharing`, `setup-request`, `side-conversations`, `usage-ledger`, `workspace-backup-http`, e em `routes/`: `bot-link`, `bot-memory`, `bot-settings`, `browser-viewers`, `channels`, `chat-apps`, `computers`, `connectors`, `desktop-viewer`, `extension-login`, `github-sign-in`, `groups`, `identity-admin`, `identity-me`, `instances`, `jobs`, `mcp-servers`, `move-freeze`, `own-sign-in`, `phone-screen`, `pinned-client-thread`, `published-pages`, `routines`, `setup-import`, `setup-import-upload`, `share-computer`, `shared-computers`, `skills-for-all-bots`, `status`, `tasks`, `team-connections`, `threads`;
+- guardas que só restringem o chamador local com bot ocupado (`routes/bot-patch.ts`, `routes/tasks.ts`, `routes/bots-create.ts`) não se aplicariam ao turno;
+- `app-settings/registry.ts` monta um auth de loopback com `admin` para o `app_settings`; não vem do pedido e sai com o 4b.
+
+### Vermelho e verde
+
+- Antes: o auth do turno saía `loopback`/`service`; o portão falso respondia a `/api/config`.
+- Com só o tipo novo: `secretAnswerRefusal` devolvia `null` (liberava o segredo de conversa não compartilhada) e `placeInboxViewer` devolvia `owner`.
+- E2E com `viewerFor` cego e sem a exceção: 404 `no such conversation` em `session-read` da própria conversa.
+- Testes novos: `server/turn-auth.test.ts`, `server/turn-auth-gate.test.ts`, `server/turn-auth-internal.e2e.test.ts`.
+
+### Conferência final do 4a.1
+
+- `pnpm typecheck` limpo; `oxlint --deny-warnings` nos arquivos mudados; `server/index.ts` segue com as mesmas linhas.
+- Unidade: 204 arquivos (com catracas), 202 verdes na primeira corrida. As duas falhas eram a entrada ainda ausente em `ci-scope` e a expectativa antiga do turno; corrigidas e reexecutadas.
+- Ponta a ponta: 79 arquivos antigos e o novo, em lotes. `server/surface-pins.e2e.test.ts` falha nos mesmos 3 testes na base ff8294367e. `group-local-vm` e `prepared-threads` falharam em corridas carregadas e passam sozinhos.
+- Testes antigos alterados: em `request-auth-identity.test.ts`, o turno em modo servidor passa a esperar `{ kind: "turn" }` (o de modo local segue `loopback`). Os demais mudaram só o tipo ou a comparação das montagens, porque `scopes` deixou de existir em todos os membros de `RequestAuth`.
+
+### 4a.1: junção com a main (17/12)
+
+Junção com #107, #111, #112, #114 e #115, sem conflitos; `server/index.ts` segue em 14505 linhas. Leitores de auth que chegaram:
+
+- Recusam o turno por exigirem `session`: `email-draft-host`, `server-connections.pageViewer`, `routes/team-connections.sessionPerson` (e, por ele, `mcp-servers` e `settings-own-apps`), o dono do cartão de login MCP (`mayAuthorize`), `vault-readers.viewer` (sem pessoa e sem time).
+- Ainda o tratam como chamador local, atrás do bloqueio do portão: `routes/mcp-servers.ts` (dono `"loopback"` do login MCP) e `mcp-sign-in-cards.browserFor`.
+- Nenhuma rota `/api/internal/*` lê o auth.
+
+Verde depois da junção: typecheck, lint, `i18n:check`, 46 arquivos direcionados (698 testes, 1 pulado) e catracas e guardas (39 arquivos, 123 testes, 3 todo).
