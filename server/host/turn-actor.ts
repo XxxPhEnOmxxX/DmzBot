@@ -87,6 +87,8 @@ export function createTurnActors(records: TurnRecords) {
 
   return {
     registerTurnActor,
+    /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
+    workActorOf: (workId: string): string | null => (records.enabled ? actorOf(chainOrigin(workId)) : null),
     turnActorOf(threadId: string, generation: string): string | null {
       const origin = turns.get(keyOf(threadId, generation));
       return origin ? actorOf(origin) : null;
