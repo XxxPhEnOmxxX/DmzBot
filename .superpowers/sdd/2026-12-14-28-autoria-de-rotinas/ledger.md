@@ -9,6 +9,8 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-15-resto-da-autorida
 | 3. Assumir; rotina privada não é assumida | 65e9ca16, a3a44cc1 |
 | 4. Avisos e Auditoria | 58d13467 |
 | 5. E2e no modo servidor | e5866550 |
+| Revisão: `origin/main` (PRs #80 e #81), sem conflito | be2767d6 |
+| Revisão: autor sem acesso ao bot pausa | 619b0326 |
 
 ## Decisões tomadas na execução
 
@@ -21,9 +23,9 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-15-resto-da-autorida
 - Item desligado por uma pessoa não recebe motivo de pausa e não volta sozinho.
 - Rotina privada é a que mora na conversa privada de alguém. Webhooks e eventos de app não têm essa noção.
 - Um aviso por pessoa para tudo o que pausa na mesma passada.
+- Revisão do orquestrador: o autor precisa poder conversar com o bot (nível `chat`, a mesma visibilidade da conversa); sem isso o item pausa com `author-lacks-access`. Confere no disparo e quando o compartilhamento do bot muda; mudança só na lista de um departamento aparece no disparo.
 
 ## Achados fora do escopo
 
-- O autor que perde o acesso ao bot continua rodando: só a permissão da área é conferida (`server/host/automation-authority.ts`, `blocked`). Achado de acesso; pode afetar respostas, porque o turno segue no bot.
-- O aviso de rotina que falha vai pela conversa da execução (dono do bot), não pelo autor (`server/index.ts:8481`, `routine-failed`). O autor de rotina em bot alheio não é avisado. Não afeta respostas.
+- O aviso de rotina que falha (fica com a 2026-12-17-07) vai pela conversa da execução (dono do bot), não pelo autor (`server/index.ts:8481`, `routine-failed`). O autor de rotina em bot alheio não é avisado. Não afeta respostas.
 - O envio para a nuvem adota registros crus (`server/cloud-send-kinds.ts:340`, `367`, `376`) sem tirar `createdBy`; está `off` no modo servidor.
