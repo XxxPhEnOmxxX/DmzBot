@@ -12,7 +12,8 @@ import { quoteInNote, type WorkOrigin } from "../peer-provenance.ts";
 import { peerName } from "../peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine } from "../server-lines.ts";
-import { classifyRoutineFailure, retriesTeammateThread, type RoutineFailureFacts } from "../routine-recovery.ts";
+import { classifyRoutineFailure, refusedRun, retriesTeammateThread, type RoutineFailureFacts } from "../routine-recovery.ts";
+import { nothingRan } from "../turn-outcome.ts";
 import { queueSteeredMessage } from "../steer-queue.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { Coordinator, CoordinateBotsCall } from "../coordinator.ts";
@@ -288,6 +289,16 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     return store.bots.find((one) => one.id !== bot.id && !one.hidden && one.defaultBot?.person && routing!.personOf(one) === owner) ?? null;
   }
 
+  /** A person's DmzBot spends no turn when the screen already says what happened and what to do (a limit, credits, a
+   * sign-in, a setup, a refusal, a run that never started), nor on a turn that had already done or said something:
+   * running it again could double it (decisions.md#dmzbot-contido). */
+  function screenTells(input: { kind: IncidentKind; detail: string; failure?: string; facts?: RoutineFailureFacts }, threadId: string): boolean {
+    const failure = input.failure ?? input.detail;
+    if (input.kind === "could-not-start" || refusedRun(failure, input.facts) || classifyRoutineFailure(failure, input.facts).kind === "owner") return true;
+    const path = store.activePath(threadId), asked = path.findLastIndex((line) => line.role === "user");
+    return !nothingRan(path.slice(asked + 1), 0, undefined, input.detail);
+  }
+
   /** Whoever asked for work on someone else's bot hears it failed, too. Security invariant: the copy says only where,
    * never the failure's own words (they can name the owner's provider account or quote the conversation), and goes only
    * to someone who reads that conversation and does not already get the notice. */
@@ -330,10 +341,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     if (input.askedBy) tellAsker(input.askedBy, bot, incident);
     const requester = input.requester?.kind === "user" ? input.requester.person : undefined;
     const ownChief = chiefForBot(store.bots, bot), found = ownChief ? null : ownDmzBot(bot, threadId, requester);
-    // A DmzBot on the signed-out AI and account would only fail the same way: the person alone is told.
-    const said = found ? classifyRoutineFailure(input.failure ?? input.detail, input.facts) : null;
-    const standIn = found && said?.kind === "owner" && said.cause === "signed_out" &&
-      found.modelSelection.instanceId === (task?.modelSelection ?? bot.modelSelection).instanceId ? null : found;
+    const standIn = found && screenTells(input, threadId) ? null : found;
     const chief = ownChief ?? standIn, informOnly = Boolean(standIn && !chiefLevel(standIn));
     const report = (retry?: IncidentRetry): void => void deliver({
       chief, title: INCIDENTS_THREAD_TITLE, bot, threadId,

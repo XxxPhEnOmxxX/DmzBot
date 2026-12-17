@@ -143,11 +143,11 @@ describe("a failure because the AI is signed out", () => {
       expect([t.turns(), t.notified.length], detail).toEqual([[], 1]);
     }
   });
-  it("wakes a DmzBot on another one, which can still tell them", () => {
+  // decisions.md#dmzbot-contido: the screen says to sign in, so no AI is spent on it, whichever one DmzBot is on.
+  it("does not wake a DmzBot on another one either, and tells the person once", () => {
     const t = fixture({ dmzEngine: "codex" });
     t.fail({ detail: SAID[0], requester: asked(ANA) });
-    expect(t.turns().map((turn) => turn.botId)).toEqual(["dmz"]);
-    expect(t.notified).toEqual([]);
+    expect([t.turns(), t.notified.length]).toEqual([[], 1]);
   });
   it("leaves a signed-out failure to a Chief of their own as before", () => {
     const t = fixture({ ownChief: true });
