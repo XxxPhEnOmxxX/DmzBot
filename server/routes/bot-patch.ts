@@ -40,7 +40,7 @@ import { phoneAppsFor } from "../phones/access.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
 import { may, memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
-import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
+import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -64,6 +64,8 @@ export interface BotPatchRouteDeps {
   memoryUpkeep: Pick<MemoryUpkeep, "dropBot">;
   cacheKeepWarm: Pick<CacheKeepWarm, "refresh">;
   supportsApprovalMode: ReturnType<typeof createApprovalModeSupport>;
+  /** Stops the bot's running work when it leaves Custom for Ask, as the desktop's channel does. */
+  stopForDowngrade?(botId: string): Promise<void>;
   routines(): RoutineManager | null;
   activeVpsThreads: { has(botId: string): boolean };
   /** Full access comes only from the workspace policy. */
@@ -621,11 +623,13 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       const requiresPrivateApprovalTransition =
         (requestedApprovalMode === "custom" && currentApprovalMode !== "custom") ||
         (currentApprovalMode === "custom" && requestedApprovalMode !== "custom");
-      if (requiresPrivateApprovalTransition) {
+      if (requiresPrivateApprovalTransition && !mayMoveCustom(auth)) {
         return json(res, 403, {
           error: "This approval-level change can only be made from the packaged desktop app",
         });
       }
+      // Read before the patch: a turn running under Custom would finish with its rules.
+      const stopsForCustom = currentApprovalMode === "custom" && requestedApprovalMode === "ask" && Boolean(existingBot?.busy);
       if (body.applyToAllThreads !== undefined) {
         if (typeof body.applyToAllThreads !== "boolean") return json(res, 400, { error: "applyToAllThreads must be true or false" });
         if (body.applyToAllThreads && (body.approvalMode === undefined || requestedApprovalMode === "custom")) {
@@ -634,7 +638,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       if (body.applyToAllThreads === true && existingBot) {
         const threads = store.tasks(existingBot.id);
-        if (threads.some((task) => approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "custom")) {
+        if (!mayMoveCustom(auth) && threads.some((task) => approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "custom")) {
           return json(res, 403, { error: "A thread on Custom approval can only leave it from the packaged desktop app" });
         }
         if (threads.some((task) => !supportsApprovalMode(task.modelSelection ?? targetSelection, requestedApprovalMode))) {
@@ -857,6 +861,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         else if (!bot.tasks?.length) bot = store.patchBot(bot.id, { unread: body.unread }) ?? bot;
       }
       if (body.applyToAllThreads === true && requestedApprovalMode !== "custom") store.setAllThreadApprovalMode(bot.id, requestedApprovalMode);
+      if (stopsForCustom) await deps.stopForDowngrade?.(bot.id);
       if (body.memoryUpkeep === false || body.memoryEnabled === false) memoryUpkeep.dropBot(bot.id);
       if (body.cacheKeepWarm !== undefined) cacheKeepWarm.refresh();
       if (computerSpecified && requestedComputer !== undefined) store.clearAutoSurfacePins(m[1], requestedComputer);

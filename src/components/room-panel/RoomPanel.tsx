@@ -1,7 +1,7 @@
 import { groupDisplayName } from "@/lib/group-name";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, FileText, Folder, MessagesSquare, Users, X } from "lucide-react";
+import { Brain, ChevronRight, FileText, Folder, MessagesSquare, Users, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -9,6 +9,7 @@ import { closeRoomPanel } from "@/lib/room-panel";
 import { responderShortLabel } from "@/lib/room-responder";
 import type { LocaleKey } from "@/locales";
 import type { Bot, Group } from "@/state/store";
+import { usePerPerson } from "@/state/per-person";
 import { sameItems, useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "../Avatar";
 import { useCaptionChrome } from "../DesktopCapabilities";
@@ -18,13 +19,15 @@ import { RoomMoreMenu } from "../RoomMoreMenu";
 import { RoomWorkingFolder, roomWorkingFolder } from "../RoomWorkingFolder";
 import { buttonCls, Card, ColRow, NavRow, PageHeader, PageIntro, roundButtonCls, rowCls, RowText } from "../bot-panel/rows";
 import { sidePanelCls } from "../bot-panel/side-panel";
+import { RoomMemoryPage } from "./MemoryPage";
 import { ResponderPage } from "./ResponderPage";
 
-type RoomPage = "responder" | "folder";
+type RoomPage = "responder" | "folder" | "memory";
 
 const PAGES: Record<RoomPage, { title: LocaleKey; intro: LocaleKey }> = {
   responder: { title: "room.panel.whoResponds", intro: "room.panel.responder.intro" },
   folder: { title: "room.folder.title", intro: "room.folder.detail" },
+  memory: { title: "room.panel.memory", intro: "room.panel.memory.intro" },
 };
 
 function RoomHero({ group, members }: { group: Group; members: Bot[] }) {
@@ -128,6 +131,7 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
     sameItems,
   );
   const folder = roomWorkingFolder(group);
+  const perPerson = usePerPerson();
   const closeMembers = useCallback(() => setMembersOpen(false), []);
 
   const openPage = (next: RoomPage) => {
@@ -216,6 +220,7 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
                   tooltip={folder?.path}
                   onClick={() => openPage("folder")}
                 />
+                {perPerson && <NavRow data-panel-page="memory" icon={Brain} title={t("room.panel.memory")} onClick={() => openPage("memory")} />}
                 <InstructionsRow group={group} />
                 <NavRow
                   ref={membersRowRef}
@@ -232,7 +237,9 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
               <span id="room-panel-title" className="sr-only">{groupDisplayName(group)}</span>
               <PageIntro>{t(PAGES[page].intro)}</PageIntro>
               <div className="mt-4 flex flex-col gap-3">
-                {page === "responder" ? <ResponderPage group={group} members={members} /> : <RoomWorkingFolder group={group} heading={false} />}
+                {page === "responder" ? <ResponderPage group={group} members={members} />
+                  : page === "memory" ? <RoomMemoryPage group={group} members={members} />
+                    : <RoomWorkingFolder group={group} heading={false} />}
               </div>
             </div>
           )}

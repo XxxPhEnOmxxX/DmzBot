@@ -37,7 +37,7 @@ A feature 2026-12-12-08 também ficou grande demais para um PR: perfis e portão
    | `off` | ninguém: a rota não existe no modo servidor e responde 404 |
 
 2. **O que não está na tabela é negado**, também para o owner. Um teste-catraca falha quando o código tem uma rota `/api` sem regra.
-3. O portão roda antes de qualquer handler. A tabela diz o **mínimo** para entrar, e o handler pode exigir mais conforme o recurso ou o campo alterado. Nunca pode exigir menos.
+3. O portão roda antes de qualquer handler. A tabela diz o **mínimo** para entrar, e o handler pode exigir mais conforme o recurso ou o campo alterado. Nunca pode exigir menos. Emenda (2026-12-17-09): uma linha pode admitir também o dono do recurso do caminho, conferido pelo portão de recurso.
 4. Handlers perguntam pela permissão com uma função única, `may(auth, permissão)`. Código novo não consulta o escopo `admin`.
 5. **Não há modo local.** Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.2): o modo local, `requiredScope()`, os escopos `admin` e `client` e a confiança `service` saem pela 2026-12-14-26, e `may()` responde só pelas permissões da pessoa. (Antes: o modo local continuava com `requiredScope()` e os dois escopos.)
 

@@ -53,6 +53,8 @@ export function createTurnActors(records: TurnRecords) {
   const turns = new Map<string, TurnOrigin>();
   const latest = new Map<string, TurnOrigin>();
   const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
+  /** Who asked for each ended turn, by the engine's own turn id: read after the next turn may have begun. */
+  const ended = new Map<string, string>();
   const handedOn = (person: string | undefined): TurnOrigin =>
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
 
@@ -89,6 +91,15 @@ export function createTurnActors(records: TurnRecords) {
 
   return {
     registerTurnActor,
+    turnEnded(threadId: string, generation: string, turnId: string): void {
+      const origin = turns.get(keyOf(threadId, generation)), person = origin && actorOf(origin);
+      if (!person) return;
+      ended.set(keyOf(threadId, turnId), person);
+      if (ended.size > MAX_TURNS) ended.delete(ended.keys().next().value!);
+    },
+    /** Exactly that turn's asker, or nobody: never a later turn's. */
+    endedTurnActor: (threadId: string, turnId: string | undefined): string | null =>
+      (turnId ? ended.get(keyOf(threadId, turnId)) : undefined) ?? null,
     /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
     lastActorOf(threadId: string): string | null {
       if (!records.enabled) return null;

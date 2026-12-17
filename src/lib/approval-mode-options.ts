@@ -1,5 +1,6 @@
 import { FilePen, Hand, Settings, ShieldAlert, ShieldCheck } from "lucide-react";
 
+import { currentIdentity } from "@/identity/use-identity";
 import { hasNativeAutoReview, supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -45,6 +46,13 @@ export function approvalModeOptions(): ApprovalModeOption[] {
     description: t(descriptionKey),
     Icon,
   }));
+}
+
+/** Why a "Custom" this person cannot change is locked: in server mode an administrator's permission, elsewhere the
+ * desktop app. `dot` as a sentence of its own. */
+export function customLockedText(dot = false): string {
+  if (currentIdentity().status === "server") return t(dot ? "approvalMode.customNeedsAdminDot" : "approvalMode.customNeedsAdmin");
+  return t(dot ? "approvalMode.customLocalOnlyDot" : "approvalMode.customLocalOnly");
 }
 
 export function approvalModeOptionsFor(driverKind: string, trustedModesAvailable = true) {

@@ -2,7 +2,7 @@
 // writes, editing changes its setup. Seeing at all is the visibility gate's (404 for a bot they cannot see); this is the
 // second check every member request passes, on the bot its path names, the bot of the conversation it names, and every
 // bot of a room. Admins pass: they can edit every bot.
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { bodyThreadIds, memberLevel, pathSubject, type AccessBot, type ThreadOwner, type VisibleSet } from "../bot-visibility.ts";
@@ -12,6 +12,7 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { heldRoutineOf, runOf } from "../routine-list.ts";
 import type { RoutineManager } from "../routines.ts";
+import { createBotOwnerGate } from "./bot-owner-gate.ts";
 import type { Store } from "../store.ts";
 import { userError, userErrorFields, type UserError } from "../user-errors.ts";
 
@@ -120,12 +121,13 @@ export interface BotAccessHostDeps {
   routines(): Pick<RoutineManager, "listRoutines" | "listRuns"> | null;
   threadOwner(threadId: string): ThreadOwner | undefined;
   routineWriter(id: string): string | undefined;
+  assertBudget?(botId: string): void;
 }
 
 /** What index.ts asks of levels: a session's level on a bot, the request gate, and the check a card's answer passes. */
 export function createBotAccessHost(deps: BotAccessHostDeps) {
   const levelOf = (auth: RequestAuth, botId: string): BotAccessLevel => deps.visibleFor(auth).level(botId);
-  const accessRefusal = createBotAccessGate({
+  const resourceRefusal = createBotAccessGate({
     botName: (id) => deps.store().bot(id)?.name,
     roomBots: (id) => deps.store().group(id)?.memberIds,
     threadOwner: deps.threadOwner,
@@ -134,6 +136,9 @@ export function createBotAccessHost(deps: BotAccessHostDeps) {
     routineWriter: deps.routineWriter,
     visibleFor: deps.visibleFor,
   });
+  const ownerRefusal = createBotOwnerGate({ bot: (id) => deps.store().bot(id) ?? undefined, room: (id) => deps.store().group(id), assertBudget: deps.assertBudget });
+  const accessRefusal = (req: IncomingMessage, auth: RequestAuth, method: string, path: string, visible: VisibleSet, res?: ServerResponse) =>
+    ownerRefusal(req, res, auth, method, path, visible) ?? resourceRefusal(req, auth, method, path, visible);
   function cardRefusal(auth: RequestAuth, threadId: string, requestId: string): string | null {
     const store = deps.store();
     const line = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId);
