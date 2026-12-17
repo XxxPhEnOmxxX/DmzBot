@@ -2405,3 +2405,21 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **16-22:** em conversa privada, com `usage.manage`, o bot recebe os valores exatos do teto; nos demais casos, só o percentual usado, sem valores; teto atingido segue avisado como antes;
   - teste vermelho antes, no modo servidor, com uma segunda pessoa que não pode ver os dados da primeira; sem migração nem dependência nova;
   - os dois limites de escala já existentes viram a 2026-12-16-24 e a 2026-12-16-25, sem plano aprovado.
+
+<a id="correcoes-antes-do-4b-em-paralelo"></a>
+
+## 2026-12-17 — Correções antes do passo 4b, com executores em paralelo
+
+- **Pergunta:** executar as cinco correções (salas, memória, autoria de rotinas, webhooks e eventos de app, diagnóstico e configurações pelo bot, notas por conversa), tirar o `publish_page` dos bloqueios do 4b e manter como estão o “Sobre você” fora das salas e o token de script agindo como a pessoa.
+- **Citação:** "pode orquestrar a execução dessas tarefas e essas correções com diferentes executores em paralelismo, sem conflitos, onde for possível. Os executores deverão estar em seções separadas e com remote control ativo."
+- **Escopo:** 2026-12-16-07, 2026-12-16-15, 2026-12-17-01, 2026-12-17-02, o PR P0 da 2026-12-14-28 e os passos restantes do plano aprovado da 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - **16-07, salas:** o passo de meta age por quem criou a meta, e o trabalho repassado em sala é de quem pediu, inclusive para adiantar e parar; só essa pessoa ou quem gerencia bots para. Meta de rotina fica para depois da autoria;
+  - **16-15, memória:** a captura pendente volta depois do reinício, e a arrumação diária alcança a camada de cada pessoa e de cada sala, sem misturá-las; a consolidação entre conversas segue desligada; histórico e desfazer da camada ficam para depois, porque pedem tela;
+  - **17-01, diagnóstico e configurações pelo bot:** no modo servidor valem para o turno de quem tem `server.manage`, conferido a cada pedido; rotina, convidado e trabalho de outro bot seguem recusados;
+  - **17-02, notas por conversa:** voltam nas conversas privadas, dentro da camada da própria pessoa; conversa principal, salas e rotinas como hoje;
+  - **14-28, P0:** aprovada a proposta que está no plano;
+  - a 2026-12-16-19 (`publish_page`) deixa de bloquear o 4b: nada no desktop atual envia o acesso, e a ferramenta já não funciona no modo local;
+  - cada correção em branch e PR próprios, teste vermelho antes, sem migração nem dependência nova; a 17-02 começa depois da 16-15, porque as duas mexem na memória;
+  - o Chief inicial sem dono (E1) e o reenvio do bloco por turno (E2) ainda vão ao usuário.
