@@ -27,7 +27,7 @@ import {
   canOpenOutsideWorkspaceMessageFile, listMessageFolder, MESSAGE_FILE_DOWNLOAD_MAX_BYTES, MESSAGE_FILE_MAX_BYTES, messageAttachmentName, messageFileDisposition, messageFileDownloadName, messageFolderEntryName,
   messageImageTargetAt, messageReferencesFile, openMessageFile, openMessageFolderEntry, openOutsideWorkspaceMessageFile, referencedFileName,
 } from "../message-file.ts";
-import { ownerOrAdmin, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
+import { ownerOrAdmin, requireSender, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
@@ -444,6 +444,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           if (settled) return;
           settled = true;
           try {
+            requireSender(req, auth);
             resolve(await saveImageUpload(Buffer.concat(chunks), mime, uploadId));
           } catch (e) {
             reject(e instanceof Error ? e : new Error(String(e)));
@@ -486,7 +487,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       }
       try {
         // Returning must not destroy the socket: the caller still sends the 4xx when the byte count crosses the limit.
-        const chunks = req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>;
+        const body = req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>;
+        // Asked once the last byte is read and before the save commits; a refusal removes the partial file.
+        const chunks = (async function* () { yield* body; requireSender(req, auth); })();
         const saved = rawType?.split(";")[0]!.trim().toLowerCase() === XMIND_MIME
           ? await saveXmindUpload(chunks, name, { uploadId })
           : await saveFile(chunks, name, rawType ?? "", { uploadId, expectedBytes: declaredLength, keepOriginal: true });

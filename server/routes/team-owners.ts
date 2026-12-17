@@ -67,9 +67,8 @@ export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
   };
   const onServer = async ({ req, res, auth, json, readBody }: RouteContext, directory: NonNullable<TeamOwnerRouteDeps["directory"]>, botId: string | null) => {
     const { store } = deps;
-    const manages = may(auth, "bots.manage");
     if (botId === null) {
-      if (!manages) return json(res, 403, userError("serverError.owner.notAllowed"));
+      if (!may(auth, "bots.manage")) return json(res, 403, userError("serverError.owner.notAllowed"));
       const parsed = serverBulkBody.safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "Send botIds and the key of a person." });
       // Security invariant: a bot the caller cannot see is unavailable exactly as an id no bot has.
@@ -84,7 +83,8 @@ export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
     if (!parsed.success) return json(res, 400, { error: "Send the key of the person who will own it." });
     if (bot.defaultBot?.person) return json(res, 409, userError("serverError.owner.personal", { bot: bot.name, name: directory.nameOf(bot.defaultBot.person) ?? "" }));
     const self = auth.kind === "session" ? personKey(auth.session) : null;
-    if (!manages && (self === null || serverOwner(bot) !== self)) return json(res, 403, userError("serverError.owner.notAllowed"));
+    // Asked here, after the body: who managed bots when it began may not now.
+    if (!may(auth, "bots.manage") && (self === null || serverOwner(bot) !== self)) return json(res, 403, userError("serverError.owner.notAllowed"));
     const changed = handOn(auth, directory, [bot.id], parsed.data.person);
     return changed.ok ? json(res, 200, { bot: deps.publicBot(changed.bots[0]!) }) : json(res, changed.status, changed.body);
   };

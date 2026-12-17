@@ -11,6 +11,7 @@ import { ATTACHMENTS_DIR, deleteAttachment, readAttachment, saveImage } from "..
 import { DATA_DIR } from "../config.ts";
 import { BANNER_MAX_BYTES, BANNER_NAME, BANNER_REFUSALS, bannerRecord, checkBanner, type BannerRefusal, type StoredBanner } from "../workspace-banner.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { requireSender } from "../request-auth.ts";
 
 export const BANNER_PATH = "/api/workspace/banner";
 
@@ -66,7 +67,7 @@ function bodyBytes(req: IncomingMessage, limit: number): Promise<Buffer | null> 
 /** `changed()`: tell every open page (a config frame), after the banner changed. */
 export function createWorkspaceBannerRoutes({ changed, store = workspaceBannerStore }: { changed(): void; store?: BannerStore }): RouteHandler {
   const deps = { ...store, set: (next: StoredBanner | null) => { store.set(next); changed(); } };
-  return async ({ req, res, method, path, json }) => {
+  return async ({ req, res, method, path, json, auth }) => {
     if (path !== BANNER_PATH) return PASS;
     if (method === "GET") {
       const banner = deps.current(), stored = banner ? deps.read(banner.name) : null;
@@ -83,6 +84,7 @@ export function createWorkspaceBannerRoutes({ changed, store = workspaceBannerSt
       const declared = Number(req.headers["content-length"] ?? NaN);
       if (Number.isFinite(declared) && declared > BANNER_MAX_BYTES) { req.resume(); return json(res, 413, { error: BANNER_REFUSALS.size, refusal: "size" }); }
       const bytes = await bodyBytes(req, BANNER_MAX_BYTES);
+      requireSender(req, auth);
       if (!bytes) return json(res, 413, { error: BANNER_REFUSALS.size, refusal: "size" });
       const checked = checkBanner(bytes);
       if (!checked.ok) return json(res, STATUS[checked.refusal], { error: BANNER_REFUSALS[checked.refusal], refusal: checked.refusal });
