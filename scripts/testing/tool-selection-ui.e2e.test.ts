@@ -100,6 +100,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     expect(await scope()).toBeUndefined();
     await click("Save tool selection");
     await expect.poll(() => scope()).toEqual({ allow: ["native:*"], deny: [] });
+    // The field stays disabled until the screen has the answer to the save.
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Custom selection saved");
 
     // Hold a failure across a real bot switch. Its late error and draft
     // cannot populate the second bot's editor or write to that bot.

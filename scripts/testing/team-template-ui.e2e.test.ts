@@ -68,6 +68,7 @@ describe("additive template imports in the real renderer", () => {
       };
       return true;
     })()`);
+    const added: string[] = [];
     for (const source of ["library", "folder"]) {
       await click("New or share");
       if (source === "library") {
@@ -87,7 +88,12 @@ describe("additive template imports in the real renderer", () => {
       await expect.poll(snapshot, { timeout: 10_000 }).toContain(`button "${section}"`);
       const current = await api("/api/bots");
       expect(current.bots.filter((bot: { section?: string }) => bot.section === section)).toHaveLength(2);
-      for (const bot of original.bots) expect(withoutReadState(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadState(bot));
+      // A Chief in charge of every department is given each new one too; nothing else about an existing bot changes.
+      added.push(section);
+      for (const bot of original.bots) {
+        const expected = bot.chiefOfStaff && bot.managedSections ? { ...bot, managedSections: [...bot.managedSections, ...added] } : bot;
+        expect(withoutReadState(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadState(expected));
+      }
       expect(withoutReadState(await control("messages", "--bot", info!.botId, "--limit", "10"))).toEqual(withoutReadState(transcript));
       expect(await snapshot()).toContain('button "Existing work"');
       expect(await snapshot()).toContain('button "Personal"');
