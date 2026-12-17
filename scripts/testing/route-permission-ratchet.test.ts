@@ -49,6 +49,9 @@ describe("the route-permission table", () => {
     "/api/limit-resets", "/api/limit-resets/continue", "/api/limit-resets/release",
     // 2026-12-16-16, what bots learned about the person who asks: server/routes/me.ts
     "/api/me/learned", "/api/me/learned/:id/remove",
+    // 2026-12-17-13, history, undo and tidy-up of a person's own layer and of a room's: server/routes/memory-history.ts
+    "/api/bots/:id/memory/mine/journal", "/api/bots/:id/memory/mine/journal/:id/revert", "/api/bots/:id/memory/mine/upkeep", "/api/bots/:id/memory/mine/tidy",
+    "/api/groups/:id/memory/:id/journal", "/api/groups/:id/memory/:id/upkeep",
     // 2026-12-17-06, whether bots have X; the plan's count is for who manages providers: server/routes/x-connector.ts
     "/api/x/status",
     // 2026-12-17-17, one's own AI apps into one's own bots; MCP servers still ask: server/routes/setup-import-upload.ts
