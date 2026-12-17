@@ -60,6 +60,8 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
       ...(serverPeople ? { reads: (person: string, threadId: string) => { const found = serverPeople.active().find((one) => one.key === person); return Boolean(found && deps.sees(found, threadId)); } } : {}),
     } : undefined,
     /** Today's and Needs you's question: is this ask the session's person's? Undefined off a team. */
+    /** Server mode: the same answer for a person named with no request of theirs (their brief). */
+    asksAs: serverPeople ? (ask: AskViewer, botId: string | undefined, threadId: string) => routing.asks(ask, botId, threadId) : undefined,
     asks: serverPeople ? (auth: RequestAuth, botId: string | undefined, threadId: string) => routing.asks(viewer(auth), botId, threadId) : undefined,
   };
 }

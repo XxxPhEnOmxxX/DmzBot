@@ -8,6 +8,8 @@ export interface PresenceRouteDeps {
   active(source: "desktop" | "phone", timeZone?: string, language?: string): Promise<PresenceAnswer>;
   /** A Team Cloud: every member's arrival counts, for their own brief, in the language their app shows. */
   member?(auth: RequestAuth, language?: string): PresenceAnswer;
+  /** Server mode: every signed-in person's arrival is for their own brief. Null for a caller with no person. */
+  own?(auth: RequestAuth, source: "desktop" | "phone", timeZone?: string, language?: string): Promise<PresenceAnswer> | null;
   /** The language the app of a ping that counts shows (the owner's, or a member's), for the lines the server writes for
    * that person (host/person-languages.ts). */
   heard?(auth: RequestAuth, language: string): void;
@@ -33,6 +35,8 @@ export function createPresenceRoutes(deps: PresenceRouteDeps): RouteHandler {
     const counts = Boolean(deps.member) || deps.isOwner(auth);
     if (language && counts) deps.heard?.(auth, language);
     if (counts && typeof given.threadId === "string" && THREAD_ID.test(given.threadId)) deps.sawChat?.(auth, given.threadId, given.typing === true);
+    const own = deps.own?.(auth, source, timeZone, language);
+    if (own) return json(res, 200, { ok: true, ...(await own) });
     if (deps.member) return json(res, 200, { ok: true, ...deps.member(auth, language) });
     // A guest's activation is not the person's: answered, never recorded.
     if (!deps.isOwner(auth)) return json(res, 200, { ok: true, returned: false });
