@@ -74,6 +74,10 @@ export interface UpkeepDeps {
   conversations?: (botId: string, since: number) => DreamConversation[];
   /** The one bot that dreams tonight, if any: its ideas go into the person's brief. */
   dreamer?: () => string | undefined;
+  /** A person's own DmzBot, whose dream is for their brief's ideas alone: it reads their chats and writes no memory. */
+  personal?: (botId: string) => boolean;
+  /** Such a bot that dreams tonight too: its person's brief is on and no spend or usage cap holds unattended work. */
+  alsoDreams?: (botId: string) => boolean;
   quietMs: () => number;
   tidyHour: () => number;
   writing?: <T>(botId: string, write: () => T) => T | Promise<T>;
@@ -112,6 +116,8 @@ export interface DreamReport {
   learned: { text: string; where: string }[];
   outdated: { was: string; now: string }[];
   ideas: string[];
+  /** The chats it read, so an idea goes when one is no longer readable. */
+  threads?: string[];
   aboutMe: number;
   note?: string;
 }
@@ -222,7 +228,7 @@ export interface MemoryUpkeep {
   tidy(botId: string): Promise<TidyReport>;
   dream(botId: string): Promise<DreamReport>;
   /** The last dream's ideas while they are fresh, with how many chats it read. */
-  ideas(botId: string): { ideas: string[]; conversations: number };
+  ideas(botId: string): { ideas: string[]; conversations: number; threads?: string[] };
   status(botId: string): { lastTidy?: TidyReport; lastCapture?: CaptureReport; lastDream?: DreamReport; modelSteps: boolean; memoryModel?: MemoryModelStatus };
   tick(): Promise<void>;
   start(): void;
@@ -765,6 +771,10 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const skillTexts = deps.skillTexts?.(botId) ?? [];
     dreamt.learned = dreamt.learned.filter((item) => checkDreamFacts(item.text, item.from, item.evidence, conversations) && !isForgotten(item.text) && !heldBySkill([...item.evidence ?? [], item.text], skillTexts));
     dreamt.outdated = dreamt.outdated.filter((item) => checkDreamFacts(item.now, item.from, item.evidence, conversations) && !isForgotten(item.now));
+    if (deps.personal?.(botId)) {
+      dreamt.learned = [];
+      dreamt.outdated = [];
+    }
     const source = `dream across ${conversations.length} chats`;
     // Re-read inside the write: if the notes changed after the prompt, its line numbers are stale.
     const written = await writing(botId, () => {
@@ -796,6 +806,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       learned: written.kept,
       outdated: written.outdated,
       ideas: dreamt.ideas.map((idea) => idea.text),
+      ...(deps.personal?.(botId) ? { threads: conversations.map((conversation) => conversation.threadId) } : {}),
       aboutMe,
       ...(written.stale ? { note: "The notes changed during the dream, so outdated notes wait for the next one." } : {}),
     };
@@ -818,7 +829,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   function dreamDue(botId: string): boolean {
     const current = now();
     const saved = loaded().bots[botId];
-    if (deps.dreamer?.() !== botId || !deps.conversations || current.getHours() < deps.tidyHour()) return false;
+    if ((deps.dreamer?.() !== botId && !deps.alsoDreams?.(botId)) || !deps.conversations || current.getHours() < deps.tidyHour()) return false;
     if (saved?.lastDream && memoryDate(new Date(saved.lastDream.at)) >= memoryDate(current)) return false;
     return deps.conversations(botId, dreamSince(botId, current.getTime())).length >= DREAM_MIN_CONVERSATIONS;
   }
@@ -899,7 +910,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     dream,
     ideas(botId) {
       const last = loaded().bots[botId]?.lastDream;
-      return last && now().getTime() - last.at < IDEAS_FOR_MS ? { ideas: last.ideas, conversations: last.conversations } : { ideas: [], conversations: 0 };
+      return last && now().getTime() - last.at < IDEAS_FOR_MS ? { ideas: last.ideas, conversations: last.conversations, ...(last.threads ? { threads: last.threads } : {}) } : { ideas: [], conversations: 0 };
     },
     status(botId) {
       const { lastTidy, lastCapture, lastDream, lastModel } = loaded().bots[botId] ?? {};
