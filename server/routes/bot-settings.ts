@@ -44,6 +44,8 @@ export interface BotSettingsRouteDeps {
   canManageCommandAllowlist(auth: RequestAuth): boolean;
   commandAllowlistResponse(bot: BotRecord): CommandAllowlistResponse;
   cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null;
+  /** Server mode: the caller's own private conversation selected on this bot, when they have one. */
+  ownThread?(auth: RequestAuth, bot: BotRecord): string | undefined;
   /** A person opened this conversation (a Team Cloud's Needs you lines for them there are done). */
   threadRead?(auth: RequestAuth, threadId: string): void;
   /** A Team Cloud: marks a bot's shared conversation read or unread for this person alone (host/room-reads.ts); false
@@ -123,14 +125,18 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
       }
       const existing = store.bot(m[1]);
       if (!existing) return json(res, 404, { error: "no such bot" });
-      requirePinnedClientThread(existing.id, undefined);
-      const selected = requestedTaskBot(existing.id, undefined);
+      // On a server a session names no conversation here: what moves is the bot's default and the caller's own private
+      // conversation, never the one another person has open.
+      const perPerson = auth.kind === "session" && deps.ownThread && store.tasks(existing.id).length > 1;
+      if (!perPerson) requirePinnedClientThread(existing.id, undefined);
+      const ownId = perPerson ? deps.ownThread!(auth, existing) : undefined;
+      const selected = perPerson && !ownId ? existing : requestedTaskBot(existing.id, ownId);
       if (existing.approvalGrant) {
         return json(res, 409, { error: "wait for the approval-level change to finish before changing models" });
       }
       const checked = checkedModelSelection(
         body,
-        { selection: selected.modelSelection, busy: threadBusy(selected.id, selected.threadId) },
+        { selection: selected.modelSelection, busy: !(perPerson && !ownId) && threadBusy(selected.id, selected.threadId) },
         true,
       );
       if (!checked.ok) return json(res, checked.status, refusalBody(checked));
@@ -149,7 +155,7 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
       }
       const bot = store.patchBot(existing.id, { modelSelection: checked.selection });
       if (!bot) return json(res, 404, { error: "no such bot" });
-      store.patchTask(bot.id, selected.threadId, { modelSelection: undefined });
+      if (!perPerson || ownId) store.patchTask(bot.id, selected.threadId, { modelSelection: undefined });
       return json(res, 200, { bot: wireBot(bot) });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/read$/);

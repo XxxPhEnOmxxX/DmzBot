@@ -10,6 +10,10 @@ import { PRIVATE_ROUTINE, type UsageRow } from "../usage-ledger.ts";
 /** A person's own DmzBot, to anyone else. */
 export const PRIVATE_BOT = { botId: "private", botName: "Private bot" } as const;
 
+/** The id of a bot's setup-suggestion call (side-jobs.ts): made from the bot and its apps, of no conversation anyone holds.
+ * The other one-off calls are made out of somebody's conversation, and stay masked. */
+const SETUP_CALL = /^setup-suggestions-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 export interface PrivateRecordsDeps {
   visibleFor(auth: RequestAuth): VisibleSet;
   botExists(botId: string): boolean;
@@ -28,7 +32,8 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
       const visible = deps.visibleFor(auth);
       return (row: UsageRow): UsageRow => {
         if (!visible.filtersThreads) return row;
-        const hiddenThread = visible.hides(row.threadId);
+        const setupCall = SETUP_CALL.test(row.threadId) && deps.botExists(row.botId) && visible.bot(row.botId);
+        const hiddenThread = !setupCall && visible.hides(row.threadId);
         const hiddenBot = hidesBot(visible, row.botId, hiddenThread);
         const routine = row.trigger.kind === "routine" && row.trigger.routineId ? deps.routine(row.trigger.routineId) : undefined;
         const hiddenRoutine = row.trigger.kind === "routine" && (hiddenThread || hiddenBot || Boolean(routine && !routineVisible(routine, visible)));
