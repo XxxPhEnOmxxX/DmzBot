@@ -1,11 +1,14 @@
-// Owner/admin routes for the person's mailboxes. A client session never reaches these: request-auth denies any route not
-// on its allow-list. No answer ever carries a password.
+// Routes for mailboxes. In local mode the install's own, for the owner or an admin (request-auth denies any route not on a
+// client's allow-list). In server mode each person's own: the session says whose, never the request, so no one reaches
+// another's. No answer ever carries a password.
 import { z } from "zod";
 
+import type { PersonEmail } from "../email/people.ts";
 import type { EmailService } from "../email/service.ts";
 import { may } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { sessionPerson } from "./team-connections.ts";
 
 const outgoing = z.object({
   smtpHost: z.string().trim().max(253).optional(),
@@ -25,11 +28,15 @@ const body = outgoing.extend({
 
 const ACCOUNT = /^\/api\/email\/accounts\/([^/]{3,960})(?:\/(outgoing|test))?$/u;
 
-export function createEmailRoutes(deps: { service: EmailService }): RouteHandler {
-  const { service } = deps;
+export function createEmailRoutes(deps: { service: EmailService; people?: PersonEmail | null }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/email" && !path.startsWith("/api/email/")) return PASS;
-    if (!may(auth, "connectors.manage")) return json(res, 403, userError("serverError.mailbox.adminOnly"));
+    let { service } = deps;
+    if (deps.people) {
+      const who = sessionPerson(auth);
+      if (!who || !may(auth, "connections.own")) return json(res, 403, userError("serverError.mailbox.ownOnly"));
+      service = deps.people.of(who.person);
+    } else if (!may(auth, "connectors.manage")) return json(res, 403, userError("serverError.mailbox.adminOnly"));
     res.setHeader("Cache-Control", "no-store");
     if (path === "/api/email") return method === "GET" ? json(res, 200, service.status()) : json(res, 405, { error: "method not allowed" });
     if (path === "/api/email/accounts") {

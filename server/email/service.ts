@@ -22,6 +22,8 @@ export interface EmailServiceDeps {
   dataDir: string;
   /** Why mailboxes can't be connected here; none where they can. */
   refusal?: string | null;
+  /** Asked again right before a password is saved, which may be long after connecting began. */
+  mayKeep?(): boolean;
   /** Test seams. */
   discover?: DiscoverDeps;
   guard?: EmailGuard;
@@ -238,6 +240,7 @@ export function createEmailService(deps: EmailServiceDeps) {
           ? { smtp: sending.smtp, ...ownLogin(sending.login, { username: signedIn.username, password }) }
           : { ...ownLogin({ username: request.smtpUsername?.trim() || signedIn.username, password: smtpPassword }, { username: signedIn.username, password }), sendingProblem: sending.problem, ...(sending.tried ? { smtpTried: sending.tried } : {}) }),
       };
+      if (deps.mayKeep && !deps.mayKeep()) return { ok: false, error: "This mailbox can't be saved here any more." };
       store.put(account);
       const hint = "smtp" in sending ? undefined : found.provider?.hint;
       return { ok: true, account: view(account), inbox: signedIn.inbox, sending: "smtp" in sending ? { ok: true } : { ok: false, problem: sending.problem, ...(hint ? { signIn: hint } : {}) } };

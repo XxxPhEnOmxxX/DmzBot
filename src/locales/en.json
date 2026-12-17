@@ -11381,6 +11381,7 @@
   "serverError.secret.emailUnavailable": "Email can't be connected here.",
   "server.connect.emailOnComputer": "Type your email address and password on your computer.",
   "serverError.mailbox.adminOnly": "Only the owner or an admin can manage the mailboxes.",
+  "serverError.mailbox.ownOnly": "Sign in with your own account to use your mailbox.",
   "serverError.mailbox.addressAndPassword": "Enter your email address and password.",
   "serverError.voice.deepseekKeyRequired": "Add a DeepSeek API key in Settings → AI → Other services to talk to your bots with DeepSeek voice.",
   "serverError.voice.fishKeyRequired": "Add a Fish Audio or ElevenLabs key in Settings → AI → Other services to talk to your bots here.",

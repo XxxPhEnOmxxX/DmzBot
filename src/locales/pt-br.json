@@ -10981,6 +10981,7 @@
   "serverError.secret.emailUnavailable": "Não é possível conectar e-mail aqui.",
   "server.connect.emailOnComputer": "Digite seu endereço de e-mail e a senha no computador.",
   "serverError.mailbox.adminOnly": "Só o proprietário ou um administrador pode gerenciar as caixas de e-mail.",
+  "serverError.mailbox.ownOnly": "Entre com a sua própria conta para usar a sua caixa de e-mail.",
   "serverError.mailbox.addressAndPassword": "Digite seu endereço de e-mail e a senha.",
   "serverError.voice.fishKeyRequired": "Adicione uma chave do Fish Audio ou do ElevenLabs em Configurações → IA → Outros serviços para falar com seus bots aqui.",
   "serverError.voice.fishTranscribeConnection": "Não foi possível conectar ao Fish Audio para ouvir você. Confira sua conexão.",
