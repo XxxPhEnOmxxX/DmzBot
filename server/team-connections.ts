@@ -137,6 +137,13 @@ const keysSchema = z.object({
     servers: z.record(z.string(), z.object({ url: z.string(), header: z.string(), value: z.string() })).default({}),
   })).default({}),
 });
+/** Which bots a person let their connections serve. `owner`: the bot's owner when they chose, whose bot they chose it for. */
+const grantsSchema = z.object({
+  v: z.literal(1),
+  people: z.record(z.string(), z.record(z.string(), z.object({ owner: z.string().nullable(), allowed: z.boolean() }))).default({}),
+});
+type GrantsFile = z.infer<typeof grantsSchema>;
+const GRANTS_FILE = "grants.json";
 const projectAppsSchema = z.object({
   v: z.literal(1),
   /** Which project key the Sessions and waiting removals below were made with: a short hash, never the key. */
@@ -285,6 +292,37 @@ export class PeopleConnections {
     return Boolean(this.stored("project-apps.json", projectAppsSchema)?.people[person]);
   }
 
+  /** Null while the record is there and can't be read. */
+  private grants(): GrantsFile | null {
+    let raw: string;
+    try {
+      raw = readFileSync(join(this.dir, GRANTS_FILE), "utf8");
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? { v: 1, people: {} } : null;
+    }
+    try { return grantsSchema.parse(JSON.parse(raw)); } catch { return null; }
+  }
+  private grantsToWrite(): GrantsFile {
+    const file = this.grants();
+    if (!file) throw new Error(`${PEOPLE_CONNECTIONS_DIR}/${GRANTS_FILE} can't be read, so no choice of bots can be saved over it`);
+    return file;
+  }
+  /** Whether a person's connections serve a bot: their own bots unless they took one away, another person's only once
+   * they allowed it, and asked again when it changes owner. Security: an unreadable record serves no bot. */
+  allows(person: string, botId: string, botOwner: string | null): boolean {
+    const file = this.grants();
+    if (!file) return false;
+    const own = file.people[person];
+    const chosen = own && Object.hasOwn(own, botId) ? own[botId] : undefined;
+    return chosen && chosen.owner === botOwner ? chosen.allowed : botOwner === person;
+  }
+  setBot(person: string, botId: string, botOwner: string | null, allowed: boolean): void {
+    if (!PERSON.test(person)) throw new Error("invalid person");
+    const file = this.grantsToWrite();
+    file.people[person] = { ...file.people[person], [botId]: { owner: botOwner, allowed } };
+    this.write(GRANTS_FILE, file);
+  }
+
   /** The member's own apps, when they have connected any: their Composio user in the team's project. */
   appsAccess(person: string): PersonAppsAccess | null {
     const apiKey = this.projectKey();
@@ -405,6 +443,8 @@ export class PeopleConnections {
     }
     const keys = this.keys();
     if (keys.people[person]) { delete keys.people[person]; this.write("mcp-keys.json", keys); }
+    const grants = this.grants();
+    if (grants?.people[person]) { delete grants.people[person]; this.write(GRANTS_FILE, grants); }
     this.managers.get(person)?.dispose();
     this.managers.delete(person);
     rmSync(join(this.dir, "mcp-oauth", `${person}.json`), { force: true });
