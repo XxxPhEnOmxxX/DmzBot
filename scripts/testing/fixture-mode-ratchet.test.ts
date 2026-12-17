@@ -1,41 +1,44 @@
-// The test files that still start a server in local mode (2026-12-14-26, step 2). The list only goes down: a new file
-// that starts a server does it with `serverMode: true` (launchVerificationServer, launchRestartableServer,
-// useIndexServer) or through startIdentityServer, and a file that moved to server mode, or is gone, leaves the list.
+// The test files that still start a server in local mode (2026-12-14-26). Server mode is the fixture's default since
+// step 3d, so local mode is what a file asks for by name. The list only goes down, and step 4b empties it with the mode.
 //
 // The list is written by this file, never by hand:
 //   DMZ_FIXTURE_RATCHET_WRITE=1 pnpm exec vitest run scripts/testing/fixture-mode-ratchet.test.ts
 // rewrites STILL_LOCAL to what `startsLocalServer` finds in the tracked test files, and MIXED_LOCAL to the files in server
 // mode that still launch a local server, with how many (`localLaunches`); the diff is the review. MIXED_LOCAL only goes
-// down too, and step 4b empties it. A launch that says no mode, in a file that counts as moved, escapes both lists.
+// down too.
 //
-// What counts as starting a server is the inventory's rule, by call site rather than by mention: a call of one of the
-// launchers, or a spawn of node on the server's entry (`server/index.ts`, `dist-server/index.js`), on `serve` or on
-// `launch`. A file that starts one some other way (an entry in a variable, a preview script) escapes the count. A file
-// counts as moved once it says `serverMode: true` or passes `--server-mode`, calls startIdentityServer or sets `DMZ_MODE: "server"`.
+// A file starts a local server when it says `serverMode: false`, passes `--local-mode`, launches a home of its own
+// (launchOwnHomeFixture), or spawns node on the server's entry (`server/index.ts`, `dist-server/index.js`, `serve`)
+// with an environment that is not server mode's: no default reaches that last one. A file that starts one some other way
+// (an entry in a variable, a preview script) escapes the count. A file leaves the list once it also says
+// `serverMode: true`, passes `--server-mode`, calls startIdentityServer or sets `DMZ_MODE: "server"`.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { parseAst, transformWithEsbuild } from "vite";
 import { describe, expect, it } from "vitest";
 
 const ROOT = new URL("../../", import.meta.url);
 const SELF = new URL(import.meta.url);
 
-const LAUNCHER = /\b(?:launchVerificationServer|launchRestartableServer|useIndexServer|launchOwnHomeFixture|launchUi|verificationServerArgs)\(/;
-const SPAWN = /spawn(?:Sync)?\(\s*process\.execPath\s*,\s*\[[^\]]*?(?:["'/]index\.ts["']|server\/index\.ts|dist-server\/index\.js|["'](?:serve|launch)["'])/;
+const LAUNCHER = /\b(?:launchVerificationServer|launchRestartableServer|useIndexServer|launchUi|verificationServerArgs|verificationServerEnvironment)\(/;
+/** A home of its own, or `ui launch`'s flag: each says local by itself. The option counts beside a launcher. */
+const LOCAL_BY_ITSELF = /\blaunchOwnHomeFixture\(|["']--local-mode["']/;
+const LOCAL_OPTION = /serverMode:\s*false/;
+const SPAWN = /spawn(?:Sync)?\(\s*process\.execPath\s*,\s*\[[^\]]*?(?:["'/]index\.ts["']|server\/index\.ts|dist-server\/index\.js|["']serve["'])/;
 const SERVER_MODE = /serverMode:\s*true|["']--server-mode["']|\bstartIdentityServer\(|DMZ_MODE:\s*["']server["']/;
 
-const startsServer = (source: string): boolean => LAUNCHER.test(source) || SPAWN.test(source);
+const startsOne = (source: string): boolean =>
+  LOCAL_BY_ITSELF.test(source) || (LAUNCHER.test(source) && LOCAL_OPTION.test(source)) || SPAWN.test(source);
 
-/** Whether a test file's source starts a server, and none of it in server mode. */
+/** Whether a test file's source starts a local server, and none in server mode by name. */
 export function startsLocalServer(source: string): boolean {
-  return startsServer(source) && !SERVER_MODE.test(source);
+  return startsOne(source) && !SERVER_MODE.test(source);
 }
 
 const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
-/** How many local servers a file that also runs in server mode still asks for. */
+/** How many local servers a file that also says server mode still asks for by name. */
 export function localLaunches(source: string): number {
-  return startsServer(source) && SERVER_MODE.test(source) ? (withoutComments(source).match(/serverMode:\s*false|["']--local-mode["']/g) ?? []).length : 0;
+  return startsOne(source) && SERVER_MODE.test(source) ? (withoutComments(source).match(/serverMode:\s*false|["']--local-mode["']/g) ?? []).length : 0;
 }
 
 /** The entries of `now` whose file `list` does not name, or names with a lower count. */
@@ -149,7 +152,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/usage-attribution.e2e.test.ts",
   "server/verification-fixture.e2e.test.ts",
   "server/workspace-backup-workflow.test.ts",
-  "server/x-research.e2e.test.ts",
 ];
 
 /** "file: n" of each file that runs in server mode and still launches n local servers. */
@@ -208,66 +210,6 @@ const MIXED_LOCAL: readonly string[] = [
   "server/spend-cap-api.test.ts: 1",
 ];
 
-const LAUNCH_NAMES = new Set(["launchVerificationServer", "launchRestartableServer", "useIndexServer", "verificationServerEnvironment", "launchUi"]);
-const MODE_FLAGS = new Set(["--server-mode", "--local-mode"]);
-const MENTIONS_A_LAUNCH = /\b(?:launchVerificationServer|launchRestartableServer|useIndexServer|verificationServerEnvironment|launchUi)\b|["']launch["']/;
-
-type Node = { type: string; [key: string]: any };
-
-function walk(node: unknown, visit: (node: Node) => void): void {
-  if (Array.isArray(node)) return node.forEach((each) => walk(each, visit));
-  if (!node || typeof node !== "object") return;
-  if (typeof (node as Node).type === "string") visit(node as Node);
-  Object.values(node).forEach((each) => walk(each, visit));
-}
-
-function some(node: unknown, test: (node: Node) => boolean): boolean {
-  let found = false;
-  walk(node, (each) => { found ||= test(each); });
-  return found;
-}
-
-const saysFlag = (node: unknown): boolean => some(node, (each) => each.type === "Literal" && MODE_FLAGS.has(each.value));
-const namesMode = (node: Node): boolean => node.type === "Property" && node.key?.name === "serverMode";
-/** The last argument is the option, however it is chosen, or the variable that holds it. */
-const saysOption = (args: Node[]): boolean => some(args.at(-1), namesMode) || args.at(-1)?.name === "mode";
-
-/** The launches of a module's code that do not say which mode they start in. Code a test hands to another process as a
- * template is read too. */
-export function unsaidLaunches(code: string): string[] {
-  const unsaid: string[] = [];
-  walk(parseAst(code), (node) => {
-    if (node.type === "TemplateLiteral") {
-      const text = node.quasis.map((quasi: Node) => quasi.value.cooked ?? "").join('""');
-      if (/\blaunchUi\(/.test(text)) unsaid.push(...unsaidLaunches(text));
-    }
-    if (node.type !== "CallExpression" || node.callee.type !== "Identifier") return;
-    const name: string = node.callee.name, args: Node[] = node.arguments;
-    if (name === "spawn" || name === "spawnSync") {
-      const argv = args.find((arg) => arg.type === "ArrayExpression");
-      if (argv?.elements.some((element: Node | null) => element?.value === "launch") && !saysFlag(argv)) unsaid.push("ui launch");
-      return;
-    }
-    if (!LAUNCH_NAMES.has(name)) return;
-    // The executable hands `ui launch` what was typed.
-    const said = name === "launchUi" ? saysFlag(args) || some(args, (each) => each.type === "Identifier" && each.name === "argv") : saysOption(args);
-    if (!said) unsaid.push(name);
-  });
-  return unsaid;
-}
-
-async function unsaidNow(): Promise<string[]> {
-  const sources = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0")
-    .filter((file) => /\.(?:ts|tsx|mts|mjs|js)$/.test(file) && !file.endsWith(".d.ts") && !file.endsWith(".d.mts") && file !== "scripts/testing/fixture-mode-ratchet.test.ts");
-  const found = await Promise.all(sources.map(async (file) => {
-    const source = readFileSync(new URL(file, ROOT), "utf8");
-    if (!MENTIONS_A_LAUNCH.test(source)) return [];
-    const { code } = await transformWithEsbuild(source, file, {});
-    return unsaidLaunches(code).map((name) => `${file}: ${name}`);
-  }));
-  return found.flat().sort();
-}
-
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
 if (writing) {
   const rewritten = (text: string, name: string, entries: readonly string[]): string => {
@@ -304,30 +246,30 @@ describe("the test files still in local mode", () => {
 });
 
 describe("what counts as starting a local server", () => {
-  it("is a launcher's call, not its import or a mention of the entry", () => {
-    expect(startsLocalServer(`const fixture = await launchVerificationServer({});`)).toBe(true);
-    expect(startsLocalServer(`useIndexServer();`)).toBe(true);
-    expect(startsLocalServer(`import { launchVerificationServer } from "../scripts/control-dmz.ts";`)).toBe(false);
-    expect(startsLocalServer(`// as server/index.ts does\nconst INDEX = readFileSync("server/index.ts");`)).toBe(false);
+  it("is a file that asks for local mode by name, or starts its own home", () => {
+    expect(startsLocalServer(`await launchVerificationServer(env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: false });`)).toBe(true);
+    expect(startsLocalServer(`useIndexServer({ serverMode: false });`)).toBe(true);
+    expect(startsLocalServer(`await launchUi(["--local-mode"]);`)).toBe(true);
+    expect(startsLocalServer(`await launchOwnHomeFixture();`)).toBe(true);
+    expect(startsLocalServer(`const env = verificationServerEnvironment(process.env, dir, port, { serverMode: false });`)).toBe(true);
   });
 
-  it("is a spawn of node on the server's entry, on serve or on launch", () => {
+  it("is not a launcher left to its default, which is server mode", () => {
+    expect(startsLocalServer(`const fixture = await launchVerificationServer({});`)).toBe(false);
+    expect(startsLocalServer(`useIndexServer(); await launchRestartableServer(); await launchUi([]);`)).toBe(false);
+    expect(startsLocalServer(`spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch"])`)).toBe(false);
+  });
+
+  it("is a spawn of node on the server's entry or on serve, which no default reaches", () => {
     expect(startsLocalServer(`spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {})`)).toBe(true);
     expect(startsLocalServer(`spawn(process.execPath, ["--experimental-strip-types", ENTRY, "serve", "--port", "1"])`)).toBe(true);
-    expect(startsLocalServer(`spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch"])`)).toBe(true);
     expect(startsLocalServer(`spawn(process.execPath, [join(HERE, "fake-cli.ts")])`)).toBe(false);
-  });
-
-  it("reads the launcher's own flags: --server-mode moves a file, and --local-mode stays counted", () => {
-    expect(startsLocalServer(`await launchUi(["--server-mode", "--mode", "hang"]);`)).toBe(false);
-    expect(startsLocalServer(`await launchUi(["--local-mode"]);`)).toBe(true);
-    expect(localLaunches(`launchUi(["--server-mode"]); launchUi(["--local-mode"]); spawn(process.execPath, [CLI, "ui", "launch", '--local-mode']);`)).toBe(2);
-  });
-
-  it("ends once the file runs its server in server mode", () => {
-    expect(startsLocalServer(`await launchVerificationServer(env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });`)).toBe(false);
-    expect(startsLocalServer(`const server = await startIdentityServer();`)).toBe(false);
     expect(startsLocalServer(`spawn(process.execPath, [join(SERVER_DIR, "index.ts")], { env: { DMZ_MODE: "server" } })`)).toBe(false);
+  });
+
+  it("ends once the file also runs a server in server mode by name", () => {
+    expect(startsLocalServer(`useIndexServer({ serverMode: false }); useIndexServer({ serverMode: true });`)).toBe(false);
+    expect(startsLocalServer(`useIndexServer({ serverMode: false }); const server = await startIdentityServer();`)).toBe(false);
   });
 });
 
@@ -366,21 +308,5 @@ describe("what counts as a local launch in a server-mode file", () => {
     expect(grownMixed(list, ["server/a.test.ts: 1", "server/b.test.ts: 1"])).toEqual([]);
     expect(grownMixed(list, ["server/a.test.ts: 2", "server/b.test.ts: 2"])).toEqual(["server/a.test.ts: 2"]);
     expect(grownMixed(list, [...list, "server/c.test.ts: 1"])).toEqual(["server/c.test.ts: 1"]);
-  });
-});
-
-describe("every launch of the fixture says its mode", () => {
-  it("has no launch left to the default", async () => {
-    expect(await unsaidNow(), "say serverMode: true or false (--server-mode or --local-mode for ui launch)").toEqual([]);
-  }, 60_000);
-
-  it("finds a launch without it, also in code written for another process", () => {
-    expect(unsaidLaunches(`useIndexServer(); useIndexServer({ starterChief: false }); await launchVerificationServer(process.env);`))
-      .toEqual(["useIndexServer", "useIndexServer", "launchVerificationServer"]);
-    expect(unsaidLaunches(`spawn(process.execPath, [CLI, "ui", "launch", ...args]); launchUi(["--mode", "hang"]);`)).toEqual(["ui launch", "launchUi"]);
-    expect(unsaidLaunches("const script = `await launchUi([]);`;")).toEqual(["launchUi"]);
-    expect(unsaidLaunches(`useIndexServer({ serverMode: false }); launchRestartableServer({ serverMode }); verificationServerEnvironment(a, b, c, mode);
-      spawn(process.execPath, [CLI, "ui", "launch", "--local-mode"]); launchUi(["--server-mode"]); launchUi(process.argv.slice(4));
-      runControlDmz(["ui", "launch"]); function useIndexServer() {}`)).toEqual([]);
   });
 });

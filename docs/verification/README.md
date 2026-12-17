@@ -41,16 +41,16 @@ recipe from sending messages to the user's running app by accident.
 
 ## Server mode
 
-DmzBot is moving to server mode only (2026-12-14-26). A new check runs its
-fixture in server mode, where no request is trusted for coming from this
-machine: every one goes as a person. `scripts/testing/fixture-mode-ratchet.test.ts`
-lists the test files that still start a server in local mode, and that list
-only goes down.
+DmzBot is moving to server mode only (2026-12-14-26). The fixture starts in
+server mode unless someone asks for local mode by name: there no request is
+trusted for coming from this machine, and every one goes as a person.
 
-**In a test.** The launchers take `serverMode`:
-`launchVerificationServer(..., { serverMode: true })` (its last parameter),
-`launchRestartableServer({ serverMode: true })` and
-`useIndexServer({ serverMode: true })`. In server mode the fixture:
+**In a test.** `launchVerificationServer`, `launchRestartableServer` and
+`useIndexServer` need no option. Local mode is the exception, said as
+`serverMode: false` with its reason, for what only exists there.
+`scripts/testing/fixture-mode-ratchet.test.ts` lists the test files that still
+ask for it; that list only goes down, and step 4b removes the mode. In server
+mode the fixture:
 
 - runs with `DMZ_MODE=server`, the public address `https://dmz.example.test`
   (nothing resolves it) and a sign-in mail server nobody listens on. The
@@ -73,10 +73,17 @@ administrative permission, so configuration changes go through `api()` with
 the session: `PATCH /api/config` with the token gets 403.
 `scripts/control-dmz.test.ts` shows each of these.
 
-**In the renderer.** `node --experimental-strip-types scripts/control-dmz.ts ui launch --server-mode`
-starts the fixture in server mode and its Vite preview behind the same proxy,
+**In the renderer.** `node --experimental-strip-types scripts/control-dmz.ts ui launch` starts
+the fixture and its Vite preview behind the same proxy,
 as the owner. The handle keeps the owner's cookie and token, so `ui flag` and
-`ui wait-settle` go as that person.
+`ui wait-settle` go as that person. A test's own requests and headless verbs
+take `asOwner(handle)` from `scripts/testing/ui-owner.ts`. `--local-mode` is
+the exception.
+
+**From a shell.** `control-dmz launch` prints the owner's `env` and `cookie`.
+Export `DMZBOT_URL` and `DMZBOT_TOKEN` from `env` for the headless verbs; a
+plain `curl` to the fixture gets 401. The guides below that call the API
+directly need `control-dmz launch --local-mode`, until step 4b removes it.
 
 **With `pnpm dev`.** Run the development server as a company's, on a data
 folder of its own:

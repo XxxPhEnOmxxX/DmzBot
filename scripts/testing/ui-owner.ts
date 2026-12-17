@@ -1,4 +1,4 @@
-// What `ui launch --server-mode` hands a suite, as the fixture's owner: the session for its own requests, the script
+// What `ui launch` hands a suite in server mode, as the fixture's owner: the session for its own requests, the script
 // token for its headless verbs.
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import type { PreviewFixture } from "./preview-fixture.ts";
@@ -11,7 +11,7 @@ export interface LaunchedHandle {
 
 /** The owner of a launched handle: `fixtureFetch(url, init, asOwner(info))`, `runControlDmz(argv, { env: asOwner(info).env })`. */
 export function asOwner(info: LaunchedHandle): { cookie: string; env: { DMZBOT_URL: string; DMZBOT_TOKEN: string } } {
-  if (!info.cookie || !info.token) throw new Error("this handle carries no owner: launch it with --server-mode");
+  if (!info.cookie || !info.token) throw new Error("this handle carries no owner: it was launched with --local-mode");
   return { cookie: info.cookie, env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: info.token } };
 }
 

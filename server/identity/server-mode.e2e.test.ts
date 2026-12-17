@@ -161,6 +161,19 @@ describe("a server in server mode", () => {
   });
 });
 
+describe("a server in server mode told to trust loopback as a service", () => {
+  let server: Server;
+  beforeAll(async () => {
+    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_LOOPBACK_TRUST: "service" }));
+  }, 60_000);
+  afterAll(() => stop(server));
+
+  it("gives this machine no scope without a session", async () => {
+    for (const path of ["/api/config", "/api/bots", "/api/auth/sessions"]) expect([path, (await fetch(`${server.url}${path}`)).status]).toEqual([path, 401]);
+    expect((await post(server, "/api/bots", { name: "From this machine" })).status).toBe(401);
+  });
+});
+
 describe("a server without DMZ_MODE", () => {
   let server: Server;
   beforeAll(async () => {

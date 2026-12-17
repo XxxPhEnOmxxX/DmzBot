@@ -452,6 +452,9 @@ export async function prepareUiFixture(fixture: Pick<VerificationServer, "info" 
   return created.bot.id;
 }
 
+/** Which mode `ui launch` starts in: the server's, unless `--local-mode` asks by name. */
+export const uiServerMode = (values: Record<string, unknown>): boolean => values["local-mode"] !== true;
+
 /** `ui launch`: fixture, preview, seeded bot, browser session, handle file;
  * park until interrupted, then close the browser, the preview and the
  * fixture in that order. Only ever runs from the executable CLI. */
@@ -463,7 +466,7 @@ export async function launchUi(
 ): Promise<void> {
   const values = parse("ui launch", args, { entry: { type: "string" }, "tool-calls": { type: "string" }, mode: { type: "string" }, engine: { type: "string" }, "server-mode": { type: "boolean", default: false }, "local-mode": { type: "boolean", default: false } });
   if (values["server-mode"] === true && values["local-mode"] === true) throw new ControlDmzError("--server-mode and --local-mode are two different fixtures; pass one");
-  const serverMode = values["server-mode"] === true;
+  const serverMode = uiServerMode(values);
   const extraEngines: Record<string, "codex" | "customAcp" | "cline" | "copilot" | "opencode"> = { codex: "codex", acp: "customAcp", cline: "cline", copilot: "copilot", opencode: "opencode" };
   if (values.engine !== undefined && !Object.hasOwn(extraEngines, String(values.engine))) {
     throw new ControlDmzError(`unknown --engine ${JSON.stringify(values.engine)}`, "the fake Claude CLI always runs; --engine codex adds the fake Codex app-server beside it, --engine acp, cline or copilot a fake ACP agent, --engine opencode the OpenCode at DMZ_VERIFY_OPENCODE_CLI");

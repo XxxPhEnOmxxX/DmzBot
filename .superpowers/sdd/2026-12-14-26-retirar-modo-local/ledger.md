@@ -1012,3 +1012,11 @@ Os 35 e2e de UI migrados no L9 não rodaram na VM (precisam de agent-browser). D
 ### Fica local por regra do modo servidor
 
 - `scripts/testing/key-readback.e2e.test.ts`: o Postiz falso está em `127.0.0.1`, e o `safeFetch` do modo servidor nunca alcança a própria máquina (`server/safe-fetch.ts`). O cartão ainda aceita o endereço (`server/index.ts:11853`, `loopback: true`) e só na checagem responde que não alcançou.
+
+### Portão da virada (Q318), antes de mudar o padrão
+
+- Pareamento → sessão: `server/identity/server-mode.e2e.test.ts`, "has no %s %s" (o pareamento dá 404) e "opens only the public routes…"; a pessoa entra pela sessão semeada em todo teste da fixture.
+- `DMZ_LOOPBACK_TRUST=service`: mesmo arquivo, "gives this machine no scope without a session" (novo na 3d). Não caiu com só `request-auth.ts:928` desligada: o portão de rotas nega por cima. As duas recusas por variável ("exits for an unknown mode", "without a public address") caem com `serverModeRefusal` desligada.
+- Token de mutação do desktop: `server/identity/desktop-token.e2e.test.ts`, "gives the desktop's owner header no authority".
+
+A regra "todo lançamento diz o modo" saiu da catraca na virada: o padrão agora é o modo servidor, e a lista conta quem pede o local pelo nome.

@@ -51,7 +51,7 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
   let child: ChildProcess | undefined;
 
   const start = async () => {
-    const env = verificationServerEnvironment(process.env, dataDir, port, { serverMode: options.serverMode });
+    const env = verificationServerEnvironment(process.env, dataDir, port, { serverMode: options.serverMode !== false });
     const log = openSync(logPath, "a", 0o600);
     child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     closeSync(log);
@@ -73,7 +73,7 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
   await start();
   let owner: FixtureOwner | undefined;
   try {
-    if (options.serverMode) owner = seedOwner(dataDir, url);
+    if (options.serverMode !== false) owner = seedOwner(dataDir, url);
   } catch (error) {
     await stop();
     await removeTempDir(dataDir);

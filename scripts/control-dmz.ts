@@ -37,7 +37,7 @@ export interface ControlDmzDependencies {
 }
 
 export const HELP_UI = `renderer (needs a ui launch handle; every verb takes --ui HANDLE, never discovery):
-  node --experimental-strip-types scripts/control-dmz.ts ui launch [--entry threads] [--tool-calls JSON] [--mode happy] [--engine codex|acp|cline|copilot|opencode] [--server-mode | --local-mode]
+  node --experimental-strip-types scripts/control-dmz.ts ui launch [--entry threads] [--tool-calls JSON] [--mode happy] [--engine codex|acp|cline|copilot|opencode] [--local-mode]
   ui snapshot --ui HANDLE [--interactive]
   ui click --ui HANDLE (--ref @eN | --name NAME)
   ui type --ui HANDLE (--ref @eN | --name NAME) --text TEXT
@@ -78,9 +78,9 @@ mutating (an explicit --url or DMZBOT_URL/DMZ_PORT is required):
 ${HELP_UI}
 
 isolated fixture:
-  node --experimental-strip-types scripts/control-dmz.ts launch
+  node --experimental-strip-types scripts/control-dmz.ts launch [--local-mode]
 
-Output is JSON. wait defaults to 30 seconds here. launch and ui launch own a temporary fake-engine server until interrupted.`;
+Output is JSON. wait defaults to 30 seconds here. launch and ui launch own a temporary fake-engine server until interrupted, in server mode unless --local-mode; launch prints the seeded owner's token (env) and session (cookie).`;
 
 const commonOptions = {
   url: { type: "string" },
@@ -134,7 +134,8 @@ export interface VerificationServer {
   close(): Promise<void>;
 }
 
-/** How a fixture runs: in server mode a server asks every request for a person, as a company's does. */
+/** How a fixture runs: in server mode, the default, a server asks every request for a person, as a company's does.
+ * `serverMode: false` is the exception, until step 4b removes local mode. */
 export interface FixtureMode {
   serverMode?: boolean;
 }
@@ -281,8 +282,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     if (/^\d{1,7}$/.test(parentEnv[knob] ?? "")) childEnv[knob] = parentEnv[knob];
   }
   // The UI checks drive this fixture from a real browser, as `pnpm dev` does; DMZ_DEV_TRUST_LOCAL_BROWSER=0 tests the sign-in.
-  if (!mode.serverMode && parentEnv.DMZ_DEV_TRUST_LOCAL_BROWSER !== "0") childEnv.DMZ_DEV_TRUST_LOCAL_BROWSER = "1";
-  if (mode.serverMode) Object.assign(childEnv, serverModeEnvironment(parentEnv));
+  if (mode.serverMode === false && parentEnv.DMZ_DEV_TRUST_LOCAL_BROWSER !== "0") childEnv.DMZ_DEV_TRUST_LOCAL_BROWSER = "1";
+  if (mode.serverMode !== false) Object.assign(childEnv, serverModeEnvironment(parentEnv));
   // Desktop mode: the owner capability the app would hand the server.
   if (parentEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN) {
     childEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN = parentEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN;
@@ -492,7 +493,7 @@ export async function launchVerificationServer(
   // Server mode: the owner, seeded straight into identity.db; every request after this one carries that person.
   let owner: FixtureOwner | undefined;
   try {
-    if (mode.serverMode) owner = seedOwner(dataDir, url);
+    if (mode.serverMode !== false) owner = seedOwner(dataDir, url);
   } catch (error) {
     await waitForExit(child, { signal: "SIGTERM" });
     await removeTempDir(dataDir);
@@ -574,18 +575,20 @@ async function main() {
   }
   if (command === "launch") {
     requireForegroundTerminal("launch");
+    const serverMode = !process.argv.includes("--local-mode");
     const startup = new AbortController();
     const cancelStartup = () => startup.abort();
     process.once("SIGINT", cancelStartup);
     process.once("SIGTERM", cancelStartup);
     let session: VerificationServer;
     try {
-      session = await launchVerificationServer(process.env, startup.signal, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+      session = await launchVerificationServer(process.env, startup.signal, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode });
     } finally {
       process.removeListener("SIGINT", cancelStartup);
       process.removeListener("SIGTERM", cancelStartup);
     }
-    process.stdout.write(`${JSON.stringify({ ok: true, ...session.info }, null, 2)}\n`);
+    // In server mode every request needs a person: the handle carries the seeded owner's token and session.
+    process.stdout.write(`${JSON.stringify({ ok: true, ...session.info, ...(session.auth ? { env: session.auth.env, cookie: session.auth.cookie } : {}) }, null, 2)}\n`);
     await new Promise<void>((resolve) => {
       let stopping = false;
       const stop = () => {
