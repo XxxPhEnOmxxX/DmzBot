@@ -234,6 +234,7 @@ describe("dreaming in the upkeep loop", () => {
   let aboutMeAdded: string[];
 
   let dreamer: string | undefined;
+  let personal = false;
   const upkeep = (conversations = true) => createMemoryUpkeep({
     bots: () => [BOT],
     bot: (id) => (id === BOT.id ? BOT : undefined),
@@ -245,11 +246,13 @@ describe("dreaming in the upkeep loop", () => {
     quietMs: () => 60_000,
     tidyHour: () => 3,
     dreamer: () => dreamer,
+    personal: () => personal,
     now: () => clock,
   });
 
   beforeEach(() => {
     dreamer = undefined;
+    personal = false;
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
     rmSync(WORKSPACES_DIR, { recursive: true, force: true });
@@ -313,6 +316,21 @@ describe("dreaming in the upkeep loop", () => {
     expect(rows.map((row) => row.path)).toEqual(expect.arrayContaining(["MEMORY.md", "memory/work.md"]));
     expect(rows.every((row) => row.actor === "upkeep")).toBe(true);
     expect(upkeep().status(BOT.id)).toMatchObject({ lastDream: { conversations: 2 } });
+  });
+
+  it("of a person's own DmzBot brings ideas and the chats they rest on, and writes no memory", async () => {
+    personal = true;
+    ensureWorkspace(BOT.id);
+    const before = memory();
+    answers.push(JSON.stringify({
+      learned: [{ text: "The person wants drafts under 100 words", from: [1, 2], evidence: ["Shorter please", "Too long again."], aboutUser: true, confidence: 0.9 }],
+      ideas: [{ text: "Keep a short-draft checklist as a skill", from: [1, 2] }],
+    }));
+    const report = await upkeep().dream(BOT.id);
+    expect(report).toMatchObject({ learned: [], outdated: [], aboutMe: 0, threads: ["a", "b"] });
+    expect(memory()).toBe(before);
+    expect(aboutMeAdded).toEqual([]);
+    expect(upkeep().ideas(BOT.id)).toMatchObject({ ideas: ["Keep a short-draft checklist as a skill"], threads: ["a", "b"] });
   });
 
   it("keeps what the dream learned in the notes but adds nothing to About me while the bot's switch for that is off", async () => {
