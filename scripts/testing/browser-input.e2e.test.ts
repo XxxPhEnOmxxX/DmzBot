@@ -13,6 +13,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import type { PreviewStreamInput } from "../../src/lib/browser-stream-client.ts";
 import { liveAction } from "../../src/lib/browser-live-action.ts";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
+import { openPublicSite, type PublicSite } from "../../server/testing/public-site.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
@@ -78,6 +79,7 @@ function keys(letter: string): Body[] {
 
 describe("input to a page on the default browser engine", () => {
   let pages: Server;
+  let site: PublicSite;
   let base = "";
   let fixture: VerificationServer;
   let url = "";
@@ -111,11 +113,12 @@ describe("input to a page on the default browser engine", () => {
       res.end(PAGE);
     });
     await new Promise<void>((resolve) => pages.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(pages.address() as { port: number }).port}`;
+    site = await openPublicSite((pages.address() as { port: number }).port);
+    base = site.url;
     fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
     url = fixture.info.url;
-    // A self-hosted server's bots reach this machine's own pages only where an admin allows it.
-    expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { allow: ["127.0.0.1"] } } })).status).toBe(200);
+    // A server-mode bot's browser never reaches this machine: the page answers at a public address, through the upstream proxy.
+    expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { proxy: site.proxy } } })).status).toBe(200);
     bot = (await api("POST", "/api/bots", { name: "Visitor" })).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest" })).status).toBe(200);
   }, 600_000);
@@ -126,6 +129,7 @@ describe("input to a page on the default browser engine", () => {
     // A failed test can leave the engine's daemon running: close --all is scoped to this fixture's HOME.
     if (fixture) await promisify(execFile)(binary, ["close", "--all"], { env: { HOME: fixture.info.dataDir, USERPROFILE: fixture.info.dataDir, PATH: process.env.PATH }, timeout: 15_000 }).catch(() => undefined);
     await fixture?.close();
+    await site?.close();
     await new Promise((resolve) => pages?.close(resolve));
   }, 60_000);
 

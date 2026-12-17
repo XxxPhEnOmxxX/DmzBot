@@ -20,6 +20,7 @@ import { openGate, type EgressGate } from "../../server/browser/egress/gate.ts";
 import { refusalFor } from "../../server/browser/egress/policy.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 import { launchVerificationServer, runControlDmz } from "../control-dmz.ts";
+import { openPublicSite, type PublicSite } from "../../server/testing/public-site.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
@@ -243,6 +244,7 @@ describe("page health and browser steps on the real engine", () => {
 // steps, and deleting the conversation deletes them.
 describe("recorded browser steps through the real server", () => {
   let server: Server;
+  let site: PublicSite;
   let base = "";
   let browser: { binary: string; chrome: string | null };
   beforeAll(async () => {
@@ -254,9 +256,14 @@ describe("recorded browser steps through the real server", () => {
       res.end(PAGE);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    site = await openPublicSite((server.address() as { port: number }).port);
+    base = site.url;
   }, 600_000);
-  afterAll(async () => { if (enabled) await new Promise((resolve) => server.close(resolve)); });
+  afterAll(async () => {
+    if (!enabled) return;
+    await site?.close();
+    await new Promise((resolve) => server.close(resolve));
+  });
 
   run("records a recording bot's steps, serves them, and deletes them with the conversation", async () => {
     const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
@@ -269,8 +276,8 @@ describe("recorded browser steps through the real server", () => {
     const planPath = join(fixture.info.dataDir, "room-plan.json");
     const evidenceLines = () => { try { return readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; } };
     try {
-      // A self-hosted server's bots reach this machine's own pages only where an admin allows it.
-      expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { allow: ["127.0.0.1"] } } })).status).toBe(200);
+      // A server-mode bot's browser never reaches this machine: the page answers at a public address, through the upstream proxy.
+      expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { proxy: site.proxy } } })).status).toBe(200);
       const bot = (await api("POST", "/api/bots", { name: "Visitor" })).body.bot;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { recordBrowserSteps: "yes" })).status).toBe(400);
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", recordBrowserSteps: true })).status).toBe(200);
