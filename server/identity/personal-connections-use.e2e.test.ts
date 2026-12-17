@@ -79,7 +79,7 @@ describe("a person's own Gmail on a server", () => {
       FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
     });
     expect((await server.answer("PATCH", "/api/config", server.ownerCookie(), {}, { composio: { apiKey: "ak_fake_project" } })).status).toBe(200);
-    ana = server.cookieFor(["bots.manage", "connections.own"]);
+    ana = server.cookieFor(["bots.manage", "connections.own", "routines.create"]);
     bia = server.cookieFor(["bots.manage", "connections.own"]);
     anasBot = await dmzBot(ana);
     expect((await server.answer("POST", "/api/team/my-connections/apps/gmail/connect", ana, {}, {})).status).toBe(200);
@@ -139,6 +139,57 @@ describe("a person's own Gmail on a server", () => {
     expect(fake.toolCalls).toHaveLength(before);
     await finish();
   }, 120_000);
+
+  /** Makes a routine and runs it now; `done` waits for its run to end and says what it left. */
+  const routine = async (cookie: string, bot: Bot, name: string, extra: Record<string, unknown> = {}) => {
+    const made = await server.answer("POST", "/api/routines", cookie, {}, { name, prompt: "Anything new in my mail?", botId: bot.id, enabled: true,
+      access: "read-and-draft", schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 }, ...extra });
+    expect(made.status).toBe(201);
+    const id = (made.body.routine as { id: string }).id;
+    expect((await server.answer("POST", `/api/routines/${id}/run`, cookie)).status).toBe(201);
+    return { done: async () => {
+      let run: { status: string; output?: string } | undefined;
+      await expect.poll(async () => {
+        run = ((await server.answer("GET", "/api/routines", cookie)).body.runs as Array<{ routineId: string; status: string; output?: string }>).find((one) => one.routineId === id);
+        return ["completed", "failed"].includes(run?.status ?? "");
+      }, { timeout: 40_000 }).toBe(true);
+      return run!;
+    } };
+  };
+  const checks = { checks: ["mail", "calendar"] };
+
+  it("says in her routine that it needs a person's account, and no routine reaches hers", async () => {
+    const reached = () => fake.toolCalls.filter((done) => done.user === anasUser).length;
+    const hers = reached();
+    // Its own checks: never silent, and never as though there were no mail.
+    const checked = await (await routine(ana, anasBot, "Ana's watch", checks)).done();
+    expect(checked.output).toContain("a person's own account");
+
+    // Its turn, with no checks: the bot is told the same.
+    rmSync(gate, { force: true });
+    rmSync(server.dumpPath, { force: true });
+    const asked = await routine(ana, anasBot, "Ana's question");
+    let mounted: Record<string, Bridge> | undefined;
+    await expect.poll(() => {
+      try { mounted = (JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig?: { mcpServers?: Record<string, Bridge> } }).mcpConfig?.mcpServers; } catch { return false; }
+      return Boolean(mounted);
+    }, { timeout: 40_000 }).toBe(true);
+    expect(mounted!.own_apps).toBeUndefined();
+    const said = await call(mounted!.composio!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] });
+    expect(said).toContain("Nothing was run");
+    expect(said).toContain("Ask me yourself");
+    writeFileSync(gate, "");
+    await asked.done();
+    expect(reached()).toBe(hers);
+
+    // The place's own routine, with the company's Gmail and hers both active: it reads the company's alone.
+    const owner = server.ownerCookie();
+    const shared = (await server.answer("POST", "/api/bots", owner, {}, { name: "Office" })).body.bot as Bot;
+    const before = fake.toolCalls.length;
+    await (await routine(owner, shared, "Office watch", checks)).done();
+    expect(fake.toolCalls.length, "its checks did read").toBeGreaterThan(before);
+    expect(reached()).toBe(hers);
+  }, 180_000);
 
   it("takes her account away when she is deactivated, with the server running, and leaves the company's", async () => {
     const owner = server.ownerCookie();
