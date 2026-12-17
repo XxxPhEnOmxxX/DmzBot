@@ -40,6 +40,19 @@ describe("a person's picture on a server", () => {
     return (res.body.path as string).replaceAll("\\", "/").split("/").pop()!;
   };
 
+  /** One person's live events, as text, from the moment the server answers. */
+  const listen = (cookie: string) => new Promise<{ text(): string; close(): void }>((resolve, reject) => {
+    const req = request(new URL("/api/events", fixture.info.url), { headers: proxyHeaders({ cookie }) }, (res) => {
+      let seen = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => (seen += chunk));
+      expect(res.statusCode).toBe(200);
+      resolve({ text: () => seen, close: () => req.destroy() });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
   beforeAll(async () => {
     fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     [ana, bia, admin] = seedIdentity({ dataDir: fixture.info.dataDir, people: [
@@ -81,6 +94,31 @@ describe("a person's picture on a server", () => {
     expect((await send("POST", "/api/attachment-storage", admin, {})).status).toBe(200);
     expect(existsSync(stored(spare))).toBe(false);
     expect(existsSync(stored(picture))).toBe(true);
+  });
+
+  it("tells nobody else its address in the live frames, when the picture or the name changes", async () => {
+    const hers = await listen(ana), others = await listen(bia);
+    try {
+      const url = `/api/attachments/${picture}`;
+      expect((await send("PUT", "/api/me", ana, { avatarUrl: "" })).status).toBe(200);
+      expect((await send("PUT", "/api/me", ana, { avatarUrl: url })).status).toBe(200);
+      // A new name is told to everybody, so the other person's window has a frame to read.
+      expect((await send("POST", "/api/identity/me/name", ana, { name: "Ana Renamed" })).status).toBe(200);
+      await expect.poll(() => hers.text(), { timeout: 10_000 }).toContain(picture);
+      await expect.poll(() => others.text(), { timeout: 10_000 }).toContain('"kind":"config"');
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      expect(others.text()).not.toContain(picture);
+    } finally {
+      hers.close();
+      others.close();
+    }
+  });
+
+  it("is not discarded as an unsent upload while it is the picture in use", async () => {
+    expect((await send("DELETE", `/api/attachments/${picture}`, ana)).status).toBe(409);
+    expect(existsSync(join(fixture.info.dataDir, "attachments", picture))).toBe(true);
+    const unsent = await upload(ana);
+    expect((await send("DELETE", `/api/attachments/${unsent}`, ana)).status).toBe(200);
   });
 
   it("removes the picture", async () => {

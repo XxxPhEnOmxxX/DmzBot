@@ -11641,7 +11641,7 @@ ROUTES.push(createThreadRoutes({
   pageSize, messagePage, messagePageBefore, messageWindow, publicBotQueuedMessages, publicGroupState, wireBot,
   botComputerControlSnapshot: sharedVm.botSnapshot, messageFileRootsForThread, viewerFor, visibleTo, coordinator, groupThreadIsWorking, stopRefusal: (auth, threadId) => runOwners.stopRefusal(threadId, runActor(auth)), streamCursor: () => `${STREAM_ID}:${lastSeq}`, memberDefaultBot: undefined, ownerOutsideFileRefuse: [DATA_DIR, ...(process.env.DMZ_USER_DATA ? [process.env.DMZ_USER_DATA] : [])],
   uploads: uploadsFor(createUploadOwners(DATA_DIR), { perPerson: PER_PERSON }),
-  attachmentInUse: (name) => threadsReferencing(name).length > 0 || store.bots.some((bot) => bot.avatarUrl === `/api/attachments/${name}`),
+  attachmentInUse: (name) => threadsReferencing(name).length > 0 || [...store.bots.map((bot) => bot.avatarUrl), ...teamHost.memberPictures()].includes(`/api/attachments/${name}`),
   keptAttachments: keptAttachments,
 })); offerAttachmentClear(true);
 ROUTES.push(createBotCreateRoutes({
