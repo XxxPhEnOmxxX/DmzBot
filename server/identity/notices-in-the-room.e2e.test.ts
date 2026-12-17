@@ -84,3 +84,26 @@ describe("a failure of work asked for in a room, on another person's bot", () =>
     expect(await notices(server, bia, "incident")).toEqual([]);
   }, 90_000);
 });
+
+describe("work asked for in a room that stops for inactivity", () => {
+  let server: IdentityServer;
+  // The watchdog looks once a minute, and takes no shorter limit than that.
+  beforeAll(async () => { server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", DMZ_TURN_STALL_MS: "60000" }); }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  it("tells who asked, without the cause, and nobody else", async () => {
+    const owner = server.ownerCookie(), ana = server.cookieFor([]), bia = server.cookieFor([]);
+    const { room } = await roomWith(server, "Vega");
+    expect((await say(server, room, ana, "please draft it")).status).toBe(202);
+    const hers = await vi.waitFor(async () => {
+      const found = await notices(server, ana, "incident");
+      expect(found).toHaveLength(1);
+      return found[0]!;
+    }, { timeout: 180_000, interval: 2_000 });
+    expect(hers.threadId).toBe(room.threadId);
+    expect(hers.forPerson).toBeTruthy();
+    expect(hers.body).not.toMatch(/minute/i);
+    expect(await notices(server, owner, "incident")).toHaveLength(1);
+    expect(await notices(server, bia, "incident")).toEqual([]);
+  }, 240_000);
+});

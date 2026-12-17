@@ -4723,7 +4723,7 @@ const watchdog = new TurnWatchdog({
     const stalledProviderTurn = directRequestOwners.get(turn.threadId);
     cancelDirectTurnDispatch(turn.botId, turn.threadId);
     const stalledVmTarget = localVmThreadTargets.get(turn.threadId);
-    revokeInternalCapabilitiesForThread(turn.threadId);
+    const stalledAsker = store.groupByThread(turn.threadId) ? turnActors.turnActorOf(turn.threadId, activeInternalGenerationByThread.get(turn.threadId) ?? "") : undefined; revokeInternalCapabilitiesForThread(turn.threadId);
     repeats.settle(turn.threadId);
     const bot = botForThread(turn.botId, turn.threadId);
     const routineRun = activeRoutineRunForThread(turn.threadId);
@@ -4739,7 +4739,7 @@ const watchdog = new TurnWatchdog({
       tool: cause === stallCause ? failedNoticeTool(notice.key, notice.params) : failedTurnTool(cause),
     });
     if (bot && routineRun?.target !== "bot") {
-      reportIncident({ kind: "stalled", bot, threadId: turn.threadId, detail: cause });
+      reportIncident({ kind: "stalled", bot, threadId: turn.threadId, detail: cause, askedBy: stalledAsker });
     }
     settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
     turnUsage.delete(turn.threadId);
