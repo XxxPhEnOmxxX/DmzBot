@@ -81,6 +81,9 @@ export interface TeamConnectionsHostDeps {
   audienceOf(threadId: string): Audience;
   /** The person this turn generation acts for (the latest one when none is named), or null: server/host/acting-person.ts. */
   requester(threadId: string, generation?: string): string | null;
+  /** Server mode: whom a turn acts for as the permission gate reads it (turn-actor.ts `turnActorOf`), a routine's author
+   * included. It decides what is the company's to change, never whose own connections serve the turn. */
+  turnActor?(threadId: string, generation: string): string | null;
   /** What a person is called in a bot's words: the name they chose, else their address. */
   personName?(person: string): string | undefined;
   /** The members the Admin paired here, by person key, with their address and role (host/team-owners.ts CloudRoster). */
@@ -388,10 +391,12 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       claimNew("app", slug);
       return scopes.scope("app", slug);
     },
-    /** Off a Team Cloud, always; on one, the person this turn acts for is its owner or an admin, as Settings requires. */
+    /** Off a Team Cloud, always; on one, the person this turn acts for is its owner or an admin, as Settings requires. In
+     * server mode that is whoever the gate reads for the turn, while active: a routine's author too. */
     actsForAdmin(threadId: string, generation?: string): boolean {
       if (!team) return true;
-      const person = actingFor(threadId, generation);
+      const asker = rules && deps.turnActor?.(threadId, generation ?? "");
+      const person = rules ? (asker && rules.active(asker) ? asker : null) : actingFor(threadId, generation);
       return person !== null && isAdmin(person);
     },
     /** The person whose private chat work this turn hands on opens in, so it can use their own connections there: the

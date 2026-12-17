@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { api, asPerson, BASE, connectorAuthConfigEdits, connectorLinkRequests, connectorSessionAuthConfigs, delayedJsonBody, drainSharedServer, events, fakeClaudeDump, fx, home, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 import { personKeyOf } from "./person-key.ts";
-useIndexServer({ serverMode: true });
+// The company's Gmail: these are about connect cards and per-bot grants, not whose mail it is.
+useIndexServer({ serverMode: true, env: COMPANY_APPS });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);

@@ -19,7 +19,7 @@ const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "ben-
 /** Whose bot each is. */
 const OWNERS: Record<string, string | null> = { adas: ADA, bens: BEN, nobodys: null };
 
-function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown>; ownElsewhere?: (person: string) => string | null } = {}) {
+function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown>; ownElsewhere?: (person: string) => string | null; actors?: Record<string, string> } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-connections-"));
   const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN, "room-chat": ADA, "adm-chat": ADM, ...options.requester };
   const state = { available: true, checking: false, disabled: new Set<string>(), unreadable: new Set<string>() };
@@ -48,6 +48,7 @@ function setup(options: { requester?: Record<string, string>; servers?: Record<s
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team",
     requester: (threadId) => requester[threadId] ?? null,
+    turnActor: (threadId) => options.actors?.[threadId] ?? requester[threadId] ?? null,
     mint: (capability) => { minted.push(capability); return "tok"; },
     mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),
     botMcp: () => Object.fromEntries(Object.entries(cfg.mcpServers ?? {}).map(([name, raw]) => {
@@ -262,5 +263,27 @@ describe("who manages the company's connections", () => {
     const { host } = setup({ requester: { "adm-chat": ADM } });
     expect(host.actsForAdmin("adm-chat")).toBe(true);
     expect(host.actsForAdmin("ada-chat")).toBe(false);
+  });
+});
+
+describe("who may change what is the company's from a turn", () => {
+  // A routine's turn: nobody asked for it in the chat, and it acts for its author.
+  const routine = (author?: string) => setup({ requester: { "adm-chat": "" }, actors: author ? { "adm-chat": author } : {} });
+
+  it("is a routine's author who holds the permission, and nobody else", () => {
+    expect(routine(ADM).host.actsForAdmin("adm-chat", "gen")).toBe(true);
+    expect(routine(ADA).host.actsForAdmin("adm-chat", "gen"), "an author without it").toBe(false);
+    expect(routine().host.actsForAdmin("adm-chat", "gen"), "no person at all").toBe(false);
+    const off = routine(ADM);
+    off.state.disabled.add(ADM);
+    expect(off.host.actsForAdmin("adm-chat", "gen"), "deactivated").toBe(false);
+  });
+
+  it("lends the routine none of its author's own connections", async () => {
+    const { host, connect, bridge } = routine(ADM);
+    await connect(ADM);
+    expect(await bridge("adas", "adm-chat")).toBeUndefined();
+    expect(host.turnPerson("adm-chat", "gen")).toBeNull();
+    expect(host.handOnFor("adm-chat", "gen")).toBeNull();
   });
 });

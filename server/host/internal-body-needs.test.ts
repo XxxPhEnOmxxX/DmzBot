@@ -11,6 +11,8 @@ const needs = createBodyNeeds({
   mcpServers: () => ({ docs: { url: "https://docs.example/mcp" }, files: { command: "files-mcp" }, broken: "not a server" }),
   conversationOwner: (threadId) => (threadId === "anas" ? ANA : null),
   section: (botId) => (botId === "nova" ? "Sales" : undefined),
+  ownBot: (turn) => (turn.threadId === "own" ? ANA : null),
+  teamSkill: (_botId, name) => name === "shared-filing",
 });
 const asked = (route: string, body: unknown, turn: { threadId?: string; actor?: string } = {}) =>
   needs(`/api/internal/${route}`, body, { botId: "nova", threadId: "hall", actor: ANA, ...turn });
@@ -87,6 +89,27 @@ describe("skills/stage", () => {
       { action: "create", all_bots: true, skills: [] }, { action: "update", all_bots: true, changes: [] }]) {
       expect([body, asked("skills/stage", body)]).toEqual([body, ["bots.manage"]]);
     }
+  });
+});
+
+describe("the owner asking their own bot", () => {
+  const own = { threadId: "own" };
+  it("changes its own skills with the right to edit it", () => {
+    for (const body of [{ action: "create" }, { action: "update", skill_name: "x" }, { action: "patch", skill_name: "x" }, { action: "delete", skill_name: "x" },
+      { action: "import" }, { action: "batch", skills: [{ action: "create" }] }, { action: "rename", skill_name: "x", new_name: "y" }]) {
+      expect([body, asked("skills/stage", body, own)]).toEqual([body, [{ edits: "nova" }]]);
+    }
+  });
+
+  it("never reaches a teammate's skills or the team library's, and nothing else is opened", () => {
+    for (const body of [{ action: "teammates" }, { action: "create", changes: [] }, { action: "update", skill_name: "shared-filing" }, { action: "rename", skill_name: "x", new_name: "shared-filing" },
+      { action: "batch", skills: [{ action: "create" }, { action: "update", skill_name: "shared-filing" }] }, { action: "made-up" }, {}]) {
+      expect([body, asked("skills/stage", body, own)]).toEqual([body, ["bots.manage"]]);
+    }
+  });
+
+  it("leaves a saved Skill Burger to the route, and asks anyone else for bots.manage", () => {
+    for (const route of ["skill-burgers/edit", "skill-burgers/undo"]) expect([asked(route, {}, own), asked(route, {})]).toEqual([[], ["bots.manage"]]);
   });
 });
 
