@@ -12,6 +12,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const STALLED = "No activity for 20 minutes — the routine was stopped";
 const SIGN_IN = "This bot's AI is signed out. Sign in again in Settings → AI.";
@@ -31,10 +32,10 @@ afterEach(async () => {
 const RETRY_CLOCK = { DMZ_TEST_RETRY_CLOCK: "1" };
 
 async function server(env: NodeJS.ProcessEnv = {}) {
-  fixture = await launchVerificationServer({ ...process.env, ...RETRY_CLOCK, ...env });
+  fixture = await launchVerificationServer({ ...process.env, ...RETRY_CLOCK, ...env }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
     return value;
@@ -55,8 +56,8 @@ async function server(env: NodeJS.ProcessEnv = {}) {
   // its own on the same engine. Stepped down, what these runs tell the owner is theirs alone.
   const starter = (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.chiefOfStaff);
   await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
-  const bot = (await runControlDmz(["new-bot", "--name", "Inbox bot", "--url", url]) as any).bot;
-  events = await openSse(`${url}/api/events`, { origin: url });
+  const bot = (await runControlDmz(["new-bot", "--name", "Inbox bot"], { env: fixture!.auth!.env }) as any).bot;
+  events = await openSse(`${url}/api/events`, {}, { as: fixture!.auth! });
   const routine = async (name = "Inbox brief") => (await api("POST", "/api/routines", {
     name, prompt: "Summarise my inbox.", botId: bot.id, enabled: false, schedule: { type: "cron", expression: "0 7 * * *", timeZone: "Europe/London" },
   })).routine;
@@ -170,7 +171,7 @@ it("picks a run that a restart cut off up again once on the next start, and neve
   expect(JSON.parse(readFileSync(join(s.dataDir, "routines.json"), "utf8")).runs).toMatchObject([{ id, status: "running" }]);
   s.engine("happy");
   const log = openSync(s.logPath, "a", 0o600);
-  const env = verificationServerEnvironment(RETRY_CLOCK, s.dataDir, Number(new URL(s.url).port));
+  const env = verificationServerEnvironment(RETRY_CLOCK, s.dataDir, Number(new URL(s.url).port), { serverMode: true });
   restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: process.cwd(), env, stdio: ["ignore", log, log] });
   closeSync(log);
 
@@ -189,7 +190,7 @@ it("picks a run that a restart cut off up again once on the next start, and neve
 }, hostTimeout(120_000));
 
 it("keeps an ACP engine's run that a graceful shutdown cut off, and starts it once more on the next start", async () => {
-  fixture = await launchVerificationServer(RETRY_CLOCK, undefined, undefined, undefined, undefined, ["cline"]);
+  fixture = await launchVerificationServer(RETRY_CLOCK, undefined, undefined, undefined, undefined, ["cline"], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const configPath = join(dataDir, "config.json");
   const acpMode = (mode: string) => {
@@ -198,16 +199,16 @@ it("keeps an ACP engine's run that a graceful shutdown cut off, and starts it on
     writeFileSync(configPath, JSON.stringify(config));
   };
   const restart = async () => {
-    const env = verificationServerEnvironment(RETRY_CLOCK, dataDir, Number(new URL(url).port));
+    const env = verificationServerEnvironment(RETRY_CLOCK, dataDir, Number(new URL(url).port), { serverMode: true });
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: process.cwd(), env, stdio: ["ignore", log, log] });
     closeSync(log);
     await expect.poll(async () => { try { return (await fetch(`${url}/api/health`)).ok; } catch { return false; } }, { timeout: hostTimeout(30_000) }).toBe(true);
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
-  const api = async (method: string, path: string, body?: unknown) => (await fetch(url + path, {
-    method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })).json() as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: fixture!.auth!.env }) as Promise<any>;
+  const api = async (method: string, path: string, body?: unknown) => (await fixtureFetch(url + path, {
+    method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }, fixture!.auth!)).json() as Promise<any>;
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   acpMode("hang");
   await restart();
@@ -231,7 +232,7 @@ it("keeps an ACP engine's run that a graceful shutdown cut off, and starts it on
 it("waits for the conversation it joins to be free instead of failing, then runs there", async () => {
   const s = await server();
   s.engine("hang", { FAKE_CLAUDE_RELEASE: join(s.dataDir, "release") });
-  await runControlDmz(["send", "--bot", s.bot.id, "--task", s.bot.activeTaskId, "--text", "Draft the weekly update.", "--url", s.url]);
+  await runControlDmz(["send", "--bot", s.bot.id, "--task", s.bot.activeTaskId, "--text", "Draft the weekly update."], { env: fixture!.auth!.env });
   await expect.poll(async () => (await s.api("GET", "/api/bots")).bots.find((bot: any) => bot.id === s.bot.id)?.busy, { timeout: hostTimeout(15_000) }).toBe(true);
 
   const { routine } = await s.api("POST", "/api/routines", {

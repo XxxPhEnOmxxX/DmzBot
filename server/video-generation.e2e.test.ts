@@ -3,8 +3,16 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { VIDEO_DAY_FILE } from "./video-daily-cap.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
+  const response = await fixtureFetch(url + path, { ...options, headers: { "content-type": "application/json" } }, auth);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 const botSchema = z.object({ bot: z.object({ id: z.string(), activeTaskId: z.string() }) });
 const evidenceSchema = z.object({
@@ -27,12 +35,12 @@ interface VideoFixture {
 }
 
 async function withVideoFixture(test: (f: VideoFixture) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env });
   const planPath = join(session.info.dataDir, "room-plan.json");
   try {
     await test({
-      api: (path, body, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url),
+      api: (path, body, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url),
       newBot: async (name) => botSchema.parse(await cli("new-bot", "--name", name)).bot,
       ask: async (bot, text) => {
         await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", text);

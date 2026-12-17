@@ -4,25 +4,25 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("applies the bot's own alert and voice changes at once, refuses a stale Undo, and supersedes credential requests in an isolated conversation", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-profile-cards-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url,
-        ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const response = await fixtureFetch(fixture.info.url + path, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     evidence.push({ method, path, body, status: response.status, result });
     expect(response.status, JSON.stringify(result)).toBe(expected);
     return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]) as any;
+    const result = await runControlDmz([...args], { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };

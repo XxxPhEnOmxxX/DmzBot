@@ -7,6 +7,20 @@ import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { storedThread } from "./testing/registry.ts";
+import { openIdentityDb } from "./identity/db.ts";
+import { findPerson } from "./identity/people.ts";
+import { personKeyOf } from "./person-key.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+/** The key a reaction carries in server mode: the fixture owner's. */
+function keyOfOwner(dataDir: string): string {
+  const identity = openIdentityDb(dataDir);
+  try {
+    return personKeyOf(findPerson(identity, "owner@acme.test")!.id);
+  } finally {
+    identity.close();
+  }
+}
 
 it("answers a bot's yes-or-no question with a 👍, and the bot goes on by itself; a 👎 reaches its next turn quietly, once", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-reactions-"));
@@ -16,13 +30,14 @@ it("answers a bot's yes-or-no question with a 👍, and the bot goes on by itsel
     FAKE_CLAUDE_REPLY_STATE: join(scratch, "reply-state"),
     FAKE_CLAUDE_TOOL_CALLS: "[]",
     FAKE_CLAUDE_PROMPTS: promptLog,
-  });
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const me = () => keyOfOwner(fixture.info.dataDir);
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(fixture.info.url + path, {
+      method, headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     evidence.push({ method, path, body, status: response.status, result });
     expect(response.status, JSON.stringify(result)).toBe(expected);
@@ -48,7 +63,7 @@ it("answers a bot's yes-or-no question with a 👍, and the bot goes on by itsel
     const asked = (await transcript()).find((message) => message.text === "I drafted the email to Sam. Shall I send it?");
 
     const yes = await react(asked.id, "👍", true);
-    expect(yes).toMatchObject({ delivery: "started", message: { id: asked.id, reactions: [{ emoji: "👍", by: "user", at: expect.any(Number) }] } });
+    expect(yes).toMatchObject({ delivery: "started", message: { id: asked.id, reactions: [{ emoji: "👍", by: me(), at: expect.any(Number) }] } });
     await settled("Sent it to Sam.");
     const afterYes = await transcript();
     const line = afterYes.find((message) => message.role === "user" && message.replyToId === asked.id);
@@ -71,12 +86,12 @@ it("answers a bot's yes-or-no question with a 👍, and the bot goes on by itsel
 
     expect(await react(asked.id, "👍", true)).toMatchObject({ delivery: "none" });
     expect(await react(asked.id, "👍", false)).toMatchObject({ delivery: "none", message: { id: asked.id } });
-    expect(await react(asked.id, "👍", true)).toMatchObject({ delivery: "none", message: { reactions: [{ emoji: "👍", by: "user" }] } });
+    expect(await react(asked.id, "👍", true)).toMatchObject({ delivery: "none", message: { reactions: [{ emoji: "👍", by: me() }] } });
     expect((await transcript()).filter((message) => message.role === "user")).toHaveLength(2);
     expect(prompts()).toHaveLength(2);
 
     const sent = afterYes.find((message) => message.text === "Sent it to Sam.");
-    expect(await react(sent.id, "❤️")).toMatchObject({ delivery: "noted", message: { reactions: [{ emoji: "❤️", by: "user" }] } });
+    expect(await react(sent.id, "❤️")).toMatchObject({ delivery: "noted", message: { reactions: [{ emoji: "❤️", by: me() }] } });
     expect((await api("GET", "/api/bots?messages=0")).bots.find((candidate: any) => candidate.id === bot.id).busy).toBeFalsy();
     expect(prompts()).toHaveLength(2);
 
@@ -88,7 +103,7 @@ it("answers a bot's yes-or-no question with a 👍, and the bot goes on by itsel
     expect(thanks).not.toContain("reacted 👍");
 
     const lines = (await transcript()).length;
-    expect(await react(asked.id, "👎", true)).toMatchObject({ delivery: "noted", message: { reactions: [{ emoji: "👎", by: "user" }] } });
+    expect(await react(asked.id, "👎", true)).toMatchObject({ delivery: "noted", message: { reactions: [{ emoji: "👎", by: me() }] } });
     expect((await api("GET", "/api/bots?messages=0")).bots.find((candidate: any) => candidate.id === bot.id).busy).toBeFalsy();
     expect(await transcript()).toHaveLength(lines);
     expect(prompts()).toHaveLength(3);
@@ -122,7 +137,7 @@ it("leaves a conversation's title alone when a 👍 is the first thing the perso
     FAKE_CLAUDE_REPLIES: JSON.stringify(["Happy to help. What first?"]),
     FAKE_CLAUDE_REPLY_STATE: join(scratch, "reply-state"),
     FAKE_CLAUDE_TOOL_CALLS: "[]",
-  });
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
   const api = client(fixture, evidence);
   try {
@@ -146,10 +161,10 @@ it("leaves a conversation's title alone when a 👍 is the first thing the perso
 
 function client(fixture: Fixture, evidence: unknown[]) {
   return async (method: string, path: string, body?: unknown, expected = 200) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(fixture.info.url + path, {
+      method, headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     evidence.push({ method, path, body, status: response.status, result });
     expect(response.status, JSON.stringify(result)).toBe(expected);
@@ -160,7 +175,8 @@ function client(fixture: Fixture, evidence: unknown[]) {
 it("allows an open approval with a 👍 on its card and denies one with a 👎", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-reaction-cards-"));
   const gate = join(scratch, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_FINISH_GATE: gate });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const me = () => keyOfOwner(fixture.info.dataDir);
   const evidence: unknown[] = [];
   const api = client(fixture, evidence);
   let broker: Socket | undefined;
@@ -190,9 +206,9 @@ it("allows an open approval with a 👍 on its card and denies one with a 👎",
       await expect.poll(() => card(requestId), { timeout: 10_000 }).toMatchObject({ kind: "options", card: { requestId, tool: "Bash" } });
       const shown = await card(requestId);
       expect(await api("POST", `/api/threads/${bot.threadId}/messages/${shown.id}/reactions`, { emoji, on: true }))
-        .toMatchObject({ delivery: "answered", message: { reactions: [{ emoji, by: "user" }] } });
+        .toMatchObject({ delivery: "answered", message: { reactions: [{ emoji, by: me() }] } });
       await expect.poll(() => answers.find((answer) => answer.id === requestId), { timeout: 10_000 }).toMatchObject({ behavior });
-      expect((await card(requestId)).card).toMatchObject({ answered: behavior, answeredBy: { kind: "loopback", via: "reaction" } });
+      expect((await card(requestId)).card).toMatchObject({ answered: behavior, answeredBy: { kind: "session", via: "reaction" } });
     }
     expect((await api("GET", `/api/threads/${bot.threadId}/messages`)).messages.filter((message: any) => message.role === "user")).toHaveLength(1);
     writeFileSync(gate, "finish");
@@ -212,7 +228,7 @@ it("in a room, gives the 👍 to the member that asked, by name, and a 👎 to i
     FAKE_CLAUDE_REPLY_STATE: join(scratch, "reply-state"),
     FAKE_CLAUDE_TOOL_CALLS: "[]",
     FAKE_CLAUDE_PROMPTS: promptLog,
-  });
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
   const api = client(fixture, evidence);
   const prompts = (): string[] => existsSync(promptLog) ? readFileSync(promptLog, "utf8").trim().split("\n").map((line) => {

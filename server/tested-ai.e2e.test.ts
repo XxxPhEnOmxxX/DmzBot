@@ -10,11 +10,14 @@ import { afterEach, expect, it } from "vitest";
 import { verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLI = join(ROOT, "server/testing/fake-claude-cli.ts");
 
 const homes: string[] = [];
+const owners = new Map<string, FixtureOwner>();
 const children: ChildProcess[] = [];
 
 afterEach(async () => {
@@ -46,7 +49,7 @@ async function boot(home: string) {
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
     cwd: ROOT,
     // Background test messages are off in test fixtures unless asked for.
-    env: { ...verificationServerEnvironment(process.env, home, port), DMZ_AI_CHECKS: "1" },
+    env: { ...verificationServerEnvironment(process.env, home, port, { serverMode: true }), DMZ_AI_CHECKS: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
@@ -57,10 +60,13 @@ async function boot(home: string) {
     if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
     try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
   }, { timeout: 20_000, interval: 50 }).toBe(true);
+  // One person for the home, kept across a restart; their cookie is good on whichever port it comes back on.
+  const owner = owners.get(home) ?? seedOwner(home, base);
+  owners.set(home, owner);
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
-      method, headers: { origin: base, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    const response = await fixtureFetch(base + path, {
+      method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }, owner.auth);
     expect(response.ok, `${method} ${path}`).toBe(true);
     return response.json() as Promise<any>;
   };

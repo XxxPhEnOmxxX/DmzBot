@@ -2,23 +2,21 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { personKeyOf } from "./person-key.ts";
 import { readRegistry } from "./testing/registry.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 it("pins an explicitly chosen new-thread folder without moving existing sessions or the bot default", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
-  const api = async (method: string, path: string, body?: unknown, token?: string) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const result = { status: response.status, body: await response.json() as any };
-    // Pairing credentials stay inside this disposable test, never in evidence.
-    if (!path.startsWith("/api/auth/")) evidence.push({ method, path, body, result });
+  const api = async (method: string, path: string, body?: unknown, as?: { cookie: string }) => {
+    const response = await fixture.api!(method, path, body, as ? { as } : {});
+    const result = { status: response.status, body: response.body as any };
+    evidence.push({ method, path, body, result });
     return result;
   };
   const control = async (args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -66,14 +64,14 @@ it("pins an explicitly chosen new-thread folder without moving existing sessions
     expect(persisted().cwd).toBe(later);
     await control(["messages", "--bot", bot.id, "--task", threadId, "--limit", "10"]);
 
-    const pairing = (await api("POST", "/api/auth/pairing", { scopes: ["client"] })).body;
-    const session = (await api("POST", "/api/auth/pair", { code: pairing.code, label: "Chat-only fixture" })).body;
-    expect(typeof session.token).toBe("string");
+    // Someone who may chat with the bot and not edit it: a member the bot is shared with.
+    const member = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "member" });
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: { people: [personKeyOf(member.person.id)] } })).status).toBe(200);
     const beforeClient = persisted().tasks.length;
-    expect((await api("POST", `/api/bots/${bot.id}/tasks`, { cwd: chosen }, session.token)).status).toBe(403);
-    expect((await api("POST", `/api/bots/${bot.id}/tasks`, { cwd: "missing" }, session.token)).status).toBe(403);
+    expect((await api("POST", `/api/bots/${bot.id}/tasks`, { cwd: chosen }, member)).status).toBe(403);
+    expect((await api("POST", `/api/bots/${bot.id}/tasks`, { cwd: "missing" }, member)).status).toBe(403);
     expect(persisted().tasks).toHaveLength(beforeClient);
-    expect((await api("POST", `/api/bots/${bot.id}/tasks`, {}, session.token)).status).toBe(201);
+    expect((await api("POST", `/api/bots/${bot.id}/tasks`, {}, member)).status).toBe(201);
   } finally {
     const evidencePath = `${fixture.info.logPath}.task-cwd.json`;
     writeFileSync(evidencePath, JSON.stringify({ fixture: fixture.info, evidence }, null, 2));

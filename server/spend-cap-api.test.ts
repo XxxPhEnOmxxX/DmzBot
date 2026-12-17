@@ -11,6 +11,9 @@ import { CAPTURE_MARKER } from "./memory-capture.ts";
 import { ORGANIZE_MARKER } from "./memory-organize.ts";
 import { TIDY_MARKER } from "./memory-tidy.ts";
 import { readUsage } from "./usage-ledger.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { personKeyOf } from "./person-key.ts";
 
 describe("spend cap and prices through real turns", () => {
   let session: VerificationServer;
@@ -18,7 +21,7 @@ describe("spend cap and prices through real turns", () => {
 
   beforeEach(async () => {
     layerDir = mkdtempSync(join(tmpdir(), "dmz-spend-cap-"));
-    session = await launchVerificationServer(process.env);
+    session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   }, 60_000);
 
   afterEach(async () => {
@@ -27,11 +30,12 @@ describe("spend cap and prices through real turns", () => {
     await removeTempDir(layerDir);
   });
 
-  const control = (args: string[]) => runControlDmz([...args, "--url", session.info.url]) as Promise<any>;
-  const api = (path: string, init: RequestInit = {}) => fetch(`${session.info.url}${path}`, init);
+  const control = (args: string[]) => runControlDmz([...args], { env: session.auth!.env }) as Promise<any>;
+  const api = (path: string, init: RequestInit = {}) => fixtureFetch(`${session.info.url}${path}`, init, session.auth!);
   const put = (body: unknown) => api("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const send = (botId: string, text: string) => api(`/api/bots/${encodeURIComponent(botId)}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
 
+  // Local mode: in server mode the capture goes to the person's memory, which the upkeep and tidy do not reach (2026-12-16-15).
   it("books memory helper usage and checks the cap before every background call", async () => {
     await session.close();
     const routes = join(layerDir, "memory-replies.json");
@@ -41,7 +45,12 @@ describe("spend cap and prices through real turns", () => {
       [ORGANIZE_MARKER]: '{"moves":[]}',
       [TIDY_MARKER]: '{"pairs":[]}',
     }));
-    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_DUMP: dump });
+    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_DUMP: dump }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: false });
+    // The file's helpers speak server mode; these are the ones this case had.
+    const control = (args: string[]) => runControlDmz([...args, "--url", session.info.url]) as Promise<any>;
+    const api = (path: string, init: RequestInit = {}) => fetch(`${session.info.url}${path}`, init);
+    const put = (body: unknown) => api("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const send = (botId: string, text: string) => api(`/api/bots/${encodeURIComponent(botId)}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
     const created = await api("/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Budgeted memory" }) });
     expect(created.status).toBe(201);
     const { bot } = await created.json() as any;
@@ -116,7 +125,7 @@ describe("spend cap and prices through real turns", () => {
     await session.close();
     session = await launchVerificationServer({ ...process.env,
       FAKE_CLAUDE_TEXT_RESULT: JSON.stringify({ type: "result", result: '{"moves":[]}', ...metadata }),
-    });
+    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     const { bot } = await control(["new-bot", "--name", "Helper usage"]);
     expect((await api(`/api/bots/${bot.id}/memory/file`, {
       method: "PUT", headers: { "content-type": "application/json" },
@@ -134,18 +143,22 @@ describe("spend cap and prices through real turns", () => {
     expect((await put({ budgets: { monthlyUsd: 0.015, warnAtPercent: 50 }, billing: { currency: "USD", prices: { default: { inputPerMillion: 1000, outputPerMillion: 2000 } } } })).status).toBe(200);
     const created = await control(["new-bot", "--name", "Cap probe"]);
     const botId = created.bot.id as string;
+    // The owner's own conversation, by name: a member's newer one is not theirs to write in.
+    const ownThread = created.bot.activeTaskId as string;
 
-    const opened = (await (await api("/api/auth/pairing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scopes: ["client"] }) })).json()) as { code: string };
-    const paired = (await (await api("/api/auth/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: opened.code, label: "Member phone" }) })).json()) as { token: string };
-    const adminStream = await openSse(`${session.info.url}/api/events`);
-    const memberStream = await openSse(`${session.info.url}/api/events`, { authorization: `Bearer ${paired.token}` });
+    // Where a `client` phone was paired: a member the bot is shared with, who asks in a conversation of their own.
+    const member = seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member" });
+    expect((await api(`/api/bots/${botId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: { people: [personKeyOf(member.person.id)] } }) })).status).toBe(200);
+    const memberThread = (await member.api("POST", `/api/bots/${botId}/tasks`, { title: "Member's" })).body.task.threadId as string;
+    const adminStream = await openSse(`${session.info.url}/api/events`, {}, { as: session.auth! });
+    const memberStream = await openSse(`${session.info.url}/api/events`, {}, { as: member });
     const spendNotices = (frames: any[]) => frames.filter((frame) => frame.kind === "notify" && frame.notification?.kind === "spend");
 
     try {
-      for (const text of ["first", "second"]) {
-        expect((await send(botId, text)).status).toBeLessThan(300);
-        expect(JSON.stringify(await control(["wait", "--bot", botId, "--timeout", "30"]))).toContain("settled");
-      }
+      expect((await member.api("POST", `/api/bots/${botId}/messages`, { text: "first", threadId: memberThread })).status).toBeLessThan(300);
+      await memberStream.until((frame) => frame.kind === "notify" && frame.notification?.kind === "done", 30_000);
+      expect((await api(`/api/bots/${botId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "second", threadId: ownThread }) })).status).toBeLessThan(300);
+      expect(JSON.stringify(await control(["wait", "--bot", botId, "--task", ownThread, "--timeout", "30"]))).toContain("settled");
       await adminStream.until((frame) => frame.kind === "notify" && frame.notification?.title === "Monthly spend limit reached", 20_000);
       expect(spendNotices(adminStream.frames).map((frame) => frame.notification)).toEqual([
         expect.objectContaining({ kind: "spend", botId, title: "Spend is at 67% of the monthly limit", body: expect.stringContaining("$0.01 of $0.015 spent this month") }),
@@ -157,12 +170,14 @@ describe("spend cap and prices through real turns", () => {
       adminStream.close();
       memberStream.close();
     }
-    const refused = await send(botId, "third");
+    const refused = await api(`/api/bots/${botId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "third", threadId: ownThread }) });
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ code: "spend_cap", error: expect.stringContaining("$0.015") });
 
     // A room's refusal carries the amount in the language of its conversation; the English stays as it is.
     const other = (await control(["new-bot", "--name", "Cap probe two"])).bot.id as string;
+    // A room takes bots the same people see: the second is shared with the member too.
+    expect((await api(`/api/bots/${other}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: { people: [personKeyOf(member.person.id)] } }) })).status).toBe(200);
     const room = (await (await api("/api/groups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Cap room", memberIds: [botId, other] }) })).json() as any).group;
     expect((await put({ language: "pt-br" })).status).toBe(200);
     const refusedInRoom = await api(`/api/groups/${room.id}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "anyone?" }) });
@@ -183,8 +198,8 @@ describe("spend cap and prices through real turns", () => {
     expect(csv.split("\n")[0]).toContain("billable_usd");
 
     expect((await put({ budgets: { monthlyUsd: 1 } })).status).toBe(200);
-    expect((await send(botId, "fourth")).status).toBeLessThan(300);
-    expect(JSON.stringify(await control(["wait", "--bot", botId, "--timeout", "30"]))).toContain("settled");
+    expect((await api(`/api/bots/${botId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "fourth", threadId: ownThread }) })).status).toBeLessThan(300);
+    expect(JSON.stringify(await control(["wait", "--bot", botId, "--task", ownThread, "--timeout", "30"]))).toContain("settled");
     const raised = (await (await api("/api/usage")).json()) as any;
     expect(raised.total.turns).toBe(3);
     expect(raised.budget).toMatchObject({ monthlyUsd: 1, exceeded: false });
@@ -200,7 +215,7 @@ describe("spend cap and prices through real turns", () => {
         "The draft has been checked.",
       ]),
       FAKE_CLAUDE_REPLY_STATE: replyState,
-    });
+    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     expect((await put({ budgets: { monthlyUsd: allowedTurns * 0.01 } })).status).toBe(200);
     const lead = (await control(["new-bot", "--name", "Lead"])).bot;
     const worker = (await control(["new-bot", "--name", "Worker"])).bot;
@@ -236,7 +251,7 @@ describe("spend cap and prices through real turns", () => {
     const routes = join(layerDir, "title-replies.json");
     const log = join(layerDir, "one-shots.jsonl");
     writeFileSync(routes, JSON.stringify({ "Reply with only a short title": "Fixture title" }));
-    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log });
+    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     const logged = () => { try { return readFileSync(log, "utf8"); } catch { return ""; } };
     const titleCalls = (text: string) => logged().split("\n").filter((line) => line.includes("short title") && line.includes(text));
     const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

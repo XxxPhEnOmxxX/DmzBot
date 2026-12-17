@@ -9,6 +9,8 @@ import { runControlDmz, verificationServerArgs, verificationServerEnvironment } 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const LIMITED = "Limited Claude";
 const OTHER_SIGN_IN = "Second Claude sign-in";
@@ -47,31 +49,32 @@ async function withQuotaFixture(
   }));
   const evidence: unknown[] = [{ url, options }];
   let server: ChildProcess | undefined;
+  let owner: FixtureOwner | undefined;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, owner!.auth);
     const result = await response.json();
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz([...args], { env: owner!.auth.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
   /** A card answer as a client posts it, with the status it got. */
   const respond = async (threadId: string, body: unknown) => {
-    const response = await fetch(`${url}/api/threads/${threadId}/respond`, {
-      method: "POST", headers: { "content-type": "application/json", origin: url }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000),
-    });
+    const response = await fixtureFetch(`${url}/api/threads/${threadId}/respond`, {
+      method: "POST", headers: { "content-type": "application/json", }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+    }, owner!.auth);
     const answer = { status: response.status, body: await response.json() };
     evidence.push({ respond: body, answer });
     return answer;
   };
   try {
-    const env = { ...verificationServerEnvironment({}, dataDir, port), ...options.env };
+    const env = { ...verificationServerEnvironment({}, dataDir, port, { serverMode: true }), ...options.env };
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, verificationServerArgs(env), {
       cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],
@@ -80,6 +83,7 @@ async function withQuotaFixture(
     await expect.poll(async () => {
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
     }, { timeout: 90_000 }).toBe(true);
+    owner = seedOwner(dataDir, url);
     if (!options.otherSignInOnly) {
       await expect.poll(async () => {
         const { instances } = await api("GET", "/api/instances") as { instances: any[] };

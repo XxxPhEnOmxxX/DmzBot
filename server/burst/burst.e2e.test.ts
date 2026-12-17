@@ -3,15 +3,18 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
-import { request } from "../../scripts/mcp-server.ts";
 
 const PARTS = ["Acme", "Globex", "Initech"];
 
 it("previews, runs only on Run, and writes one merged result", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") =>
-    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  /** As the fixture's owner through the proxy: the server takes nobody's request. */
+  const api = async (path: string, body?: unknown, method = "POST"): Promise<any> => {
+    const answer = await session.api!(body === undefined ? "GET" : method, path, body);
+    expect(answer.status, `${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+    return answer.body;
+  };
   try {
     const bot = (await cli("new-bot", "--name", "Researcher")).bot;
     const planPath = join(session.info.dataDir, "room-plan.json");

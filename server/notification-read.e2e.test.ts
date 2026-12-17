@@ -1,23 +1,24 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { openSse } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("opening a conversation reads its notifications in the feed and tells every open app, leaving other conversations' alone", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
-  const stream = await openSse(`${url}/api/events`, { origin: url });
+  const stream = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
   const notifications = async () => (await api("GET", "/api/notifications")).notifications as any[];
   const answered = async (name: string) => {
-    const { bot } = await runControlDmz(["new-bot", "--name", name, "--url", url]) as any;
+    const { bot } = await runControlDmz(["new-bot", "--name", name], { env: fixture.auth!.env }) as any;
     const threadId = (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.id === bot.id).threadId as string;
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId, text: "Summarize the queue." }, 202);
     await expect.poll(async () => (await notifications()).some((entry) => entry.threadId === threadId && !entry.read), { timeout: 30_000 }).toBe(true);

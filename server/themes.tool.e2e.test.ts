@@ -48,6 +48,7 @@ const run = async (key: string, text: string, steps: unknown[]) => {
   return turn;
 };
 
+// The whole file stays in local mode: in server mode no turn is "the owner's", so the theme tool refuses everyone (finding C2 of PR 3c).
 beforeAll(async () => {
   fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);

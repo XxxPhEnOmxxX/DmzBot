@@ -9,6 +9,7 @@ import { afterEach, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { failedTurnCause } from "../shared/failed-turn.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const CALLS = 14;
 const SAME_FAILURE = Array.from({ length: CALLS }, () => ({ name: "Bash", input: { command: "git status" }, ok: false, output: "fatal: not a git repository" }));
@@ -27,15 +28,15 @@ afterEach(async () => {
 async function launch(env: NodeJS.ProcessEnv) {
   scratch = mkdtempSync(join(tmpdir(), "dmz-unattended-"));
   const script = join(scratch, "calls.json");
-  fixture = await launchVerificationServer({ ...env, FAKE_CLAUDE_TOOL_CALLS_FILE: script, FAKE_CLAUDE_RELEASE: join(scratch, "release") });
+  fixture = await launchVerificationServer({ ...env, FAKE_CLAUDE_TOOL_CALLS_FILE: script, FAKE_CLAUDE_RELEASE: join(scratch, "release") }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
     return value;
   };
-  const bot = (await runControlDmz(["new-bot", "--name", "Night bot", "--url", url]) as any).bot;
+  const bot = (await runControlDmz(["new-bot", "--name", "Night bot"], { env: fixture!.auth!.env }) as any).bot;
   /** One run of a new routine playing `calls`: the run row, and the model calls the engine got to make. */
   const play = async (name: string, calls: object[], until: (run: any, made: number) => boolean) => {
     writeFileSync(script, held(calls));
