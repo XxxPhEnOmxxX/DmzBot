@@ -2630,3 +2630,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-17-53.
 - **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
 - **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.
+
+<a id="duas-orquestradoras"></a>
+
+## 2026-12-17 — Duas orquestradoras, com as demandas em paralelo
+
+- **Pergunta:** abrir uma sessão executora para a caixa de e-mail por pessoa (2026-12-17-35) na próxima vaga e outra para as rotinas e o resumo do dia (2026-12-17-21, PR 3) depois do PR #116, sem passar de três?
+- **Citação:** "Se organizando com o outro chefe pode orquestrar as outras demandas em paralelo"
+- **Escopo:** 2026-12-17-35, 2026-12-17-21 (PR 3) e as demandas já aprovadas que vêm antes do passo 4b da 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - as duas orquestradoras combinam a ordem entre si e abrem executoras, no máximo três rodando testes;
+  - não aprova desenho que ainda volta ao usuário (2026-12-17-42, 2026-12-17-44 e 2026-12-17-49) nem dispensa requisito de merge.
