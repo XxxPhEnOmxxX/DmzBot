@@ -6618,7 +6618,7 @@ const { reportIncident, incidentRefused, retryThread } = createChiefNotices({
   store, notify, threadBusy, botAtThreadCapacity, startTurn, quietThread: (_botId, threadId) => proactive.fence.confines(threadId) || botApiThread(threadId), privateThread: (threadId) => teamHost.ownTurn(threadId), confined: outsideLineage.confinedWork, threadLanguage,
   assignerOf: (threadId) => coordinator.assignerOf(threadId), failedRequester: (threadId) => failedRequester(coordinator, threadId),
   threadSettling: (threadId) => settlingTurns.has(threadId), threadQueued: (botId, threadId) => queuedThreadPosition(botId, threadId) !== null,
-  groupTurnActive: (botId) => Boolean(activeGroupTurnForBot(botId)),
+  groupTurnActive: (botId) => Boolean(activeGroupTurnForBot(botId)), lastActorOf: (threadId) => turnActors.lastActorOf(threadId),
   ...(teamOwners.noticeRouting ? { routing: teamOwners.noticeRouting } : {}),
   continueRequest: (botId, threadId, text) => startTurn(botId, text, { threadId, unattended: true, cardContinuation: true, requestMessageId: directRequestOwners.get(threadId)?.messageId }),
 });
@@ -13348,7 +13348,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         requireActiveInternalCapability();
         let retried: "request" | "turn" | "queued";
         try {
-          retried = await retryThread({ chief: from, bot: target, threadId, note, unattended: isUnattended(from.id, fromThreadId), ...(store.groupByThread(fromThreadId) ? {} : { coordinateBots }), ...(eventTurn(fromThreadId) ? { origin: OUTSIDE_EVENT } : {}) });
+          retried = await retryThread({ chief: from, bot: target, threadId, note, from: { threadId: fromThreadId, actor: internalCapability.actor, messageId: directRequestOwners.get(fromThreadId)?.messageId, outside: eventTurn(fromThreadId) }, unattended: isUnattended(from.id, fromThreadId), ...(store.groupByThread(fromThreadId) ? {} : { coordinateBots }), ...(eventTurn(fromThreadId) ? { origin: OUTSIDE_EVENT } : {}) });
         } catch (error) {
           return json(res, 409, { error: error instanceof Error ? error.message : String(error) });
         }
