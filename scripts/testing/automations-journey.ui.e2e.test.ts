@@ -10,7 +10,7 @@ import { expect, it } from "vitest";
 import { launchRestartableServer, type RestartableServer } from "../../server/testing/restartable-server.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { closeBrowserSession } from "../../server/browser-engine.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
+import { agentBrowser, ENABLE_ADVANCED_UI, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
@@ -63,7 +63,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
     }
     await server.stop();
     await server.start();
-    app = await openApp(server, { shots: join(SHOTS, "notification"), bots: { [bot.name]: bot.id } });
+    app = await openApp(server, { shots: join(SHOTS, "notification"), bots: { [bot.name]: bot.id }, advanced: true });
     await app.openAutomations();
     await expect.poll(() => app!.rowText(routine.name)).toContain("Provider disconnected.");
     expect(await app.evaluate('Boolean(document.querySelector(\'[data-testid="routines-attention"]\'))')).toBe(true);
@@ -77,7 +77,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
     app = undefined;
     await server.stop();
     await server.start();
-    app = await openApp(server, { shots: join(SHOTS, "notification-restarted"), bots: { [bot.name]: bot.id } });
+    app = await openApp(server, { shots: join(SHOTS, "notification-restarted"), bots: { [bot.name]: bot.id }, advanced: true });
     await app.openAutomations();
     await expect.poll(() => app!.rowText(routine.name)).toContain("Keep an eye on my day");
     expect(await app.rowText(routine.name)).not.toContain("Provider disconnected.");
@@ -91,7 +91,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
 }, 240_000);
 
 /** The real renderer on `server` in headless Chrome, and what a person does with it. */
-async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir" | "logPath" | "auth">, options: { shots: string; bots: Record<string, string> }) {
+async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir" | "logPath" | "auth">, options: { shots: string; bots: Record<string, string>; advanced?: boolean }) {
   mkdirSync(options.shots, { recursive: true });
   const tools = await ensureUiBrowser(process.env);
   const preview = await mountPreview({ info: { url: server.url }, auth: server.auth }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Automations journey", logLevel: "warn" });
@@ -106,6 +106,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   try {
     await browser("set", "viewport", "1280", "800");
     await browser("open", preview.previewUrl);
+    if (options.advanced) await browser("eval", ENABLE_ADVANCED_UI);
   } catch (error) {
     await close();
     throw error;
@@ -143,7 +144,14 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   const openAutomations = async () => {
     // A narrow window keeps the sidebar behind its menu button.
     await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
-    await expect.poll(() => evaluate(`(() => { const entry = [...document.querySelectorAll("nav button")].find((button) => button.textContent.trim() === "Automations"); entry?.click(); return Boolean(entry); })()`)).toBe(true);
+    // Advanced keeps Automations in the sidebar; Simple, the preview's mode, in the account menu.
+    await expect.poll(() => evaluate(`(() => {
+      const named = (selector) => [...document.querySelectorAll(selector)].find((button) => button.textContent.trim() === "Automations");
+      const entry = named("nav button") ?? named('[role="menu"] button');
+      if (entry) { entry.click(); return true; }
+      if (!document.querySelector('[role="menu"]')) document.querySelector("[data-sidebar-account]")?.closest("button")?.click();
+      return false;
+    })()`), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => text("main h1"), { timeout: 15_000 }).toBe("Automations");
   };
   /** Opens a bot's chat; with `thread`, that conversation, as a person would from the bot's thread list. */

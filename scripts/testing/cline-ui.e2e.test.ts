@@ -32,10 +32,17 @@ const enabled = process.env.DMZ_UI_E2E === "1";
       await expect.poll(() => evaluate("document.querySelector('textarea[aria-label=\"Message Cline specialist\"]') !== null"), { timeout: 15_000 }).toBe(true);
       await evaluate("document.querySelector('button[data-tour=\"model\"]').click(); true");
       await expect.poll(() => evaluate("document.querySelector('[data-model-picker-content]') !== null")).toBe(true);
-      const provider = `[...document.querySelectorAll('[data-model-picker-content] button')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(clineName)} || button.textContent.trim().endsWith(${JSON.stringify(clineName)}))`;
-      await expect.poll(() => evaluate(`${provider} !== undefined`), { timeout: 15_000, message: `Cline provider in ${advanced ? "Advanced" : "Simple"} picker` }).toBe(true);
-      await evaluate(`${provider}.click(); true`);
-      const model = "[...document.querySelectorAll('[data-model-picker-content] button')].find(button => button.textContent.includes('Cline default (configured)') && !button.hasAttribute('data-follow-bot-model'))";
+      // Simple lists every ready provider's models under its name; Advanced picks the provider first.
+      const group = `document.querySelector('[data-model-picker-content] [data-simple-provider="cline"]')`;
+      if (advanced) {
+        const provider = `[...document.querySelectorAll('[data-model-picker-content] button')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(clineName)} || button.textContent.trim().endsWith(${JSON.stringify(clineName)}))`;
+        await expect.poll(() => evaluate(`${provider} !== undefined`), { timeout: 15_000, message: "Cline provider in Advanced picker" }).toBe(true);
+        await evaluate(`${provider}.click(); true`);
+      } else {
+        await expect.poll(() => evaluate(`${group}?.textContent ?? ''`), { timeout: 15_000, message: "Cline provider in Simple picker" }).toContain(clineName);
+      }
+      const rows = advanced ? "document.querySelector('[data-model-picker-content]')" : group;
+      const model = `[...${rows}.querySelectorAll('button')].find(button => button.textContent.includes('Cline default (configured)') && !button.hasAttribute('data-follow-bot-model'))`;
       await expect.poll(() => evaluate(`${model}?.textContent ?? ''`), { timeout: 15_000 }).toContain("Cline default (configured)");
       expect(await evaluate("document.querySelector('[data-model-picker-content]').textContent")).not.toContain("Run this agent with a model already on your machine.");
       await browser("screenshot", `${fixture.info.logPath}.cline-picker-${advanced ? "advanced" : "simple"}.png`);
