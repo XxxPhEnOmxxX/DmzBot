@@ -67,6 +67,30 @@ describe("saved passwords", () => {
   });
 });
 
+describe("redaction, which runs on every piece of text of a turn", () => {
+  it("doesn't go to the disk again until a mailbox is saved or removed", async () => {
+    const { connect, people, folder } = setup();
+    await connect(ANA, "ana");
+    expect(people.scrub("ana-password-123")).not.toContain("password");
+    rmSync(folder(ANA), { recursive: true });
+    expect(people.scrub("ana-password-123"), "still the list it read").not.toContain("password");
+  });
+
+  it("sees a password saved or removed at once", async () => {
+    const { connect, people, connections } = setup();
+    const masked = (name: string) => !people.scrub(`${name}-password-123`).includes("password");
+    expect(masked("ana")).toBe(false);
+    await connect(ANA, "ana");
+    expect(masked("ana")).toBe(true);
+    await connect(BIA, "bia");
+    expect(masked("bia")).toBe(true);
+    people.of(BIA).disconnect("bia@shop.example");
+    expect([masked("ana"), masked("bia")]).toEqual([true, false]);
+    await connections.forgetPerson(ANA);
+    expect(masked("ana")).toBe(false);
+  });
+});
+
 describe("a move of the install's connections", () => {
   it("carries no mailbox from a server of several people, not even the one saved before", async () => {
     const { dataDir, people, fakes } = setup();

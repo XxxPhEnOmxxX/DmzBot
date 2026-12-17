@@ -15,6 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } f
 import { join } from "node:path";
 import { z } from "zod";
 
+import { emailStoreChanged } from "./email/store.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { AppConfig } from "./config.ts";
 import { removeUserConnections } from "./composio-project.ts";
@@ -482,6 +483,7 @@ export class PeopleConnections {
     this.managers.delete(person);
     rmSync(join(this.dir, "mcp-oauth", `${person}.json`), { force: true });
     if (PERSON.test(person)) for (const kept of ["github", EMAIL_PEOPLE_DIR]) rmSync(join(this.dir, kept, person), { recursive: true, force: true });
+    emailStoreChanged();
     await revoked;
     if (left) await this.finishRemovals();
   }
