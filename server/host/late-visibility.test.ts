@@ -27,7 +27,7 @@ describe("someone who stops managing bots while the body arrives", () => {
 
 describe("a GitHub token whose sender stops administering the server while it arrives", () => {
   it("is refused and saved nowhere", async () => {
-    const auth = { kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s-1" } } as unknown as RequestAuth;
+    const auth = { kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s-1" } } as unknown as Extract<RequestAuth, { kind: "session" }>;
     const saveToken = vi.fn();
     const route = createGithubSignInRoutes({ signIn: { saveToken } as never, team: false });
     let status = 0;
