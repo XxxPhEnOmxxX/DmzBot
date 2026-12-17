@@ -17,9 +17,10 @@ import { PERSONAL_APPS, type TeamConnectionsHost } from "../host/team-connection
 import { httpsOrigin, McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
 import { isRemoteMcpServer, mcpServerNotFound, parseStoredMcpServer } from "../mcp-registry.ts";
 import { personKey } from "../person-key.ts";
-import { provesSameOrigin, requestOrigin, type RequestAuth } from "../request-auth.ts";
+import { provesSameOrigin, requestOrigin, type RequestAuth, signedInBrowser } from "../request-auth.ts";
 import { APP_SLUG, appLabel, MCP_NAME, personKeyHeader } from "../team-connections.ts";
 import { sessionMember } from "./team-phone.ts";
+import type { IncomingMessage } from "node:http";
 import { PASS, type RouteHandler } from "./table.ts";
 import type * as Composio from "../composio.ts";
 
@@ -48,6 +49,11 @@ export function sessionPerson(auth: RequestAuth): { person: string; email: strin
   const member = identityPerson && userId && email ? { email } : sessionMember(auth.session)?.member;
   return member ? { person: personKey(auth.session), email: member.email } : null;
 }
+
+export const callbackBrowser = (req: IncomingMessage) => ({
+  person: () => { const session = signedInBrowser(req); return session?.identityPerson ? personKey(session) : null; },
+  language: req.headers["accept-language"],
+});
 
 export const UNAVAILABLE = (rules: TeamConnectionsHost["rules"]) =>
   ({ status: 409, body: { ...userError(rules?.checking?.() ? "serverError.connections.checking" : "serverError.connections.unavailable"), code: "connections_unavailable" } });

@@ -132,6 +132,7 @@ export const VITEST_SUBSETS = {
       "server/host/devs-reports.test.ts",
       "server/automation-reports.test.ts",
       "server/incidents.test.ts",
+      "server/routes/server-personal-mcp-sign-in.test.ts",
       "server/routine-run-card.test.ts",
       "server/host/chief-notices-retry.test.ts",
       "server/connector-card-text.test.ts",

@@ -411,6 +411,7 @@
   "server.mcp.signIn.onlyPerson": "Só {name} pode fazer este login.",
   "server.mcp.signIn.onlyOwner": "Só a pessoa a quem este chat se destina pode fazer este login.",
   "server.mcp.signIn.adminOnly": "Só quem administra esta instalação pode fazer login em {label}.",
+  "server.mcp.signIn.notYourBrowser": "Login não concluído. Entre no DmzBot neste navegador com a sua própria conta e conecte de novo.",
   "server.mcp.signIn.expired": "O prazo para fazer login terminou. Tente novamente.",
   "server.mcp.signIn.failed": "O login não terminou. Tente novamente.",
   "server.notify.message": "Mensagem de {who}",

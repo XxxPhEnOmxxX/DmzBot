@@ -401,6 +401,10 @@ export class PeopleConnections {
   liveManagers(): McpOAuthManager[] {
     return [...this.managers.values()];
   }
+  /** Each live manager with whose it is. */
+  liveByPerson(): Array<[person: string, manager: McpOAuthManager]> {
+    return [...this.managers.entries()];
+  }
   /** Everyone who signed in to a server at this address. */
   signedInPeople(name: string, url: string): Array<{ person: string; email: string }> {
     const folder = join(this.dir, "mcp-oauth");

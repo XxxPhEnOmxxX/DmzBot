@@ -26,6 +26,7 @@ import { sendsCredentials } from "../mcp-probe.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type McpOAuthClientConfig, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
 import { knownMcpServerApp, type McpServerApp } from "../mcp-server-app.ts";
 import { MCP_CALL_CHECK, type GuardedMcp } from "../bot-box/broker-mcp.ts";
+import { serverLine } from "../server-lines.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { POSTIZ_SERVER } from "../../shared/postiz.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
@@ -55,6 +56,9 @@ export interface ServerConnectionRules {
    * turn of theirs saves can be read by them. */
   bots(person: string): Array<{ id: string; name: string; sharedFolder: boolean }>;
 }
+
+/** Who is at the browser a sign-in came back to, and the language it asks for. */
+export interface CallbackBrowser { person(): string | null; language?: string }
 
 export type PersonalRefusal = "serverError.mcp.personal.address" | "serverError.mcp.personal.companyKey" | "serverError.mcp.personal.oneHeader";
 
@@ -588,10 +592,15 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     },
 
     /** The public MCP sign-in callback: the team's flows first, then each member's own. */
-    async mcpCallback(host: string | undefined, search: string): Promise<{ status: number; text: string }> {
+    async mcpCallback(host: string | undefined, search: string, browser?: CallbackBrowser): Promise<{ status: number; text: string }> {
       const shared = await deps.mcpOAuth.publicCallback(host, search);
       if (shared.status !== 400) return shared;
-      for (const manager of people.liveManagers()) {
+      for (const [person, manager] of people.liveByPerson()) {
+        // Security: on a server a person's sign-in is finished only in their own signed-in browser, before the provider is
+        // asked anything. Otherwise whoever they send the link to would leave their own account saved as this person's.
+        if (rules && manager.awaits(host, search) && browser?.person() !== person) {
+          return { status: 403, text: serverLine(browser?.language?.split(/[,;]/)[0], "server.mcp.signIn.notYourBrowser") };
+        }
         const answer = await manager.publicCallback(host, search);
         if (answer.status !== 400) return answer;
       }

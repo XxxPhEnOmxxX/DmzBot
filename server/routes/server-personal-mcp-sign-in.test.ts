@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { AppConfig } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
+import "../server-line-packs.ts";
 import { createTeamConnectionsHost } from "../host/team-connections-host.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { personKeyOf } from "../person-key.ts";
@@ -16,7 +17,7 @@ import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-ser
 import { startFakeOAuth, type FakeOAuth, type FakeOAuthOptions } from "../testing/fake-oauth-server.ts";
 import { createTeamConnectionRoutes, MY_CONNECTIONS_PATH } from "./team-connections.ts";
 
-const ADA = personKeyOf("id-ada");
+const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const PUBLIC = "https://dmz.example.test";
 const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", scopes: ["client"], session: {
   id: `s-${id}`, tokenHash: "0".repeat(64), label: id, scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
@@ -65,12 +66,36 @@ describe("a person's own sign-in on a server", () => {
     expect(started.status).toBe(200);
     const back = await approve(started.body.auth.authorizationUrl);
     expect(back.origin + back.pathname).toBe(`${PUBLIC}/mcp-oauth/callback`);
-    expect((await host.mcpCallback(back.host, back.search)).status).toBe(200);
+    expect((await host.mcpCallback(back.host, back.search, { person: () => ADA })).status).toBe(200);
     expect(await listed(ada())).toMatchObject({ connected: true, how: "sign-in" });
     expect(await listed(bia())).toMatchObject({ connected: false });
     const mounted = await host.turnMcp({ id: "adas", name: "Ada's" }, "ada-chat", "gen");
     expect(oauth.isValid((mounted.notes as { headers: Record<string, string> }).headers.Authorization)).toBe(true);
     expect(JSON.stringify(await listed(ada()))).not.toMatch(/at_|rt_/);
+  });
+
+  it.each([
+    ["another person's browser", { person: () => BIA }],
+    ["a browser signed in to nobody", { person: () => null }],
+    ["a caller that doesn't say who is there", undefined],
+  ])("is not finished from %s, and stays for its own person", async (_who, browser) => {
+    const { host, call, approve, listed } = await setup(PUBLIC);
+    const back = await approve((await call(ada(), "POST", SIGN_IN)).body.auth.authorizationUrl);
+    const answer = await host.mcpCallback(back.host, back.search, browser);
+    expect(answer.status).toBe(403);
+    expect(answer.text).toContain("your own account");
+    expect(answer.text).not.toMatch(/ada|bia|acme/i);
+    expect(oauth.counts.token).toBe(0);
+    expect(await listed(ada())).toMatchObject({ connected: false });
+    expect(await listed(bia())).toMatchObject({ connected: false });
+    expect((await host.mcpCallback(back.host, back.search, { person: () => ADA })).status).toBe(200);
+    expect(await listed(ada())).toMatchObject({ connected: true });
+  });
+
+  it("says it in the browser's language", async () => {
+    const { host, call, approve } = await setup(PUBLIC);
+    const back = await approve((await call(ada(), "POST", SIGN_IN)).body.auth.authorizationUrl);
+    expect((await host.mcpCallback(back.host, back.search, { person: () => null, language: "pt-BR,pt;q=0.9" })).text).toContain("sua própria conta");
   });
 
   it("is not started without a public address, and the list says why", async () => {

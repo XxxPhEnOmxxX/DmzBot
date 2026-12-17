@@ -87,7 +87,7 @@ describe("the chat's ways to a person's own server, on a server", () => {
     const started = await press(signedIn("id-ada"), "authorize");
     expect(started.status).toBe(200);
     const back = new URL((await fetch(String(started.body.url), { redirect: "manual" })).headers.get("location")!);
-    expect((await host.mcpCallback(back.host, back.search)).status).toBe(200);
+    expect((await host.mcpCallback(back.host, back.search, { person: () => ADA })).status).toBe(200);
     expect(await press(signedIn("id-ada"), "status")).toMatchObject({ body: { connected: true } });
     expect(host.people.oauth(ADA).authState("notes", mcp.url)).toBe("signed-in");
     expect(tool("ada-chat").testAs("notes", mcp.url)).not.toBeNull();
