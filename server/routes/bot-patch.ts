@@ -169,7 +169,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.threadId !== undefined && rawSelection === undefined) {
         return json(res, 400, { error: "threadId goes with modelSelection" });
       }
-      if (rawSelection !== undefined) requirePinnedClientThread(m[1], body.threadId);
+      // keepThreadModels leaves every conversation with a model of its own as it is, so none has to be named.
+      if (rawSelection !== undefined && body.keepThreadModels !== true) requirePinnedClientThread(m[1], body.threadId);
       const selectedTask = existingBot ? requestedTaskBot(existingBot.id, body.threadId) : null;
       const beforeProfile = existingBot ? profileSnapshot(existingBot) : undefined;
       const beforeVisibility = existingBot?.visibility;

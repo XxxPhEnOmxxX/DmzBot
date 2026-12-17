@@ -11,8 +11,9 @@ import { clientApiPaths } from "../../server/testing/identity-server.ts";
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 const FEATURES = { sharedComputers: true, perBotLocalVm: true };
 
-/** Paths the table lists that no `/api` text of the code names: the app's well-known address, served outside /api. */
-const OUTSIDE_API = new Set(["/.well-known/dmzbot/environment", "/pair/extension"]);
+/** Paths the table lists that the scan finds in no `/api` text of the code: the app's well-known address, served outside
+ * /api, the pairing page, and X's status, whose "x" the client scan takes for a filled-in id (x-connector.ts serves it). */
+const OUTSIDE_API = new Set(["/.well-known/dmzbot/environment", "/pair/extension", "/api/x/status"]);
 
 const server = serverApiRoutes();
 const client = clientApiPaths().filter((path) => !(path in NOT_SERVER_ROUTES));
@@ -46,6 +47,8 @@ describe("the route-permission table", () => {
     "/api/groups/:id/holds",
     // 2026-12-17-10, after a usage limit, a conversation of one's own: server/host/limit-resume-access.ts
     "/api/limit-resets", "/api/limit-resets/continue", "/api/limit-resets/release",
+    // 2026-12-17-06, whether bots have X; the plan's count is for who manages providers: server/routes/x-connector.ts
+    "/api/x/status",
   ]);
 
   it("never gives a person more than the scope gate does", () => {

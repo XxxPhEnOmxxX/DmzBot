@@ -3613,6 +3613,7 @@
   "engineCliReason.cliVersionEmptyRecheck": "`{cli}` não informou nenhuma versão. Teste o executável configurado com --version e tente de novo.",
   "engineCliReason.cliVersionPermission": "`{cli}` não conseguiu rodar --version. Verifique as permissões do arquivo.",
   "engineCliReason.cliVersionSlow": "`{cli}` levou mais de {seconds} segundos para responder a --version. A máquina pode estar ocupada; verifique novamente.",
+  "engineCliReason.engineChecking": "Ainda verificando esta IA. A lista se atualiza quando a verificação terminar.",
   "engineCliReason.cliVersionNoReport": "`{cli}` não conseguiu informar a versão. Confira se ele abre em um terminal e depois verifique novamente.",
   "engineCliReason.cliNotEngine": "`{cli}` não é a CLI de {engineName}: respondeu a --version como outro programa.",
   "engineCliReason.cliTestOutputLimit": "`{cli}` produziu mais de {kilobytes} KiB de saída durante a verificação de versão. Rode-o com --version no servidor e tente de novo.",
