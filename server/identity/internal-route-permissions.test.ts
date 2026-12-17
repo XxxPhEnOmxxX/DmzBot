@@ -21,7 +21,7 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST email/mcp", "POST data/mcp", "POST request-credential", "POST request-sign-in", "POST browser/mcp", "POST skill-burgers/run",
     "POST skill-burgers/resume", "POST mcp-http/agents", "POST mcp-http/browser",
     // Their body, or the conversation, asks for the rest.
-    "POST app-settings", "POST mcp-servers", "POST share", "POST team-setup-requests", "POST profile-requests", "POST model-requests", "POST memory", "POST memory/log",
+    "POST app-settings", "POST mcp-servers", "POST share", "POST skills/stage", "POST team-setup-requests", "POST profile-requests", "POST model-requests", "POST memory", "POST memory/log",
   ]],
   ["publish.create", ["POST pages/publish", "POST pages/unpublish", "POST apps/publish"]],
   ["bots.create", ["POST create-bot"]],
@@ -31,7 +31,7 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST computer-asks", "POST cloud-computer/reset", "POST fill-login",
   ]],
   ["bots.manage", [
-    "POST team-memory", "POST skills/stage", "POST skill-burgers/edit", "POST skill-burgers/undo", "POST bot-deletion-requests",
+    "POST team-memory", "POST skill-burgers/edit", "POST skill-burgers/undo", "POST bot-deletion-requests",
   ]],
   [["routines.create", "webhooks.create"], ["POST trigger-requests"]],
   ["off", [
@@ -56,7 +56,7 @@ describe("the permission of each internal route", () => {
 
   it("leaves to the body, or to the conversation, what else these routes take", () => {
     expect(INTERNAL_ROUTES.filter((line) => line.body).map((line) => line.path.replace("/api/internal/", "")).sort()).toEqual([
-      "app-settings", "mcp-servers", "memory", "memory/log", "model-requests", "profile-requests", "share", "team-setup-requests", "trigger-requests",
+      "app-settings", "mcp-servers", "memory", "memory/log", "model-requests", "profile-requests", "share", "skills/stage", "team-setup-requests", "trigger-requests",
     ]);
     expect(INTERNAL_ROUTES.filter((line) => "also" in line)).toEqual([]);
   });
