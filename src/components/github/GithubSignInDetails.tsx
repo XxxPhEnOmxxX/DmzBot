@@ -62,6 +62,7 @@ export function GithubSignInDetails({ view, store = githubSignIn }: { view: Gith
       )}
       {status?.state === "signing-in" && <DeviceCode status={status} />}
       {status?.state === "signed-in" && <SignedIn status={status} />}
+      {status?.unavailable && status.state !== "signed-in" && <p data-github-unavailable className={NOTE}>{t("githubSignIn.unavailable")}</p>}
       {view.refused && status?.state !== "signed-in" && status?.state !== "signing-in" && <TokenForm view={view} store={store} />}
       {view.error && <p role="alert" className="text-[12px] leading-4 text-danger">{t(view.error)}</p>}
     </div>
@@ -138,7 +139,23 @@ function SignedIn({ status }: { status: Extract<GithubSignInStatus, { state: "si
         {t("githubSignIn.manage")}
         <ExternalLink size={11} aria-hidden="true" />
       </a>
+      {status.personal && <Revoke source={status.source} />}
     </>
+  );
+}
+
+/** Disconnecting removes this server's copy only; the person revokes it on GitHub. */
+function Revoke({ source }: { source: "dmzbot" | "token" | "cli" }) {
+  const url = source === "token" ? "https://github.com/settings/personal-access-tokens" : "https://github.com/settings/applications";
+  return (
+    <p data-github-revoke className={NOTE}>
+      {t("githubSignIn.revokeNote")}{" "}
+      <a href={url} target="_blank" rel="noopener noreferrer" className={LINK}
+        onClick={(event) => { if (window.ogb) { event.preventDefault(); void openExternalLink(url); } }}>
+        {t("githubSignIn.revoke")}
+        <ExternalLink size={11} aria-hidden="true" />
+      </a>
+    </p>
   );
 }
 

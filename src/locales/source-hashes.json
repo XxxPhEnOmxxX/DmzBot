@@ -13620,7 +13620,10 @@
       "server.automations.pausedTitle": "c3227057ef742dde6a7ae43e9371a91fa2830da6035244f0cc76dc5a33c2679a",
       "server.automations.pausedNotice": "ddf0d2f6addfab04d5f2a676da58f6021f2e248f964ea131ac5a1ab54dddcce5",
       "server.automations.noAuthorNotice": "5b58179026d9c0ad6de6b66d7d2abecd42c3d7db20dcc819032dbdc7aeaa20af",
-      "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6"
+      "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6",
+      "githubSignIn.revoke": "334021770ac2824e3b184631b96f789ad60a18412d3a773bdb2fbbb35bff8573",
+      "githubSignIn.revokeNote": "569cd7c7cf9d04f7e515fa3b406ac357b21b4b6adb6e54c21fba5363bdd81cff",
+      "githubSignIn.unavailable": "3c963f434b7f52a507b9388e6648be1101f34248cf3cfcef7ce96739a3ec6a3d"
     }
   }
 }

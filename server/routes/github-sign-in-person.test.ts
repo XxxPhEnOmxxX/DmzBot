@@ -59,4 +59,9 @@ describe("GitHub sign-in routes in server mode", () => {
     }
     expect((await call(ANA, "POST", "/api/github/sign-in/sign-out", false)).seen).toEqual([["sign-out", personKeyOf("ana")]]);
   });
+
+  it("tells the screen it is the person's own, and when nothing can be connected here; local mode says neither", async () => {
+    expect((await call(ANA, "GET", "/api/github/sign-in")).answer.body).toEqual({ state: "signed-out", download: false, personal: true });
+    expect((await call(ANA, "GET", "/api/github/sign-in", false)).answer.body).toEqual({ state: "signed-out", download: false, personal: true, unavailable: true });
+  });
 });

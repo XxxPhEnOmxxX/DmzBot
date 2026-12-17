@@ -49,7 +49,10 @@ export function createGithubSignInRoutes(deps: GithubSignInRouteDeps): RouteHand
     }
     try {
       switch (action) {
-        case null: return json(res, 200, await deps.signIn.status(audience, { check: url.searchParams.get("check") === "1" }));
+        case null: {
+          const status = await deps.signIn.status(audience, { check: url.searchParams.get("check") === "1" });
+          return json(res, 200, deps.team ? { ...status, personal: true, ...(deps.available?.() === false ? { unavailable: true } : {}) } : status);
+        }
         case "start": return json(res, 200, await deps.signIn.start(audience));
         case "cancel": return json(res, 200, await deps.signIn.cancel(audience));
         case "sign-out": return json(res, 200, await deps.signIn.signOut(audience));
