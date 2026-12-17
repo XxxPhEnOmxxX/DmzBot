@@ -1,3 +1,4 @@
+import { useIdentity } from "@/identity/use-identity";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -597,6 +598,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const besideRail = railShown(usePlaces());
   const sidebarShortcuts = railFootBeside(besideRail, circle);
   const desktop = Boolean(window.ogb);
+  // Signed in to a company's server, the desktop's window names the account as a browser does, never "this device".
+  const browser = useIdentity().status === "server" || !desktop;
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
   const move = useAccountMove(cloudHome, { onOpen: () => openSettings("account"), onPairPhone: pairing.server ? undefined : () => dispatch(phonePairingSettingsAction()) });
   const news = useAnnouncements();
@@ -614,8 +617,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     } : {
       name,
       // A browser's line would name the server's address; Settings → Your account keeps it.
-      line: !desktop && place.kind === "server" ? profile?.email?.trim() ?? ""
-        : accountLine({ browser: !desktop, place: place.name }),
+      line: browser && place.kind === "server" ? profile?.email?.trim() ?? ""
+        : accountLine({ browser, place: place.name }),
       avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-ink/[0.08]" />,
       onOpen: () => openSettings("account"),
     },

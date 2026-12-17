@@ -70,6 +70,7 @@ function croppedPhoto(file: File, zoom: number): Promise<File> {
 function ProfilePhoto({ initials }: { initials: string }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const avatarUrl = state.config?.profile?.avatarUrl ?? "";
+  const perPerson = usePerPerson();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<PhotoDraft | null>(null);
@@ -83,9 +84,9 @@ function ProfilePhoto({ initials }: { initials: string }) {
   useEffect(() => () => {
     if (draftRef.current) URL.revokeObjectURL(draftRef.current.previewUrl);
   }, []);
-  const team = Boolean(state.config?.team);
+  const own = Boolean(state.config?.team) || perPerson;
   const store = async (next: string) => {
-    const profile = team
+    const profile = own
       ? await saveTeamProfile({ avatarUrl: next })
       : (await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ profile: { avatarUrl: next } }) })).profile;
     dispatch({ type: "profileSaved", profile: { avatarUrl: profile?.avatarUrl } });
@@ -175,6 +176,7 @@ function AccountProfileFields() {
           </div>
         ))}
       </dl>
+      <ProfilePhoto initials={profileInitials({ name, email })} />
       <AboutMeSettings />
       <EveryBotRules />
     </div>
