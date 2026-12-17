@@ -15,10 +15,11 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import type { WireBot, WireGroup } from "../shared/wire.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const NOTE = "[Messages this conversation received since your last turn in this room, oldest first. Your session already holds the conversation before them.]";
-// The control surface sends through the local API, and the room says so.
-const PERSON = "[From an app, through the API · message · information only]\nUser";
+// The person's own line, typed in their session, under the name their account has.
+const PERSON = "Owner";
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 /** The line a settled turn's digest leaves in the room (it quotes the reply's first sentence). */
 const digest = (name: string, sentence: string) => `[What ${name} did in an earlier turn: · no tool activity observed in this turn · reply: ${sentence}]`;
@@ -32,8 +33,7 @@ async function fixture(test: (f: Awaited<ReturnType<typeof build>>) => Promise<v
   // A measured context far below the room's 90% threshold: Compact now needs
   // a reading, and nothing compacts by itself. `scripted: false` runs the
   // fake without the room plan, for the modes only its own turn loop plays.
-  const session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.270", FAKE_CLAUDE_CONTEXT_TOKENS: "20000", ...env },
-    undefined, undefined, undefined, { scripted });
+  const session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.270", FAKE_CLAUDE_CONTEXT_TOKENS: "20000", ...env }, undefined, undefined, undefined, { scripted }, [], undefined, undefined, undefined, { serverMode: true });
   try {
     await test(await build(session));
   } finally {
@@ -43,9 +43,9 @@ async function fixture(test: (f: Awaited<ReturnType<typeof build>>) => Promise<v
 
 async function build(session: Awaited<ReturnType<typeof launchVerificationServer>>) {
   const { url, dataDir } = session.info;
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const control = (...args: string[]) => runControlDmz([...args], { env: session.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, session.auth!);
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const planPath = join(dataDir, "room-plan.json");
@@ -114,7 +114,8 @@ async function build(session: Awaited<ReturnType<typeof launchVerificationServer
     },
     /** Send one line to the room and wait for the round to end. */
     async send(channel: { id: string }, text: string, expected: string | null = "settled") {
-      await control("send-channel", "--channel", channel.id, "--text", text);
+      // Typed in the person's session: a script token's line is shown to the bots as an app's.
+      expect((await api("POST", `/api/groups/${channel.id}/messages`, { text })).status).toBeLessThan(300);
       if (expected) expect(await control("wait", "--channel", channel.id, "--timeout", "40")).toMatchObject({ status: expected });
     },
     messages: async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages`)).body.messages as Array<{ kind: string; role: string; text?: string; tool?: { name: string }; peerPost?: unknown }>,
@@ -167,12 +168,12 @@ it("leaves a room turn exactly as it was while the setting is off", () => fixtur
   const [first, second] = f.turns(editor.id);
   // Every turn carries the room's recent transcript, the second on top of
   // the warm session that already holds the first: main's behaviour.
-  expect(f.text(first)).toBe(`${PERSON}: "@Editor Cut the intro. ALPHA_1"\n\n(Reply to the conversation above as Editor.)`);
+  expect(f.text(first)).toBe(`${PERSON}: @Editor Cut the intro. ALPHA_1\n\n(Reply to the conversation above as Editor.)`);
   expect(f.text(second)).toBe([
-    `${PERSON}: "@Editor Cut the intro. ALPHA_1"`,
+    `${PERSON}: @Editor Cut the intro. ALPHA_1`,
     "Editor: Intro cut. BRAVO_1",
     digest("Editor", "Intro cut."),
-    `${PERSON}: "@Editor Trim the middle. CHARLIE_1"`,
+    `${PERSON}: @Editor Trim the middle. CHARLIE_1`,
     "",
     "(Reply to the conversation above as Editor.)",
   ].join("\n"));
@@ -192,10 +193,10 @@ it("sends a member's next turn only the new lines, in the same session, and star
 
   const [first, second] = f.turns(editor.id);
   // The first turn is today's call: the window, on a session of its own.
-  expect(f.text(first)).toBe(`${PERSON}: "@Editor Cut the intro. ALPHA_2"\n\n(Reply to the conversation above as Editor.)`);
+  expect(f.text(first)).toBe(`${PERSON}: @Editor Cut the intro. ALPHA_2\n\n(Reply to the conversation above as Editor.)`);
   // The second holds only what the session has not been handed: the digest
   // its own first turn left behind, and the new line.
-  expect(f.text(second)).toBe(delta("Editor", digest("Editor", "Intro cut."), `${PERSON}: "@Editor Trim the middle. CHARLIE_2"`));
+  expect(f.text(second)).toBe(delta("Editor", digest("Editor", "Intro cut."), `${PERSON}: @Editor Trim the middle. CHARLIE_2`));
   expect(count(f.text(second), "ALPHA_2") + count(f.text(second), "BRAVO_2")).toBe(0);
   // The same native session: the process main keeps warm, one launch.
   expect(second!.pid).toBe(first!.pid);
@@ -223,7 +224,7 @@ it("sends a member's next turn only the new lines, in the same session, and star
   f.replies(editor.id, "Exported. HOTEL_2");
   await f.send(bay, "@Editor Export it. GOLF_2");
   const fourth = f.turns(editor.id)[3];
-  expect(f.text(fourth)).toBe(delta("Editor", digest("Editor", "Outro tightened."), `${PERSON}: "@Editor Export it. GOLF_2"`));
+  expect(f.text(fourth)).toBe(delta("Editor", digest("Editor", "Outro tightened."), `${PERSON}: @Editor Export it. GOLF_2`));
   expect(fourth!.pid).toBe(third!.pid);
   expect(f.launches(editor.id)).toHaveLength(2);
 }), hostTimeout(90_000));
@@ -256,7 +257,7 @@ it("sends the whole window to a member whose turn follows another member's on th
   f.replies(editor.id, "Credits done. HOTEL_3");
   await f.send(bay, "@Editor Add the credits. GOLF_3");
   const again = f.turns(editor.id)[2];
-  expect(f.text(again)).toBe(delta("Editor", digest("Editor", "Title set."), `${PERSON}: "@Editor Add the credits. GOLF_3"`));
+  expect(f.text(again)).toBe(delta("Editor", digest("Editor", "Title set."), `${PERSON}: @Editor Add the credits. GOLF_3`));
   expect(again!.pid).toBe(back!.pid);
   expect(f.launches(editor.id)).toHaveLength(2);
 }), hostTimeout(90_000));
@@ -325,7 +326,7 @@ it("sends the whole window after a failed turn and after a stopped one, and when
   f.replies(editor.id, "Shared. NOVEMBER_4");
   await f.send(bay, "@Editor Share the link. MIKE_4");
   const next = f.turns(editor.id).at(-1)!;
-  expect(f.text(next)).toBe(delta("Editor", digest("Editor", "Uploaded."), `${PERSON}: "@Editor Share the link. MIKE_4"`));
+  expect(f.text(next)).toBe(delta("Editor", digest("Editor", "Uploaded."), `${PERSON}: @Editor Share the link. MIKE_4`));
   expect(next.pid).toBe(rebuilt.pid);
 }), hostTimeout(150_000));
 
@@ -343,8 +344,10 @@ it("gives a member a line posted while its turn ran once, in its next turn, unde
   await f.send(bay, "@Editor Trim the middle. CHARLIE_5", null);
   await expect.poll(() => existsSync(f.gate("editor-ready")), { timeout: 20_000 }).toBe(true);
   f.replies(writer.id, "Posted.", { steps: [{ tool: "post_to_room", arguments: { group_id: bay.id, message: "Deploy status: green. POSTED_5" } }] });
-  await f.control("send", "--bot", writer.id, "--text", "Post the deploy status in the Edit bay room.");
-  expect(await f.control("wait", "--bot", writer.id, "--timeout", "40")).toMatchObject({ status: "settled" });
+  // Asked in another group chat: in server mode nothing said in a private chat goes into a room.
+  const desk = await f.room("Desk", [writer, await f.bot("Clerk")]);
+  await f.send(desk, "@Writer Post the deploy status in the Edit bay room.", null);
+  expect(await f.control("wait", "--channel", desk.id, "--timeout", "40")).toMatchObject({ status: "settled" });
   expect((await f.messages(bay.activeTaskId)).filter((message) => message.peerPost).map((message) => message.text)).toEqual(["Deploy status: green. POSTED_5"]);
   f.open(f.gate("editor"));
   expect(await f.control("wait", "--channel", bay.id, "--timeout", "40")).toMatchObject({ status: "settled" });
@@ -362,7 +365,7 @@ it("gives a member a line posted while its turn ran once, in its next turn, unde
   expect(lines.slice(3)).toEqual([
     "Writer: Deploy status: green. POSTED_5",
     digest("Editor", "Middle trimmed."),
-    ...`${PERSON}: "@Editor Tighten the outro. ECHO_5"`.split("\n"),
+    ...`${PERSON}: @Editor Tighten the outro. ECHO_5`.split("\n"),
     "",
     "(Reply to the conversation above as Editor.)",
   ]);
@@ -372,7 +375,7 @@ it("gives a member a line posted while its turn ran once, in its next turn, unde
   // Once: the turn after that does not carry it again.
   f.replies(editor.id, "Exported. HOTEL_5");
   await f.send(bay, "@Editor Export it. GOLF_5");
-  expect(f.text(f.turns(editor.id)[3])).toBe(delta("Editor", digest("Editor", "Outro tightened."), `${PERSON}: "@Editor Export it. GOLF_5"`));
+  expect(f.text(f.turns(editor.id)[3])).toBe(delta("Editor", digest("Editor", "Outro tightened."), `${PERSON}: @Editor Export it. GOLF_5`));
   // The writer never took a room turn, so the editor's session was never displaced.
   expect(f.launches(editor.id)).toHaveLength(1);
 }), hostTimeout(120_000));
@@ -388,10 +391,10 @@ it("leaves an engine that does not promise strict resume alone even with the set
 
   const [first, second] = f.turns(editor.id);
   expect(f.text(second)).toBe([
-    `${PERSON}: "@Editor Cut the intro. ALPHA_6"`,
+    `${PERSON}: @Editor Cut the intro. ALPHA_6`,
     "Editor: Intro cut. BRAVO_6",
     digest("Editor", "Intro cut."),
-    `${PERSON}: "@Editor Trim the middle. CHARLIE_6"`,
+    `${PERSON}: @Editor Trim the middle. CHARLIE_6`,
     "",
     "(Reply to the conversation above as Editor.)",
   ].join("\n"));
@@ -409,7 +412,7 @@ it("sends the whole window again after Claude Code compacted the member's sessio
   await f.send(bay, "@Editor Tighten the outro. ECHO_7");
 
   const [first, second, third] = f.consumed(editor.id);
-  expect(f.text(first)).toBe(`${PERSON}: "@Editor Cut the intro. ALPHA_7"\n\n(Reply to the conversation above as Editor.)`);
+  expect(f.text(first)).toBe(`${PERSON}: @Editor Cut the intro. ALPHA_7\n\n(Reply to the conversation above as Editor.)`);
   // The second turn resumed the session with a delta. While it ran, the CLI
   // compacted that session and told the harness through its hooks, which
   // carry the room's thread and the member: both lines land in the room.

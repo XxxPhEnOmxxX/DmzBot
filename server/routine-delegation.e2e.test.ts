@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const SETTLED = "Your downstream room requests have settled.";
 const REPORT_FROM_PEER = "[From @Routine peer (bot) · report on assignment";
@@ -14,10 +15,10 @@ describe("routine delegation through the isolated harness", () => {
   let peer: any;
   let evidence: unknown[];
   const raw = async (method: string, path: string, body?: unknown, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { origin: fixture.info.url }) },
+    const response = await fixtureFetch(fixture.info.url + path, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, token ? null : fixture.auth!);
     const value = await response.json() as any;
     if (method !== "GET") evidence.push({ method, path, body, status: response.status });
     return { status: response.status, body: value };
@@ -27,7 +28,7 @@ describe("routine delegation through the isolated harness", () => {
     expect(status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
     return value;
   };
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const file = (threadId: string, extension: string) => join(fixture.info.dataDir, `${threadId}.${extension}`);
   const finish = (threadId: string) => writeFileSync(file(threadId, "gate"), "finish isolated turn");
   const dump = async (threadId: string) => {
@@ -71,7 +72,7 @@ describe("routine delegation through the isolated harness", () => {
   /** The isolated fake runs every bot: one slot per bot makes "busy" mean busy. */
   const oneSlotPerBot = () => api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
   beforeEach(async () => {
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     evidence = [{ fixture: fixture.info }];
     source = (await control(["new-bot", "--name", "Routine owner"]) as any).bot;
     peer = (await control(["new-bot", "--name", "Routine peer"]) as any).bot;
