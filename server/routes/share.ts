@@ -9,7 +9,7 @@ import { readShareFolder, SHARE_FOLDER_MAX_BYTES, type ShareFolder, type ShareFo
 import type { WireBot, WireGroup } from "../../shared/wire.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { PackageImportError, importPackageDocument, importTeamManifest, type PackageImportDeps, type PackageImportResult } from "../package-import.ts";
-import { requireSender, type RequestAuth } from "../request-auth.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
 import { fetchGithubTemplate, GithubTemplateError } from "../share-github.ts";
 import { publishToRepo, readRepoFolder, repoFolder, repoFolderOf, repoName, type GithubConnection } from "../share-github-repo.ts";
@@ -189,9 +189,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
       }
     }
     if (method === "POST" && path === "/api/share/import") {
-      const sent = await readBody(req, SHARE_FOLDER_MAX_BYTES * 2);
-      requireSender(req, auth);
-      const source = importSource(sent);
+      const source = importSource(await readBody(req, SHARE_FOLDER_MAX_BYTES * 2));
       if (typeof source === "string") return json(res, 400, { error: source });
       try {
         const folder = await readImport(source, readers(auth));

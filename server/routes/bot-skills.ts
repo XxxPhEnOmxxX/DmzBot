@@ -14,7 +14,7 @@ import {
   scanSkillText, setSkillEnabled,
   type SkillListing, type StagedSkillWrite,
 } from "../skills.ts";
-import { fromPairedDevice, requireSender } from "../request-auth.ts";
+import { fromPairedDevice } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { githubAudience } from "./github-sign-in.ts";
 import { withAllBotsOffer } from "./skills-for-all-bots.ts";
@@ -88,9 +88,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       if (url.searchParams.get("from") === "folder") {
         // Files with their execute bits, beyond the links and written commands the phone adds.
         if (fromPairedDevice(req, auth)) return json(res, 403, { error: "Add a skill folder on your computer." });
-        const sent = await readBody(req, LOCAL_FOLDER_BODY_MAX);
-        requireSender(req, auth);
-        const body = localFolderUpload.safeParse(sent);
+        const body = localFolderUpload.safeParse(await readBody(req, LOCAL_FOLDER_BODY_MAX));
         if (!body.success) return json(res, 400, { error: "Expected the contents of one skill folder" });
         let bytes = 0;
         const entries = [];

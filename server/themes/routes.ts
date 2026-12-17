@@ -31,7 +31,7 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
     if (!asset && path !== "/api/themes" && !path.startsWith("/api/themes/")) return PASS;
     const person = deps.person(auth);
     if (!person) return json(res, 403, { error: "Themes belong to a signed-in person." });
-    // Every write asks again who is sending once its body is here (request-auth.ts).
+    // Themes are its own decision: asked again of who the sender is once the body is here.
     const body = async (limit?: number) => {
       const read = await readBody(req, limit);
       if (!deps.person(requireSender(req, auth))) throw Object.assign(new Error("Themes belong to a signed-in person."), { status: 403 });
