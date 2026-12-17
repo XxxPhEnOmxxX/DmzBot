@@ -8,12 +8,13 @@ type Bot = { id: string; chiefOfStaff?: boolean };
 type Room = { id: string; chiefAbsent: { botId: string; name: string } | null };
 
 let server: IdentityServer;
-let owner: string, ana: string, caio: string;
+let owner: string, ana: string, bia: string, caio: string;
 
 beforeAll(async () => {
   server = await startIdentityServer();
   owner = server.ownerCookie();
   ana = server.cookieFor(["bots.create", "bots.manage", "rooms.create"]);
+  bia = server.cookieFor(["bots.create", "bots.manage", "rooms.create"]);
   caio = server.cookieFor([]);
 }, 120_000);
 afterAll(async () => { await server?.stop(); });
@@ -31,6 +32,10 @@ const crown = async (cookie: string, bot: Bot) => {
   expect(patched.status, JSON.stringify(patched.body)).toBe(200);
 };
 const state = async (cookie: string) => (await server.answer("GET", "/api/bots", cookie)).body as { bots: Bot[]; groups: Room[] };
+const chiefs = async (cookie: string, among: Bot[]) => {
+  const seen = (await state(cookie)).bots;
+  return among.filter((bot) => seen.find((one) => one.id === bot.id)?.chiefOfStaff).map((bot) => bot.id);
+};
 async function room(cookie: string, name: string, members: Bot[], section: string): Promise<Room> {
   const made = await server.answer("POST", "/api/groups", cookie, {}, { name, memberIds: members.map((bot) => bot.id), section });
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
@@ -56,5 +61,29 @@ describe("a department's room", () => {
     stream.close();
     // Whoever manages bots sees every bot, the Chief too.
     expect(await absent(owner, hall.id)).toEqual({ botId: chief.id, name: "Lead" });
+  });
+});
+
+describe("a person's Chiefs of Staff", () => {
+  it("are one for each department, apart from another person's, and last a restart", async () => {
+    const sales = await make(ana, "Vera", "Sales"), support = await make(ana, "Sol", "Support"), second = await make(ana, "Sam", "Sales");
+    const hers = await make(bia, "Bo", "Sales");
+    await crown(ana, sales);
+    await crown(ana, support);
+    await crown(bia, hers);
+    expect(await chiefs(ana, [sales, support, second])).toEqual([sales.id, support.id]);
+    await server.restart();
+    expect(await chiefs(ana, [sales, support, second])).toEqual([sales.id, support.id]);
+    await crown(ana, second);
+    expect(await chiefs(ana, [sales, support, second])).toEqual([support.id, second.id]);
+    expect(await chiefs(bia, [hers])).toEqual([hers.id]);
+    // Without bots.manage, which shows every bot's settings, a person sees neither one's private Chief.
+    const theirs = (await state(caio)).bots.map((bot) => bot.id);
+    expect(theirs).not.toContain(second.id);
+    expect(theirs).not.toContain(hers.id);
+    // A second crown in Sales by moving one there is refused, and nothing moves.
+    const moved = await server.answer("POST", "/api/sidebar-sections", ana, {}, { name: "Sales", botIds: [support.id] });
+    expect([moved.status, moved.body.errorKey]).toEqual([409, "serverError.department.oneChief"]);
+    expect(await chiefs(ana, [support, second])).toEqual([support.id, second.id]);
   });
 });
