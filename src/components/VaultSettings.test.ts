@@ -468,7 +468,7 @@ describe("Settings → Vault: logins", () => {
     await click("Delete Stripe secret key");
     await click("Delete for good");
     expect(fixture.api).toHaveBeenNthCalledWith(2, "/api/vault/secrets/s9", { method: "DELETE" });
-    expect(host.textContent).toContain("A key you type into a bot's card in your own chat shows here.");
+    expect(host.textContent).toContain("A login or key you save on a bot's card in your own chat shows here.");
   });
 });
 

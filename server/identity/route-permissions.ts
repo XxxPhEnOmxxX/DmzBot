@@ -260,6 +260,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/tts/voices"),
   base(["GET"], "/api/updates/check"),
   base(["GET"], "/api/vault"),
+  base(["DELETE"], "/api/vault/logins/:id"),
   base(["DELETE"], "/api/vault/secrets/:id"),
   base(["GET"], "/api/webhooks"),
   base(["GET"], "/api/workspace/banner"),

@@ -96,6 +96,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/voice-per-person.e2e.test.ts",
   "server/identity/computer-mount.e2e.test.ts",
   "server/identity/vault-per-person.e2e.test.ts",
+  "server/identity/login-per-person.e2e.test.ts",
   "server/index.test.ts",
   "server/memory-layer-upkeep.e2e.test.ts",
   "server/model-providers-docs.test.ts",

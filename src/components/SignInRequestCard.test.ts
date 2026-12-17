@@ -182,6 +182,13 @@ describe("SignInRequestCard while it waits", () => {
     expect(saveLoginFromCard).toHaveBeenLastCalledWith({ botId: "pepper", threadId: "thread-1", messageId: "card-1" }, fields, "login.microsoftonline.com");
   });
 
+  it("says whose a login saved here will be on a server, and nothing in local mode", () => {
+    const shown = (own?: boolean) => { fixture.setters = []; fixture.states = { 2: true, 3: { site: "example.com", ...(own === undefined ? {} : { own }) } }; return view(); };
+    expect(shown(true)).toContain("Only you can use it, in your own chats with Pepper.");
+    expect(shown(false)).toContain("It is saved for the company: anyone who uses Pepper can use it.");
+    expect(shown()).not.toContain('data-testid="sign-in-save-whose"');
+  });
+
   it.each(["vm", "cloud", "local"])("does not offer to save a login on %s, where fill_login cannot reach yet", (place) => {
     expect(view({ place })).not.toContain("Save a login");
   });

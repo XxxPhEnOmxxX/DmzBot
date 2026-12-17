@@ -3941,8 +3941,8 @@
       "settings.vault.title": "5d55c415e356dd7b59f329aa5c83a34ee10c3803516ac569fde5e68804a7e06c",
       "settings.vault.subtitle": "bf4c7aa113cfea45e0476ae1c37bb38cbcddfc19a0251d83add7f3fbb871a29e",
       "settings.vault.adminOnly": "7af6e368ff2acf55789041492750d831d7ffb3a2f7e0f01b273385fd1a398610",
-      "settings.vault.memberSubtitle": "8c168e2b50487ce44bff1e44b06f7a74771650ed20eaf138ac4540028d8a9fc4",
-      "settings.vault.memberEmpty": "0b981e9a0ad8b4a2bf317822c9b1e4df265ff0ad73a1e53c8486009e1b7253af",
+      "settings.vault.memberSubtitle": "a27b43c759ebc43b3c69c0119cb598fd3781e849b5058ded9250d2e013eb7cd6",
+      "settings.vault.memberEmpty": "adfbe81a1b1336e6919ea58f7decfe4f3ef34689617b84757d6936e025c70376",
       "settings.vault.loading": "5e8596af8bfdd823c815d5655d0f7dffdf72bc94a881d3eaa708c79c06fe2ac9",
       "settings.vault.loadError": "0e106906a32d54500fe7431bb3554d41f431f4d433fa99e656dbc63907dd65d6",
       "settings.vault.empty": "e7e59d4d82d03af6f8595fffff2823815ffafa56b6b0746e7297cf977a60d35c",
@@ -13662,7 +13662,9 @@
       "room.panel.memory.intro": "e45c80c9fe64612c431563874edfc068ac4a16e01aadb17294d3b78b4f11cfc3",
       "memory.history.readOnly": "1887cb675bb17825d088c27bf9951c01bc0ece850248054df89506f25d50b31f",
       "memory.requestedBy": "94a960634f2d0490f4a3f0a2054387d62f4517fa1216bcc39d0f14944c5e25d0",
-      "brief.card.introInternal": "4fa7b126e9faad4bbfb0b7a5c350e1915296d222e96c84801fecf9828063358a"
+      "brief.card.introInternal": "4fa7b126e9faad4bbfb0b7a5c350e1915296d222e96c84801fecf9828063358a",
+      "signIn.save.onlyYours": "4363370d871d3f147db5f55a412230f9128f3243540fca78fd63a0e2af83846b",
+      "signIn.save.company": "5a467aac0ee0a3f57cfd0b3c9cf759fa8d5590dacf9c1d2eacd4f5862295fed4"
     }
   }
 }
