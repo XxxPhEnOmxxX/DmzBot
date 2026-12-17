@@ -42,3 +42,23 @@ Branch: `dev/2026-12-17-21-conexoes-proprias` · PR: [#107](https://github.com/X
 As junções da `main` (1cb35e36 e a9ff06fe) não são tarefa.
 
 Próximo: merge do PR 1 após o CI. PRs 2 e 3 em sessão nova, pela passagem do [relatório](report.md#passagem-para-os-prs-2-e-3).
+
+## PR 2: servidor MCP com login ou chave de cada pessoa (branch `dev/2026-12-17-21-mcp-proprio`)
+
+| Tarefa | Commit | Teste |
+|---|---|---|
+| Provas de isolamento (motor adiantado, cache de tools/list) | 805109a01b | `personal-mcp-isolation.test.ts`; nenhum vazamento |
+| Escolha "cada pessoa" por servidor, lista e revogação | f0e56ae18e | `server-personal-mcp.test.ts`, `connection-scopes-permission.test.ts` |
+| Conferência a cada chamada no broker | 38f9b22a2b | `server-personal-mcp-calls.test.ts` |
+| Retorno do login no endereço público; colar o endereço | 1b605f56a0 | `server-personal-mcp.test.ts` |
+| Servidor conferido só é montado pelo broker; endereço mudado recusa | 2131d40ff6 | `server-personal-mcp-calls.test.ts` |
+| Cartão e `mcp_server` agem pela pessoa com o bot | 29eca39be0 | `server-personal-mcp-chat.test.ts` |
+| Login pessoal só termina no navegador de quem começou | fffc4b85cc | `server-personal-mcp.test.ts` |
+| Postiz com o login ou a chave da pessoa | ab7ca4717c | `server-personal-postiz.test.ts` |
+| 2026-12-17-45: login da empresa só de quem começou | 76c255e39a | `server-company-mcp-sign-in.test.ts` |
+| Telas | 84d21fd84f, 66534e60bc | `MyConnections.servers.dom.test.ts`, `McpServersPanel.each-person.test.ts`, `PostizCard.test.ts` |
+| Junção da `main` (17-34) | 34d0e9b7e3 | não é tarefa; sem conflito |
+| Chave dada por cartão em conversa privada | 78830591e9 | `server-own-card-key.test.ts` |
+| Bots de Minhas conexões; permissão ao responder o cartão | ed012713e7 | `server-own-card-key.test.ts` (vermelho antes) |
+| e2e no servidor real | d03fc1cfcd | `identity/personal-mcp.e2e.test.ts`; sem a ligação `vaultSecret` do `index.ts`, o caso da chave cai |
+| Cartão que muda servidor MCP pede a permissão de quem responde | 32db08a457 | `routes/bot-messages-mcp.test.ts` (vermelho antes), `server-own-card-key.test.ts` |

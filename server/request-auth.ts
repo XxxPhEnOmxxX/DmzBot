@@ -738,6 +738,14 @@ export function useIdentityGate(gate: IdentityGate | undefined): void {
   installedIdentity = gate;
 }
 
+/** The server mode session the request's cookie names, for a public page that must know whose browser it is in. It opens no
+ * route; null without one, or while a password change is due. */
+export function signedInBrowser(req: IncomingMessage): { record: SessionRecord; principal?: Principal } | null {
+  const token = parseCookies(headerValue(req.headers.cookie)).get(IDENTITY_SESSION_COOKIE);
+  const found = token ? installedIdentity?.session(token) : null;
+  return found && !found.mustChangePassword ? found : null;
+}
+
 /** All that a session with a password change due may reach: making the change, and leaving. */
 const PASSWORD_CHANGE_ROUTES = new Set([
   "POST /api/identity/me/password", "POST /api/identity/reauth", "POST /api/identity/reauth/code", "POST /api/auth/logout",

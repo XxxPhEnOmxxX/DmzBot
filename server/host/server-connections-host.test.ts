@@ -249,7 +249,7 @@ describe("e-mail and calendar", () => {
 });
 
 describe("MCP servers", () => {
-  it("stay the company's: a server that wants a sign-in does not become each person's yet", async () => {
+  it("stay the company's until chosen: a server that wants a sign-in does not become each person's by itself", async () => {
     const server = { type: "http", url: "https://mail.example/mcp", headers: { Authorization: "" }, enabled: true };
     const { host } = setup({ servers: { mail: server } });
     host.serverAdded("mail", server as never);
