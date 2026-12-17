@@ -377,7 +377,8 @@ export class VaultStore {
   }
 
   listSecrets(reader: VaultReader): VaultSecret[] {
-    return (this.read().secrets ?? []).filter((secret) => secretReadable(secret, reader)).map(summarizeSecret).sort((a, b) => a.name.localeCompare(b.name));
+    return (this.read().secrets ?? []).filter((secret) => secretReadable(secret, reader))
+      .map((secret): VaultSecret => ({ ...summarizeSecret(secret), ...(secret.person ? { own: true as const } : {}) })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** The secret `botId` may use by this name, as a ref or a file, in a turn `reader` names: the person's own before the

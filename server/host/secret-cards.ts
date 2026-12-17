@@ -54,6 +54,8 @@ export interface SecretCardsDeps {
   /** Whose saved secrets a turn in this conversation reaches: the team's, and on a Team Cloud the person's own whose
    * private chat it is, who also owns what is typed into its card. */
   vaultReader(threadId: string): VaultReader;
+  /** Whose a secret typed into a card here is (host/vault-readers.ts); null keeps it for the company. */
+  vaultKeeper(threadId: string): string | null | undefined;
   phoneSecrets: Pick<PhoneSecretBridge, "provide" | "open">;
   phoneSecretSubmissions: PhoneSecretSubmissionRegistry;
   connectorThread(botId: string, threadId: string): { bot: BotRecord; group: GroupRecord | undefined } | null;
@@ -215,7 +217,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
 
   /** Saves a custom card's value to the Vault for the asking bot, then hands it over. */
   function storeCustomSecret(message: Message, botId: string, threadId: string, value: string): void {
-    const person = deps.vaultReader(threadId).person;
+    const person = deps.vaultKeeper(threadId);
     const saved = vaultStore.saveSecret({ name: message.secret!.label, value, source: "card", bots: [botId], refOnly: message.secret!.delivery !== "file", ...(person ? { person } : {}) });
     handOver(message, botId, threadId, value, saved.id);
   }
@@ -651,6 +653,8 @@ export function createSecretCards(deps: SecretCardsDeps) {
     const path = store.activePath(threadId);
     const language = deps.threadLanguage?.(threadId);
     const savedAsRef = asked.delivery === "file" && !asked.replace && vaultStore.usableSecret(asked.label, from.id, "ref", reader) !== null;
+    const keeper = deps.vaultKeeper(threadId);
+    const whose = keeper === undefined ? "" : ` ${serverLine(language, keeper ? "server.connect.secretOnlyYours" : "server.connect.secretCompany", { bot: from.name })}`;
     const refNote = savedAsRef ? ` ${serverLine(language, "server.connect.secretSavedAsRef", { label: asked.label, bot: from.name })}` : "";
     const message = store.appendMessage(threadId, {
       role: "bot",
@@ -660,7 +664,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
       secret: {
         target: CUSTOM_SECRET_TARGET,
         label: asked.label,
-        description: `${asked.reason} ${deliveryNote(from.name, asked.delivery, language)}${refNote}`,
+        description: `${asked.reason} ${deliveryNote(from.name, asked.delivery, language)}${whose}${refNote}`,
         reason: asked.reason,
         placeholder: asked.placeholder,
         helpUrl: "",
