@@ -27,16 +27,22 @@ export function azureLiveCallRefusal(auth: RequestAuth, place: LiveCallPlace, re
   return refusal;
 }
 
+/** A relayed provider's call is any person's in server mode: the client gets a session of that call alone, never the key.
+ * Azure and a custom endpoint stay limited everywhere (LIVE_DATA_CHANNEL in live-call.ts). */
+function relayedLiveCallRefusal(auth: RequestAuth, place: LiveCallPlace, refusal: string): string | null {
+  return auth.kind === "session" && auth.principal ? null : azureLiveCallRefusal(auth, place, refusal);
+}
+
 export function fishLiveCallRefusal(auth: RequestAuth, place: LiveCallPlace): string | null {
-  return azureLiveCallRefusal(auth, place, LIVE_FISH_REFUSAL);
+  return relayedLiveCallRefusal(auth, place, LIVE_FISH_REFUSAL);
 }
 
 export function geminiLiveCallRefusal(auth: RequestAuth, place: LiveCallPlace): string | null {
-  return azureLiveCallRefusal(auth, place, LIVE_GEMINI_REFUSAL);
+  return relayedLiveCallRefusal(auth, place, LIVE_GEMINI_REFUSAL);
 }
 
 export function elevenLabsLiveCallRefusal(auth: RequestAuth, place: LiveCallPlace): string | null {
-  return azureLiveCallRefusal(auth, place, LIVE_ELEVENLABS_REFUSAL);
+  return relayedLiveCallRefusal(auth, place, LIVE_ELEVENLABS_REFUSAL);
 }
 
 export function codexLiveCallRefusal(auth: RequestAuth, local: boolean, client: LiveClient = "desktop"): string | null {

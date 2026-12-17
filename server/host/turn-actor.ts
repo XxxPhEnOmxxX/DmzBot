@@ -42,6 +42,8 @@ export interface TurnRecords {
   root(workId: string): { id: string; threadId: string } | undefined;
   /** Whom the work was handed on for, as saved with it (HandedPeople): all a restart leaves of the chain's first turn. */
   handedFor(workId: string): string | undefined;
+  /** Whoever the routine, webhook or app event behind this run belongs to now (host/automation-authority.ts). */
+  runAuthor?(runId: string): string | undefined;
 }
 
 /** A one-on-one conversation's latest request (index.ts directRequestOwners). */
@@ -49,6 +51,7 @@ type DirectRequest = { generations: ReadonlySet<string>; messageId?: string; aut
 
 export function createTurnActors(records: TurnRecords) {
   const turns = new Map<string, TurnOrigin>();
+  const latest = new Map<string, TurnOrigin>();
   const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
   /** Who asked for each ended turn, by the engine's own turn id: read after the next turn may have begun. */
   const ended = new Map<string, string>();
@@ -64,8 +67,9 @@ export function createTurnActors(records: TurnRecords) {
   }
 
   function directOrigin(threadId: string, request: DirectRequest, joined: readonly string[]): TurnOrigin {
-    // A routine's or webhook's turn is its author's, and neither records one yet: nobody's.
-    if (request.automation !== undefined || request.automationRunId) return NOBODY;
+    // A routine's, webhook's or app event's turn is its author's; a run with none is nobody's.
+    if (request.automationRunId) return authorOrigin({ createdBy: records.runAuthor?.(request.automationRunId) });
+    if (request.automation !== undefined) return NOBODY;
     for (const earlier of request.generations) {
       const kept = turns.get(keyOf(threadId, earlier));
       if (kept) return kept;
@@ -81,6 +85,7 @@ export function createTurnActors(records: TurnRecords) {
     const key = keyOf(threadId, generation);
     if (!records.enabled || turns.has(key)) return;
     turns.set(key, origin);
+    latest.set(threadId, origin);
     if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
   }
 
@@ -95,6 +100,11 @@ export function createTurnActors(records: TurnRecords) {
     /** Exactly that turn's asker, or nobody: never a later turn's. */
     endedTurnActor: (threadId: string, turnId: string | undefined): string | null =>
       (turnId ? ended.get(keyOf(threadId, turnId)) : undefined) ?? null,
+    /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
+    lastActorOf(threadId: string): string | null {
+      if (!records.enabled) return null;
+      return actorOf(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
+    },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => (records.enabled ? actorOf(chainOrigin(workId)) : null),
     turnActorOf(threadId: string, generation: string): string | null {

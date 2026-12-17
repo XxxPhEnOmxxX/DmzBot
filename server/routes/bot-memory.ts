@@ -47,7 +47,12 @@ export interface BotMemoryRouteDeps {
   ownLayer?(auth: RequestAuth, botId: string): string | null;
   /** A conversation's own notes (`/memory/thread/<thread>`): `owns` when it is one of this bot's conversations, `scoped`
    * when its saves default to its notes. */
-  threadNotes?: { owns(botId: string, threadId: string): boolean; scoped(botId: string, threadId: string): boolean };
+  threadNotes?: {
+    owns(botId: string, threadId: string): boolean;
+    scoped(botId: string, threadId: string): boolean;
+    /** Server mode: the layer holding this conversation's notes, for its own person and nobody else. */
+    layer?(auth: RequestAuth, botId: string, threadId: string): string | null;
+  };
 }
 
 /** A conversation's notes are kept out of the journal, which outlives a deleted conversation and travels in a move. */
@@ -185,18 +190,20 @@ export function createBotMemoryRoutes(deps: BotMemoryRouteDeps): RouteHandler {
     m = path.match(/^\/api\/bots\/([\w-]+)\/memory\/thread\/([\w-]+)$/);
     if (m && ["GET", "PUT", "DELETE"].includes(method)) {
       const botId = m[1]!, threadId = m[2]!;
-      if (!deps.bot(botId) || !deps.threadNotes?.owns(botId, threadId)) return json(res, 404, { error: "no such conversation" });
-      const notesPath = threadNotesPath(threadId), scoped = deps.threadNotes.scoped(botId, threadId);
+      const notes = deps.bot(botId) && deps.threadNotes?.owns(botId, threadId) ? deps.threadNotes : null;
+      const home = !notes ? null : notes.layer ? notes.layer(auth, botId, threadId) : botId;
+      if (!notes || home === null) return json(res, 404, { error: "no such conversation" });
+      const notesPath = threadNotesPath(threadId), scoped = notes.scoped(botId, threadId);
       try {
-        if (method === "GET") return json(res, 200, { ...readMemoryDoc(botId, notesPath), scoped });
+        if (method === "GET") return json(res, 200, { ...readMemoryDoc(home, notesPath), scoped });
         if (method === "DELETE") {
-          await write(botId, () => deleteMemoryDoc(botId, notesPath));
-          return json(res, 200, { ...readMemoryDoc(botId, notesPath), scoped });
+          await write(botId, () => deleteMemoryDoc(home, notesPath));
+          return json(res, 200, { ...readMemoryDoc(home, notesPath), scoped });
         }
         const parsed = z.object({ text: z.string(), expectedHash: z.string().optional() }).safeParse(await readBody(req));
         if (!parsed.success) return json(res, 400, { error: "text must be a string; expectedHash is an optional string" });
-        await write(botId, () => writeMemoryDoc(botId, notesPath, parsed.data.text, { expectedHash: parsed.data.expectedHash }));
-        return json(res, 200, { ok: true, ...readMemoryDoc(botId, notesPath), scoped });
+        await write(botId, () => writeMemoryDoc(home, notesPath, parsed.data.text, { expectedHash: parsed.data.expectedHash }));
+        return json(res, 200, { ok: true, ...readMemoryDoc(home, notesPath), scoped });
       } catch (error) {
         return replyMemoryError(res, error);
       }

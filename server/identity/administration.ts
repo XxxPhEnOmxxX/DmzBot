@@ -2,7 +2,7 @@
 // of it. The caller has already asked for the reauthentication an action needs.
 import type { AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, ProfileInfo, ProfileInputRequest, ProfilePatchRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
-import { readAudit } from "./audit.ts";
+import { appendAudit, readAudit, type AuditEntry } from "./audit.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
@@ -39,6 +39,7 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
   };
   const policy = (): PolicyResponse => ({ inviteDomain: inviteDomain(db) });
   const listeners = new Set<(personIds: string[]) => void>();
+  const personListeners = new Set<(personIds: string[]) => void>();
   const holders = (profileId: string): string[] => db.prepare("SELECT id FROM people WHERE profile_id = ?").all(profileId).map((row) => String(row.id));
   const profileInfo = (profile: ReturnType<typeof getProfile> & {}, people: number, viewer: string): ProfileInfo => {
     const by = authorityOf(db, viewer);
@@ -83,6 +84,17 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
       return result.status === "done" ? { status: "done" as const } : result;
     },
 
+    /** A line for something that happened outside identity.db, such as a paused routine. */
+    recordAudit(entry: AuditEntry): void {
+      withTransaction(db, () => appendAudit(db, entry, now()));
+    },
+
+    /** Told when an administrator changes a person: their profile, or whether they are active. */
+    onPersonChanged(listener: (personIds: string[]) => void): () => void {
+      personListeners.add(listener);
+      return () => personListeners.delete(listener);
+    },
+
     /** Told, with the people on it, when a profile's permissions or code rule changed. */
     onPermissionsChanged(listener: (personIds: string[]) => void): () => void {
       listeners.add(listener);
@@ -111,6 +123,7 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     change(adminId: string, personId: string, patch: PersonPatch, client: Client): { status: "done"; person: PersonInfo } | { status: PeopleRefusal } {
       try {
         changePerson(db, adminId, personId, patch, now(), ipPrefix(client.origin) ?? undefined);
+        for (const listener of personListeners) listener([personId]);
         return { status: "done", person: info(personId, adminId) };
       } catch (error) {
         if (error instanceof PeopleError) return { status: error.code };

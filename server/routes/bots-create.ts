@@ -1,3 +1,4 @@
+import { editorOf } from "../host/automation-authority.ts";
 import { z } from "zod";
 
 import type { BotCreateResponse, WireBot } from "../../shared/wire.ts";
@@ -277,7 +278,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           }
         }
         for (const routine of template.routines) {
-          const created = routines!.create({ ...routine, botId: bot.id, enabled: false });
+          const created = routines!.create({ ...routine, botId: bot.id, enabled: false }, undefined, editorOf(auth));
           createdRoutines.push({ id: created.id, enabled: routine.enabled !== false });
         }
       } catch (error) {
@@ -296,7 +297,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         }
       }
       for (const routine of createdRoutines) if (routine.enabled) {
-        try { routines!.update(routine.id, { enabled: true }); }
+        try { routines!.update(routine.id, { enabled: true }, undefined, editorOf(auth)); }
         catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
       }
       deps.personaliseSetupCard?.(bot);
