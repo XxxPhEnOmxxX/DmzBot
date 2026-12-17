@@ -5,7 +5,7 @@ import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import type { RoomThreadOwner } from "../../shared/room-threads.ts";
 import { createAskRouting, type AskViewer } from "../ask-routing.ts";
-import type { Audience } from "../audience.ts";
+import { audienceMember, type Audience } from "../audience.ts";
 import type { DirectoryPerson, PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -57,6 +57,8 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
       personOf: (chief: BotRecord) => { const owner = botOwner(chief); return owner ? keyOf(owner) : null; },
       startedBy: (threadId: string) => deps.starters.get(threadId),
       open: (threadId: string, person: string) => deps.starters.set(threadId, person),
+      /** Server mode: whether the conversation is this person's private one. */
+      ...(serverPeople ? { privateOf: (person: string, threadId: string) => audienceMember(deps.audienceOf(threadId)) === person } : {}),
       ...(serverPeople ? { reads: (person: string, threadId: string) => { const found = serverPeople.active().find((one) => one.key === person); return Boolean(found && deps.sees(found, threadId)); } } : {}),
     } : undefined,
     /** Today's and Needs you's question: is this ask the session's person's? Undefined off a team. */
