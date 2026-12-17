@@ -9,7 +9,8 @@ import { userError } from "../user-errors.ts";
 import { connectOwnApp, sessionPerson, UNAVAILABLE, type OwnAppDeps } from "./team-connections.ts";
 
 type Answer = { status: number; body: unknown };
-export type SettingsAppState = ConnectorServiceState & { own?: true };
+/** `blocked`: why this person's own can't be connected or used on this server now. */
+export type SettingsAppState = ConnectorServiceState & { own?: true; blocked?: "sandbox" | "checking" };
 
 export interface SettingsAppsDeps extends Omit<OwnAppDeps, "composio"> {
   composio: Pick<typeof Composio, "authorizeService" | "connectedServices" | "removeService">;
@@ -23,6 +24,7 @@ export function createSettingsApps(deps: SettingsAppsDeps) {
   const own = (auth: RequestAuth) => (deps.host.team && (strict || deps.host.ownAppsPossible()) ? sessionPerson(auth) : null);
   const personal = (slug: string) => (strict ? deps.host.personApps().includes(canonicalToolkitSlug(slug))
     : deps.host.scopes.scope("app", canonicalToolkitSlug(slug)) === "person");
+  const closed = (): Pick<SettingsAppState, "blocked"> => (!strict || deps.host.rules!.available() ? {} : { blocked: deps.host.rules!.checking?.() ? "checking" : "sandbox" });
   const nobody = (): Answer => ({ status: 403, body: userError("serverError.team.signInFirst", { team: deps.host.team?.name ?? "" }) });
 
   return {
@@ -46,7 +48,7 @@ export function createSettingsApps(deps: SettingsAppsDeps) {
         const shown: Record<string, S | SettingsAppState> = {};
         for (const [slug, state] of Object.entries(team)) {
           if (!personal(slug)) shown[slug] = state;
-          else if (!listing) shown[slug] = { ...NOT_CONNECTED, own: true };
+          else if (!listing) shown[slug] = { ...NOT_CONNECTED, own: true, ...closed() };
         }
         return { services: shown };
       }
@@ -56,7 +58,9 @@ export function createSettingsApps(deps: SettingsAppsDeps) {
       const services: Record<string, S | SettingsAppState> = listing ? Object.fromEntries(Object.entries(team).filter(([slug]) => !personal(slug))) : { ...team };
       for (const slug of mine) {
         const state = states?.[canonicalToolkitSlug(slug)];
-        if (listing ? state?.connected || state?.pending : true) services[slug] = { ...(state ?? NOT_CONNECTED), own: true };
+        const why = closed();
+        // Listed while closed only where the company had it, so that account doesn't just vanish.
+        if (!listing || state?.connected || state?.pending || (why.blocked && team[slug]?.connected)) services[slug] = { ...(state ?? NOT_CONNECTED), own: true, ...why };
       }
       return { services, ownApps: true };
     },
