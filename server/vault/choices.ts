@@ -2,7 +2,7 @@
 // only. Picking one lets the asking bot use it from then on and answers the card, so nobody types it again.
 import { loginMatchesHost, loginUsableBy, type LoginSummary } from "../../shared/logins.ts";
 import { vaultNameKey, type VaultChoice } from "../../shared/vault.ts";
-import type { VaultStore } from "../vault-store.ts";
+import type { VaultReader, VaultStore } from "../vault-store.ts";
 
 /** Words that say what kind of thing it is, not whose: alone they would make every key fit every card. */
 const KIND_WORDS = new Set(["a", "an", "the", "my", "of", "for", "to", "and", "api", "key", "keys", "token", "tokens", "secret", "secrets",
@@ -34,6 +34,8 @@ export interface SignInVaultDeps {
   /** The sign-in card while it still waits in the bot's own browser, else null. */
   openCard(botId: string, threadId: string, messageId: string): { url: string } | null;
   logins: Pick<VaultStore, "list" | "update">;
+  /** Whose saved logins this conversation reaches (host/vault-readers.ts). */
+  reader?(threadId: string): VaultReader;
   /** The bot and every bot that shares its browser: a sign-in there reaches all of them. */
   cardBots(botId: string): string[];
   settle(botId: string, threadId: string, messageId: string, outcome: "done", saved: { site: string }): Answer;
@@ -47,7 +49,7 @@ export function createSignInVaultChoices(deps: SignInVaultDeps) {
     try { host = card ? new URL(card.url).hostname.toLowerCase() : ""; } catch {}
     if (!host) return [];
     const bots = deps.cardBots(botId);
-    return deps.logins.list().filter((login) => loginMatchesHost(login, host) && !loginUsableBy(login, bots)).slice(0, CHOICES_MAX);
+    return deps.logins.list(deps.reader?.(threadId)).filter((login) => loginMatchesHost(login, host) && !loginUsableBy(login, bots)).slice(0, CHOICES_MAX);
   };
   return {
     list(botId: string, threadId: string, messageId: string): Answer {

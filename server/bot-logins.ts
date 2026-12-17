@@ -92,14 +92,14 @@ export class BotLogins {
   }
 
   /** Where each login the bot may use fills, with its username. */
-  sitesFor(botId: string): Array<LoginPlace & { username: string }> {
+  sitesFor(botId: string, reader?: VaultReader): Array<LoginPlace & { username: string }> {
     const bots = this.cardBots(botId);
-    return [...this.store.sitesFor(bots), ...this.providers.flatMap((provider) => linkedSites(provider, bots))];
+    return [...this.store.sitesFor(bots, reader), ...this.providers.flatMap((provider) => linkedSites(provider, bots))];
   }
 
   /** Saved logins that can be filled, including ones with no Settings site row. */
-  hasAutofillLogins(botId: string): boolean {
-    if (this.sitesFor(botId).length > 0) return true;
+  hasAutofillLogins(botId: string, reader?: VaultReader): boolean {
+    if (this.sitesFor(botId, reader).length > 0) return true;
     return this.providers.some((provider) => provider.hasAutofillLogins?.() === true);
   }
 
@@ -109,11 +109,11 @@ export class BotLogins {
   }
 
   /** Secrets are read only when one is filled. */
-  async candidates(botId: string, pageHost: string, pageUrl?: string): Promise<FillCandidate[]> {
+  async candidates(botId: string, pageHost: string, pageUrl?: string, reader?: VaultReader): Promise<FillCandidate[]> {
     await this.fresh();
     const bots = this.cardBots(botId);
     return [
-      ...this.store.usableFor(pageHost, bots).map((login): FillCandidate => ({
+      ...this.store.usableFor(pageHost, bots, reader).map((login): FillCandidate => ({
         id: login.id, site: login.site, hosts: login.hosts, exactHost: login.exactHost, username: login.username, source: login.source,
         bots: login.bots, botId,
         secrets: async () => ({ password: login.password, totp: login.totp ?? null }),
@@ -178,9 +178,10 @@ export class BotLogins {
     return { ...config, onePassword: { connected: Boolean(this.store.onePasswordToken()) } };
   }
 
-  routes(botExists: (id: string) => boolean): LoginRouteDeps {
+  routes(botExists: (id: string) => boolean, reader?: LoginRouteDeps["reader"]): LoginRouteDeps {
     return {
-      list: () => this.store.list(),
+      reader,
+      list: (reader) => this.store.list(reader),
       create: (input) => this.store.create(input),
       update: (id, patch) => this.store.update(id, patch),
       remove: (id) => this.store.remove(id),
