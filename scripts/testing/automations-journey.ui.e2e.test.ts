@@ -53,7 +53,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
       return response.json();
     };
     const bot = (await api("GET", "/api/bots?messages=0")).bots[0];
-    const setReply = (fail: boolean) => writeFileSync(server.planPath, JSON.stringify({ [bot.id]: { script: [{ key: "check", match: ["Check notification history."], repeat: true, steps: [], ...(fail ? { failWith: "Provider disconnected." } : { reply: "Nothing new." }) }] } }));
+    const setReply = (fail: boolean) => writeFileSync(server.planPath, JSON.stringify({ [bot.id]: { script: [{ key: "check", match: ["routine \"Keep an eye on my day\""], repeat: true, steps: [], ...(fail ? { failWith: "Provider disconnected." } : { reply: "Nothing new." }) }] } }));
     const { routine } = await api("POST", "/api/routines", { name: "Keep an eye on my day", prompt: "Check notification history.", botId: bot.id, schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } });
     let failedId = "";
     for (let index = 0; index < 7; index++) {
@@ -182,6 +182,12 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     const scout = await newBot("Scout");
     const ledger = await newBot("Ledger");
     writeFileSync(live.planPath, JSON.stringify(plan([{ id: starter.id }, { id: scout }, { id: ledger }])));
+    // A person's daily brief is made for them when they first arrive, and it is an automation of theirs: they arrive and
+    // delete it, once for good, so the list starts empty.
+    await api("POST", "/api/presence/active", { source: "desktop", language: "en" });
+    const briefs = (await api("GET", "/api/routines")).routines.filter((one: { deliver?: string }) => one.deliver === "brief");
+    expect(briefs).toHaveLength(1);
+    await api("DELETE", `/api/routines/${briefs[0].id}`);
 
     app = await openApp(live, { shots: SHOTS, bots: { Scout: scout, Ledger: ledger } });
     const { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser } = app;
