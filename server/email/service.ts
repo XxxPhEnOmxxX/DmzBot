@@ -99,10 +99,13 @@ function sendingHint(hint: EmailSignInHint | undefined): string {
 type Login = { username: string; password: string };
 type Sending = { smtp: EmailServer; login: Login } | { problem: string; tried?: EmailServer };
 
+export const maskSecrets = (text: string, secrets: readonly string[]) =>
+  secrets.flatMap(secretForms).reduce((safe, form) => (safe.includes(form) ? safe.split(form).join(HELD_SECRET_MASK) : safe), text);
+
 export function createEmailService(deps: EmailServiceDeps) {
   const store = new EmailStore(deps.dataDir);
   /** Masks every saved password, in every form it might be written, in whatever a bot or a transcript can read. */
-  const scrub = (text: string) => store.secretValues().flatMap(secretForms).reduce((safe, form) => (safe.includes(form) ? safe.split(form).join(HELD_SECRET_MASK) : safe), text);
+  const scrub = (text: string) => maskSecrets(text, store.secretValues());
   const guard = deps.guard ?? (readServerMode(process.env) ? fixedBlockGuard : openGuard);
   const live = { mailbox: testMailbox, sending: testSending, send: sendMessage, ...deps.test };
   const discover = deps.discover ?? liveDiscoverDeps();
