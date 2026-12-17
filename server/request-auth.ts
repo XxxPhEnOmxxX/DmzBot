@@ -613,10 +613,9 @@ export function requiredScope(
 // whatever role it records. It reaches what a paired chat device reaches and its own routes below, never a route that makes
 // a code, a key, a sign-in or a lent computer, so nothing it opens outlives "remove DmzBot". Handlers see `["client"]`
 // everywhere; the role its session records only says whose it is (a personal Cloud's owner's lines, cards and Chrome).
-/** DmzBot's own routes beyond a chat device's: renewing its places through the desktop app, and its browser link in the
- * person's Chrome (whose handlers decide who may link). */
+/** DmzBot's own routes beyond a chat device's: its browser link in the person's Chrome (whose handlers decide who may
+ * link). */
 export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
-  { methods: ["POST"], path: /^\/api\/auth\/extension-login\/renew$/ },
   { methods: ["POST"], path: /^\/api\/browser\/extension-link\/ticket$/ },
   { methods: ["GET"], path: /^\/api\/browser\/extension-link$/ },
 ];
