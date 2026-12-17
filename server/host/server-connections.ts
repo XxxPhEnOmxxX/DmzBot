@@ -5,6 +5,8 @@ import { botOwner } from "../../shared/bot-owner.ts";
 import { accessOf, type AccessBot, type Viewer } from "../bot-visibility.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
+import { isTestBuild } from "../bot-box/test-box-hook.ts";
+import { testPersonalConnections } from "../personal-connections-test-hook.ts";
 import { installationId, personalConnectionsAvailable, personalConnectionsChecking } from "../personal-connections.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { PersonAppsAccess } from "../team-connections.ts";
@@ -23,6 +25,8 @@ export interface ServerConnectionsDeps {
 /** Local mode (null): no team, as before. */
 export function serverConnections(deps: ServerConnectionsDeps | null): { team: { id: string; name: string } | null; server?: ServerConnectionRules } {
   if (!deps) return { team: null };
+  const test = testPersonalConnections(process.env, { test: isTestBuild() });
+  if (test === "company") return { team: null };
   const bot = (id: string) => deps.bots().find((one) => one.id === id);
   const manages = (person: string, permission: "connectors.manage" | "bots.manage") => deps.people.permissionsOf(person)?.has(permission) === true;
   const canChat = (person: string, botId: string): boolean => {
@@ -39,8 +43,8 @@ export function serverConnections(deps: ServerConnectionsDeps | null): { team: {
   return {
     team: { id: installationId(deps.dataDir), name: "this server" },
     server: {
-      available: () => personalConnectionsAvailable(),
-      checking: () => personalConnectionsChecking(),
+      available: () => test === "fake-box" || personalConnectionsAvailable(),
+      checking: () => test !== "fake-box" && personalConnectionsChecking(),
       manages: (person) => manages(person, "connectors.manage"),
       active: (person) => deps.people.isActive(person),
       canChat,

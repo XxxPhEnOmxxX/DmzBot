@@ -9,6 +9,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedIdentity } from "./testing/server-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 const key = "isolated-trust-capability";
 let fixture: VerificationServer;
@@ -83,7 +84,7 @@ async function startServer(serverMode: boolean) {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode }),
+    env: { ...verificationServerEnvironment(COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode }),
       DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" },
     stdio: ["ignore", log, log],
   });
@@ -140,7 +141,7 @@ beforeAll(async () => {
   await new Promise<void>(resolve => broker.listen(0, "127.0.0.1", resolve));
   const address = broker.address() as { port: number };
   brokerOrigin = `http://127.0.0.1:${address.port}`;
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, ...COMPANY_APPS }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   // Seed an already-granted Full task here only: the public API refuses operator grants outside the desktop channel.
   const created = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Existing Full grant" }) }, fixture.auth!);
   expect(created.status).toBe(201);
