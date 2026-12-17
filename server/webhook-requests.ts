@@ -1,5 +1,6 @@
 // Webhook triggers a bot makes or changes from chat. Every change applies at once (DmzBot adds no confirmation
 // card of its own); the conversation gets a receipt card with Undo, which never carries the address.
+import type { Editor } from "./host/automation-authority.ts";
 import { z } from "zod";
 
 import type { WebhookRequestCardData, WebhookRequestDefinition, WebhookRequestOperation, WebhookRequestSnapshot } from "../shared/webhook-request.ts";
@@ -151,6 +152,7 @@ export class WebhookRequestService {
     operation: unknown;
     from?: { botId: string; name: string; color: string };
     canCommit?: () => boolean;
+    by?: Editor;
   }): WebhookRequestResult {
     const parsed = operationSchema.safeParse(args.operation);
     if (!parsed.success) throw new WebhookRequestError(parsed.error.issues[0]?.message ?? "Invalid webhook trigger request");
@@ -174,7 +176,7 @@ export class WebhookRequestService {
     let runId: string | undefined;
     switch (operation.action) {
       case "create":
-        after = webhooks.create({ ...managerInput(operation.webhook), name: operation.webhook.name, prompt: operation.webhook.instructions, botId: owner, enabled: true }).webhook;
+        after = webhooks.create({ ...managerInput(operation.webhook), name: operation.webhook.name, prompt: operation.webhook.instructions, botId: owner, enabled: true }, args.by).webhook;
         break;
       case "update":
         after = webhooks.update(operation.webhookId, managerInput(operation.changes));
@@ -231,7 +233,7 @@ export class WebhookRequestService {
     return { requestId, messageId: message.id, state: "applied", action: operation.action, resultId, summary, ...(runId ? { runId } : {}) };
   }
 
-  undo(args: { botId: string; threadId: string; requestId: string }): UndoWebhookRequestResult {
+  undo(args: { botId: string; threadId: string; requestId: string; by?: Editor }): UndoWebhookRequestResult {
     const message = this.options.store.messagesFor(args.threadId)
       .find((candidate) => candidate.card?.requestId === args.requestId && candidate.card.webhookRequest);
     const card = message?.card;

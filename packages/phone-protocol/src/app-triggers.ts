@@ -32,6 +32,8 @@ export interface AppTriggerSkipped {
 }
 
 export interface AppTrigger {
+  /** Server mode: the key of the person it belongs to. */
+  createdBy?: string;
   id: string;
   name: string;
   prompt: string;

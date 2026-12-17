@@ -1,3 +1,4 @@
+import { savedAuthor, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,6 +24,7 @@ type WebhookFile = z.output<typeof webhookFileSchema>;
 type CleanWebhookInput = Omit<
   WebhookTrigger,
   | "id"
+  | "createdBy"
   | "endpointId"
   | "createdAt"
   | "updatedAt"
@@ -57,6 +59,8 @@ export interface WebhookReceiveResult {
 }
 
 export interface WebhookManagerOptions {
+  /** Server mode only. */
+  authority?: AutomationAuthority;
   file?: string;
   now?: () => number;
   emit?: (event: WebhookManagerEvent) => void;
@@ -161,6 +165,7 @@ const storedWebhookSchema = z.object({
   // A hand-edited value out of range falls back to the default instead of making the file unreadable.
   maxPendingRuns: maxPendingRunsSchema.optional().catch(undefined),
   sameConversation: z.boolean().optional().catch(undefined),
+  createdBy: z.string().transform(savedAuthor).optional().catch(undefined),
   secretHash: z.string().regex(/^[a-f0-9]{64}$/),
   /** The current secret, sealed under WEBHOOK_KEY_FILE beside this file, so the person and the owning bot get the same
    * address back. Never in a public trigger or a workspace backup; absent for a webhook made before it was kept. */
@@ -462,7 +467,7 @@ export class WebhookManager {
     return this.attempts.map((attempt) => ({ ...attempt }));
   }
 
-  create(input: JsonValue): CreatedWebhook {
+  create(input: JsonValue, by?: Editor): CreatedWebhook {
     this.assertWritable();
     const clean = cleanInput(parseTriggerInput(input));
     if (this.options.botState(clean.botId) === "missing") fail(400, "That bot no longer exists");
@@ -472,7 +477,7 @@ export class WebhookManager {
     const trigger: StoredWebhookTrigger = {
       id: randomUUID(),
       endpointId: newEndpointId(),
-      ...clean,
+      ...clean, ...this.options.authority?.born("webhook", by),
       secretHash: hashSecret(secret),
       ...this.seal(secret),
       createdAt: now,

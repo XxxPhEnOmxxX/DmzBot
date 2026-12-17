@@ -3,6 +3,8 @@
 import type { RoutineRunOn } from "./routines.ts";
 
 export interface WebhookTrigger {
+  /** Server mode: the key of the person it belongs to. */
+  createdBy?: string;
   id: string;
   endpointId: string;
   name: string;

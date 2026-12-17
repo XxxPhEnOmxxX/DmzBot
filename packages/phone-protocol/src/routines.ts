@@ -179,6 +179,8 @@ export type RoutineComputer = "local" | "vm" | "cloud" | "browser";
 export const ROUTINE_COMPUTERS: readonly RoutineComputer[] = ["local", "vm", "cloud", "browser"];
 
 export interface Routine {
+  /** Server mode: the key of the person it belongs to. */
+  createdBy?: string;
   id: string;
   name: string;
   prompt: string;

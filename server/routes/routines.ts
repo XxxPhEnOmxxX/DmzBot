@@ -1,3 +1,4 @@
+import { editorOf } from "../host/automation-authority.ts";
 import type { IncomingMessage } from "node:http";
 import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
 import { standInAmong } from "../host/stand-in-guard.ts";
@@ -62,7 +63,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const refused = routineBodyRefusal(body);
       if (refused) return json(res, refused.status, { error: refused.error });
       const writer = auth.kind === "session" ? deps.actorKey(auth) : deps.cloudNobodyKey;
-      const routine = deps.withRoutineWriter(writer, () => routines.create(deps.teamRoutines.justMe(auth, body) as never));
+      const routine = deps.withRoutineWriter(writer, () => routines.create(deps.teamRoutines.justMe(auth, body) as never, undefined, editorOf(auth)));
       if (deps.ownerOrAdmin(auth)) deps.phonesRoutineAuthors?.record(routine.id, routine);
       return json(res, 201, { routine });
     }

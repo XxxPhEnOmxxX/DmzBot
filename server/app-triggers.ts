@@ -1,6 +1,7 @@
 // App-event automations: the store (DATA_DIR/app-triggers.json), their copies on the connected-apps service kept in
 // step without the person (reconciliation), and the long-poll that turns each queued event into a routine run. One
 // path on desktop, headless and Cloud: Composio posts to the service, this server collects from it.
+import { savedAuthor, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -52,6 +53,8 @@ type Frame = { kind: "app-trigger"; botId: string; trigger: AppTrigger } | { kin
   | { kind: "app-trigger.attempt"; botId: string; attempt: AppEventAttempt } | { kind: "app-trigger.service"; service: AppTriggerService };
 
 export interface AppTriggerManagerOptions {
+  /** Server mode only. */
+  authority?: AutomationAuthority;
   file?: string;
   now?: () => number;
   broker: AppTriggerBroker;
@@ -104,6 +107,7 @@ const storedSchema = z.object({
     z.object({ kind: z.literal("error"), text: z.string(), at: z.number() }),
   ]).optional().catch(undefined),
   sourceThreadId: z.string().optional(),
+  createdBy: z.string().transform(savedAuthor).optional().catch(undefined),
   preferredThreadId: z.string().min(1).optional(),
   lastReportedThreadId: z.string().min(1).optional(),
   sameConversation: z.boolean().optional().catch(undefined),
@@ -269,7 +273,7 @@ export class AppTriggerManager {
 
   /** Validated against the event type and the person's connected accounts, then saved and copied to the service. A
    *  service that cannot be reached leaves it pending; reconciliation finishes it. */
-  async create(input: AppTriggerInput): Promise<AppTrigger> {
+  async create(input: AppTriggerInput, by?: Editor): Promise<AppTrigger> {
     this.assertWritable();
     this.assertAvailable();
     const name = input.name.trim().slice(0, NAME_MAX);
@@ -291,7 +295,7 @@ export class AppTriggerManager {
       accountId: account.id, ...(account.alias ? { accountLabel: account.alias } : {}), config, ...(filter ? { filter } : {}),
       remote: { state: "pending" }, ...(input.sourceThreadId ? { sourceThreadId: input.sourceThreadId } : {}),
       ...(input.sameConversation ? { sameConversation: true } : {}),
-      received: 0, filtered: 0, createdAt: now, updatedAt: now,
+      received: 0, filtered: 0, createdAt: now, updatedAt: now, ...this.options.authority?.born("app", by),
     };
     await this.exclusive(async () => {
       if (this.triggers.some((candidate) => candidate.id === trigger.id)) throw new AppTriggerError("An automation with this id already exists.", 409);

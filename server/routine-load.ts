@@ -1,5 +1,6 @@
 // Routines and runs as routines.json holds them, read back into the shapes RoutineManager works with: anything a hand
 // edit or an older version left out of range is dropped, never trusted.
+import { savedAuthor } from "./host/automation-authority.ts";
 import { z } from "zod";
 
 import type { RoutineRequestOperation } from "../shared/routine-request.ts";
@@ -123,6 +124,7 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
   const target = loadTarget(routine.target);
   const loaded: Routine = {
     ...routine,
+    createdBy: savedAuthor(routine.createdBy),
     schedule,
     target,
     botIds: target === "bot" ? cleanRoutineBots(routine.botId, routine.botIds) : undefined,
@@ -151,7 +153,7 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
   };
   delete loaded.failureStreak;
   delete loaded.noStartStreak;
-  return withCheckFields(withoutUndefined(loaded, ["botIds", "timeoutMinutes", "runOnStartup", "modelSelection", "installedPackage", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt", "heldFor", "computer", "useLentComputer", "script", "scriptRun"]));
+  return withCheckFields(withoutUndefined(loaded, ["botIds", "timeoutMinutes", "runOnStartup", "modelSelection", "installedPackage", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt", "heldFor", "computer", "useLentComputer", "script", "scriptRun", "createdBy"]));
 }
 
 const SCRIPT_OUTCOMES = new Set<RoutineScriptRun["outcome"]>(["quiet", "sent", "held", "failed", "done"]);

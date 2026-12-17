@@ -42,6 +42,8 @@ export interface TurnRecords {
   root(workId: string): { id: string; threadId: string } | undefined;
   /** Whom the work was handed on for, as saved with it (HandedPeople): all a restart leaves of the chain's first turn. */
   handedFor(workId: string): string | undefined;
+  /** Whoever the routine, webhook or app event behind this run belongs to now (host/automation-authority.ts). */
+  runAuthor?(runId: string): string | undefined;
 }
 
 /** A one-on-one conversation's latest request (index.ts directRequestOwners). */
@@ -62,8 +64,9 @@ export function createTurnActors(records: TurnRecords) {
   }
 
   function directOrigin(threadId: string, request: DirectRequest, joined: readonly string[]): TurnOrigin {
-    // A routine's or webhook's turn is its author's, and neither records one yet: nobody's.
-    if (request.automation !== undefined || request.automationRunId) return NOBODY;
+    // A routine's, webhook's or app event's turn is its author's; a run with none is nobody's.
+    if (request.automationRunId) return authorOrigin({ createdBy: records.runAuthor?.(request.automationRunId) });
+    if (request.automation !== undefined) return NOBODY;
     for (const earlier of request.generations) {
       const kept = turns.get(keyOf(threadId, earlier));
       if (kept) return kept;

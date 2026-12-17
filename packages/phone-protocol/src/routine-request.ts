@@ -130,6 +130,8 @@ export interface RoutineRequestCardData {
   threadId: string;
   createdAt: number;
   operation: RoutineRequestOperation;
+  /** Server mode: the key of who asked for the turn that proposed it, whose a routine it makes is. */
+  askedBy?: string;
   /** Written after a successful confirmation. */
   appliedAt?: number;
   resultId?: string;
