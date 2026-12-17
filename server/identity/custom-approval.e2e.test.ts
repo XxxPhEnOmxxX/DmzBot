@@ -51,6 +51,9 @@ async function codexBot(name: string): Promise<Shown> {
 const shownBot = async (id: string) => ((await server.answer("GET", "/api/bots", admin)).body.bots as Shown[]).find((bot) => bot.id === id)!;
 const threadLevel = async (id: string, threadId: string) => (await shownBot(id)).tasks?.find((task) => task.threadId === threadId)?.approvalMode;
 
+const threadLevelFor = async (cookie: string, id: string, threadId: string) =>
+  ((await server.answer("GET", "/api/bots", cookie)).body.bots as Shown[]).find((bot) => bot.id === id)!.tasks?.find((task) => task.threadId === threadId)?.approvalMode;
+
 describe("the Custom approval level", () => {
   it("is a bot's only for who holds bots.trust, both into it and out of it, and is in the admin log", async () => {
     const bot = await codexBot("Bot level");
@@ -87,6 +90,33 @@ describe("the Custom approval level", () => {
     expect(await threadLevel(bot.id, own)).toBe("ask");
     const rows = (await server.answer("GET", "/api/admin-activity", admin)).body;
     expect(JSON.stringify(rows)).toContain("Thread level");
+  });
+
+  it("is left by a model switch or applied to every conversation only for who holds bots.trust", async () => {
+    const bot = await codexBot("Switch and all");
+    const claude = ((await server.answer("GET", "/api/instances", admin)).body.instances as { instanceId: string; models: { default: string } }[]).find((instance) => instance.instanceId === "claude")!;
+    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, admin, {}, { approvalMode: "custom" })).status).toBe(200);
+    const own = async (cookie: string) => ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, cookie, {}, {})).body.task as { threadId: string }).threadId;
+    const mine = await own(admin), theirs = await own(manager);
+    const custom = async (cookie: string, threadId: string) => server.answer("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, cookie, {}, { approvalMode: "custom" });
+    expect((await custom(admin, mine)).status).toBe(200);
+    const change = { modelSelection: { instanceId: "claude", model: claude.models.default }, resetApprovalToAsk: true };
+    const switchModel = (cookie: string, threadId: string) => server.answer("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, cookie, {}, change);
+    // A new conversation starts on the bot's level, so the manager's is on Custom too.
+    expect(await threadLevelFor(manager, bot.id, theirs)).toBe("custom");
+    const refused = await switchModel(manager, theirs);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    expect(await threadLevelFor(manager, bot.id, theirs)).toBe("custom");
+    const switched = await switchModel(admin, mine);
+    expect(switched.status, JSON.stringify(switched.body)).toBe(200);
+    expect(await threadLevel(bot.id, mine)).toBe("ask");
+
+    const all = (cookie: string) => server.answer("PATCH", `/api/bots/${bot.id}`, cookie, {}, { approvalMode: "ask", applyToAllThreads: true });
+    expect((await all(manager)).status).toBe(403);
+    expect(await threadLevelFor(manager, bot.id, theirs)).toBe("custom");
+    const applied = await all(admin);
+    expect(applied.status, JSON.stringify(applied.body)).toBe(200);
+    expect(await threadLevelFor(manager, bot.id, theirs)).toBe("ask");
   });
 
   it("stops the running turn when the bot leaves Custom for Ask, as on the desktop", async () => {
