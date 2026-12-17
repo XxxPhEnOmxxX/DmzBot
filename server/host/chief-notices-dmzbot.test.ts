@@ -13,14 +13,15 @@ const ANA = `p_${"a".repeat(22)}`, BOB = `p_${"b".repeat(22)}`;
 const person = (key: string, id: string) => ({ key, id, name: id, email: `${id}@acme.test` });
 const asked = (who: string): WorkOrigin => ({ kind: "user", request: "Sum the ledger", person: who });
 
-type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; chiefOfStaff?: boolean; reportsTo?: string; defaultBot?: { person: string } };
+type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; chiefOfStaff?: boolean; reportsTo?: string; defaultBot?: { person: string }; modelSelection?: { instanceId: string; model: string } };
 type Line = { id: string; at: number; role: string; kind: string; text: string };
 
-function fixture(options: { ownChief?: boolean; local?: boolean } = {}) {
+function fixture(options: { ownChief?: boolean; local?: boolean; dmzEngine?: string } = {}) {
   const bot = (id: string, extra: Partial<Bot>): Bot => ({ id, name: id, threadId: `${id}-main`, tasks: [{ threadId: `${id}-main`, title: id }], ...extra });
   const bots = [bot("fox", { reportsTo: ANA }), bot("dmz", { defaultBot: { person: ANA } }), bot("bobs-dmz", { defaultBot: { person: BOB } }),
     ...(options.ownChief ? [bot("boss", { reportsTo: ANA, chiefOfStaff: true })] : [])];
   const fox = bots[0]!;
+  for (const one of bots) one.modelSelection = { instanceId: one.id === "dmz" ? options.dmzEngine ?? "claude" : "claude", model: "one" };
   fox.tasks.push({ threadId: "fox-bob", title: "Bob and Fox" }, { threadId: "room", title: "Hall" });
   const privacy: Record<string, string> = { "fox-main": ANA, "dmz-main": ANA, "fox-bob": BOB };
   const paths = new Map<string, Line[]>();
@@ -45,9 +46,9 @@ function fixture(options: { ownChief?: boolean; local?: boolean } = {}) {
     groupTurnActive: () => false, startTurn, assignerOf: () => undefined, schedule: (run) => { scheduled.push(run); },
     ...(options.local ? {} : { routing: owners.noticeRouting }),
   });
-  const fail = (input: { botId?: string; threadId?: string; requester?: WorkOrigin; stopReason?: string; kind?: "failed" | "stalled" } = {}) => {
+  const fail = (input: { botId?: string; threadId?: string; requester?: WorkOrigin; stopReason?: string; kind?: "failed" | "stalled" | "routine-failed"; detail?: string } = {}) => {
     notices.reportIncident({
-      kind: input.kind ?? "failed", bot: store.bot(input.botId ?? "fox") as never, threadId: input.threadId ?? "fox-main", detail: "PRIVATE-CAUSE overloaded",
+      kind: input.kind ?? "failed", bot: store.bot(input.botId ?? "fox") as never, threadId: input.threadId ?? "fox-main", detail: input.detail ?? "PRIVATE-CAUSE overloaded",
       ...(input.stopReason ? { facts: { stopReason: input.stopReason } } : {}), ...(input.requester ? { requester: input.requester } : {}),
     });
     scheduled.splice(0).forEach((run) => run());
@@ -130,5 +131,28 @@ describe("a person with a Chief of Staff of their own, or local mode", () => {
     local.fail({ requester: asked(ANA) });
     expect(local.turns()).toEqual([]);
     expect(local.notified).toHaveLength(1);
+  });
+});
+
+describe("a failure because the AI is signed out", () => {
+  const SAID = ["Not logged in · Please run /login", "Inbox brief: This bot's AI is signed out. Sign in again in Settings → AI. The AI said: “Not logged in · Please run /login”"];
+
+  it("does not wake a DmzBot on the same AI and account, and tells the person once", () => {
+    for (const detail of SAID) {
+      const t = fixture();
+      t.fail({ detail, requester: asked(ANA) });
+      expect([t.turns(), t.notified.length], detail).toEqual([[], 1]);
+    }
+  });
+  it("wakes a DmzBot on another one, which can still tell them", () => {
+    const t = fixture({ dmzEngine: "codex" });
+    t.fail({ detail: SAID[0], requester: asked(ANA) });
+    expect(t.turns().map((turn) => turn.botId)).toEqual(["dmz"]);
+    expect(t.notified).toEqual([]);
+  });
+  it("leaves a Chief of their own as it was", () => {
+    const t = fixture({ ownChief: true });
+    t.fail({ detail: SAID[0], requester: asked(ANA) });
+    expect(t.turns().map((turn) => turn.botId)).toEqual(["boss"]);
   });
 });

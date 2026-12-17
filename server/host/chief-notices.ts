@@ -12,7 +12,7 @@ import { quoteInNote, type WorkOrigin } from "../peer-provenance.ts";
 import { peerName } from "../peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine } from "../server-lines.ts";
-import { retriesTeammateThread, type RoutineFailureFacts } from "../routine-recovery.ts";
+import { classifyRoutineFailure, retriesTeammateThread, type RoutineFailureFacts } from "../routine-recovery.ts";
 import { queueSteeredMessage } from "../steer-queue.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { Coordinator, CoordinateBotsCall } from "../coordinator.ts";
@@ -329,7 +329,11 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     if (count.muted) return;
     if (input.askedBy) tellAsker(input.askedBy, bot, incident);
     const requester = input.requester?.kind === "user" ? input.requester.person : undefined;
-    const ownChief = chiefForBot(store.bots, bot), standIn = ownChief ? null : ownDmzBot(bot, threadId, requester);
+    const ownChief = chiefForBot(store.bots, bot), found = ownChief ? null : ownDmzBot(bot, threadId, requester);
+    // A DmzBot on the signed-out AI and account would only fail the same way: the person alone is told.
+    const said = found ? classifyRoutineFailure(input.failure ?? input.detail, input.facts) : null;
+    const standIn = found && said?.kind === "owner" && said.cause === "signed_out" &&
+      found.modelSelection.instanceId === (task?.modelSelection ?? bot.modelSelection).instanceId ? null : found;
     const chief = ownChief ?? standIn, informOnly = Boolean(standIn && !chiefLevel(standIn));
     const report = (retry?: IncidentRetry): void => void deliver({
       chief, title: INCIDENTS_THREAD_TITLE, bot, threadId,
