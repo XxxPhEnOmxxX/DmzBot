@@ -11,7 +11,7 @@
 // What counts as starting a server is the inventory's rule, by call site rather than by mention: a call of one of the
 // launchers, or a spawn of node on the server's entry (`server/index.ts`, `dist-server/index.js`), on `serve` or on
 // `launch`. A file that starts one some other way (an entry in a variable, a preview script) escapes the count. A file
-// counts as moved once it says `serverMode: true`, calls startIdentityServer or sets `DMZ_MODE: "server"`.
+// counts as moved once it says `serverMode: true` or passes `--server-mode`, calls startIdentityServer or sets `DMZ_MODE: "server"`.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseAst, transformWithEsbuild } from "vite";
@@ -22,7 +22,7 @@ const SELF = new URL(import.meta.url);
 
 const LAUNCHER = /\b(?:launchVerificationServer|launchRestartableServer|useIndexServer|launchOwnHomeFixture|launchUi|verificationServerArgs)\(/;
 const SPAWN = /spawn(?:Sync)?\(\s*process\.execPath\s*,\s*\[[^\]]*?(?:["'/]index\.ts["']|server\/index\.ts|dist-server\/index\.js|["'](?:serve|launch)["'])/;
-const SERVER_MODE = /serverMode:\s*true|\bstartIdentityServer\(|DMZ_MODE:\s*["']server["']/;
+const SERVER_MODE = /serverMode:\s*true|["']--server-mode["']|\bstartIdentityServer\(|DMZ_MODE:\s*["']server["']/;
 
 const startsServer = (source: string): boolean => LAUNCHER.test(source) || SPAWN.test(source);
 
@@ -35,7 +35,7 @@ const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?
 
 /** How many local servers a file that also runs in server mode still asks for. */
 export function localLaunches(source: string): number {
-  return startsServer(source) && SERVER_MODE.test(source) ? (withoutComments(source).match(/serverMode:\s*false/g) ?? []).length : 0;
+  return startsServer(source) && SERVER_MODE.test(source) ? (withoutComments(source).match(/serverMode:\s*false|["']--local-mode["']/g) ?? []).length : 0;
 }
 
 /** The entries of `now` whose file `list` does not name, or names with a lower count. */
@@ -352,6 +352,12 @@ describe("what counts as starting a local server", () => {
     expect(startsLocalServer(`spawn(process.execPath, ["--experimental-strip-types", ENTRY, "serve", "--port", "1"])`)).toBe(true);
     expect(startsLocalServer(`spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch"])`)).toBe(true);
     expect(startsLocalServer(`spawn(process.execPath, [join(HERE, "fake-cli.ts")])`)).toBe(false);
+  });
+
+  it("reads the launcher's own flags: --server-mode moves a file, and --local-mode stays counted", () => {
+    expect(startsLocalServer(`await launchUi(["--server-mode", "--mode", "hang"]);`)).toBe(false);
+    expect(startsLocalServer(`await launchUi(["--local-mode"]);`)).toBe(true);
+    expect(localLaunches(`launchUi(["--server-mode"]); launchUi(["--local-mode"]); spawn(process.execPath, [CLI, "ui", "launch", '--local-mode']);`)).toBe(2);
   });
 
   it("ends once the file runs its server in server mode", () => {
