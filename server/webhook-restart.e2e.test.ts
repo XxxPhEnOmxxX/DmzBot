@@ -6,18 +6,19 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { RoutineRun } from "./routines.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("does not run a delivery twice after a process dies between the queue and ingress commits", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   const api = async (path: string, body?: unknown) => {
-    const response = await fetch(`${url}${path}`, {
+    const response = await fixtureFetch(`${url}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(2_000),
-    });
+    }, fixture.auth!);
     if (!response.ok) throw new Error(`${path}: ${response.status}`);
     return await response.json() as any;
   };
@@ -78,8 +79,8 @@ it("does not run a delivery twice after a process dies between the queue and ing
     const runs: RoutineRun[] = (await api("/api/routines")).runs;
     expect(runs.filter((run) => run.webhookId === created.webhook.id)).toHaveLength(1);
     const run = runs.find((run) => run.id === committed.id)!;
-    const wait = await runControlDmz(["wait", "--bot", bot.id, "--task", run.threadId!, "--url", url]);
-    const messages = await runControlDmz(["messages", "--bot", bot.id, "--task", run.threadId!, "--url", url]);
+    const wait = await runControlDmz(["wait", "--bot", bot.id, "--task", run.threadId!], { env: fixture.auth!.env });
+    const messages = await runControlDmz(["messages", "--bot", bot.id, "--task", run.threadId!], { env: fixture.auth!.env });
     expect(wait).toMatchObject({ status: "settled" });
     const evidencePath = `${logPath}.webhook-restart.json`;
     writeFileSync(evidencePath, JSON.stringify({ fixture: fixture.info, crashExit: crash.status, receipt, runs, wait, messages }, null, 2));

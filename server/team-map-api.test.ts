@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("shows coordinate_bots work on the team map while it runs, with ids only", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
-  const api = async (path: string) => (await fetch(`${fixture.info.url}${path}`)).json() as Promise<any>;
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const api = async (path: string) => (await fixtureFetch(`${fixture.info.url}${path}`, {}, fixture.auth!)).json() as Promise<any>;
+  const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   try {
     const sender = (await control(["new-bot", "--name", "Map sender"])).bot;
     const teammate = (await control(["new-bot", "--name", "Map teammate"])).bot;

@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { personKeyOf } from "./person-key.ts";
 
 const sonnet = { instanceId: "claude", model: "claude-sonnet-5" };
 const opus = { instanceId: "claude", model: "claude-opus-5" };
@@ -7,15 +10,15 @@ const haiku = { instanceId: "claude", model: "claude-haiku-4-5" };
 let session: VerificationServer;
 
 beforeAll(async () => {
-  session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["codex"]);
+  session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
 }, 60_000);
 afterAll(async () => { await session?.close(); });
 
 async function api(method: string, path: string, body?: unknown, token?: string) {
-  const response = await fetch(session.info.url + path, {
-    method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { origin: session.info.url }) },
+  const response = await fixtureFetch(session.info.url + path, {
+    method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-  });
+  }, token ? null : session.auth!);
   return { status: response.status, body: await response.json() as any };
 }
 
@@ -26,7 +29,7 @@ async function ok(method: string, path: string, body?: unknown) {
 }
 
 async function newBot(name: string) {
-  const { bot } = await runControlDmz(["new-bot", "--name", name, "--url", session.info.url]) as { bot: { id: string } };
+  const { bot } = await runControlDmz(["new-bot", "--name", name], { env: session.auth!.env }) as { bot: { id: string } };
   await ok("PATCH", `/api/bots/${bot.id}/tasks/${(await profile(bot.id)).threadId}`, { modelSelection: sonnet, updateBotDefault: true });
   return bot.id;
 }
@@ -77,14 +80,17 @@ it("changes the bot's model, and every thread that follows it, only from the bot
   expect(await thread(botId, await newThread(botId, "After"))).toMatchObject({ modelSelection: haiku, followsBotModel: true });
 
   await ok("PATCH", `/api/bots/${botId}/tasks/${pinned}`, { modelSelection: sonnet });
-  await ok("PATCH", `/api/bots/${botId}`, { modelSelection: opus });
+  await ok("PATCH", `/api/bots/${botId}`, { modelSelection: opus, threadId: main });
   expect((await profile(botId)).newThreadModel).toBeUndefined();
   expect(await thread(botId, await newThread(botId, "After settings"))).toMatchObject({ modelSelection: opus, followsBotModel: true });
 
-  await ok("PATCH", `/api/bots/${botId}/tasks/${pinned}`, { modelSelection: haiku });
-  await ok("PATCH", `/api/bots/${botId}/model`, sonnet);
-  expect(await profile(botId)).toMatchObject({ modelSelection: sonnet });
-  expect((await profile(botId)).newThreadModel).toBeUndefined();
+  // The /model route takes no threadId, so a signed-in caller reaches it only on a bot with one thread (finding C6 of PR 3c).
+  const solo = await newBot("One thread");
+  await ok("PATCH", `/api/bots/${solo}/tasks/${(await profile(solo)).threadId}`, { modelSelection: haiku });
+  expect((await profile(solo)).newThreadModel).toEqual(haiku);
+  await ok("PATCH", `/api/bots/${solo}/model`, sonnet);
+  expect(await profile(solo)).toMatchObject({ modelSelection: sonnet });
+  expect((await profile(solo)).newThreadModel).toBeUndefined();
 }, 60_000);
 
 it("starts a new thread on the bot's model while the last pick's engine cannot run", async () => {
@@ -98,12 +104,14 @@ it("starts a new thread on the bot's model while the last pick's engine cannot r
 
 it("never lets a chat-only session move where new threads start", async () => {
   const botId = await newBot("Shared");
-  const threadId = (await profile(botId)).threadId as string;
-  const code = (await ok("POST", "/api/auth/pairing", { scopes: ["client"] })).code;
-  const token = (await ok("POST", "/api/auth/pair", { code })).token as string;
-  const picked = await api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: opus }, token);
+  // A member is today's chat-only session: they pick in a thread of their own.
+  const member = await seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member", name: "Member", email: "member@example.com" });
+  await ok("PATCH", `/api/bots/${botId}`, { visibility: { people: [personKeyOf(member.person.id)] } });
+  const own = (await member.api("POST", `/api/bots/${botId}/tasks`, { title: "Member's" })).body.task.threadId as string;
+  const picked = await member.api("PATCH", `/api/bots/${botId}/tasks/${own}`, { modelSelection: opus });
   expect(picked.status, JSON.stringify(picked.body)).toBe(200);
-  expect(await thread(botId, threadId)).toMatchObject({ modelSelection: opus, followsBotModel: false });
+  expect((await member.api("GET", "/api/bots")).body.bots.find((row: any) => row.id === botId).tasks.find((task: any) => task.threadId === own))
+    .toMatchObject({ modelSelection: opus, followsBotModel: false });
   expect((await profile(botId)).newThreadModel).toBeUndefined();
   expect(await thread(botId, await newThread(botId, "Owner's next"))).toMatchObject({ modelSelection: sonnet, followsBotModel: true });
 }, 60_000);

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { WELCOME_VERSION } from "../electron/onboarding-record.mjs";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const { DMZ_UI_CHROMIUM: chromiumPath, DMZ_UI_PLAYWRIGHT_CORE: playwrightPath, DMZ_UI_DIST: dist, DMZ_UI_SHOTS: shots } = process.env;
 const ready = Boolean(chromiumPath && playwrightPath && dist);
@@ -19,7 +20,7 @@ let browser: any;
 beforeAll(async () => {
   if (!ready) return;
   vi.spyOn(console, "log").mockImplementation(() => {});
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, dist);
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, dist, undefined, { serverMode: true });
   const { chromium } = createRequire(join(playwrightPath!, "package.json"))("playwright-core");
   browser = await chromium.launch({ executablePath: chromiumPath, headless: true, args: ["--use-mock-keychain", "--password-store=basic"] });
   if (shots) mkdirSync(shots, { recursive: true });
@@ -34,11 +35,11 @@ afterAll(async () => {
 it.skipIf(!ready)("paints a theme live, lists it in Settings, and the reset keys and ?safe-look both get back", async () => {
   const url = fixture.info.url;
   const api = async (method: string, path: string, body?: unknown) => {
-    const res = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const res = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     return { status: res.status, body: await res.json().catch(() => ({})) as any };
   };
   await api("PUT", "/api/config", { onboarding: { completedAt: new Date().toISOString(), version: WELCOME_VERSION } });
-  await runControlDmz(["new-bot", "--name", "Scout", "--url", url]);
+  await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env });
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   const remote: string[] = [];
   page.on("request", (request: any) => { if (!request.url().startsWith(url)) remote.push(request.url()); });
@@ -84,11 +85,11 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
 it.skipIf(!ready)("paints a theme's picture and animation on the chat's backdrop: behind the messages, never over them", async () => {
   const url = fixture.info.url;
   const api = async (method: string, path: string, body?: unknown) => {
-    const res = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const res = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     return { status: res.status, body: await res.json().catch(() => ({})) as any };
   };
   await api("PUT", "/api/config", { onboarding: { completedAt: new Date().toISOString(), version: WELCOME_VERSION } });
-  if (!(await api("GET", "/api/bots")).body.bots.some((one: { name: string }) => one.name === "Scout")) await runControlDmz(["new-bot", "--name", "Scout", "--url", url]);
+  if (!(await api("GET", "/api/bots")).body.bots.some((one: { name: string }) => one.name === "Scout")) await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env });
   expect((await api("PUT", "/api/themes/active", { id: null })).status).toBe(200);
   const css = [
     '[data-look="chat-backdrop"] { background: linear-gradient(rgb(255 0 0 / 0.5), rgb(255 0 0 / 0.5)), url("/api/theme-assets/sky/sky.png") center / cover no-repeat; }',
