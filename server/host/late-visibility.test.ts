@@ -34,7 +34,7 @@ describe("a GitHub token whose sender stops administering the server while it ar
     await route({
       req: { headers: {}, socket: {} } as unknown as IncomingMessage, res: { setHeader: () => {} } as unknown as ServerResponse,
       url: new URL("http://127.0.0.1/api/github/sign-in/token"), path: "/api/github/sign-in/token", method: "POST", auth,
-      readBody: async () => { (auth as { scopes: string[] }).scopes = ["client"]; return { token: "github_pat_fixture" }; },
+      readBody: async () => { auth.scopes = ["client"]; return { token: "github_pat_fixture" }; },
       json: (_res: unknown, code: number) => { status = code; },
     } as never);
     expect(status).toBe(403);
