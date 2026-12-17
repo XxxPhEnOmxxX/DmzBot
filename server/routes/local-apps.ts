@@ -50,7 +50,7 @@ export function createLocalAppsRoutes(deps: LocalAppsRouteDeps): RouteHandler {
   /** Renaming, keeping a version and removing: whoever saved it or an admin, and never from a conversation the caller
    * may not change. */
   const mayChange = (auth: RequestAuth, record: LocalAppRecord): string | null => {
-    if (!auth.scopes.includes("admin") && record.owner !== ownerOf(auth)) return "Only whoever saved this app can change it.";
+    if (!(auth.kind !== "turn" && auth.scopes.includes("admin")) && record.owner !== ownerOf(auth)) return "Only whoever saved this app can change it.";
     return null;
   };
   const shown = (auth: RequestAuth, record: LocalAppRecord): LocalApp => ({ ...apps.view(record), canChange: mayChange(auth, record) === null });

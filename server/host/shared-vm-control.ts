@@ -154,7 +154,7 @@ export function createSharedVmControl(deps: SharedVmControlDeps) {
     /** A phone's take of a Local VM starts the expiry clock at once: nothing else may ever beat for it. A take naming a VPS
      * desktop is not one, though it lands on the key a per-bot VM shares. */
     armed: (auth: RequestAuth, bot: BotRecord, threadId: string | undefined, key: string, target?: string): boolean => {
-      const phone = auth.kind === "loopback" ? Boolean(auth.companionDevice) : auth.via === "bearer";
+      const phone = auth.kind === "session" ? auth.via === "bearer" : auth.kind === "loopback" && Boolean(auth.companionDevice);
       return phone && !(target?.startsWith("vps/") && bot.cloudBackend === "vps") && (key === SHARED_VM_CONTROL_KEY ||
         (key === bot.id && deps.mode() === "per-bot" && onLocalVm(bot, threadId)));
     },

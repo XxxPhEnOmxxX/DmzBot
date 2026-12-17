@@ -26,7 +26,7 @@ function setup() {
     sources: () => ({ bots: store.bots, groups: store.groups, routines: null, engines: [], parked: [] }),
     now: () => NOW,
   });
-  const call = async (method: string, target: string, scopes: RequestAuth["scopes"] = ["admin", "client"], permissions?: string[]) => {
+  const call = async (method: string, target: string, scopes: readonly ("admin" | "client")[] = ["admin", "client"], permissions?: string[]) => {
     const sent: { status?: number; body?: any } = {};
     const url = new URL(target, "http://127.0.0.1");
     const out = await route({
@@ -68,7 +68,7 @@ describe("GET /api/today", () => {
 
   it("gives engine and app fixes in server mode to who holds the permission that fixes them, by the profile and not the scope", async () => {
     const { call } = setup();
-    const kinds = async (permissions: string[], scopes: RequestAuth["scopes"] = ["client"]) =>
+    const kinds = async (permissions: string[], scopes: readonly ("admin" | "client")[] = ["client"]) =>
       (await call("GET", `/api/today?since=${NOW - 3_600_000}`, scopes, permissions)).body.needsYou.map((item: { kind: string }) => item.kind);
     expect(await kinds(["providers.manage"])).toEqual(["signed-out", "question"]);
     expect(await kinds(["connectors.manage"])).toEqual(["signed-out", "question"]);
