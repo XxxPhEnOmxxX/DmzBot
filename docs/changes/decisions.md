@@ -2496,3 +2496,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   3. **Atividade do bot (17-25):** quem tem `bots.manage` deixa de ver decisões tomadas em conversas privadas de outras pessoas.
   4. **Skill em todos os bots (17-27):** volta para os bots da própria pessoa, inclusive os que ela criar depois; nunca alcança bot alheio.
   5. **Memória da sala (17-28):** "lembre disso" de qualquer membro que lê a sala grava na memória da sala; desfazer e arrumar seguem com `bots.manage`. Altera, só para a camada de sala, o item 2 da decisão sobre a Q195 (2026-12-13-05, Tarefa 3).
+
+<a id="cofres-por-pessoa"></a>
+
+## 2026-12-17 — Senhas de cartão e caixa de e-mail só de quem as salvou
+
+- **Pergunta:** "Você aprova corrigir já as senhas salvas por cartão, para servirem só a quem as salvou, e corrigir a caixa de e-mail por pessoa logo depois da primeira parte das conexões próprias?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-34 (senhas por cartão) e 2026-12-17-35 (caixa de e-mail IMAP).
+- **Validade:** até a entrega da 2026-12-14-26; as duas vêm antes do passo 4b.
+- **Efeito:**
+  - **senhas por cartão, já:** a salva numa conversa privada serve só a quem a salvou e só ali; sala, rotina sem pessoa e conversa compartilhada usam só as da empresa; admin não vê as dos outros. As já gravadas sem dono continuam da empresa;
+  - **caixa de e-mail, depois do PR 1 da 2026-12-17-21:** um cofre por pessoa, com as regras das conexões próprias (`#conexoes-proprias` e `#cinco-pontos-antes-do-4b`), inclusive a caixa de isolamento ligada. Caixa já gravada sem dono não vai a ninguém; a tela avisa e nada é apagado sozinho. Rotina fica sem essa caixa até o PR 3 da 2026-12-17-21.
