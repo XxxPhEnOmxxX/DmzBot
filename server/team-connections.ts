@@ -182,6 +182,8 @@ export interface PeopleConnectionsOptions {
   /** The team's id and its own Composio project key, when it has one: members' apps then live in that project. */
   teamId?: string;
   projectKey?: () => string | null;
+  /** Server mode: whether this server may hold personal connections at all; while not, no account is made or used. */
+  available?: () => boolean;
   /** The team server's sign-in app for an MCP server, when an admin set one (config.json `oauth`). */
   clients: (name: string, url: string) => McpOAuthClientConfig | undefined;
   isOwnerLive: (owner: string) => boolean;
@@ -324,13 +326,14 @@ export class PeopleConnections {
   }
 
   /** The member's own apps, when they have connected any: their Composio user in the team's project. */
-  appsAccess(person: string): PersonAppsAccess | null {
-    const apiKey = this.projectKey();
+  appsAccess(person: string, purpose?: "removal"): PersonAppsAccess | null {
+    // Taking a connection away never waits for the server to be able to hold one.
+    const apiKey = purpose !== "removal" && this.options.available?.() === false ? null : this.projectKey();
     return apiKey ? this.projectAccess(person, apiKey) : null;
   }
   /** The member's own apps, made now if they have none (the first time they connect an app). */
   ensureAppsAccess(person: string, email: string): Promise<PersonAppsAccess | null> {
-    const apiKey = this.projectKey();
+    const apiKey = this.options.available?.() === false ? null : this.projectKey();
     return PERSON.test(person) && apiKey ? this.ensureProjectAccess(person, email, apiKey) : Promise.resolve(null);
   }
   /** Everyone with apps of their own, with their address (for "who has connected"). */
