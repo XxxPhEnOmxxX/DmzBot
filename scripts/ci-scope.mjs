@@ -81,7 +81,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/room-start-failure.e2e.test.ts",
   "server/identity/routine-failure-author.e2e.test.ts",
   "server/identity/spend-warning.e2e.test.ts",
-  "server/identity/skills-for-all-bots.e2e.test.ts",
+  "server/identity/skills-for-all-bots.e2e.test.ts", "server/identity/owner-configures-by-chat.e2e.test.ts",
   "server/identity/owner-configures.e2e.test.ts",
   "server/identity/upload-session.e2e.test.ts",
   "server/identity/voice-per-person.e2e.test.ts",
