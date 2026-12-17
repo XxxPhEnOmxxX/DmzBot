@@ -2437,3 +2437,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a rotina automática deixa de nascer no bot sem dono. Como o critério não admite perder o resumo do dia, o resumo por pessoa vem antes do 4b, com plano próprio para aprovação;
   - um inventário compara os dois modos; cada falta ganha linha no registro e proposta;
   - o que o usuário já aprovou retirar no grilling da 2026-12-14-26 continua saindo.
+
+<a id="paridade-antes-do-4b"></a>
+
+## 2026-12-17 — Paridade do modo servidor antes do passo 4b
+
+- **Pergunta:** "Você aprova executar A, B e E, preparar os planos de C e D, e aceitar a perda da importação de cookies e do painel nativo do navegador?", sobre as 21 perdas do inventário de paridade.
+- **Citação:** "Aprovo".
+- **Escopo:** o inventário no [ledger da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/ledger.md); as mudanças 2026-12-17-05 a 2026-12-17-17 e as abertas entre a 2026-12-16-08 e a 2026-12-16-20, menos a 2026-12-16-19.
+- **Validade:** até a entrega da 2026-12-14-26; tudo isto vem antes do passo 4b.
+- **Efeito:**
+  - **A, correções pequenas:** 17-05 (conta no desktop e o próprio nome), 17-06 (cartão do X), 17-07 (avisos na sala); conversa apagada em todas as janelas entra na 16-08, e departamento vazio, na 16-12;
+  - **B, o que hoje só um administrador consegue:** 17-08 (chamada de voz e transcrição), 17-09 (configurar o próprio bot), 17-10 (salas que a pessoa criou, retornos e limite do provedor), 17-11 (nível de aprovação "Custom", só para quem tem `bots.trust`); cada PR com revisão de segurança;
+  - **C e D, só o plano curto por enquanto:** 17-12 (foto), 17-13 (histórico, desfazer e arrumar da memória), 17-14 (um Chief por departamento), 17-15 (chamada pelo Codex), 17-16 (resumo do dia por pessoa) e 17-17 (importar do Claude Code e do Codex); o código espera a aprovação de cada plano;
+  - **E, já registradas:** 16-08 a 16-18 e 16-20 que seguem abertas;
+  - **perdas aceitas:** importar cookies do navegador da pessoa (C-16) e o painel nativo do navegador no desktop, com passkeys e "meu Chrome" (C-17); fica a tela transmitida do navegador do servidor.
