@@ -261,7 +261,7 @@ export class Store {
   private completeNewBotSelection: (selection: ModelSelection) => ModelSelection;
   private driverKindOf: (instanceId: string) => string | undefined;
   private initialLanguage: string | (() => string);
-  private personName: () => string | undefined;
+  private personName: (threadId: string) => string | undefined;
   /** How a new bot is shared; a Team Cloud sets its own rule. */
   newBotSharing: NewBotSharingRule = sharedUnlessRestricted;
   /** Told of each conversation of a bot before anyone is (StoreChange); server mode records whose it is. */
@@ -280,9 +280,8 @@ export class Store {
     /** Unknown counts as another driver, so Full and Custom fall back to Ask. */
     driverKindOf: (instanceId: string) => string | undefined = () => undefined,
     initialLanguage: string | (() => string) = Intl.DateTimeFormat().resolvedOptions().locale,
-    /** The person a new bot's greeting names, read as each bot is created; undefined where no one person owns the
-     * server. */
-    personName: () => string | undefined = () => undefined,
+    /** The person a new bot's greeting names: whoever's its first conversation is. Undefined where it is no one's. */
+    personName: (threadId: string) => string | undefined = () => undefined,
   ) {
     this.defaultSelection = defaultSelection;
     this.completeNewBotSelection = completeNewBotSelection;
@@ -1305,7 +1304,7 @@ export class Store {
     // Before its transcript: clients need the bot/thread mapping to place either message.
     opts.beforeShown?.(bot); this.emit({ type: "bot", botId: bot.id });
     if (opts.seedMessages !== false) {
-      this.appendMessage(bot.threadId, { ...initialGreetingMessage(name, this.initialLanguage, !bot.soul?.trim() && !bot.description.trim(), this.personName()), at: bot.createdAt });
+      this.appendMessage(bot.threadId, { ...initialGreetingMessage(name, this.initialLanguage, !bot.soul?.trim() && !bot.description.trim(), this.personName(bot.threadId)), at: bot.createdAt });
     }
     return bot;
   }

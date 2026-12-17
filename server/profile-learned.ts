@@ -1,6 +1,8 @@
 // Facts bots added to About me on their own; a removed fact is remembered by identity and never added again.
+// In server mode each person has a list of their own, under their folder; `person` names it. Without one it is the
+// server's single list.
 import { mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { writeFileAtomic } from "./atomic.ts";
@@ -29,13 +31,17 @@ interface LearnedFile {
   forgotten?: string[];
 }
 
-function filePath(): string {
-  return join(DATA_DIR, "profile-learned.json");
+const PERSON = /^p_[\w-]{22}$/;
+
+function filePath(person?: string): string {
+  if (person === undefined) return join(DATA_DIR, "profile-learned.json");
+  if (!PERSON.test(person)) throw new Error("not a person key");
+  return join(DATA_DIR, "people", person, "learned.json");
 }
 
-function load(): LearnedFile {
+function load(person?: string): LearnedFile {
   try {
-    const parsed = JSON.parse(readFileSync(filePath(), "utf8")) as Partial<LearnedFile>;
+    const parsed = JSON.parse(readFileSync(filePath(person), "utf8")) as Partial<LearnedFile>;
     const learned = Array.isArray(parsed.learned)
       ? parsed.learned.filter((f): f is LearnedFact =>
         Boolean(f) && typeof f.id === "string" && typeof f.text === "string" && typeof f.line === "string" && typeof f.botId === "string" && typeof f.botName === "string" && typeof f.at === "number")
@@ -48,13 +54,13 @@ function load(): LearnedFile {
   }
 }
 
-function save(file: LearnedFile): void {
-  mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-  writeFileAtomic(filePath(), `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
+function save(file: LearnedFile, person?: string): void {
+  mkdirSync(dirname(filePath(person)), { recursive: true, mode: 0o700 });
+  writeFileAtomic(filePath(person), `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
 }
 
-export function listLearnedFacts(): LearnedFact[] {
-  return [...load().learned].reverse();
+export function listLearnedFacts(person?: string): LearnedFact[] {
+  return [...load(person).learned].reverse();
 }
 
 export function aboutMeLine(fact: { text: string; botName: string }, today: string): string {
@@ -68,9 +74,11 @@ function lineIdentity(line: string): string {
   return factIdentity(line.replace(LEARNED_LINE, ""));
 }
 
-export function planLearned(from: { botId: string; botName: string }, texts: readonly string[], aboutMe: string, today: string, now = Date.now()): LearnedFact[] {
+export function planLearned(from: { botId: string; botName: string }, texts: readonly string[], aboutMe: string, today: string, now = Date.now(), person?: string): LearnedFact[] {
   const file = load();
-  const known = new Set([...file.removed, ...aboutMe.split("\n").map(lineIdentity)]);
+  // What was forgotten by chat stays one list for the server; what the person removed from their own list is theirs.
+  const own = person === undefined ? [] : load(person).removed;
+  const known = new Set([...file.removed, ...own, ...aboutMe.split("\n").map(lineIdentity)]);
   const forgotten = forgottenIn(file);
   const out: LearnedFact[] = [];
   for (const raw of texts) {
@@ -83,11 +91,18 @@ export function planLearned(from: { botId: string; botName: string }, texts: rea
   return out;
 }
 
-export function commitLearned(facts: readonly LearnedFact[]): void {
+export function commitLearned(facts: readonly LearnedFact[], person?: string): void {
   if (!facts.length) return;
-  const file = load();
+  const file = load(person);
   file.learned = [...file.learned, ...facts].slice(-MAX_KEPT);
-  save(file);
+  save(file, person);
+}
+
+/** Facts a person asked to have forgotten leave their list too. */
+export function dropLearned(mentions: (text: string) => boolean, person: string): void {
+  const file = load(person);
+  const kept = file.learned.filter((fact) => !mentions(fact.text));
+  if (kept.length !== file.learned.length) save({ ...file, learned: kept }, person);
 }
 
 export function appendAboutMe(aboutMe: string, lines: readonly string[], maxChars = 24_000): string | null {
@@ -126,8 +141,8 @@ export function clearForgotten(text: string): void {
 }
 
 /** Save About me before committing removal, so a failed profile save leaves the fact retryable. */
-export function removeLearned(id: string, aboutMe: string, saveAboutMe?: (text: string) => void): { fact: LearnedFact; aboutMe: string } | null {
-  const file = load();
+export function removeLearned(id: string, aboutMe: string, saveAboutMe?: (text: string) => void, person?: string): { fact: LearnedFact; aboutMe: string } | null {
+  const file = load(person);
   const fact = file.learned.find((f) => f.id === id);
   if (!fact) return null;
   const lines = aboutMe.split("\n");
@@ -137,7 +152,7 @@ export function removeLearned(id: string, aboutMe: string, saveAboutMe?: (text: 
   if (next !== aboutMe) saveAboutMe?.(next);
   file.learned = file.learned.filter((f) => f.id !== id);
   file.removed = [...file.removed, factIdentity(fact.text)].slice(-MAX_REMOVED);
-  save(file);
+  save(file, person);
   return { fact, aboutMe: next };
 }
 

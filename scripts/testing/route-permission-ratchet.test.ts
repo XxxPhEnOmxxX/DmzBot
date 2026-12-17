@@ -39,6 +39,8 @@ describe("the route-permission table", () => {
     "/api/bots/:id/memory/thread/:id",
     // 2026-12-17-08, voice: server/host/voice-access.ts
     "/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
+    // 2026-12-16-16, what bots learned about the person who asks: server/routes/me.ts
+    "/api/me/learned", "/api/me/learned/:id/remove",
     // 2026-12-17-06, whether bots have X; the plan's count is for who manages providers: server/routes/x-connector.ts
     "/api/x/status",
   ]);
