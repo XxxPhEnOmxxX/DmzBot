@@ -42,7 +42,8 @@ describe("additive template imports in the real renderer", () => {
     const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
     await api(`/api/bots/${info!.botId}`, "PATCH", { section: "Existing work", chiefOfStaff: true });
-    await control("new-bot", "--name", "Personal helper", "--section", "Personal");
+    // A section is an admin's to set, which a script token never is: the owner's session makes this one, as the screen does.
+    await api("/api/bots", "POST", { name: "Personal helper", section: "Personal" });
     await control("send", "--bot", info!.botId, "--text", "Keep this original conversation after importing templates.");
     expect(await control("wait", "--bot", info!.botId, "--timeout", "30")).toMatchObject({ status: "settled" });
     const original = await api("/api/bots");

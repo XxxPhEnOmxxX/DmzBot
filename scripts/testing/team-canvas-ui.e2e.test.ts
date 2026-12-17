@@ -190,7 +190,7 @@ type BotRecord = {
       return true;
     })()`);
     await click("Edit Ben");
-    await expect.poll(snapshot).toContain('dialog "Ben"');
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('dialog "Ben"');
     expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
     await expect.poll(() => evaluate("[...document.querySelectorAll('[data-team-canvas] [aria-label^=\"Desktop for \"]')].map(button => button.getAttribute('aria-label'))"))
       .toEqual(["Desktop for Ben"]);

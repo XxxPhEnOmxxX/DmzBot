@@ -6,6 +6,7 @@ import { waitForExit } from "../../server/testing/cleanup.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
+import { openFromSidebar } from "./ui-nav.ts";
 
 let child: ChildProcess | undefined;
 afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
@@ -26,7 +27,8 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   const response = await fixtureFetch(`${fixture!.url}/api/routines`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Feedback fixture", prompt: "Reply with the fixture response.", botId: fixture!.botId, enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } }) }, asOwner(fixture!));
   expect(response.ok).toBe(true);
   const { routine } = await response.json();
-  await click("Tools"); await click("Automations"); await click("List");
+  await expect.poll(() => evaluate(openFromSidebar("Automations")), { timeout: 15_000 }).toBe(true);
+  await click("List");
   await expect.poll(() => evaluate('!!document.querySelector(\'article[aria-label="Feedback fixture"] button\')')).toBe(true);
   await evaluate('document.querySelector(\'article[aria-label="Feedback fixture"] button\').click()');
   // Delay only this fixture's run POST; two queued clicks must still send once.

@@ -41,8 +41,13 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
       return await response.json() as any;
     };
     const bots = async () => ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => !bot.hidden);
-    const linesTo = async (bot: Bot) => ((await call("GET", `/api/threads/${bot.threadId}/messages`)).messages as Array<{ role: string; text?: string }>)
-      .filter((message) => message.role === "user").map((message) => message.text ?? "");
+    // A bot this person has not talked to has no conversation in their copy until the first line reaches it.
+    const linesTo = async (bot: Bot) => {
+      const threadId = (await bots()).find((one) => one.id === bot.id)?.threadId;
+      if (!threadId) return [];
+      return ((await call("GET", `/api/threads/${threadId}/messages`)).messages as Array<{ role: string; text?: string }>)
+        .filter((message) => message.role === "user").map((message) => message.text ?? "");
+    };
     const shot = async (name: string) => { if (process.env.DMZ_EVERYONE_SHOTS) await ui("screenshot", "--out", join(process.env.DMZ_EVERYONE_SHOTS, `${name}.png`)); };
     const press = (label: string) => evaluate(`(() => { const target = [...document.querySelectorAll('button, a, [role=menuitem]')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)}); target?.click(); return Boolean(target); })()`);
     const pageText = () => evaluate("document.body.innerText") as Promise<string>;

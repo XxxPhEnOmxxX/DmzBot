@@ -17,6 +17,7 @@ import { fixtureApi } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner, previewOf } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
+import { openFromSidebar } from "./ui-nav.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = join(ROOT, "scripts", "control-dmz.ts");
@@ -211,8 +212,7 @@ describe("control-dmz ui drives the real renderer", () => {
       };
       return true;
     })()`);
-    await click("You");
-    await click("Settings");
+    await expect.poll(() => evaluate(openFromSidebar("Settings")), { timeout: 10_000 }).toBe(true);
     // Settings is a lazy chunk: it paints once the chunk arrives. Keys sit on the AI page, under Other services.
     await expect.poll(() => evaluate(`(() => {
       document.querySelector('[data-settings-page="ai"]')?.click();

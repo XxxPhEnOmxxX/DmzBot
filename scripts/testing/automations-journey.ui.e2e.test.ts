@@ -13,6 +13,7 @@ import { closeBrowserSession } from "../../server/browser-engine.ts";
 import { agentBrowser, ENABLE_ADVANCED_UI, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { openFromSidebar } from "./ui-nav.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.DMZ_AUTOMATIONS_JOURNEY_SHOTS || join(ROOT, ".dmz-scratch", "automations-journey");
@@ -145,13 +146,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // A narrow window keeps the sidebar behind its menu button.
     await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
     // Advanced keeps Automations in the sidebar; Simple, the preview's mode, in the account menu.
-    await expect.poll(() => evaluate(`(() => {
-      const named = (selector) => [...document.querySelectorAll(selector)].find((button) => button.textContent.trim() === "Automations");
-      const entry = named("nav button") ?? named('[role="menu"] button');
-      if (entry) { entry.click(); return true; }
-      if (!document.querySelector('[role="menu"]')) document.querySelector("[data-sidebar-account]")?.closest("button")?.click();
-      return false;
-    })()`), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => evaluate(openFromSidebar("Automations")), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => text("main h1"), { timeout: 15_000 }).toBe("Automations");
   };
   /** Opens a bot's chat; with `thread`, that conversation, as a person would from the bot's thread list. */

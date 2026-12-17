@@ -40,7 +40,9 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   // DOM input/change events; all saves and reads still use the real renderer.
   const fill = (selector: string, value: string) => evaluate(`(() => { const field = document.querySelector(${JSON.stringify(selector)}); const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, ${JSON.stringify(value)}); field.dispatchEvent(new Event('input', { bubbles: true })); return field.value; })()`);
   const select = (label: string, value: string) => evaluate(`(() => { const field = document.querySelector('select[aria-label=${JSON.stringify(label)}]') ?? [...document.querySelectorAll('label')].find(label => label.firstElementChild?.textContent === ${JSON.stringify(label)})?.control; field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event('change', { bubbles: true })); return field.value; })()`);
-  const routines = async (): Promise<Routine[]> => (await fixtureFetch(`${fixture.url}/api/routines`, {}, asOwner(fixture)).then(response => response.json())).routines;
+  const allRoutines = async (): Promise<Routine[]> => (await fixtureFetch(`${fixture.url}/api/routines`, {}, asOwner(fixture)).then(response => response.json())).routines;
+  // The person's own daily brief is made when they arrive (server/host/person-briefs.ts); it is not one of these.
+  const routines = async () => (await allRoutines()).filter((routine) => routine.deliver !== "brief");
   const repeatOptions = () => evaluate("[...document.querySelector('select[aria-label=Repeat]').options].map(option => option.value)");
   const openOverlap = () => evaluate(`(() => {
     const field = document.querySelector('select[aria-label="If the previous run is still working"]');

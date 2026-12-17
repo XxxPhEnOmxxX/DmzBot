@@ -6,7 +6,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
-import { asOwner, ownerRequest } from "./ui-owner.ts";
+import { ownerRequest } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -40,10 +40,10 @@ describe("Share a department in the real renderer", () => {
     const click = (name: string) => ui("click", "--name", name);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env }) as Promise<Record<string, any>>;
 
     await api(`/api/bots/${info!.botId}`, "PATCH", { section: "Sales desk", chiefOfStaff: true, soul: "Lead the desk. The admin key is sk-ant-api03-UIFIXTURESECRET0000000000000.\n" });
-    await control("new-bot", "--name", "Scout", "--section", "Sales desk");
+    // A section is an admin's to set, which a script token never is: the owner's session makes this one, as the screen does.
+    await api("/api/bots", "POST", { name: "Scout", section: "Sales desk" });
     await api(`/api/section-context?section=${encodeURIComponent("Sales desk")}`, "PUT", { text: "Quote list prices only." });
     await api(`/api/bots/${info!.botId}/memory/file`, "PUT", { path: "MEMORY.md", text: "- UI_FIXTURE_MEMORY prefers short summaries.\n" });
     // Capture the saved folder instead of letting the headless browser download it.

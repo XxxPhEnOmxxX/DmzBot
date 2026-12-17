@@ -64,11 +64,10 @@ describe("Slack management in agent settings", () => {
       await expect.poll(() => evaluate("window.slackFixture.requests.length"), { timeout: 10_000 }).toBeGreaterThan(before);
     };
 
-    // The real API on this local fixture answers { available: false }: no Slack row at all.
+    // The hosted workspace this row managed was removed (2026-12-10-07), so the real API has no such route: no row at all.
     await openProfile();
     const real = await fixtureFetch(`${fixture.url}/api/bots/${fixture.botId}/slack-management`, {}, asOwner(fixture));
-    expect(real.status).toBe(200);
-    expect(await real.json()).toEqual({ available: false });
+    expect(real.status).toBe(404);
     expect(await row()).toBe(false);
 
     await evaluate(`(() => {

@@ -76,8 +76,9 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
-    const a = (await control("new-bot", "--name", "Researcher", "--section", "Research") as any).bot;
-    const b = (await control("new-bot", "--name", "Engineer", "--section", "Engineering") as any).bot;
+    // A section is an admin's to set, which a script token never is: the owner's session makes these, as the screen does.
+    const a = (await api("/api/bots", "POST", { name: "Researcher", section: "Research" })).bot;
+    const b = (await api("/api/bots", "POST", { name: "Engineer", section: "Engineering" })).bot;
 
     await click("New or share");
     await click("Add department");

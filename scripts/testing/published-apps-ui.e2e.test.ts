@@ -138,6 +138,13 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     expect(await publish(["--check", "--project", rota.project, "--token-file", tokenFile], rota.env, { pollMs: 50, privateAfterMs: 200, linkWaitMs: 2_000 })).toMatchObject({ access: "private" });
     expect(JSON.parse(readFileSync(join(rota.project, SITE_FILE), "utf8"))).toMatchObject({ access: "private", botId: info.botId });
 
+    // An app is listed to whoever reads the conversation where its bot published it (server/host/published-apps.ts):
+    // the bot says both links in its own chat.
+    writeFileSync(replyFile, `Published: ${bakery.url} and ${rota.url}`);
+    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
+    await control("send", "--bot", info.botId, "--text", "publish both sites");
+    expect(await control("wait", "--bot", info.botId, "--timeout", "60")).toMatchObject({ status: "settled" });
+
     const listed = await until(async () => { const { apps } = await api("GET", "/api/published-apps"); return apps.length === 2 ? apps as Array<Record<string, any>> : null; }, "both sites to be listed");
     expect(listed.map((app) => [app.title, app.source, app.bot.name, app.access, app.url, app.canDelete]).sort()).toEqual([
       ["Bakery order page", "netlify", "Pepper", "public", bakery.url, true],

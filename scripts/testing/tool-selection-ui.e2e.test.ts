@@ -80,6 +80,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await expect.poll(snapshot).toContain("No tools selected");
     await mode("all"); await click("Save tool selection");
     await expect.poll(() => scope()).toBeUndefined();
+    // The next draft starts from the screen's copy of the bot, which hears of the save after the server has made it.
+    await expect.poll(() => evaluate("[...document.querySelectorAll('p[role=status]')].some(line => line.textContent === 'All current tools')"), { timeout: 10_000 }).toBe(true);
 
     // A rejected save must leave the server and saved status unrestricted,
     // while keeping the edit available for a successful retry.
