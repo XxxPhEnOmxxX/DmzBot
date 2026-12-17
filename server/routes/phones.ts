@@ -14,7 +14,7 @@ export const PHONE_ACCESS_CHANGED = "This phone's access changed.";
 /** Keyed by what authenticated the request, never by the body or its headers: a Cloud session, or the device the verified companion sidecar vouched for. */
 export function phoneKey(auth: RequestAuth): string | null {
   if (auth.kind === "session") return auth.session.cookieOnly ? null : `session:${auth.session.id}`;
-  return auth.companionDevice ? `companion:${auth.companionDevice}` : null;
+  return auth.kind === "loopback" && auth.companionDevice ? `companion:${auth.companionDevice}` : null;
 }
 
 /** Long polls are held open on purpose, so the idle-timeout check exempts them. */

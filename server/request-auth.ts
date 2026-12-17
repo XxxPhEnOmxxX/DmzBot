@@ -23,6 +23,8 @@ import type { Permission } from "../shared/identity/permissions.ts";
 export type LoopbackTrust = "owner" | "service" | "none";
 
 export type RequestAuth =
+  /** A bot's live turn, on the internal routes alone. Who asked for it is turnActors.turnActorOf; what it may do, mayTurn. */
+  | { kind: "turn" }
   | {
     kind: "loopback"; scopes: readonly Scope[]; trust?: "service";
     /** Set only on the verified companion-token path: the sidecar's id for the phone that authenticated. */
@@ -48,7 +50,7 @@ export function may(auth: RequestAuth, permission: Permission): boolean {
 
 /** `may`, but in local mode exactly the scope check a surface has always made: a client-scoped loopback caller is no admin there. */
 export function mayOrAdminScope(auth: RequestAuth, permission: Permission): boolean {
-  return auth.kind === "session" && auth.principal ? auth.principal.permissions.has(permission) : auth.scopes.includes("admin");
+  return auth.kind === "session" && auth.principal ? auth.principal.permissions.has(permission) : auth.kind !== "turn" && auth.scopes.includes("admin");
 }
 
 export interface RequestAuthResult {
@@ -106,7 +108,7 @@ export function serviceAllowed(method: string, path: string): boolean {
 /** Owner-trust loopback (the desktop app) or an admin-scoped session (a paired owner device, the owner's Cloud session);
  * never service-trust loopback (a shared server's bot shells) or a guest. */
 export function ownerOrAdmin(auth: RequestAuth): boolean {
-  return auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin");
+  return auth.kind === "loopback" ? auth.trust !== "service" : auth.kind === "session" && auth.scopes.includes("admin");
 }
 
 /** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a headless server gets `owner`. Any other value fails closed. Server mode: always `none`.
@@ -846,7 +848,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   // A bot's internal routes take the turn's bearer and nothing else: no session is looked at, nor where the request comes from.
   if (serverMode && findRoute(method, path)?.rule === "turn") {
     const verdict = judgeRoute(method, path, options.turnBearer?.(req.headers.authorization, method, path) ? { kind: "turn" } : { kind: "stranger" });
-    if (verdict.allow) return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
+    // Security: whatever the table says, a turn's auth goes to no route but the internal ones.
+    if (verdict.allow) return path.startsWith("/api/internal/") ? { auth: { kind: "turn" }, status: 401, error: "" } : deny(403, "forbidden");
     return verdict.status === 401 ? deny(401, "unauthorized") : denyRoute(verdict, method, path);
   }
   const cookies = parseCookies(headerValue(req.headers.cookie));

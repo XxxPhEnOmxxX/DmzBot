@@ -23,7 +23,7 @@ const bot = (id: string, extra: Partial<VisibilityBot> & { hidden?: boolean; def
   ({ id, threadId: `t-${id}`, section: "Sales", visibility: "admins", access: { everyone: "none", people: {} }, ...extra });
 const member = (email: string): Viewer => ({ kind: "member", email });
 const seen = (bots: VisibilityBot[], email: string, groups: VisibilityGroup[] = []) => new VisibleSet(bots, groups, member(email), undefined, TEAM, RULE);
-const session = (email: string, scopes: RequestAuth["scopes"] = ["client"]): RequestAuth =>
+const session = (email: string, scopes: readonly ("admin" | "client")[] = ["client"]): RequestAuth =>
   ({ kind: "session", scopes, session: { id: "s", email, membershipAuthority: "team" } } as unknown as RequestAuth);
 
 beforeEach(() => {
@@ -181,7 +181,7 @@ describe("who may change a department's people and brief", () => {
     wireBot: (record) => record as never,
     visibleFor: () => ({ everything: false, member: true, sections: () => ["Sales"] }),
     mayManage: mayManageDepartment,
-    mayEditBot: (auth, botId) => auth.kind === "loopback" || auth.scopes.includes("admin") || editable.has(botId),
+    mayEditBot: (auth, botId) => auth.kind !== "session" || auth.scopes.includes("admin") || editable.has(botId),
     peopleChanged: (section) => { broadcasts.push(section); },
   });
   const put = (auth: RequestAuth, section: string, people: unknown[]) =>

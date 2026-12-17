@@ -167,7 +167,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       }
       const patch = parseConfigPatchForPerson(body);
       // Server mode: each area the change touches takes its permission, and one missing refuses the whole change, before anything is saved.
-      if (auth.kind === "session" && auth.principal) {
+      if (auth.kind === "turn" || (auth.kind === "session" && auth.principal)) {
         const missing = configPatchPermissions(patch).find((permission) => !may(auth, permission));
         if (missing) return json(res, 403, permissionRefusal(missing));
       }
