@@ -25,6 +25,7 @@ import { type McpOAuthManager, type McpRefreshOutcome, type McpSignInPhase, with
 import { sendsCredentials } from "../mcp-probe.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type McpOAuthClientConfig, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
 import { knownMcpServerApp, type McpServerApp } from "../mcp-server-app.ts";
+import { MCP_CALL_CHECK, type GuardedMcp } from "../bot-box/broker-mcp.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { POSTIZ_SERVER } from "../../shared/postiz.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
@@ -313,6 +314,17 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     return key ? { ...spec, headers: { [key.header]: key.value } } : null;
   };
 
+  /** Server mode: what a person's own server was mounted with is checked again at each call (bot-box/broker.ts): the turn
+   * still acts for them in their chat, the bot is still allowed, and the sign-in or key is the one sent. */
+  const checkedAtEachCall = (own: McpServerSpec, person: string, name: string, url: string, threadId: string, botId: string): McpServerSpec => {
+    const sent = JSON.stringify("headers" in own ? own.headers : {});
+    const signedIn = () => people.oauth(person).authState(name, url) === "signed-in";
+    const wasSignedIn = signedIn();
+    const holds = () => turnPerson(threadId, undefined, botId) === person && scopes.scope("mcp", name) === "person" && teamServer(name) !== null
+      && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url))) === sent);
+    return Object.assign(own, { [MCP_CALL_CHECK]: holds } satisfies GuardedMcp);
+  };
+
   return {
     team,
     scopes,
@@ -488,7 +500,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         const spec = all[name];
         if (!spec || !("url" in spec)) continue;
         const own = await personSpec(person, name, spec);
-        if (own) out[name] = own;
+        if (own) out[name] = rules ? checkedAtEachCall(own, person, name, spec.url, threadId, bot.id) : own;
       }
       return out;
     },

@@ -1,0 +1,137 @@
+// A person's own MCP server is checked again at every call a boxed engine makes through the credential broker: what was
+// true when the turn started is not enough (2026-12-17-21, PR 2). A real broker and a fake MCP server, all on loopback.
+import { mkdtempSync, rmSync } from "node:fs";
+import { connect, createServer, type AddressInfo, type Server } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import type { Audience } from "../audience.ts";
+import { BOX_BROKER_PORT, type BoxBroker } from "../bot-box/box.ts";
+import { brokerRemoteMcp, forgetBrokeredMcp } from "../bot-box/broker-mcp.ts";
+import { openCredentialBroker, type CredentialBroker } from "../bot-box/broker.ts";
+import type { AppConfig } from "../config.ts";
+import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
+import { RemoteMcpClient } from "../mcp-http.ts";
+import { McpOAuthManager } from "../mcp-oauth.ts";
+import { personKeyOf } from "../person-key.ts";
+import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
+import { createTeamConnectionsHost } from "./team-connections-host.ts";
+
+const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
+const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}` };
+const KEY = "ada-own-key-000000";
+
+describe.skipIf(process.platform === "win32")("a call to a person's own server", () => {
+  let dir = "", own: FakeHttpMcp, company: FakeHttpMcp, credentials: CredentialBroker, bridge: Server, broker: BoxBroker;
+  const state = { available: true, active: true, canChat: true, requester: ADA as string | null, throws: false };
+  let host: ReturnType<typeof createTeamConnectionsHost>;
+  let mounted: Record<string, McpServerSpec>;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "dmz-own-mcp-calls-"));
+    own = await startFakeHttpMcp({ exactPath: true, tools: [{ name: "read_notes" }] });
+    company = await startFakeHttpMcp({ exactPath: true, tools: [{ name: "lookup_order" }] });
+    credentials = await openCredentialBroker({ socketPath: join(dir, "broker.sock") });
+    bridge = createServer((socket) => {
+      const upstream = connect(credentials.socketPath);
+      socket.pipe(upstream).pipe(socket);
+      upstream.on("error", () => socket.destroy());
+      socket.on("error", () => upstream.destroy());
+    });
+    await new Promise<void>((resolve) => bridge.listen(0, "127.0.0.1", resolve));
+    broker = { port: (bridge.address() as AddressInfo).port, mintForThread: credentials.mintForThread, touchThread: credentials.touchThread, revoke: credentials.revoke, revokeThread: credentials.revokeThread, lookup: credentials.lookup };
+    expect(BOX_BROKER_PORT).toBe(18080);
+  });
+  afterAll(async () => {
+    forgetBrokeredMcp();
+    await new Promise((resolve) => bridge.close(resolve));
+    await credentials.close();
+    await own.close();
+    await company.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  beforeEach(async () => {
+    forgetBrokeredMcp();
+    Object.assign(state, { available: true, active: true, canChat: true, requester: ADA, throws: false });
+    const data = mkdtempSync(join(dir, "data-"));
+    const cfg = { mcpServers: {
+      notes: { type: "http", url: own.url, headers: {}, enabled: true },
+      orders: { type: "http", url: company.url, headers: { Authorization: "Bearer company-orders" }, enabled: true },
+    } } as unknown as AppConfig;
+    host = createTeamConnectionsHost({
+      team: { id: "in_0123", name: "this server" },
+      server: {
+        available: () => state.available, manages: () => false, active: () => { if (state.throws) throw new Error("identity.db is busy"); return state.active; },
+        canChat: () => state.canChat, botOwner: () => BIA, bots: () => [],
+      },
+      dataDir: data, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
+      audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: () => state.requester,
+      mint: () => "tok", mcpOAuth: new McpOAuthManager({ file: join(data, "mcp-oauth.json") }),
+      botMcp: () => Object.fromEntries(Object.entries(cfg.mcpServers ?? {}).map(([name, raw]) => {
+        const server = raw as { url: string; headers: Record<string, string> };
+        return [name, { type: "http", url: server.url, headers: server.headers } as McpServerSpec];
+      })),
+      isOwnerLive: () => true,
+      composio: { configured: () => false, mcpIntegration: async () => null, connectedServices: async () => ({}) } as never,
+    });
+    host.scopes.set("mcp", "notes", "person");
+    host.people.putKey(ADA, "ada@acme.test", "notes", { url: own.url, header: "Authorization", value: `Bearer ${KEY}` });
+    host.people.setBot(ADA, "bias", BIA, true);
+    mounted = brokerRemoteMcp(await host.turnMcp({ id: "bias", name: "Scout" }, "ada-chat", "gen"), { botId: "bias", threadId: "ada-chat" }, broker);
+  });
+
+  /** One call as the engine makes it, and whether the server itself saw it. */
+  const call = async (name: "notes" | "orders", tool: string) => {
+    const server = name === "notes" ? own : company;
+    const client = new RemoteMcpClient(mounted[name] as RemoteMcpSpec);
+    const signal = AbortSignal.timeout(10_000);
+    const before = server.seenPaths.length;
+    try {
+      await client.initialize("engine", signal);
+      const answer = await client.request("tools/call", { name: tool, arguments: {} }, signal) as { isError?: boolean };
+      return { ran: answer.isError !== true, reached: server.seenPaths.length > before };
+    } catch {
+      return { ran: false, reached: server.seenPaths.length > before };
+    } finally {
+      await client.close().catch(() => {});
+    }
+  };
+  /** A tools/call alone, as an engine with a session already open sends it. */
+  const rawCall = async () => {
+    const before = own.seenPaths.length;
+    const response = await fetch((mounted.notes as RemoteMcpSpec).url, {
+      method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "read_notes", arguments: {} } }),
+    });
+    return { status: response.status, body: await response.text(), reached: own.seenPaths.length > before };
+  };
+
+  it("runs while the turn is still theirs", async () => {
+    expect(await call("notes", "read_notes")).toEqual({ ran: true, reached: true });
+  });
+
+  it.each([
+    ["the person was deactivated", () => { state.active = false; }],
+    ["they lost the bot", () => { state.canChat = false; }],
+    ["they took their connections from the bot", () => { host.people.setBot(ADA, "bias", BIA, false); }],
+    ["someone else wrote into the turn", () => { state.requester = null; }],
+    ["the server may hold no connections any more", () => { state.available = false; }],
+    ["they disconnected", () => { host.people.deleteKey(ADA, "notes"); }],
+    ["they saved another key", () => { host.people.putKey(ADA, "ada@acme.test", "notes", { url: own.url, header: "Authorization", value: "Bearer another-key-000000" }); }],
+    ["the server went back to the company", () => { host.scopes.set("mcp", "notes", "team"); }],
+    ["the check itself can't answer", () => { state.throws = true; }],
+  ])("is refused before it leaves this server once %s", async (_why, change) => {
+    change();
+    const refused = await rawCall();
+    expect(refused.reached).toBe(false);
+    expect(JSON.parse(refused.body)).toMatchObject({ id: 7, result: { isError: true } });
+    expect(refused.body).not.toContain(KEY);
+  });
+
+  it("leaves a company server's calls as they were, whatever changed for the person", async () => {
+    Object.assign(state, { active: false, canChat: false, requester: null, available: false });
+    expect(await call("orders", "lookup_order")).toEqual({ ran: true, reached: true });
+  });
+});
