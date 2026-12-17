@@ -711,8 +711,8 @@ Branch `dev/2026-12-14-26-p3c-testes-aux`. Lote: L6 (sem `runtime-roots.e2e`) e 
 | `team-setup.e2e` | nomeia um segundo Chief em outro departamento; há um Chief por pessoa (`shared/bot-owner.ts:25`). O modo servidor afirma isso em `team-map-api.test.ts`, "keeps one Chief per person across teams" | passo 4 |
 | `verification-fixture.e2e` | afirma o fixture local; no servidor o dono ganha um segundo bot inicial | passo 4 |
 | `usage-attribution.e2e` | enfileira e orienta uma conversa privada com duas pessoas, o que não há no servidor; a tentativa de dois servidores no mesmo arquivo não subiu o segundo (causa não achada) | passo 4 |
-| `trust-controls.e2e` (envio com arquivo revogado, 2 casos, em bloco local no próprio arquivo) | no modo servidor o servidor não alcança o link de upload em loopback do fixture | passo 4 |
-| `vps-routing` (visor na troca de servidor; prévia cancelada) | os dois afirmam o endereço do túnel nesta máquina; no modo servidor o visor é repassado em `/desktop-viewer` | passo 4 |
+| `trust-controls.e2e` (envio com arquivo que chega inteiro ao destino, 2 casos, em bloco local no próprio arquivo) | no modo servidor o servidor não alcança o link de upload em loopback do fixture; a revogação é provada no modo servidor | passo 4 |
+| `vps-routing` (visor na troca de servidor) | afirma o endereço do túnel nesta máquina; no modo servidor o visor é repassado em `/desktop-viewer` | passo 4 |
 | `surface-pins.e2e` | fixa turnos na área de trabalho deste computador, que o app de mesa empresta | passo 4 (4a.7) |
 | `session-credentials.e2e` | usa o app de mesa e o agent-browser, desligado no modo servidor | 4a.8 |
 | `sign-in-code.e2e` | agent-browser desligado no modo servidor | 4a.8 |
@@ -763,7 +763,30 @@ Já existe; nada foi escrito. Lido, não rodado aqui: sem sessão, 401 em toda r
 
 - Equivalente de `DMZ_LOOPBACK_TRUST=service` (não é desta executora).
 - A recusa de `onBehalfOf` a membro só existe na rota guardada, que o modo servidor não tem; sai com ela.
-- Só em bloco local: a revogação antes do upload de um envio com arquivo (`trust-controls`); a credencial da conversa só vale enquanto o turno roda e cai com Stop, aprovação menor e exclusão do bot (`session-credentials`); a corrida entre prévia cancelada e ação destrutiva no VPS (`vps-routing`). Falta equivalente no modo servidor, ou a prova de que já existe (não verificado).
+- As três garantias que só rodavam em bloco local têm prova no modo servidor (abaixo).
+
+### Provas antes do 4b (no modo servidor)
+
+Na branch `dev/2026-12-14-26-p3c-fim-b`, a partir de `85960623`. Nenhum produto mudado; nenhum defeito encontrado.
+
+- Envio por app conectado com escopo mudado ou turno revogado depois da aprovação e antes do upload: nada sobe nem é enviado (`trust-controls.e2e`, 2 casos). Sobe aqui quer dizer o pedido de upload ao Composio: o link que ele devolve está em loopback e o servidor o recusa. O envio permitido do mesmo caso faz o pedido, então a ausência dele nos revogados vale.
+- Credencial da conversa só durante o turno: recusada entre turnos, após Stop, após baixar o nível de aprovação e após excluir o bot (`identity/internal-routes.e2e`, "the credential a conversation's turns carry"). O reuso do processo quente com o navegador montado segue só em `session-credentials.e2e` (local).
+- Prévia cancelada contra ação destrutiva no VPS: o caso inteiro passou a rodar no modo servidor (`vps-routing`); só mudou o endereço esperado do visor.
+- Outra prova, fora do pedido: acesso perdido ou sessão encerrada enquanto o corpo de um arquivo chega a `POST /api/attachments`. Não achei teste que cubra (busca por nome nos testes; não verificado se o servidor confere de novo depois do corpo).
+
+### CI do PR #86 (17/12): cinco casos meus que eu não tinha rodado
+
+Correção do registro: os arquivos de `fe9cca74` e `aa0918c3` **não foram todos rodados** antes do commit, e eu os dei como verdes. Rodei os grupos com `--bail`; o Vitest parou nas primeiras falhas e não rodou os demais, e eu não os rodei de novo. O `commit.sh` só conferia catraca, typecheck e lint. A frase "os arquivos do lote rodados na VM", no relatório, era falsa para esses dois commits.
+
+- Rodados depois da junção de `632a2de6`, os 76 arquivos dos dois commits, sem `--bail` e sem retry: falharam os cinco do CI e o caso `#2035` de `verification-fixture` (CLI `deepseek` desta VM).
+- Corrigidos, só em teste: `room-turns-per-member` (bots com departamento criados pelo dono), `stop-stops-helpers` (leituras com a sessão do dono), `webhook-restart` (o servidor reiniciado sobe no modo servidor), `webhook-address` (no modo servidor há um Chief por pessoa: Vera passou a ser criada por Ada, administradora, e é Ada quem faz o passo 6; a asserção é a mesma).
+- **Sem correção, achado C8:** `skills-for-all-bots`.
+
+| Achado | Comportamento | Onde | Afeta respostas |
+| --- | --- | --- | --- |
+| C8 | "coloque esta skill em todos os meus bots" é recusado no modo servidor mesmo com uma pessoa só: `skill_manage` responde "Several people use this server without it being a Team Cloud", e a rota de tela usa a mesma condição | `server/index.ts:807` (`sharedMembership()` sempre verdadeiro com `PER_PERSON`), `server/index.ts:10836`, `server/skills-for-all-bots.ts:42` | **sim**: o bot não faz o que foi pedido |
+
+Registrado como **2026-12-17-27**. O teste voltou inteiro a um bloco local (`serverMode: false`) até a correção. Depois do 4b o recurso deixa de existir se nada mudar.
 
 ## PR 3c — executora A
 
@@ -839,6 +862,15 @@ Instáveis, cada um passou ao repetir: "did not seed exactly one starter bot (40
 - `openai-boat`: os turnos direto, retido e de sala passam; o turno de rotina chega ao `computer/mcp` sem ator e leva 403 `bots.trust`. É o A8 já registrado (2026-12-14-28). Afeta respostas: sim.
 
 **Achado à parte, igual sem a mudança do lançador:** `server/control-dmz.test.ts` ("launches, drives a real fake-engine turn, and removes only its test data") falha na VM: a lista de motores vem com `deepseek` a mais. Causa não verificada.
+
+### Depois da junção (17/12)
+
+Sobre a junção `85960623`, na branch `dev/2026-12-14-26-p3c-fim-a`.
+
+- **C1 da executora B, corrigido pelo PR #80:** `room-steer-addressee.e2e` passou ao modo servidor. No trabalho delegado, a linha de quem pediu fica `blockedBy: addressee` e vai ao líder; a de outra pessoa leva 403 `waits_its_turn`, e ela não para o trabalho (403 `stop_not_yours`).
+- **Caso que faltava (nota da B):** turno comum de sala pedido por uma pessoa; a outra leva 403 `waits_its_turn` e `stop_not_yours`, o turno termina sem a linha dela, que roda depois em turno próprio. Meta e trabalho repassado já estavam em `identity/room-authorship.e2e` (#80).
+- Nenhum achado novo. O C2 espera o PR da 2026-12-17-01.
+- Verificação: o arquivo 2/2, catraca 13/13 regenerada, lint e typecheck com exit 0.
 
 ## Inventário de paridade: modo local → modo servidor
 

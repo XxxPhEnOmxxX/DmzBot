@@ -29,6 +29,7 @@ import { createBrief, type BriefDeps, type MorningDeps } from "./brief.ts";
 import { WATCH_EVERY_MINUTES, WATCH_INSTRUCTIONS, WATCH_NAME } from "./default-watch.ts";
 import { createHelperSuggestion } from "./helper-suggestion.ts";
 import { createInboxTriage } from "./inbox-triage.ts";
+import { createPersonBriefs, type PeopleForBriefs } from "./person-briefs.ts";
 import { mainChief, proactiveOwner } from "./proactive-owner.ts";
 import { createRoutineChecks, type AccountsHere } from "./routine-checks.ts";
 import type { ValueKind } from "./value-ledger.ts";
@@ -91,6 +92,8 @@ export interface ProactiveDeps {
   /** A new Cloud's first look, confined like a read-and-draft run. */
   look?: ReadAndDraftDeps["look"];
   morning?: MorningDeps;
+  /** Server mode: a brief for each person, and none shared by the place. */
+  people?: PeopleForBriefs;
 }
 
 export function createProactive(deps: ProactiveDeps) {
@@ -140,6 +143,8 @@ export function createProactive(deps: ProactiveDeps) {
 
   /** Connected apps are on for this bot, and its own app switches and tool grants let it read this app. */
   function mayRead(botId: string, app: ReadApp): boolean {
+    // A person's own DmzBot reads nothing of the place's connected apps; their own are 2026-12-17-21's to switch on here.
+    if (people?.personOf(botId)) return false;
     const bot = store.bot(botId);
     if (!bot || bot.composio === false || !composio.configured(cfg)) return false;
     const slug = READ_SLUG[app];
@@ -179,6 +184,16 @@ export function createProactive(deps: ProactiveDeps) {
     prepped: () => deps.counted?.("prepped", 1),
     ...(deps.morning ? { morning: deps.morning } : {}),
   });
+  const people = deps.people && createPersonBriefs({
+    ...deps.people, dataDir: deps.dataDir, store, routines: deps.routines, runs, mainThread: deps.mainThread, everyMinutes: WATCH_EVERY_MINUTES,
+    ...(deps.ideas ? { ideas: deps.ideas } : {}),
+    create: (own) => createBrief({
+      store, dataDir: deps.dataDir, threadBusy: deps.threadBusy, engineName: deps.engineName, hostTimeZone: deps.hostTimeZone, language: () => cfg.language,
+      notify: (bot, threadId, detail) => deps.notify(briefNotification(bot, threadId, detail)),
+      session: () => null, address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null,
+      ...own,
+    }),
+  });
   const inbox = deps.helpers ? createInboxTriage({ ...deps.helpers, config: () => cfg }) : undefined;
   const suggestion = createHelperSuggestion({
     store, dataDir: deps.dataDir, owner, mainThread: deps.mainThread, threadBusy: deps.threadBusy,
@@ -188,6 +203,7 @@ export function createProactive(deps: ProactiveDeps) {
   const checks = createRoutineChecks({
     dataDir: deps.dataDir, reads, accounts: accountsHere, mayRead, fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom,
     report: async (found) => {
+      if (people && found.routine.deliver === "brief") return people.report(found);
       await brief.report(found);
       if (found.gmail) suggestion.consider({ gmailConnected: found.gmail.connected, ...(found.gmail.address ? { inbox: found.gmail.address } : {}) });
     },
@@ -199,14 +215,14 @@ export function createProactive(deps: ProactiveDeps) {
     },
   });
   /** One brief, the main agent's: a briefing routine of any other bot finds nothing to do. */
-  const readsNothing = (routine: Routine): boolean => routine.deliver === "brief" && routine.botId !== owner()?.id;
+  const readsNothing = (routine: Routine): boolean => routine.deliver === "brief" && (people ? !people.owns(routine) : routine.botId !== owner()?.id);
   const routineChecks: RoutineChecks = {
     check: (routine, context) => (readsNothing(routine) ? Promise.resolve({}) : checks.check(routine, context)),
     sleepReads: (routine) => (readsNothing(routine) ? "nothing" : checks.sleepReads(routine)),
     release: checks.release,
     settled: (run) => {
       checks.settled(run);
-      if (run.deliver === "brief" && run.status === "failed") void brief.refresh();
+      if (run.deliver === "brief" && run.status === "failed") void (people ? people.failed(run.routineId) : brief.refresh());
     },
   };
   const fence = createReadAndDraft({
@@ -271,7 +287,8 @@ export function createProactive(deps: ProactiveDeps) {
   function ensureWatch(): Routine | null {
     const manager = deps.routines();
     const bot = owner();
-    if (deps.frozen?.() || !manager || !bot) return null;
+    // Server mode has no shared watch: it read the place's apps into a brief of everyone's routines.
+    if (people || deps.frozen?.() || !manager || !bot) return null;
     try {
       handOver(manager, bot);
     } catch (error) {
@@ -292,7 +309,7 @@ export function createProactive(deps: ProactiveDeps) {
 
   let timer: ReturnType<typeof setInterval> | null = null;
   return {
-    checks: routineChecks, fence, brief,
+    checks: routineChecks, fence, brief, people,
     /** A call in a checked run's conversation to an app whose account its checks read, naming none or another: what the
      * run is told instead. Null when the call may go. */
     accountRefusal(threadId: string, calls: readonly ConnectorCall[]): string | null {
@@ -321,6 +338,7 @@ export function createProactive(deps: ProactiveDeps) {
       if (timer) return;
       timer = setInterval(() => {
         brief.tick();
+        people?.tick();
         try { ensureWatch(); } catch (error) { console.warn("watch: not made yet", error); }
       }, 60_000);
       timer.unref?.();

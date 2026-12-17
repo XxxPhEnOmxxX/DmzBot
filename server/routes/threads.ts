@@ -12,7 +12,7 @@ import {
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
-import { memberGroup, type Viewer, type VisibleSet } from "../bot-visibility.ts";
+import { roomForViewer, type Viewer, type VisibleSet } from "../bot-visibility.ts";
 import { readDepartmentMeta } from "../section-context.ts";
 import { pageBotTasks } from "../thread-paging.ts";
 import { asksForThreadPages, narrowedBot } from "./thread-pages.ts";
@@ -27,7 +27,7 @@ import {
   canOpenOutsideWorkspaceMessageFile, listMessageFolder, MESSAGE_FILE_DOWNLOAD_MAX_BYTES, MESSAGE_FILE_MAX_BYTES, messageAttachmentName, messageFileDisposition, messageFileDownloadName, messageFolderEntryName,
   messageImageTargetAt, messageReferencesFile, openMessageFile, openMessageFolderEntry, openOutsideWorkspaceMessageFile, referencedFileName,
 } from "../message-file.ts";
-import { ownerOrAdmin, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
+import { ownerOrAdmin, requireSender, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
@@ -70,6 +70,7 @@ export interface ThreadRouteDeps {
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
   /** The bots in this person's own order (a Team Cloud's User); the team's order anywhere else. */
   botOrderFor?(auth: RequestAuth, bots: readonly BotRecord[]): readonly BotRecord[];
+  groupOrderFor?(auth: RequestAuth, groups: Store["groups"]): Store["groups"];
   visibleTo(viewer: Viewer): VisibleSet;
   /** A Team Cloud: gives a member their own DmzBot once, before their first list of bots. */
   memberDefaultBot?(email: string): unknown;
@@ -135,10 +136,10 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
         departmentMeta: visible.everything || !visible.member ? readDepartmentMeta() : readDepartmentMeta(visible.sections(store.sections)),
-        groups: store.groups.filter((g) => visible.group(g.id)).map((g) => {
+        groups: (deps.groupOrderFor?.(auth, store.groups) ?? store.groups).filter((g) => visible.group(g.id)).map((g) => {
           const group = publicGroupState(g);
           const room = { ...(deps.groupFor?.(auth, group) ?? group), ...messagePage(g.threadId, limit) };
-          return visible.everything || !visible.member ? room : memberGroup(room);
+          return visible.everything ? room : roomForViewer(room, visible);
         }),
         computerControl: Object.fromEntries(
           shownBots.map((bot) => {
@@ -443,6 +444,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           if (settled) return;
           settled = true;
           try {
+            requireSender(req, auth);
             resolve(await saveImageUpload(Buffer.concat(chunks), mime, uploadId));
           } catch (e) {
             reject(e instanceof Error ? e : new Error(String(e)));
@@ -485,7 +487,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       }
       try {
         // Returning must not destroy the socket: the caller still sends the 4xx when the byte count crosses the limit.
-        const chunks = req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>;
+        const body = req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>;
+        // Asked once the last byte is read and before the save commits; a refusal removes the partial file.
+        const chunks = (async function* () { yield* body; requireSender(req, auth); })();
         const saved = rawType?.split(";")[0]!.trim().toLowerCase() === XMIND_MIME
           ? await saveXmindUpload(chunks, name, { uploadId })
           : await saveFile(chunks, name, rawType ?? "", { uploadId, expectedBytes: declaredLength, keepOriginal: true });

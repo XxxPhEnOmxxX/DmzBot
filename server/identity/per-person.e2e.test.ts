@@ -861,7 +861,7 @@ describe("Ana, Diego and Carla on one server", () => {
     const me = (who: Person, method = "GET", body: unknown = {}) => server.answer(method, "/api/me", who.cookie, {}, body);
     expect(await me(ana)).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "" } });
     expect(await me(ana, "PUT", { aboutMe: "I close the month." })).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." } });
-    for (const extra of [{ name: "Carla" }, { displayName: "Carla" }, { email: "carla@acme.test" }, { avatarUrl: "" }]) {
+    for (const extra of [{ name: "Carla" }, { displayName: "Carla" }, { email: "carla@acme.test" }, { avatarUrl: "https://example.test/a.png" }]) {
       expect([extra, (await me(ana, "PUT", { aboutMe: "Overwritten", ...extra })).status]).toEqual([extra, 400]);
     }
     expect((await me(ana)).body).toEqual({ name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." });

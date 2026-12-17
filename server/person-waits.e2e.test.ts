@@ -106,13 +106,14 @@ it("a card in work a bot handed on reaches the person, and saving it carries the
   await f.settled(work.threadId);
 
   await expect.poll(() => f.task(work.threadId), { timeout: 10_000 }).toMatchObject({ activity: "waiting-on-you", busy: false });
-  // Server mode: work a bot handed on reaches the person through their own DmzBot's conversation, which names the bot.
+  // Server mode: work a bot handed on tells the person where it waits (2026-12-17-07), and never twice.
   const own = (await f.api("/api/bots?messages=0")).bots.find((one: any) => one.defaultBot?.person);
-  await expect.poll(() => f.notesOf("secret", own.id), { timeout: 10_000 }).toHaveLength(1);
+  await expect.poll(() => f.notesOf("secret"), { timeout: 10_000 }).toHaveLength(1);
+  expect(await f.notesOf("secret", own.id)).toEqual([]);
   const identity = openIdentityDb(f.server.dataDir);
   const creator = personKeyOf(findPerson(identity, "owner@acme.test")!.id);
   identity.close();
-  expect((await f.notesOf("secret", own.id))[0]).toMatchObject({ forPerson: creator, threadId: own.tasks[0].threadId, title: "Postie needs your Mailbox password" });
+  expect((await f.notesOf("secret"))[0]).toMatchObject({ forPerson: creator, threadId: work.threadId, title: "Postie needs your Mailbox password" });
   expect((await f.api("/api/needs-you")).items).toEqual([expect.objectContaining({ threadId: work.threadId })]);
   for (const id of [f.bot.id, own.id]) {
     expect(await f.notesOf("done", id)).toEqual([]);

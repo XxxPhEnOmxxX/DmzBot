@@ -19,6 +19,20 @@ export type SkillSkip = "conflict" | "conflict-stale" | "failed";
 /** "conflict": a different server already has that name here; "failed": it could not be saved. */
 export type ToolSkip = "limit" | "policy" | "busy" | "conflict" | "failed";
 
+/** What an uploaded archive holds (server mode): names only, and of the bots, the person's own. */
+export interface SetupUploadPreview {
+  skills: Array<{ name: string; source: SkillSource; warnings: string[]; files: number }>;
+  /** Skills left out because their SKILL.md holds a credential. */
+  secret: string[];
+  filesLeftOut: number;
+  /** `values`: the names of the env or header values the person fills in again. */
+  tools: Array<{
+    name: string; source: SetupSource; kind: "command" | "remote"; status: "new" | "present" | "conflict" | "policy" | "secret";
+    values: string[]; blocked?: "connectors" | "trust";
+  }>;
+  bots: Array<{ id: string; name: string }>;
+}
+
 /** Names and counts only. `review`: skills added switched off, because the scan flagged them, until a person reads them. */
 export interface SetupImportResult {
   skills?: { added: string[]; present: string[]; skipped: Array<{ name: string; reason: SkillSkip }>; filesLeftOut: number; review: string[] };

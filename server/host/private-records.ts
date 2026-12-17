@@ -10,11 +10,19 @@ import { PRIVATE_ROUTINE, type UsageRow } from "../usage-ledger.ts";
 /** A person's own DmzBot, to anyone else. */
 export const PRIVATE_BOT = { botId: "private", botName: "Private bot" } as const;
 
+/** The id of a bot's setup-suggestion call (side-jobs.ts): made from the bot and its apps, of no conversation anyone holds.
+ * The other one-off calls are made out of somebody's conversation, and stay masked. */
+const SETUP_CALL = /^setup-suggestions-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 export interface PrivateRecordsDeps {
   visibleFor(auth: RequestAuth): VisibleSet;
   botExists(botId: string): boolean;
   routine(routineId: string): RoutineRef | undefined;
 }
+
+/** Whether the decision's record says this reader is who acted. */
+const actedBy = (auth: RequestAuth, { actor }: DecisionRow): boolean => auth.kind === "session" && actor?.kind === "session" &&
+  (actor.sessionId === auth.session.id || Boolean(actor.userId && actor.userId === auth.session.userId) || Boolean(actor.email && actor.email === auth.session.email));
 
 export function createPrivateRecords(deps: PrivateRecordsDeps) {
   /** A bot that is someone else's alone; one since deleted counts when its conversation was theirs. */
@@ -28,7 +36,8 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
       const visible = deps.visibleFor(auth);
       return (row: UsageRow): UsageRow => {
         if (!visible.filtersThreads) return row;
-        const hiddenThread = visible.hides(row.threadId);
+        const setupCall = SETUP_CALL.test(row.threadId) && deps.botExists(row.botId) && visible.bot(row.botId);
+        const hiddenThread = !setupCall && visible.hides(row.threadId);
         const hiddenBot = hidesBot(visible, row.botId, hiddenThread);
         const routine = row.trigger.kind === "routine" && row.trigger.routineId ? deps.routine(row.trigger.routineId) : undefined;
         const hiddenRoutine = row.trigger.kind === "routine" && (hiddenThread || hiddenBot || Boolean(routine && !routineVisible(routine, visible)));
@@ -49,7 +58,8 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
     decisionRow(auth: RequestAuth) {
       const visible = deps.visibleFor(auth);
       return (row: DecisionRow): DecisionRow => {
-        if (!visible.hides(row.threadId)) return row;
+        // A row of no conversation may still quote somebody's private one: its words are its actor's alone.
+        if (!visible.hides(row.threadId) || (!row.threadId && actedBy(auth, row))) return row;
         const { summary: _summary, summaryCode: _code, summaryParams: _params, rule: _rule, requestId: _requestId, ...kept } = row;
         return { ...kept, threadId: "", ...(visible.filtersThreads && hidesBot(visible, row.botId, true) ? PRIVATE_BOT : {}) };
       };

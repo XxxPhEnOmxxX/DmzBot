@@ -225,7 +225,7 @@ Branch `dev/2026-12-14-26-p3c-testes-aux`, sem push. Só testes, catraca, ledger
 - Achados C1 a C7 no ledger. Afetam respostas: C1, C2 e C5.
 - Q318 (pareamento → sessão): já provada em `server/identity/`; nada novo.
 - Pendências antes do 4b: as da seção do ledger, com três invariantes que só rodam em bloco local.
-- Verificação: os arquivos do lote rodados na VM com `--maxWorkers=2`; catraca, lint e typecheck. Suíte ampla não rodou.
+- Verificação: catraca, lint e typecheck. **Correção (17/12):** nem todos os arquivos do lote tinham sido rodados (os grupos paravam no `--bail`); o CI do PR #86 mostrou cinco falhas. Rodados depois os 76 de `fe9cca74` e `aa0918c3`; quatro corrigidos e um é o achado C8 (ledger). Suíte ampla não rodou.
 
 ## PR 3c — executora A
 
@@ -237,3 +237,12 @@ Branch `dev/2026-12-14-26-p3c-testes`, sem push. Só testes e a catraca.
 - **Decisão em aberto:** E5 (`notification-routing`).
 
 Etapa 3: o "401 na semente" era porta tomada por outro servidor e foi corrigido no lançador. Os tetos de `post_to_room`, a cerca read-and-draft, o envelope forjado e a aprovação de ferramenta por API já têm prova no modo servidor; `notification-routing`, `openai-tools`, `parallel-threads`, `person-first`, `openai-compat-vm` e a memória do bot migraram. A lista "Falta antes do 4b" acima deixa de valer: sobram o token do desktop em `request-auth` (sai com o desktop no passo 4) e a marca `unattended`, que o servidor não tem como produzir. Detalhes e causas de `postiz` e `openai-boat` no ledger.
+
+## PR 3c — junção (orquestrador)
+
+As duas branches, com a etapa final de cada executora, entraram em `dev/2026-12-14-26-passo-3c`. Os conflitos foram só no ledger, neste relatório e na catraca, regenerada pelo comando dela. O único arquivo fora de teste é o lançador `scripts/control-dmz.ts`, que deixou de aceitar o servidor de outro processo na mesma porta.
+
+- **Provas de segurança que só existiam em bloco local e agora rodam no modo servidor:** turno de outra pessoa em sala não é orientado nem parado; envio por app conectado é barrado depois de revogado; a credencial da conversa só vale durante o turno; prévia cancelada e ação destrutiva no VPS.
+- **Seguem para depois:** C2 migra com a 2026-12-17-01; `notification-routing` muda com a 2026-12-17-07; `openai-boat` espera a autoria de rotinas (2026-12-14-28).
+- **Pendência de segurança nova:** o servidor não tem teste para a pessoa que perde o acesso enquanto o corpo de `POST /api/attachments` ainda chega; não verificado se ele confere de novo.
+- **Verificação da junção:** catraca, `ci-scope`, coordenação em sala e porta tomada, 273/273; a suíte e o build rodam no CI do PR.

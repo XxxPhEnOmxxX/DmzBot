@@ -295,7 +295,7 @@ describe("goal-driven channel runs", () => {
       await expect.poll(async () => {
         const state = (await api("GET", "/api/bots?messages=0")).body;
         return state.bots.find((bot: { id: string }) => bot.id === lead.id)?.busy;
-      }).toBe(true);
+      }, { timeout: hostTimeout(10_000) }).toBe(true);
 
       expect((await api("POST", `/api/groups/${room.id}/messages`, {
         text: "Complete this goal after your current work",
@@ -313,7 +313,7 @@ describe("goal-driven channel runs", () => {
           turnCount: cards[0]?.goalRun?.turnCount,
           busyBotId: current?.busyBotId,
         };
-      }).toMatchObject({
+      }, { timeout: hostTimeout(10_000) }).toMatchObject({
         count: 1,
         status: "working",
         detail: expect.stringMatching(/finishing another conversation/i),
@@ -379,7 +379,7 @@ describe("goal-driven channel runs", () => {
       await expect.poll(async () => {
         const state = (await api("GET", "/api/bots?messages=0")).body;
         return state.bots.find((bot: { id: string }) => bot.id === worker.id)?.busy;
-      }).toBe(true);
+      }, { timeout: hostTimeout(10_000) }).toBe(true);
 
       expect((await api("POST", `/api/groups/${room.id}/messages`, {
         text: "Research and resolve the team question",
@@ -397,7 +397,7 @@ describe("goal-driven channel runs", () => {
           roomBusyBotId: current?.busyBotId,
           workerDirectBusy: state.bots.find((bot: { id: string }) => bot.id === worker.id)?.busy,
         };
-      }).toMatchObject({
+      }, { timeout: hostTimeout(10_000) }).toMatchObject({
         status: "working",
         detail: expect.stringMatching(/Busy specialist is finishing another conversation/i),
         turnCount: 1,
@@ -477,14 +477,14 @@ describe("goal-driven channel runs", () => {
       await expect.poll(async () => {
         const state = (await api("GET", "/api/bots?messages=0")).body;
         return state.bots.find((bot: { id: string }) => bot.id === lead.id)?.busy;
-      }).toBe(true);
+      }, { timeout: hostTimeout(10_000) }).toBe(true);
 
       expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "Ordinary room chat" })).status).toBe(202);
       await expect.poll(async () => {
         const state = (await api("GET", "/api/bots?messages=30")).body;
         const current = state.groups.find((group: { id: string }) => group.id === room.id);
         return { working: current?.working, busyBotId: current?.busyBotId, ...chips(current?.messages ?? []) };
-      }).toEqual({ working: true, busyBotId: null, waiting: true, skipped: false, replies: 0 });
+      }, { timeout: hostTimeout(10_000) }).toEqual({ working: true, busyBotId: null, waiting: true, skipped: false, replies: 0 });
 
       expect((await api("POST", `/api/groups/${room.id}/interrupt`, { threadId: room.threadId })).status).toBe(200);
       await expect.poll(async () => {
@@ -495,7 +495,7 @@ describe("goal-driven channel runs", () => {
           directBusy: state.bots.find((bot: { id: string }) => bot.id === lead.id)?.busy,
           ...chips(current?.messages ?? []),
         };
-      }).toEqual({ working: false, directBusy: true, waiting: true, skipped: false, replies: 0 });
+      }, { timeout: hostTimeout(10_000) }).toEqual({ working: false, directBusy: true, waiting: true, skipped: false, replies: 0 });
 
       expect((await api("POST", `/api/groups/${room.id}/messages`, {
         text: "Wait and run this as a goal",
@@ -512,7 +512,7 @@ describe("goal-driven channel runs", () => {
           detail: card?.goalRun?.detail,
           turnCount: card?.goalRun?.turnCount,
         };
-      }).toMatchObject({
+      }, { timeout: hostTimeout(10_000) }).toMatchObject({
         roomWorking: true,
         roomBusyBotId: null,
         status: "working",
@@ -532,7 +532,7 @@ describe("goal-driven channel runs", () => {
           turnCount: cards[0]?.goalRun?.turnCount,
           directBusy: state.bots.find((bot: { id: string }) => bot.id === lead.id)?.busy,
         };
-      }).toEqual({
+      }, { timeout: hostTimeout(10_000) }).toEqual({
         roomWorking: false,
         cards: 1,
         status: "stopped",
@@ -757,7 +757,7 @@ describe("goal-driven channel runs", () => {
       await expect.poll(async () => {
         const state = (await api("GET", "/api/bots?messages=0")).body;
         return state.bots.find((bot: { id: string }) => bot.id === worker.id)?.busy;
-      }).toBe(true);
+      }, { timeout: hostTimeout(10_000) }).toBe(true);
 
       const created = await api("POST", "/api/routines", {
         name: "Worker-gated scheduled goal",
@@ -821,7 +821,7 @@ describe("goal-driven channel runs", () => {
             message.text?.includes("This is unrelated direct work and should be stopped.")
           ),
         };
-      }).toEqual({ busy: true, directReplyStarted: true });
+      }, { timeout: hostTimeout(10_000) }).toEqual({ busy: true, directReplyStarted: true });
 
       expect((await api("POST", `/api/bots/${lead.id}/interrupt`)).status).toBe(200);
       await expect.poll(async () => {
@@ -925,7 +925,7 @@ describe("goal-driven channel runs", () => {
           ),
           working: backgroundRoom?.working,
         };
-      }).toMatchObject({
+      }, { timeout: hostTimeout(10_000) }).toMatchObject({
         status: "running",
         threadId: expect.any(String),
         activeThreadId: originalThreadId,
@@ -1085,7 +1085,7 @@ describe("goal-driven channel runs", () => {
     await expect.poll(async () => {
       const state = (await api("GET", "/api/bots?messages=0")).body;
       return state.groups.find((candidate: { id: string }) => candidate.id === room.id)?.working;
-    }).toBe(true);
+    }, { timeout: hostTimeout(10_000) }).toBe(true);
 
     const queuedBody = { text: "second request", sendId: secondSendId };
     const queued = await api("POST", `/api/groups/${room.id}/messages`, queuedBody);

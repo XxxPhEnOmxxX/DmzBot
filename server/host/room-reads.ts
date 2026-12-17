@@ -107,7 +107,7 @@ export type OwnGroupFrames = Map<string, Record<string, unknown> | null>;
 export interface PersonRoomsDeps {
   /** Each person's own read line in each room, in server mode; null anywhere else, where a room reads the same for all. */
   reads: RoomReads | null;
-  store(): { activePath(threadId: string): readonly PathMessage[]; messagesFor(threadId: string): readonly PathMessage[]; botByThread(threadId: string): { id: string } | null | undefined };
+  store(): { activePath(threadId: string): readonly PathMessage[]; messagesFor(threadId: string): readonly PathMessage[]; botByThread(threadId: string): { id: string } | null | undefined; group?(id: string): { createdBy?: string } | undefined };
   /** A bot's conversation more than one person reads (the team's, not someone's private chat). */
   shared(threadId: string): boolean;
   /** A bot as its `bot` frame carries it. */
@@ -123,7 +123,7 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
   const { reads } = deps;
   const atOf = (threadId: string) => (id: string) => deps.store().messagesFor(threadId).find((message) => message.id === id)?.at;
   /** A room's unread mark and read line as this person has read it, in server mode; the room as it is anywhere else. */
-  function groupForPerson(group: WireGroup, person: string | null): WireGroup {
+  function readForPerson(group: WireGroup, person: string | null): WireGroup {
     if (!reads || !person) return group;
     const currentPath = deps.store().activePath(group.threadId);
     const legacyRead = reads.readUpTo(group.id, person);
@@ -140,6 +140,11 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
       (!tasks || tasks.every((task, index) => task.unread === group.tasks?.[index]?.unread))) return group;
     const { lastReadMessageId: _shared, ...rest } = group;
     return { ...rest, tasks, unread, ...(currentRead ? { lastReadMessageId: currentRead } : {}) };
+  }
+  /** The room as that person is told it: their read line, and whether it is theirs (never who created it). */
+  function groupForPerson(group: WireGroup, person: string | null): WireGroup {
+    const read = readForPerson(group, person);
+    return reads && person && deps.store().group?.(group.id)?.createdBy === person ? { ...read, createdByMe: true } : read;
   }
   /** A bot's shared conversation's unread mark and read line as this person read it, in server mode; the task as it is
    * anywhere else and for a private chat. Nobody's read line but their own goes out. */

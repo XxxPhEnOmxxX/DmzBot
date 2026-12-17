@@ -55,12 +55,13 @@ const type = async (text: string) => {
 };
 
 describe("About you in server mode", () => {
-  it("shows the account's name and address, not editable, and no picture or server profile", async () => {
+  it("shows the account's name and address, not editable, with their own picture and no server profile", async () => {
     await show();
     expect(host.textContent).toContain("Bia");
     expect(host.textContent).toContain("bia@acme.test");
     expect(host.textContent).not.toContain("Server Owner");
-    expect(host.querySelectorAll("input")).toHaveLength(0);
+    // The one field is the picture chooser; the name and address are not typed here.
+    expect([...host.querySelectorAll("input")].map((input) => input.type)).toEqual(["file"]);
   });
 
   it("reads and saves the person's own text at /api/me, and never the server's profile", async () => {
@@ -71,7 +72,8 @@ describe("About you in server mode", () => {
     expect(fixture.api.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "PUT")).toEqual([
       ["/api/me", expect.objectContaining({ method: "PUT", body: JSON.stringify({ aboutMe: "Likes mango" }) })],
     ]);
-    expect(fixture.api.mock.calls.every(([path]) => path === "/api/me")).toBe(true);
+    // Their own routes alone: the text, and what bots learned about them.
+    expect(fixture.api.mock.calls.every(([path]) => path === "/api/me" || path === "/api/me/learned")).toBe(true);
     expect(fixture.dispatch).not.toHaveBeenCalled();
     expect(host.querySelector('[role="status"]')!.textContent).toBe("Saved");
   });

@@ -12,8 +12,7 @@ import {
   approvalModeOptions,
   approvalModeOptionsFor,
   approvalModeSelectionRequiresLocalDesktop,
-  shownApprovalMode,
-} from "@/lib/approval-mode-options";
+  shownApprovalMode, customLockedText } from "@/lib/approval-mode-options";
 
 export {
   approvalModeOptions,
@@ -164,7 +163,7 @@ export function ApprovalModeSelector({
                     role="menuitemradio"
                     aria-checked={selected}
                     disabled={modesDisabled}
-                    title={requiresLocalDesktop ? t("approvalMode.customLocalOnly") : undefined}
+                    title={requiresLocalDesktop ? customLockedText() : undefined}
                     onClick={() => {
                       if (modesDisabled) return;
                       onSelect(option.mode);
@@ -193,7 +192,7 @@ export function ApprovalModeSelector({
             {!visibleOptions.some((option) => option.mode === "full") && allowlistAction}
             {!trustedModesAvailable && (trustedModesNotice || driverKind === "codex" || requiresLocalDesktop) && (
               <div className="px-2 py-1.5 text-[12px] leading-snug text-ink-tertiary">
-                {trustedModesNotice ?? t("approvalMode.customLocalOnlyDot")}
+                {trustedModesNotice ?? customLockedText(true)}
               </div>
             )}
           </div>

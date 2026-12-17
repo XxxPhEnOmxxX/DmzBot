@@ -19,6 +19,8 @@ import { provideGitAudience } from "../github/git-access.ts";
 export interface CloudTeamHostDeps {
   /** Server mode: each person's conversations are theirs alone. */
   perPerson?: boolean;
+  /** Server mode: the name of this person's account, by their key. Null for anyone who has none. */
+  accountName?: (person: string) => string | null;
   dataDir: string;
   store: { groupByThread(threadId: string): { id: string } | undefined; botByThread?: ConversationPersonDeps["botOf"]; readonly bots?: StoreBotThreads & TeamBoxBots };
   starters: ConversationPersonDeps["starters"];
@@ -79,6 +81,8 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   const personName = (person: string | null | undefined): string | undefined => {
     if (!separates || !person || deps.markers.has(person)) return undefined;
     try {
+      const account = deps.accountName?.(person);
+      if (account) return account;
       const own = people.profile(person);
       return own.name || own.email || undefined;
     } catch {
@@ -89,7 +93,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   const memberProfile = (session: MemberSession): MemberProfile => {
     const person = met(session) ?? personKey(session);
     const own = people.profile(person);
-    return { name: own.name ?? "", email: claimed(session), aboutMe: people.read(person), ...(own.avatarUrl ? { avatarUrl: own.avatarUrl } : {}) };
+    return { name: deps.accountName?.(person) ?? own.name ?? "", email: claimed(session), aboutMe: people.read(person), ...(own.avatarUrl ? { avatarUrl: own.avatarUrl } : {}) };
   };
   return {
     audienceOf,
@@ -105,12 +109,13 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       return own === botId ? [] : [workspaceDir(own)];
     },
     /** Captured facts about the person, into that person's own "About you"; nothing for the team's or a room's layer. */
-    learnAbout(layerOrBotId: string, plan: (current: string) => { next: string; count: number } | null): number {
+    learnAbout(layerOrBotId: string, plan: (current: string, person: string) => { next: string; count: number } | null, saved?: (person: string, text: string) => void): number {
       const person = separates ? ownPerson(layerAudience(layerOrBotId)) : null;
       if (!person) return 0;
-      const planned = plan(people.read(person));
+      const planned = plan(people.read(person), person);
       if (!planned) return 0;
-      people.write(person, planned.next);
+      const kept = people.write(person, planned.next);
+      saved?.(person, kept);
       return planned.count;
     },
     /** Whether a turn in `threadId` may read `other` (the read rule). In local mode: everything. */
@@ -142,6 +147,8 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     /** What a person is called in a bot's words and on their lines: the name they chose, else their address. */
     personName,
     memberProfile,
+    /** Every picture a person set for themself, so the attachment clear leaves it. */
+    memberPictures: (): string[] => people.pictures(),
     /** Settings → Profile on a team: the signed-in person's own profile and nobody else's. The address is the claim's. */
     saveMemberProfile(session: MemberSession, patch: MemberProfilePatch): MemberProfile {
       const person = met(session) ?? personKey(session);

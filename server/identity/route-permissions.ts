@@ -22,12 +22,16 @@ export interface RouteEntry {
   /** Asked for besides `rule`: who passes holds both. */
   also?: Permission;
   why?: string;
+  /** The bot's owner, or the room's creator, passes too without the permission (server/host/bot-owner-gate.ts, which
+   * refuses everyone else). */
+  ownerToo?: true;
 }
 
 const ALL: readonly Method[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const row = (methods: readonly Method[], path: string, rule: RouteRule, extra: { why?: string } = {}): RouteEntry => ({ methods, path, rule, ...extra });
 const base = (methods: readonly Method[], path: string): RouteEntry => row(methods, path, "base");
 const need = (permission: Permission | readonly Permission[], path: string, methods: readonly Method[] = ALL, why?: string): RouteEntry => row(methods, path, permission, why ? { why } : {});
+const ownerToo = (methods: readonly Method[], path: string): RouteEntry => ({ ...row(methods, `/api/bots/:id/${path}`, "bots.manage"), ownerToo: true });
 const off = (path: string, why: string): RouteEntry => row(ALL, path, "off", { why });
 
 /** What a server in server mode answers without a session (spec 2026-12-12, "Rotas públicas"), besides the app's static
@@ -119,6 +123,11 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/bots/:id/library"),
   base(["GET"], "/api/bots/:id/memory/mine"),
   base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/mine/file"),
+  base(["GET"], "/api/bots/:id/memory/mine/journal"),
+  base(["POST"], "/api/bots/:id/memory/mine/journal/:id/revert"),
+  base(["GET"], "/api/bots/:id/memory/mine/upkeep"),
+  base(["POST"], "/api/bots/:id/memory/mine/tidy"),
+  base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/thread/:id"),
   base(["POST"], "/api/bots/:id/messages"),
   base(["POST"], "/api/bots/:id/messages/:id/edit"),
   base(["PATCH"], "/api/bots/:id/profile"),
@@ -153,8 +162,15 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/events"),
   base(["POST"], "/api/files"),
   base(["PATCH"], "/api/groups/:id"),
+  base(["POST"], "/api/check-backs/:id/cancel"),
+  base(["PUT"], "/api/groups/order"),
+  base(["POST"], "/api/groups/:id/holds"),
   base(["POST"], "/api/groups/:id/interrupt"),
   base(["POST"], "/api/groups/:id/members/:id/compact"),
+  base(["GET"], "/api/groups/:id/memory/:id/journal"),
+  need("bots.manage", "/api/groups/:id/memory/:id/journal/:id/revert", ["POST"]),
+  base(["GET"], "/api/groups/:id/memory/:id/upkeep"),
+  need("bots.manage", "/api/groups/:id/memory/:id/tidy", ["POST"]),
   base(["POST"], "/api/groups/:id/messages"),
   base(["DELETE"], "/api/groups/:id/queue/:id"),
   base(["POST"], "/api/groups/:id/queue/:id/steer"),
@@ -176,9 +192,15 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/local-apps/:id/app"),
   base(["GET", "PUT"], "/api/me"),
   base(["GET", "PUT"], "/api/me/away-emails"),
+  base(["GET"], "/api/me/learned"),
+  base(["POST"], "/api/me/learned/:id/remove"),
   base(["GET"], "/api/needs-you"),
   base(["GET"], "/api/notifications"),
   base(["POST"], "/api/notifications/:id/read"),
+  base(["GET"], "/api/live/call"),
+  base(["POST"], "/api/live/call/end"),
+  base(["POST"], "/api/live/relay"),
+  base(["POST"], "/api/live/session"),
   base(["POST"], "/api/notifications/clear"),
   base(["POST"], "/api/notifications/read-all"),
   base(["POST"], "/api/presence/active"),
@@ -234,12 +256,14 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/today"),
   base(["POST"], "/api/tts/prepare"),
   base(["POST"], "/api/tts/speak"),
+  base(["POST"], "/api/tts/transcribe"),
   base(["GET"], "/api/tts/voices"),
   base(["GET"], "/api/updates/check"),
   base(["GET"], "/api/vault"),
   base(["DELETE"], "/api/vault/secrets/:id"),
   base(["GET"], "/api/webhooks"),
   base(["GET"], "/api/workspace/banner"),
+  base(["GET"], "/api/x/status"),
 
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
@@ -280,6 +304,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("providers.manage", "/api/opencode/*"),
   need("providers.manage", "/api/live/*"),
   need("providers.manage", "/api/limit-resets/*"),
+  // A person reads what is held, and continues or releases their own conversation (server/host/limit-resume-access.ts).
+  base(["GET"], "/api/limit-resets"),
+  base(["POST"], "/api/limit-resets/continue"),
+  base(["POST"], "/api/limit-resets/release"),
   need("providers.manage", "/api/plan-usage"),
   need("providers.manage", "/api/tts/voices/add"),
   need("connectors.manage", "/api/connectors/*"),
@@ -330,10 +358,39 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.manage", "/api/team/reports-to", ["PUT"], "who owns many bots at once"),
   need("server.manage", "/api/threads/*"),
   need("server.manage", "/api/groups/*"),
+  // Whoever created a room deletes it (2026-12-17-10).
+  { ...row(["DELETE"], "/api/groups/:id", "server.manage"), ownerToo: true },
   need("server.manage", "/api/tts/*"),
   need("server.manage", "/api/auth/sessions/*"),
   need("server.manage", "/api/files", ["GET", "PUT", "PATCH", "DELETE"]),
   need("server.manage", "/api/me/*"),
+  // A bot's own setup, which its owner makes too (2026-12-17-09).
+  ownerToo(["GET", "PUT"], "memory"),
+  ownerToo(["GET"], "memory/capacity"),
+  ownerToo(["GET", "PUT", "DELETE"], "memory/file"),
+  ownerToo(["GET"], "memory/journal"),
+  ownerToo(["POST"], "memory/journal/:id/revert"),
+  ownerToo(["GET"], "memory/upkeep"),
+  ownerToo(["POST"], "memory/tidy"),
+  ownerToo(["GET"], "soul"),
+  ownerToo(["POST"], "soul/apply-file"),
+  ownerToo(["POST"], "soul/discard-file"),
+  ownerToo(["GET"], "system-prompt"),
+  ownerToo(["GET"], "overview"),
+  ownerToo(["GET"], "history"),
+  ownerToo(["POST"], "history/rollback"),
+  ownerToo(["GET", "POST"], "skills"),
+  ownerToo(["GET", "PATCH", "DELETE"], "skills/:name"),
+  ownerToo(["POST"], "skill-template"),
+  ownerToo(["PUT"], "skills-library"),
+  ownerToo(["DELETE"], "skills-library/:name"),
+  ownerToo(["GET"], "activity"),
+  ownerToo(["POST"], "avatar/generate"),
+  ownerToo(["POST"], "projects"),
+  ownerToo(["PATCH"], "projects/order"),
+  ownerToo(["PATCH", "DELETE"], "projects/:id"),
+  ownerToo(["DELETE"], "saved-steps/:id"),
+  ownerToo(["DELETE"], "prepared-tasks/:id"),
   need("bots.manage", "/api/bots/*"),
   need("bots.manage", "/api/bot-presets/*"),
   need("bots.manage", "/api/team-memory/*"),
@@ -367,6 +424,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/fleet/*", "no route here: the client still names it (WorkspacesSection), and the line goes with it"),
   off("/api/phones/*", "phones of a Team Cloud"),
   off("/api/usb-phones/*", "phones of a Team Cloud"),
+  // Each person brings their own AI apps' folders into their own bots (2026-12-17-17); the handler decides the rest.
+  base(["POST"], "/api/setup-import/preview"),
+  base(["POST"], "/api/setup-import/apply"),
   off("/api/setup-import/*", "the import of a Cloud's setup"),
   off("/api/places/*", "local mode: the person's other places, 2026-12-14-26"),
   off("/api/desktop/*", "local mode: a lent computer's control, 2026-12-14-26"),

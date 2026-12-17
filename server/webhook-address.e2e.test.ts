@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 type Entry = { step?: { tool: string }; response: any };
 
@@ -39,15 +40,25 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
   const said = (entries: Entry[], tool: string) => entries.find((entry) => entry.step?.tool === tool)!.response.result.content[0].text as string;
   const urlIn = (text: string) => /"url": "([^"]+)"/u.exec(text)?.[1];
   const ask = (triggerId: string, forBotId?: string) => ({ tool: "list_triggers", arguments: { trigger_id: triggerId, include_address: true, ...(forBotId ? { for_bot_id: forBotId } : {}) } });
+  // The created row carries `threadId`; the verbs call the same one `activeTaskId`.
+  const made = async (body: { name: string; section: string }) => {
+    const { bot } = await api("POST", "/api/bots", body, 201);
+    return { ...bot, activeTaskId: bot.threadId as string };
+  };
   try {
-    const courier = (await cli("new-bot", "--name", "Courier", "--section", "Operations")).bot;
-    const ledger = (await cli("new-bot", "--name", "Ledger", "--section", "Operations")).bot;
-    const clive = (await cli("new-bot", "--name", "Clive", "--section", "Operations")).bot;
+    // A department is an admin's to set, and the verbs' session is not one: the owner makes these bots.
+    const courier = await made({ name: "Courier", section: "Operations" });
+    const ledger = await made({ name: "Ledger", section: "Operations" });
+    const clive = await made({ name: "Clive", section: "Operations" });
     await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true });
-    // Another team's Chief that also manages Operations, but is shown to a different audience.
-    const vera = (await cli("new-bot", "--name", "Vera", "--section", "Finance")).bot;
-    await api("PATCH", `/api/bots/${vera.id}`, { chiefOfStaff: true, managedSections: ["Operations"], acknowledgePeerScope: true });
-    await api("PATCH", `/api/bots/${vera.id}`, { visibility: { people: ["ada@example.test"] } });
+    // Another team's Chief that also manages Operations, but is shown to a different audience. In server mode each
+    // person has one Chief, so this one is Ada's: she makes it, and it is hers alone.
+    const ada = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "admin" });
+    const hers = await ada.api("POST", "/api/bots", { name: "Vera", section: "Finance" });
+    expect(hers.status, JSON.stringify(hers.body)).toBe(201);
+    const vera = { id: hers.body.bot.id as string };
+    const crowned = await ada.api("PATCH", `/api/bots/${vera.id}`, { chiefOfStaff: true, managedSections: ["Operations"], acknowledgePeerScope: true });
+    expect(crowned.status, JSON.stringify(crowned.body)).toBe(200);
     // Chief first: the fixture's starter is the Chief of its own, unsectioned team.
     const roster = (await api("GET", "/api/bots")).bots as any[];
     expect(roster.filter((bot) => bot.chiefOfStaff).map((bot) => bot.name).sort()).toEqual(["Clive", "Fixture Starter", "Vera"]);
@@ -90,7 +101,14 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
     expect(urlIn(chief), chief).toBe(address);
 
     // 6. A Chief whose audience differs cannot reach that bot at all.
-    const hidden = await turn(vera, "Get Courier's watcher address.", [{ ...ask(webhookId, courier.id), expectError: true }]);
+    // Ada asks her own Chief, in her own conversation with it.
+    const adas = turns().length;
+    plans[vera.id] = { steps: [{ ...ask(webhookId, courier.id), expectError: true }], reply: "Done." };
+    writeFileSync(planPath, JSON.stringify(plans));
+    const herEnv = { DMZBOT_URL: fixture.info.url, DMZBOT_TOKEN: ada.token };
+    await runControlDmz(["send", "--bot", vera.id, "--text", "Get Courier's watcher address."], { env: herEnv });
+    await expect.poll(() => turns().length, { timeout: 20_000 }).toBe(adas + 1);
+    const hidden = turns().at(-1).evidence;
     expect(said(hidden, "list_triggers")).toContain("set up by bots in its own department or by its Chief, or it is unavailable");
     expect(JSON.stringify(hidden)).not.toContain(secret);
 

@@ -28,6 +28,8 @@ export interface ThreadAudiences {
   routineHome?(routine: RoutineRef): string | null;
   /** The two people a conversation shared with one person is read by (host/conversation-shares.ts), else null. */
   readers?(threadId: string): readonly string[] | null;
+  /** Server mode: a deleted room whose routines this person still has. */
+  roomGone?(groupId: string): boolean;
 }
 
 export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown };
@@ -386,7 +388,14 @@ export class VisibleSet {
     const shown = new Set<string>();
     for (const bot of this.bots.values()) if (this.bot(bot.id)) shown.add(key(bot.section));
     for (const group of this.groups.values()) if (this.group(group.id)) shown.add(key(group.section));
-    return all.filter((section) => shown.has(key(section)));
+    // Who manages bots also reads a department with nothing in it; one holding only what they may not see stays unnamed.
+    const used = this.viewer.manages ? new Set([...this.bots.values(), ...this.groups.values()].map((entry) => key(entry.section))) : null;
+    return all.filter((section) => shown.has(key(section)) || used?.has(key(section)) === false);
+  }
+
+  /** A deleted room whose routines the viewer still has (host/deleted-owners.ts). */
+  goneRoom(groupId: string): boolean {
+    return this.audiences?.roomGone?.(groupId) ?? false;
   }
 
   /** A routine that lives in someone's private chat is theirs alone in server mode: no other member and no admin. */
@@ -452,10 +461,10 @@ export function pathSubject(path: string): PathSubject | null {
 }
 
 /** The conversations a request names outside `/api/threads/<id>` (pathSubject): a bot's or a room's task in the path,
- * and `?threadId=`. */
+ * and `?threadId=`. `tasks/delete` is the bulk route and names no conversation: its ids are in the body. */
 export function requestThreadIds(path: string, query: URLSearchParams): string[] {
   const ids = query.getAll("threadId").filter(Boolean);
-  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/([\w-]+)(?:\/|$)/.exec(path);
+  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/(?!delete(?:\/|$))([\w-]+)(?:\/|$)/.exec(path);
   return task ? [task[1]!, ...ids] : ids;
 }
 
@@ -580,6 +589,13 @@ export function memberGroup<T extends object>(group: T): T {
   return rest as T;
 }
 
+/** A room as this viewer receives it: a member's without its floor, and a Chief it lacks named only to who sees that bot. */
+export function roomForViewer<T extends object>(group: T, visible: Pick<VisibleSet, "member" | "bot">): T {
+  const room = visible.member ? memberGroup(group) : group;
+  const chief = (room as { chiefAbsent?: { botId: string } | null }).chiefAbsent;
+  return chief && !visible.bot(chief.botId) ? { ...room, chiefAbsent: null } : room;
+}
+
 export function memberBody(body: unknown, visible: VisibleSet): unknown {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
   const narrow = (value: unknown, depth: number): unknown => {
@@ -587,16 +603,17 @@ export function memberBody(body: unknown, visible: VisibleSet): unknown {
     const record = value as Record<string, unknown>;
     let out: Record<string, unknown> | null = null;
     for (const [key, child] of Object.entries(record)) {
-      // A member who can see every bot and room, and an admin, are sent the rooms as they are; bots still narrow.
-      if ((visible.everything || !visible.member) && (key === "group" || key === "groups")) continue;
+      // Who can see every bot and room is sent the rooms as they are; bots still narrow.
+      if (visible.everything && (key === "group" || key === "groups")) continue;
       let next = child;
       if (key === "bot" && child && typeof child === "object" && !Array.isArray(child)) next = memberBot(child, visible);
       else if (key === "bots" && Array.isArray(child)) {
         const shown = child.map((bot) => (bot && typeof bot === "object" ? memberBot(bot as object, visible) : bot));
         if (shown.some((bot, index) => bot !== child[index])) next = shown;
-      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = memberGroup(child);
+      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = roomForViewer(child, visible);
       else if (key === "groups" && Array.isArray(child)) {
-        next = child.map((group) => (group && typeof group === "object" ? memberGroup(group as object) : group));
+        const rooms = child.map((group) => (group && typeof group === "object" ? roomForViewer(group as object, visible) : group));
+        if (rooms.some((group, index) => group !== child[index])) next = rooms;
       } else if (depth > 0 && key !== "messages" && child && typeof child === "object" && !Array.isArray(child)) next = narrow(child, depth - 1);
       if (next !== child) (out ??= { ...record })[key] = next;
     }
@@ -669,13 +686,13 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
         return { kind: "group.deleted", groupId: id };
       }
       // An admin's copy of a room keeps its audience floor.
-      const asSent = (record: Record<string, unknown>) => (visible.member ? memberGroup(record) : record);
       if (!seen.groups.has(id)) {
         seen.groups.add(id);
         const fresh = ctx.freshGroup(id);
-        if (fresh) return { ...payload, group: asSent({ ...fresh, ...group }) };
+        if (fresh) return { ...payload, group: roomForViewer({ ...fresh, ...group }, visible) };
       }
-      return visible.member && "audienceFloor" in group ? { ...payload, group: memberGroup(group) } : payload;
+      const shown = roomForViewer(group, visible);
+      return shown === group ? payload : { ...payload, group: shown };
     }
     case "group.deleted":
       return seen.groups.delete(str(payload.groupId)) ? payload : undefined;
@@ -751,7 +768,7 @@ export function webhookVisible(value: { botId?: unknown; groupId?: unknown }, vi
 export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean {
   if (visible.everything) return true;
   if (!visible.routineShown(value)) return false;
-  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId);
+  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId) || visible.goneRoom(value.groupId);
   return typeof value.botId === "string" && visible.bot(value.botId);
 }
 

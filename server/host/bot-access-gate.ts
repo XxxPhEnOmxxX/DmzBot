@@ -2,7 +2,7 @@
 // writes, editing changes its setup. Seeing at all is the visibility gate's (404 for a bot they cannot see); this is the
 // second check every member request passes, on the bot its path names, the bot of the conversation it names, and every
 // bot of a room. Admins pass: they can edit every bot.
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { bodyThreadIds, memberLevel, pathSubject, type AccessBot, type ThreadOwner, type VisibleSet } from "../bot-visibility.ts";
@@ -12,6 +12,7 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { heldRoutineOf, runOf } from "../routine-list.ts";
 import type { RoutineManager } from "../routines.ts";
+import { createBotOwnerGate } from "./bot-owner-gate.ts";
 import type { Store } from "../store.ts";
 import { userError, userErrorFields, type UserError } from "../user-errors.ts";
 
@@ -25,6 +26,8 @@ export interface BotAccessGateDeps {
   run(id: string): Target | undefined;
   /** The person key of whoever last wrote the routine. */
   routineWriter(id: string): string | undefined;
+  /** The sender's set as it is now; without it the one the request began with. */
+  visibleFor?(auth: RequestAuth): VisibleSet;
 }
 
 const OPEN_CONVERSATION = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/(?!delete$)[\w-]+$/;
@@ -65,7 +68,8 @@ export function createBotAccessGate(deps: BotAccessGateDeps) {
 
   /** Null to let the request through; else why a member may not. Body fields are checked as the route reads them. */
   return function accessRefusal(req: IncomingMessage, auth: RequestAuth, method: string, path: string, visible: VisibleSet): ReturnType<typeof refusalFor> | null {
-    if (auth.kind !== "session" || !visible.member || !visible.filtersThreads) return null;
+    // Whoever manages bots is short of no level now, but may be once the body is here: their body is checked too.
+    if (auth.kind !== "session" || !visible.filtersThreads) return null;
     const needed = levelNeeded(method, path);
     const subject = pathSubject(path);
     const named = !subject ? [] : subject.kind === "bot" ? [subject.id] : subject.kind === "thread" ? ownerBots(deps.threadOwner(subject.id))
@@ -73,7 +77,8 @@ export function createBotAccessGate(deps: BotAccessGateDeps) {
         : subject.kind === "routine-run" ? targetBots(deps.run(subject.id)) : [];
     const routine = subject?.kind === "routine" && needed === null ? subject.id : null;
     const own = routine !== null && deps.routineWriter(routine) === personKey(auth.session);
-    const refused = needed ? short(visible, named, needed) : routine !== null ? short(visible, named, own ? "chat" : "edit") : null;
+    const onPath = (set: VisibleSet) => (needed ? short(set, named, needed) : routine !== null ? short(set, named, own ? "chat" : "edit") : null);
+    const refused = onPath(visible);
     if (refused) return refused;
     if (method.toUpperCase() === "GET" || method.toUpperCase() === "HEAD") return null;
     const bodyNeeds = needed ?? "chat";
@@ -82,7 +87,8 @@ export function createBotAccessGate(deps: BotAccessGateDeps) {
       const added = path === "/api/groups" && Array.isArray(record.memberIds) ? record.memberIds.filter((id): id is string => typeof id === "string") : [];
       const targeted = path === "/api/routines" || routine !== null ? targetBots(record) : [];
       const threads = bodyThreadIds(body).flatMap((threadId) => ownerBots(deps.threadOwner(threadId)));
-      const error = short(visible, [...added, ...targeted, ...threads], bodyNeeds);
+      const now = deps.visibleFor?.(auth) ?? visible;
+      const error = onPath(now) ?? short(now, [...added, ...targeted, ...threads], bodyNeeds);
       if (error) throw Object.assign(new Error(error.error), { status: 403 }, userErrorFields(error));
       return null;
     });
@@ -115,19 +121,24 @@ export interface BotAccessHostDeps {
   routines(): Pick<RoutineManager, "listRoutines" | "listRuns"> | null;
   threadOwner(threadId: string): ThreadOwner | undefined;
   routineWriter(id: string): string | undefined;
+  assertBudget?(botId: string): void;
 }
 
 /** What index.ts asks of levels: a session's level on a bot, the request gate, and the check a card's answer passes. */
 export function createBotAccessHost(deps: BotAccessHostDeps) {
   const levelOf = (auth: RequestAuth, botId: string): BotAccessLevel => deps.visibleFor(auth).level(botId);
-  const accessRefusal = createBotAccessGate({
+  const resourceRefusal = createBotAccessGate({
     botName: (id) => deps.store().bot(id)?.name,
     roomBots: (id) => deps.store().group(id)?.memberIds,
     threadOwner: deps.threadOwner,
     routine: (id) => heldRoutineOf(deps.routines(), id),
     run: (id) => runOf(deps.routines(), id),
     routineWriter: deps.routineWriter,
+    visibleFor: deps.visibleFor,
   });
+  const ownerRefusal = createBotOwnerGate({ bot: (id) => deps.store().bot(id) ?? undefined, room: (id) => deps.store().group(id), assertBudget: deps.assertBudget });
+  const accessRefusal = (req: IncomingMessage, auth: RequestAuth, method: string, path: string, visible: VisibleSet, res?: ServerResponse) =>
+    ownerRefusal(req, res, auth, method, path, visible) ?? resourceRefusal(req, auth, method, path, visible);
   function cardRefusal(auth: RequestAuth, threadId: string, requestId: string): string | null {
     const store = deps.store();
     const line = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId);

@@ -1,6 +1,7 @@
 // The provider key is never read or written here; without one a start answers 409 `needsKey`. A phone can never send device-revoked.
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
+import type { RequestAuth } from "../request-auth.ts";
 import type { LiveFishRelayCommand, LiveFishRelayEvent, LiveProvider, LiveSettings } from "../../shared/wire.ts";
 import { GEMINI_LIVE_VOICE_OPTIONS, liveHistoryLimitError, parseGeminiLiveModel } from "../../shared/live-call.ts";
 import { azureLiveDeployment, azureOpenAiRoot, customLiveApiBase, customLiveModel, LiveSessionError, MAX_SDP_BYTES } from "../live-call.ts";
@@ -11,7 +12,9 @@ import { RELAY_POLL_MS } from "../live-fish.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface LiveRouteDeps {
-  calls: Pick<LiveCallController, "start" | "end" | "current" | "deviceRevoked"> & Partial<Pick<LiveCallController, "codexRefusal">>;
+  calls: Pick<LiveCallController, "start" | "end" | "current" | "deviceRevoked"> & Partial<Pick<LiveCallController, "codexRefusal" | "anothersSession">>;
+  /** Why this person may not start a call here: the bot, the conversation or the spend cap; null when they may. */
+  refusal?(auth: RequestAuth, botId: string, threadId: string): { status: number; body: unknown } | null;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
   saveSettings(patch: { provider?: LiveProvider; azureEndpoint?: string; azureDeployment?: string; customEndpoint?: string; customModel?: string; voice?: string; geminiVoice?: string; geminiModel?: string; readTypedReplies?: boolean; freeTalk?: boolean; idleMinutes?: number; standby?: boolean; standbyIdleSeconds?: number; historyMessages?: number; historyMessageChars?: number; historyTotalChars?: number }): Promise<LiveSettings>;
@@ -84,7 +87,11 @@ function companionDevice(req: IncomingMessage): string | undefined {
 async function bodyOf(req: IncomingMessage, readBody: RouteContext["readBody"]): Promise<unknown> {
   try {
     return await readBody(req);
-  } catch {
+  } catch (error) {
+    // Security: the gates refuse someone else's conversation, and a bot one may only view, as the body is read.
+    const { status } = error as { status?: unknown };
+    // 401: the session ended while the body arrived.
+    if (status === 401 || status === 403 || status === 404) throw error;
     return undefined;
   }
 }
@@ -98,6 +105,8 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
       if (!parsed.success) return json(res, 400, { error: "The call request was not valid." });
       const target = deps.resolveTarget(parsed.data.botId, parsed.data.threadId);
       if (!target) return json(res, 404, { error: "That bot or chat does not exist." });
+      const refused = deps.refusal?.(auth, target.botId, target.threadId);
+      if (refused) return json(res, refused.status, refused.body);
       try {
         const device = companionDevice(req);
         const started = await deps.calls.start({ auth, ...(device ? { device } : {}), ...target, client: parsed.data.client, ...(parsed.data.sdp ? { sdp: parsed.data.sdp } : {}),
@@ -115,17 +124,17 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
     if (method === "POST" && path === "/api/live/call/end") {
       const parsed = endBody.safeParse(await bodyOf(req, readBody));
       if (!parsed.success) return json(res, 400, { error: "The request was not valid." });
-      const call = await deps.calls.end(parsed.data.callId);
+      const call = await deps.calls.end(parsed.data.callId, auth);
       return call ? json(res, 200, { call }) : json(res, 404, { error: "That call is not running." });
     }
 
-    if (method === "GET" && path === "/api/live/call") return json(res, 200, { call: deps.calls.current() });
+    if (method === "GET" && path === "/api/live/call") return json(res, 200, { call: deps.calls.current(auth) });
 
     if (method === "POST" && path === "/api/live/relay") {
       const parsed = relayBody.safeParse(await bodyOf(req, readBody));
       if (!parsed.success) return json(res, 400, { error: "The call update was not valid." });
       const relay = deps.fishRelay(parsed.data.sessionId, parsed.data.token);
-      if (!relay) return json(res, 404, { error: "That call is not running." });
+      if (!relay || deps.calls.anothersSession?.(parsed.data.sessionId, auth)) return json(res, 404, { error: "That call is not running." });
       if (parsed.data.events?.length) relay.receive(parsed.data.events, parsed.data.from);
       return json(res, 200, await relay.poll(parsed.data.wait && !parsed.data.events?.length ? RELAY_POLL_MS : 0));
     }

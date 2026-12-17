@@ -20,6 +20,8 @@ export interface MeetingRouteContext {
   readBody(): Promise<Record<string, unknown>>;
   bot: OutboundHoldBot;
   threadId: string;
+  /** Server mode: the key of who asked for this turn. */
+  actor?: string;
   /** Still this turn's: a send is never made for a turn that ended while it waited. */
   active(): boolean;
 }
@@ -35,7 +37,7 @@ export interface MeetingRouteDeps {
   folder(botId: string, threadId: string): string | null;
   /** The notes card, then the transcript file as an attachment under it. */
   postNotes(threadId: string, bot: OutboundHoldBot, card: WidgetRoot, transcriptPath: string, name: string): Promise<string | null>;
-  createRoutine(botId: string, threadId: string): string;
+  createRoutine(botId: string, threadId: string, actor?: string): string;
   dateLine(at: number): string;
 }
 
@@ -64,7 +66,7 @@ export function createMeetingRoutes(deps: MeetingRouteDeps) {
     switch (action) {
       case "join": {
         const input = parsed.data as z.infer<typeof schemas.join>;
-        if (input.every_calendar_meeting) return { status: 200, text: deps.createRoutine(botId, ctx.threadId) };
+        if (input.every_calendar_meeting) return { status: 200, text: deps.createRoutine(botId, ctx.threadId, ctx.actor) };
         if (!input.link) return { status: 400, error: "Give the meeting link, or every_calendar_meeting: true." };
         const owner = deps.computerOwner(botId);
         if (typeof owner !== "string") return { status: 409, error: owner.error };
