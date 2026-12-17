@@ -44,7 +44,7 @@ export function createBotOwnerGate(deps: BotOwnerGateDeps) {
     // Removing a skill from every bot is the company's, not one bot's.
     const everyBot = new URL(req.url ?? "/", "http://local").searchParams.get("scope") === "all-bots";
     if (!owns || everyBot) return permissionRefusal("bots.manage");
-    const named = /\/(?:memory\/thread|prepared-tasks)\/([\w-]+)$/.exec(path)?.[1];
+    const named = /\/prepared-tasks\/([\w-]+)$/.exec(path)?.[1];
     if (named && visible.hides(named)) refuse(404, "no such conversation");
     const revert = /\/memory\/journal\/([\w-]+)\/revert$/.exec(path)?.[1];
     if (revert && readMemoryJournal(botId, Number.MAX_SAFE_INTEGER).some((row) => row.id === revert && hiddenRow(visible, row))) {

@@ -351,7 +351,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["GET", "PUT", "DELETE"], "memory/file"),
   ownerToo(["GET"], "memory/journal"),
   ownerToo(["POST"], "memory/journal/:id/revert"),
-  ownerToo(["GET", "PUT", "DELETE"], "memory/thread/:id"),
   ownerToo(["GET"], "memory/upkeep"),
   ownerToo(["POST"], "memory/tidy"),
   ownerToo(["GET"], "soul"),

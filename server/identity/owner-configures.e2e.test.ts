@@ -79,8 +79,9 @@ describe("a bot's owner", () => {
   });
 
   it("reaches another person's notes by no spelling of a memory file's path, and by no rollback", async () => {
-    const note = () => ask(admin, ["GET", `/memory/thread/${biaChat}`]);
-    expect((await ask(admin, ["PUT", `/memory/thread/${biaChat}`, { text: "bia asked about salaries" }])).status).toBe(200);
+    // A conversation's notes are its own person's alone (2026-12-17-02), so Bia writes and reads hers.
+    const note = () => ask(bia, ["GET", `/memory/thread/${biaChat}`]);
+    expect((await ask(bia, ["PUT", `/memory/thread/${biaChat}`, { text: "bia asked about salaries" }])).status).toBe(200);
     const plain = `memory/threads/${biaChat}.md`;
     const spellings = [plain, `./${plain}`, `memory//threads/${biaChat}.md`, `memory/./threads/${biaChat}.md`, `memory/topics/../threads/${biaChat}.md`,
       `MEMORY/THREADS/${biaChat}.md`, `memory/Threads/${biaChat}.md`, plain.toUpperCase()];
