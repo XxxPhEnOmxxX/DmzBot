@@ -2496,3 +2496,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   3. **Atividade do bot (17-25):** quem tem `bots.manage` deixa de ver decisões tomadas em conversas privadas de outras pessoas.
   4. **Skill em todos os bots (17-27):** volta para os bots da própria pessoa, inclusive os que ela criar depois; nunca alcança bot alheio.
   5. **Memória da sala (17-28):** "lembre disso" de qualquer membro que lê a sala grava na memória da sala; desfazer e arrumar seguem com `bots.manage`. Altera, só para a camada de sala, o item 2 da decisão sobre a Q195 (2026-12-13-05, Tarefa 3).
+
+<a id="dono-configura-o-proprio-bot"></a>
+
+## 2026-12-17 — O dono configura o próprio bot por inteiro, na tela e conversando
+
+- **Pergunta:** "Você aprova liberar esses ajustes ao dono do bot na tela e na conversa, corrigir a ordem dos bots e manter a busca no X só com quem gerencia bots?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-32.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:**
+  - o dono sem `bots.manage` muda, na tela e na conversa: `voiceNotes`, `voiceNoteEveryReply`, `memoryEnabled`, `memoryUpkeep`, `memoryLearnAboutMe`, `browser`, `recordBrowserSteps`, `cacheKeepWarm`, `helperModel` e `parkDirectMessages`;
+  - pedindo ao bot, o dono faz o que a tela já permite: skills do próprio bot, aparência, estilo de resposta, arquivar, fixar e os fluxos que ele salvou. Só em pedido dele, na conversa dele e em bots dele; colega, sala, rotina e webhook seguem como antes;
+  - a ordem dos bots pedida na conversa passa a ser a de quem pediu;
+  - `xResearch` segue em `bots.manage`, por gastar chave paga da empresa;
+  - não mudam: modo de aprovação, pasta, computador e `autoStartVps` (`bots.trust`), departamentos e apagar bot pela conversa (Q196).
