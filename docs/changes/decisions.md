@@ -2742,3 +2742,6 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - "sempre permitir" de um servidor "de cada pessoa" vale só para quem o deu;
   - a prévia do prompt lista o servidor como de cada pessoa;
   - o servidor da empresa não muda.
+- **Complemento (mesmo dia):** pergunta "Aprova as cinco recomendações, A, B, C, 1 e 2…?", citação "Aprovo" (A a C em `#rotinas-com-a-conta-da-pessoa`):
+  - **1:** listar e ler as skills de um servidor "de cada pessoa" vale na conversa privada dela; importar só em bot que só ela usa;
+  - **2:** por ora, "sempre permitir" de um servidor "de cada pessoa" só se desfaz desconectando o servidor em Minhas conexões; a lista por ferramenta fica para depois.
