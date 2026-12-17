@@ -2507,6 +2507,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
 - **Efeito:** o quadro de fim da chamada chega só à conexão que já recebia aquela chamada; o microfone para também quando o bot some da tela; a mensagem com o motivo volta se o modo local a mostra.
 
+<a id="cofres-por-pessoa"></a>
+
+## 2026-12-17 — Senhas de cartão e caixa de e-mail só de quem as salvou
+
+- **Pergunta:** "Você aprova corrigir já as senhas salvas por cartão, para servirem só a quem as salvou, e corrigir a caixa de e-mail por pessoa logo depois da primeira parte das conexões próprias?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-34 (senhas por cartão) e 2026-12-17-35 (caixa de e-mail IMAP).
+- **Validade:** até a entrega da 2026-12-14-26; as duas vêm antes do passo 4b.
+- **Efeito:**
+  - **senhas por cartão, já:** a salva numa conversa privada serve só a quem a salvou e só ali; sala, rotina sem pessoa e conversa compartilhada usam só as da empresa; admin não vê as dos outros. As já gravadas sem dono continuam da empresa;
+  - **caixa de e-mail, depois do PR 1 da 2026-12-17-21:** um cofre por pessoa, com as regras das conexões próprias (`#conexoes-proprias` e `#cinco-pontos-antes-do-4b`), inclusive a caixa de isolamento ligada. Caixa já gravada sem dono não vai a ninguém; a tela avisa e nada é apagado sozinho. Rotina fica sem essa caixa até o PR 3 da 2026-12-17-21.
+
 <a id="dono-configura-o-proprio-bot"></a>
 
 ## 2026-12-17 — O dono configura o próprio bot por inteiro, na tela e conversando

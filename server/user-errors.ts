@@ -318,6 +318,7 @@ export const USER_ERROR = {
   "serverError.engine.ownSignIn": "{name} runs on each person's own Claude subscription here. Sign in with your own Claude account in Settings → AI, or ask an admin to connect a Claude API key.",
   "serverError.engine.ownSignInShared": "Team chats can't use a personal Claude plan. Add a Claude API key for the team, or chat with this bot privately.",
   "serverError.bot.viewOnly": "You can view {bot}, not chat with it.",
+  "serverError.bot.usedByOthers": "Other people use this bot. Ask someone who manages bots to delete it.",
   "serverError.bot.alwaysAllowFull": "This bot already always-allows {max} tools. Remove one under Access in its settings, then try again.",
   "serverError.share.ownBot": "Chats with your own DmzBot stay yours, so they can't be shared.",
   "serverError.share.alreadyTeam": "This conversation is already shared with the team.",
