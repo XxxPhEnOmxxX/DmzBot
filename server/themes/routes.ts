@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { SKIN_IDS } from "../../shared/app-settings.ts";
 import { THEME_ID, THEME_LIMITS, themeExportSchema, themeFileSchema, type ThemeHistoryItem } from "../../shared/theme.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { requireSender, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { isRefusal, type ThemeStore } from "./store.ts";
 
@@ -31,6 +31,12 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
     if (!asset && path !== "/api/themes" && !path.startsWith("/api/themes/")) return PASS;
     const person = deps.person(auth);
     if (!person) return json(res, 403, { error: "Themes belong to a signed-in person." });
+    // Themes are its own decision: asked again of who the sender is once the body is here.
+    const body = async (limit?: number) => {
+      const read = await readBody(req, limit);
+      if (!deps.person(requireSender(req, auth))) throw Object.assign(new Error("Themes belong to a signed-in person."), { status: 403 });
+      return read;
+    };
 
     if (asset) {
       const file = store.asset(person, asset[1]!, asset[2]!);
@@ -59,7 +65,7 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
         return json(res, 200, { id, theme: id ? store.read(person, id) : null });
       }
       if (method !== "PUT") return json(res, 405, { error: "GET or PUT" });
-      const parsed = activeBody.safeParse(await readBody(req));
+      const parsed = activeBody.safeParse(await body());
       if (!parsed.success) return json(res, 400, { error: "id must be a saved theme's id or null" });
       const done = store.change(person, { wear: parsed.data.id, ...(parsed.data.skin ? { skin: parsed.data.skin } : {}) });
       if (isRefusal(done)) return json(res, 404, { error: done.refusal });
@@ -70,7 +76,7 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
       const items = store.history(person);
       if (method === "GET") return json(res, 200, { items: items.map(({ index, at, kind, name, count }) => ({ index, at, kind, name, count })) satisfies ThemeHistoryItem[] });
       if (method !== "POST") return json(res, 405, { error: "GET or POST" });
-      const parsed = historyBody.safeParse(await readBody(req));
+      const parsed = historyBody.safeParse(await body());
       const target = parsed.success ? items.find((item) => item.index === parsed.data.index) : undefined;
       if (!target) return json(res, 400, { error: "index must be one of the changes listed." });
       const done = store.restore(person, target.seq);
@@ -79,7 +85,7 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
       return json(res, 200, { ok: true });
     }
     if (path === "/api/themes/import" && method === "POST") {
-      const parsed = themeExportSchema.safeParse(await readBody(req, IMPORT_LIMIT));
+      const parsed = themeExportSchema.safeParse(await body(IMPORT_LIMIT));
       if (!parsed.success) return json(res, 400, { error: "This is not a DmzBot theme file." });
       const imported = store.importTheme(person, parsed.data);
       return isRefusal(imported) ? json(res, 400, { error: imported.refusal }) : json(res, 200, imported);
@@ -93,7 +99,7 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
       return data ? json(res, 200, data) : json(res, 404, { error: "No such theme." });
     }
     if (match[2] === "/duplicate" && method === "POST") {
-      const parsed = nameBody.safeParse(await readBody(req));
+      const parsed = nameBody.safeParse(await body());
       if (!parsed.success) return json(res, 400, { error: "name is required" });
       const copy = store.duplicate(person, id, parsed.data.name);
       return isRefusal(copy) ? json(res, 400, { error: copy.refusal }) : json(res, 200, copy);
@@ -104,7 +110,7 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
       return theme ? json(res, 200, { id, theme }) : json(res, 404, { error: "No such theme." });
     }
     if (method === "PUT") {
-      const parsed = saveBody.safeParse(await readBody(req, THEME_LIMITS.cssChars * 4 + 50_000));
+      const parsed = saveBody.safeParse(await body(THEME_LIMITS.cssChars * 4 + 50_000));
       if (!parsed.success) return json(res, 400, { error: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ") });
       const done = store.change(person, { saves: [{ id, file: parsed.data.theme }] });
       if (isRefusal(done)) return json(res, 400, { error: done.refusal });
@@ -112,7 +118,7 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
       return json(res, 200, { ok: true });
     }
     if (method === "PATCH") {
-      const parsed = nameBody.safeParse(await readBody(req));
+      const parsed = nameBody.safeParse(await body());
       const theme = store.read(person, id);
       if (!parsed.success || !theme) return json(res, parsed.success ? 404 : 400, { error: parsed.success ? "No such theme." : "name is required" });
       const refusal = store.save(person, id, { ...theme, name: parsed.data.name });
