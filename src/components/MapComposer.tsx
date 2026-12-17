@@ -85,9 +85,13 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
       ? await api<{ stop?: unknown }>("/api/stop-line", { method: "POST", body: JSON.stringify({ text: typed.words }) }).then((answer) => answer.stop === true, () => null)
       : false;
     const delivery = stop === null ? { botIds: typed.botIds } : mapDelivery(typed, visible, stop);
-    for (const botId of delivery.botIds) dispatch({ type: "send", botId, text: delivery.text || message, sendId: randomUuid() });
-    onSent(delivery.botIds);
-    setSent({ botIds: delivery.botIds, expanded: false, ...(delivery.chief ? { chiefId: delivery.chief.id } : {}) });
+    // Only what the server took is shown as sent; a refused one has its own error, and the text comes back if none was.
+    const taken = await Promise.all(delivery.botIds.map((botId) => new Promise<string[]>((done) =>
+      dispatch({ type: "send", botId, text: delivery.text || message, sendId: randomUuid(), onSent: () => done([botId]), onError: () => done([]) }))));
+    const botIds = taken.flat();
+    if (!botIds.length) return setText((current) => current || message);
+    onSent(botIds);
+    setSent({ botIds, expanded: false, ...(delivery.chief && botIds.includes(delivery.chief.id) ? { chiefId: delivery.chief.id } : {}) });
   };
 
   const chief = sent?.chiefId ? visible.find((bot) => bot.id === sent.chiefId) : undefined;
