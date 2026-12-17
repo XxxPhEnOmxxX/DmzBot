@@ -1007,7 +1007,7 @@ Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada
 | `verify-pi-shell-timeouts` | precisa do Pi CLI; só typecheck |
 | `evals/live/*`, `evals/tool-choice`, `evals/tool-cues` | motor real; só typecheck |
 
-Os 36 e2e de UI do L9 não rodaram na VM (precisam de agent-browser). Só `team-computers-fixture.test.ts` rodou. A prova é o ui-smoke do CI, num commit a reverter antes do merge.
+Os 35 e2e de UI migrados no L9 não rodaram na VM (precisam de agent-browser). Do L9 só `team-computers-fixture.test.ts` rodou. A prova é o ui-smoke do CI, num commit a reverter antes do merge.
 
 ### Fica local por regra do modo servidor
 
