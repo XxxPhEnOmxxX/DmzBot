@@ -8474,12 +8474,12 @@ routines = new RoutineManager({ authority: automationAuthority,
   onRunCut: (run) => run.groupId ? coordinator.cancelRoom(run.groupId, run.threadId!, ROUTINE_RESTARTED) : coordinator.cancelDirect(run.threadId!, ROUTINE_RESTARTED),
   onRunFailed: (run, alert) => {
     const bot = store.bot(run.botId);
-    if (!bot || alert === null || run.deliver === "brief") return;
+    if (!bot || alert === null) return; if (identity) tellRoutineAuthor({ isActive: identity.people.isActive, reads: (person, threadId) => teamOwners.noticeRouting?.reads?.(person, threadId) === true, notify, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery) }, { routine: routines?.routineById(run.routineId), bot: routineSourceOwner(run)?.bot ?? bot, threadId: routineSourceThread(run) ?? run.threadId ?? bot.threadId, told: teamOwners.noticeRouting?.askedPerson((routineSourceOwner(run)?.bot ?? bot).id, routineSourceThread(run) ?? run.threadId ?? bot.threadId) ?? null }); if (run.deliver === "brief") return; // a brief tells its own person in its card
     const said = alert?.detail ?? run.error, detail = said ? (run.lendingRefused ? said : `${run.routineName}: ${said}`) : run.routineName; // a refused lent computer's sentence names the routine itself
     automationReports.runFailed(run, said ?? "");
     const notificationBot = routineSourceOwner(run)?.bot ?? bot;
     notify(buildNotification("routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail));
-    reportIncident({ kind: "routine-failed", bot, threadId: run.threadId ?? bot.threadId, detail, failure: run.error ?? "" }); if (identity) tellRoutineAuthor({ isActive: identity.people.isActive, reads: (person, threadId) => teamOwners.noticeRouting?.reads?.(person, threadId) === true, notify, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery) }, { routine: routines?.routineById(run.routineId), bot: notificationBot, threadId: routineSourceThread(run) ?? run.threadId ?? bot.threadId, told: teamOwners.noticeRouting?.askedPerson(notificationBot.id, routineSourceThread(run) ?? run.threadId ?? bot.threadId) ?? null });
+    reportIncident({ kind: "routine-failed", bot, threadId: run.threadId ?? bot.threadId, detail, failure: run.error ?? "" });
   },
   onRunDeferred: (run, alert) => {
     const bot = store.bot(run.botId);

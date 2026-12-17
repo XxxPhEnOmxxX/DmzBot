@@ -1,5 +1,7 @@
 // Server mode: a routine that fails is also told to whoever wrote it (2026-12-17-07). The owner of the bot hears as
 // before; a pause for want of authority has its own notice (host/automation-notices.ts) and runs no more.
+// The one place that keeps an author from hearing twice: `told` is who the failure already reaches, which for a brief
+// routine on the author's own DmzBot is the author, told by their card.
 // Security invariant: the copy carries the routine's name and never the failure's words, which can name the owner's
 // provider account or quote their conversation; the conversation is linked only for an author who reads it.
 import { buildNotification, type Notification } from "../notify.ts";
