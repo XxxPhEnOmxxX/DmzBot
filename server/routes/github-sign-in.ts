@@ -39,8 +39,9 @@ export function createGithubSignInRoutes(deps: GithubSignInRouteDeps): RouteHand
     if (method !== (action === null ? "GET" : "POST")) return json(res, 405, { error: "method not allowed" });
     res.setHeader("cache-control", "no-store");
     const audience = githubAudience(auth, deps.team);
+    const refusal = deps.team ? "Sign in as yourself to connect your own GitHub." : "Only the owner or an admin of this server can connect GitHub.";
     if (!audience) {
-      return json(res, 403, { error: deps.team ? "Sign in as yourself to connect your own GitHub." : "Only the owner or an admin of this server can connect GitHub." });
+      return json(res, 403, { error: refusal });
     }
     if (action !== null && fromBrowser(req) && !isSameOrigin(req)) return json(res, 403, { error: "forbidden: cross-origin request" });
     if ((action === "start" || action === "token") && deps.available?.() === false) {
@@ -55,6 +56,8 @@ export function createGithubSignInRoutes(deps: GithubSignInRouteDeps): RouteHand
         default: {
           const body = await readBody(req, TOKEN_BODY_MAX).catch(() => null) as { token?: unknown } | null;
           if (typeof body?.token !== "string") return json(res, 400, { error: "Paste a GitHub token." });
+          // Judged again: the permission may have gone while the body arrived, and the token is never saved elsewhere.
+          if (githubAudience(auth, deps.team) !== audience) return json(res, 403, { error: refusal });
           return json(res, 200, await deps.signIn.saveToken(audience, body.token));
         }
       }
