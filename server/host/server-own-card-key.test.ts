@@ -101,9 +101,9 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
   const stored = () => (cfg.mcpServers as Record<string, { enabled?: boolean; headers: Record<string, string> }> | undefined)?.notes;
   const everything = (answer: string) => answer + JSON.stringify([cfg.mcpServers, [...threads.values()]]) + readFileSync(join(dataDir, "people-connections", "mcp-keys.json"), "utf8");
     /** The person presses "turn on" on the card in their chat. */
-  const press = async (threadId = "ada-chat") => {
+  const press = async (threadId = "ada-chat", who = ADA) => {
     const card = rows(threadId).findLast((row) => row.card?.mcpRequest)!;
-    return (await chat.mcpRequests.respond({ botId: bot.id, threadId, requestId: card.card!.requestId!, behavior: "allow" }, true))!.body.result as { state: string };
+    return (await chat.mcpRequests.respond({ botId: bot.id, threadId, requestId: card.card!.requestId!, behavior: "allow", manages: managers.has(who) }, true))!;
   };
   return { press, host, config, vaultStore, add, tool, typed, mounted, stored, everything, cards: () => [...threads.values()].flat() };
 }
@@ -187,12 +187,12 @@ describe("a server added with a person's own key", () => {
     const app = setup();
     await app.add();
     managers = new Set();
-    expect((await app.press()).state).toBe("failed");
+    expect((await app.press()).status).toBe(403);
     expect(app.stored()!.enabled).toBe(false);
-    const still = setup();
-    await still.add();
-    expect((await still.press()).state).toBe("applied");
-    expect(still.stored()!.enabled).toBe(true);
+    // The card stays for when they may again.
+    managers = new Set([ADA]);
+    expect(await app.press()).toMatchObject({ status: 200, body: { result: { state: "applied" } } });
+    expect(app.stored()!.enabled).toBe(true);
   });
 
   it("gets no card to turn it on from a member's turn", async () => {

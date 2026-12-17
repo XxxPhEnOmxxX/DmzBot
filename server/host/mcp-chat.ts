@@ -1,5 +1,6 @@
 // MCP servers from the chat: the mcp_server route for one bot in one conversation, the card a change waits on below Full
 // access, the Sign in card, and the servers as Settings lists them.
+import { parseStoredMcpServer } from "../mcp-registry.ts";
 import { existsSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 
@@ -16,7 +17,7 @@ import { applyMcpChange, otherBotsGiven, showMcpActivity, type InternalMcpDeps }
 import type { BotRecord, Store } from "../store.ts";
 import { workspaceDir } from "../workspace.ts";
 import type { McpConfig } from "./mcp-config.ts";
-import { McpRequestService } from "./mcp-requests.ts";
+import { McpRequestService, type McpCardAnswer } from "./mcp-requests.ts";
 import type { McpServersHost } from "./mcp-servers-host.ts";
 import { createMcpSignInCards } from "./mcp-sign-in-cards.ts";
 import type { SecretCards } from "./secret-cards.ts";
@@ -52,6 +53,11 @@ export function createMcpChat(deps: McpChatDeps) {
   const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, managedPolicy, threadLanguage, answerCardNode, fullAccessForSource, cloudGuestDriven, liveTurnByThread, broadcast } = deps;
   const mcpRequests = new McpRequestService({
     store, language: threadLanguage,
+    // A server on a lent computer is its lender's own answer (routes/internal-mcp.ts act); every other one is the company's.
+    needsManager: ({ name }) => {
+      const parsed = Object.hasOwn(cfg.mcpServers ?? {}, name) ? parseStoredMcpServer(name, cfg.mcpServers![name]) : null;
+      return !(parsed?.ok && parsed.server.runsOn);
+    },
     apply: async (request, fields) => {
       const bot = store.bot(request.botId);
       return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields) : { state: "failed", text: "This bot no longer exists." };
@@ -77,7 +83,7 @@ export function createMcpChat(deps: McpChatDeps) {
     changed: () => broadcast({ kind: "mcp.changed" }),
   });
 
-  async function resolveAndSendMcp(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean> {
+  async function resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer, ownerReview: boolean): Promise<boolean> {
     const outcome = await mcpRequests.respond(args, ownerReview);
     if (!outcome) return false;
     json(res, outcome.status, outcome.body);
@@ -93,7 +99,6 @@ export function createMcpChat(deps: McpChatDeps) {
       fullAccess: () => fullAccessForSource(sender.id, threadId),
       guestDriven: () => cloudGuestDriven(threadId),
       teamAdmin: () => teamConnections.actsForAdmin(threadId, generation),
-      answererManages: () => teamConnections.chatPersonManages(threadId),
       canUse: (name) => canUseMcpServer(sender.toolScope, name),
       config: deps.mcpConfig(), cfg: () => cfg, personal: () => teamConnections.personMcp(),
       authState: (name, url) => mcpOAuth.authState(name, url),

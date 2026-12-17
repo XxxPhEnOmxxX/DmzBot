@@ -402,7 +402,6 @@
   "server.mcp.card.newClientSecret": "novo segredo do cliente OAuth",
   "server.mcp.card.keyExpired": "A chave expirou antes da resposta.",
   "server.mcp.card.gone": "{name} não existe mais.",
-  "server.mcp.card.askAdmin": "Peça a um administrador para ligar {name}.",
   "server.mcp.card.changedSince": "{name} mudou depois deste pedido, então nenhuma alteração foi aplicada.",
   "server.mcp.card.restarted": "O DmzBot reiniciou, então este pedido expirou.",
   "server.mcp.card.failed": "Não foi possível aplicar esta alteração. Tente novamente.",

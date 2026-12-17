@@ -389,12 +389,6 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return scopes.scope("app", slug);
     },
     /** Off a Team Cloud, always; on one, the person this turn acts for is its owner or an admin, as Settings requires. */
-    /** Server mode: whether the person whose private chat this is manages connectors now, turn or no turn. */
-    chatPersonManages(threadId: string): boolean {
-      if (!rules) return true;
-      const member = audienceMember(deps.audienceOf(threadId));
-      return member !== null && rules.manages(member);
-    },
     actsForAdmin(threadId: string, generation?: string): boolean {
       if (!team) return true;
       const person = actingFor(threadId, generation);
