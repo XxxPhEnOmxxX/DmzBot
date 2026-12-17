@@ -46,11 +46,12 @@ const ada = () => signedIn("id-ada"), ben = () => signedIn("id-ben"), admin = ()
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-routes-"));
   const cfg = { composio: { apiKey: KEY, userId: "company" }, mcpServers: {} } as unknown as AppConfig;
-  const state = { available: true };
+  const state = { available: true, checking: false };
   const host = createTeamConnectionsHost({
     team: INSTALL,
     server: {
       available: () => state.available,
+      checking: () => state.checking,
       manages: () => false,
       active: () => true,
       canChat: (_person, botId) => botId !== "hidden",
@@ -198,5 +199,19 @@ describe("a deactivated person", () => {
     await host.revoke(() => false);
     await host.people.finishRemovals();
     expect(project.accounts).toEqual([]);
+  });
+});
+
+describe("while the bot sandbox is still being checked", () => {
+  it("says it is checking, not that the sandbox is missing, and takes no account", async () => {
+    const { call, state } = setup();
+    state.available = false;
+    state.checking = true;
+    expect((await call(ada(), "GET", MINE)).body).toMatchObject({ available: false, checking: true });
+    expect(await call(ada(), "POST", `${GMAIL}/connect`)).toMatchObject({ status: 409, body: { code: "connections_unavailable", errorKey: "serverError.connections.checking" } });
+    state.checking = false;
+    expect((await call(ada(), "GET", MINE)).body.checking).toBeUndefined();
+    expect(await call(ada(), "POST", `${GMAIL}/connect`)).toMatchObject({ status: 409, body: { errorKey: "serverError.connections.unavailable" } });
+    expect(project.requests).toHaveLength(0);
   });
 });

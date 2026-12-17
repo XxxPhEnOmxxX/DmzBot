@@ -40,6 +40,8 @@ type McpBot = { id: string; name: string; mcpServers?: string[] };
 export interface ServerConnectionRules {
   /** Whether this server may hold personal connections at all (personal-connections.ts). */
   available(): boolean;
+  /** Not available only because the bot sandbox hasn't been checked yet. */
+  checking?(): boolean;
   /** Holds connectors.manage. */
   manages(person: string): boolean;
   active(person: string): boolean;
@@ -217,11 +219,15 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
 
   const lines = {
     /** Her own chat and her own request, but her connections don't serve this bot. */
-    blocked: (name: string, person: string, why: "unavailable" | "inactive" | "no-bot" | "not-allowed") =>
+    blocked: (name: string, person: string, why: "inactive" | "no-bot" | "not-allowed") =>
       `${nameOf(person)}'s own ${name} isn't used here. ${noWorkaround} Reply with this one line and nothing more about it: `
       + (why === "not-allowed" ? `"To use your ${name} with this bot, allow it in the Apps screen, under My connections. The bot's owner configures it."`
-        : why === "unavailable" ? `"Personal connections aren't available on this server yet. Ask an administrator."`
-          : `"Your own ${name} can't be used here."`),
+        : `"Your own ${name} can't be used here."`),
+    /** No one's connections are used on this server now. */
+    off: (name: string) =>
+      `${name} is each person's own here, and no one's is used on this server now. ${noWorkaround} Reply with this one line and nothing more about it: `
+      + (rules?.checking?.() ? `"This server is still checking its bot sandbox, so I can't use your ${name} yet. Ask me again in a minute."`
+        : `"Personal connections need the bot sandbox, and it isn't on and passing its check on this server. Ask an administrator."`),
     connect: (name: string, person: string) => {
       if (ownAppsNeedKey()) {
         return `${name} is connected by each person in ${teamName()}, and that isn't available here until an admin adds the team's Composio key. ${noWorkaround} Reply with this one line and nothing more about it: `
@@ -265,9 +271,10 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   /** What a `person` app the team's bridge was asked for says: in a turn that acts for someone, where theirs is; else no. */
   /** The line for a request of hers in her own chat that her connections don't serve; null otherwise. */
   const blockedLine = (app: string, threadId: string, generation: string | undefined, botId: string | undefined): string | null => {
+    if (rules && !rules.available()) return lines.off(app);
     const home = atHome(threadId, generation);
     const why = home ? blocked(home, botId) : null;
-    return home && why ? lines.blocked(app, home, why) : null;
+    return home && why && why !== "unavailable" ? lines.blocked(app, home, why) : null;
   };
   const personAppLine = (app: string, threadId: string, generation?: string, botId?: string): string => {
     const refused = blockedLine(appLabel(app), threadId, generation, botId);
@@ -480,9 +487,10 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       const apps = personApps(), servers = personMcp();
       if (!team || (!apps.length && !servers.length)) return "";
       const names = [...apps.map(appLabel), ...servers];
+      if (rules && !rules.available()) return ` ${lines.off(list(names))}`;
       const home = atHome(threadId, generation);
       const why = home ? blocked(home, botId) : null;
-      if (home && why) return ` ${list(names)} ${names.length === 1 ? "is" : "are"} each person's own here. ${lines.blocked("<name>", home, why)}`;
+      if (home && why && why !== "unavailable") return ` ${list(names)} ${names.length === 1 ? "is" : "are"} each person's own here. ${lines.blocked("<name>", home, why)}`;
       const person = turnPerson(threadId, generation, botId);
       const acting = person ? null : actingFor(threadId, generation);
       if (acting) {

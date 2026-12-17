@@ -30,7 +30,7 @@ export function createSettingsApps(deps: SettingsAppsDeps) {
     async authorize(auth: RequestAuth, slug: string, alias?: string | null): Promise<Answer | null> {
       const who = own(auth);
       if (!who) return strict && personal(slug) ? nobody() : null;
-      if (strict && personal(slug) && !deps.host.rules!.available()) return UNAVAILABLE();
+      if (strict && personal(slug) && !deps.host.rules!.available()) return UNAVAILABLE(deps.host.rules);
       const scope = await deps.host.settingsScope(slug);
       if (scope === null) return { status: 503, body: { error: "Couldn't read which apps the team has connected. Try again in a minute." } };
       return scope === "person" ? connectOwnApp(deps, who, canonicalToolkitSlug(slug), alias) : null;

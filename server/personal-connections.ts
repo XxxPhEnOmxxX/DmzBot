@@ -5,12 +5,20 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
+import { mustPassFailures, type BotSandboxStatus } from "../shared/bot-sandbox.ts";
 import { writeFileAtomic } from "./atomic.ts";
+import { botBox } from "./bot-box/box.ts";
 
-/** Security invariant: everything that mounts a person's bridge, takes an account or keeps a person's credential asks
- * here first. No, until the bots are kept from `people-connections/` and config.json (ADR 0012, section 3). */
-export function personalConnectionsAvailable(): boolean {
-  return false;
+/** Security invariant (decisions.md#cinco-pontos-antes-do-4b): everything that mounts a person's bridge, takes an account
+ * or keeps a person's credential asks here first. Yes only where the bot box is on and its self-check answered with every
+ * must-pass check passed: nothing else keeps the bots from `people-connections/` and config.json (ADR 0012, section 3). */
+export function personalConnectionsAvailable(box: BotSandboxStatus | null = botBox.sandboxStatus()): boolean {
+  return box?.state === "on" && box.checks !== null && box.checks.total > 0 && mustPassFailures(box.checks.failed).length === 0;
+}
+
+/** The box is on and its self-check hasn't answered, as in the first seconds of a start: not yet, rather than no. */
+export function personalConnectionsChecking(box: BotSandboxStatus | null = botBox.sandboxStatus()): boolean {
+  return box?.state === "on" && box.checks === null;
 }
 
 export const INSTALLATION_ID_FILE = "installation-id.json";

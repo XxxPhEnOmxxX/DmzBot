@@ -53,8 +53,24 @@ describe("My connections", () => {
   it("says why when the server may not hold them, and offers no Connect", async () => {
     mine = { ...ready(), available: false };
     await show();
-    expect(host.textContent).toContain("Personal connections aren't available on this server yet.");
+    expect(host.textContent).toContain("Personal connections need the bot sandbox");
     expect(host.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("says it is checking the bot sandbox, and reads again by itself until it answers", async () => {
+    vi.useFakeTimers();
+    try {
+      mine = { ...ready(), available: false, checking: true };
+      await show();
+      expect(host.textContent).toContain("still checking its bot sandbox");
+      expect(host.textContent).not.toContain("Ask an administrator");
+      expect(host.querySelectorAll("button")).toHaveLength(0);
+      mine = ready();
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(host.querySelector('[data-app-tile="gmail"] button')?.textContent).toBe("Connect");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says why when the company has no Composio key, and offers no Connect", async () => {

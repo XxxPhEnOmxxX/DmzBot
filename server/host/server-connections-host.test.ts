@@ -22,7 +22,7 @@ const OWNERS: Record<string, string | null> = { adas: ADA, bens: BEN, nobodys: n
 function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown> } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-connections-"));
   const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN, "room-chat": ADA, "adm-chat": ADM, ...options.requester };
-  const state = { available: true, disabled: new Set<string>(), unreadable: new Set<string>() };
+  const state = { available: true, checking: false, disabled: new Set<string>(), unreadable: new Set<string>() };
   const cfg = { composio: { apiKey: "ak_company" }, mcpServers: options.servers ?? {} } as unknown as AppConfig;
   const minted: Array<{ threadId: string; connectorsFor?: string }> = [];
   const composio = {
@@ -38,6 +38,7 @@ function setup(options: { requester?: Record<string, string>; servers?: Record<s
     team: { id: "in_0123", name: "this server" },
     server: {
       available: () => state.available,
+      checking: () => state.checking,
       manages: (person) => person === ADM,
       active: (person) => !state.disabled.has(person),
       canChat: (person, botId) => !state.unreadable.has(`${person}:${botId}`),
@@ -164,6 +165,22 @@ describe("what the bot is told", () => {
     expect(told).toMatch(/My connections/);
     expect(told).not.toMatch(/Others read this chat|DmzBot Cloud/);
     expect(host.connectRefusal({ botId: "bens", threadId: "ada-chat", generation: "gen" }, ["gmail"])).toMatch(/My connections/);
+  });
+
+  it.each([[false, /bot sandbox, and it isn't on/], [true, /still checking its bot sandbox/]])(
+    "is why none of them are here, in her chat and where others read (still checking: %s)", async (checking, reason) => {
+    const { host, state, connect } = setup();
+    await connect(ADA);
+    state.available = false;
+    state.checking = checking;
+    for (const thread of ["ada-chat", "room-chat"]) {
+      const said = [host.prompt(thread, "gen", {}, "adas"), host.connectRefusal({ botId: "adas", threadId: thread, generation: "gen" }, ["gmail"]),
+        await host.callRefusal({ botId: "adas", threadId: thread, generation: "gen" }, [{ slug: "GMAIL_SEND_EMAIL" }])];
+      for (const told of said) {
+        expect(told).toMatch(reason);
+        expect(told).not.toMatch(/hasn't connected|Connect your|Others read this chat|hand that part on/);
+      }
+    }
   });
 
   it("never sends anyone to the Cloud", async () => {

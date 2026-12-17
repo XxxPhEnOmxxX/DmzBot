@@ -10,6 +10,8 @@ import { Switch } from "./SettingsPrimitives";
 /** GET /api/team/my-connections as a server answers it; a team's Cloud sends no `available`. */
 interface Mine {
   available?: boolean;
+  /** Not available only because the bot sandbox is still being checked. */
+  checking?: boolean;
   ownApps?: "needs-key";
   apps?: Array<{ slug: string; name: string; connected: boolean; reconnect?: boolean }>;
   bots?: Array<{ id: string; name: string; own: boolean; allowed: boolean; sharedFolder: boolean }>;
@@ -18,6 +20,7 @@ interface Mine {
 const ACTION = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors hover:bg-raised-hover disabled:opacity-40";
 const NOTE = "px-2 text-[13px] leading-5 text-ink-secondary";
 const PATH = "/api/team/my-connections";
+const RECHECK_MS = 5_000;
 
 /** A person's own accounts and the bots they serve. Nothing at all on a server without personal connections.
  * `onApps` hears which apps are listed here, so the company's catalog leaves them out: none while there is no section. */
@@ -43,6 +46,12 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [load]);
+
+  useEffect(() => {
+    if (!mine?.checking) return;
+    const timer = setTimeout(() => { void load(); }, RECHECK_MS);
+    return () => clearTimeout(timer);
+  }, [mine, load]);
 
   const act = async (key: string, run: () => Promise<void>) => {
     setBusy(key); setError(null); setSignIn(null);
@@ -73,7 +82,7 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
   useEffect(() => { onApps?.(listed ? listed.split(",") : []); }, [listed, onApps]);
 
   if (!mine || mine.available === undefined) return null;
-  const blocked = !mine.available ? t("serverError.connections.unavailable") : mine.ownApps === "needs-key" ? t("myConnections.needsKey") : null;
+  const blocked = mine.checking ? t("serverError.connections.checking") : !mine.available ? t("serverError.connections.unavailable") : mine.ownApps === "needs-key" ? t("myConnections.needsKey") : null;
   return (
     <div data-my-connections className="@container mb-5 flex flex-col gap-4">
       {error && <div role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</div>}

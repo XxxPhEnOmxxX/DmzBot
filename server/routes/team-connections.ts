@@ -48,13 +48,14 @@ export function sessionPerson(auth: RequestAuth): { person: string; email: strin
   return member ? { person: personKey(auth.session), email: member.email } : null;
 }
 
-export const UNAVAILABLE = () => ({ status: 409, body: { ...userError("serverError.connections.unavailable"), code: "connections_unavailable" } });
+export const UNAVAILABLE = (rules: TeamConnectionsHost["rules"]) =>
+  ({ status: 409, body: { ...userError(rules?.checking?.() ? "serverError.connections.checking" : "serverError.connections.unavailable"), code: "connections_unavailable" } });
 
 export type OwnAppDeps = Pick<TeamConnectionRouteDeps, "host" | "policy"> & { composio: Pick<typeof Composio, "authorizeService"> };
 
 /** Starts a person's own sign-in to an app that is theirs to connect: `{ url }` for a new tab. */
 export async function connectOwnApp(deps: OwnAppDeps, who: { person: string; email: string }, slug: string, alias?: string | null): Promise<{ status: number; body: unknown }> {
-  if (deps.host.rules && !deps.host.rules.available()) return UNAVAILABLE();
+  if (deps.host.rules && !deps.host.rules.available()) return UNAVAILABLE(deps.host.rules);
   const refused = deps.policy?.appRefusal(slug);
   if (refused) return { status: 403, body: { error: refused, code: "managed_policy" } };
   if (deps.host.ownAppsNeedKey()) return { status: 409, body: { ...userError("serverError.team.ownAppsNeedKey", { team: deps.host.team?.name ?? "" }), code: "own_apps_need_key" } };
@@ -123,7 +124,7 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         team: { id: team.id, name: team.name },
         link: deps.host.link(),
         email,
-        ...(rules ? { available: rules.available(), bots: rules.bots(person).map((bot) => {
+        ...(rules ? { available: rules.available(), ...(!rules.available() && rules.checking?.() ? { checking: true } : {}), bots: rules.bots(person).map((bot) => {
           const owner = rules.botOwner(bot.id);
           return { id: bot.id, name: bot.name, own: owner === person, allowed: deps.host.people.allows(person, bot.id, owner), sharedFolder: bot.sharedFolder };
         }) } : {}),
