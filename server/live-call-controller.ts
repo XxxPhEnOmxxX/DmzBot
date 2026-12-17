@@ -67,10 +67,14 @@ export interface LiveCallDeps {
   send(input: { auth: RequestAuth; botId: string; threadId: string; text: string; callId: string }): Promise<LiveSendResult>;
   respond(input: { auth: RequestAuth; threadId: string; requestId: string; behavior: "allow" | "deny" | "answer"; message?: string; callId?: string }): Promise<LiveRespondResult>;
   queued(botId: string, threadId: string, queueId: string): boolean;
-  signedIn?(auth: RequestAuth): boolean;
+  /** Whether the person may still hold this call: signed in, and still allowed in its conversation. */
+  signedIn?(auth: RequestAuth, threadId: string): boolean;
   personKey?(auth: RequestAuth): string | undefined;
   activity(botId: string, threadId: string): LiveActivity;
-  broadcast(frame: { kind: "live.call"; botId: string; threadId: string; call: LiveCallState | null }): void;
+  /** `owner`: whose call it is (`callOwner`), for the frame to reach that person alone. */
+  broadcast(frame: { kind: "live.call"; botId: string; threadId: string; call: LiveCallState | null }, owner: string): void;
+  /** Whose call a request's is: each runs one of their own, which nobody else reads or ends. Absent, or "": the server's one. */
+  callOwner?(auth: RequestAuth): string;
   codexProgress?(frame: LiveCodexProgressFrame): void;
   /** `endpoint` null, or a `setupProblem`, refuses the call with that message (409). */
   /** `verbatim`: a call whose client asks for it only hears, and the bot's replies are spoken by the client. */
@@ -127,6 +131,7 @@ interface OpenCard {
 
 interface Call {
   state: LiveCallState;
+  owner: string;
   auth: RequestAuth;
   /** A phone's requests arrive as loopback, so this is what its unpairing ends. */
   device: string | null;
@@ -189,15 +194,26 @@ const CLOSE_REASONS: Record<string, LiveEndReason> = {
 
 export class LiveCallController {
   private readonly deps: LiveCallDeps;
-  private call: Call | null = null;
+  private readonly calls = new Map<string, Call>();
   private readonly revokedDevices = new Set<string>();
 
   constructor(deps: LiveCallDeps) {
     this.deps = deps;
   }
 
-  current(): LiveCallState | null {
-    return this.call && this.call.state.status !== "ended" ? { ...this.call.state } : null;
+  private ownerOf(auth: RequestAuth | undefined): string {
+    return (auth && this.deps.callOwner?.(auth)) || "";
+  }
+
+  current(auth?: RequestAuth): LiveCallState | null {
+    const call = this.calls.get(this.ownerOf(auth));
+    return call && call.state.status !== "ended" ? { ...call.state } : null;
+  }
+
+  /** Whether this session is someone else's running call: their relay is not this person's to report to or read. */
+  anothersSession(sessionId: string, auth: RequestAuth): boolean {
+    const owner = this.ownerOf(auth);
+    return [...this.calls.values()].some((call) => call.sessionId === sessionId && call.owner !== owner);
   }
 
   codexRefusal(auth: RequestAuth, client: LiveClient = "desktop"): string | null {
@@ -230,7 +246,8 @@ export class LiveCallController {
     // A phone app runs a relayed session only when it says it can (`relays`); older phones are sent to the desktop app.
     if (relayed && (input.client === "ios" || input.client === "android") && !(relayed === "gemini" && input.relays?.includes("gemini"))) throw new LiveSessionError(relayed === "fish" ? LIVE_FISH_NEEDS_APP : relayed === "gemini" ? LIVE_GEMINI_NEEDS_APP : LIVE_ELEVENLABS_NEEDS_APP, 400);
     if (!relayed && !input.sdp) throw new LiveSessionError("The call request was not valid.", 400);
-    if (this.call && this.call.state.status !== "ended") throw new LiveCallBusyError({ ...this.call.state });
+    const running = this.current(input.auth);
+    if (running) throw new LiveCallBusyError(running);
     if (input.device && this.revokedDevices.has(input.device)) throw new LiveCallSignedOutError();
     const key = settings.key.trim();
     const endpoint = settings.endpoint;
@@ -242,18 +259,18 @@ export class LiveCallController {
     const verbatim = Boolean(input.verbatim && settings.verbatim && endpoint.provider === "gemini" && (input.client === "desktop" || input.client === "web"));
     const call = this.newCall(input, key, endpoint, voice, verbatim);
     // Taken before the first await: a second start in the same tick is refused.
-    this.call = call;
+    this.calls.set(call.owner, call);
     let session: LiveSessionAnswer;
     try {
       session = await this.deps.createSession({ key, endpoint, sdp: relayed ? "" : input.sdp ?? "", botId: input.botId, threadId: input.threadId, voice,
         ...(endpoint.provider === "openai" && settings.standby ? { standby: true, standbyIdleSeconds: settings.standbyIdleSeconds } : {}), ...(verbatim ? { verbatim } : {}) });
     } catch (error) {
-      if (this.call === call) this.call = null;
+      if (this.calls.get(call.owner) === call) this.calls.delete(call.owner);
       this.deps.log(`[live] call failed bot=${input.botId} client=${input.client} status=${error instanceof LiveSessionError ? error.status : "error"}`);
       throw error;
     }
     const socket = "socket" in session ? session.socket : undefined;
-    if (this.call !== call) {
+    if (this.calls.get(call.owner) !== call) {
       if (socket) socket.close();
       else closeOrphanSession(this.deps, session.sessionId, key, endpoint, ATTACH_TIMEOUT_MS);
       throw new LiveSessionError("The call was cancelled.", 503);
@@ -287,38 +304,43 @@ export class LiveCallController {
     return { call: state, sdp: session.sdp };
   }
 
-  async end(callId: string): Promise<LiveCallState | null> {
-    const call = this.call;
+  async end(callId: string, auth?: RequestAuth): Promise<LiveCallState | null> {
+    const call = this.calls.get(this.ownerOf(auth));
     if (!call || call.state.callId !== callId || call.state.status === "ended") return null;
     await this.hangUp(call, "hung-up");
     return { ...call.state };
   }
 
   async shutdown(): Promise<void> {
-    const call = this.call;
-    if (!call || call.state.status === "ended") return;
-    this.command(call, { type: "session.close" });
-    this.finish(call, "shutdown");
+    for (const call of this.calls.values()) {
+      if (call.state.status === "ended") continue;
+      this.command(call, { type: "session.close" });
+      this.finish(call, "shutdown");
+    }
   }
 
   deviceRevoked(deviceId: string): LiveCallState | null {
     this.revokedDevices.add(deviceId);
     if (this.revokedDevices.size > MAX_REVOKED_DEVICES) this.revokedDevices.delete(this.revokedDevices.values().next().value!);
-    const call = this.call;
-    if (!call || call.device !== deviceId) return null;
-    return this.endSignedOut(call, null, LIVE_COPY.unpaired) ? { ...call.state } : null;
+    return this.endAll((call) => call.device === deviceId, LIVE_COPY.unpaired);
   }
 
   sessionRevoked(sessionId: string): LiveCallState | null {
-    const call = this.call;
-    if (!call || call.auth.kind !== "session" || call.auth.session.id !== sessionId) return null;
-    return this.endSignedOut(call, null) ? { ...call.state } : null;
+    return this.endAll((call) => call.auth.kind === "session" && call.auth.session.id === sessionId);
   }
 
+  private endAll(theirs: (call: Call) => boolean, copy?: string): LiveCallState | null {
+    let ended: LiveCallState | null = null;
+    for (const call of [...this.calls.values()].filter(theirs)) {
+      if (this.endSignedOut(call, null, copy)) ended = { ...call.state };
+    }
+    return ended;
+  }
 
   private newCall(input: { auth: RequestAuth; device?: string; botId: string; botName: string; threadId: string; client: LiveClient }, key: string, endpoint: LiveEndpoint, voice: string, verbatim: boolean): Call {
     return {
       state: { callId: randomUUID(), botId: input.botId, threadId: input.threadId, client: input.client, voice, startedAt: this.now(), status: "connecting" },
+      owner: this.ownerOf(input.auth),
       auth: input.auth,
       device: input.device ?? null,
       personKey: this.deps.personKey?.(input.auth),
@@ -437,7 +459,7 @@ export class LiveCallController {
     const { seconds, ...counts } = call.stats;
     this.deps.log(liveCallSummaryLine({ botId: call.state.botId, voice: call.state.voice, client: call.state.client, ...counts,
       seconds: seconds ?? (this.now() - call.state.startedAt) / 1000, end: reason }));
-    if (this.call === call) this.call = null;
+    if (this.calls.get(call.owner) === call) this.calls.delete(call.owner);
     for (const resolve of call.closeWaiters.splice(0)) resolve();
   }
 
@@ -465,7 +487,7 @@ export class LiveCallController {
   private checkIdle(call: Call): void {
     if (call.state.status !== "live" && call.state.status !== "connecting") return;
     // Talking keeps a call from idling out; it must not keep a signed-out person's call up.
-    if (this.deps.signedIn && !this.deps.signedIn(call.auth)) {
+    if (this.deps.signedIn && !this.deps.signedIn(call.auth, call.state.threadId)) {
       this.endSignedOut(call, null);
       return;
     }
@@ -903,7 +925,7 @@ export class LiveCallController {
 
   private emit(call: Call): void {
     try {
-      this.deps.broadcast({ kind: "live.call", botId: call.state.botId, threadId: call.state.threadId, call: { ...call.state } });
+      this.deps.broadcast({ kind: "live.call", botId: call.state.botId, threadId: call.state.threadId, call: { ...call.state } }, call.owner);
     } catch {
       this.recordError(call, "broadcast");
     }

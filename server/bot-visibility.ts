@@ -28,6 +28,8 @@ export interface ThreadAudiences {
   routineHome?(routine: RoutineRef): string | null;
   /** The two people a conversation shared with one person is read by (host/conversation-shares.ts), else null. */
   readers?(threadId: string): readonly string[] | null;
+  /** Server mode: a deleted room whose routines this person still has. */
+  roomGone?(groupId: string): boolean;
 }
 
 export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown };
@@ -391,6 +393,11 @@ export class VisibleSet {
     return all.filter((section) => shown.has(key(section)) || used?.has(key(section)) === false);
   }
 
+  /** A deleted room whose routines the viewer still has (host/deleted-owners.ts). */
+  goneRoom(groupId: string): boolean {
+    return this.audiences?.roomGone?.(groupId) ?? false;
+  }
+
   /** A routine that lives in someone's private chat is theirs alone in server mode: no other member and no admin. */
   routineShown(routine: RoutineRef): boolean {
     const home = this.audiences?.routineHome?.(routine) ?? null;
@@ -454,10 +461,10 @@ export function pathSubject(path: string): PathSubject | null {
 }
 
 /** The conversations a request names outside `/api/threads/<id>` (pathSubject): a bot's or a room's task in the path,
- * and `?threadId=`. */
+ * and `?threadId=`. `tasks/delete` is the bulk route and names no conversation: its ids are in the body. */
 export function requestThreadIds(path: string, query: URLSearchParams): string[] {
   const ids = query.getAll("threadId").filter(Boolean);
-  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/([\w-]+)(?:\/|$)/.exec(path);
+  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/(?!delete(?:\/|$))([\w-]+)(?:\/|$)/.exec(path);
   return task ? [task[1]!, ...ids] : ids;
 }
 
@@ -753,7 +760,7 @@ export function webhookVisible(value: { botId?: unknown; groupId?: unknown }, vi
 export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean {
   if (visible.everything) return true;
   if (!visible.routineShown(value)) return false;
-  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId);
+  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId) || visible.goneRoom(value.groupId);
   return typeof value.botId === "string" && visible.bot(value.botId);
 }
 

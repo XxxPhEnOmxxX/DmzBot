@@ -32,9 +32,16 @@ describe("the route-permission table", () => {
     expect(unused.map((entry) => `${entry.methods.join(",")} ${entry.path}`)).toEqual([]);
   });
 
-  // Server mode gives any person these on purpose, which local mode keeps to its admin (2026-12-17-06: whether bots have X;
-  // the plan's count is for who manages providers, server/routes/x-connector.ts).
-  const RELEASED = new Set(["/api/x/status"]);
+  // Server mode gives any person these on purpose, which local mode keeps to its admin. Each is checked per person
+  // where the comment says.
+  const RELEASED = new Set([
+    // 2026-12-17-02, a conversation's notes, its own person's alone: server/routes/bot-memory.ts
+    "/api/bots/:id/memory/thread/:id",
+    // 2026-12-17-08, voice: server/host/voice-access.ts
+    "/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
+    // 2026-12-17-06, whether bots have X; the plan's count is for who manages providers: server/routes/x-connector.ts
+    "/api/x/status",
+  ]);
 
   it("never gives a person more than the scope gate does", () => {
     const wrong: string[] = [];
