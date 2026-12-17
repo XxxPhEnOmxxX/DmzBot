@@ -7,7 +7,8 @@
 // turn someone else wrote into, not a chat anyone else reads, a routine or a webhook. The relay checks it again on every
 // call. Off a team nothing changes.
 // In server mode (`server` rules) the "team" is this installation: e-mail and calendar are always each person's own, a
-// person's connections serve only the bots they allow, and MCP servers stay the company's.
+// person's connections serve only the bots they allow, and an MCP server is each person's only once someone who manages
+// connectors chose that for it.
 // What the team hasn't connected yet becomes `person` as it is first connected (cardRefusal, serverAdded), so one
 // person's account is never everyone's unless an admin chose that.
 import { createHash } from "node:crypto";
@@ -25,6 +26,7 @@ import { sendsCredentials } from "../mcp-probe.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type McpOAuthClientConfig, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
 import { knownMcpServerApp, type McpServerApp } from "../mcp-server-app.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
+import { POSTIZ_SERVER } from "../../shared/postiz.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import { projectApiKey } from "../composio-session.ts";
 import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess } from "../team-connections.ts";
@@ -52,6 +54,8 @@ export interface ServerConnectionRules {
    * turn of theirs saves can be read by them. */
   bots(person: string): Array<{ id: string; name: string; sharedFolder: boolean }>;
 }
+
+export type PersonalRefusal = "serverError.mcp.personal.address" | "serverError.mcp.personal.companyKey" | "serverError.mcp.personal.oneHeader";
 
 /** Apps that read a person's mail or calendar: always each person's own in server mode, never the company's. */
 export const PERSONAL_APPS: readonly string[] = ["gmail", "googlecalendar", "outlook"];
@@ -136,7 +140,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const claimNew = (kind: "app" | "mcp", id: string) => {
     if (scopes.claimNew(kind, id)) console.log(`[team connections] ${id} (${kind}) is new here: each person connects their own`);
   };
-  // Server mode: MCP servers stay the company's until each person can connect their own (PR 2).
+  // Server mode: no server becomes each person's unasked (routes/team-connections.ts takes the choice).
   if (team && !rules) {
     scopes.keepExistingServers(Object.keys(deps.cfg().mcpServers ?? {}));
     deps.mcpOAuth.onFirstSignInNeed((name, url) => {
@@ -167,7 +171,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     const tools = appToolsFor(bot, await appsConnected(as));
     return tools.length ? { ...bridge, env: { ...bridge.env, [APP_TOOLS_ENV]: JSON.stringify(tools), [APP_TOOL_NAMES_ENV]: names } } : bridge;
   };
-  const personMcp = () => (team && !rules ? scopes.person("mcp") : []);
+  const personMcp = () => (team ? scopes.person("mcp") : []);
   let ownAppsRead: { at: number; read: Promise<Array<{ person: string; email: string; services: Record<string, Composio.ConnectorServiceState> | null }>> } | null = null;
   /** Every member's own installation's apps (null where it could not be read), read once for reads close together. */
   const ownAppsServices = () => {
@@ -316,6 +320,13 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     rules,
     personApps,
     personMcp,
+    /** Server mode: why a server can't be made each person's own; null when it can. One that carries the company's
+     * credential would hand it to nobody or to everyone, so the company removes it first. */
+    personalRefusal(name: string, server: StoredMcpServer): PersonalRefusal | null {
+      if (!isRemoteMcpServer(server) || server.runsOn) return "serverError.mcp.personal.address";
+      if (sendsCredentials(server) || (name === POSTIZ_SERVER && deps.cfg().postiz?.key?.trim())) return "serverError.mcp.personal.companyKey";
+      return Object.keys(server.headers).length > 1 ? "serverError.mcp.personal.oneHeader" : null;
+    },
     link,
     turnPerson,
     /** Server mode: whether a person's own sign-ins serve a bot now, for a connection kept elsewhere (GitHub). Whose

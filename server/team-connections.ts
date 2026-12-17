@@ -458,10 +458,13 @@ export class PeopleConnections {
     if (keys.people[person]) { delete keys.people[person]; this.write("mcp-keys.json", keys); }
     const grants = this.grants();
     if (grants?.people[person]) { delete grants.people[person]; this.write(GRANTS_FILE, grants); }
+    // Each sign-in is dropped here at once; telling its provider comes after, and its failure keeps nothing.
+    const revoked = PERSON.test(person) && existsSync(join(this.dir, "mcp-oauth", `${person}.json`)) ? this.oauth(person).signOutAll() : null;
     this.managers.get(person)?.dispose();
     this.managers.delete(person);
     rmSync(join(this.dir, "mcp-oauth", `${person}.json`), { force: true });
     if (PERSON.test(person)) rmSync(join(this.dir, "github", person), { recursive: true, force: true });
+    await revoked;
     if (left) await this.finishRemovals();
   }
 }

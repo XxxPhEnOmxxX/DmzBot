@@ -421,8 +421,15 @@ export class McpOAuthManager {
     this.store.delete(name);
     const token = record?.tokens?.refresh ?? record?.tokens?.access;
     if (record?.revocationEndpoint && token) {
-      await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined).catch(() => undefined);
+      const told = await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined).then(({ status }) => status < 400, () => false);
+      // Security: the name alone; the address and the token stay out of the log.
+      if (!told) console.warn(`[mcp] couldn't revoke the sign-in to ${name} at its provider; it was deleted here`);
     }
+  }
+
+  /** Every sign-in this manager holds: each is deleted before the first provider is told. */
+  async signOutAll(): Promise<void> {
+    await Promise.all(this.store.entries().map(([name, url]) => this.signOut(name, url)));
   }
 
   forget(name: string): void {

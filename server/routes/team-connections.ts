@@ -94,7 +94,12 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
       if (kind === "mcp") {
         const found = server(id);
         if (!found) return json(res, 404, { error: mcpServerNotFound(id) });
-        if (scope === "person" && !isRemoteMcpServer(found)) return json(res, 409, { error: "Only a server reached by its address can be connected by each person." });
+        if (scope === "person" && deps.host.rules) {
+          // Taking a server from the company while nobody can hold a connection would leave everyone without it.
+          if (!deps.host.rules.available()) { const off = UNAVAILABLE(deps.host.rules); return json(res, off.status, off.body); }
+          const refusal = deps.host.personalRefusal(id, found);
+          if (refusal) return json(res, 409, { ...userError(refusal) });
+        } else if (scope === "person" && !isRemoteMcpServer(found)) return json(res, 409, { error: "Only a server reached by its address can be connected by each person." });
       }
       if (deps.host.rules && kind === "app" && scope === "team" && PERSONAL_APPS.includes(id)) {
         return json(res, 409, { error: `${appLabel(id)} reads a person's mail or calendar, so each person connects their own.` });
