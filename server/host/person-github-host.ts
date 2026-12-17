@@ -4,16 +4,23 @@
 import { provideGitActor } from "../github/git-access.ts";
 import { createGithubSignIn, type GithubSignIn, type GithubSignInDeps } from "../github/sign-in.ts";
 import { provideGithubSignIn } from "../github/token.ts";
+import { personKeyOf } from "../person-key.ts";
 import { createPersonGithub, type PersonGithubDeps } from "./person-github.ts";
 
-export function createGithubHost({ perPerson, signIn: deps, turns }: {
+export function createGithubHost({ perPerson, signIn: deps, turns, people }: {
   perPerson: boolean;
   signIn: Omit<GithubSignInDeps, "team">;
   turns: PersonGithubDeps;
+  /** Server mode: the directory, by person id and by person key. */
+  people?: { onPersonChanged(listener: (personIds: string[]) => void): unknown; isActive(person: string): boolean };
 }): GithubSignIn {
   const signIn = createGithubSignIn({ ...deps, team: perPerson });
   provideGithubSignIn(signIn);
   if (perPerson) {
+    // A code still waiting to be entered on github.com would otherwise write their sign-in back after they left.
+    people?.onPersonChanged((ids) => {
+      for (const key of ids.map(personKeyOf)) if (!people.isActive(key)) signIn.forgetPerson(key);
+    });
     const github = createPersonGithub(turns);
     provideGitActor((threadId) => (threadId ? github.actingFor(threadId) : null));
   }

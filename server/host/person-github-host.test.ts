@@ -1,6 +1,6 @@
 // The server's GitHub in server mode (2026-12-17-21): the sign-in an administrator made before belongs to nobody's bots,
 // with the bot box off too.
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { provideGitActor } from "../github/git-access.ts";
 import { createGitCredentialRoutes, resetGitCredentials, unboxedGitCredential } from "../github/git-credential.ts";
 import type { GhTools } from "../github/gh-cli.ts";
 import { githubToken, provideGithubSignIn } from "../github/token.ts";
+import { personKeyOf } from "../person-key.ts";
 import { createGithubHost } from "./person-github-host.ts";
 
 const SAVED = ["github", "pat", "11FIXTURE0", "z".repeat(40)].join("_");
@@ -40,6 +41,24 @@ describe("the server's GitHub", () => {
     expect(unboxedGitCredential({})).toBeNull();
     expect(await githubToken("owner")).toBeNull();
     expect(await githubToken(null)).toBeNull();
+  });
+
+  it("forgets a person who is deactivated, sign-in file and all", () => {
+    let changed: (ids: string[]) => void = () => {};
+    const active = new Set([personKeyOf("ana")]);
+    createGithubHost({
+      perPerson: true, signIn: { dataDir, vault: { githubToken: () => null, setGithubToken: () => {} }, tools },
+      turns: { ownerOf: () => null, requester: () => null, botOf: () => undefined, serves: () => false, available: () => false },
+      people: { onPersonChanged: (listener) => { changed = listener; }, isActive: (person) => active.has(person) },
+    });
+    const folder = join(dataDir, "people-connections", "github", personKeyOf("ana"));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "token.json"), "{}");
+    changed(["ana"]);
+    expect(existsSync(folder)).toBe(true);
+    active.clear();
+    changed(["ana"]);
+    expect(existsSync(folder)).toBe(false);
   });
 
   it("in local mode keeps the server's one for its bots", async () => {
