@@ -11,7 +11,7 @@ import type { LookupFunction, Socket } from "node:net";
 import { resolveTarget, type ResolvedAddress } from "../browser/egress/gate.ts";
 import { isFixedBlock } from "../safe-fetch.ts";
 import { guardedHandler, trimmedHeaderValues, unsendableHeader, unusableCredentialBody } from "./broker-headers.ts";
-import { MAX_REFUSABLE_CALL_BYTES, refusedCallAnswer } from "./broker-mcp-refusal.ts";
+import { closedCallAnswer, MAX_REFUSABLE_CALL_BYTES, refusedCallAnswer } from "./broker-mcp-refusal.ts";
 import type { McpServerApp } from "../mcp-server-app.ts";
 
 export const BROKER_TOKEN_PREFIX = "dmz_t0_";
@@ -29,6 +29,9 @@ export interface BrokerGrant {
   headers: Record<string, string>;
   /** On an MCP server's grant for a turn: its name, so a tool call it refuses with HTTP 401 is answered in words (broker-mcp-refusal.ts). */
   mcpServer?: string;
+  /** Asked before each request the grant forwards: a person's own MCP server is used only while this answers true.
+   * Security: an error is a refusal. */
+  allowed?(): boolean;
   /** With `mcpServer`: the connected app that refusal points the bot to instead. */
   mcpApp?: McpServerApp;
   /** A grant that answers its requests itself once the token is checked (the github grant, broker-github.ts): it adds
@@ -162,7 +165,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     for (const name of Object.keys(input.grants)) if (!GRANT.test(name)) throw new Error(`Not a grant name: ${name.slice(0, 40)}`);
     const token = `${BROKER_TOKEN_PREFIX}${randomBytes(24).toString("hex")}`;
     const expiresAt = now() + (input.ttlMs ?? (bound === "process" ? BROKER_PROCESS_TTL_MS : BROKER_THREAD_TTL_MS));
-    const grants = Object.fromEntries(Object.entries(input.grants).map(([name, grant]) => [name, { upstream: grant.upstream, headers: trimmedHeaderValues(grant.headers), ...(grant.mcpServer ? { mcpServer: grant.mcpServer } : {}), ...(grant.mcpApp ? { mcpApp: { ...grant.mcpApp } } : {}), ...(grant.serve ? { serve: grant.serve } : {}) }]));
+    const grants = Object.fromEntries(Object.entries(input.grants).map(([name, grant]) => [name, { upstream: grant.upstream, headers: trimmedHeaderValues(grant.headers), ...(grant.mcpServer ? { mcpServer: grant.mcpServer } : {}), ...(grant.mcpApp ? { mcpApp: { ...grant.mcpApp } } : {}), ...(grant.serve ? { serve: grant.serve } : {}), ...(grant.allowed ? { allowed: grant.allowed } : {}) }]));
     tokens.set(hashToken(token).toString("hex"), { hash: hashToken(token), botId: input.botId ?? null, threadId: input.threadId ?? null, expiresAt, grants, bound });
     return { token, botId: input.botId ?? null, threadId: input.threadId ?? null, expiresAt, grants };
   };
@@ -204,6 +207,20 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     const prefix = inPath ? `/b/${token}/${grant}` : `/g/${grant}`;
     const verdict = lookup(token, grant);
     if (!verdict.ok) return refuse(verdict.status, verdict.error);
+    const { allowed } = verdict.grant;
+    let open = !allowed;
+    try { if (allowed) open = allowed() === true; } catch {}
+    if (!open) {
+      stats.refused += 1;
+      const sent: Buffer[] = [];
+      let bytes = 0;
+      req.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes <= MAX_REFUSABLE_CALL_BYTES) sent.push(chunk); });
+      req.once("end", () => {
+        const answer = req.method === "POST" && bytes <= MAX_REFUSABLE_CALL_BYTES ? closedCallAnswer(verdict.grant.mcpServer ?? grant, Buffer.concat(sent).toString("utf8")) : null;
+        res.writeHead(answer === null ? 403 : 200, { "content-type": "application/json", "cache-control": "no-store" }).end(answer ?? JSON.stringify({ error: "not_allowed" }));
+      });
+      return;
+    }
     if (verdict.grant.serve) {
       stats.forwarded += 1;
       return verdict.grant.serve({ req, res, path, query, prefix, ...(requestFn ? { request: requestFn } : {}) });

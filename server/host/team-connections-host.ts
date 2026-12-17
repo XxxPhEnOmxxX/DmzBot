@@ -7,7 +7,8 @@
 // turn someone else wrote into, not a chat anyone else reads, a routine or a webhook. The relay checks it again on every
 // call. Off a team nothing changes.
 // In server mode (`server` rules) the "team" is this installation: e-mail and calendar are always each person's own, a
-// person's connections serve only the bots they allow, and MCP servers stay the company's.
+// person's connections serve only the bots they allow, and an MCP server is each person's only once someone who manages
+// connectors chose that for it.
 // What the team hasn't connected yet becomes `person` as it is first connected (cardRefusal, serverAdded), so one
 // person's account is never everyone's unless an admin chose that.
 import { createHash } from "node:crypto";
@@ -24,10 +25,14 @@ import { type McpOAuthManager, type McpRefreshOutcome, type McpSignInPhase, with
 import { sendsCredentials } from "../mcp-probe.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type McpOAuthClientConfig, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
 import { knownMcpServerApp, type McpServerApp } from "../mcp-server-app.ts";
+import { MCP_CALL_CHECK, type GuardedMcp } from "../bot-box/broker-mcp.ts";
+import { serverLine } from "../server-lines.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
+import { POSTIZ_SERVER } from "../../shared/postiz.ts";
+import { postizCloud, postizEntryMethod, postizKeyUrl, postizSignInUrl, savedPostizAddress } from "../postiz/connection.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import { projectApiKey } from "../composio-session.ts";
-import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess } from "../team-connections.ts";
+import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess, type PeopleConnectionsOptions } from "../team-connections.ts";
 import { APP_TOOL_NAMES_ENV, APP_TOOLS_ENV, appToolsFor } from "../connector-app-tools.ts";
 import type { ConnectorScopes } from "../../shared/connector-scopes.ts";
 import { allowsTool, canUseMcpServer, type ToolScope } from "../../shared/tool-scope.ts";
@@ -52,6 +57,11 @@ export interface ServerConnectionRules {
    * turn of theirs saves can be read by them. */
   bots(person: string): Array<{ id: string; name: string; sharedFolder: boolean }>;
 }
+
+/** Who is at the browser a sign-in came back to, and the language it asks for. */
+export interface CallbackBrowser { person(): string | null; /** Whether they may manage connectors now. */ manages?(): boolean; language?: string }
+
+export type PersonalRefusal = "serverError.mcp.personal.address" | "serverError.mcp.personal.companyKey" | "serverError.mcp.personal.oneHeader";
 
 /** Apps that read a person's mail or calendar: always each person's own in server mode, never the company's. */
 export const PERSONAL_APPS: readonly string[] = ["gmail", "googlecalendar", "outlook"];
@@ -96,6 +106,8 @@ export interface TeamConnectionsHostDeps {
   /** Whether this bot's turn in this conversation runs at Full access: its tools/list then offers the apps' sandbox, unless its
    * scopes limit its apps. */
   fullAccess?(botId: string, threadId: string): boolean;
+  /** A Vault item, for a person's key that is kept there. */
+  vaultSecret?: PeopleConnectionsOptions["vaultSecret"];
   composio: Pick<typeof Composio, "configured" | "mcpIntegration" | "connectedServices" | "verifiedConnectedServiceSlugs" | "authorizeService" | "removeService" | "listToolkits">;
 }
 
@@ -126,6 +138,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     ...(deps.onSettled ? { onSettled: deps.onSettled } : {}),
     ...(deps.onRefresh ? { onRefresh: deps.onRefresh } : {}),
     ...(deps.onPersonChanged ? { onChanged: deps.onPersonChanged } : {}),
+    ...(deps.vaultSecret ? { vaultSecret: deps.vaultSecret } : {}),
   });
   const personApps = () => (!team ? [] : rules ? [...new Set([...PERSONAL_APPS, ...scopes.person("app")])].sort() : scopes.person("app"));
   const via = (access?: PersonAppsAccess | null) => asPerson(deps.cfg(), access);
@@ -139,7 +152,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const claimNew = (kind: "app" | "mcp", id: string) => {
     if (scopes.claimNew(kind, id)) console.log(`[team connections] ${id} (${kind}) is new here: each person connects their own`);
   };
-  // Server mode: MCP servers stay the company's until each person can connect their own (PR 2).
+  // Server mode: no server becomes each person's unasked (routes/team-connections.ts takes the choice).
   if (team && !rules) {
     scopes.keepExistingServers(Object.keys(deps.cfg().mcpServers ?? {}));
     deps.mcpOAuth.onFirstSignInNeed((name, url) => {
@@ -170,7 +183,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     const tools = appToolsFor(bot, await appsConnected(as));
     return tools.length ? { ...bridge, env: { ...bridge.env, [APP_TOOLS_ENV]: JSON.stringify(tools), [APP_TOOL_NAMES_ENV]: names } } : bridge;
   };
-  const personMcp = () => (team && !rules ? scopes.person("mcp") : []);
+  const personMcp = () => (team ? scopes.person("mcp") : []);
   let ownAppsRead: { at: number; read: Promise<Array<{ person: string; email: string; services: Record<string, Composio.ConnectorServiceState> | null }>> } | null = null;
   /** Every member's own installation's apps (null where it could not be read), read once for reads close together. */
   const ownAppsServices = () => {
@@ -301,15 +314,43 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     });
   };
 
+  /** Where a person's own sign-in and key for a server go. Postiz has an endpoint for each, at the address the company
+   * set: its sign-in is Postiz Cloud's alone (null on a company's own Postiz). Every other server has the one address. */
+  const ownTargets = (name: string, url: string): { signIn: string | null; key: string } => {
+    const stored = rules && name === POSTIZ_SERVER ? teamServer(name) : null;
+    const postiz = deps.cfg().postiz;
+    if (!stored || !isRemoteMcpServer(stored) || postizEntryMethod(stored, postiz) === null) return { signIn: url, key: url };
+    const address = savedPostizAddress(postiz);
+    return { signIn: address === postizCloud() ? postizSignInUrl() : null, key: postizKeyUrl(address) };
+  };
+
   const personSpec = async (person: string, name: string, spec: Extract<McpServerSpec, { url: string }>): Promise<McpServerSpec | null> => {
     const manager = people.oauth(person);
-    if (manager.authState(name, spec.url) === "signed-in") {
-      const token = await manager.accessToken(name, spec.url);
-      if (token) return { ...spec, headers: { Authorization: `Bearer ${token}` } };
+    const at = ownTargets(name, spec.url);
+    if (at.signIn && manager.authState(name, at.signIn) === "signed-in") {
+      const token = await manager.accessToken(name, at.signIn);
+      if (token) return { ...spec, url: at.signIn, headers: { Authorization: `Bearer ${token}` } };
     }
-    const key = people.key(person, name, spec.url);
+    const key = people.key(person, name, at.key);
     // The team's own headers never ride along: only this person's.
-    return key ? { ...spec, headers: { [key.header]: key.value } } : null;
+    return key ? { ...spec, url: at.key, headers: { [key.header]: key.value } } : null;
+  };
+
+  /** Server mode: what a person's own server was mounted with is checked again at each call (bot-box/broker.ts): the turn
+   * still acts for them in their chat, the bot is still allowed, and the sign-in or key is the one sent. */
+  const checkedAtEachCall = (own: McpServerSpec, person: string, name: string, url: string, threadId: string, botId: string): McpServerSpec => {
+    const sent = JSON.stringify("headers" in own ? own.headers : {});
+    const signedIn = () => people.oauth(person).authState(name, url) === "signed-in";
+    const wasSignedIn = signedIn();
+    const atThatAddress = () => {
+      const now = teamServer(name);
+      if (!now || !isRemoteMcpServer(now)) return false;
+      const at = ownTargets(name, now.url);
+      return (wasSignedIn ? at.signIn : at.key) === url;
+    };
+    const holds = () => turnPerson(threadId, undefined, botId) === person && scopes.scope("mcp", name) === "person" && atThatAddress()
+      && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url))) === sent);
+    return Object.assign(own, { [MCP_CALL_CHECK]: holds } satisfies GuardedMcp);
   };
 
   return {
@@ -317,8 +358,16 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     scopes,
     people,
     rules,
+    ownTargets,
     personApps,
     personMcp,
+    /** Server mode: why a server can't be made each person's own; null when it can. One that carries the company's
+     * credential would hand it to nobody or to everyone, so the company removes it first. */
+    personalRefusal(name: string, server: StoredMcpServer): PersonalRefusal | null {
+      if (!isRemoteMcpServer(server) || server.runsOn) return "serverError.mcp.personal.address";
+      if (sendsCredentials(server) || (name === POSTIZ_SERVER && deps.cfg().postiz?.key?.trim())) return "serverError.mcp.personal.companyKey";
+      return Object.keys(server.headers).length > 1 ? "serverError.mcp.personal.oneHeader" : null;
+    },
     link,
     turnPerson,
     /** Server mode: whether a person's own sign-ins serve a bot now, for a connection kept elsewhere (GitHub). Whose
@@ -482,7 +531,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         const spec = all[name];
         if (!spec || !("url" in spec)) continue;
         const own = await personSpec(person, name, spec);
-        if (own) out[name] = own;
+        if (own && "url" in own) out[name] = rules ? checkedAtEachCall(own, person, name, own.url, threadId, bot.id) : own;
       }
       return out;
     },
@@ -569,10 +618,19 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     },
 
     /** The public MCP sign-in callback: the team's flows first, then each member's own. */
-    async mcpCallback(host: string | undefined, search: string): Promise<{ status: number; text: string }> {
+    async mcpCallback(host: string | undefined, search: string, browser?: CallbackBrowser): Promise<{ status: number; text: string }> {
+      // Security: on a server a sign-in is finished only in the signed-in browser of whoever it belongs to, before the
+      // provider is asked anything. Otherwise whoever they send the link to would leave their own account saved there.
+      const refused = () => ({ status: 403, text: serverLine(browser?.language?.split(/[,;]/)[0], "server.mcp.signIn.notYourBrowser") });
+      const company = rules ? deps.mcpOAuth.awaiting(host, search) : null;
+      if (company) {
+        const viewer = browser?.person();
+        if (!viewer || viewer !== company.startedBy || browser?.manages?.() !== true) return refused();
+      }
       const shared = await deps.mcpOAuth.publicCallback(host, search);
       if (shared.status !== 400) return shared;
-      for (const manager of people.liveManagers()) {
+      for (const [person, manager] of people.liveByPerson()) {
+        if (rules && manager.awaiting(host, search) && browser?.person() !== person) return refused();
         const answer = await manager.publicCallback(host, search);
         if (answer.status !== 400) return answer;
       }

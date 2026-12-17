@@ -134,7 +134,7 @@ const keysSchema = z.object({
   v: z.literal(1),
   people: z.record(z.string(), z.object({
     email: z.string(),
-    servers: z.record(z.string(), z.object({ url: z.string(), header: z.string(), value: z.string() })).default({}),
+    servers: z.record(z.string(), z.object({ url: z.string(), header: z.string(), value: z.string(), vaultItem: z.string().optional() })).default({}),
   })).default({}),
 });
 /** Which bots a person let their connections serve. `owner`: the bot's owner when they chose, whose bot they chose it for. */
@@ -154,7 +154,8 @@ const projectAppsSchema = z.object({
 });
 type ProjectAppsFile = z.infer<typeof projectAppsSchema>;
 type KeysFile = z.infer<typeof keysSchema>;
-export interface PersonKey { url: string; header: string; value: string }
+/** `vaultItem`: the key is in the person's Vault and nowhere else (`value` stays empty); read at each use. */
+export interface PersonKey { url: string; header: string; value: string; vaultItem?: string }
 export interface BrokerAccess { url: string; token: string }
 /** A member's own Composio user in the team's project: what `cfg.composio` is for a call made as them. */
 export interface ProjectAccess { composio: { apiKey: string; userId: string; sessionId?: string } }
@@ -194,6 +195,8 @@ export interface PeopleConnectionsOptions {
   /** A member signed in again, saved a key or started connecting an app: what was known about their old one is stale. */
   onChanged?: (person: string, kind: ConnectionKind, id: string) => void;
   fetchImpl?: typeof fetch;
+  /** A Vault item a saved key points at. */
+  vaultSecret?: (id: string) => { value: string; person?: string } | null | undefined;
 }
 
 /** Each member's own connections: never read by a route that answers with them, never copied into a turn but theirs. */
@@ -346,9 +349,16 @@ export class PeopleConnections {
     });
   }
 
+  /** Which bots it serves is My connections' choice (`allows`), for a key in the Vault too: the Vault item's own list is
+   * for its other uses, and a member can't widen it there. */
   key(person: string, name: string, url: string): PersonKey | null {
     const held = this.keys().people[person]?.servers[name];
-    return held && held.url === url ? held : null;
+    if (!held || held.url !== url) return null;
+    if (!held.vaultItem) return held;
+    const secret = this.options.vaultSecret?.(held.vaultItem);
+    // Security: only the person's own item.
+    if (!secret || secret.person !== person) return null;
+    return { ...held, value: personKeyHeader([held.header], secret.value).value };
   }
   putKey(person: string, email: string, name: string, key: PersonKey): void {
     if (!PERSON.test(person)) throw new Error("invalid person");
@@ -400,6 +410,10 @@ export class PeopleConnections {
   /** Managers with a flow that may be waiting for its callback (made in this process). */
   liveManagers(): McpOAuthManager[] {
     return [...this.managers.values()];
+  }
+  /** Each live manager with whose it is. */
+  liveByPerson(): Array<[person: string, manager: McpOAuthManager]> {
+    return [...this.managers.entries()];
   }
   /** Everyone who signed in to a server at this address. */
   signedInPeople(name: string, url: string): Array<{ person: string; email: string }> {
@@ -458,10 +472,13 @@ export class PeopleConnections {
     if (keys.people[person]) { delete keys.people[person]; this.write("mcp-keys.json", keys); }
     const grants = this.grants();
     if (grants?.people[person]) { delete grants.people[person]; this.write(GRANTS_FILE, grants); }
+    // Each sign-in is dropped here at once; telling its provider comes after, and its failure keeps nothing.
+    const revoked = PERSON.test(person) && existsSync(join(this.dir, "mcp-oauth", `${person}.json`)) ? this.oauth(person).signOutAll() : null;
     this.managers.get(person)?.dispose();
     this.managers.delete(person);
     rmSync(join(this.dir, "mcp-oauth", `${person}.json`), { force: true });
     if (PERSON.test(person)) rmSync(join(this.dir, "github", person), { recursive: true, force: true });
+    await revoked;
     if (left) await this.finishRemovals();
   }
 }

@@ -2621,6 +2621,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - "Não existe essa do dono do Bot compartilhar o acesso ao mesmo bot para outra pessoa"; bot usado por várias pessoas é da organização, do setor ou da equipe, e "quem define isso é o admin";
   - o admin "pode permitir que bots pessoais de outras pessoas possam conversar com o bot da organização, do setor". Hoje só o DmzBot de cada pessoa alcança esses bots; para os outros bots pessoais falta plano próprio.
 
+<a id="porta-443-no-ci"></a>
+
+## 2026-12-17 — O teste do instalador libera a porta 443 na máquina do GitHub
+
+- **Pergunta:** "Posso abrir esse ajuste no teste do instalador (2026-12-17-53)?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-53.
+- **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
+- **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.
+
 <a id="webhooks-chief-e-sites-internos"></a>
 
 ## 2026-12-17 — Webhooks só do autor, tentativas em nome de quem pediu e sites internos no navegador
@@ -2675,3 +2685,20 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - nos dois visores ao vivo e no visor desktop, tomar o controle, clicar, digitar, navegar, abrir aba, enviar arquivo e responder a login pedem acesso `chat` ou `edit` ao bot, conferido na hora do uso, pela mesma regra do portão de rede da 2026-12-17-50;
   - quem só pode ver assiste, e a tela não oferece o controle e diz o motivo;
   - quem é rebaixado perde o controle e continua assistindo; quem perde o acesso tem o visor fechado.
+
+<a id="enderecos-internos-liberados"></a>
+
+## 2026-12-17 — Endereços internos liberados por um administrador, e a prévia do bot desenhada à parte
+
+- **Pergunta:** "Posso seguir com os três: liberar o Postiz da empresa, liberar sites internos no navegador dos bots e desenhar a prévia à parte?"
+- **Citação:** "Oide" (lido como "Pode")
+- **Escopo:** 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54.
+- **Validade:** permanente no modo servidor; as três vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - quem tem `agents.network` libera um endereço exato, nunca faixa nem curinga, e cada liberação fica na Auditoria;
+  - duas listas, vazias no começo: a dos aplicativos (o Postiz da empresa, que não vale para o navegador nem para outros apps) e a dos sites para o navegador dos bots;
+  - metadados da nuvem, Docker, portas do próprio DmzBot e portas comuns de banco nunca são liberados; o endereço é conferido a cada conexão e a cada redirecionamento;
+  - o usuário aceitou o risco de uma página maliciosa da internet tentar agir num site interno liberado no navegador;
+  - a ADR 0012 (§5.1, "Nenhuma política abre um bloqueio fixo") é emendada antes do código;
+  - a chave sem efeito (`ServerSitesRow`) sai da tela;
+  - a prévia do site que o bot está montando só tem o desenho aprovado: cada bot vê só a própria, sem administrador, e o desenho volta ao usuário antes do código.
