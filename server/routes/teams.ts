@@ -24,7 +24,7 @@ import { createTeamBackup, importTeamBackup } from "../team-backup.ts";
 import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-library.ts";
 import { withCatalogPictures } from "../team-library-pictures.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { requireSender, type RequestAuth } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -186,6 +186,8 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         importVisibility = serverPeople ? visibilityFromAccess(accessFromVisibility(parsed.visibility), teamCreator(auth).createdBy ?? null) : parsed.visibility;
       }
       const body = await readBody(req, MAX_TEAM_BACKUP_BYTES);
+      // The folder was judged before the body; asked again of who the sender is now.
+      if (projectCwd !== null && !mayRunCommands(requireSender(req, auth))) return json(res, 403, permissionRefusal("bots.trust"));
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
