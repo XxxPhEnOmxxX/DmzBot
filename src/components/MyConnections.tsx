@@ -24,9 +24,11 @@ const RECHECK_MS = 5_000;
 
 /** A person's own accounts and the bots they serve. Nothing at all on a server without personal connections.
  * `onApps` hears which apps are listed here, so the company's catalog leaves them out: none while there is no section or
- * it is closed, when their tiles there say why. */
-export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }) {
+ * it is closed, when their tiles there say why. `standalone` is for when this is the whole screen: it then says that it is
+ * loading, or that the read failed, where beside the catalog it says nothing. */
+export function MyConnections({ onApps, standalone }: { onApps?: (slugs: string[]) => void; standalone?: boolean }) {
   const [mine, setMine] = useState<Mine | null>(null);
+  const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [signIn, setSignIn] = useState<{ slug: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,9 +37,12 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
   const load = useCallback(() => {
     const read = ++reads.current;
     return api<Mine>(PATH).then((answer) => {
-      if (read === reads.current) setMine(answer);
+      if (read !== reads.current) return;
+      setMine(answer);
+      setUnread(false);
     }, () => {
       // Refused or absent: this server or this session has none, which is not this person's error to read.
+      if (read === reads.current) setUnread(true);
     });
   }, []);
   useEffect(() => {
@@ -82,6 +87,18 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
   const listed = mine?.available ? (mine.apps ?? []).map((app) => app.slug).join(",") : "";
   useEffect(() => { onApps?.(listed ? listed.split(",") : []); }, [listed, onApps]);
 
+  if (standalone && !mine) {
+    return unread ? (
+      <div role="alert" className="flex flex-col items-start gap-3 px-2">
+        <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.empty.errorTitle")}</p>
+        <button type="button" className={ACTION} onClick={() => { setUnread(false); void load(); }}>{t("connectors.action.retry")}</button>
+      </div>
+    ) : (
+      <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-secondary">
+        <Loader2 size={14} className="animate-spin" /> {t("connectors.loadingCatalog")}
+      </div>
+    );
+  }
   if (!mine || mine.available === undefined) return null;
   const blocked = mine.checking ? t("serverError.connections.checking") : !mine.available ? t("serverError.connections.unavailable") : null;
   // With no Composio key there is no app to connect, but which bots her own sign-ins serve is still hers to choose.

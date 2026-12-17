@@ -9,10 +9,11 @@ import { forgetIdentity } from "@/identity/use-identity";
 import { setLocale } from "@/lib/i18n";
 import { scriptFetch, settle } from "@/testing/identity-dom";
 
-const f = vi.hoisted(() => ({ asked: [] as string[] }));
+const f = vi.hoisted(() => ({ asked: [] as string[], mine: null as (() => Promise<unknown>) | null }));
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string) => {
     f.asked.push(path);
+    if (path === "/api/team/my-connections" && f.mine) return f.mine();
     if (path === "/api/team/my-connections") return { available: true, apps: [{ slug: "gmail", name: "Gmail", connected: false }], bots: [] };
     throw new Error(`forbidden ${path}`);
   }),
@@ -35,7 +36,7 @@ const open = async (permissions: Permission[] | null) => {
   await act(async () => { await settle(); });
 };
 
-beforeEach(() => { setLocale("en"); f.asked.length = 0; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { setLocale("en"); f.asked.length = 0; f.mine = null; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe("the Apps page in server mode", () => {
@@ -57,6 +58,46 @@ describe("the Apps page in server mode", () => {
     await open([]);
     expect(host.textContent).toContain("Only an admin of this installation can connect apps here.");
     expect(f.asked).toEqual([]);
+  });
+
+  it("says it is loading until the connections are read", async () => {
+    f.mine = () => new Promise(() => {});
+    await open(["connections.own"]);
+    expect(host.textContent).toContain("Loading catalog");
+  });
+
+  it("says so when the connections can't be read, and reads them again on Retry", async () => {
+    f.mine = () => Promise.reject(new Error("boom"));
+    await open(["connections.own"]);
+    expect(host.textContent).toContain("Couldn’t load connected apps");
+    f.mine = null;
+    const retry = [...host.querySelectorAll("button")].find((button) => button.textContent === "Retry")!;
+    await act(async () => { retry.click(); await settle(); });
+    expect(host.textContent).not.toContain("Couldn’t load connected apps");
+    expect(host.querySelector('[data-app-tile="gmail"]')).not.toBeNull();
+  });
+
+  it("keeps Tab inside the dialog", async () => {
+    // happy-dom lays nothing out: every element counts as on screen here.
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    await open(["connections.own"]);
+    const controls = [...host.querySelectorAll<HTMLElement>('[role="dialog"] button:not([disabled])')];
+    const tab = (shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey, cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(document.activeElement).toBe(controls[0]);
+    controls.at(-1)!.focus();
+    expect(tab()).toBe(true);
+    expect(document.activeElement).toBe(controls[0]);
+    expect(tab(true)).toBe(true);
+    expect(document.activeElement).toBe(controls.at(-1));
+    document.body.focus();
+    (document.activeElement as HTMLElement).blur();
+    expect(tab()).toBe(true);
+    expect(host.querySelector('[role="dialog"]')!.contains(document.activeElement)).toBe(true);
+    rects.mockRestore();
   });
 
   it.each([["who manages connectors", ["connectors.manage", "connections.own"] as Permission[]], ["the local mode", null]])("is the whole panel, as before, for %s", async (_who, permissions) => {

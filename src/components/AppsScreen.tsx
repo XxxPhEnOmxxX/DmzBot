@@ -28,8 +28,22 @@ function OwnAppsPanel() {
   const close = () => dispatch({ type: "togglePlugins", open: false });
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.current?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); dispatch({ type: "togglePlugins", open: false }); } };
+    const focusable = () => Array.from(
+      dialog.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [],
+    ).filter((element) => element.getClientRects().length > 0);
+    (focusable()[0] ?? dialog.current)?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); dispatch({ type: "togglePlugins", open: false }); return; }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      const first = items[0];
+      const last = items.at(-1);
+      const inside = items.some((element) => element === document.activeElement);
+      if (!inside || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        ((event.shiftKey ? last : first) ?? dialog.current)?.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); opener?.focus(); };
   }, [dispatch]);
@@ -46,7 +60,7 @@ function OwnAppsPanel() {
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 sm:px-7">
-          {connects ? <MyConnections /> : <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.adminOnly")}</p>}
+          {connects ? <MyConnections standalone /> : <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.adminOnly")}</p>}
           {github && <div className="mt-4"><GithubAppCard /></div>}
         </div>
       </div>
