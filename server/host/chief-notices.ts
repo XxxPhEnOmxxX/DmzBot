@@ -354,13 +354,13 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     const answered = store.activePath(threadId).findLast((line) => line.role === "user")?.text ?? "";
     if (answered.startsWith(AUTO_RETRY_LEAD)) return report({ retried: true });
     if (input.kind !== "failed" || answered.startsWith(RETRY_LEAD) || !count.mayRetry || !retriesTeammateThread(input.detail, input.facts)) return report();
-    // A person's DmzBot retries only for the person who is known to have asked, and as them.
+    // The retry acts for who asked, when the server knows who. A person's DmzBot retries only then.
     if (standIn && !requester) return report();
     const failedAt = Date.now();
     schedule(() => {
       if (!store.bot(bot.id) || !store.taskByThread(bot.id, threadId)) return;
       if (store.activePath(threadId).some((line) => line.role === "user" && line.at > failedAt)) return report({ notRetried: "someone wrote in that thread since" });
-      retryThread({ chief, bot, threadId, unattended: true, automatic: true, ...(standIn ? { origin: input.requester } : {}) })
+      retryThread({ chief, bot, threadId, unattended: true, automatic: true, ...(requester ? { origin: input.requester } : {}) })
         .catch((error) => report({ notRetried: `its retry could not start (${error instanceof Error ? error.message : String(error)})` }));
     });
   }

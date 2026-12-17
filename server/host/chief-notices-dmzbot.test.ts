@@ -120,7 +120,6 @@ describe("a person with a Chief of Staff of their own, or local mode", () => {
     const f = fixture({ ownChief: true });
     f.fail({ requester: asked(ANA) });
     expect(f.turns()).toEqual([expect.objectContaining({ botId: "fox", text: expect.stringContaining("boss, your Chief of Staff") })]);
-    expect(f.turns()[0]!.origin).toBeUndefined();
   });
 
   it("leaves DmzBot out when the bot that failed is their Chief, and off a server", () => {
@@ -150,9 +149,27 @@ describe("a failure because the AI is signed out", () => {
     expect(t.turns().map((turn) => turn.botId)).toEqual(["dmz"]);
     expect(t.notified).toEqual([]);
   });
-  it("leaves a Chief of their own as it was", () => {
+  it("leaves a signed-out failure to a Chief of their own as before", () => {
     const t = fixture({ ownChief: true });
     t.fail({ detail: SAID[0], requester: asked(ANA) });
     expect(t.turns().map((turn) => turn.botId)).toEqual(["boss"]);
+  });
+});
+
+describe("the automatic retry under a Chief of their own", () => {
+  it("acts for who asked", () => {
+    const t = fixture({ ownChief: true });
+    t.fail({ requester: asked(ANA) });
+    expect(t.turns().map((turn) => [turn.botId, turn.origin])).toEqual([["fox", asked(ANA)]]);
+  });
+  it("still runs, with nobody behind it, when the server does not know who asked", () => {
+    const t = fixture({ ownChief: true });
+    t.fail();
+    expect(t.turns().map((turn) => [turn.botId, turn.origin])).toEqual([["fox", undefined]]);
+  });
+  it("never acts for the owner when the chat that failed is someone else's", () => {
+    const t = fixture({ ownChief: true });
+    t.fail({ threadId: "fox-bob", requester: asked(BOB) });
+    expect(t.turns()).toEqual([]);
   });
 });
