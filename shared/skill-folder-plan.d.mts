@@ -1,4 +1,4 @@
-import type { SkippedSkillFile, SkippedSkillFileReason } from "../shared/skill-import.ts";
+import type { SkippedSkillFile, SkippedSkillFileReason } from "./skill-import.ts";
 
 export const SKILL_FOLDER_LIMITS: Readonly<{ files: number; bytes: number; fileBytes: number; depth: number }>;
 export const SKILL_IMPORT_SKIP_REPORT_MAX: number;

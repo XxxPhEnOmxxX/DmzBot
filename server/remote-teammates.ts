@@ -9,8 +9,8 @@ import { dirname, join } from "node:path";
 import type { Agent } from "undici";
 import { z } from "zod";
 
-import { addressClass, type AddressClass } from "../electron/egress-addresses.mjs";
-import { allowedServerOrigin } from "../electron/server-address.mjs";
+import { addressClass, type AddressClass } from "../shared/egress-addresses.mjs";
+import { allowedServerOrigin } from "../shared/server-origin.mjs";
 import { botApiEndpoint, type BotApiReply } from "../shared/bot-api.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
