@@ -60,6 +60,18 @@ describe("a room", () => {
     expect([hers.createdBy, his.createdBy]).toEqual([undefined, undefined]);
   });
 
+  it("ignores a creator sent in the body when the room is made or changed", async () => {
+    const id = (await room(bia, "Claimed", { createdBy: "someone-else" })).id;
+    const patched = await server.answer("PATCH", `/api/groups/${id}`, ana, {}, { name: "Claimed still", createdBy: "someone-else" });
+    const shown = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.groups as { id: string; createdByMe?: boolean }[]).find((group) => group.id === id)!;
+    expect((await shown(bia)).createdByMe, JSON.stringify(patched.body)).toBe(true);
+    expect((await shown(ana)).createdByMe).toBeUndefined();
+    await server.answer("PATCH", `/api/groups/${id}`, admin, {}, { createdBy: "someone-else", createdByMe: true });
+    expect((await shown(admin)).createdByMe).toBeUndefined();
+    expect((await shown(bia)).createdByMe).toBe(true);
+    expect((await remove(ana, id)).status).toBe(403);
+  });
+
   it("is ordered by each person for themselves", async () => {
     const made = [(await room(ana, "One")).id, (await room(ana, "Two")).id];
     const ids = await listed(ana, made), swapped = [...ids].reverse();
