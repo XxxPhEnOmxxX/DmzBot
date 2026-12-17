@@ -289,6 +289,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("providers.manage", "/api/opencode/*"),
   need("providers.manage", "/api/live/*"),
   need("providers.manage", "/api/limit-resets/*"),
+  // A person reads what is held, and continues or releases their own conversation (server/host/limit-resume-access.ts).
+  base(["GET"], "/api/limit-resets"),
+  base(["POST"], "/api/limit-resets/continue"),
+  base(["POST"], "/api/limit-resets/release"),
   need("providers.manage", "/api/plan-usage"),
   need("providers.manage", "/api/tts/voices/add"),
   need("connectors.manage", "/api/connectors/*"),

@@ -44,6 +44,8 @@ describe("the route-permission table", () => {
     "/api/groups/order",
     // 2026-12-17-10, holding a member takes the right to stop its work: server/routes/room-holds.ts
     "/api/groups/:id/holds",
+    // 2026-12-17-10, after a usage limit, a conversation of one's own: server/host/limit-resume-access.ts
+    "/api/limit-resets", "/api/limit-resets/continue", "/api/limit-resets/release",
   ]);
 
   it("never gives a person more than the scope gate does", () => {
