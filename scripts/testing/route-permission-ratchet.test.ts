@@ -39,6 +39,14 @@ describe("the route-permission table", () => {
     "/api/bots/:id/memory/thread/:id",
     // 2026-12-17-08, voice: server/host/voice-access.ts
     "/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
+    // 2026-12-17-10, a check-back, its conversation's person or the bot's owner: server/routes/check-backs.ts
+    "/api/check-backs/:id/cancel",
+    // 2026-12-17-10, each person's own room order: server/routes/group-order.ts
+    "/api/groups/order",
+    // 2026-12-17-10, holding a member takes the right to stop its work: server/routes/room-holds.ts
+    "/api/groups/:id/holds",
+    // 2026-12-17-10, after a usage limit, a conversation of one's own: server/host/limit-resume-access.ts
+    "/api/limit-resets", "/api/limit-resets/continue", "/api/limit-resets/release",
     // 2026-12-16-16, what bots learned about the person who asks: server/routes/me.ts
     "/api/me/learned", "/api/me/learned/:id/remove",
     // 2026-12-17-13, history, undo and tidy-up of a person's own layer and of a room's: server/routes/memory-history.ts

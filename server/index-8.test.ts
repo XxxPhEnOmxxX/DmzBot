@@ -174,7 +174,7 @@ describe("harness HTTP API", () => {
     await api("DELETE", `/api/bots/${bot.id}`);
   });
 
-  it("stores safe approval levels and Full over HTTP, and keeps Custom on the desktop", async () => {
+  it("stores every approval level over HTTP for the owner, Custom included", async () => {
     const bot = (await api("POST", "/api/bots", {
       modelSelection: { instanceId: "codex", model: "fixture-codex-model" },
     })).body.bot;
@@ -196,19 +196,17 @@ describe("harness HTTP API", () => {
       expect(full.body.bot).toMatchObject({ approvalMode: "full", autoApprove: false });
       expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
 
-      for (const body of [{ approvalMode: "custom" }, { approvalMode: "custom", acknowledgeFullAccess: true }]) {
-        const rejected = await api("PATCH", `/api/bots/${bot.id}`, body);
-        expect(rejected.status, JSON.stringify(body)).toBe(403);
-        expect(rejected.body.error).toMatch(/desktop app/i);
-      }
+      // The owner holds bots.trust, so Custom moves over HTTP for them (2026-12-17-11);
+      // who stays refused is in server/identity/custom-approval.e2e.test.ts.
+      const custom = await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "custom" });
+      expect(custom.status, JSON.stringify(custom.body)).toBe(200);
       const thread = await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { approvalMode: "custom" });
-      expect(thread.status).toBe(403);
-      expect(thread.body.error).toMatch(/Custom access requires trusted desktop confirmation/);
+      expect(thread.status, JSON.stringify(thread.body)).toBe(200);
 
       const stored = (await api("GET", "/api/bots")).body.bots.find(
         (candidate: { id: string }) => candidate.id === bot.id,
       );
-      expect(stored).toMatchObject({ approvalMode: "ask", autoApprove: false });
+      expect(stored).toMatchObject({ approvalMode: "custom", autoApprove: false });
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
     }

@@ -1,5 +1,6 @@
 import type { RoomCreateResponse, RoomUpdateResponse, WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
+import { personKey } from "../person-key.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
@@ -47,11 +48,14 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
     let m: RegExpMatchArray | null = null;
     const visible = deps.visibleFor(auth);
     const own = (group: WireGroup) => deps.groupFor?.(auth, group) ?? group;
+    // Security: who created a room is read from the session, never from the body, and may delete it.
+    const created = (group: GroupRecord): GroupRecord => (auth.kind === "session" && auth.principal
+      ? store.patchGroup(group.id, { createdBy: personKey(auth.session) }) ?? group : group);
     if (method === "POST" && path === "/api/groups") {
       const body = await readBody(req);
       const hiddenMember = Array.isArray(body?.memberIds) ? body.memberIds.find((id: unknown) => typeof id === "string" && store.bot(id) && !visible.bot(id)) : undefined;
       if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${String(hiddenMember)}` });
-      const group = createChannel(body);
+      const group = created(createChannel(body));
       return json(res, 201, { group: { ...own(publicGroupState(group)), messages: [] } } satisfies RoomCreateResponse);
     }
     if (method === "POST" && path === "/api/groups/default" && deps.ensureDefaultGroup) {
@@ -104,7 +108,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         bulletin: typeof body?.bulletin === "string" ? body.bulletin : undefined,
       });
       if ("error" in result) return json(res, result.status, { error: result.error });
-      return json(res, 201, { group: { ...own(publicGroupState(result.group)), messages: [] } } satisfies RoomCreateResponse);
+      return json(res, 201, { group: { ...own(publicGroupState(created(result.group))), messages: [] } } satisfies RoomCreateResponse);
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/setup$/);
     if (m && method === "PATCH") {

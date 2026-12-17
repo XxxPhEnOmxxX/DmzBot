@@ -28,6 +28,7 @@ import { clip, oneLine } from "./text-clip.ts";
 
 export const PERSON_INBOX_FILE = "person-inbox.json";
 const INBOX_TITLE = "Inbox";
+const ASKS_IN_PLACE: ReadonlySet<Notification["kind"]> = new Set(["approval", "question", "sign-in", "secret"]);
 /** A person's own chat with their Chief by this title is the one their inbox takes over first. */
 const BRIEF_TITLE = "Brief";
 const MAX_ITEMS = 2_000;
@@ -449,6 +450,8 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       text: notification.body || notification.title, title: notification.title, notify: notification.kind, ...(card ? { card } : {}), quiet: true,
     });
     if (!delivered) return notification;
+    // Who reads the conversation that asks is told there, as the card is; the inbox line stays, to answer from.
+    if (ASKS_IN_PLACE.has(notification.kind) && !how.routine && deps.sees(person, notification.threadId)) return { ...notification, forPerson: person };
     const bot = store.bot(delivered.botId);
     if (!bot || bot.notifications === false) return null;
     const { groupId: _room, avatarUrl: _face, ...rest } = notification;

@@ -275,12 +275,27 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     return "chief";
   }
 
+  /** Whoever asked for work on someone else's bot hears it failed, too. Security invariant: the copy says only where,
+   * never the failure's own words (they can name the owner's provider account or quote the conversation), and goes only
+   * to someone who reads that conversation and does not already get the notice. */
+  function tellAsker(person: string, bot: BotRecord, incident: Incident): void {
+    const { threadId } = incident, routing = deps.routing;
+    if (!routing?.reads || person === routing.askedPerson(bot.id, threadId) || !routing.reads(person, threadId)) return;
+    const group = store.groupByThread(threadId);
+    const notification = buildNotification("incident", bot, threadId, incidentChip({ ...incident, detail: "" }, deps.threadLanguage?.(threadId)), {
+      avatarUrl: bot.avatarUrl,
+      ...(group ? { group: { id: group.id, name: group.name } } : {}),
+    });
+    if (notification) deps.notify({ ...notification, forPerson: person });
+  }
+
   /** A failed teammate run gets one retry from DmzBot before its Chief hears; the Chief then hears how that retry ended.
    * Never retried: a stall the turn watchdog stopped (kind "stalled"), a stop, a refusal or a cap (retriesTeammateThread,
    * from the failure's words and `facts`), a run that answered a retry, and a thread whose asks are not the Chief's person's. */
   /** `notified`: the person already heard of it another way (a usage limit's own notice), so only the Chief is told. */
   /** `failure`: the failure's own words when `detail` adds a name to them; only those are read for the kind of failure. */
-  function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: string; detail: string; failure?: string; facts?: RoutineFailureFacts; notified?: boolean }): void {
+  /** `askedBy`: in server mode, who asked for the turn that failed. */
+  function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: string; detail: string; failure?: string; facts?: RoutineFailureFacts; notified?: boolean; askedBy?: string | null }): void {
     const { bot, threadId } = input;
     if (deps.quietThread?.(bot.id, threadId)) return;
     const task = store.taskByThread(bot.id, threadId);
@@ -298,6 +313,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     };
     const count = incidentLedger.note(threadId);
     if (count.muted) return;
+    if (input.askedBy) tellAsker(input.askedBy, bot, incident);
     const chief = chiefForBot(store.bots, bot);
     const report = (retry?: IncidentRetry): void => void deliver({
       chief, title: INCIDENTS_THREAD_TITLE, bot, threadId,

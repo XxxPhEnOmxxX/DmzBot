@@ -1,11 +1,12 @@
 // The engines' usage limits and the automations that wait for them to reset. All four need admin scope
-// (request-auth's default):
+// (request-auth's default); server mode also lets a person read, continue and release (host/limit-resume-access.ts):
 //   GET  /api/limit-resets              each engine's limit: how full, when it resets, whether it refuses work
 //   POST /api/limit-resets/continue     {botId, threadId}: the stopped turn's "Continue when your limit resets"
 //   POST /api/limit-resets/after-reset  {routineId, engine}: move only that automation's next run past the reset
 //   POST /api/limit-resets/release      {engine}: "Try again now", end the engine's limit hold at once
 import { AFTER_RESET_MS, type LimitResetSchedule } from "../../shared/limit-reset.ts";
 import { continuationEditor } from "../host/automation-authority.ts";
+import type { LimitResumeAccess } from "../host/limit-resume-access.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { LimitResetClock } from "../limit-resets.ts";
 import type { RoutineRequestService } from "../routine-requests.ts";
@@ -24,6 +25,8 @@ export interface LimitResetRouteDeps {
   engineName(engine: string): string;
   /** Server mode: the person of the turn that stopped here, or of the chain `workId` belongs to; absent in local mode. */
   turnPerson?(threadId: string, workId?: string): string | null;
+  /** Server mode: who may continue or release, and what a member is told; absent in local mode. */
+  access?: LimitResumeAccess;
   /** The automation made, for whoever's it is (a Cloud home's authors); no auth when the setting made it. */
   created?(routineId: string, auth?: RequestAuth): void;
 }
@@ -94,20 +97,31 @@ export function createLimitResetRoutes(deps: LimitResetRouteDeps): RouteHandler 
     if (path === "/api/limit-resets" && method === "GET") {
       res.setHeader("cache-control", "no-store");
       const fresh = deps.clock.ensureFresh();
-      if (url.searchParams.get("refresh") === "1" || deps.clock.report().checkedAt === 0) await fresh;
-      return json(res, 200, deps.clock.report());
+      // Only who manages providers makes the server read every account's usage again.
+      if ((url.searchParams.get("refresh") === "1" && !deps.access?.member(auth)) || deps.clock.report().checkedAt === 0) await fresh;
+      return json(res, 200, deps.access?.report(auth, deps.clock.report()) ?? deps.clock.report());
     }
     if (path === "/api/limit-resets/release" && method === "POST") {
       const body = await readBody(req, 4096) as Record<string, unknown> | null;
       const engine = exactId(body?.engine);
       if (!engine) return json(res, 400, { error: "engine is required" });
+      // The hold is the server's: a member ends it only from a conversation of theirs that runs on that engine.
+      if (deps.access?.member(auth)) {
+        const botId = exactId(body?.botId), threadId = exactId(body?.threadId);
+        if (!botId || !threadId) return json(res, 403, { error: "Try again from your own conversation on this AI." });
+        const refused = deps.access.refusal(auth, botId, threadId);
+        if (refused) return json(res, refused.status, { error: refused.error });
+        if (deps.threadTitle(botId, threadId) === null || deps.threadEngine(botId, threadId) !== engine) return json(res, 403, { error: "That conversation does not run on this AI." });
+      }
       deps.clock.release(engine);
-      return json(res, 200, deps.clock.report());
+      return json(res, 200, deps.access?.report(auth, deps.clock.report()) ?? deps.clock.report());
     }
     if (path === "/api/limit-resets/continue" && method === "POST") {
       const body = await readBody(req, 4096) as Record<string, unknown> | null;
       const botId = exactId(body?.botId), threadId = exactId(body?.threadId);
       if (!botId || !threadId) return json(res, 400, { error: "botId and threadId are required" });
+      const refused = deps.access?.refusal(auth, botId, threadId);
+      if (refused) return json(res, refused.status, { error: refused.error });
       const made = await continueAfterReset(deps, botId, threadId, auth);
       return json(res, made.status, made.ok ? { routine: made.routine, ...(made.messageId ? { messageId: made.messageId } : {}) } : { error: made.error });
     }
