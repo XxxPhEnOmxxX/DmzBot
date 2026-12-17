@@ -2673,6 +2673,20 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - quem é a pessoa vem do registro do servidor, nunca do Chief nem do modelo.
 - **Efeito (2026-12-17-51):** o servidor abre a conversa privada da pessoa com o bot, se ela puder usá-lo, e entrega a mensagem nela; se o envio falhar, a tela diz que falhou.
 
+<a id="dmzbot-contido"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa não gasta um turno quando a tela já diz o que fazer
+
+- **Pergunta:** "Posso seguir com a opção A, em que o DmzBot não gasta um turno quando a tela já diz o que fazer e não repete pedido que já usou ferramenta?"
+- **Citação:** "Prossiga"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - sem Chief, limite de uso, falta de crédito, login, instalação, recusa e execução que não iniciou geram só a notificação, sem turno do DmzBot; o Chief próprio não muda;
+  - o turno que já tinha feito ou respondido algo não é repetido (a mesma régua da recuperação, `nothingRan`);
+  - com a recuperação automática desligada, a tentativa única continua;
+  - a falha da repetição não conta para a oferta de trocar de modelo.
+
 <a id="controle-do-navegador"></a>
 
 ## 2026-12-17 — Só quem conversa com o bot ou o edita controla o navegador dele

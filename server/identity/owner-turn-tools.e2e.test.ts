@@ -175,8 +175,10 @@ describe("a person with server.manage, in a room others read", () => {
 // The note a bot gets when its AI keeps failing: it offers the switch only to whoever may make it.
 describe("the offer to switch models after the AI keeps failing", () => {
   let failing: IdentityServer;
-  beforeAll(async () => { failing = await startIdentityServer({ FAKE_CLAUDE_MODE: "api-error" }); }, 120_000);
-  afterAll(async () => { await failing?.stop(); });
+  const folder = mkdtempSync(join(tmpdir(), "dmz-offer-switch-"));
+  const prompts = join(folder, "prompts.jsonl");
+  beforeAll(async () => { failing = await startIdentityServer({ FAKE_CLAUDE_MODE: "api-error", FAKE_CLAUDE_PROMPTS: prompts }); }, 120_000);
+  afterAll(async () => { await failing?.stop(); rmSync(folder, { recursive: true, force: true }); });
 
   it("offers it to a person with server.manage, and not to another", async () => {
     const boss = failing.ownerCookie();
@@ -188,15 +190,25 @@ describe("the offer to switch models after the AI keeps failing", () => {
       const lines = async () => (await failing.answer("GET", `/api/threads/${threadId}/messages`, cookie)).body.messages as { role?: string; kind?: string; text?: string; tool?: { name?: string } }[];
       const failures = async () => (await lines()).filter((line) => line.tool).length;
       const turns: string[] = [];
+      // decisions.md#dmzbot-contido: a failed turn is tried once more by itself, so the next one is sent once that ended.
+      const settled = () => vi.waitFor(async () => {
+        const before = (await lines()).length;
+        await new Promise((done) => setTimeout(done, 3_000));
+        expect((await lines()).length).toBe(before);
+      }, { timeout: 30_000, interval: 100 });
+      writeFileSync(prompts, "");
       let began = Date.now();
       try {
         for (const [sent, text] of ["first try", "second try", "third try"].entries()) {
           began = Date.now();
           expect((await failing.answer("POST", `/api/bots/${made.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() })).status).toBeLessThan(300);
           await vi.waitFor(async () => expect(await failures()).toBeGreaterThan(sent), { timeout: 30_000, interval: 100 });
+          await settled();
           turns.push(`${text}: ${Date.now() - began} ms`);
         }
-        expect(JSON.stringify((JSON.parse(readFileSync(failing.dumpPath, "utf8")) as { prompt: unknown }).prompt)).toContain(said);
+        // The third try's own prompt: neither the automatic retry nor a report to DmzBot, which quote it.
+        const third = readFileSync(prompts, "utf8").split("\n").filter((line) => line.includes("third try") && !/DmzBot · retry|incident report/.test(line));
+        expect(third.join("\n")).toContain(said);
       } catch (error) {
         // A failure here has been seen only once, under a parallel run: say enough to explain the next one.
         const seen = await lines().then((all) => all.map((line) => `${line.role}/${line.kind}: ${line.tool?.name ?? line.text ?? ""}`.slice(0, 200)), (failed: Error) => [`unreadable: ${failed.message}`]);
