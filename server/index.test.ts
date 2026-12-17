@@ -12,7 +12,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { api, asPerson, BASE, chiefRoomRequest, claudePrompts, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, PORT, readJsonFileWhenReady, releaseTurn, ROOT, SERVER_DIR, serverFetch, staticDir, statusWithHeaders, storedTitle, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { personKeyOf } from "./person-key.ts";
-import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { fixtureApi, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 describe("harness HTTP API", () => {
   // The starter bot keeps its Chief role here until the team-goal lead test below moves it (see useIndexServer).
@@ -337,9 +337,11 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("identifies itself on /api/health: only that it is up through the proxy, its app and pid to this machine", async () => {
-    // Through the proxy even a signed-in person learns only that the server is up (server/identity/service.ts).
-    expect(await api("GET", "/api/health")).toEqual({ status: 200, body: { ok: true } });
+  it("identifies itself on /api/health: to a stranger only that it is up through the proxy, its app and pid to this machine", async () => {
+    // Through the proxy a stranger learns only that the server is up (server/identity/service.ts); a signed-in
+    // administrator reads what the server can do and what it runs (server/routes/status.ts).
+    expect(await fixtureApi(BASE, null)("GET", "/api/health")).toEqual({ status: 200, body: { ok: true } });
+    expect(await api("GET", "/api/health")).toMatchObject({ status: 200, body: { app: "dmzbot", pid: expect.any(Number), static: true, capabilities: { ipeAvatars: 1 }, eventLogDrops: { events: expect.any(Number), bytes: expect.any(Number) } } });
     const direct = await fetch(`${BASE}/api/health`);
     expect(direct.status).toBe(200);
     expect(await direct.json()).toEqual({ app: "dmzbot", pid: expect.any(Number) });

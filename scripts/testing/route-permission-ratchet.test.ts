@@ -39,7 +39,7 @@ describe("the route-permission table", () => {
     "/api/bots/:id/memory/thread/:id",
     // 2026-12-17-08, voice: server/host/voice-access.ts
     "/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
-    // 2026-12-16-16, what bots learned about the person who asks, found from their session: server/routes/me.ts
+    // 2026-12-16-16, what bots learned about the person who asks: server/routes/me.ts
     "/api/me/learned", "/api/me/learned/:id/remove",
     // 2026-12-17-13, history, undo and tidy-up of a person's own layer and of a room's: server/routes/memory-history.ts
     "/api/bots/:id/memory/mine/journal", "/api/bots/:id/memory/mine/journal/:id/revert", "/api/bots/:id/memory/mine/upkeep", "/api/bots/:id/memory/mine/tidy",

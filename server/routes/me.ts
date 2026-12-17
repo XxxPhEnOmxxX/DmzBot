@@ -1,8 +1,10 @@
 // GET and PUT /api/me. On a self-hosted server the one profile (Settings → You and your bots → About you) is the owner's,
 // and each signed-in person only chooses the name they go by here. In server mode a person reads { name, email, aboutMe }, the name and address being their account's, and changes aboutMe
-// alone. There /api/me/learned lists what bots learned about them, and /api/me/learned/:id/remove takes one back.
+// and their picture alone. There /api/me/learned lists what bots learned about them, and /api/me/learned/:id/remove takes one back.
 // Anywhere else this answers 404.
 import { z } from "zod";
+
+import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
 
 import type { MemberProfile, MemberProfilePatch } from "../host/cloud-team-host.ts";
 import { ABOUT_ME_MAX } from "../people-about.ts";
@@ -14,7 +16,8 @@ import type { SessionRecord } from "../sessions.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 /** Room over the limit: what is kept is cut to ABOUT_ME_MAX (people-about.ts). */
-const ownAboutBody = z.object({ aboutMe: z.string().max(ABOUT_ME_MAX * 2) }).strict();
+const ownBody = z.object({ aboutMe: z.string().max(ABOUT_ME_MAX * 2).optional(), avatarUrl: z.union([botAvatarUrlSchema, z.literal("")]).optional() })
+  .strict().refine((body) => body.aboutMe !== undefined || body.avatarUrl !== undefined);
 
 export interface MeRouteDeps {
   session(auth: RequestAuth): SessionRecord | null;
@@ -45,11 +48,11 @@ export function createMeRoutes(deps: MeRouteDeps): RouteHandler {
     if (path !== "/api/me") return PASS;
     const own = deps.session(auth);
     if (own?.identityPerson) {
-      const answer = ({ email, aboutMe }: MemberProfile) => json(res, 200, { name: deps.names?.shownAs(own) ?? "", email, aboutMe });
+      const answer = ({ email, aboutMe, avatarUrl }: MemberProfile) => json(res, 200, { name: deps.names?.shownAs(own) ?? "", email, aboutMe, ...(avatarUrl ? { avatarUrl } : {}) });
       if (method === "GET") return answer(deps.profile(own));
       if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
-      const given = ownAboutBody.safeParse(await readBody(req, 64 * 1024));
-      if (!given.success) return json(res, 400, { error: `send { aboutMe } alone: text of at most ${ABOUT_ME_MAX} characters. Your name and address are your account's.` });
+      const given = ownBody.safeParse(await readBody(req, 64 * 1024));
+      if (!given.success) return json(res, 400, { error: `send { aboutMe } (text of at most ${ABOUT_ME_MAX} characters), { avatarUrl } (a stored picture, or "" for none) or both. Your name and address are your account's.` });
       const saved = deps.save(own, given.data);
       deps.changed();
       return answer(saved);

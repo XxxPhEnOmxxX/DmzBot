@@ -126,8 +126,8 @@ function LearnedFacts({ path, onChanged }: { path: string; onChanged: (aboutMe: 
 
   useEffect(() => {
     let cancelled = false;
-    api<{ learned: LearnedFact[] }>(path)
-      .then((result) => { if (!cancelled) setFacts(result.learned); })
+    api<{ learned?: LearnedFact[] }>(path)
+      .then((result) => { if (!cancelled) setFacts(result.learned ?? []); })
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, [path]);
@@ -137,7 +137,7 @@ function LearnedFacts({ path, onChanged }: { path: string; onChanged: (aboutMe: 
     setError(false);
     try {
       const result = await api<{ aboutMe: string; learned: LearnedFact[] }>(`${path}/${encodeURIComponent(id)}/remove`, { method: "POST" });
-      setFacts(result.learned);
+      setFacts(result.learned ?? []);
       onChanged(result.aboutMe);
     } catch {
       setError(true);

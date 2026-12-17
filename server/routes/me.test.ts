@@ -95,7 +95,7 @@ describe("/api/me in server mode", () => {
 
   it("refuses any field but aboutMe whole, saving nothing, and a text that is too long or no text", async () => {
     const { call, changed, setName, about } = setup();
-    for (const extra of [{ name: "Other" }, { displayName: "Other" }, { email: "other@acme.test" }, { avatarUrl: "" }, { fillEmpty: true }]) {
+    for (const extra of [{ name: "Other" }, { displayName: "Other" }, { email: "other@acme.test" }, { avatarUrl: "https://example.test/a.png" }, { fillEmpty: true }]) {
       expect([extra, (await call("PUT", ana, extra)).status]).toEqual([extra, 400]);
       expect([extra, (await call("PUT", ana, { aboutMe: "Kept?", ...extra })).status]).toEqual([extra, 400]);
     }

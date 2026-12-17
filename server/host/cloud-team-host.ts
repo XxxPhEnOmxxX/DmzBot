@@ -147,6 +147,8 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     /** What a person is called in a bot's words and on their lines: the name they chose, else their address. */
     personName,
     memberProfile,
+    /** Every picture a person set for themself, so the attachment clear leaves it. */
+    memberPictures: (): string[] => people.pictures(),
     /** Settings → Profile on a team: the signed-in person's own profile and nobody else's. The address is the claim's. */
     saveMemberProfile(session: MemberSession, patch: MemberProfilePatch): MemberProfile {
       const person = met(session) ?? personKey(session);
