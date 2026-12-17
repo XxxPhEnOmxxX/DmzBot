@@ -2691,7 +2691,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 ## 2026-12-17 — Endereços internos liberados por um administrador, e a prévia do bot desenhada à parte
 
 - **Pergunta:** "Posso seguir com os três: liberar o Postiz da empresa, liberar sites internos no navegador dos bots e desenhar a prévia à parte?"
-- **Citação:** "Oide" (lido como "Pode")
+- **Citação:** "Oide" (lido como "Pode"); confirmado depois, à pergunta "você confirma que quem cuida da rede dos agentes pode liberar endereços internos exatos, o do Postiz da empresa e uma lista de sites para o navegador dos bots?": "Prossiga"
 - **Escopo:** 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54.
 - **Validade:** permanente no modo servidor; as três vêm antes do passo 4b da 2026-12-14-26.
 - **Efeito:**
