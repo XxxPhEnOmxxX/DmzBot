@@ -726,3 +726,26 @@ Lote: L5, L8 e `server/runtime-roots.e2e.test.ts`. Só testes e a catraca; nenhu
 Cada grupo rodado na VM com `--maxWorkers=2` e verde depois da última mudança no arquivo; catraca 13/13, `scripts/ci-scope.test.ts` 228/228, `pnpm lint` e `pnpm typecheck` com exit 0. Nenhum arquivo de teste novo. Suíte ampla e os 53 arquivos de uma vez não rodaram.
 
 Instáveis, cada um passou ao repetir: "did not seed exactly one starter bot (401)" em `question-card-typed-line`, `room-coordination` e `room-roots`; "verification server did not become ready" em `no-dmz-cards` e `openai-tools`.
+
+### Etapa 3 (17/12)
+
+**"did not seed exactly one starter bot (401)": causa no ajudante, corrigida.** `freePortBlock` só sonda a porta; dois vitest na mesma máquina usam as mesmas faixas por worker, outro DmzBot toma a porta antes do `listen`, e o lançador aceitava o `/api/health` dele, onde o dono semeado não existe. Reproduzido com dois processos na mesma faixa: 5 falhas em 120 subidas; depois da correção, 0 em 120. `scripts/control-dmz.ts` só confia no health depois da linha `dmzbot server on <url>` no log do próprio filho e, com `EADDRINUSE` nessa porta, sobe em outra (até 3). Teste novo `server/verification-port-taken.e2e.test.ts`, vermelho com o mesmo erro antes.
+
+**Migrados na etapa 3:** `notification-routing` (13/13; E5: os três avisos exigem `forPerson` e uma conversa do DmzBot da pessoa, a pergunta exige também o `needs-you` no trabalho, e o outro membro da sala não recebe o aviso), `openai-tools` (procedência exige a linha `Owner: …`; aprovação negada ou cancelada igual), `parallel-threads` (menos os dois casos do navegador, desligado no servidor), `person-first`, `openai-compat-vm`, `routes/bot-memory` (caso novo: sem sessão 401/403, membro que não gerencia o bot 403 em cada braço). O `needs-you` não lista pedido de login em nenhum modo: a asserção do login confere o cartão na conversa da sala.
+
+**Segurança que estava só local:**
+- tetos por sala e por turno, anel, repost, recusa de quem não é membro e descoberta de salas: `server/post-to-room-limits.e2e.test.ts`;
+- cerca read-and-draft: `server/read-and-draft-fence.e2e.test.ts`, em rotina criada pela pessoa, sem depender do E1;
+- envelope forjado, no texto do bot e no da pessoa: caso novo em `room-coordination`;
+- aprovação negada ou cancelada: `openai-tools`, migrado;
+- memória: `routes/bot-memory`; stream de sessão encerrada: já em `identity/routes.e2e.test.ts` ("closes the stream of a session that ends, here or by another process").
+
+**Fica sem equivalente no servidor:** a marca `unattended` de `post_to_room` (a conversa de um webhook é privada e não escreve em sala, então não há o que marcar; afeta respostas: não verificado).
+
+**Ficam locais, por premissa:** `request-auth.e2e` (pareamento, token do desktop e servidor de desenvolvimento; Q318 já provado em `identity/desktop-token.e2e`), `remote-sessions` (pareamento), `people-invite` (lista de e-mails do modo local; o servidor usa convite, `identity/routes.e2e`), `published-pages` (acesso de páginas pelo pai desktop), `headless/connect-existing-file` (pareamento), `headless/login` (desktop e `serve`). Passo 4.
+
+**Causas dos dois que falhavam:**
+- `postiz`: `serverFetch` (`server/safe-fetch.ts`) recusa loopback no modo servidor, e o Postiz falso está em `127.0.0.1` ("unreachable"). A trava não mudou. Afeta respostas: não.
+- `openai-boat`: os turnos direto, retido e de sala passam; o turno de rotina chega ao `computer/mcp` sem ator e leva 403 `bots.trust`. É o A8 já registrado (2026-12-14-28). Afeta respostas: sim.
+
+**Achado à parte, igual sem a mudança do lançador:** `server/control-dmz.test.ts` ("launches, drives a real fake-engine turn, and removes only its test data") falha na VM: a lista de motores vem com `deepseek` a mais. Causa não verificada.

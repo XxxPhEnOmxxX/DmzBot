@@ -225,3 +225,5 @@ Branch `dev/2026-12-14-26-p3c-testes`, sem push. Só testes e a catraca.
 - **O que afeta respostas:** E3 e E4, por desenho; E1 e E2 não verificados.
 - **Falta antes do 4b:** a cerca read-and-draft das rotinas proativas, os tetos de `post_to_room`, a aprovação de ferramenta por API, o envelope forjado e o token do desktop em `request-auth`.
 - **Decisão em aberto:** E5 (`notification-routing`).
+
+Etapa 3: o "401 na semente" era porta tomada por outro servidor e foi corrigido no lançador. Os tetos de `post_to_room`, a cerca read-and-draft, o envelope forjado e a aprovação de ferramenta por API já têm prova no modo servidor; `notification-routing`, `openai-tools`, `parallel-threads`, `person-first`, `openai-compat-vm` e a memória do bot migraram. A lista "Falta antes do 4b" acima deixa de valer: sobram o token do desktop em `request-auth` (sai com o desktop no passo 4) e a marca `unattended`, que o servidor não tem como produzir. Detalhes e causas de `postiz` e `openai-boat` no ledger.
