@@ -1,4 +1,5 @@
 // A conversation's pi process kept between turns, discarded when its launch would change, and started ahead (prestart).
+import { githubConnection } from "../testing/github-connection.ts";
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,6 +64,26 @@ describe("PiDriver kept processes (fake CLI)", () => {
     expect(prompts()).toEqual(["Context from DmzBot updated since this conversation started; it replaces any earlier copy:\n\nMemory: quiet hours.\n\nfirst", "second", "third"]);
     // Model, thinking level and session go on the command line: no RPC sets them up.
     expect(rows().some((row) => "setModel" in row || row.rpc)).toBe(false);
+  });
+
+  it("starts a new process on the same session when the person connects or disconnects their GitHub", async () => {
+    const github = githubConnection();
+    try {
+      const threadId = "github-" + randomUUID();
+      let cursor: string | undefined;
+      const launched: number[] = [];
+      for (const connected of [false, true, true, false]) {
+        github.set(connected);
+        const next = await turn({ threadId, text: "one", model: "openai/gpt-4o", ...(cursor ? { resumeCursor: cursor } : {}), ...split });
+        expect(next.done).toMatchObject({ ok: true });
+        cursor ??= next.cursor;
+        expect(next.cursor).toBe(cursor);
+        launched.push(launches().length);
+      }
+      expect(launched).toEqual([1, 2, 2, 3]);
+    } finally {
+      github.clear();
+    }
   });
 
   it.each([

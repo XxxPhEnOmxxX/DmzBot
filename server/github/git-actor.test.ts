@@ -2,7 +2,7 @@
 // the conversation only while the turn acts for them, asked on every request.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { boxGithubGit, gitActor, provideGitActor, provideGitAudience } from "./git-access.ts";
+import { boxGithubGit, gitActor, gitTokenAudience, provideGitActor, provideGitAudience } from "./git-access.ts";
 import { provideGithubSignIn } from "./token.ts";
 
 const ANA = `p_${"a".repeat(22)}`;
@@ -34,6 +34,16 @@ describe("whose sign-in a git request uses", () => {
     expect(git.grant).toBeDefined();
     acting = null;
     expect(gitActor("ana-chat")).toBeNull();
+  });
+
+  it("stops a running process's requests the moment the person disconnects", () => {
+    let connected = true;
+    provideGithubSignIn({ signedIn: () => connected, token: async () => "unused", reportAuthFailure: () => {} });
+    provideGitAudience(() => ANA);
+    provideGitActor(() => ANA);
+    expect(gitTokenAudience("ana-chat")).toBe(ANA);
+    connected = false;
+    expect(gitTokenAudience("ana-chat")).toBeNull();
   });
 
   it("is the server's one in local mode", () => {

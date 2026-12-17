@@ -93,6 +93,8 @@ afterEach(async () => {
   for (const scratch of scratches.splice(0)) removeTempDir(scratch);
 });
 
+const sessionOf = (result: { events: RuntimeEvent[] }) => (result.events.find((event) => event.type === "session.started") as { sessionId?: string } | undefined)?.sessionId;
+
 describe("ACP threads sharing one agent process", () => {
   it("runs threads with the same spawn contract as separate sessions of one process, each on its own thread", async () => {
     const f = await fixture();
@@ -130,6 +132,21 @@ describe("ACP threads sharing one agent process", () => {
       await f.run("ana-1");
       await f.run("ana-2");
       expect(f.spawned).toHaveLength(3);
+      // Connecting in the middle of a conversation: its next turn leaves the shared process, on the same session.
+      const before = await f.run("thread-a");
+      provideGitAudience(() => `p_${"a".repeat(22)}`);
+      const resumeCursor = sessionOf(before);
+      const after = await f.run("thread-a", { resumeCursor });
+      expect(f.spawned).toHaveLength(4);
+      expect(after.done).toMatchObject({ ok: true });
+      expect(sessionOf(after)).toBe(sessionOf(before));
+      // Disconnecting: its next turn leaves its own process too, which is stopped.
+      const own = f.spawned[3]!;
+      provideGitAudience(null);
+      const back = await f.run("thread-a", { resumeCursor });
+      await exited(own);
+      expect(back.done).toMatchObject({ ok: true });
+      expect(sessionOf(back)).toBe(sessionOf(before));
     } finally {
       provideGitAudience(null);
       provideGithubSignIn(null);

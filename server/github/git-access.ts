@@ -46,11 +46,19 @@ export function gitAudience(threadId: string | null): string | null {
   }
 }
 
-/** In server mode, a conversation whose git carries a person's sign-in runs in a process of its own: one that several
- * conversations share gets no GitHub at all (boxGithubGit), since a request there names no conversation. */
-export function gitNeedsOwnProcess(threadId: string): boolean {
+/** In server mode, whether this conversation's git carries a person's sign-in. Part of what a kept engine process is
+ * started again on, so connecting or disconnecting takes effect on the next turn; and such a conversation never shares a
+ * process, since a request there names no conversation and gets no GitHub at all. */
+export function gitCarriesSignIn(threadId: string): boolean {
   const person = memberOf ? gitAudience(threadId) : null;
   return person !== null && githubSignedIn(person);
+}
+
+/** What the broker asks on each request of a running process: in server mode nothing once the person disconnected, even
+ * while a token it just used is still held. */
+export function gitTokenAudience(threadId: string | null): string | null {
+  const who = gitActor(threadId);
+  return who && (!memberOf || githubSignedIn(who)) ? who : null;
 }
 
 let processes = 0;
@@ -63,7 +71,7 @@ export function boxGithubGit(threadId: string | null, folders: readonly string[]
   if (!audience || !githubSignedIn(audience)) return null;
   const repos = conversationRepos(threadId ? `thread:${threadId}` : `process:${++processes}`, folders);
   return {
-    grant: githubGrant({ audience: () => gitActor(threadId), token: (who) => githubToken(who), reportAuthFailure: (who) => reportGithubAuthFailure(who), mayPush: repos.mayPush, fetched: repos.fetched }),
+    grant: githubGrant({ audience: () => gitTokenAudience(threadId), token: (who) => githubToken(who), reportAuthFailure: (who) => reportGithubAuthFailure(who), mayPush: repos.mayPush, fetched: repos.fetched }),
     env: boxGitEnv,
   };
 }
