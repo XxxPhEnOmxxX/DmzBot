@@ -2556,3 +2556,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - no modo servidor, o retorno do login só troca o código na sessão do administrador que o começou; em outra sessão, ou sem sessão, nada é pedido ao provedor nem guardado;
   - quem usa o DmzBot por um endereço diferente do `DMZ_PUBLIC_URL` vê o aviso e refaz o login pelo endereço oficial.
+
+<a id="rotina-so-do-autor-na-lista"></a>
+
+## 2026-12-17 — A rotina num bot compartilhado aparece só ao autor e a quem gerencia bots
+
+- **Pergunta:** "Posso abrir a correção para que a rotina criada num bot compartilhado apareça só ao autor e a quem gerencia bots?"
+- **Citação:** "Prossiga com oque for a opção recomendada que atenda os criterios"
+- **Escopo:** 2026-12-17-46.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - o nome, o prompt, a agenda e o estado da rotina deixam de aparecer aos colegas que usam o mesmo bot; o autor sempre a vê, e quem tem `bots.manage` continua podendo pausá-la ou assumi-la;
+  - as execuções seguem só do autor (2026-12-17-39), e as rotinas de sala não mudam.
