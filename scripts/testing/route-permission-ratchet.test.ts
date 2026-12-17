@@ -31,10 +31,20 @@ describe("the route-permission table", () => {
     expect(unused.map((entry) => `${entry.methods.join(",")} ${entry.path}`)).toEqual([]);
   });
 
-  // Server mode gives any person these on purpose, which local mode keeps to its admin (2026-12-17-08: voice, checked
-  // per person by server/host/voice-access.ts).
-  const RELEASED = new Set(["/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
-    "/api/check-backs/:id/cancel", "/api/groups/order", "/api/groups/:id/holds"]); // 2026-12-17-10: the line's asker or the room, checked by their routes
+  // Server mode gives any person these on purpose, which local mode keeps to its admin. Each is checked per person
+  // where the comment says.
+  const RELEASED = new Set([
+    // 2026-12-17-02, a conversation's notes, its own person's alone: server/routes/bot-memory.ts
+    "/api/bots/:id/memory/thread/:id",
+    // 2026-12-17-08, voice: server/host/voice-access.ts
+    "/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
+    // 2026-12-17-10, a check-back, its conversation's person or the bot's owner: server/routes/check-backs.ts
+    "/api/check-backs/:id/cancel",
+    // 2026-12-17-10, each person's own room order: server/routes/group-order.ts
+    "/api/groups/order",
+    // 2026-12-17-10, holding a member takes the right to stop its work: server/routes/room-holds.ts
+    "/api/groups/:id/holds",
+  ]);
 
   it("never gives a person more than the scope gate does", () => {
     const wrong: string[] = [];
