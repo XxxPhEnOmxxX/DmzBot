@@ -2728,3 +2728,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - as duas orquestradoras combinam a ordem entre si e abrem executoras, no máximo três rodando testes;
   - não aprova desenho que ainda volta ao usuário (2026-12-17-42, 2026-12-17-44 e 2026-12-17-49) nem dispensa requisito de merge.
+
+<a id="rotinas-com-a-conta-da-pessoa"></a>
+
+## 2026-12-17 — Rotinas e resumo do dia com a conta da própria pessoa
+
+- **Pergunta:** "Aprova as cinco recomendações, A, B, C, 1 e 2, incluindo puxar a correção da 2026-12-17-30 para dentro das rotinas?" (A, B e C sobre o PR 3 da 2026-12-17-21; 1 e 2 sobre a 2026-12-17-55, registradas em `#mcp-proprio-completo`).
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-17-21 (PR 3) e 2026-12-17-30.
+- **Validade:** permanente no modo servidor; as duas vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - **A:** a rotina criada pela tela, que roda na conversa privada de quem a criou (2026-12-17-39), usa as conexões dessa pessoa como a criada na conversa; rotina nascida em sala ou em conversa com outras pessoas não usa;
+  - **B:** o trabalho que a rotina própria repassa a outro bot usa as conexões da autora, como no modo local; a 2026-12-17-30 é corrigida no mesmo PR, para que, depois de um reinício, esse trabalho continue marcado como vindo da rotina e nunca vire pedido de pessoa;
+  - **C:** "Executar agora" disparado por outra pessoa não usa as contas da autora; só o horário marcado e a própria autora usam, e a execução guarda quem a disparou.
