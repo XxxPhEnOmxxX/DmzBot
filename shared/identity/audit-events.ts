@@ -5,7 +5,7 @@ export type AuditGroup = (typeof AUDIT_GROUPS)[number];
 
 export const AUDIT_EVENTS = {
   sessions: ["session.created", "session.ended", "sessions.ended"],
-  people: ["person.created", "person.changed", "invite.sent", "invite.cancelled", "invite.accepted", "account.locked", "account.unlocked", "identity.imported"],
+  people: ["person.created", "person.changed", "person.renamed", "invite.sent", "invite.cancelled", "invite.accepted", "account.locked", "account.unlocked", "identity.imported"],
   profiles: ["profile.created", "profile.changed", "profile.deleted"],
   security: [
     "signin.refused", "code.sent", "code.resent", "code.accepted", "code.failed", "code.refused", "reauth.done", "reauth.refused",

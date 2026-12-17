@@ -1,3 +1,4 @@
+import { mayMoveCustom } from "../identity/trust-fields.ts";
 import { approvalModeFor, approvalModeWidens, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { threadLinkUrl } from "../../shared/thread-link.ts";
 import type { TaskResponse, WireBot, WireTask } from "../../shared/wire.ts";
@@ -61,10 +62,12 @@ export interface TaskRouteDeps {
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean):
     | { ok: true; selection: ModelSelection }
     | ({ ok: false; status: number } & ServerErrorBody);
-  checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefault: boolean, resetApprovalToAsk: boolean, requireAvailableModel?: boolean):
+  checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefault: boolean, resetApprovalToAsk: boolean, requireAvailableModel?: boolean, trusted?: boolean):
     | { ok: true }
     | ({ ok: false; status: number } & ServerErrorBody);
   threadTitleGate(bot: BotRecord, ownOnly?: boolean): ThreadTitleGate;
+  /** A conversation moved into or out of "Custom" over HTTP, for the admin activity log. */
+  approvalChanged?(auth: RequestAuth, botId: string, before: ApprovalMode, after: ApprovalMode): void;
   generateThreadTitle(provider: Pick<ProviderInstance, "generateText">, text: string, source: ThreadTitleSource): Promise<string | null>;
   settleDirectFollowup(generation: string | undefined): void;
   clearTurnDigestState(threadId: string): void;
@@ -87,6 +90,9 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
     revokeInternalCapabilitiesForThread, stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages, sideConversations,
   } = deps;
   const DESKTOP_MANAGED = deps.desktopManaged;
+  const customMoved = (auth: RequestAuth, botId: string, before: ApprovalMode, after: ApprovalMode) => {
+    if (before !== after && (before === "custom" || after === "custom")) deps.approvalChanged?.(auth, botId, before, after);
+  };
   const deleteRefusal = (botId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
     if (!store.taskByThread(botId, threadId)) return { status: 404, error: "no such task" };
     if (phoneSecretSubmissions.hasThread(threadId)) {
@@ -320,10 +326,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         if (profile.approvalGrant) return json(res, 409, { error: "the bot's approval mode is still being confirmed" });
         const nextMode = approvalModeFor({ ...profile, approvalGrant: undefined });
         // Custom never travels over the bot-reachable HTTP surface; only the desktop's private channel copies it.
-        if (nextMode === "custom") {
+        if (nextMode === "custom" && !mayMoveCustom(auth)) {
           return json(res, 403, { error: "Refresh Custom access from the packaged desktop app" });
         }
-        if (approvalModeFor(current) === "custom") {
+        if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) {
           return json(res, 403, { error: "Leaving Custom approval requires the packaged desktop app" });
         }
         if (!supportsApprovalMode(current.modelSelection, nextMode)) {
@@ -339,8 +345,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         if (nextMode !== "full" && (widensMode || widensAllow) && auth.kind === "loopback" && !DESKTOP_MANAGED && !req.headers.origin && store.bots.some((bot) => bot.busy)) {
           return json(res, 409, { error: "Change approval mode from the app or a paired device while bots are working." });
         }
+        const levelBefore = approvalModeFor(current);
         const task = store.refreshTaskPermissions(profile.id, m[2]);
         if (!task) return json(res, 404, { error: "no such task" });
+        customMoved(auth, profile.id, levelBefore, nextMode);
         return json(res, 200, { task: wireTask(task, store.bot(profile.id)!.modelSelection), bot: publicBot(store.bot(profile.id)!) } satisfies TaskResponse);
       }
       const patch: Parameters<typeof store.patchTask>[2] = {};
@@ -400,8 +408,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         const mode: unknown = body.approvalMode ?? (body.autoApprove ? "auto" : "ask");
         if (!isApprovalMode(mode)) return json(res, 400, { error: "approvalMode must be ask, edits, auto, full, or custom" });
         // A thread PATCH cannot manufacture Custom: it needs the trusted desktop transition.
-        if (mode === "custom") return json(res, 403, { error: "Custom access requires trusted desktop confirmation" });
-        if (approvalModeFor(current) === "custom") return json(res, 403, { error: "Leaving Custom approval requires confirmation in the packaged desktop app" });
+        if (mode === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Custom access requires trusted desktop confirmation" });
+        if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Leaving Custom approval requires confirmation in the packaged desktop app" });
         if (!supportsApprovalMode(patch.modelSelection ?? current.modelSelection, mode)) {
           return json(res, 400, { error: "This provider does not support the selected approval level" });
         }
@@ -418,13 +426,15 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (patch.modelSelection) {
         const checked = checkedTaskModelSwitch({ ...current,
           ...(patch.approvalMode ? { approvalMode: patch.approvalMode, autoApprove: patch.autoApprove } : {}),
-        }, patch.modelSelection, body.updateBotDefault === true, body.resetApprovalToAsk === true, body.requireAvailableModel === true);
+        }, patch.modelSelection, body.updateBotDefault === true, body.resetApprovalToAsk === true, body.requireAvailableModel === true, mayMoveCustom(auth));
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
       }
+      const levelBefore = approvalModeFor(current);
       const task = patch.modelSelection
         ? store.switchTaskModel(m[1], m[2], patch.modelSelection, body.updateBotDefault === true, body.resetApprovalToAsk === true,
           patch, ownsBotModel)!
         : store.patchTask(m[1], m[2], patch)!;
+      customMoved(auth, m[1], levelBefore, approvalModeFor(store.projectBotForTask(m[1], m[2]) ?? current));
       return json(res, 200, { task: wireTask(task, store.bot(m[1])!.modelSelection), bot: publicBot(store.bot(m[1])!) } satisfies TaskResponse);
     }
     if (m && method === "DELETE") {

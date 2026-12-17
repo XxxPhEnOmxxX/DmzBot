@@ -397,7 +397,7 @@ describe("goal-driven channel runs", () => {
           roomBusyBotId: current?.busyBotId,
           workerDirectBusy: state.bots.find((bot: { id: string }) => bot.id === worker.id)?.busy,
         };
-      }).toMatchObject({
+      }, { timeout: hostTimeout(10_000) }).toMatchObject({
         status: "working",
         detail: expect.stringMatching(/Busy specialist is finishing another conversation/i),
         turnCount: 1,

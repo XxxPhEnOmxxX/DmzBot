@@ -1,7 +1,7 @@
-// A signed-in person's own account: who they are, reauthentication, password, address, devices and script tokens. In
+// A signed-in person's own account: who they are, their name, reauthentication, password, address, devices and script tokens. In
 // server mode these also answer /api/auth/session and /api/auth/logout for a browser session.
 import {
-  changeEmailRequestSchema, changePasswordRequestSchema, codeRequestSchema, createTokenRequestSchema, reauthRequestSchema,
+  changeEmailRequestSchema, changeNameRequestSchema, changePasswordRequestSchema, codeRequestSchema, createTokenRequestSchema, reauthRequestSchema,
 } from "../../shared/identity/types.ts";
 import type { Client } from "../identity/attempts.ts";
 import { clearedSessionCookie } from "../identity/http-guard.ts";
@@ -49,6 +49,14 @@ export function createMyIdentityRoutes(
       return changed("sessions");
     }
     if (route === "GET /api/identity/me") return json(res, 200, account.me(personId, sessionId));
+
+    if (route === "POST /api/identity/me/name") {
+      const input = await parsed(req, res, changeNameRequestSchema);
+      if (!input) return;
+      account.rename(personId, input.name, client);
+      json(res, 200, account.me(personId, sessionId));
+      return changed("people");
+    }
 
     if (route === "POST /api/identity/reauth") {
       const input = await parsed(req, res, reauthRequestSchema);

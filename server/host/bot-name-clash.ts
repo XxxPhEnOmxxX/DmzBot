@@ -7,10 +7,15 @@ import type { Store, StoreChange } from "../store.ts";
 
 export interface BotNameClashDeps {
   store: Pick<Store, "bots" | "bot" | "appendMessage" | "onChange">;
-  /** Each teammate on a Team Cloud and the tags that reach them; empty elsewhere. */
+  /** Each teammate here and the tags that reach them: in server mode, everyone with an account. */
   people(): Array<{ name: string; tags: readonly string[] }>;
   /** The name the person here goes by (Settings → Profile), if any. */
   profileName(): string | undefined;
+}
+
+/** Each person with an account, reached by their name. */
+export function peopleByName(people: ReadonlyArray<{ name: string }>): Array<{ name: string; tags: readonly string[] }> {
+  return people.map(({ name }) => ({ name, tags: personTagNames(name).filter((tag) => tag !== PERSON_TAG) }));
 }
 
 export function createBotNameClash(deps: BotNameClashDeps) {
