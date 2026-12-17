@@ -264,7 +264,7 @@ export const QUEUED_SCOPE = { areas: ["tested in the merge queue"], checks: [] }
 export const JOB_TESTS = {
   "ui-smoke": [
     "scripts/testing/control-dmz-ui.e2e.test.ts", "scripts/testing/bot-tools-ui.e2e.test.ts", "scripts/testing/thinking-timer-ui.e2e.test.ts",
-    "scripts/testing/team-share-ui.e2e.test.ts", "scripts/testing/org-library-ui.e2e.test.ts", "scripts/testing/browser-evidence.e2e.test.ts",
+    "scripts/testing/team-share-ui.e2e.test.ts", "scripts/testing/browser-evidence.e2e.test.ts",
     "scripts/testing/browser-fill.e2e.test.ts", "scripts/testing/browser-input.e2e.test.ts", "scripts/testing/rich-table-composer-ui.e2e.test.ts",
     "scripts/testing/computer-panel-focus-ui.e2e.test.ts", "scripts/testing/mobile-code-blocks-ui.e2e.test.ts",
     "scripts/testing/inline-page-height-ui.e2e.test.ts", "scripts/testing/room-pages-ui.e2e.test.ts", "scripts/testing/room-feed-ui.e2e.test.ts",
