@@ -646,7 +646,7 @@ import { withScopeHint } from "./connector-scope-hint.ts"; import { accountsByAp
 import { connectorFileDeps, connectorFileScope, prepareConnectorFiles, withMissingFileHint } from "./connector-files.ts";
 import { createConnectorCards } from "./host/connector-cards.ts";
 import { createLoginMailCodes } from "./host/login-mail-codes.ts"; import { startEngineSessionSweep } from "./host/engine-session-sweep.ts"; import { createLateToolResults } from "./host/late-tool-results.ts"; import { internalBodyRefusal } from "./host/internal-body-ids.ts";
-import { onThreadMade, onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { createEnginePrestart, prestartClosed } from "./engine-prestart.ts"; import { sessionBearer, turnRecordOf } from "./host/session-bearer.ts"; import { createInternalTurnGate } from "./host/internal-turn-gate.ts"; import { testingKey, testingTurnOrigin } from "./host/testing-turn.ts"; import { createPreparedThreads } from "./prepared-threads.ts"; import { prestartAllowed } from "./drivers/session-idle.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION } from "./host/warm-summary-host.ts";
+import { onThreadMade, onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { createEnginePrestart, prestartClosed } from "./engine-prestart.ts"; import { createPrestartPerson } from "./host/prestart-person.ts"; import { sessionBearer, turnRecordOf } from "./host/session-bearer.ts"; import { createInternalTurnGate } from "./host/internal-turn-gate.ts"; import { testingKey, testingTurnOrigin } from "./host/testing-turn.ts"; import { createPreparedThreads } from "./prepared-threads.ts"; import { prestartAllowed } from "./drivers/session-idle.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION } from "./host/warm-summary-host.ts";
 
 const PORT = Number(process.env.DMZ_PORT || process.env.OGB_PORT || 8799);
 const WEBHOOK_PORT = Number(process.env.DMZ_WEBHOOK_PORT || PORT + 1);
@@ -1499,10 +1499,10 @@ function beginInternalCapabilityGeneration(threadId: string, generation = random
 // Security invariant: a turn's depth, the hand-off it runs for and whether it may author skills are read from that record on every call, never
 // from the engine, so a person's message and a teammate's report keep one bearer.
 const sessionCredentials = new Map<string, Map<string, { grants: string; token: string }>>();
-const enginePrestart = createEnginePrestart({ adapter: (id) => registry.get(id)?.adapter, credentials: sessionCredentials, file: join(DATA_DIR, "engine-launches.json"), allowed: prestartAllowed, blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), approval: (botId, threadId) => { const thread = botForThread(botId, threadId); return thread ? approvalModeFor(thread) : null; },
-  shape: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), task = store.taskByThread(botId, threadId); return bot && task ? JSON.stringify([bot.modelSelection, approvalModeForTurn(bot, false, threadId), task.projectId ?? null, task.cwd?.includes(threadId) ? null : task.cwd ?? null]) : null; },
+const prestartPerson = createPrestartPerson({ perPerson: PER_PERSON, audienceOf: (threadId) => teamHost.audienceOf(threadId), privateTo: (threadId) => teamHost.privateTo(threadId), active: (person) => identity?.people.isActive(person) ?? true, view: (person) => visibleTo({ kind: "member", person }) }); const enginePrestart = createEnginePrestart({ adapter: (id) => registry.get(id)?.adapter, credentials: sessionCredentials, file: join(DATA_DIR, "engine-launches.json"), allowed: prestartAllowed, blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), approval: (botId, threadId) => { const thread = botForThread(botId, threadId); return thread ? approvalModeFor(thread) : null; },
+  shape: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), task = store.taskByThread(botId, threadId), who = prestartPerson(botId, threadId); return bot && task && who ? JSON.stringify([...who, bot.modelSelection, approvalModeForTurn(bot, false, threadId), task.projectId ?? null, task.cwd?.includes(threadId) ? null : task.cwd ?? null]) : null; },
   folder: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), instance = bot && registry.get(bot.modelSelection.instanceId); if (!bot || !instance || !supportsWorkspaceFiles(instance.driverKind)) return null; ensureWorkspace(botId, appLanguage()); return ensureTaskWorkspaceWithSkills(botId, threadId, skillsHost.turnImports(bot, threadId, instance)) ?? null; },
-  refused: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId); try { assertWithinBudget(cfg, DATA_DIR); } catch { return true; } return !bot || Boolean(bot.approvalGrant) || providerInstancesChanging.has(bot.modelSelection.instanceId) || limitTakeover.stillSignedOut(bot.modelSelection.instanceId) || botAtThreadCapacity(botId, threadId) || Boolean(botHolds.text(botId, threadLanguage(threadId))) || prestartClosed(bot, store.taskByThread(botId, threadId), registry.lastSnapshot(bot.modelSelection.instanceId)); }, desktop: () => DESKTOP_MANAGED, botOf: (threadId) => store.botByThread(threadId)?.id ?? null, cursor: (botId, threadId, instanceId) => { const task = store.taskByThread(botId, threadId); return task?.lastInstanceId === instanceId ? task.resumeCursors[instanceId] : undefined; } }); onThreadMade(enginePrestart.threadMade); onThreadSeen(enginePrestart.threadSeen); const preparedThreads = createPreparedThreads({ file: join(DATA_DIR, "prepared-threads.json"), blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), remove: (botId, threadIds) => { taskRoutes.deleteTasks(botId, threadIds); } });
+  refused: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId); try { assertWithinBudget(cfg, DATA_DIR); } catch { return true; } return !bot || Boolean(bot.approvalGrant) || providerInstancesChanging.has(bot.modelSelection.instanceId) || limitTakeover.stillSignedOut(bot.modelSelection.instanceId) || botAtThreadCapacity(botId, threadId) || Boolean(botHolds.text(botId, threadLanguage(threadId))) || prestartClosed(bot, store.taskByThread(botId, threadId), registry.lastSnapshot(bot.modelSelection.instanceId)); }, desktop: () => DESKTOP_MANAGED || SERVER_MODE, recheckMs: PER_PERSON ? 1_000 : undefined, botOf: (threadId) => store.botByThread(threadId)?.id ?? null, cursor: (botId, threadId, instanceId) => { const task = store.taskByThread(botId, threadId); return task?.lastInstanceId === instanceId ? task.resumeCursors[instanceId] : undefined; } }); onThreadMade(enginePrestart.threadMade); onThreadSeen(enginePrestart.threadSeen); const preparedThreads = createPreparedThreads({ file: join(DATA_DIR, "prepared-threads.json"), blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), remove: (botId, threadIds) => { taskRoutes.deleteTasks(botId, threadIds); } });
 
 function mintInternalCapability(minted: Omit<InternalCapability, "orphanExpiresAt" | "turnStartedAt" | "actor">, { perTurn = false } = {}): string {
   if (activeInternalGenerationByThread.get(minted.threadId) !== minted.generation) {
@@ -2629,7 +2629,7 @@ for (const pending of startupCatalogs) {
     broadcast({ kind: "config", ...configStatus() });
   }, () => {});
 }
-testedAi.seed({ defaultBot: !PER_PERSON }); moveFreeze.hold(() => { if (!PER_PERSON) ensureDefaultBot(store, { dataDir: DATA_DIR }); }, () => {}); if (identity) { store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; nameSharingByPerson(store, identity.people); readPersonChiefWith((person) => identity.people.canManageBots(person)); } 
+testedAi.seed({ defaultBot: !PER_PERSON }); moveFreeze.hold(() => { if (!PER_PERSON) ensureDefaultBot(store, { dataDir: DATA_DIR }); }, () => {}); if (identity) { store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; store.atStartup(() => nameSharingByPerson(store, identity.people)); readPersonChiefWith((person) => identity.people.canManageBots(person)); } 
 if (skillsLibraryEnabled(cfg) || skillRenameRecoveryPending(skillsLibraryRoot())) {
   try {
     const recovery = recoverLibrarySkillRename({ bots: store.bots, patchAssigned: (id, assignedSkills) => { store.patchBot(id, { assignedSkills }); } }); if ("error" in recovery) throw new Error(recovery.error); const sweep = skillsLibraryEnabled(cfg) ? runSkillsLibraryBootSweep({
@@ -4272,7 +4272,7 @@ const threadPages = createThreadPagesHost({
 });
 store.onChange((change) => {
   if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread" && change.type !== "sections") forgetVisibility(); if (change.type === "bot") automationAuthority?.botChanged(store.bot(change.botId));
-  personRooms.forgetDeleted(change);
+  personRooms.forgetDeleted(change); if (change.type === "bot") enginePrestart.recheck();
   switch (change.type) {
     case "sections":
       broadcast({ kind: "sections", sections: store.sections });
@@ -4406,7 +4406,7 @@ identity?.onPermissionsChanged((personIds) => {
 });
 function audienceChanged(): void {
   audienceChangedAt = lastSeq;
-  browserLive.recheck(); desktopViewer.recheck();
+  browserLive.recheck(); desktopViewer.recheck(); enginePrestart.recheck();
   for (const client of sseClients) {
     if (client.viewer.kind === "member") client.close();
   }
@@ -11656,7 +11656,7 @@ ROUTES.push(createBotSettingsRoutes({
   store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS,
   supportsApprovalMode, directTurnBots, broadcast, notificationListed, wireBot, storedAvatarExists,
   requestedTaskBot, threadBusy, activeGroupTurnForBot, checkedModelSelection, engineSwitchNeedsAsk, readCursor,
-  canManageCommandAllowlist, commandAllowlistResponse, cardAnswerRefusal, threadRead: teamMessages.seen, personMarkThread: personRooms.personMarkThread, personHeldUnread: personRooms.personHeldUnread,
+  canManageCommandAllowlist, commandAllowlistResponse, cardAnswerRefusal, threadRead: teamMessages.seen, personMarkThread: personRooms.personMarkThread, personHeldUnread: personRooms.personHeldUnread, ...(PER_PERSON ? { ownThread: (auth: RequestAuth, bot: BotRecord) => { const id = memberBot(wireBot(bot), visibleTo(viewerFor(auth))).threadId; return auth.kind === "session" && id && teamHost.privateTo(id) === personKey(auth.session) ? id : undefined; } } : {}),
 }));
 const botOrderRoutes = createBotOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(botOrders ? { own: { person: botOrders.personOf, order: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) } } : {}) }); ROUTES.push(createGroupOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)) }), botOrderRoutes, createBotAccessRoutes({ serverPeople: identity?.people ?? null, store, wireBot, publicGroupState, broadcast, audienceChanged, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) })}));
 const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, vpsServerSwitched,

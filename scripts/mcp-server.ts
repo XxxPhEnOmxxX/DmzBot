@@ -729,12 +729,12 @@ export async function handleToolCall(
       const state = await fleet(fetcher);
       const bot = records(state.bots).find((candidate) => candidate.id === botId);
       if (!bot) throw new Error(`Bot not found: ${botId}`);
-      const taskId = args.task_id === undefined ? String(bot.threadId) : idArg(args, "task_id");
-      if (!taskBelongsTo(bot, taskId)) throw new Error(`Task '${taskId}' does not belong to bot '${botId}'`);
+      // On a server, someone with no conversation with this bot yet reads no selected one: the message opens theirs.
+      const named = args.task_id !== undefined ? idArg(args, "task_id") : typeof bot.threadId === "string" ? bot.threadId : undefined;
+      if (named !== undefined && !taskBelongsTo(bot, named)) throw new Error(`Task '${named}' does not belong to bot '${botId}'`);
       const busyChannel = channelBusyWith(state.groups, botId);
-      if (busyChannel) {
-        throw new Error(`Bot '${botId}' is working in channel '${busyChannel.id}'; send to or interrupt that channel instead`);
-      }
+      if (busyChannel) throw new Error(`Bot '${botId}' is working in channel '${busyChannel.id}'; send to or interrupt that channel instead`);
+      const taskId = named ?? String((await fetcher(`/api/bots/${encodeURIComponent(botId)}/tasks`, { method: "POST", body: "{}" }))?.task?.threadId);
       const receipt = await fetcher(`/api/bots/${encodeURIComponent(botId)}/messages`, {
         method: "POST",
         body: JSON.stringify({ text, threadId: taskId, ...sendIdArg(args) }),

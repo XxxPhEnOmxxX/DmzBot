@@ -13,6 +13,7 @@ const MESSAGE_KEY: Record<EngineCliReasonCode, LocaleKey> = {
   "cli-version-empty-recheck": "engineCliReason.cliVersionEmptyRecheck",
   "cli-version-permission": "engineCliReason.cliVersionPermission",
   "cli-version-slow": "engineCliReason.cliVersionSlow",
+  "engine-checking": "engineCliReason.engineChecking",
   "cli-version-no-report": "engineCliReason.cliVersionNoReport",
   "cli-not-engine": "engineCliReason.cliNotEngine",
   "cli-test-output-limit": "engineCliReason.cliTestOutputLimit",

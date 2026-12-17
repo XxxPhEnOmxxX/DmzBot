@@ -388,7 +388,9 @@ export class VisibleSet {
     const shown = new Set<string>();
     for (const bot of this.bots.values()) if (this.bot(bot.id)) shown.add(key(bot.section));
     for (const group of this.groups.values()) if (this.group(group.id)) shown.add(key(group.section));
-    return all.filter((section) => shown.has(key(section)));
+    // Who manages bots also reads a department with nothing in it; one holding only what they may not see stays unnamed.
+    const used = this.viewer.manages ? new Set([...this.bots.values(), ...this.groups.values()].map((entry) => key(entry.section))) : null;
+    return all.filter((section) => shown.has(key(section)) || used?.has(key(section)) === false);
   }
 
   /** A deleted room whose routines the viewer still has (host/deleted-owners.ts). */
