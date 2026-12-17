@@ -83,8 +83,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "usage", owner: "place", labelKey: "settings.page.spending", icon: Coins, when: byPermission("usage.manage", adminPage),
     synonyms: ["spending", "usage", "cost", "costs", "tokens", "money", "runs", "export csv"] },
   { id: "transfer", owner: "place", labelKey: "settings.page.importExport", icon: ArrowLeftRight,
-    // Server mode has none: its backup is made outside the app, and what else is here reads this computer.
-    when: (ctx) => ctx.identity !== true && adminPage(ctx),
+    // Server mode: only what brings a person's own AI apps in, for everyone; its backup is made outside the app.
+    when: (ctx) => (ctx.identity === true ? !ctx.client : adminPage(ctx)),
     synonyms: ["import", "export", "backup", "backups", "restore", "move from", "bring"] },
   { id: "storage", owner: "place", labelKey: "settings.page.storage", icon: HardDrive, when: (ctx) => ctx.storage === true && byPermission("server.manage", adminPage)(ctx),
     synonyms: ["storage", "disk", "disk space", "space", "full", "free space", "volume", "what uses space", "cache", "downloads"] },
@@ -182,6 +182,8 @@ export function needsAdvanced(target: SettingsTarget, ctx: SettingsContext): boo
  * section to scroll to. A page or row only Advanced mode shows comes back with `advanced`: Simple shows it there,
  * marked, without turning Advanced mode on. */
 export function resolveSettingsTarget(requested: AppSettingsSection, ctx: SettingsContext): SettingsTarget & { missing?: SettingsPageId; advanced?: true } {
+  // Server mode's Import & export has no backup to open.
+  if (requested === "backups" && ctx.identity === true) return { page: "overview", missing: "transfer" };
   const target = isSettingsPage(requested) ? { page: requested } : LEGACY_SETTINGS[requested](ctx);
   if (needsAdvanced(target, ctx)) return { ...target, advanced: true };
   if (pageById(target.page).when(ctx)) return target;
@@ -220,6 +222,7 @@ export interface SettingsIndexEntry {
 
 const desk = (ctx: SettingsContext) => ctx.desktop && !ctx.client;
 const hereOnly = (ctx: SettingsContext) => ctx.here;
+const localBackup = (ctx: SettingsContext) => ctx.identity !== true;
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "add-device", page: "devices", anchor: "add", labelKey: "devicesPage.add", when: (ctx) => ctx.identity !== true, topFor: ["add a device", "add device", "new device"], synonyms: ["add a computer", "add a server", "add a phone", "connect a device"] },
@@ -264,10 +267,10 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "vault", page: "vault", labelKey: "settings.section.vault", topFor: ["password", "passwords", "login", "logins"], synonyms: ["secrets", "1password", "2fa", "totp"] },
   { id: "spending", page: "usage", labelKey: "settings.page.spending", topFor: ["spending", "cost", "costs", "tokens", "money"], synonyms: ["usage"] },
   { id: "ai-apps", page: "transfer", anchor: "bring-in", labelKey: "settings.import.appsTitle", sectionKey: "settings.data.bringIn", synonyms: ["import", "bring", "skills", "mcp", "claude code", "codex", "cursor", "gemini", "hermes", "openclaw"] },
-  { id: "backup-import", page: "transfer", anchor: "bring-in", labelKey: "backup.import", sectionKey: "settings.data.bringIn", topFor: ["restore"], synonyms: ["import", "bring", "backup", "backups", "bring back"] },
+  { id: "backup-import", page: "transfer", anchor: "bring-in", labelKey: "backup.import", when: localBackup, sectionKey: "settings.data.bringIn", topFor: ["restore"], synonyms: ["import", "bring", "backup", "backups", "bring back"] },
   { id: "bring-in", page: "transfer", anchor: "bring-in", labelKey: "settings.data.bringIn", synonyms: ["import", "move from", "bring"] },
-  { id: "backup-export", page: "transfer", anchor: "take-out", labelKey: "backup.export", sectionKey: "settings.data.takeOut", topFor: ["backup", "backups", "export"], synonyms: ["full backup", "download"] },
-  { id: "take-out", page: "transfer", anchor: "take-out", labelKey: "settings.data.takeOut", synonyms: ["export", "backup"] },
+  { id: "backup-export", page: "transfer", anchor: "take-out", labelKey: "backup.export", when: localBackup, sectionKey: "settings.data.takeOut", topFor: ["backup", "backups", "export"], synonyms: ["full backup", "download"] },
+  { id: "take-out", page: "transfer", anchor: "take-out", labelKey: "settings.data.takeOut", when: localBackup, synonyms: ["export", "backup"] },
   { id: "move", page: "transfer", anchor: "move", labelKey: "settings.data.move", when: hereOnly, topFor: ["keep here", "move back", "bring back", "move to cloud"],
     note: "it is the switch \"Keep this computer's bots on this computer\", shown only with a My Cloud of the person's own; off, this computer's bots move there. A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here. To bring bots from another app into the team, switch to the team's Cloud and use its Settings → Import & export → Bring things in (From your AI apps). Never suggest Import backup on a team's Cloud: it replaces everything there" },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
@@ -351,7 +354,8 @@ export function searchSettings(rawQuery: string, ctx: SettingsContext, label: (e
     // A page named by the word itself ("phone", "pair") comes before its own rows, open at the section the word means.
     const top = PAGE_TOP[page.id];
     const named = top?.words.includes(query) === true;
-    const value = named ? 101 : score(query, pageLabel(page), page.synonyms, []) - 1;
+    const synonyms = page.id === "transfer" && ctx.identity === true ? ["import", "bring"] : page.synonyms;
+    const value = named ? 101 : score(query, pageLabel(page), synonyms, []) - 1;
     if (value > 0) {
       hits.push({ entry: { id: `page:${page.id}`, page: page.id, labelKey: page.labelKey, ...(named && top?.anchor ? { anchor: top.anchor } : {}) }, elsewhere: false, score: value, advanced: simpleHides(page.id) || undefined });
     }

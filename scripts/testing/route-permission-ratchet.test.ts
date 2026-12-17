@@ -54,6 +54,8 @@ describe("the route-permission table", () => {
     "/api/groups/:id/memory/:id/journal", "/api/groups/:id/memory/:id/upkeep",
     // 2026-12-17-06, whether bots have X; the plan's count is for who manages providers: server/routes/x-connector.ts
     "/api/x/status",
+    // 2026-12-17-17, one's own AI apps into one's own bots; MCP servers still ask: server/routes/setup-import-upload.ts
+    "/api/setup-import/preview", "/api/setup-import/apply",
   ]);
 
   it("never gives a person more than the scope gate does", () => {
