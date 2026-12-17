@@ -578,25 +578,29 @@ describe("a conversation nobody else is in", () => {
     expect(await readers(fromRoom)).toEqual([]);
   }, 180_000);
 
-  it("is the owner's when a routine starts it, and stays theirs when the bot changes hands", async () => {
+  it("is its creator's when a routine starts it, never the owner's, even after the bot changes hands", async () => {
     const mira = (await server.answer("POST", "/api/bots", ana, {}, { name: "Mira" })).body.bot as Bot;
     await useBy(server, manager, mira, { everyone: "chat", people: {} });
     const made = await server.answer("POST", "/api/routines", manager, {}, { name: "Morning", prompt: "Summarise the morning.", botId: mira.id, enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
-    const run = async (owner: string) => {
-      const known = new Set((await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId));
+    const threadsOf = async (cookie: string) => (await botFor(server, cookie, mira.id)).tasks.map((one) => one.threadId);
+    const run = async () => {
+      const known = new Set(await threadsOf(manager));
       const started = await server.answer("POST", `/api/routines/${(made.body.routine as { id: string }).id}/run`, manager);
       expect(started.status, JSON.stringify(started.body)).toBeLessThan(300);
-      const fresh = async () => (await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId).filter((id) => !known.has(id));
+      const fresh = async () => (await threadsOf(manager)).filter((id) => !known.has(id));
       await expect.poll(async () => (await fresh()).length, { timeout: 30_000 }).toBeGreaterThan(0);
       return (await fresh())[0]!;
     };
-    const first = await run(ana);
-    expect(await readers(first)).toEqual(["ana"]);
-    expect((await server.answer("POST", `/api/bots/${mira.id}/interrupt`, ana, {}, { threadId: first })).status).toBeLessThan(300);
+    const first = await run();
+    expect(await readers(first)).toEqual(["manager"]);
+    expect(await threadsOf(ana)).not.toContain(first);
+    expect((await server.answer("POST", `/api/bots/${mira.id}/interrupt`, manager, {}, { threadId: first })).status).toBeLessThan(300);
     await hand(mira, beto);
-    expect([await readers(first), await readers(mira.threadId)]).toEqual([["ana"], ["ana"]]);
-    expect(await readers(await run(beto))).toEqual(["beto"]);
+    expect([await readers(first), await readers(mira.threadId)]).toEqual([["manager"], ["ana"]]);
+    const second = await run();
+    expect(await readers(second)).toEqual(["manager"]);
+    expect(await threadsOf(beto)).not.toContain(second);
   }, 180_000);
 });
 

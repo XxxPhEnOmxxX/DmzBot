@@ -100,14 +100,14 @@ describe("a card several people read", () => {
     expect((await undo(manager)).body).toMatchObject({ ok: true, undone: true });
   }, 90_000);
 
-  it("in the copy a routine's run leaves in the owner's chat, is the owner's alone to answer", async () => {
+  it("in the copy a routine's run leaves in its author's chat, is the author's alone to answer", async () => {
     // Its own bot: the turns the tests above leave running hold the other one.
     const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Rita", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
     const botId = (made.body.bot as { id: string }).id;
     expect((await server.answer("PATCH", `/api/bots/${botId}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
     expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
-    const chats = async () => ((await server.answer("GET", "/api/bots", owner)).body.bots as { id: string; tasks: { threadId: string }[] }[]).find((bot) => bot.id === botId)!.tasks.map((one) => one.threadId);
-    // A member's routine that names no private chat is the bot's place's: its chats are the bot's owner's (ADR 0011, 2.1).
+    const chats = async () => ((await server.answer("GET", "/api/bots", writer)).body.bots as { id: string; tasks: { threadId: string }[] }[]).find((bot) => bot.id === botId)!.tasks.map((one) => one.threadId);
+    // A member's routine runs and reports in that member's own chats, never in the bot owner's (2026-12-17-39).
     const routine = await server.answer("POST", "/api/routines", writer, {}, {
       name: "Inbox watch", prompt: "run it", botId, enabled: false,
       schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
@@ -119,17 +119,17 @@ describe("a card several people read", () => {
     let at = "", copy: Line | undefined;
     await expect.poll(async () => {
       for (const threadId of await chats()) {
-        copy = (await lines(threadId)).find((line) => line.automation && line.card?.requestId);
+        copy = (await lines(threadId, writer)).find((line) => line.automation && line.card?.requestId);
         if (copy) return (at = threadId);
       }
       return "";
     }, { timeout: 30_000 }).not.toBe("");
-    for (const other of [writer, bia, manager]) {
+    for (const other of [owner, bia, manager]) {
       for (const threadId of [at, copy!.automation!.executionThreadId]) {
         const answer = await respond(other, threadId, copy!.card!.requestId!);
         expect([answer.status, answer.body.error]).toEqual([404, "no such conversation"]);
       }
     }
-    expect((await respond(owner, at, copy!.card!.requestId!)).status).toBe(200);
+    expect((await respond(writer, at, copy!.card!.requestId!)).status).toBe(200);
   }, 90_000);
 });

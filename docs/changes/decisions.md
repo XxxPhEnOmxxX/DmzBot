@@ -2605,6 +2605,22 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-17-38.
 - **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
 - **Efeito:** o login salvo numa conversa privada serve só a quem o salvou, nas conversas privadas dessa pessoa; cada um vê e apaga os próprios. Os criados nas Configurações por quem tem `connectors.manage` continuam da empresa, e os já salvos por cartão sem dono também.
+
+<a id="automacao-de-quem-criou"></a>
+
+## 2026-12-17 — Rotina, webhook e gatilho de app rodam na conversa de quem os criou
+
+- **Pergunta:** "Você aprova que, nos bots da organização ou de um setor, cada rotina, webhook ou gatilho de app rode na conversa privada de quem o criou, e não na do admin?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-39.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - a conversa de cada execução nasce privada do autor da automação, com a memória, as conversas, os arquivos e o navegador dele; o autor vê o resultado, e o dono do bot deixa de ver o das automações alheias. Salas não mudam;
+  - emenda o item 2.7 da ADR 0011, que a punha na conversa do dono do bot.
+- **Modelo confirmado pelo usuário na mesma conversa:**
+  - "Não existe essa do dono do Bot compartilhar o acesso ao mesmo bot para outra pessoa"; bot usado por várias pessoas é da organização, do setor ou da equipe, e "quem define isso é o admin";
+  - o admin "pode permitir que bots pessoais de outras pessoas possam conversar com o bot da organização, do setor". Hoje só o DmzBot de cada pessoa alcança esses bots; para os outros bots pessoais falta plano próprio.
+
 <a id="webhooks-chief-e-sites-internos"></a>
 
 ## 2026-12-17 — Webhooks só do autor, tentativas em nome de quem pediu e sites internos no navegador
