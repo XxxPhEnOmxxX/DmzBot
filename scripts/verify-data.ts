@@ -10,13 +10,14 @@ import { closeBrowserSession } from "../server/browser-engine.ts";
 import { waitForExit } from "../server/testing/cleanup.ts";
 import { DATA_ROUTES, DATA_TOOL_NAMES, type DataSheet } from "../shared/data-surface.ts";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./testing/control-dmz-ui.ts";
 import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
 assert(process.argv.slice(2).every((arg) => arg === "--check"), "Usage: node --experimental-strip-types scripts/verify-data.ts [--check]");
 const check = process.argv.includes("--check");
 const root = fileURLToPath(new URL("..", import.meta.url));
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 const { url, dataDir, logPath } = fixture.info;
 const stopped = parkUntilSignal();
 const capabilityKey = randomUUID();
@@ -34,10 +35,12 @@ async function until(test: () => Promise<boolean>, message: string, timeout = 30
 }
 
 async function api(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const response = await fetch(url + path, {
-    method, headers: { "content-type": "application/json", origin: url, ...headers },
+  const init: RequestInit = {
+    method, headers: { "content-type": "application/json", ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000),
-  });
+  };
+  // A bot's own routes are called as its process does, straight over loopback with its capability.
+  const response = await (path.startsWith("/api/internal/") ? fetch(url + path, init) : fixtureFetch(url + path, init, fixture.auth!));
   const text = await response.text();
   assert(response.ok, `${method} ${path}: ${response.status} ${text.slice(0, 500)}`);
   return text ? JSON.parse(text) : null;
@@ -47,13 +50,13 @@ async function startServer() {
   const log = openSync(logPath, "a", 0o600);
   server = spawn(process.execPath, ["--experimental-strip-types", join(root, "server/index.ts")], {
     cwd: root,
-    env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: false }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: capabilityKey },
+    env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: capabilityKey },
     stdio: ["ignore", log, log],
   });
   closeSync(log);
   await until(async () => {
     assert(server?.exitCode === null && server?.signalCode === null, `Fixture server exited; see ${logPath}`);
-    try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1000) })).ok; } catch { return false; }
+    try { return (await fixtureFetch(url + "/api/health", { signal: AbortSignal.timeout(1000) }, fixture.auth!)).ok; } catch { return false; }
   }, `Fixture server did not start; see ${logPath}`);
 }
 
@@ -62,7 +65,7 @@ try {
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   await startServer();
   await api("PATCH", "/api/config", { language: "en" });
-  const { bot } = await runControlDmz(["new-bot", "--name", "Data review", "--url", url]) as { bot: { id: string; activeTaskId: string } };
+  const { bot } = await runControlDmz(["new-bot", "--name", "Data review", "--url", url], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
   const minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId: bot.activeTaskId, kind: "data" }, { "x-dmzbot-test-capability": capabilityKey });
   const mcp = async (method: string, params?: unknown) =>
     (await api("POST", "/api/internal/data/mcp", { method, params }, { authorization: `Bearer ${minted.token}` })).result;
@@ -703,7 +706,7 @@ try {
       const address = upstream.address();
       assert(address && typeof address !== "string");
       await api("PATCH", "/api/config", { openaiCompat: { key: "synthetic-data-fixture", url: `http://127.0.0.1:${address.port}/v1`, model: "data-chat-fixture" } });
-      await runControlDmz(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "data-chat-fixture", "--url", url]);
+      await runControlDmz(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "data-chat-fixture", "--url", url], { env: fixture.auth!.env });
       await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { allow: ["mcp:data:data_describe", "mcp:data:data_show"] } });
       await browser("set", "viewport", "1600", "1000");
       await clickTab("computer-data");
@@ -719,7 +722,7 @@ try {
         await until(async () => chatRequests > before, "Composer did not send the chat request");
         let settled: any;
         for (let attempt = 0; attempt < 4; attempt++) {
-          settled = await runControlDmz(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30", "--url", url]);
+          settled = await runControlDmz(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30", "--url", url], { env: fixture.auth!.env });
           if (chatFailure) throw chatFailure;
           if (settled.status !== "needs-user") break;
           const current = (await api("GET", "/api/bots")).bots.find((entry: { id: string }) => entry.id === bot.id);

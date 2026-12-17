@@ -3,14 +3,15 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
-  const api = fixtureApi(fixture.info.url);
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const api = fixtureApi(fixture);
+  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env });
   await control(["new-bot", "--name", "Pepper"]);
   const { bots } = await api("GET", "/api/bots?messages=0");
   const bot = bots.find((item: { name: string }) => item.name === "Pepper");
@@ -20,10 +21,10 @@ try {
   copyFileSync(join(root, "docs/screenshots/composer-dock-after.mp4"), video);
   const files = ["brief.md", "metrics.csv", "notes.txt", "next-steps.md"];
   for (const name of files) writeFileSync(join(workspace, name), `Synthetic UI fixture: ${name}\n`, "utf8");
-  const image = await fetch(`${fixture.info.url}/api/attachments`, {
+  const image = await fixtureFetch(`${fixture.info.url}/api/attachments`, {
     method: "POST", headers: { "content-type": "image/png" },
     body: readFileSync(join(root, "docs/verification/evidence/chat-ui/chat-ui.png")),
-  }).then(async (response) => { if (!response.ok) throw new Error("fixture image upload failed"); return response.json(); });
+  }, fixture.auth!).then(async (response) => { if (!response.ok) throw new Error("fixture image upload failed"); return response.json(); });
   const reply = [
     "Here are the demo recording and files for review. These are isolated test artifacts.",
     `[Demo recording](${video})`,

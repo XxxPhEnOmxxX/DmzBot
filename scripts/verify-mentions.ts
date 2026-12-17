@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTempDir } from "../server/testing/cleanup.ts";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
 // Opt in to an actual fake-engine reply containing peer mentions. A shared
@@ -15,17 +16,19 @@ const scratch = process.argv.includes("--bot-mentions") ? mkdtempSync(join(tmpdi
 const fixture = await launchVerificationServer({
   ...process.env,
   ...(scratch ? { FAKE_CLAUDE_REPLIES: JSON.stringify([reply]), FAKE_CLAUDE_REPLY_STATE: join(scratch, "mention-replies.txt") } : {}),
-}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }).catch(async (error) => {
+}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
   if (scratch) await removeTempDir(scratch);
   throw error;
 });
 let ui: MountedPreview | undefined;
 try {
   for (const name of ["Atlas", "Juniper", "調査担当"]) {
-    await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]);
+    await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url], { env: fixture.auth!.env });
   }
-  const { bots } = await fetch(`${fixture.info.url}/api/bots`).then((r) => r.json()) as { bots: Array<{ id: string; name: string }> };
-  await runControlDmz(["new-channel", "--name", "Design review", "--members", bots.map((b) => b.id).join(","), "--url", fixture.info.url]);
+  const { bots } = await fixtureFetch(`${fixture.info.url}/api/bots`, {}, fixture.auth!).then((r) => r.json()) as { bots: Array<{ id: string; name: string }> };
+  // The starter bot belongs to no one, and a room's members must be seen by the same people.
+  const mine = bots.filter((b) => b.name !== "Fixture Starter");
+  await runControlDmz(["new-channel", "--name", "Design review", "--members", mine.map((b) => b.id).join(","), "--url", fixture.info.url], { env: fixture.auth!.env });
   ui = await mountPreview(fixture, {
     entry: "/src/testing/mentions.tsx", route: "/__mentions.html", title: "Isolated mention verification",
   });

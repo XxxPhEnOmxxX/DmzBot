@@ -2,22 +2,29 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
-import { request } from "./mcp-server.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { parseTeamBackup } from "../shared/team-backup.ts";
 import { inChargeOfEvery } from "../server/peer-roster.ts";
 import { createTeamManifest } from "../server/team-manifest.ts";
 
 export async function verifyTeamBackup(report: (event: unknown) => void = () => {}) {
-  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   report({ fixture: fixture.info });
   const url = fixture.info.url;
   const command = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]);
+    const result = await runControlDmz([...args, "--url", url], { env: fixture.auth!.env });
     report({ command: [...args, "--url", url], result });
     return result;
   };
-  const post = (path: string, body: unknown) => request(path, { method: "POST", body: JSON.stringify(body) }, url);
-  const departments = async (): Promise<string[]> => (await request("/api/sidebar-sections", {}, url)).sections;
+  // The owner's session: teams, Chiefs and imports are an admin's to change.
+  const request = async (path: string, init: RequestInit = {}): Promise<any> => {
+    const response = await fixtureFetch(url + path, { ...init, headers: { "content-type": "application/json" } }, fixture.auth!);
+    const body = await response.json();
+    if (!response.ok) throw new Error(`${init.method ?? "GET"} ${path}: ${response.status} ${JSON.stringify(body)}`);
+    return body;
+  };
+  const post = (path: string, body: unknown) => request(path, { method: "POST", body: JSON.stringify(body) });
+  const departments = async (): Promise<string[]> => (await request("/api/sidebar-sections")).sections;
   // The main Chief is in charge of every department, so each department an import adds becomes its too
   // (server/department-grants.ts). Nothing else about an existing bot changes.
   const granted = <T extends Parameters<typeof inChargeOfEvery>[0]>(bot: T, before: string[], after: string[]): T => inChargeOfEvery(bot, before)
@@ -25,27 +32,29 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
   try {
     const doctor = await command("doctor") as { ok: boolean };
     assert.equal(doctor.ok, true);
-    const { bot } = await command("new-bot", "--name", "Backup probe", "--section", "Original team") as { bot: { id: string } };
-    await request(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({ chiefOfStaff: true }) }, url);
+    const { bot } = await post("/api/bots", { name: "Backup probe", section: "Original team" }) as { bot: { id: string } };
+    await request(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({ chiefOfStaff: true }) });
     await post("/api/groups", { name: "Existing room", memberIds: [bot.id], section: "Original team" });
     const soul = "Keep the fixture's standing instructions. 🐭\n";
-    await request(`/api/bots/${bot.id}/profile`, { method: "PATCH", body: JSON.stringify({ soul }) }, url);
+    await request(`/api/bots/${bot.id}/profile`, { method: "PATCH", body: JSON.stringify({ soul }) });
     report({ command: "save standing instructions", botId: bot.id, soul });
     await command("send", "--bot", bot.id, "--text", "Remember the backup verification conversation. Reply once.");
     const wait = await command("wait", "--bot", bot.id, "--timeout", "30") as { status: string };
     assert.equal(wait.status, "settled");
     const transcript = await command("messages", "--bot", bot.id, "--limit", "10");
-    const before = await request("/api/bots", {}, url);
+    const before = await request("/api/bots");
     const departmentsBefore = await departments();
     const backup = parseTeamBackup(await post("/api/teams/export", { format: "backup", name: "Fixture backup" }));
     report({ command: "export backup", bots: backup.bots.length, conversations: backup.bots.reduce((n, bot) => n + bot.tasks.length, 0) });
     const imported = await post("/api/teams/import?mode=add", JSON.parse(JSON.stringify(backup)));
-    assert.equal(imported.bots.length, before.bots.length);
+    // A backup holds the bots whose conversations its exporter reads: the starter bot belongs to no one and is not one.
+    assert.equal(imported.bots.length, backup.bots.length);
+    assert.equal(backup.bots.length, before.bots.filter((candidate: { name: string }) => candidate.name !== "Fixture Starter").length);
     const added = imported.bots.find((candidate: { name: string }) => candidate.name === "Backup probe 2");
     assert.ok(added);
     assert.equal(added.section, "Original team 2");
     assert.equal(added.soul, soul);
-    const after = await request("/api/bots", {}, url);
+    const after = await request("/api/bots");
     const departmentsAfter = await departments();
     assert.ok(before.bots.some((existing: Parameters<typeof inChargeOfEvery>[0]) => inChargeOfEvery(existing, departmentsBefore)));
     for (const existing of before.bots) assert.deepEqual(after.bots.find((candidate: { id: string }) => candidate.id === existing.id), granted(existing, departmentsBefore, departmentsAfter));
@@ -59,10 +68,10 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     await command("messages", "--bot", added.id, "--limit", "10");
     await assert.rejects(post("/api/teams/import?mode=replace", backup), /Replacing your team/);
     await assert.rejects(post("/api/teams/import", { ...backup, version: 999 }), /Invalid backup/);
-    assert.deepEqual(await request("/api/bots", {}, url), after);
+    assert.deepEqual(await request("/api/bots"), after);
     // Setup-only files must preserve the same persona, without importing
     // conversations or permissions. Exercise the real manifest import too.
-    const listed = await request("/api/bots", {}, url) as { bots: Array<{ id: string; hidden?: boolean }> };
+    const listed = await request("/api/bots") as { bots: Array<{ id: string; hidden?: boolean }> };
     const manifest = createTeamManifest({ name: "Fixture manifest", memberIds: listed.bots.filter((each) => !each.hidden).map((each) => each.id) }, listed.bots as never);
     await assert.rejects(post("/api/teams/export", { format: "package" }));
     assert.equal(manifest.team.members.find((member: { name: string }) => member.name === "Backup probe")?.soul, soul);
@@ -76,7 +85,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
       { format: "legacy v1", path: "/api/teams/import?mode=add", body: { ...manifest, version: 1, team: { ...manifest.team, room: { name: "Ignored legacy room", defaultResponder: { kind: "everyone" } } } } },
       { format: "legacy v2 project", path: "/api/teams/import?mode=project&room=Template%20room", body: manifest },
     ].entries()) {
-      const existing = await request("/api/bots", {}, url);
+      const existing = await request("/api/bots");
       const existingDepartments = await departments();
       const result = await post(example.path, example.body);
       const section = `Fixture manifest ${index + 2}`;
@@ -84,7 +93,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
       assert.ok(result.bots.every((candidate: { section?: string; messages: unknown[] }) => candidate.section === section && candidate.messages.length === 0));
       assert.ok(result.groups.every((candidate: { section?: string }) => candidate.section === section));
       if (example.format.includes("project")) assert.equal(result.group.section, section);
-      const current = await request("/api/bots", {}, url);
+      const current = await request("/api/bots");
       const currentDepartments = await departments();
       assert.equal(current.bots.length, existing.bots.length + result.bots.length);
       assert.equal(current.groups.length, existing.groups.length + result.groups.length);

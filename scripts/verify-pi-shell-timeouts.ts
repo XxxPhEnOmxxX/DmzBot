@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import type { Message } from "../shared/wire.ts";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 
 const cliPath = process.argv[2];
 assert(cliPath, "Pass the installed Pi CLI path explicitly");
@@ -42,18 +43,19 @@ const provider = createServer(async (req, res) => {
 await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
 
 try {
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
+  const auth = fixture.auth!;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, auth);
     const result = await response.json() as any;
     assert.equal(response.status, 200, `${method} ${path}: ${JSON.stringify(result)}`);
     return result;
   };
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const control = (...args: string[]) => runControlDmz([...args, "--url", url], { env: auth.env }) as Promise<any>;
   const agentDir = join(dataDir, ".pi", "agent");
   mkdirSync(agentDir, { recursive: true });
   writeFileSync(join(agentDir, "models.json"), JSON.stringify({ providers: { fixture: {

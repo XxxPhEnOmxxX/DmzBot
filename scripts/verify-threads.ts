@@ -5,11 +5,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
-  const api = fixtureApi(fixture.info.url);
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const api = fixtureApi(fixture);
+  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env });
   await control(["new-bot", "--name", "Pepper"]);
   await control(["new-bot", "--name", "Miso"]);
   const { bots } = await api("GET", "/api/bots?messages=0");

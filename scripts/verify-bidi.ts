@@ -66,14 +66,14 @@ const fixture = await launchVerificationServer({
   ...process.env,
   FAKE_CLAUDE_REPLIES: JSON.stringify([ARABIC_REPLY, ENGLISH_REPLY]),
   FAKE_CLAUDE_REPLY_STATE: join(scratch, "bidi-reply-cursor"),
-}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }).catch(async (error) => {
+}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
   await removeTempDir(scratch);
   throw error;
 });
 let ui: MountedPreview | undefined;
 try {
-  const api = fixtureApi(fixture.info.url);
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const api = fixtureApi(fixture);
+  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env });
 
   await control(["new-bot", "--name", "Probe"]);
   const { bots } = await api("GET", "/api/bots?messages=0");

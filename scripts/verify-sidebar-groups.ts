@@ -122,11 +122,11 @@ async function openChrome(profile: string) {
   };
 }
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
-  const api = fixtureApi(fixture.info.url, { headers: { origin: fixture.info.url } });
-  for (const name of NAMES) await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]);
+  const api = fixtureApi(fixture);
+  for (const name of NAMES) await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url], { env: fixture.auth!.env });
   await api("PATCH", "/api/config", { language: "en" });
   const { bots } = await api("GET", "/api/bots?messages=0") as { bots: Array<{ id: string; name: string }> };
   const ids = Object.fromEntries(NAMES.map((name) => [name, bots.find((bot) => bot.name === name)!.id]));

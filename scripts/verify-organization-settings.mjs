@@ -277,12 +277,14 @@ if (process.versions.electron && process.argv.includes(flag)) {
   const { default: react } = await import("@vitejs/plugin-react");
   const { default: tailwindcss } = await import("@tailwindcss/vite");
   const { launchVerificationServer } = await import("./control-dmz.ts");
-  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+  const { devProxy } = await import("./dev-proxy.ts");
+  const { FIXTURE_PUBLIC_URL } = await import("../server/testing/fixture-fetch.ts");
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const output = mkdtempSync(join(tmpdir(), "dmz-organization-ui-"));
   for (const name of ["home", "user-data"]) mkdirSync(join(output, name));
   const ui = await createServer({ configFile: false, root, resolve: { alias: { "@": join(root, "src") } },
     define: { __APP_VERSION__: JSON.stringify("fixture") },
-    server: { host: "127.0.0.1", port: 0, proxy: { "/api": { target: fixture.info.url } } },
+    server: { host: "127.0.0.1", port: 0, proxy: devProxy(fixture.info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: fixture.auth.cookie }) },
     plugins: [react(), tailwindcss(), {
       name: "organization-fixture",
       resolveId(id) { if (id === "virtual:organization-fixture") return `\0${id}`; },

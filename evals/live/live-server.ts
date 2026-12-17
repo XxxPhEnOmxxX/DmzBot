@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "../../server/testing/server-fixture.ts";
 import type { LiveInstance } from "./types.ts";
 
 /** Boots the REAL harness server for the live tier: no fake engine. The one
@@ -17,6 +19,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export interface LiveServerSession {
   url: string;
+  /** The seeded owner: the session the requests go as, and what the headless verbs read. */
+  auth: FixtureOwner["auth"];
+  /** `fetch` of a path of this server, as the owner. */
+  fetch(path: string, init?: RequestInit): Promise<Response>;
   dataDir: string;
   logPath: string;
   child: ChildProcess;
@@ -53,7 +59,7 @@ export async function spawnLiveServer(
     },
   }, null, 2));
   const logPath = join(dataDir, "live-server.log");
-  const childEnv = verificationServerEnvironment(parentEnv, dataDir, port, { serverMode: false });
+  const childEnv = verificationServerEnvironment(parentEnv, dataDir, port, { serverMode: true });
   // Only explicitly named variables (plus PATH, so configured CLIs resolve)
   // cross from the developer's shell into the live fixture.
   for (const name of ["PATH", ...passEnvNames]) {
@@ -89,9 +95,12 @@ export async function spawnLiveServer(
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
 
+  const { auth } = seedOwner(dataDir, url);
   let closed = false;
   return {
     url,
+    auth,
+    fetch: (path, init = {}) => fixtureFetch(url + path, init, auth),
     dataDir,
     logPath,
     child,

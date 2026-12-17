@@ -4,11 +4,12 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { readQwenModelCatalog } from "../server/drivers/acp/qwen.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 const { url, dataDir } = fixture.info;
-const control = (args: string[]) => runControlDmz([...args, "--url", url]);
+const control = (args: string[]) => runControlDmz([...args, "--url", url], { env: fixture.auth!.env });
 const evidence: unknown[] = [];
 try {
   mkdirSync(join(dataDir, ".qwen"));
@@ -35,9 +36,9 @@ if (existsSync(${JSON.stringify(useAgents)})) process.env.FAKE_ACP_MODE = "safe-
 if (existsSync(${JSON.stringify(blockSwitch)})) process.env.FAKE_ACP_MODEL_STICKS = "1";
 await import(${JSON.stringify(fake)});
 `, { mode: 0o755 });
-  const configured = await fetch(`${url}/api/instances/qwen`, {
+  const configured = await fixtureFetch(`${url}/api/instances/qwen`, {
     method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ cli }),
-  });
+  }, fixture.auth!);
   assert.equal(configured.status, 200, await configured.text());
   const catalog = await control(["models"]) as { instances: Array<{ instanceId: string; models: typeof expected }> };
   assert.deepEqual(catalog.instances.find((instance) => instance.instanceId === "qwen")?.models, expected);
@@ -73,9 +74,9 @@ await import(${JSON.stringify(fake)});
   const created = await control(["new-bot", "--name", "Warm credentials"]) as { bot: { id: string } };
   const id = created.bot.id;
   await control(["set-model", "--bot", id, "--instance", "qwen", "--model", expected.options[1].id]);
-  const auto = await fetch(`${url}/api/bots/${id}`, {
+  const auto = await fixtureFetch(`${url}/api/bots/${id}`, {
     method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ approvalMode: "auto" }),
-  });
+  }, fixture.auth!);
   assert.equal(auto.status, 200, await auto.text());
   const pids = new Set<number>();
   const tokens = new Set<string>();

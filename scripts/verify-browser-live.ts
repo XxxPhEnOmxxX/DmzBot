@@ -3,19 +3,20 @@ import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
 
 const binaryPath = process.env.DMZ_VERIFY_BROWSER_BINARY;
 const executablePath = process.env.DMZ_VERIFY_BROWSER_CHROME;
 if (!binaryPath || !executablePath) throw new Error("Set DMZ_VERIFY_BROWSER_BINARY and DMZ_VERIFY_BROWSER_CHROME to explicit installed binaries.");
-const fixture = await launchVerificationServer(process.env, undefined, undefined, { binaryPath, executablePath }, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(process.env, undefined, undefined, { binaryPath, executablePath }, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
-  await runControlDmz(["new-bot", "--name", "Pepper", "--url", fixture.info.url]);
-  const { bots } = await (await fetch(`${fixture.info.url}/api/bots`)).json() as any;
-  await fetch(`${fixture.info.url}/api/config`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ features: { browser: true } }) });
-  await fetch(`${fixture.info.url}/api/bots/${bots[0].id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ browser: true }) });
+  await runControlDmz(["new-bot", "--name", "Pepper", "--url", fixture.info.url], { env: fixture.auth!.env });
+  const { bots } = await (await fixtureFetch(`${fixture.info.url}/api/bots`, {}, fixture.auth!)).json() as any;
+  await fixtureFetch(`${fixture.info.url}/api/config`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ features: { browser: true } }) }, fixture.auth!);
+  await fixtureFetch(`${fixture.info.url}/api/bots/${bots[0].id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ browser: true }) }, fixture.auth!);
   ui = await mountPreview(fixture, {
     entry: "/scripts/testing/browser-preview.tsx", route: "/__browser-preview.html", title: "Isolated Browser Preview",
     extraRoutes: [{

@@ -7,7 +7,7 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { launchUi } from "./control-dmz-ui.ts";
 import { fakeDesktopFrame } from "./fake-desktop-frame.ts";
-import { fixtureApi } from "./preview-fixture.ts";
+import { fixtureApi, type PreviewFixture } from "./preview-fixture.ts";
 
 const MAP_TEAMS = [
   { team: "Research", bots: ["Iris", "Theo", "Mira", "Jonah"] },
@@ -18,8 +18,8 @@ const MAP_TEAMS = [
 
 /** A Team map worth looking at: four teams whose bots each have their own cloud computer, one team sharing one, most
  * of them working (the fixture engine holds every turn open) and one asleep. */
-export async function seedTeamMap(url: string): Promise<{ botIds: string[] }> {
-  const api = fixtureApi(url);
+export async function seedTeamMap(fixture: PreviewFixture): Promise<{ botIds: string[] }> {
+  const api = fixtureApi(fixture);
   const botIds: string[] = [];
   for (const { team, bots } of MAP_TEAMS) {
     await api("POST", "/api/sidebar-sections", { name: team });
@@ -122,13 +122,13 @@ export async function launchTeamComputersPreview(options: { frames?: boolean; ma
       process.stdout.write(`${JSON.stringify({ ...info, boatFixtureApi }, null, 2)}\n`, done);
       return;
     }
-    seedTeamMap(info.url).then(
+    seedTeamMap({ info, auth: info.cookie ? { cookie: info.cookie } : undefined }).then(
       (seeded) => process.stdout.write(`${JSON.stringify({ ...info, boatFixtureApi, ...seeded }, null, 2)}\n`, done),
       (error) => done(error instanceof Error ? error : new Error(String(error))),
     );
   } });
   try {
-    await launchUi(options.map ? ["--local-mode", "--mode", "hang"] : ["--local-mode"], process.env, { stdout, stderr: process.stderr }, { boatFixtureApi });
+    await launchUi(options.map ? ["--server-mode", "--mode", "hang"] : ["--server-mode"], process.env, { stdout, stderr: process.stderr }, { boatFixtureApi });
   } finally {
     provider.closeAllConnections();
     await new Promise<void>((done, reject) => provider.close((error) => error ? reject(error) : done()));

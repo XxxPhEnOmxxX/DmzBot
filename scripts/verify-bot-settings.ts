@@ -3,21 +3,22 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { mountPreview, parkUntilSignal, REPO_ROOT, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
   for (const name of ["Settings Atlas", "Settings Juniper"]) {
-    await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]);
+    await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url], { env: fixture.auth!.env });
   }
-  const { bots } = await fetch(`${fixture.info.url}/api/bots`).then((r) => r.json()) as { bots: Array<{ id: string; name: string }> };
+  const { bots } = await fixtureFetch(`${fixture.info.url}/api/bots`, {}, fixture.auth!).then((r) => r.json()) as { bots: Array<{ id: string; name: string }> };
   const ids = new Set(bots.map((bot) => bot.id));
   for (const bot of bots) {
-    await fetch(`${fixture.info.url}/api/bots/${bot.id}`, {
+    await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
       body: JSON.stringify({ description: `${bot.name} fixture blurb.`, soul: `Original standing instructions for ${bot.name}.` }),
-    });
+    }, fixture.auth!);
   }
   const atlas = bots.find((bot) => bot.name === "Settings Atlas")!;
   // The installer writes only to this launcher's disposable data directory.

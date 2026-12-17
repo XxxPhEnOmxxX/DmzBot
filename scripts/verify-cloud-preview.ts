@@ -4,10 +4,10 @@
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
-  await runControlDmz(["new-bot", "--name", "Boat Preview Test", "--url", fixture.info.url]);
+  await runControlDmz(["new-bot", "--name", "Boat Preview Test", "--url", fixture.info.url], { env: fixture.auth!.env });
   ui = await mountPreview(fixture, {
     entry: "/scripts/testing/cloud-preview.tsx", route: "/__cloud-preview.html", title: "Isolated Boat Preview Test",
   });

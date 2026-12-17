@@ -4,18 +4,18 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launchVerificationServer } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 import { startFakeHttpMcp } from "../server/testing/fake-http-mcp-server.ts";
 
 const VAPI = "https://mcp.vapi.ai/mcp";
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 const mcp = await startFakeHttpMcp({ acceptBearer: (authorization) => authorization === "Bearer good-key",
   tools: [{ name: "create_call", inputSchema: { type: "object", properties: {} } }] });
 let ui: MountedPreview | undefined;
 let browser: { close(): Promise<void> } | undefined;
 try {
-  const api = fixtureApi(fixture.info.url);
-  const pairing = await api("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
+  const api = fixtureApi(fixture);
   ui = await mountPreview(fixture, {
     entry: "/scripts/testing/whop-preview.tsx", route: "/__contact-cards.html", title: "Isolated bot contact cards",
     extraRoutes: [
@@ -30,10 +30,10 @@ try {
         for await (const chunk of req) raw += chunk;
         // Only the fixture substitutes transport: production always saves the official URL.
         if (raw) { const body = JSON.parse(raw); if (body.url === VAPI) body.url = mcp.url; raw = JSON.stringify(body); }
-        const response = await fetch(`${fixture.info.url}${req.url}`, { method: req.method,
-          headers: { "content-type": "application/json", cookie: req.headers.cookie ?? "", "x-forwarded-for": "192.0.2.10" },
+        const response = await fixtureFetch(`${fixture.info.url}${req.url}`, { method: req.method,
+          headers: { "content-type": "application/json" },
           ...(raw ? { body: raw } : {}),
-        });
+        }, fixture.auth!);
         const body = await response.json();
         for (const server of body.servers ?? []) if (server.url === mcp.url) server.url = VAPI;
         res.writeHead(response.status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -47,8 +47,6 @@ try {
   const errors: string[] = [];
   page.on("pageerror", (error: Error) => errors.push(error.message));
   await page.goto(ui.previewUrl);
-  assert.equal(await page.evaluate(async (code: string) => (await fetch("/api/auth/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, cookie: true, label: "Contact cards fixture" }) })).status, pairing.code), 200);
-  await page.reload();
   const output = process.env.DMZ_UI_EVIDENCE_DIR || "/tmp/dmz-contact-cards-evidence";
   mkdirSync(output, { recursive: true });
   const status = async () => (await api("GET", "/api/mcp/servers")).servers as Array<Record<string, unknown>>;
