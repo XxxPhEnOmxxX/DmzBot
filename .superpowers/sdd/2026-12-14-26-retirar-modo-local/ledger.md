@@ -1040,3 +1040,5 @@ A regra "todo lançamento diz o modo" saiu da catraca na virada: o padrão agora
   painel da página Automações, que é o mesmo nos dois modos, então não é perda da retirada. O diálogo (`EventDetails`)
   só abre para chamadas: no calendário, clicar numa rotina abre o mesmo painel (`AutomationsCalendar.tsx`, `openItem`).
   Não executado na VM, que não tem Chrome.
+- Falha da VM, fora deste passo: `server/control-dmz.test.ts:261` vê um motor `deepseek` a mais em `availableEngines`.
+  Acontece igual na `origin/main` pura nesta VM (17/12); causa não investigada.
