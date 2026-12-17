@@ -2508,3 +2508,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **senhas por cartão, já:** a salva numa conversa privada serve só a quem a salvou e só ali; sala, rotina sem pessoa e conversa compartilhada usam só as da empresa; admin não vê as dos outros. As já gravadas sem dono continuam da empresa;
   - **caixa de e-mail, depois do PR 1 da 2026-12-17-21:** um cofre por pessoa, com as regras das conexões próprias (`#conexoes-proprias` e `#cinco-pontos-antes-do-4b`), inclusive a caixa de isolamento ligada. Caixa já gravada sem dono não vai a ninguém; a tela avisa e nada é apagado sozinho. Rotina fica sem essa caixa até o PR 3 da 2026-12-17-21.
+
+<a id="logins-do-navegador-por-pessoa"></a>
+
+## 2026-12-17 — Login do navegador salvo por cartão só de quem o salvou
+
+- **Pergunta:** "Você aprova corrigir os logins do navegador salvos por cartão, para servirem só a quem os salvou?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-38.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o login salvo numa conversa privada serve só a quem o salvou, nas conversas privadas dessa pessoa; cada um vê e apaga os próprios. Os criados nas Configurações por quem tem `connectors.manage` continuam da empresa, e os já salvos por cartão sem dono também.
