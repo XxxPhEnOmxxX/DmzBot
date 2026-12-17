@@ -135,6 +135,12 @@ export function dispatchRefusal(error: unknown): RoutineFailureFacts {
   return typeof code === "string" || (typeof status === "number" && status >= 400 && status < 500) ? { cause: "refused" } : {};
 }
 
+/** Whether the run ended because the provider refused it. */
+export function refusedRun(failure: string, facts: RoutineFailureFacts = {}): boolean {
+  const engine = engineFailureKind(failure);
+  return facts.stopReason === "refusal" || facts.cause === "refused" || Boolean(engine && REFUSED_KINDS.has(engine));
+}
+
 /** Whether DmzBot runs a failed teammate thread once more by itself before its Chief hears of it. */
 export function retriesTeammateThread(failure: string, facts: RoutineFailureFacts = {}): boolean {
   return classifyRoutineFailure(failure, facts).kind === "retry";
