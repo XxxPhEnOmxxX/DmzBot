@@ -25,7 +25,7 @@ import { createOwnHome, oneOwner, selfHostedPersonName } from "./own-home.ts"; i
 import { SharedComputerControl } from "./shared-computer-control.ts";
 import { STATUS_REPLY_TIMEOUT_MS } from "./runtime/status-reply.ts"; import { createCoordinator, sameTurnReturns, type ComposedTurn, type CoordinateBotsCall, type Coordinator, type HandoffOpener, type HandoffOptions, type HandoffView, type HostTurnResult } from "./coordinator.ts"; import { handoffReply } from "./runtime-coordinator.ts";
 import { queuedBehindPersonText, turnWaitedOnPerson, UnansweredApprovals } from "./waiting-on-person.ts";
-import { createPersonWaits } from "./host/person-waits.ts"; import { askToolName, createAskCards, settleRequestCard } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { besideBusy, workThreadFor } from "./host/work-thread.ts"; import { createHandedClose, keepHandedThread, reopenHandedThread, SYSTEM_STOP } from "./host/finished-work.ts"; import { leaveThreadPost, postToThread, threadWaitsOn, unreadThreadPosts } from "./host/thread-posts.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts"; import { createConnectCardSettle } from "./host/connect-card-settle.ts";
+import { createPersonWaits } from "./host/person-waits.ts"; import { askToolName, createAskCards, settleRequestCard } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { besideBusy, workThreadFor } from "./host/work-thread.ts"; import { createHandedClose, keepHandedThread, reopenHandedThread, SYSTEM_STOP } from "./host/finished-work.ts"; import { leaveThreadPost, postToThread, threadWaitsOn, unreadThreadPosts } from "./host/thread-posts.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts"; import { createConnectCardSettle } from "./host/connect-card-settle.ts"; import { tellRoomStartFailure } from "./host/room-start-failure.ts";
 import { assertRequestTarget, guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
 import { botAvatarUrlFromStoredPath } from "../shared/bot-avatar.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
@@ -9299,7 +9299,7 @@ async function runClaimedGroupMemberTurn(
   let roomOutcome: GroupMemberTurnOutcome | undefined;
   let roomReply = "";
   let roomFailure: string | undefined;
-  const reportDispatchError = (message: string) => { roomFailure = message; onDispatchError?.(message); };
+  const reportDispatchError = (message: string) => { roomFailure = message; onDispatchError?.(message); }; const roomStartFailed = (message: string, error?: unknown) => tellRoomStartFailure({ notify, reportIncident, firstIncident: (scope, resetsAt) => limitTakeover.firstIncident(bot.id, bot.modelSelection, scope, resetsAt) }, { bot, group, threadId, message, error, askedBy: turnActors.turnActorOf(threadId, internalGeneration), reportedElsewhere: cardContinuation !== undefined || Boolean(orchestration?.roomHandoffId) || Boolean(activeRoutineRunForThread(threadId)) });
   try {
   assertWithinBudget(cfg, DATA_DIR, undefined, threadLanguage(threadId)); if (!operation?.continuesRun) usageCapGate.assertTurn(bot.id, personWaitingInRoom(operation, routineTriggerOf(threadId)), threadLanguage(threadId));
   assertModelVariantSupported(turnSelection, instance.adapter.capabilities);
@@ -9371,7 +9371,7 @@ async function runClaimedGroupMemberTurn(
       from: { botId: bot.id, name: bot.name, color: bot.color },
       tool: failedTurnTool(message),
     });
-    reportDispatchError(message);
+    reportDispatchError(message); roomStartFailed(message);
     return true;
   }
   if (instance.adapter.capabilities.customMcp === true) {
@@ -9560,7 +9560,7 @@ async function runClaimedGroupMemberTurn(
         from: { botId: bot.id, name: bot.name, color: bot.color },
         tool: failedTurnTool(message, placeFailure ? { place: placeFailure.row } : {}),
       });
-      reportDispatchError(message);
+      reportDispatchError(message); roomStartFailed(message);
       // Claude settles the interrupt as exit_before_result: not a second incident.
       resourceOwner.lazyClaimFailureReported = true;
     }
@@ -9932,7 +9932,7 @@ async function runClaimedGroupMemberTurn(
           from: { botId: bot.id, name: bot.name, color: bot.color },
           tool: failedTurnTool(message),
         });
-        reportDispatchError(message);
+        reportDispatchError(message); roomStartFailed(message, err);
         watchdog.settle(threadId);
         finish("dispatch_failed");
       });
@@ -10136,7 +10136,7 @@ async function runClaimedGroupMemberTurn(
       from: { botId: bot.id, name: bot.name, color: bot.color },
       tool: failedTurnTool(message, { ...(error instanceof PlaceUnavailableError ? { place: error.row } : {}), text: startFailureText(error) }),
     });
-    reportDispatchError(message);
+    reportDispatchError(message); roomStartFailed(message, error);
     if (orchestration) {
       orchestration.result.outcome = isSpendCap ? "spend_capped" : "dispatch_failed";
       if (isSpendCap) orchestration.result.stopReason = message;
