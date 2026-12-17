@@ -1,13 +1,14 @@
 // Server mode: each person's own mailboxes (2026-12-17-35), in people-connections/email/<person key>/, which the bot box
 // never mounts and backups leave out. Security: the caller says whose turn or session it is; the mailbox store saved
 // before, in the data folder itself, belongs to nobody and nothing here reads it.
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { EMAIL_PEOPLE_DIR, PEOPLE_CONNECTIONS_DIR } from "../team-connections.ts";
 import { userError } from "../user-errors.ts";
 import { createEmailService, maskSecrets, type EmailService, type EmailServiceDeps } from "./service.ts";
-import { EmailStore } from "./store.ts";
+import { EMAIL_FILE, EmailStore } from "./store.ts";
+import type { EmailStatus } from "../../shared/email.ts";
 
 const PERSON = /^p_[\w-]{22}$/u;
 
@@ -35,6 +36,16 @@ export function createPersonEmail(deps: PersonEmailDeps) {
     try { return readdirSync(root).filter((name) => PERSON.test(name)); } catch { return []; }
   };
   return {
+    /** What a person's screen is told: their own mailboxes, and to `manages` that one saved before is still there.
+     * Security: its existence only, never an address. */
+    status(service: EmailService, manages: boolean): EmailStatus {
+      const status = service.status();
+      return {
+        ...status, own: true,
+        ...(status.state === "unavailable" ? { reasonKey: deps.checking?.() ? "serverError.connections.checking" as const : "serverError.connections.unavailable" as const } : {}),
+        ...(manages && existsSync(join(deps.dataDir, EMAIL_FILE)) ? { legacy: true as const } : {}),
+      };
+    },
     /** Every person's saved passwords masked, for whatever a bot or a transcript can read. */
     scrub: (text: string): string => maskSecrets(text, people().flatMap(saved)),
     /** Made anew for each use, so nothing of a mailbox removed meanwhile is held on to. */

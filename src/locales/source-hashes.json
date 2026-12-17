@@ -13668,7 +13668,9 @@
       "githubSignIn.revoke": "334021770ac2824e3b184631b96f789ad60a18412d3a773bdb2fbbb35bff8573",
       "githubSignIn.revokeNote": "569cd7c7cf9d04f7e515fa3b406ac357b21b4b6adb6e54c21fba5363bdd81cff",
       "githubSignIn.unavailable": "3c963f434b7f52a507b9388e6648be1101f34248cf3cfcef7ce96739a3ec6a3d",
-      "serverError.mailbox.ownOnly": "bc99f28cae123a38f3c42a2674ed1d0090e59eca4b9d656590bd34828f0fed42"
+      "serverError.mailbox.ownOnly": "bc99f28cae123a38f3c42a2674ed1d0090e59eca4b9d656590bd34828f0fed42",
+      "email.yours": "94de27eed56d69db4ca338c84a3de83195bd161e74f3097fb72e9ca21652b386",
+      "email.legacy": "c6a577eacb77ae6c7411b77ae6e96d0c3cf0688856ba856c84c6dfc6ad97e00b"
     }
   }
 }

@@ -38,7 +38,8 @@ export function createEmailRoutes(deps: { service: EmailService; people?: Person
       service = deps.people.of(who.person);
     } else if (!may(auth, "connectors.manage")) return json(res, 403, userError("serverError.mailbox.adminOnly"));
     res.setHeader("Cache-Control", "no-store");
-    if (path === "/api/email") return method === "GET" ? json(res, 200, service.status()) : json(res, 405, { error: "method not allowed" });
+    const status = () => (deps.people ? deps.people.status(service, may(auth, "connectors.manage")) : service.status());
+    if (path === "/api/email") return method === "GET" ? json(res, 200, status()) : json(res, 405, { error: "method not allowed" });
     if (path === "/api/email/accounts") {
       if (method !== "POST") return json(res, 405, { error: "method not allowed" });
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
@@ -51,7 +52,11 @@ export function createEmailRoutes(deps: { service: EmailService; people?: Person
     let address: string | null = null;
     try { address = one ? decodeURIComponent(one[1]!) : null; } catch {}
     if (!one || !address) return json(res, 404, { error: "not found" });
-    if (!one[2]) return method === "DELETE" ? json(res, 200, service.disconnect(address)) : json(res, 405, { error: "method not allowed" });
+    if (!one[2]) {
+      if (method !== "DELETE") return json(res, 405, { error: "method not allowed" });
+      service.disconnect(address);
+      return json(res, 200, status());
+    }
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     // JSON only, so a form posted from another page can't send a message or change where mail goes.
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });

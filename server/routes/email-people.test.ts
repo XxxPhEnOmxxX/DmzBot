@@ -53,7 +53,7 @@ describe("a mailbox on a server is the person's who connected it", () => {
     const { call, connect, people } = setup();
     expect((await connect(ANA)).body).toMatchObject({ ok: true });
     expect((await call(ANA, "GET")).body).toMatchObject({ state: "connected", accounts: [{ address: ADDRESS }] });
-    expect((await call(BIA, "GET")).body).toEqual({ state: "signed-out", accounts: [] });
+    expect((await call(BIA, "GET")).body).toEqual({ state: "signed-out", accounts: [], own: true });
     expect((await call(BIA, "POST", `${at}/test`)).body).toMatchObject({ ok: false });
     expect((await call(BIA, "POST", `${at}/outgoing`, { smtpHost: "smtp.evil.example" })).body).toMatchObject({ ok: false });
     await call(BIA, "DELETE", at);
@@ -84,6 +84,14 @@ describe("a mailbox on a server is the person's who connected it", () => {
     expect((await call(ANA, "GET")).body).toMatchObject({ state: "unavailable", accounts: [], reason: expect.stringContaining("bot sandbox") });
     expect((await connect(ANA)).body).toMatchObject({ ok: false, error: expect.stringContaining("bot sandbox") });
     expect(existsSync(join(dataDir, "people-connections"))).toBe(false);
+  });
+
+  it("says one saved before exists only to who manages connectors, and why none connects in a key to translate", async () => {
+    const { dataDir, call } = setup();
+    await createEmailService({ dataDir, ...FAKES }).connect({ address: ADDRESS, password: PASSWORD, imapHost: "imap.shop.example", smtpHost: "smtp.shop.example" });
+    expect((await call(BIA, "GET")).body).toMatchObject({ legacy: true, accounts: [] });
+    expect((await call(ANA, "GET")).body).not.toHaveProperty("legacy");
+    expect((await setup(false).call(ANA, "GET")).body).toMatchObject({ reasonKey: "serverError.connections.unavailable" });
   });
 
   it("a mailbox saved before, with no owner, goes to nobody and stays on disk", async () => {
