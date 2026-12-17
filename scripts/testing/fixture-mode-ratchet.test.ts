@@ -137,7 +137,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/memory-capture-restart.e2e.test.ts",
   "server/openai-boat.e2e.test.ts",
   "server/openai-compat-vm.e2e.test.ts",
-  "server/openai-tools.e2e.test.ts",
   "server/org-library.e2e.test.ts",
   "server/own-home.e2e.test.ts",
   "server/paired-thread-targets-api.test.ts",
