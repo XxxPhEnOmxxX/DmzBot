@@ -2,7 +2,7 @@
 // DMZ_REGISTRY_RECOVERY=<choice>:<stop id>. The choice is applied before the store opens and the server comes up; the
 // same value on a later start, or on a folder that did not stop, changes nothing.
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,9 @@ import { verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { writeGenerationFile } from "./registry-generation.ts";
 import { REGISTRY_RECOVERY_ENV } from "./registry-recovery-env.ts";
 import { readRegistryStop, REGISTRY_STOP_EXIT_CODE } from "./registry-stop.ts";
+import { personKeyOf } from "./person-key.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedIdentity, type SeededPerson } from "./testing/server-fixture.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { handFlip } from "./testing/flipped-folder.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -20,17 +23,28 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLI = join(ROOT, "server/testing/fake-claude-cli.ts");
 const homes: string[] = [];
 const children: ChildProcess[] = [];
+const owners = new Map<string, SeededPerson>();
 
 afterEach(async () => {
   for (const child of children.splice(0)) await waitForExit(child, { signal: "SIGTERM" });
   for (const home of homes.splice(0)) await removeTempDir(home);
 });
 
+/** Server mode: a conversation with no person is nobody's and nobody reads it (ADR 0011), so the ones the stopped server
+ * wrote are handed to the fixture's owner, the way useIndexServer does (server/testing/index-fixture.ts). */
+function handToOwner(home: string, owner: SeededPerson): void {
+  const read = (file: string) => existsSync(join(home, file))
+    ? JSON.parse(readFileSync(join(home, file), "utf8")) as Array<{ threadId: string; tasks?: Array<{ threadId: string }> }> : [];
+  const threads = [...read("bots.json"), ...read("groups.json")].flatMap((one) => [one.threadId, ...(one.tasks ?? []).map((task) => task.threadId)]);
+  writeFileSync(join(home, "thread-starters.json"), JSON.stringify(Object.fromEntries(threads.map((id) => [id, personKeyOf(owner.person.id)]))));
+}
+
 async function boot(home: string, request?: string) {
+  if (!owners.has(home)) owners.set(home, seedIdentity({ dataDir: home, people: [{ profile: "owner" }] })[0]!);
   const port = await freePortBlock([0, 1]);
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-    cwd: ROOT, env: { ...verificationServerEnvironment(process.env, home, port), ...(request ? { [REGISTRY_RECOVERY_ENV]: request } : {}) }, stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: { ...verificationServerEnvironment(process.env, home, port, { serverMode: true }), ...(request ? { [REGISTRY_RECOVERY_ENV]: request } : {}) }, stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
   let output = "";
@@ -41,7 +55,7 @@ async function boot(home: string, request?: string) {
     try { return (await fetch(`${base}/api/health`)).ok ? "ready" : "waiting"; } catch { return "waiting"; }
   }, { timeout: 60_000, interval: 50 }).not.toBe("waiting");
   const threads = async () => {
-    const response = await fetch(`${base}/api/bots?messages=0`, { headers: { origin: base } });
+    const response = await fixtureFetch(`${base}/api/bots?messages=0`, {}, owners.get(home)!);
     return ((await response.json()) as { bots: { tasks?: { threadId: string }[] }[] }).bots.flatMap((bot) => (bot.tasks ?? []).map((task) => task.threadId)).sort();
   };
   return { exitCode: child.exitCode, output: () => output, threads, stop: () => waitForExit(child, { signal: "SIGTERM" }) };
@@ -54,6 +68,10 @@ it("the desktop's one restart with a choice reaches a running server; the same v
   homes.push(home);
   mkdirSync(join(home, "tmp"), { recursive: true });
   writeFileSync(join(home, "config.json"), JSON.stringify({ instances: { claude: { driver: "claudeAgent", displayName: "Verification fixture", config: { cli: FAKE_CLI } } } }));
+  const made = await boot(home);
+  await made.threads();
+  await made.stop();
+  handToOwner(home, owners.get(home)!);
   const first = await boot(home);
   const threads = await first.threads();
   expect(threads.length).toBeGreaterThan(0);

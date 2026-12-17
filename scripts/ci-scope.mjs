@@ -77,6 +77,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/github-per-person.e2e.test.ts",
   "server/identity/own-name.e2e.test.ts",
   "server/identity/person-name.e2e.test.ts",
+  "server/identity/personal-connections.e2e.test.ts",
   "server/identity/per-person.e2e.test.ts",
   "server/identity/room-authorship.e2e.test.ts",
   "server/identity/room-start-failure.e2e.test.ts",

@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type Row = { id: string; parentId?: string | null; role: string; kind: string; text?: string; tool?: { name: string; ok: boolean; setup?: boolean; nameCode?: string } };
 
@@ -24,12 +25,12 @@ async function withSignedOutClaude(check: (fixture: {
 }) => Promise<void>) {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-sign-in-resume-e2e-"));
   const promptsFile = join(scratch, "prompts.jsonl");
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_AUTH: "file", FAKE_CLAUDE_PROMPTS: promptsFile });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_AUTH: "file", FAKE_CLAUDE_PROMPTS: promptsFile }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const evidence: unknown[] = [];
   try {
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
       const result = await response.json() as any;
       expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
       return result;
@@ -46,7 +47,7 @@ async function withSignedOutClaude(check: (fixture: {
 
     await check({
       api, evidence,
-      control: async (...args: string[]) => await runControlDmz([...args, "--url", url]) as any,
+      control: async (...args: string[]) => await runControlDmz([...args], { env: fixture.auth!.env }) as any,
       promptsWith: (text) => (existsSync(promptsFile) ? readFileSync(promptsFile, "utf8").split("\n").filter(Boolean) : []).filter((line) => line.includes(text)).length,
       signIn: async () => {
         mkdirSync(claudeHome, { recursive: true });

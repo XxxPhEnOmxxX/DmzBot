@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { handleToolCall, request } from "../scripts/mcp-server.ts";
 import { readUsage } from "./usage-ledger.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const LIMIT = "You've hit your weekly limit · resets Oct 12 at 2:30pm (Asia/Calcutta)";
 const BACKUP_REPLY = "done from fake codex";
@@ -17,16 +18,16 @@ type Room = { api: (method: string, path: string, body?: unknown) => Promise<any
 /** One room with one member on fake Claude, whose every turn its usage limit refuses, and fake Codex beside it. */
 async function withLimitedRoom(choose: (f: { api: (method: string, path: string, body?: unknown) => Promise<any>; bot: any; codex: { instanceId: string; model: string } }) => Promise<void>,
   check: (f: Room) => Promise<void>) {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["codex"]);
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["codex"], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ url }];
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, url)) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, { ...options, headers: { ...options?.headers, authorization: `Bearer ${fixture.auth!.token}` } }, url)) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result: any = await response.json();
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result;

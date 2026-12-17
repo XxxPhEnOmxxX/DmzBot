@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireBot, WireMessage } from "../shared/wire.ts";
 import { SKILL_REVIEW_MARKER } from "./skill-review.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const SKILL_MD = "---\nname: weekly-report\ndescription: Writes the weekly status report.\n---\n\n# Weekly report\n\nWrites the weekly status report from the project notes.\n\n## When to Use\n- \"write the weekly report\"\n\n## Procedure\n1. Read notes/status.md.\n2. Keep it to five bullets.\n\n## Pitfalls\n- Ask which week when the notes span two.\n\n## Verification\n- The report has at most five bullets.\n";
 
@@ -22,20 +23,20 @@ it("reviews a conversation in the background once its tool steps reach the thres
       { name: "Read", input: { file_path: "notes/status.md" }, ok: true, output: "notes" },
       { name: "Grep", input: { pattern: "done" }, ok: true, output: "3 matches" },
     ]),
-  });
+  }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(url + path, {
+    const response = await fixtureFetch(url + path, {
       method,
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     expect(response.status, `${method} ${path}`).toBe(status);
     return response.json() as Promise<T>;
   };
   const turn = async (bot: WireBot, text: string) => {
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text, "--url", url]);
-    expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30", "--url", url])).toMatchObject({ status: "settled" });
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text], { env: fixture.auth!.env });
+    expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30"], { env: fixture.auth!.env })).toMatchObject({ status: "settled" });
   };
   const messages = async (bot: WireBot) =>
     ((await api<{ bots: Array<WireBot & { messages: WireMessage[] }> }>("/api/bots")).bots.find((candidate) => candidate.id === bot.id)?.messages ?? []);
@@ -74,21 +75,20 @@ it("reviews a Codex bot's conversation through Codex's own background call", asy
   writeFileSync(routes, JSON.stringify({
     [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }], note: "one lesson" }),
   }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes, FAKE_CODEX_TEXT_LOG: textLog },
-    undefined, undefined, undefined, undefined, ["codex"]);
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes, FAKE_CODEX_TEXT_LOG: textLog }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(url + path, {
+    const response = await fixtureFetch(url + path, {
       method,
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     expect(response.status, `${method} ${path}`).toBe(status);
     return response.json() as Promise<T>;
   };
   const turn = async (bot: WireBot, text: string) => {
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text, "--url", url]);
-    expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30", "--url", url])).toMatchObject({ status: "settled" });
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text], { env: fixture.auth!.env });
+    expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30"], { env: fixture.auth!.env })).toMatchObject({ status: "settled" });
   };
   const messages = async (bot: WireBot) =>
     ((await api<{ bots: Array<WireBot & { messages: WireMessage[] }> }>("/api/bots")).bots.find((candidate) => candidate.id === bot.id)?.messages ?? []);

@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 import { lastNonReceipt } from "../src/lib/receipts.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const MP3 = Buffer.from("ID3 fake mp3 for the chat voice note fixture");
 
@@ -91,17 +92,17 @@ async function withChatVoice(test: (f: {
   });
   const providerUrl = await listen(provider);
   const speechUrl = await listen(speech);
-  const fixture = await launchVerificationServer().catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
     await close(provider);
     await close(speech);
     throw error;
   });
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;

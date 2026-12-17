@@ -12,7 +12,7 @@ import { userError } from "../user-errors.ts";
 import type { AdminActionRow } from "../admin-activity.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import type { AppConfig } from "../config.ts";
-import type { TeamConnectionsHost } from "../host/team-connections-host.ts";
+import { PERSONAL_APPS, type TeamConnectionsHost } from "../host/team-connections-host.ts";
 import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
 import { isRemoteMcpServer, mcpServerNotFound, parseStoredMcpServer } from "../mcp-registry.ts";
 import { personKey } from "../person-key.ts";
@@ -41,14 +41,21 @@ const host = (url: string) => { try { return new URL(url).host; } catch { return
 
 /** The member a request is from: a session's own person, never the loopback or a device. */
 export function sessionPerson(auth: RequestAuth): { person: string; email: string } | null {
-  const member = auth.kind === "session" ? sessionMember(auth.session) : null;
-  return member ? { person: personKey({ id: "", email: member.member.email }), email: member.member.email } : null;
+  if (auth.kind !== "session") return null;
+  // A person of identity.db (server mode), else a member of a team's Cloud.
+  const { identityPerson, userId, email } = auth.session;
+  const member = identityPerson && userId && email ? { email } : sessionMember(auth.session)?.member;
+  return member ? { person: personKey(auth.session), email: member.email } : null;
 }
+
+export const UNAVAILABLE = (rules: TeamConnectionsHost["rules"]) =>
+  ({ status: 409, body: { ...userError(rules?.checking?.() ? "serverError.connections.checking" : "serverError.connections.unavailable"), code: "connections_unavailable" } });
 
 export type OwnAppDeps = Pick<TeamConnectionRouteDeps, "host" | "policy"> & { composio: Pick<typeof Composio, "authorizeService"> };
 
 /** Starts a person's own sign-in to an app that is theirs to connect: `{ url }` for a new tab. */
 export async function connectOwnApp(deps: OwnAppDeps, who: { person: string; email: string }, slug: string, alias?: string | null): Promise<{ status: number; body: unknown }> {
+  if (deps.host.rules && !deps.host.rules.available()) return UNAVAILABLE(deps.host.rules);
   const refused = deps.policy?.appRefusal(slug);
   if (refused) return { status: 403, body: { error: refused, code: "managed_policy" } };
   if (deps.host.ownAppsNeedKey()) return { status: 409, body: { ...userError("serverError.team.ownAppsNeedKey", { team: deps.host.team?.name ?? "" }), code: "own_apps_need_key" } };
@@ -89,6 +96,9 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         if (!found) return json(res, 404, { error: mcpServerNotFound(id) });
         if (scope === "person" && !isRemoteMcpServer(found)) return json(res, 409, { error: "Only a server reached by its address can be connected by each person." });
       }
+      if (deps.host.rules && kind === "app" && scope === "team" && PERSONAL_APPS.includes(id)) {
+        return json(res, 409, { error: `${appLabel(id)} reads a person's mail or calendar, so each person connects their own.` });
+      }
       const before = deps.host.scopes.scope(kind, id);
       if (before !== scope || !deps.host.scopes.recorded(kind, id)) deps.host.scopes.set(kind, id, scope);
       if (before !== scope) {
@@ -99,10 +109,10 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
     }
 
     // Everything below is the person's own: a session the Admin opened for a member, never the loopback or a device.
-    const member = auth.kind === "session" ? sessionMember(auth.session) : null;
-    if (!member || auth.kind !== "session") return json(res, 403, { error: `Sign in to ${team.name} to connect your own apps.` });
-    const person = personKey({ id: "", email: member.member.email });
-    const email = member.member.email;
+    const who = sessionPerson(auth);
+    if (!who || auth.kind !== "session") return json(res, 403, { error: `Sign in to ${team.name} to connect your own apps.` });
+    const { person, email } = who;
+    const rules = deps.host.rules;
 
     if (path === MY_CONNECTIONS_PATH) {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
@@ -114,6 +124,10 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         team: { id: team.id, name: team.name },
         link: deps.host.link(),
         email,
+        ...(rules ? { available: rules.available(), ...(!rules.available() && rules.checking?.() ? { checking: true } : {}), bots: rules.bots(person).map((bot) => {
+          const owner = rules.botOwner(bot.id);
+          return { id: bot.id, name: bot.name, own: owner === person, allowed: deps.host.people.allows(person, bot.id, owner), sharedFolder: bot.sharedFolder };
+        }) } : {}),
         ...(deps.host.ownAppsNeedKey() ? { ownApps: "needs-key" as const } : {}),
         apps: apps.map((slug) => {
           const state = states?.[slug];
@@ -132,6 +146,18 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
       });
     }
 
+    const grant = /^\/api\/team\/my-connections\/bots\/([^/]+)$/.exec(path);
+    if (grant && rules) {
+      if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
+      let botId: string;
+      try { botId = decodeURIComponent(grant[1]!); } catch { return json(res, 404, { error: "not found" }); }
+      if (!rules.canChat(person, botId)) return json(res, 404, { error: "not found" });
+      const body = await readBody(req, 1024);
+      if (typeof body?.allowed !== "boolean") return json(res, 400, { error: "Say whether your connections serve this bot." });
+      deps.host.people.setBot(person, botId, rules.botOwner(botId), body.allowed);
+      return json(res, 200, { ok: true });
+    }
+
     const app = /^\/api\/team\/my-connections\/apps\/([^/]+)(\/connect)?$/.exec(path);
     if (app) {
       let slug: string;
@@ -144,7 +170,7 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         return json(res, answer.status, answer.body);
       }
       if (!app[2] && method === "DELETE") {
-        const access = deps.host.people.appsAccess(person);
+        const access = deps.host.people.appsAccess(person, "removal");
         if (access) { const [asThem, installation] = deps.host.via(access); await deps.composio.removeService(asThem, slug, installation); }
         return json(res, 200, { ok: true });
       }

@@ -7,12 +7,13 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const MP3 = Buffer.from("ID3 fake mp3 for the webhook room fixture");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 it("posts text, a voice note and an image into a room as one bot message, with no run, and refuses once the bot leaves", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const spoken: Array<{ input: string; voice: string }> = [];
   const tts: Server = createServer((req, res) => {
     let raw = "";
@@ -29,17 +30,17 @@ it("posts text, a voice note and an image into a room as one bot message, with n
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
     : []).filter((turn: { botId: string }) => turn.botId === botId);
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   const deliver = async (url: string, body: unknown, deliveryId?: string) => {
-    const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...(deliveryId ? { "idempotency-key": deliveryId } : {}) }, body: JSON.stringify(body) });
+    const response = await fixtureFetch(url, { method: "POST", headers: { "content-type": "application/json", ...(deliveryId ? { "idempotency-key": deliveryId } : {}) }, body: JSON.stringify(body) }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   try {
@@ -66,7 +67,7 @@ it("posts text, a voice note and an image into a room as one bot message, with n
     expect(lines[0].attachments.map((attachment: any) => [attachment.kind, attachment.mime])).toEqual([["audio", "audio/mpeg"], ["image", "image/png"]]);
     expect(lines[0].attachments[0].text).toBe("Good morning. It is clear and sixty four.");
     for (const attachment of lines[0].attachments) {
-      const served = await fetch(`${fixture.info.url}/api/attachments/${attachment.path.split(/[\\/]/).pop()}`);
+      const served = await fixtureFetch(`${fixture.info.url}/api/attachments/${attachment.path.split(/[\\/]/).pop()}`, {}, fixture.auth!);
       expect(served.status).toBe(200);
     }
 

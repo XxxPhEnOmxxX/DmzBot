@@ -6,6 +6,8 @@
 // Security: nothing else ever gets a member's connection: not another person's request or the work it hands on, not a
 // turn someone else wrote into, not a chat anyone else reads, a routine or a webhook. The relay checks it again on every
 // call. Off a team nothing changes.
+// In server mode (`server` rules) the "team" is this installation: e-mail and calendar are always each person's own, a
+// person's connections serve only the bots they allow, and MCP servers stay the company's.
 // What the team hasn't connected yet becomes `person` as it is first connected (cardRefusal, serverAdded), so one
 // person's account is never everyone's unless an admin chose that.
 import { createHash } from "node:crypto";
@@ -34,8 +36,33 @@ type Bot = { id: string; name: string; connectorTools?: Parameters<typeof Compos
 type Integration = { command: string; args: string[]; env: Record<string, string> };
 type McpBot = { id: string; name: string; mcpServers?: string[] };
 
+/** Server mode: who may use and manage personal connections, read from identity.db and the bots at each call. */
+export interface ServerConnectionRules {
+  /** Whether this server may hold personal connections at all (personal-connections.ts). */
+  available(): boolean;
+  /** Not available only because the bot sandbox hasn't been checked yet. */
+  checking?(): boolean;
+  /** Holds connectors.manage. */
+  manages(person: string): boolean;
+  active(person: string): boolean;
+  canChat(person: string, botId: string): boolean;
+  /** The bot's creator, or the person whose DmzBot it is. */
+  botOwner(botId: string): string | null;
+  /** The bots this person can talk to. `sharedFolder`: others use it and it works in a folder of its own, where what a
+   * turn of theirs saves can be read by them. */
+  bots(person: string): Array<{ id: string; name: string; sharedFolder: boolean }>;
+}
+
+/** Apps that read a person's mail or calendar: always each person's own in server mode, never the company's. */
+export const PERSONAL_APPS: readonly string[] = ["gmail", "googlecalendar", "outlook"];
+
 export interface TeamConnectionsHostDeps {
-  team: CloudTeam | null;
+  /** A Team Cloud's team; in server mode this installation, its id the one Composio users are made from. */
+  team: Pick<CloudTeam, "id" | "name"> | null;
+  server?: ServerConnectionRules;
+  /** A sign-in of a person's own kept outside this host, by the name a bot calls it ("GitHub"); null when they have
+   * none. Counted with their apps and servers for handing work on. */
+  ownElsewhere?(person: string): string | null;
   dataDir: string;
   cfg: () => AppConfig;
   /** The Admin's origin (DMZ_CLOUD_ADMIN_URL): a member connects their own on their team's page there. */
@@ -79,6 +106,7 @@ const OWN_APPS_READ_MS = 20_000;
 
 export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const team = deps.team;
+  const rules = deps.server;
   const scopes = new ConnectionScopes(join(deps.dataDir, SCOPES_FILE));
   /** The sign-in app an admin set for a server (config.json), read when a member signs in: never copied anywhere. */
   const teamServer = (name: string) => {
@@ -89,17 +117,18 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const people = new PeopleConnections({
     dataDir: deps.dataDir,
     ...(team ? { teamId: team.id, projectKey: () => projectApiKey(deps.cfg()) } : {}),
+    ...(rules ? { available: () => rules.available() } : {}),
     clients: (name, url) => { const server = teamServer(name); return server && isRemoteMcpServer(server) && server.url === url ? (server.oauth && deps.oauthClient ? deps.oauthClient(name, server.oauth) : server.oauth) : undefined; },
     isOwnerLive: deps.isOwnerLive,
     ...(deps.onSettled ? { onSettled: deps.onSettled } : {}),
     ...(deps.onRefresh ? { onRefresh: deps.onRefresh } : {}),
     ...(deps.onPersonChanged ? { onChanged: deps.onPersonChanged } : {}),
   });
-  const personApps = () => (team ? scopes.person("app") : []);
+  const personApps = () => (!team ? [] : rules ? [...new Set([...PERSONAL_APPS, ...scopes.person("app")])].sort() : scopes.person("app"));
   const via = (access?: PersonAppsAccess | null) => asPerson(deps.cfg(), access);
   /** With no key of the team's, nobody can connect an app of their own. */
   const ownAppsNeedKey = () => Boolean(team) && !projectApiKey(deps.cfg());
-  const ownAppsPossible = () => Boolean(projectApiKey(deps.cfg()));
+  const ownAppsPossible = () => rules?.available() !== false && Boolean(projectApiKey(deps.cfg()));
   /** A server whose only credential is each person's: a sign-in, or a key header saved with no value. One that carries
    * a value in the team's configuration can't be `person`. */
   const personalServer = (server: StoredMcpServer): server is StoredRemoteMcpServer =>
@@ -107,7 +136,8 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const claimNew = (kind: "app" | "mcp", id: string) => {
     if (scopes.claimNew(kind, id)) console.log(`[team connections] ${id} (${kind}) is new here: each person connects their own`);
   };
-  if (team) {
+  // Server mode: MCP servers stay the company's until each person can connect their own (PR 2).
+  if (team && !rules) {
     scopes.keepExistingServers(Object.keys(deps.cfg().mcpServers ?? {}));
     deps.mcpOAuth.onFirstSignInNeed((name, url) => {
       const server = teamServer(name);
@@ -137,7 +167,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     const tools = appToolsFor(bot, await appsConnected(as));
     return tools.length ? { ...bridge, env: { ...bridge.env, [APP_TOOLS_ENV]: JSON.stringify(tools), [APP_TOOL_NAMES_ENV]: names } } : bridge;
   };
-  const personMcp = () => (team ? scopes.person("mcp") : []);
+  const personMcp = () => (team && !rules ? scopes.person("mcp") : []);
   let ownAppsRead: { at: number; read: Promise<Array<{ person: string; email: string; services: Record<string, Composio.ConnectorServiceState> | null }>> } | null = null;
   /** Every member's own installation's apps (null where it could not be read), read once for reads close together. */
   const ownAppsServices = () => {
@@ -154,10 +184,24 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
 
   /** The member a turn acts for, in a chat nobody else reads: theirs. */
   const actingFor = (threadId: string, generation?: string): string | null => (team ? deps.requester(threadId, generation) : null);
-  /** The member a turn may use the own connections of: the one it acts for, in their own private chat only. */
-  const turnPerson = (threadId: string, generation?: string): string | null => {
+  /** The member whose own private chat this turn runs in, when it acts for them. */
+  const atHome = (threadId: string, generation?: string): string | null => {
     const member = team ? audienceMember(deps.audienceOf(threadId)) : null;
     return member && actingFor(threadId, generation) === member ? member : null;
+  };
+  /** Why their connections don't serve this bot; null when they do. Security: in server mode a caller that doesn't name
+   * the bot gets nothing. */
+  const blocked = (person: string, botId: string | undefined): "unavailable" | "inactive" | "no-bot" | "not-allowed" | null => {
+    if (!rules) return null;
+    if (!rules.available()) return "unavailable";
+    if (!rules.active(person)) return "inactive";
+    if (!botId || !rules.canChat(person, botId)) return "no-bot";
+    return people.allows(person, botId, rules.botOwner(botId)) ? null : "not-allowed";
+  };
+  /** The member a turn may use the own connections of. */
+  const turnPerson = (threadId: string, generation?: string, botId?: string): string | null => {
+    const member = atHome(threadId, generation);
+    return member && !blocked(member, botId) ? member : null;
   };
   const rosterEntry = (person: string) => deps.roster?.().find((entry) => entry.person === person);
   const nameOf = (person: string): string => deps.personName?.(person) || rosterEntry(person)?.email || people.emailOf(person) || "this person";
@@ -166,7 +210,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const appsPage = () => { const where = link(); return where ? `${where}/apps` : null; };
   const noWorkaround = "Nothing was run. Don't try it another way (the browser or another tool).";
   const roleOf = (person: string): TeamRole | null => rosterEntry(person)?.role ?? null;
-  const isAdmin = (person: string): boolean => roleOf(person) === "owner" || roleOf(person) === "admin";
+  const isAdmin = (person: string): boolean => (rules ? rules.manages(person) : roleOf(person) === "owner" || roleOf(person) === "admin");
+  /** Where a person with no page of their own to link to connects. */
+  const elsewhere = rules ? "in the Apps screen, under My connections" : "on your team's page in DmzBot Cloud";
   /** Where a person connects their own: an Owner's or Admin's are on the team's Apps page, a User's on their team home. */
   const ownPage = (person: string) => (isAdmin(person) ? appsPage() : link());
   /** Who connects the team's apps, by name: the people a User can ask. */
@@ -175,6 +221,16 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const handOnHow = (who: string) => `To use it, hand that part on: to yourself with start_thread, or to a teammate with coordinate_bots. It runs in that bot's chat with ${who}, with ${who}'s own apps, and only a line saying where the result is comes back here: say only that here.`;
 
   const lines = {
+    /** Her own chat and her own request, but her connections don't serve this bot. */
+    blocked: (name: string, person: string, why: "inactive" | "no-bot" | "not-allowed") =>
+      `${nameOf(person)}'s own ${name} isn't used here. ${noWorkaround} Reply with this one line and nothing more about it: `
+      + (why === "not-allowed" ? `"To use your ${name} with this bot, allow it in the Apps screen, under My connections. The bot's owner configures it."`
+        : `"Your own ${name} can't be used here."`),
+    /** No one's connections are used on this server now. */
+    off: (name: string) =>
+      `${name} is each person's own here, and no one's is used on this server now. ${noWorkaround} Reply with this one line and nothing more about it: `
+      + (rules?.checking?.() ? `"This server is still checking its bot sandbox, so I can't use your ${name} yet. Ask me again in a minute."`
+        : `"Personal connections need the bot sandbox, and it isn't on and passing its check on this server. Ask an administrator."`),
     connect: (name: string, person: string) => {
       if (ownAppsNeedKey()) {
         return `${name} is connected by each person in ${teamName()}, and that isn't available here until an admin adds the team's Composio key. ${noWorkaround} Reply with this one line and nothing more about it: `
@@ -183,7 +239,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       const where = ownPage(person);
       const again = people.appsElsewhere(person);
       return `${name} is connected by each person in ${teamName()}, and ${nameOf(person)} ${again ? `needs to connect theirs again: ${teamName()} changed where its apps connect, and connections don't carry over` : "hasn't connected theirs"}. ${noWorkaround} Reply with this one line and nothing more about it: `
-        + (where ? `"Connect your ${name} ${again ? "again " : ""}here: ${where}"` : `"Connect your own ${name} ${again ? "again " : ""}on your team's page in DmzBot Cloud."`);
+        + (where ? `"Connect your ${name} ${again ? "again " : ""}here: ${where}"` : `"Connect your own ${name} ${again ? "again " : ""}${elsewhere}."`);
     },
     /** No one person's own request is behind this work: say so, and how to get it done. */
     nobody: (name: string) => {
@@ -197,7 +253,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     ownGone: (person: string) => {
       const where = ownPage(person);
       return `${nameOf(person)}'s own apps aren't connected here any more. ${noWorkaround} Reply with this one line and nothing more about it: `
-        + (where ? `"Connect your apps again here: ${where}"` : `"Connect your apps again on your team's page in DmzBot Cloud."`);
+        + (where ? `"Connect your apps again here: ${where}"` : `"Connect your apps again ${elsewhere}."`);
     },
     teamApp: (name: string) => `${name} is ${team?.name ?? "the team"}'s, connected once for everyone: use it through the composio tools, not ${OWN_APPS_SERVER}. Nothing was run.`,
     /** A team app's connection card, asked for through a member's own bridge. An Owner or Admin can connect it for
@@ -216,8 +272,17 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   };
 
   /** What a `person` app the team's bridge was asked for says: in a turn that acts for someone, where theirs is; else no. */
-  const personAppLine = (app: string, threadId: string, generation?: string): string => {
-    const person = turnPerson(threadId, generation);
+  /** The line for a request of hers in her own chat that her connections don't serve; null otherwise. */
+  const blockedLine = (app: string, threadId: string, generation: string | undefined, botId: string | undefined): string | null => {
+    if (rules && !rules.available()) return lines.off(app);
+    const home = atHome(threadId, generation);
+    const why = home ? blocked(home, botId) : null;
+    return home && why && why !== "unavailable" ? lines.blocked(app, home, why) : null;
+  };
+  const personAppLine = (app: string, threadId: string, generation?: string, botId?: string): string => {
+    const refused = blockedLine(appLabel(app), threadId, generation, botId);
+    if (refused) return refused;
+    const person = turnPerson(threadId, generation, botId);
     if (person) return people.appsAccess(person) ? `${appLabel(app)} here is ${nameOf(person)}'s own: use it through the ${OWN_APPS_SERVER} tools. Nothing was run.` : lines.connect(appLabel(app), person);
     const acting = actingFor(threadId, generation);
     if (!acting) return lines.nobody(appLabel(app));
@@ -225,6 +290,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   };
   /** Whether a person connected anything of their own here: an app installation, or a key or sign-in for a server. */
   const hasOwn = (person: string): boolean => {
+    if (deps.ownElsewhere?.(person)) return true;
     if (personApps().length && people.appsAccess(person)) return true;
     return personMcp().some((name) => {
       const server = teamServer(name);
@@ -247,10 +313,14 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     team,
     scopes,
     people,
+    rules,
     personApps,
     personMcp,
     link,
     turnPerson,
+    /** Server mode: whether a person's own sign-ins serve a bot now, for a connection kept elsewhere (GitHub). Whose
+     * turn it is and where it is read are the caller's to check, or `turnPerson` does it all. */
+    serves: (person: string, botId: string): boolean => Boolean(rules) && !blocked(person, botId),
     nameOf,
     via,
     ownAppsNeedKey,
@@ -260,6 +330,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
      * guess would hand one person's account to everyone or hide the team's. */
     async settingsScope(asked: string): Promise<"team" | "person" | null> {
       const slug = canonicalToolkitSlug(asked);
+      if (rules && PERSONAL_APPS.includes(slug)) return "person";
       if (!team || !ownAppsPossible() || !APP_SLUG.test(slug)) return "team";
       if (scopes.recorded("app", slug)) return scopes.scope("app", slug);
       const held = await deps.composio.verifiedConnectedServiceSlugs(deps.cfg()).then((slugs) => slugs.map(canonicalToolkitSlug), () => null);
@@ -278,6 +349,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
      * person the turn acts for, when they connected anything of their own. Null: it opens where it always did. */
     handOnFor(threadId: string, generation: string): string | null {
       const person = actingFor(threadId, generation);
+      if (person && rules && (!rules.available() || !rules.active(person))) return null;
       return person && hasOwn(person) ? person : null;
     },
     /** At start: the team's installation's apps are read now, so the first turn need not wait for them. */
@@ -294,7 +366,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       const base = { harnessUrl: deps.harnessUrl, botId: bot.id, threadId, connectorTools: advertisedGrants(bot.connectorTools, appSandboxAllowed(bot) && deps.fullAccess?.(bot.id, threadId) === true) };
       const shared = await deps.composio.mcpIntegration(cfg, { ...base, commsToken: deps.mint({ botId: bot.id, threadId, generation }) });
       if (shared) out.composio = await withAppTools(shared, bot, names);
-      const person = personApps().length ? turnPerson(threadId, generation) : null;
+      const person = personApps().length ? turnPerson(threadId, generation, bot.id) : null;
       const access = person ? people.appsAccess(person) : null;
       if (person && access) {
         const [ownCfg, as] = via(access);
@@ -325,10 +397,10 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
 
     /** Whose installation a relayed frame goes to: the team's (none named), or the member's own after checking the turn
      * still acts for them. A refusal is the plain line the bot gets back. */
-    relayActor(capability: { threadId: string; generation: string; connectorsFor?: string }): { access?: PersonAppsAccess; refusal?: string } {
+    relayActor(capability: { botId?: string; threadId: string; generation: string; connectorsFor?: string }): { access?: PersonAppsAccess; refusal?: string } {
       const own = capability.connectorsFor;
       if (!own) return {};
-      if (turnPerson(capability.threadId, capability.generation) !== own) return { refusal: lines.ownOnly(nameOf(own)) };
+      if (turnPerson(capability.threadId, capability.generation, capability.botId) !== own) return { refusal: lines.ownOnly(nameOf(own)) };
       const access = people.appsAccess(own);
       return access ? { access } : { refusal: lines.ownGone(own) };
     },
@@ -336,7 +408,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     /** The app calls a frame would run, checked against the scopes: a `person` app never through the team's bridge, a
      * team app never through a member's own. Opaque code is refused on the team's bridge while the team's own
      * installation still holds a connection to a `person` app (it could reach it). */
-    async callRefusal(capability: { threadId: string; generation: string; connectorsFor?: string }, calls: ReadonlyArray<{ slug: string }>): Promise<string | null> {
+    async callRefusal(capability: { botId?: string; threadId: string; generation: string; connectorsFor?: string }, calls: ReadonlyArray<{ slug: string }>): Promise<string | null> {
       const apps = personApps();
       if (!team || (!apps.length && !capability.connectorsFor)) return null;
       const own = Boolean(capability.connectorsFor);
@@ -355,7 +427,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         }
         const app = personAppOf(call.slug, apps);
         if (own && !app) return lines.teamApp(appLabel(serviceSlugFor(call.slug) ?? call.slug));
-        if (!own && app) return personAppLine(app, capability.threadId, capability.generation);
+        if (!own && app) return personAppLine(app, capability.threadId, capability.generation, capability.botId);
       }
       return null;
     },
@@ -364,7 +436,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
      * first becomes each person's own, so the person asking connects theirs. Nothing changes when the turn acts for
      * nobody, when nobody can connect an app of their own here, or when the team's connected apps can't be read.
      * Security: the names come from a bot, so only an app the catalog lists is ever recorded, under its own slug. */
-    async cardRefusal(capability: { threadId: string; generation: string; connectorsFor?: string }, slugs: readonly string[]): Promise<string | null> {
+    async cardRefusal(capability: { botId?: string; threadId: string; generation: string; connectorsFor?: string }, slugs: readonly string[]): Promise<string | null> {
       const person = team && ownAppsPossible() ? capability.connectorsFor ?? actingFor(capability.threadId, capability.generation) : null;
       const unrecorded = person ? [...new Set(slugs.map(canonicalToolkitSlug))].filter((slug) => APP_SLUG.test(slug) && !scopes.recorded("app", slug)) : [];
       const [held, catalog] = unrecorded.length ? await Promise.all([
@@ -377,7 +449,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
 
     /** A connection card the bot asked for: never a team card for a `person` app, never any card from a member's bridge
      * (they connect on their team's page): the bot gets the plain line instead. */
-    connectRefusal(capability: { threadId: string; generation: string; connectorsFor?: string }, slugs: readonly string[]): string | null {
+    connectRefusal(capability: { botId?: string; threadId: string; generation: string; connectorsFor?: string }, slugs: readonly string[]): string | null {
       if (!team) return null;
       const apps = personApps();
       for (const asked of slugs) {
@@ -385,7 +457,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         const app = apps.includes(slug) ? slug : null;
         if (capability.connectorsFor) return app ? lines.connect(appLabel(app), capability.connectorsFor) : lines.teamCard(appLabel(slug), capability.connectorsFor);
         if (app) {
-          const person = turnPerson(capability.threadId, capability.generation) ?? actingFor(capability.threadId, capability.generation);
+          const refused = blockedLine(appLabel(app), capability.threadId, capability.generation, capability.botId);
+          if (refused) return refused;
+          const person = turnPerson(capability.threadId, capability.generation, capability.botId) ?? actingFor(capability.threadId, capability.generation);
           return person ? lines.connect(appLabel(app), person) : lines.nobody(appLabel(app));
         }
       }
@@ -397,7 +471,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     async turnMcp(bot: McpBot, threadId: string, generation: string): Promise<Record<string, McpServerSpec>> {
       const all = deps.botMcp(bot), names = personMcp();
       const out = await withMcpSignIn(without(all, names), deps.mcpOAuth);
-      const person = names.length ? turnPerson(threadId, generation) : null;
+      const person = names.length ? turnPerson(threadId, generation, bot.id) : null;
       if (!person) return out;
       for (const name of names) {
         const spec = all[name];
@@ -416,18 +490,24 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     /** What the bot is told: in a turn that acts for a member, what is theirs and how to connect what isn't; in one that
      * acts for nobody, why none of these can be used and what the person can do. Empty off a team or with no `person`
      * connection. */
-    prompt(threadId: string, generation: string | undefined, mounted: { composioOwn?: unknown; custom?: Record<string, unknown> }): string {
+    prompt(threadId: string, generation: string | undefined, mounted: { composioOwn?: unknown; custom?: Record<string, unknown> }, botId?: string): string {
       const apps = personApps(), servers = personMcp();
       if (!team || (!apps.length && !servers.length)) return "";
       const names = [...apps.map(appLabel), ...servers];
-      const person = turnPerson(threadId, generation);
+      if (rules && !rules.available()) return ` ${lines.off(list(names))}`;
+      const home = atHome(threadId, generation);
+      const why = home ? blocked(home, botId) : null;
+      if (home && why && why !== "unavailable") return ` ${list(names)} ${names.length === 1 ? "is" : "are"} each person's own here. ${lines.blocked("<name>", home, why)}`;
+      const person = turnPerson(threadId, generation, botId);
       const acting = person ? null : actingFor(threadId, generation);
       if (acting) {
         const who = nameOf(acting);
-        const these = `${list(names)} ${names.length === 1 ? "is" : "are"} each person's own in ${team.name}`;
+        const elsewhereName = deps.ownElsewhere?.(acting);
+        const all = elsewhereName ? [...names, elsewhereName] : names;
+        const these = `${list(all)} ${all.length === 1 ? "is" : "are"} each person's own in ${team.name}`;
         return hasOwn(acting)
           ? ` ${these}, used only in a chat that is theirs alone. Others read this chat, so ${who}'s own aren't here: what they bring back would be read here. If the task needs one, don't try it another way (the browser or another tool). ${handOnHow(who)}`
-          : ` ${these}, and ${who} hasn't connected any yet. If the task needs one, don't try it another way (the browser or another tool): reply with one plain line and nothing more about it: "Connect your <name> here: ${ownPage(acting) ?? "your team's page in DmzBot Cloud"}".`;
+          : ` ${these}, and ${who} hasn't connected any yet. If the task needs one, don't try it another way (the browser or another tool): reply with one plain line and nothing more about it: "Connect your <name> ${ownPage(acting) ? `here: ${ownPage(acting)}` : elsewhere}".`;
       }
       if (!person) {
         const where = appsPage();
@@ -444,12 +524,12 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return (ownApps.length ? ` ${list(ownApps.map(appLabel))} ${ownApps.length === 1 ? "is" : "are"} ${whose} own: use ${ownApps.length === 1 ? "it" : "them"} through the ${OWN_APPS_SERVER} tools, which act as their own accounts; ${team.name}'s shared apps stay under composio.` : "")
         + (ownServers.length ? ` The MCP ${ownServers.length === 1 ? "server" : "servers"} ${list(ownServers)} act${ownServers.length === 1 ? "s" : ""} as ${whose} own account.` : "")
         + (ownApps.length || ownServers.length ? ` ${only}` : "")
-        + (missing.length ? ` Each person connects these for themselves, and ${who} hasn't connected ${missing.length === 1 ? "it" : "them"} yet, or their sign-in ended: ${list(missing)}. If the task needs one, don't try it another way (the browser or another tool): reply with one plain line and nothing more about it: "Connect your <name> here: ${where ?? "your team's page in DmzBot Cloud"}".` : "");
+        + (missing.length ? ` Each person connects these for themselves, and ${who} hasn't connected ${missing.length === 1 ? "it" : "them"} yet, or their sign-in ended: ${list(missing)}. If the task needs one, don't try it another way (the browser or another tool): reply with one plain line and nothing more about it: "Connect your <name> ${where ? `here: ${where}` : elsewhere}".` : "");
     },
 
     /** Whose own account a tool call uses, for its step ("using Ada's Notion"): a `person` app through their own bridge,
      * or a `person` MCP server, in a turn that acts for them. Empty for anything else. */
-    toolWhose(threadId: string, generation: string | undefined, tool: string, input?: unknown): { whose?: { person: string; app: string } } {
+    toolWhose(threadId: string, generation: string | undefined, tool: string, input?: unknown, botId?: string): { whose?: { person: string; app: string } } {
       const apps = personApps(), servers = personMcp();
       if (!team || !generation || (!apps.length && !servers.length)) return {};
       const named = /^mcp__(.+?)__(.+)$/.exec(tool);
@@ -468,13 +548,13 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         app = slug ? appLabel(slug) : null;
         theirs = (person) => people.appsAccess(person) !== null;
       }
-      const person = app ? turnPerson(threadId, generation) : null;
+      const person = app ? turnPerson(threadId, generation, botId) : null;
       return app && person && theirs(person) ? { whose: { person: nameOf(person), app } } : {};
     },
 
     /** An MCP server was added: one that needs a credential from each person is `person` from the start. */
     serverAdded(name: string, server: StoredMcpServer): void {
-      if (team && personalServer(server) && (server.oauth || Object.keys(server.headers).length === 1)) claimNew("mcp", name);
+      if (team && !deps.server && personalServer(server) && (server.oauth || Object.keys(server.headers).length === 1)) claimNew("mcp", name);
     },
 
     /** An MCP server was removed: every person's key and sign-in for it go, and it is new if re-added. */
@@ -497,9 +577,15 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     ownAppsServices,
     /** A person who left the team (host/team-member-left.ts): every connection, key and sign-in of theirs goes. */
     forgetPerson: (person: string) => people.forgetPerson(person),
+    /** Takes away everything of whoever may no longer act: at a deactivation and at start. */
+    async revoke(gone: (person: string) => boolean): Promise<void> {
+      for (const person of people.held()) if (gone(person)) await people.forgetPerson(person);
+      await people.finishRemovals();
+    },
     /** For the Admin's signed read: what is `person`, and who has connected each (addresses, never a secret). */
     async adminExtras(): Promise<{ scopes: { apps: string[]; mcp: string[] }; people: { apps: Record<string, string[]>; mcp: Record<string, string[]> } } | Record<string, never>> {
-      if (!team) return {};
+      // Server mode: an administrator sees nobody's connections.
+      if (!team || rules) return {};
       const apps = personApps(), servers = personMcp();
       const byApp: Record<string, string[]> = Object.fromEntries(apps.map((slug) => [slug, [] as string[]]));
       if (apps.length) {

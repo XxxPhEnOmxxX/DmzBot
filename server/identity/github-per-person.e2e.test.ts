@@ -27,6 +27,12 @@ describe("each person's GitHub on a server", () => {
     expect(JSON.stringify(saved.body)).not.toContain(PASTED);
   });
 
+  it("answers a member who holds connections.own about their own, without bots.manage", async () => {
+    const own = await server.answer("GET", PATH, server.cookieFor(["connections.own"]));
+    expect(own.status).toBe(200);
+    expect(own.body).toMatchObject({ state: "signed-out", personal: true, unavailable: true });
+  });
+
   it("is refused to a member without connections.own, and without a session", async () => {
     expect((await server.answer("GET", PATH, member)).status).toBe(403);
     expect((await server.answer("GET", PATH, undefined)).status).toBe(401);

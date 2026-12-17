@@ -14,8 +14,9 @@ import { CLAUDE_SETTINGS_FILES, serverModeSignIns } from "./sign-in-masks.ts";
 /** The server's own files in its data folder that no box may show: who may sign in and as whom, the settings with their
  * keys, the workspace's credentials and the external runtimes' tokens. */
 export const PROTECTED_SERVER_FILES = ["identity.db", "sessions.json", "config.json", "workspace-credentials.json", "external-runtimes.json"] as const;
-/** Folders of the data folder that hold copies of them: the doctor's backups and the company backups. */
-export const PROTECTED_SERVER_FOLDERS = ["doctor-backups", ".backups"] as const;
+/** Folders of the data folder that no box may show: copies of the files above (the doctor's backups and the company
+ * backups) and each person's own connections (team-connections.ts). */
+export const PROTECTED_SERVER_FOLDERS = ["doctor-backups", ".backups", "people-connections"] as const;
 /** A protected file, or a copy beside it: a dated backup (config.json.bak.<time>), a journal (-wal, -shm), a temporary. */
 const PROTECTED_ENTRY = new RegExp(`^(?:${PROTECTED_SERVER_FILES.map((name) => name.replaceAll(".", "\\.")).join("|")})(?:[.-].*)?$`);
 

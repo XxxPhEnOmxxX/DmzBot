@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { Routine, RoutineInput, RoutineRun } from "./routines.ts";
 
+// Local mode: `threads delete` uses the bulk route, which in server mode answers 404 to everyone (2026-12-16-13, A2).
 it("keeps a routine conversation across real HTTP runs until the setting is turned off", async () => {
   const fixture = await launchVerificationServer();
   const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);

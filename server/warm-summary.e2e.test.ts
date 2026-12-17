@@ -5,11 +5,19 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { readRegistry } from "./testing/registry.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
+  const response = await fixtureFetch(url + path, { ...options, headers: { "content-type": "application/json" } }, auth);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 const COMPACT_MS = 6_000;
 
@@ -28,10 +36,10 @@ async function setup(extra: NodeJS.ProcessEnv) {
     FAKE_CLAUDE_COMPACT_MS: String(COMPACT_MS), FAKE_CLAUDE_COMPACT_DUMP: join(scratch, "compact.json"), DMZ_WARM_SUMMARY_TIME_SCALE: "0.01",
     ...extra,
   };
-  const session = await launchVerificationServer(env);
+  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   try {
     const url = session.info.url;
-    const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: url } }) as Promise<any>;
+    const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
     const bot = (await cli("new-bot", "--name", "Warm summary probe")).bot;
     const thread = bot.activeTaskId as string;
     // A 1M-window model, as on the trial: DmzBot's own fold would wait for 180k, so Claude Code's comes first.
@@ -45,7 +53,7 @@ async function setup(extra: NodeJS.ProcessEnv) {
       expect((await cli("wait", "--bot", bot.id, "--task", thread, "--timeout", "60")).status).toBe("settled");
       return Math.round(performance.now() - started);
     };
-    const messages = async () => (await request(`/api/threads/${thread}/messages?limit=200`, {}, url) as any).messages as any[];
+    const messages = async () => (await request(`/api/threads/${thread}/messages?limit=200`, {}, session.auth!, url) as any).messages as any[];
     const lastPrompt = () => readFileSync(prompts, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).at(-1);
     const lastLaunch = () => JSON.parse(readFileSync(session.fixtureDumpPath, "utf8")).argv as string[];
     const compactDump = () => existsSync(env.FAKE_CLAUDE_COMPACT_DUMP) ? JSON.parse(readFileSync(env.FAKE_CLAUDE_COMPACT_DUMP, "utf8")) : null;

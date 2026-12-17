@@ -13623,7 +13623,17 @@
       "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6",
       "githubSignIn.revoke": "334021770ac2824e3b184631b96f789ad60a18412d3a773bdb2fbbb35bff8573",
       "githubSignIn.revokeNote": "569cd7c7cf9d04f7e515fa3b406ac357b21b4b6adb6e54c21fba5363bdd81cff",
-      "githubSignIn.unavailable": "3c963f434b7f52a507b9388e6648be1101f34248cf3cfcef7ce96739a3ec6a3d"
+      "githubSignIn.unavailable": "3c963f434b7f52a507b9388e6648be1101f34248cf3cfcef7ce96739a3ec6a3d",
+      "serverError.connections.checking": "2979f5cc6d1786735259e92124e2cd7d32902ebf3fc3772bb7e61805634dd4af",
+      "serverError.connections.unavailable": "167f2970f15be79925da92506e9e7c8cf92484806ab3e28fc4d2c62051ffe95b",
+      "myConnections.title": "c34a83c3ae8cc3f9189007403264fe4b1d6e3c77906881d613cb468f7f8e44a2",
+      "myConnections.yours": "25ff4b102117912621c0a2e7b6a49b3917396a9f8021e727f695e7b46cfb6bec",
+      "myConnections.companyAccount": "c4c8a573d8d54e62930024cde9ba0a29f4340deb7c4a8ddb89b0d2b0a6564cca",
+      "myConnections.needsKey": "5b025a7fab8c1c8e2bd50dbbcc4bd017ddb554008aa7ccbef667d0c23edf1860",
+      "myConnections.bots": "bbe90061a19647dceb3f37612c6b809e0c7c6c1073f089edd5fcc7c833fb6516",
+      "myConnections.ownerConfigures": "51a9ec32edc998a288cb2796f3d91902e7e1cfc21873501ebe6e48f555d40c43",
+      "myConnections.sharedFolder": "2d32f735503d6524a236fa35fee02bd4e030aa8b5fc11223a6686f3c8a70e7f4",
+      "myConnections.allow": "17a3cd1987fc0795b05b683acb7004ee2594ed268fbe66ba7b289b48232843a6"
     }
   }
 }

@@ -12,6 +12,11 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { openSse } from "./testing/sse.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson, seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { personKeyOf } from "./person-key.ts";
+
+let owner: FixtureOwner;
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
@@ -31,11 +36,11 @@ const api = async (
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<{ status: number; body: any }> => {
-  const response = await fetch(`${base}${path}`, {
+  const response = await fixtureFetch(`${base}${path}`, {
     method,
     headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }, owner.auth);
   return { status: response.status, body: response.status === 204 ? null : await response.json() };
 };
 
@@ -224,6 +229,7 @@ beforeAll(async () => {
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home,
       USERPROFILE: home,
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       DMZ_PORT: String(port),
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
@@ -242,6 +248,7 @@ beforeAll(async () => {
     if (Date.now() >= deadline) throw new Error(`server never became healthy: ${stderr}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+    owner = seedOwner(join(home, ".dmzbot"), base);
 }, 45_000);
 
 afterAll(async () => {
@@ -488,7 +495,8 @@ describe("start_thread on another model, reporting back", () => {
     const pm = await createBot("Pam", "gated");
     try {
       // With no teammates the brief is the end of the prompt, so the echoing engine's reply ends on its question.
-      expect((await api("PATCH", `/api/bots/${pm.id}`, { visibility: { people: ["pam-alone@example.test"] } })).status).toBe(200);
+      const alone = await seedFixturePerson(join(home, ".dmzbot"), base, { profile: "member", name: "Pam alone", email: "pam-alone@example.test" });
+      expect((await api("PATCH", `/api/bots/${pm.id}`, { visibility: { people: [personKeyOf(alone.person.id)] } })).status).toBe(200);
       const token = await heldTurn(pm, "Get a second opinion on the wording.");
       const opened = await api("POST", "/api/internal/threads",
         { title: "Review: wording", message: "Check the wording. [[gate:own-ask]]\nNEEDS INPUT: Formal or casual?", reportBack: true }, token);
@@ -613,7 +621,7 @@ describe("coordinate_bots on a teammate", () => {
     expect((await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: capacity } })).status).toBe(200);
     const pm = await createBot("Pam", "gated");
     const qa = await createBot("Quinn", "gated");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       const originalConversation = await messages(qa.threadId);
       const token = await heldTurn(pm, "Hand the pull requests to QA.");
@@ -680,6 +688,9 @@ describe("coordinate_bots on a teammate", () => {
     const other = await createBot("Other", "gated");
     try {
       expect((await api("PATCH", `/api/bots/${other.id}`, { section: "Elsewhere", visibility: "admins" })).status).toBe(200);
+      // A new bot is its creator's alone in server mode: Pam and Near are opened to everyone, so "admins" below is narrower.
+      for (const id of [pm.id, near.id]) expect((await api("PATCH", `/api/bots/${id}`, { visibility: "everyone" })).status).toBe(200);
+      await seedFixturePerson(join(home, ".dmzbot"), base, { profile: "member", name: "Member", email: "member@example.test" });
       expect((await api("PATCH", `/api/bots/${far.id}`, { visibility: "admins" })).status).toBe(200);
       const token = await heldTurn(pm, "Coordinate only with the teammate I can reach.");
       const opened = await api("POST", "/api/internal/threads", { toBotId: near.id, title: "Job", message: "go" }, token);
@@ -755,17 +766,19 @@ describe("coordinate_bots on a teammate", () => {
     const sage = await createBot("Sage", "curious", "fake-model");
     // On "Ask for approval" a teammate's question is the person's; at Full access the bot that handed the work on answers it.
     for (const bot of [pm, sage]) expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask", applyToAllThreads: true })).status).toBe(200);
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       const token = await heldTurn(pm, "Ask Sage.");
       const opened = await coordinated(token, sage.id, "Which colour?");
       release(pm.threadId);
+      // Server mode: the teammate's question reaches the person in their Chief's conversation, and the buzz links there.
       const frame = await stream.until(
-        (candidate) => candidate.kind === "notify" && candidate.notification?.botId === sage.id,
+        (candidate) => candidate.kind === "notify" && candidate.notification?.kind === "question",
         20_000,
       );
-      expect(frame.notification).toMatchObject({ kind: "question", botId: sage.id, threadId: opened.threadId });
-      expect(frame.notification.threadId).not.toBe(sage.threadId);
+      expect(frame.notification).toMatchObject({ kind: "question", title: "Sage has a question" });
+      expect([sage.threadId, pm.threadId, opened.threadId]).not.toContain(frame.notification.threadId);
+      expect((await messages(frame.notification.threadId)).some((message) => message.kind === "options" && Boolean(message.card))).toBe(true);
       const card = (await messages(opened.threadId)).findLast((message) => message.kind === "options" && Boolean(message.card));
       expect(card?.card).toMatchObject({ title: "Your bot has a question" });
     } finally {
