@@ -2,29 +2,35 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("rejects a misspelled start_thread recipient without creating work, then delivers the corrected handoff", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const evidence: unknown[] = [];
   const cli = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz([...args], { env: fixture.auth!.env }) as any;
     evidence.push({ command: [...args, "--url", url], result });
     return result;
   };
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;
   };
   const turns = (): any[] => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
+  // A department is not the verbs' to set in server mode: the owner creates them in their session.
+  const made = async (name: string) => {
+    const { bot } = await api("POST", "/api/bots", { name, section: "Review" });
+    return { ...bot, activeTaskId: bot.threadId };
+  };
   try {
-    const sender = (await cli("new-bot", "--name", "Coordinator", "--section", "Review")).bot;
-    const recipient = (await cli("new-bot", "--name", "Reviewer", "--section", "Review")).bot;
+    const sender = await made("Coordinator");
+    const recipient = await made("Reviewer");
     await api("PATCH", `/api/bots/${sender.id}`, { chiefOfStaff: true });
     const taskIds = async () => (await api("GET", "/api/bots")).bots
       .filter((bot: any) => [sender.id, recipient.id].includes(bot.id))

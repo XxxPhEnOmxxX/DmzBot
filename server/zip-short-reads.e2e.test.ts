@@ -6,14 +6,15 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { buildZip } from "./testing/zip-fixture.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("imports an XMind attachment over HTTP when disk reads return partial metadata", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { dataDir, logPath, url } = fixture.info;
   let server = fixture.child;
   try {
     await waitForExit(server, { signal: "SIGTERM" });
-    const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
+    const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true });
     const args = verificationServerArgs(env);
     const log = openSync(logPath, "a", 0o600);
     try {
@@ -30,9 +31,9 @@ it("imports an XMind attachment over HTTP when disk reads return partial metadat
     const bytes = buildZip([{ name: "content.json", data: JSON.stringify([
       { title: "Plan", rootTopic: { title: "Ship", children: { attached: [{ title: "Verify" }] } } },
     ]) }]);
-    const upload = async (body: Buffer) => fetch(`${url}/api/files?name=Plan.xmind`, {
+    const upload = async (body: Buffer) => fixtureFetch(`${url}/api/files?name=Plan.xmind`, {
       method: "POST", headers: { "content-type": "application/vnd.xmind.workbook" }, body,
-    });
+    }, fixture.auth!);
     const response = await upload(bytes);
     const saved = await response.json() as { path: string; name: string; mime: string; error?: string };
     expect(response.status, JSON.stringify(saved)).toBe(201);

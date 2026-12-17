@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { openSse } from "./testing/sse.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
@@ -35,18 +37,12 @@ interface RoutineBody {
   schedule: { type: "once"; at: number };
 }
 
+let owner: FixtureOwner;
 const api = async (
   method: string,
   path: string,
-  body?: BotPatchBody | RoutineBody,
-): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: res.status, body: res.status === 204 ? null : await res.json() };
-};
+  body?: BotPatchBody | RoutineBody | { name: string },
+): Promise<{ status: number; body: any }> => owner.api(method, path, body);
 
 posixOnly("routine failure notification wiring", () => {
   beforeAll(async () => {
@@ -73,6 +69,8 @@ posixOnly("routine failure notification wiring", () => {
       USERPROFILE: home,
       DMZ_PORT: String(PORT),
       DMZ_WEBHOOK_PORT: String(WEBHOOK_PORT),
+      ...serverModeEnvironment(process.env),
+      DMZ_MODE: "server",
     };
     if (process.env.PATH) env.PATH = process.env.PATH;
     if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
@@ -94,6 +92,7 @@ posixOnly("routine failure notification wiring", () => {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
+    owner = seedOwner(join(home, ".dmzbot"), BASE);
   }, 40_000);
 
   afterAll(async () => {
@@ -104,8 +103,8 @@ posixOnly("routine failure notification wiring", () => {
   it(
     "emits one routine-failed notification linking the chat that says the run failed, and no generic done notification",
     async () => {
-      const listed = await api("GET", "/api/bots");
-      const bot = listed.body.bots[0];
+      // The starter bot is nobody's in server mode, and so are its conversations: the owner asks for a bot of their own.
+      const bot = (await api("POST", "/api/bots", { name: "Own scout" })).body.bot;
       expect(
         (
           await api("PATCH", `/api/bots/${bot.id}`, {
@@ -125,7 +124,7 @@ posixOnly("routine failure notification wiring", () => {
       });
       expect(created.status).toBe(201);
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await openSse(`${BASE}/api/events`, {}, { as: owner.auth });
       try {
         await stream.until((frame) => frame.kind === "hello");
         const launched = await api("POST", `/api/routines/${created.body.routine.id}/run`);

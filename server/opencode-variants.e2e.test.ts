@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 // Deliberate opt-in: never discover the user's CLI; the supplied binary runs against synthetic config and an owned loopback API.
 const cli = process.env.DMZ_OPENCODE_E2E_CLI;
@@ -49,7 +50,7 @@ test("persists per-conversation OpenCode efforts and sends them through ACP afte
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("Fixture provider address missing");
-  const fixture = await launchVerificationServer().catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
     upstream.closeAllConnections();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
     throw error;
@@ -58,16 +59,16 @@ test("persists per-conversation OpenCode efforts and sends them through ACP afte
   const evidence: unknown[] = [{ fixture: fixture.info, provider: "synthetic loopback Responses", cli }];
   let restarted: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(`${url}${path}`, {
+      method, headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.status, JSON.stringify(result)).toBe(status);
     return result;
   };
   const control = async (args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz([...args], { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -92,7 +93,7 @@ test("persists per-conversation OpenCode efforts and sends them through ACP afte
     });
     closeSync(log);
     await expect.poll(async () => {
-      try { return (await fetch(`${url}/api/bots`, { signal: AbortSignal.timeout(2_000) })).ok; }
+      try { return (await fixtureFetch(`${url}/api/bots`, { signal: AbortSignal.timeout(2_000) }, fixture.auth!)).ok; }
       catch { return false; }
     }, { timeout: 20_000 }).toBe(true);
   };

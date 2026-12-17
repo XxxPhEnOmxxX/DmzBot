@@ -4,23 +4,24 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
 }, 90_000);
 afterAll(async () => {
   await fixture?.close();
 });
 
 it("sends a pick on a room page to the bot that made it, and to no other member", async () => {
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: fixture.info.url } }) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");

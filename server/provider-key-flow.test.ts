@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
-import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
 import { openSse } from "./testing/sse.ts";
 import { isTitleCall } from "./testing/title-call.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("saving and replacing a workspace key reaches an existing bot's next request without leaking keys", async () => {
   const received: string[] = [];
@@ -34,13 +34,17 @@ it("saving and replacing a workspace key reaches an existing bot's next request 
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("fixture provider has no port");
-  const fixture = await launchVerificationServer();
-  const api = fixtureApi(fixture.info.url);
-  const sse = await openSse(`${fixture.info.url}/api/events`);
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const { status, body: answer } = await fixture.api!(method, path, body ?? (method === "GET" ? undefined : {}));
+    if (status >= 400) throw new Error(`${method} ${path}: ${JSON.stringify(answer)}`);
+    return answer;
+  };
+  const sse = await openSse(`${fixture.info.url}/api/events`, {}, { as: fixture.auth! });
   try {
-    const missing = await fetch(`${fixture.info.url}/api/keys/test`, {
+    const missing = await fixtureFetch(`${fixture.info.url}/api/keys/test`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "openaiCompat" }),
-    });
+    }, fixture.auth!);
     expect(missing.status).toBe(400);
     for (const url of ["http://127.example.test/v1", "http://127.0.0.1.example.test/v1"]) {
       expect(await api("POST", "/api/keys/test", { provider: "openaiCompat", key: "fixture-key", url }))
@@ -55,9 +59,9 @@ it("saving and replacing a workspace key reaches an existing bot's next request 
     expect(await api("POST", "/api/keys/test", { provider: "openaiCompat" }))
       .toEqual({ ok: true, check: "models", models: ["fixture-model"] });
     for (const key of ["", "   ", 123]) {
-      const response = await fetch(`${fixture.info.url}/api/keys/test`, {
+      const response = await fixtureFetch(`${fixture.info.url}/api/keys/test`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "openaiCompat", key }),
-      });
+      }, fixture.auth!);
       expect(response.status).toBe(400);
     }
     const { bot } = await api("POST", "/api/bots", {
@@ -130,9 +134,13 @@ it("switching the workspace endpoint moves discovery and existing chats without 
     if (!address || typeof address === "string") throw new Error("fixture provider has no port");
     return `http://127.0.0.1:${address.port}/v1`;
   }));
-  const fixture = await launchVerificationServer();
-  const api = fixtureApi(fixture.info.url);
-  const sse = await openSse(`${fixture.info.url}/api/events`);
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const { status, body: answer } = await fixture.api!(method, path, body ?? (method === "GET" ? undefined : {}));
+    if (status >= 400) throw new Error(`${method} ${path}: ${JSON.stringify(answer)}`);
+    return answer;
+  };
+  const sse = await openSse(`${fixture.info.url}/api/events`, {}, { as: fixture.auth! });
   try {
     const privateConnection = {
       driver: "openai-compat", config: { url: urls[0], key: "fixture-private-key" },

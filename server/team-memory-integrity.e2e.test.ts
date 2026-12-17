@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { CAPTURE_MARKER } from "./memory-capture.ts";
 import type { TeamMemoryEntry } from "./team-memory.ts";
 
@@ -13,12 +14,13 @@ it("preserves team identity, rejects stale writes and searches omitted shared no
   const scratch = mkdtempSync(join(tmpdir(), "dmz-memory-integrity-"));
   const routes = join(scratch, "routes.json");
   writeFileSync(routes, JSON.stringify({ [CAPTURE_MARKER]: JSON.stringify([{ kind: "decision", text: "Use amber for the fixture", teamName: "Fixture treatment", key: "fixture/treatment", sourceTurn: 0, sourceQuote: "Use amber for the fixture", confidence: 0.9 }]) }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   let child: ChildProcess | undefined;
   const capabilityKey = "memory-integrity-fixture";
   const api = async (path: string, method = "GET", body?: unknown, token?: string, status = 200): Promise<any> => {
-    const response = await fetch(fixture.info.url + path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+    // The owner's requests carry their session; the bot's, only its capability.
+    const response = await fixtureFetch(fixture.info.url + path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) }, token ? null : fixture.auth!);
     const value = await response.json();
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
@@ -28,7 +30,7 @@ it("preserves team identity, rejects stale writes and searches omitted shared no
     const log = openSync(fixture.info.logPath, "a", 0o600);
     child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: ["ignore", log, log],
-      env: { ...verificationServerEnvironment({ FAKE_CLAUDE_TEXT_ROUTES: routes }, fixture.info.dataDir, Number(new URL(fixture.info.url).port)), DMZ_TEST_INTERNAL_CAPABILITY_KEY: capabilityKey },
+      env: { ...verificationServerEnvironment({ FAKE_CLAUDE_TEXT_ROUTES: routes }, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: capabilityKey },
     });
     closeSync(log);
     await expect.poll(async () => { try { return (await fetch(fixture.info.url + "/api/health")).ok; } catch { return false; } }, { timeout: 30_000 }).toBe(true);

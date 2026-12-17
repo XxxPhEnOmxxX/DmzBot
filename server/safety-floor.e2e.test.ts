@@ -13,16 +13,17 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("denies a never-list command a grant would have allowed, at a saved command and at Full access, and leaves a person's card alone", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const sockets: Socket[] = [];
   let restarted: ChildProcess | undefined;
   let stream: SseRecorder | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(url + path, { method, headers: { origin: url, "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(status);
     return result;
@@ -78,7 +79,7 @@ it("denies a never-list command a grant would have allowed, at a saved command a
   try {
     const bot = (await api("POST", "/api/bots", { name: "Safety floor fixture", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } }, 201)).bot;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { approvalMode: "ask" });
-    stream = await openSse(`${url}/api/events`);
+    stream = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
     const socket = await start(bot);
     const wipe = "rm -rf /";
 
@@ -138,7 +139,7 @@ it("denies a never-list command a grant would have allowed, at a saved command a
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang" }, dataDir, Number(new URL(url).port)), DMZ_SAFETY_FLOOR: "1" },
+      env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang" }, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_SAFETY_FLOOR: "1" },
       stdio: ["ignore", log, log],
     });
     closeSync(log);

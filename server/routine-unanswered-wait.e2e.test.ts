@@ -8,6 +8,7 @@ import { launchVerificationServer, runControlDmz, verificationServerEnvironment,
 import { ROUTINE_SUPERSEDED } from "./routine-execution.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: VerificationServer | undefined;
 let restarted: ChildProcess | undefined;
@@ -17,13 +18,13 @@ afterEach(async () => {
 });
 
 it("starts the next scheduled run of a routine whose sign-in nobody answered, and stops the old wait", async () => {
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const raw = async (method: string, path: string, body?: unknown, token?: string) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { origin: url }) },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, token ? null : fixture!.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const api = async (method: string, path: string, body?: unknown) => {
@@ -33,7 +34,7 @@ it("starts the next scheduled run of a routine whose sign-in nobody answered, an
   };
   const runs = async () => (await api("GET", "/api/routines")).runs as any[];
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
-  const bot = (await runControlDmz(["new-bot", "--name", "Morning bot", "--url", url]) as any).bot;
+  const bot = (await runControlDmz(["new-bot", "--name", "Morning bot"], { env: fixture!.auth!.env }) as any).bot;
   // Each conversation's turn waits on its own gate file, so a run stays running until the test finishes it.
   const wrapper = join(dataDir, "routine-gated.mjs");
   writeFileSync(wrapper, [
@@ -79,7 +80,7 @@ it("starts the next scheduled run of a routine whose sign-in nobody answered, an
   writeFileSync(file, JSON.stringify(disk));
   const log = openSync(logPath, "a", 0o600);
   restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-    cwd: fileURLToPath(new URL("..", import.meta.url)), env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+    cwd: fileURLToPath(new URL("..", import.meta.url)), env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
   });
   closeSync(log);
 

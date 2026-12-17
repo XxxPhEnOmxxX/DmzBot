@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: VerificationServer;
 const logDir = mkdtempSync(join(tmpdir(), "dmz-pause-all-"));
@@ -16,9 +17,9 @@ const modelRequests = () => {
   try { return readFileSync(promptLog, "utf8").split("\n").filter(Boolean).length; } catch { return 0; }
 };
 const call = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  const response = await fixtureFetch(fixture.info.url + path, {
+    method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }, fixture.auth!);
   return { status: response.status, body: await response.json().catch(() => ({})) as Record<string, any> };
 };
 const ok = async (method: string, path: string, body?: unknown) => {
@@ -27,14 +28,14 @@ const ok = async (method: string, path: string, body?: unknown) => {
   return answer.body;
 };
 type FixtureBot = { id: string; activeTaskId: string };
-const newBot = async (name: string) => (await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]) as { bot: FixtureBot }).bot;
+const newBot = async (name: string) => (await runControlDmz(["new-bot", "--name", name], { env: fixture.auth!.env }) as { bot: FixtureBot }).bot;
 const send = (bot: FixtureBot, text: string) => call("POST", `/api/bots/${bot.id}/messages`, { text, threadId: bot.activeTaskId, sendId: randomUUID() });
 const dueSoon = async (bot: FixtureBot, name: string, inMs: number) =>
   (await ok("POST", "/api/routines", { name, prompt: `Do ${name}.`, botId: bot.id, schedule: { type: "once", at: Date.now() + inMs } })).routine as { id: string };
 const runsOf = async (routineIds: string[]) => ((await ok("GET", "/api/routines")).runs as Array<{ routineId: string; status: string; error?: string }>)
   .filter((run) => routineIds.includes(run.routineId));
 
-beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_PROMPTS: promptLog }); }, 120_000);
+beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_PROMPTS: promptLog }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }); }, 120_000);
 afterAll(async () => { await fixture?.close(); await removeTempDir(logDir); });
 
 it("pausing every bot stops what the routines spend, each due run leaving its row, and resuming brings them back", async () => {
@@ -72,7 +73,12 @@ it("pausing every bot stops what the routines spend, each due run leaving its ro
   expect(modelRequests() - spentUnpaused).toBe(1);
   expect((await send(bots[0]!, "Still paused?")).status).toBe(409);
   expect((await call("POST", "/api/paused", { kind: "all", id: "x", paused: true })).status).toBe(400);
-  const fromTerminal = await fetch(`${fixture.info.url}/api/paused`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "all", paused: true }) });
-  expect(fromTerminal.status).toBe(200);
-  expect(await fromTerminal.json()).toMatchObject({ all: true });
+  const anonymous = await fixtureFetch(`${fixture.info.url}/api/paused`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "all", paused: true }),
+  }, null);
+  expect(anonymous.status).toBe(401);
+  expect((await ok("GET", "/api/config")).pausedByPerson?.all).toBeUndefined();
+  const again = await call("POST", "/api/paused", { kind: "all", paused: true });
+  expect(again.status).toBe(200);
+  expect(again.body).toMatchObject({ all: true });
 }, 240_000);

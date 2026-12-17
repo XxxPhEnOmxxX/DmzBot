@@ -1,7 +1,6 @@
 // A person writes to a bot that is stuck in a long tool call (a CI poll): the fake Claude CLI's scripted Bash call holds
 // until it is stopped, so the steered message is never read. With the wait set to 1.5 s, the server stops that turn and
 // the bot answers in a new turn that leads with the person's words and says what was stopped.
-import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,19 +21,11 @@ it("stops a turn that keeps the person's message unread in a long tool call, and
   const folder = mkdtempSync(join(tmpdir(), "dmz-person-first-"));
   const calls = join(folder, "calls.json"), markers = join(folder, "markers.json");
   writeFileSync(markers, JSON.stringify({ [QUESTION]: ANSWER }));
-  const owner = randomBytes(32).toString("base64url");
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (input, init = {}) => realFetch(input, { ...init,
-    headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-  const fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner, DMZ_PERSON_FIRST_MS: "1500",
-    FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markers });
+  const fixture = await launchVerificationServer({ ...process.env, DMZ_PERSON_FIRST_MS: "1500",
+    FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markers }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   try {
-    const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(fixture.info.url + path, { method, headers: { "content-type": "application/json", origin: fixture.info.url },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      return { status: response.status, body: await response.json() as any };
-    };
-    const bot = ((await runControlDmz(["new-bot", "--name", "Scout", "--url", fixture.info.url])) as { bot: { id: string; activeTaskId: string } }).bot;
+    const api = (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body) as Promise<{ status: number; body: any }>;
+    const bot = ((await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env })) as { bot: { id: string; activeTaskId: string } }).bot;
     const threadId = bot.activeTaskId;
     const transcript = async (): Promise<any[]> => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).body.messages;
     const busy = async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((entry: { id: string }) => entry.id === bot.id)?.busy === true;
@@ -64,7 +55,6 @@ it("stops a turn that keeps the person's message unread in a long tool call, and
     expect(prompt).toContain(QUESTION);
     expect(prompt).toContain('[DmzBot: your step "Bash: gh run view 42; sleep 30" had run for');
   } finally {
-    globalThis.fetch = realFetch;
     await fixture.close();
     await removeTempDir(folder);
   }
@@ -82,26 +72,17 @@ async function heldScout(markers: Record<string, string>) {
   const folder = mkdtempSync(join(tmpdir(), "dmz-person-first-page-"));
   const calls = join(folder, "calls.json"), markerFile = join(folder, "markers.json");
   writeFileSync(markerFile, JSON.stringify(markers));
-  const owner = randomBytes(32).toString("base64url");
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (input, init = {}) => realFetch(input, { ...init,
-    headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
   let fixture: VerificationServer | undefined;
   const close = async () => {
-    globalThis.fetch = realFetch;
     await fixture?.close();
     await removeTempDir(folder);
   };
   try {
-    fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner, DMZ_PERSON_FIRST_MS: "1500",
-      FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markerFile });
-    const url = fixture.info.url, dataDir = fixture.info.dataDir;
-    const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      return { status: response.status, body: await response.json() as any };
-    };
-    const bot = ((await runControlDmz(["new-bot", "--name", "Scout", "--url", url])) as { bot: { id: string; activeTaskId: string } }).bot;
+    fixture = await launchVerificationServer({ ...process.env, DMZ_PERSON_FIRST_MS: "1500",
+      FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markerFile }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    const dataDir = fixture.info.dataDir;
+    const api = (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body) as Promise<{ status: number; body: any }>;
+    const bot = ((await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env })) as { bot: { id: string; activeTaskId: string } }).bot;
     const threadId = bot.activeTaskId;
     const transcript = async (): Promise<any[]> => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).body.messages;
     const busy = async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((entry: { id: string }) => entry.id === bot.id)?.busy === true;
@@ -165,20 +146,12 @@ it("stops the work for a typed stop that carries only the tab the person is on",
 it("never queues an indeterminate steer again through person-first", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-person-first-indeterminate-"));
   const gate = join(folder, "hold.never");
-  const owner = randomBytes(32).toString("base64url");
-  const realFetch = globalThis.fetch;
   let launched: VerificationServer | undefined;
   try {
-    globalThis.fetch = (input, init = {}) => realFetch(input, { ...init,
-      headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-    const fixture = (launched = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner, DMZ_PERSON_FIRST_MS: "1500",
+    const fixture = (launched = await launchVerificationServer({ ...process.env, DMZ_PERSON_FIRST_MS: "1500",
       FAKE_CODEX_COMMAND: HELD_COMMAND, FAKE_CODEX_COMMAND_GATE: gate, FAKE_CODEX_STEER_HANG: "1" },
-      undefined, undefined, undefined, undefined, ["codex"]));
-    const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(fixture.info.url + path, { method, headers: { "content-type": "application/json", origin: fixture.info.url },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      return { status: response.status, body: await response.json() as any };
-    };
+      undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true }));
+    const api = (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body) as Promise<{ status: number; body: any }>;
     const instances = (await api("GET", "/api/instances")).body.instances as Array<{ instanceId: string; models?: { default?: string } }>;
     const model = instances.find((entry) => entry.instanceId === "codex")?.models?.default ?? "gpt-fake-default";
     const created = await api("POST", "/api/bots", { name: "Watcher", modelSelection: { instanceId: "codex", model } });
@@ -210,7 +183,6 @@ it("never queues an indeterminate steer again through person-first", async () =>
     await expect.poll(busy, { timeout: hostTimeout(15_000) }).toBe(false);
     expect(held(await transcript()), "the indeterminate steer is not run again").toHaveLength(1);
   } finally {
-    globalThis.fetch = realFetch;
     await launched?.close();
     await removeTempDir(folder);
   }

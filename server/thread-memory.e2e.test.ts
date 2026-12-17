@@ -11,6 +11,7 @@ import { TIDY_MARKER } from "./memory-tidy.ts";
 
 type Step = { tool: string; arguments: Record<string, unknown> };
 
+// The whole file stays in local mode: in server mode no conversation has its own notes, each person has a layer instead (finding C5 of PR 3c).
 it("keeps each conversation's matter in its own notes, and the person's facts everywhere", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-thread-memory-"));
   const routes = join(scratch, "routes.json");
