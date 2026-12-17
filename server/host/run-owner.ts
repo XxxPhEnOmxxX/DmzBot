@@ -68,6 +68,20 @@ function linePerson(line: Line | undefined): RunAsker {
   return person && PERSON.test(person) ? { person, name: line.sender!.name } : null;
 }
 
+/** A room run as index.ts GroupTurnOperation keeps it. `startedFor`: who began the chain its handed-on work belongs to. */
+type RoomOperation = {
+  threadId: string; cancelled: boolean; goalRun?: unknown; personStarted?: boolean; openingMessageId?: string; handedFor?: { person: string }; startedFor?: string | null;
+};
+
+/** Whose the run now going in a room is, when its own request line doesn't say: the line a person set its goal with, or
+ * the person handed-on work is for. Runs go one at a time, so the first live one is the one going. */
+export function runningRoomRun(operations: Iterable<RoomOperation> | undefined, threadId: string): { messageId?: string; person?: string } | undefined {
+  const running = [...(operations ?? [])].find((operation) => operation.threadId === threadId && !operation.cancelled);
+  if (running?.goalRun) return running.personStarted ? { messageId: running.openingMessageId } : undefined;
+  const person = running?.handedFor?.person ?? running?.startedFor;
+  return person ? { person } : undefined;
+}
+
 export interface RunOwnersDeps {
   /** More than one person reads this conversation: in server mode and on a Team Cloud, one that is not someone's private one. */
   shared(threadId: string): boolean;
@@ -75,6 +89,8 @@ export interface RunOwnersDeps {
   directRequest(threadId: string): { messageId?: string; stopped?: boolean; automation?: unknown; origin?: WorkOrigin } | undefined;
   /** The person's line the group chat's live run answers, if one does. */
   roomRequestMessageId(threadId: string): string | undefined;
+  /** What runningRoomRun says of the group chat's live runs. */
+  roomRunning?(threadId: string): ReturnType<typeof runningRoomRun>;
   isRoom(threadId: string): boolean;
   messages(threadId: string): readonly Line[];
   personName(person: string): string | undefined;
@@ -90,7 +106,10 @@ export function createRunOwners(deps: RunOwnersDeps) {
   /** A routine, a webhook or an app's event runs nobody's request; work handed on for a person runs theirs. */
   const asker = (threadId: string): RunAsker => named(askerOf(threadId));
   const askerOf = (threadId: string): RunAsker => {
-    if (deps.isRoom(threadId)) return lineAsker(threadId, deps.roomRequestMessageId(threadId));
+    if (deps.isRoom(threadId)) {
+      const running = deps.roomRunning?.(threadId);
+      return running?.person ? { person: running.person, name: running.person } : lineAsker(threadId, running?.messageId ?? deps.roomRequestMessageId(threadId));
+    }
     const request = deps.directRequest(threadId);
     if (!request || request.stopped || request.automation !== undefined) return null;
     const own = lineAsker(threadId, request.messageId);
