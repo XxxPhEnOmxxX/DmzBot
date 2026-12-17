@@ -5,20 +5,21 @@ import { createInterface } from "node:readline";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("bounds a real roster, retrieves its tail, isolates owners and expires stopped capabilities", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const proxies: ChildProcess[] = [];
   const evidence: unknown[] = [];
   const cli = async (...args: string[]) => {
-    const result = await runControlDmz(args, { env: { DMZBOT_URL: fixture.info.url } }) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ args: args.map(arg => arg.length > 200 ? `${arg.slice(0, 200)}…` : arg), result });
     return result;
   };
   const api = async (path: string, body?: unknown, token?: string, method = body === undefined ? "GET" : "POST") => {
-    const response = await fetch(`${fixture.info.url}${path}`, { method,
-      headers: { origin: fixture.info.url, "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, { method,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) }, token ? null : fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const dumpFile = join(fixture.info.dataDir, "fake-claude-dump.json");

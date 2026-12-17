@@ -1,18 +1,19 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("keeps a late tool result from changing an interrupted turn's activity", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "interrupted-tool" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "interrupted-tool" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Tool fixture", "--url", url]) as {
+    const { bot } = await runControlDmz(["new-bot", "--name", "Tool fixture"], { env: fixture.auth!.env }) as {
       bot: { id: string; activeTaskId: string };
     };
     const threadId = bot.activeTaskId;
-    const cli = (...args: string[]) => runControlDmz([...args, "--bot", bot.id, "--task", threadId, "--url", url]);
+    const cli = (...args: string[]) => runControlDmz([...args, "--bot", bot.id, "--task", threadId], { env: fixture.auth!.env });
     const toolRows = async () => {
-      const response = await fetch(`${url}/api/threads/${threadId}/messages?limit=20`, { signal: AbortSignal.timeout(5_000) });
+      const response = await fixtureFetch(`${url}/api/threads/${threadId}/messages?limit=20`, { signal: AbortSignal.timeout(5_000) }, fixture.auth!);
       expect(response.ok).toBe(true);
       const { messages } = await response.json() as { messages: Array<{ id: string; tool?: { name: string; output?: string } }> };
       return messages.filter((line) => line.tool?.name === "Read");

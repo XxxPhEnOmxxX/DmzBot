@@ -217,6 +217,16 @@ As duas branches entraram em `dev/2026-12-14-26-passo-3b`; os conflitos foram s�
 - **Achados:** registrados como 2026-12-16-13 a 23. A8 não é achado novo: é a Tarefa 10 da 2026-12-13-05, hoje na 2026-12-14-28, e precisa de decisão de ordem, porque afeta respostas. A4 (só quem roda do código-fonte), A5, A6, A7 e B3c são desenho ou alcance restrito e ficam só no ledger.
 - **Pendências de segurança antes do 4b:** as listadas nas duas seções acima.
 
+## PR 3c — executora B
+
+Branch `dev/2026-12-14-26-p3c-testes-aux`, sem push. Só testes, catraca, ledger e este relatório; nenhum código de produto.
+
+- L6 (sem `runtime-roots.e2e`) e L7 passaram para o modo servidor; o que não passou ficou local, com o motivo e o passo no ledger (seção "PR 3c — executora B").
+- Achados C1 a C7 no ledger. Afetam respostas: C1, C2 e C5.
+- Q318 (pareamento → sessão): já provada em `server/identity/`; nada novo.
+- Pendências antes do 4b: as da seção do ledger, com três invariantes que só rodam em bloco local.
+- Verificação: os arquivos do lote rodados na VM com `--maxWorkers=2`; catraca, lint e typecheck. Suíte ampla não rodou.
+
 ## PR 3c — executora A
 
 Branch `dev/2026-12-14-26-p3c-testes`, sem push. Só testes e a catraca.

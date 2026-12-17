@@ -11,10 +11,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { spareServers } from "./testing/spare-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const SETTLED = "Your downstream room requests have settled.";
 const REPORT_FROM_MIRA = "[From @Mira (bot) · report on assignment";
@@ -39,18 +40,22 @@ function assignments(dataDir: string): Row[] {
 const takeServer = spareServers();
 
 async function scenario(test: (f: any) => Promise<void>) {
-  const session = await takeServer("", () => launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }));
+  const session = await takeServer("", () => launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true }));
   const { url, dataDir } = session.info;
   try {
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+      const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) }, session.auth!);
       const raw = await response.text();
       let parsed: any = raw;
       try { parsed = JSON.parse(raw); } catch {}
       return { status: response.status, body: parsed };
     };
-    const bot = async (name: string, section: string) => ((await runControlDmz(["new-bot", "--name", name, "--section", section, "--url", url])) as any).bot;
+    // A department is not the verbs' to set in server mode.
+    const bot = async (name: string, section: string) => {
+      const made = (await api("POST", "/api/bots", { name, section })).body.bot;
+      return { ...made, activeTaskId: made.threadId };
+    };
     const clive = await bot("Clive", "Leadership");
     const mira = await bot("Mira", "Engineering");
     expect((await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);

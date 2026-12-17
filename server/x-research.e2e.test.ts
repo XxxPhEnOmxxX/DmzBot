@@ -6,7 +6,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string } | undefined, url: string): Promise<any> => {
+  const init = { ...options, headers: { "content-type": "application/json" } };
+  const response = auth ? await fixtureFetch(url + path, init, auth) : await fetch(url + path, init);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 interface Seen { method: string; path: string; authorization: string | undefined; tregToken: string | undefined; idempotencyKey: string | undefined; body: unknown }
 const OWN_KEY = "treg_e2e_own_key";
@@ -44,14 +53,14 @@ async function serveStub(seen: Seen[]): Promise<{ server: Server; url: string }>
   return { server, url: `http://127.0.0.1:${address.port}` };
 }
 
-async function withFixture(test: (f: any) => Promise<void>, options: { ownKey: boolean }) {
+async function withFixture(test: (f: any) => Promise<void>, options: { ownKey: boolean; local?: boolean }) {
   const seen: Seen[] = [];
   const stub = await serveStub(seen);
   const env = { DMZ_TREG_URL: stub.url };
-  const session = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: options.local !== true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth?.env ?? { DMZBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
-    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth, session.info.url) as Promise<any>;
   const planPath = join(session.info.dataDir, "room-plan.json");
   const turnFor = (botId: string) => {
     const lines = existsSync(planPath + ".evidence.jsonl") ? readFileSync(planPath + ".evidence.jsonl", "utf8").trim().split("\n").filter(Boolean) : [];
@@ -93,6 +102,7 @@ async function withFixture(test: (f: any) => Promise<void>, options: { ownKey: b
 const SEARCH = { tool: "x_search", arguments: { query: "dmzbot" } };
 const PEOPLE = { tool: "research_call", arguments: { id: "apollo.people.search", params: { q_organization_domains: "dmzbot.example" } } };
 
+// Local mode: in server mode no route declares GET /api/x/status, so the X card's status is refused (finding C3 of PR 3c).
 it("shows no research tools without a treg key or a Cloud plan, even to a bot switched on", async () => withFixture(async (f) => {
   const config = await f.api("/api/config", undefined, "GET");
   expect(await f.status()).toEqual({ using: null, ownKey: false, included: false });
@@ -103,8 +113,9 @@ it("shows no research tools without a treg key or a Cloud plan, even to a bot sw
   const { tools } = await f.turn(bot, []);
   for (const tool of RESEARCH_TOOLS) expect(tools).not.toContain(tool);
   expect(f.seen).toEqual([]);
-}, { ownKey: false }), 90_000);
+}, { ownKey: false, local: true }), 90_000);
 
+// Local mode: in server mode no route declares GET /api/x/status, so the X card's status is refused (finding C3 of PR 3c).
 it("with the person's own treg key, every bot has the tools by default and calls go straight to treg", async () => withFixture(async (f) => {
   expect((await f.api("/api/config", undefined, "GET")).treg).toEqual({ configured: true, last4: OWN_KEY.slice(-4) });
   expect(await f.status()).toEqual({ using: "own", ownKey: true, included: false });
@@ -122,4 +133,4 @@ it("with the person's own treg key, every bot has the tools by default and calls
     ["GET", "/call/apollo.people.search?q_organization_domains=dmzbot.example", OWN_KEY, undefined],
   ]);
   expect(calls[2].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
-}, { ownKey: true }), 90_000);
+}, { ownKey: true, local: true }), 90_000);

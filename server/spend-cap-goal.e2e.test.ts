@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 describe("spend cap inside a team goal run", () => {
   let session: VerificationServer;
@@ -19,7 +20,7 @@ describe("spend cap inside a team goal run", () => {
       FAKE_CLAUDE_REPLIES: JSON.stringify([
         'The plan is ready.\n<dmzbot-goal>{"status":"continue","next":"Worker","instruction":"Do the thing","detail":"Plan ready"}</dmzbot-goal>',
       ]),
-    }, undefined, undefined, undefined);
+    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   }, 60_000);
 
   afterEach(async () => {
@@ -28,8 +29,8 @@ describe("spend cap inside a team goal run", () => {
     await removeTempDir(layerDir);
   });
 
-  const control = (args: string[]) => runControlDmz([...args, "--url", session.info.url]) as Promise<any>;
-  const api = (path: string, init: RequestInit = {}) => fetch(`${session.info.url}${path}`, init);
+  const control = (args: string[]) => runControlDmz([...args], { env: session.auth!.env }) as Promise<any>;
+  const api = (path: string, init: RequestInit = {}) => fixtureFetch(`${session.info.url}${path}`, init, session.auth!);
   const put = (body: unknown) => api("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
   it("ends a capped goal as a blocked run with the cap detail, without retrying the refusal", async () => {
@@ -95,7 +96,7 @@ describe("spend cap inside a one-on-one goal", () => {
       FAKE_CLAUDE_REPLIES: JSON.stringify([
         'Half done.\n<dmzbot-goal>{"status":"continue","next":"Solo","instruction":"Finish the thing","detail":"Half done"}</dmzbot-goal>',
       ]),
-    }, undefined, undefined, undefined);
+    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   }, 60_000);
 
   afterEach(async () => {
@@ -104,8 +105,8 @@ describe("spend cap inside a one-on-one goal", () => {
     await removeTempDir(layerDir);
   });
 
-  const control = (args: string[]) => runControlDmz([...args, "--url", session.info.url]) as Promise<any>;
-  const api = (path: string, init: RequestInit = {}) => fetch(`${session.info.url}${path}`, init);
+  const control = (args: string[]) => runControlDmz([...args], { env: session.auth!.env }) as Promise<any>;
+  const api = (path: string, init: RequestInit = {}) => fixtureFetch(`${session.info.url}${path}`, init, session.auth!);
   const put = (body: unknown) => api("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
   it("ends a capped one-on-one goal as blocked with the cap detail, without retrying the refusal", async () => {

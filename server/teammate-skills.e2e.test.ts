@@ -6,22 +6,23 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("turns named skills on and off across a Chief's teammates with one call, and one Undo puts them all back", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const plans: Record<string, { turns: unknown[] }> = {};
   const providerTurns = (): Array<{ botId: string; evidence: Array<{ step?: unknown; response: any }> }> => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
+    const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   const enabled = async (bot: { id: string }, name: string) =>
     ((await api("GET", `/api/bots/${bot.id}/skills`)).skills as any[]).find((skill) => skill.name === name)?.enabled;
   const run = async (bot: { id: string; activeTaskId: string }, text: string, steps: unknown[], ends = "settled") => {
@@ -34,11 +35,16 @@ it("turns named skills on and off across a Chief's teammates with one call, and 
     return providerTurns().slice(before)[0]!.evidence.filter((entry) => entry.step).map((entry) => entry.response.result.content[0].text as string);
   };
   const skillMd = (name: string) => `---\nname: ${name}\ndescription: Does ${name} the way this person likes.\n---\n\n# ${name}\n\nFollow the person's steps.\n`;
+  // A department is not the verbs' to set in server mode.
+  const made = async (name: string) => {
+    const { bot } = await api("POST", "/api/bots", { name, section: "Operations" });
+    return { ...bot, activeTaskId: bot.threadId };
+  };
   try {
-    const chief = (await cli("new-bot", "--name", "Clive", "--section", "Operations")).bot;
+    const chief = await made("Clive");
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
-    const ada = (await cli("new-bot", "--name", "Ada", "--section", "Operations")).bot;
-    const bea = (await cli("new-bot", "--name", "Bea", "--section", "Operations")).bot;
+    const ada = await made("Ada");
+    const bea = await made("Bea");
     await api("PATCH", "/api/config", { features: { skillAuthoring: true } });
 
     await run(ada, "Save my research skill, and keep it off for now.", [

@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { request } from "../scripts/mcp-server.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 
+// Local mode until step 4: in server mode a handed job in a room is nobody's run, so the asker's steer gets 403 (finding C1 of PR 3c).
 it("with parallel room jobs off, an unnamed steer while a member works a handed job stays queued for the lead and stops nothing", async () => {
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const env = { DMZBOT_URL: session.info.url };

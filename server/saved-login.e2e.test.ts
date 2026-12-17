@@ -102,6 +102,7 @@ else bridge("/engine", { args, proxy: process.env.AGENT_BROWSER_PROXY }).then((t
   };
 }
 
+// The whole file stays in local mode until step 4: agent-browser is off in server mode.
 it.skipIf(process.platform === "win32")("saves a login from the sign-in card with the Microsoft sign-in page it shows, and fill_login signs in there in one call without the bot ever seeing the password", async () => {
   const browser = await browserFixture("https://login.microsoftonline.com/common/oauth2/authorize?client_id=fake");
   const { page, api, evidence, answered } = browser;

@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import type { WireBot } from "../shared/wire.ts";
 import { splitLaunchNote } from "./testing/launch-note.ts";
 import { turnClockLine } from "./turn-clock.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const ZONE = "Asia/Kolkata";
 // ICU may report the zone by its older alias (Asia/Calcutta), so the test asks the same runtime.
@@ -18,14 +19,14 @@ const minute = (at: number) => /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.exec(turnClockLin
 it("stamps every direct and room turn with the time it was sent", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-turn-clock-"));
   const prompts = join(scratch, "prompts.jsonl");
-  const fixture = await launchVerificationServer({ ...process.env, TZ: ZONE, FAKE_CLAUDE_PROMPTS: prompts });
-  const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const fixture = await launchVerificationServer({ ...process.env, TZ: ZONE, FAKE_CLAUDE_PROMPTS: prompts }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
+    const response = await fixtureFetch(fixture.info.url + path, {
       method,
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     expect(response.status, `${method} ${path}`).toBe(status);
     return response.json() as Promise<T>;
   };
@@ -49,7 +50,8 @@ it("stamps every direct and room turn with the time it was sent", async () => {
   const expectStamped = (marker: string, from: number, to: number) => {
     const prompt = promptWith(marker);
     expect(prompt, marker).toBeDefined();
-    const match = CLOCK.exec(prompt!);
+    // A resumed session may be told first that its instructions changed; the stamp leads the person's words after that.
+    const match = CLOCK.exec(prompt!.replace(/^<system-reminder>\nThese parts of your instructions changed\.[\s\S]*?<\/system-reminder>\n\n/, ""));
     expect(match, prompt).not.toBeNull();
     expect([minute(from), minute(to)]).toContain(match![1]);
     expect(prompt!.match(/Current time when this message was sent/g)).toHaveLength(1);

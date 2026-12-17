@@ -13,6 +13,7 @@ import { failedTurnCause } from "../shared/failed-turn.ts";
 import { lastNonReceipt } from "../src/lib/receipts.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { childEnv } from "./testing/dmz-env.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type McpServer = { command: string; args: string[]; env: Record<string, string> };
 const STOPPED = "the same call failed the same way 10 times in a row: “Bash: git status” — the turn was stopped";
@@ -71,17 +72,17 @@ it("keeps a recorded note when the loop guard stops the turn, and with every rep
       { name: "Bash", input: { command: "sleep 600" }, ok: true, hold: true },
       ...Array.from({ length: 10 }, () => ({ name: "Bash", input: { command: "git status" }, ok: false, output: "fatal: not a git repository" })),
     ]),
-  }).catch(async (error) => {
+  }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
     speech.close();
     rmSync(scratch, { recursive: true, force: true });
     throw error;
   });
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;
