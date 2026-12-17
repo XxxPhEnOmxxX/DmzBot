@@ -23,7 +23,8 @@ const PATH = "/api/team/my-connections";
 const RECHECK_MS = 5_000;
 
 /** A person's own accounts and the bots they serve. Nothing at all on a server without personal connections.
- * `onApps` hears which apps are listed here, so the company's catalog leaves them out: none while there is no section. */
+ * `onApps` hears which apps are listed here, so the company's catalog leaves them out: none while there is no section or
+ * it is closed, when their tiles there say why. */
 export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }) {
   const [mine, setMine] = useState<Mine | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
     await load();
   });
 
-  const listed = mine?.available === undefined ? "" : (mine.apps ?? []).map((app) => app.slug).join(",");
+  const listed = mine?.available ? (mine.apps ?? []).map((app) => app.slug).join(",") : "";
   useEffect(() => { onApps?.(listed ? listed.split(",") : []); }, [listed, onApps]);
 
   if (!mine || mine.available === undefined) return null;

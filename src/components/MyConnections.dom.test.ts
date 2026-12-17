@@ -57,6 +57,18 @@ describe("My connections", () => {
     expect(host.querySelectorAll("button")).toHaveLength(0);
   });
 
+  it("leaves the company's catalog its apps while closed, so each one's tile can say why", async () => {
+    const heard: string[][] = [];
+    const onApps = (slugs: string[]) => heard.push(slugs);
+    mine = { ...ready(), available: false };
+    await act(async () => { root.render(createElement(MyConnections, { onApps })); });
+    expect(heard.at(-1)).toEqual([]);
+    act(() => root.unmount()); root = createRoot(host);
+    mine = ready();
+    await act(async () => { root.render(createElement(MyConnections, { onApps })); });
+    expect(heard.at(-1)).toEqual(["gmail", "googlecalendar"]);
+  });
+
   it("says it is checking the bot sandbox, and reads again by itself until it answers", async () => {
     vi.useFakeTimers();
     try {
