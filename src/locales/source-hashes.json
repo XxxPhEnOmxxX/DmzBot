@@ -13664,7 +13664,10 @@
       "memory.requestedBy": "94a960634f2d0490f4a3f0a2054387d62f4517fa1216bcc39d0f14944c5e25d0",
       "brief.card.introInternal": "4fa7b126e9faad4bbfb0b7a5c350e1915296d222e96c84801fecf9828063358a",
       "signIn.save.onlyYours": "4363370d871d3f147db5f55a412230f9128f3243540fca78fd63a0e2af83846b",
-      "signIn.save.company": "5a467aac0ee0a3f57cfd0b3c9cf759fa8d5590dacf9c1d2eacd4f5862295fed4"
+      "signIn.save.company": "5a467aac0ee0a3f57cfd0b3c9cf759fa8d5590dacf9c1d2eacd4f5862295fed4",
+      "githubSignIn.revoke": "334021770ac2824e3b184631b96f789ad60a18412d3a773bdb2fbbb35bff8573",
+      "githubSignIn.revokeNote": "569cd7c7cf9d04f7e515fa3b406ac357b21b4b6adb6e54c21fba5363bdd81cff",
+      "githubSignIn.unavailable": "3c963f434b7f52a507b9388e6648be1101f34248cf3cfcef7ce96739a3ec6a3d"
     }
   }
 }

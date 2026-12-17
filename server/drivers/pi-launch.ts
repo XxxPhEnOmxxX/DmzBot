@@ -1,6 +1,7 @@
 // What a pi turn's process is launched with, and the contract a kept process serves a later turn under. The model, the
 // thinking level, the session to resume and DmzBot's standing prompt go on the command line, so pi starts ready and
 // a turn sends nothing before its prompt but one get_state.
+import { gitCarriesSignIn } from "../github/git-access.ts";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,6 +91,7 @@ export function planPiLaunch({ cli, instanceId, env, turn, toolScope, askUser, c
     cli: cliIdentity(cli, childEnv.PATH),
     args: digest(baseArgs),
     cwd: turn.cwd ?? null,
+    github: gitCarriesSignIn(turn.threadId),
     mcp: digest({ ...mcpConfig, menu: menuShape }),
     // Without the team roster, which a kept process gets as a note when it changes.
     stable: stable === null ? null : digest(keyedStable(turn) ?? ""),

@@ -1,4 +1,5 @@
 // Codex turns on the fake CLI, part 5; the fixture is server/testing/codex-driver-turns.ts.
+import { githubConnection } from "../testing/github-connection.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -286,6 +287,25 @@ describe("CodexDriver turns (fake app-server)", () => {
 
       await fx.instance.dispose();
       expect(processIsAlive(pid)).toBe(false);
+    });
+
+    it("starts again on the same thread when the person connects or disconnects their GitHub", async () => {
+      const github = githubConnection();
+      try {
+        await fx.create({ mode: "resume" });
+        const pids: number[] = [];
+        for (const [turn, connected] of [false, true, true, false].entries()) {
+          github.set(connected);
+          await runTurn({ threadId: "t-warm-github", text: "one", ...(turn ? { resumeCursor: "codex-thread-1" } : {}) });
+          pids.push(seen().pid);
+        }
+        expect(pids[1]).not.toBe(pids[0]);
+        expect(pids[2]).toBe(pids[1]);
+        expect(pids[3]).not.toBe(pids[2]);
+        expect(methods("thread/resume").map((call) => call.params.threadId)).toEqual(["codex-thread-1"]);
+      } finally {
+        github.clear();
+      }
     });
 
     it.each([

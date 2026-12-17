@@ -23,7 +23,6 @@ export function AppsScreen() {
 function OwnAppsPanel() {
   const dispatch = useStoreDispatch();
   const connects = useCan("connections.own");
-  const github = useCan("connections.own", "bots.manage");
   const dialog = useRef<HTMLDivElement>(null);
   const close = () => dispatch({ type: "togglePlugins", open: false });
   useEffect(() => {
@@ -61,7 +60,7 @@ function OwnAppsPanel() {
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 sm:px-7">
           {connects ? <MyConnections standalone /> : <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.adminOnly")}</p>}
-          {github && <div className="mt-4"><GithubAppCard /></div>}
+          {connects && <div className="mt-4"><GithubAppCard /></div>}
         </div>
       </div>
     </div>
