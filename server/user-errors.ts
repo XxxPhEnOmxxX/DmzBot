@@ -317,6 +317,7 @@ export const USER_ERROR = {
   "serverError.secret.noLongerConfigured": "{label} is no longer configured",
   "serverError.department.moveChiefConflict": "A department can have only one Chief of Staff. Change the Chief before moving this bot.",
   "serverError.department.membershipChanged": "Department membership changed. Reopen the dialog and try again.",
+  "serverError.mcp.signInNoPerson": "Sign in to DmzBot with your own account to start this sign-in.",
   "serverError.mcp.addressAsText": "Send the MCP server address as text.",
   "serverError.mcp.addressChanged": "The MCP server address changed. Reload the server and try again.",
   "serverError.attachment.alreadyInMessage": "This file is already in a message, so it stays.",

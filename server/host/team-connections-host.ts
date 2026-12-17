@@ -59,7 +59,7 @@ export interface ServerConnectionRules {
 }
 
 /** Who is at the browser a sign-in came back to, and the language it asks for. */
-export interface CallbackBrowser { person(): string | null; language?: string }
+export interface CallbackBrowser { person(): string | null; /** Whether they may manage connectors now. */ manages?(): boolean; language?: string }
 
 export type PersonalRefusal = "serverError.mcp.personal.address" | "serverError.mcp.personal.companyKey" | "serverError.mcp.personal.oneHeader";
 
@@ -611,14 +611,18 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
 
     /** The public MCP sign-in callback: the team's flows first, then each member's own. */
     async mcpCallback(host: string | undefined, search: string, browser?: CallbackBrowser): Promise<{ status: number; text: string }> {
+      // Security: on a server a sign-in is finished only in the signed-in browser of whoever it belongs to, before the
+      // provider is asked anything. Otherwise whoever they send the link to would leave their own account saved there.
+      const refused = () => ({ status: 403, text: serverLine(browser?.language?.split(/[,;]/)[0], "server.mcp.signIn.notYourBrowser") });
+      const company = rules ? deps.mcpOAuth.awaiting(host, search) : null;
+      if (company) {
+        const viewer = browser?.person();
+        if (!viewer || viewer !== company.startedBy || browser?.manages?.() !== true) return refused();
+      }
       const shared = await deps.mcpOAuth.publicCallback(host, search);
       if (shared.status !== 400) return shared;
       for (const [person, manager] of people.liveByPerson()) {
-        // Security: on a server a person's sign-in is finished only in their own signed-in browser, before the provider is
-        // asked anything. Otherwise whoever they send the link to would leave their own account saved as this person's.
-        if (rules && manager.awaits(host, search) && browser?.person() !== person) {
-          return { status: 403, text: serverLine(browser?.language?.split(/[,;]/)[0], "server.mcp.signIn.notYourBrowser") };
-        }
+        if (rules && manager.awaiting(host, search) && browser?.person() !== person) return refused();
         const answer = await manager.publicCallback(host, search);
         if (answer.status !== 400) return answer;
       }

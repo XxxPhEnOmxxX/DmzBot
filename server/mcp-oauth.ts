@@ -24,6 +24,8 @@ export interface McpSignInStatus {
 export interface McpSignInBrowser {
   remote: boolean;
   origin?: string | null;
+  /** On a server, the person who started the sign-in: only their browser may finish it at the public callback. */
+  person?: string | null;
 }
 
 export type McpOAuthFailure = "not-oauth" | "no-registration" | "port-busy";
@@ -78,6 +80,7 @@ interface Flow {
   meta: McpAuthMetadata;
   listener: Listener | null;
   consumed: boolean;
+  startedBy: string | null;
   expiry: ReturnType<typeof setTimeout>;
 }
 
@@ -338,11 +341,12 @@ export class McpOAuthManager {
     }
     if (current?.status.phase === "waiting") {
       if (current.owner !== owner) return Promise.reject(new McpSignInError("A sign-in is already in progress in another browser.", 409));
-      if (current.url === url) return Promise.resolve({ ...current.status });
+      // The same card pressed by someone else starts over: a link made for one person never finishes as another's.
+      if (current.url === url && current.startedBy === (browser.person ?? null)) return Promise.resolve({ ...current.status });
     }
     const pending = this.starting.get(name);
     if (pending) {
-      if (pending.owner !== owner || pending.url !== url || pending.cancelled) {
+      if (pending.owner !== owner || pending.url !== url || (pending.browser.person ?? null) !== (browser.person ?? null) || pending.cancelled) {
         return Promise.reject(new McpSignInError("A sign-in is still starting. Try again shortly.", 409));
       }
       return pending.promise;
@@ -414,8 +418,10 @@ export class McpOAuthManager {
     return match;
   }
 
-  awaits(host: string | undefined, search: string): boolean {
-    return this.pending(host, search) !== undefined;
+  /** Who started the sign-in this public callback would finish; null when it isn't one of this manager's. */
+  awaiting(host: string | undefined, search: string): { startedBy: string | null } | null {
+    const flow = this.pending(host, search);
+    return flow ? { startedBy: flow.startedBy } : null;
   }
 
   /** The scheme is the redirect URI's: a proxy in front of this server may end TLS. */
@@ -775,7 +781,7 @@ export class McpOAuthManager {
       ...(listener && starting.browser.remote ? { pasteBack: true } : {}),
     };
     const flow: Flow = {
-      owner: starting.owner, name, url, status, state, verifier, redirectUri, client, meta, listener, consumed: false,
+      owner: starting.owner, name, url, status, state, verifier, redirectUri, client, meta, listener, consumed: false, startedBy: starting.browser.person ?? null,
       expiry: setTimeout(() => this.finish(flow, "expired", "Sign-in expired. Start again."), this.lifetimeMs),
     };
     flow.expiry.unref();

@@ -172,12 +172,14 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
     // needs this home's https address, and a pre-registered app always comes back to a fixed loopback port.
     const elsewhere = () => serverLine(language, deps.ownPlace?.() && deps.personal().includes(name) ? "server.mcp.signIn.inConnections" : "server.mcp.signIn.inSettings");
     if (browser.remote && (!browser.origin || server.oauth)) return { status: 409, body: { error: elsewhere() } };
+    const person = auth.kind === "session" && auth.session.identityPerson ? personKey(auth.session) : null;
+    if (deps.ownPlace?.() && !person) return { status: 409, body: { error: serverLine(language, "server.mcp.signIn.noPerson") } };
     const manager = signer(name, threadId, card.from?.botId)!;
     const owner = cardOwner(threadId, card.id);
     if (browser.remote && manager.waiting(name, owner)?.loopback) cancel(name, threadId, card.id);
     let started;
     try {
-      started = await manager.start(name, server.url, undefined, owner, browser);
+      started = await manager.start(name, server.url, undefined, owner, { ...browser, person });
     } catch (error) {
       if (error instanceof McpSignInError) return { status: error.status, body: { error: error.message } };
       if (error instanceof McpOAuthError) {

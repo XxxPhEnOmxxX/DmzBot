@@ -51,7 +51,8 @@ export function sessionPerson(auth: RequestAuth): { person: string; email: strin
 }
 
 export const callbackBrowser = (req: IncomingMessage) => ({
-  person: () => { const session = signedInBrowser(req); return session?.identityPerson ? personKey(session) : null; },
+  person: () => { const session = signedInBrowser(req)?.record; return session?.identityPerson ? personKey(session) : null; },
+  manages: () => signedInBrowser(req)?.principal?.permissions.has("connectors.manage") === true,
   language: req.headers["accept-language"],
 });
 
@@ -224,7 +225,7 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         const origin = mcpCallbackOrigin(provesSameOrigin(req) ? requestOrigin(req) : null, [deps.publicOrigin]);
         try {
           res.setHeader("Cache-Control", "no-store");
-          return json(res, 200, { auth: await deps.host.people.oauth(person).start(name, at.signIn, undefined, auth.session.id, { remote: origin !== null, origin }) });
+          return json(res, 200, { auth: await deps.host.people.oauth(person).start(name, at.signIn, undefined, auth.session.id, { remote: origin !== null, origin, person }) });
         } catch (error) {
           if (error instanceof McpOAuthError && error.code === "not-oauth") return json(res, 400, { error: "This server doesn't offer a sign-in. Add your own key instead.", code: error.code });
           if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });

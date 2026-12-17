@@ -157,7 +157,10 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
             ? mcpCallbackOrigin(provesSameOrigin(req) ? requestOrigin(req) : null,
               [savedCustomDomain(), FALLBACK_PUBLIC_URL])
             : null;
-          const started = await mcpOAuth.start(name!, url, undefined, owner, { remote, origin });
+          const person = auth.kind === "session" ? sessionPerson(auth)?.person ?? null : null;
+          // A sign-in nobody is known to have started could never be finished (team-connections-host.ts mcpCallback).
+          if (deps.teamConnections.rules && !person) return json(res, 409, { ...userError("serverError.mcp.signInNoPerson") });
+          const started = await mcpOAuth.start(name!, url, undefined, owner, { remote, origin, person });
           if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
             mcpOAuth.revokeOwner(owner);
             return json(res, 401, { error: "Your session ended. Start a new sign-in." });
