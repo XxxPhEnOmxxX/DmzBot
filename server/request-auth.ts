@@ -801,19 +801,26 @@ function secureTokenMatch(actual: string | undefined, expected: string): boolean
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/** How each admitted session's request was judged, to judge it the same way again. */
-const admitted = new WeakMap<IncomingMessage, () => RequestAuthResult>();
+/** What each admitted session's request was let in as, and how to judge it the same way again. */
+const admitted = new WeakMap<IncomingMessage, { auth: RequestAuth; again: () => RequestAuthResult }>();
 
 /** Security invariant: a body can take minutes to arrive, however small, and what is written or spent from it is asked
  * of the sender again once it is here: the gate's own judgement (session live, person active, the route still theirs;
- * 401 or 403 thrown). What a route decides beyond that stays the route's. In server mode every JSON body read with
- * `readBody` is asked this on arrival; a handler that reads the bytes itself calls it (late-body-ratchet.test.ts).
- * Returns who the sender is now. */
+ * 401 or 403 thrown). The request's own `auth` then takes what the profile holds now, in place, so every later `may`
+ * on it answers for now; who is asking does not change. In server mode every JSON body read with `readBody` is asked
+ * this on arrival; a handler that reads the bytes itself calls it (late-body-ratchet.test.ts). */
 export function requireSender(req: IncomingMessage, auth: RequestAuth): RequestAuth {
-  const again = admitted.get(req)?.();
-  if (!again) return auth;
+  const found = admitted.get(req);
+  if (!found) return auth;
+  const again = found.again();
   if (!again.auth) throw Object.assign(new Error(again.error), { status: again.status }, userErrorFields(again));
-  return again.auth;
+  const held = found.auth;
+  if (held.kind === "session" && again.auth.kind === "session") {
+    held.scopes = again.auth.scopes;
+    const now = again.auth.principal;
+    if (held.principal && now) Object.assign(held.principal, { profile: now.profile, permissions: now.permissions });
+  }
+  return held;
 }
 
 export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions): RequestAuthResult {
@@ -902,7 +909,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     const auth: RequestAuth = { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) };
     // The first judgement is the gate's own; a later caller with narrower options does not replace it.
     if (!admitted.has(req)) {
-      admitted.set(req, () => resolveRequestAuth(req, options));
+      admitted.set(req, { auth, again: () => resolveRequestAuth(req, options) });
       if (serverMode) onParsedBody(req, () => { requireSender(req, auth); return null; });
     }
     return { auth, status: 401, error: "" };

@@ -20,6 +20,8 @@ let heard = 0;
 let seeded = 0;
 /** The bot whose skills and whose theme the rows below write. */
 let botId: string;
+let roomId: string;
+let otherBotId: string;
 let themeId: string;
 
 const theme = (name: string) => ({ dmzbotTheme: 1, theme: { name, canvas: "#101010" } });
@@ -32,6 +34,9 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
   botId = (made.body.bot as { id: string }).id;
+  const make = async (path: string, body: object) => (await server.answer("POST", path, owner, {}, body)).body as { bot?: { id: string }; group?: { id: string } };
+  otherBotId = (await make("/api/bots", { name: "Other" })).bot!.id;
+  await server.answer("PUT", `/api/bots/${otherBotId}/access`, owner, {}, { everyone: "chat", people: {} });
   themeId = (await server.answer("POST", "/api/themes/import", owner, {}, theme("Base"))).body.id as string;
 }, 90_000);
 afterAll(async () => { await server?.stop(); speech?.close(); });
@@ -113,7 +118,6 @@ const ROUTES: Row[] = [
   { what: "a picture", path: () => "/api/attachments", type: "image/png", body: () => padded("picture"), state: stored },
   { what: "a file", path: () => "/api/files?name=notes.txt", type: "text/plain", body: () => padded("file"), state: stored },
   { what: "a message", path: () => `/api/bots/${botId}/messages`, body: () => json({ text: `SENDMARK ${++n}`, threadId }), loses: "bot", state: sent },
-  // The gate asks nothing of this one (`base`): what its handler asks of the permissions it read before the body stays its own.
   { what: "a bot's settings", method: "PATCH", path: () => `/api/bots/${botId}`, body: () => json({ name: `Renamed ${++n}` }), needs: ["bots.manage"],
     state: async () => ((await get("/api/bots")).bots as { id: string; name: string }[]).find((bot) => bot.id === botId)!.name },
   { what: "a team imported into a chosen folder", path: () => `/api/teams/import?mode=project&cwd=${encodeURIComponent(data())}`, body: () => json(team()), needs: ["server.manage", "bots.trust"], loses: "profile", keeps: ["server.manage"], state: bots },
@@ -171,6 +175,47 @@ describe.each(ROUTES)("$what whose sender loses access while it arrives", (row) 
       expect((await server.answer("GET", "/api/bots", cookie)).status).toBe(200);
     };
     expect(await send(cookie, change)).toBeLessThan(300);
+  }, 30_000);
+});
+
+const onDisk = <T>(file: string) => JSON.parse(readFileSync(join(data(), file), "utf8")) as T;
+const bot = () => onDisk<{ id: string; name: string; alwaysAllow?: string[]; modelSelection?: unknown }[]>("bots.json").find((one) => one.id === botId)!;
+
+/** Routes the gate asks nothing of (`base`), or less than their handler does: `full` is what the body below takes,
+ * `less` what a profile short of it holds. */
+const HANDLERS: (Pick<Row, "what" | "method" | "path" | "body" | "state"> & { full: readonly Permission[]; less: readonly Permission[] })[] = [
+  { what: "a bot's name", method: "PATCH", path: () => `/api/bots/${botId}`, body: () => json({ name: `Renamed ${++n}` }), full: ["bots.manage"], less: [], state: () => bot().name },
+  { what: "a tool a bot no longer asks to use", method: "PATCH", path: () => `/api/bots/${botId}`, body: () => json({ alwaysAllow: [`Tool${++n}`] }),
+    full: ["bots.manage", "bots.trust"], less: ["bots.manage"], state: () => bot().alwaysAllow ?? [] },
+  { what: "a room's members", method: "PATCH", path: () => `/api/groups/${roomId}`, body: () => json({ memberIds: [botId, otherBotId] }), full: ["rooms.create", "bots.manage"], less: ["rooms.create"],
+    state: () => onDisk<{ id: string; memberIds: string[] }[]>("groups.json").find((one) => one.id === roomId)!.memberIds },
+  { what: "a bot's default model", method: "PATCH", path: () => `/api/bots/${botId}/tasks/${threadId}`,
+    body: () => json({ modelSelection: { instanceId: "claude", model: ++n % 2 ? "claude-opus-5-5" : "claude-haiku-5-5" }, updateBotDefault: true }), full: ["bots.manage"], less: [], state: () => bot().modelSelection },
+  { what: "a new bot's department", path: () => "/api/bots", body: () => json({ name: `Made ${++n}`, section: "Ops" }), full: ["bots.create", "bots.manage"], less: ["bots.create"], state: bots },
+];
+
+describe.each(HANDLERS)("$what, which the handler decides", (row) => {
+  const halfway = async (from: readonly Permission[], to: readonly Permission[]) => {
+    await share("chat");
+    const { cookie, profile } = await person(from);
+    // A room of their own: nobody else's is shown to them.
+    if (from.includes("rooms.create")) roomId = ((await server.answer("POST", "/api/groups", cookie, {}, { name: `Room ${++n}`, memberIds: [botId] })).body.group as { id: string }).id;
+    threadId = ((await server.answer("POST", `/api/bots/${botId}/tasks`, cookie, {}, {})).body.task as { threadId: string }).threadId;
+    const before = await row.state();
+    const status = await upload(row.method ?? "POST", row.path(), "application/json", row.body(), cookie, async () => expect(await setPermissions(profile, to)).toMatchObject({ status: 200 }));
+    return { status, before, after: await row.state() };
+  };
+
+  it("is refused to who loses the permission while the body arrives", async () => {
+    const { status, before, after } = await halfway(row.full, row.less);
+    expect(status).toBe(403);
+    expect(after).toEqual(before);
+  }, 30_000);
+
+  it("is taken from who is given the permission while the body arrives", async () => {
+    const { status, before, after } = await halfway(row.less, row.full);
+    expect(status).toBeLessThan(300);
+    expect(after).not.toEqual(before);
   }, 30_000);
 });
 
