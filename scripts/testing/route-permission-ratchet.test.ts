@@ -31,13 +31,17 @@ describe("the route-permission table", () => {
     expect(unused.map((entry) => `${entry.methods.join(",")} ${entry.path}`)).toEqual([]);
   });
 
+  // Server mode gives any person these on purpose, which local mode keeps to its admin (2026-12-16-16: what bots learned
+  // about the person who asks, found from their own session by server/routes/me.ts).
+  const RELEASED = new Set(["/api/me/learned", "/api/me/learned/:id/remove"]);
+
   it("never gives a person more than the scope gate does", () => {
     const wrong: string[] = [];
     // The server's own samples only: they take the shape each regex asks of an id, which a client's "x" does not.
     for (const { path } of server) {
       for (const method of METHODS) {
         const entry = findRoute(method, path);
-        if (entry?.rule === "base" && requiredScope(method, path, FEATURES, true) !== "client") wrong.push(`${method} ${path} is base, and local mode asks for admin`);
+        if (entry?.rule === "base" && !RELEASED.has(entry.path) && requiredScope(method, path, FEATURES, true) !== "client") wrong.push(`${method} ${path} is base, and local mode asks for admin`);
       }
     }
     expect(wrong).toEqual([]);

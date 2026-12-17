@@ -35,7 +35,7 @@ function ProfileAboutMe() {
   draft.team.current = team;
   return (
     <AboutMeField controller={draft.controller} confirmed={confirmed} maxLength={team ? PERSON_ABOUT_MAX : 24_000}>
-      <LearnedFacts onChanged={(aboutMe) => { draft.controller.confirm(aboutMe); dispatch({ type: "profileSaved", profile: { aboutMe } }); }} />
+      <LearnedFacts path="/api/profile/learned" onChanged={(aboutMe) => { draft.controller.confirm(aboutMe); dispatch({ type: "profileSaved", profile: { aboutMe } }); }} />
     </AboutMeField>
   );
 }
@@ -64,7 +64,11 @@ function OwnAboutMe() {
     return () => { active = false; };
   }, [attempt]);
 
-  if (typeof read === "object") return <AboutMeField controller={controller} confirmed={read.aboutMe} maxLength={PERSON_ABOUT_MAX} />;
+  if (typeof read === "object") return (
+    <AboutMeField controller={controller} confirmed={read.aboutMe} maxLength={PERSON_ABOUT_MAX}>
+      <LearnedFacts path="/api/me/learned" onChanged={(aboutMe) => { controller.confirm(aboutMe); setRead({ aboutMe }); }} />
+    </AboutMeField>
+  );
   return (
     <div className="flex flex-col items-start gap-1.5">
       <div className="text-[13px] font-medium leading-[18px] text-ink">{t("settings.profile.aboutMe")}</div>
@@ -115,24 +119,24 @@ interface LearnedFact {
   at: number;
 }
 
-function LearnedFacts({ onChanged }: { onChanged: (aboutMe: string) => void }) {
+function LearnedFacts({ path, onChanged }: { path: string; onChanged: (aboutMe: string) => void }) {
   const [facts, setFacts] = useState<LearnedFact[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    api<{ learned: LearnedFact[] }>("/api/profile/learned")
+    api<{ learned: LearnedFact[] }>(path)
       .then((result) => { if (!cancelled) setFacts(result.learned); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, []);
+  }, [path]);
 
   const remove = async (id: string) => {
     setBusy(id);
     setError(false);
     try {
-      const result = await api<{ aboutMe: string; learned: LearnedFact[] }>(`/api/profile/learned/${encodeURIComponent(id)}/remove`, { method: "POST" });
+      const result = await api<{ aboutMe: string; learned: LearnedFact[] }>(`${path}/${encodeURIComponent(id)}/remove`, { method: "POST" });
       setFacts(result.learned);
       onChanged(result.aboutMe);
     } catch {

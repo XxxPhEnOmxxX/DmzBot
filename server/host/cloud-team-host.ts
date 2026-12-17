@@ -109,12 +109,13 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       return own === botId ? [] : [workspaceDir(own)];
     },
     /** Captured facts about the person, into that person's own "About you"; nothing for the team's or a room's layer. */
-    learnAbout(layerOrBotId: string, plan: (current: string) => { next: string; count: number } | null): number {
+    learnAbout(layerOrBotId: string, plan: (current: string, person: string) => { next: string; count: number } | null, saved?: (person: string, text: string) => void): number {
       const person = separates ? ownPerson(layerAudience(layerOrBotId)) : null;
       if (!person) return 0;
-      const planned = plan(people.read(person));
+      const planned = plan(people.read(person), person);
       if (!planned) return 0;
-      people.write(person, planned.next);
+      const kept = people.write(person, planned.next);
+      saved?.(person, kept);
       return planned.count;
     },
     /** Whether a turn in `threadId` may read `other` (the read rule). In local mode: everything. */
