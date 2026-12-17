@@ -1,0 +1,44 @@
+# 2026-12-17-21 — ledger do PR 1
+
+Plano: [2026-12-17-conexoes-proprias](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-17-conexoes-proprias.md) · Aprovação: [conexões próprias](../../../docs/changes/decisions.md#conexoes-proprias) e [cinco pontos antes do 4b](../../../docs/changes/decisions.md#cinco-pontos-antes-do-4b). A mudança não tem spec nem grilling próprios.
+
+Branch: `dev/2026-12-17-21-conexoes-proprias` · PR: [#107](https://github.com/XxxPhEnOmxxX/DmzBot/pull/107) · CI: pendente
+
+"Vermelho" abaixo é o que ficou registrado na transcrição da sessão executora. "Sem registro" quer dizer que não há falha anotada antes do commit, não que o teste foi visto passar ou falhar.
+
+| Tarefa | Commit | Teste que falhou primeiro |
+| --- | --- | --- |
+| Id da instalação e resposta única sobre conexão pessoal | 20b3dcc33a | `personal-connections.test.ts` (o arquivo falhava por faltar o módulo) |
+| Concessão por bot, em arquivo | af8b79ffc5 | `personal-grants.test.ts` |
+| Caixa que mostre `people-connections/` não inicia o bot | 0222cc00db | `people-connections-box.test.ts`, pasta apontando para lá |
+| Só serve quem está ativo, fala com o bot e o liberou | 1b533b3644 | `server-connections-host.test.ts` (ponte própria, turno sem bot; não todos os `it`) |
+| Rotas de Minhas conexões e Configurações | 648162a667 | `server-connections-routes.test.ts` |
+| Revogação de quem não pode mais agir | 91e77a75bd | `server-connections-routes.test.ts`, remoção na subida e na Composio |
+| Tipo da listagem sem pessoa na sessão | 6de4551e37 | sem teste; erro de typecheck |
+| Código por e-mail e cartão dizem qual bot pergunta | c65e456c75 | `login-mail-codes-bot.test.ts` |
+| Tela Minhas conexões | 8b72aa2f38 | sem registro |
+| Pedido de uma pessoa nunca usa a conexão de outra | e25060b8e4 | `server-connections-ana-bia.test.ts` (não todos os `it`) |
+| Catálogo da empresa não repete os apps da pessoa | 9062e72d68 | `PluginsPanel.my-connections.test.ts` |
+| Só com a caixa ligada e aprovada | b0a13faa5f | `personal-connections.test.ts`, rotas, host e tela em verificação |
+| Login do GitHub usa a mesma liberação | 44fd26e6af | `personal-grants.test.ts`, host e `MyConnections.dom.test.ts` |
+| Ligação no modo servidor | 31f588995c | `server-connections.test.ts` e `personal-connections.e2e.test.ts` |
+| Login guardado fora do host, repassado da sala | 0dcc22b50f | `server-connections-host.test.ts`, GitHub |
+| Libera `connections.own` | 6777eff33c | sem registro de teste escrito antes; `IdentityAccount.dom.test.ts` existente falhou e foi ajustado |
+| A trava lê o relatório da caixa | ca4830f254 | `personal-connections.test.ts` |
+| Fixtures com as regras de cada pessoa | 6e5453a994 | testes existentes falharam ao ligar; catraca e gancho novos sem registro |
+| Lançamento guardado do motor | 1ca031a6f2 | `engine-prestart.test.ts` |
+| Gmail da pessoa em uso no servidor | ed63883c1b | e2e escrito depois do produto; com a recusa da chamada desligada caem 3, com a da conexão, 1 |
+| `also` julgado de novo no meio do corpo | eaf9cf2318 | `request-auth-also.test.ts`, com a proteção desligada |
+| Desativar tira as conexões no ar | c777a29fa2 | e2e "takes her account away when she is deactivated" |
+| Rotina diz que precisa da conta da pessoa | 7be2f80007 | e2e "says in her routine that it needs a person's account" |
+| App fechado diz o motivo | bcdd0c9bbf | `settings-own-apps-blocked.test.ts` e `AppTile.blocked.dom.test.ts` |
+| Nada dela na Auditoria, atividade e saúde | 4b6c0a3f2b | passou de primeira; não há proteção para desligar (a única falha foi uma expectativa errada do teste) |
+| Catálogo mantém os apps com a seção fechada | 58bd276a67 | `MyConnections.dom.test.ts` |
+| Rascunho de quem não vê a conversa responde 404 | 5529bbc3df | e2e "runs the app's tools and the draft card" (400 no lugar de 404) |
+| Tela Apps do membro | 93d5175a79 | `AppsScreen.dom.test.ts` |
+| Relatório | 3ec8614a06 | só documentação |
+| Carregamento, falha e foco na tela do membro | 18c5a96217 | `AppsScreen.dom.test.ts`, três `it` |
+
+As junções da `main` (1cb35e36 e a9ff06fe) não são tarefa.
+
+Próximo: merge do PR 1 após o CI. PRs 2 e 3 em sessão nova, pela passagem do [relatório](report.md#passagem-para-os-prs-2-e-3).

@@ -17,7 +17,7 @@ type Bot = { name: string; composio?: boolean; connectorTools?: Record<string, C
 export interface DraftConnectionDeps {
   bot(id: string): Bot | null | undefined;
   cfg(): AppConfig;
-  teamConnections: Pick<ReturnType<typeof createTeamConnectionsHost>, "personApps" | "people" | "via">;
+  teamConnections: Pick<ReturnType<typeof createTeamConnectionsHost>, "personApps" | "people" | "via" | "rules" | "serves">;
   rules: Pick<ManagedDesktopPolicy, "appsCallRefusal">;
   /** The signed-in person's key, for their own app connections. */
   person(auth: RequestAuth & { kind: "session" }): string;
@@ -30,7 +30,10 @@ export function createDraftConnection(deps: DraftConnectionDeps): (auth: Request
     const send = calls.some((call) => call.slug === GMAIL_SEND_DRAFT);
     const { teamConnections } = deps;
     // Where each person connects Gmail themselves, the person pressing uses their own; the draft is only in the mailbox that saved it.
-    const own = teamConnections.personApps().includes("gmail") ? (auth.kind === "session" ? teamConnections.people.appsAccess(deps.person(auth)) : null) : undefined;
+    const personal = teamConnections.personApps().includes("gmail");
+    // Security (server mode): their Gmail serves this card only on a bot they let it serve, checked again as the call goes out.
+    const allowed = () => !personal || !teamConnections.rules || (auth.kind === "session" && teamConnections.serves(deps.person(auth), botId));
+    const own = personal ? (auth.kind === "session" && allowed() ? teamConnections.people.appsAccess(deps.person(auth)) : null) : undefined;
     if (own === null) return { ok: false, refusal: userError(send ? "serverError.emailDraft.sendOwnGmail" : "serverError.emailDraft.ownGmail") };
     const via = teamConnections.via(own);
     const services = await composio.connectedServiceSlugs(...via).catch(() => null);
@@ -42,9 +45,10 @@ export function createDraftConnection(deps: DraftConnectionDeps): (auth: Request
       if (!appsOn(fresh)) return userError("serverError.emailDraft.appsOff");
       const rules = deps.rules.appsCallRefusal(calls, services);
       if (rules) return { error: rules };
-      const allowed = connectorAccessDecision(fresh.connectorScopes, calls, services).ok
+      if (!allowed()) return userError(send ? "serverError.emailDraft.sendOwnGmail" : "serverError.emailDraft.ownGmail");
+      const granted = connectorAccessDecision(fresh.connectorScopes, calls, services).ok
         && (fresh.connectorTools === undefined || evaluateConnectorTools(calls.map((one) => one.slug), fresh.connectorTools, services).allowed);
-      return allowed ? undefined : userError(send ? "serverError.emailDraft.sendNotAllowed" : "serverError.emailDraft.notAllowed", { name: fresh.name });
+      return granted ? undefined : userError(send ? "serverError.emailDraft.sendNotAllowed" : "serverError.emailDraft.notAllowed", { name: fresh.name });
     };
     const now = refusal();
     if (now) return { ok: false, refusal: now };

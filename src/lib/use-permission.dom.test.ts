@@ -40,8 +40,8 @@ describe("useCan in server mode", () => {
   });
 
   it("does not count what waits for data per person unless the profile manages bots", async () => {
-    expect((await seen("connections.own", [{ match: /identity\/me$/, body: meWith(["connections.own"]) }])).at(-1)).toBe(false);
-    expect((await seen("connections.own", [{ match: /identity\/me$/, body: meWith(["connections.own", "bots.manage"]) }])).at(-1)).toBe(true);
+    expect((await seen("webhooks.create", [{ match: /identity\/me$/, body: meWith(["webhooks.create"]) }])).at(-1)).toBe(false);
+    expect((await seen("webhooks.create", [{ match: /identity\/me$/, body: meWith(["webhooks.create", "bots.manage"]) }])).at(-1)).toBe(true);
   });
 
   it("follows the scope until the first answer arrives, and then the permissions", async () => {

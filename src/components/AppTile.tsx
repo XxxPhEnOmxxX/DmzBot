@@ -190,7 +190,7 @@ export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy,
         </div>
         <button
           type="button"
-          disabled={!configured || inventoryPhase !== "ready" || busy || included || Boolean(unavailableReason)}
+          disabled={!configured || inventoryPhase !== "ready" || busy || included || Boolean(unavailableReason) || Boolean(serviceStatus?.blocked)}
           title={unavailableReason ?? undefined}
           onClick={() => {
             if (pending && !failed) {
@@ -226,6 +226,11 @@ export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy,
         </button>
       </div>
       <div className="ps-[52px]">
+        {serviceStatus?.blocked && (
+          <p data-app-blocked={card.slug} className="mt-1.5 text-[12px] leading-4 text-ink-secondary">
+            {serviceStatus.blocked === "checking" ? t("apps.ownChecking") : t("apps.ownBlocked")}
+          </p>
+        )}
         {authorizationUrl && (
           <a href={authorizationUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => {
             if (!reusableConnectionUrl(pendingAuthorization)) {

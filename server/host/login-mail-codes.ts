@@ -40,7 +40,7 @@ export interface LoginMailCodesDeps {
   /** The apps each person connects for themselves here (only on a Team Cloud). */
   personApps(): readonly string[];
   /** The member this turn may use the own connections of, or null. */
-  turnPerson(threadId: string, generation: string): string | null;
+  turnPerson(threadId: string, generation: string, botId: string): string | null;
   appsAccess(person: string): PersonAppsAccess | null;
   appAllowed(slug: string): boolean;
   /** The IMAP mailboxes this bot may read. */
@@ -95,7 +95,7 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
     let cfg = deps.cfg();
     let access: BrokerAccess | undefined;
     if (deps.personApps().includes(app)) {
-      const person = deps.turnPerson(turn.threadId, turn.generation);
+      const person = deps.turnPerson(turn.threadId, turn.generation, bot.id);
       if (!person) return [];
       const own = deps.appsAccess(person);
       if (!own) return [];
@@ -150,7 +150,7 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
     /** Offers the Gmail connect card once per person, ever; a person told where to connect counts as offered. */
     async offerConnect(bot: Bot, turn: Turn): Promise<MailCardOffer> {
       if (deps.unattended(turn.threadId)) return { shown: false };
-      const person = deps.turnPerson(turn.threadId, turn.generation);
+      const person = deps.turnPerson(turn.threadId, turn.generation, bot.id);
       const onTeam = deps.personApps().includes("gmail");
       const who = person ?? "home";
       if (asked.has(who)) return { shown: false };
