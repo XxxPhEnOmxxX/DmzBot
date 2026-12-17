@@ -18,6 +18,7 @@ import {
 } from "./check-plan.ts";
 import { checkedPrompt, watchPrompt, type CheckItems } from "./check-prompts.ts";
 import type { InboxTriage } from "./inbox-triage.ts";
+import { routineLine } from "../routine-lines.ts";
 
 const MINUTE = 60_000;
 const CHECK_MS = 15 * MINUTE;
@@ -121,6 +122,8 @@ export interface RoutineChecksDeps {
   now?: () => number;
   /** Connected apps are on for this bot and its app switches let it read this app. */
   mayRead(botId: string, app: ReadApp): boolean;
+  /** This bot is one person's own, whose mail and calendar no routine reads yet. */
+  personsOwn?(botId: string): boolean;
   /** The AI this routine's run works on refuses every tool outside a run's allowlist, so a read-and-draft run is safe on it. */
   fenced(routine: Routine): boolean;
   timeZone(): string | undefined;
@@ -476,7 +479,9 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     save();
     if (brief) await deps.report(report);
     const sentence = troubleSentence(trouble);
-    return { ...(run ? { run } : {}), ...(sentence ? { trouble: sentence } : {}), ...(wakeAt !== undefined ? { wakeAt } : {}), ...(read.length && !report.unfenced && !unjudged ? { read } : {}) };
+    // Said rather than "nothing new", which would read as an empty mailbox.
+    const needsAccount = !run && (checks.includes("mail") || checks.includes("calendar")) && deps.personsOwn?.(routine.botId);
+    return { ...(needsAccount ? { quiet: { output: routineLine("routines.server.needsAccount"), outputCode: "routines.server.needsAccount" as const } } : {}), ...(run ? { run } : {}), ...(sentence ? { trouble: sentence } : {}), ...(wakeAt !== undefined ? { wakeAt } : {}), ...(read.length && !report.unfenced && !unjudged ? { read } : {}) };
   }
 
   function settled(run: RoutineRun): void {

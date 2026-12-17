@@ -10,6 +10,7 @@ import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 let owner: FixtureOwner;
 
@@ -79,7 +80,7 @@ describe("/setup connects an app through a Connect card, against the real server
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data,
         APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
         TEMP: home, TMP: home, TMPDIR: home, DMZ_TEST_SEALED_PATH: "1",
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
+        ...serverModeEnvironment({ ...process.env, ...COMPANY_APPS }), DMZ_MODE: "server",
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_USER_DATA: join(home, "user-data"),
         ...apps.env,
       }, stdio: ["ignore", "pipe", "pipe"],

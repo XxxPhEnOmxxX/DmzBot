@@ -507,7 +507,7 @@ function seededThreads(dataDir: string): string[] {
  * adopts every new section. When this suite was one file, an early test (a team-goal lead in index.test.ts) moved the
  * Chief role to a bot it then deleted, and every later test ran with no Chief. Each file starts that way too, unless it
  * asks for the starter as it comes (`starterChief`), as index.test.ts does since that test is its own. */
-export function useIndexServer(options: { starterChief?: boolean; serverMode?: boolean } = {}): void {
+export function useIndexServer(options: { starterChief?: boolean; serverMode?: boolean; env?: Readonly<Record<string, string>> } = {}): void {
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "dmz-api-test-"));
     writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -1411,6 +1411,7 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
         FAKE_CLAUDE_AUTO_UNAVAILABLE_MODELS: "claude-haiku-4-5",
         DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
         ...(options.serverMode ? serverModeEnvironment(process.env) : {}),
+        ...options.env,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
