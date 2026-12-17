@@ -125,7 +125,7 @@ export function mcpOAuthRedirectUri(url: string): string {
   return `http://127.0.0.1:${preferredPort(url)}${CALLBACK_PATH}`;
 }
 
-function httpsOrigin(value: string | null | undefined): string | null {
+export function httpsOrigin(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);

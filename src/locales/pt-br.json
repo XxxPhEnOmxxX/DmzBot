@@ -9953,6 +9953,7 @@
   "serverError.team.memberLogin": "Em {team}, só um admin pode salvar um login. Todos os bots de {team} passam a usar esse login.",
   "serverError.team.signInFirst": "Primeiro, faça login em {team} no app.",
   "serverError.connections.checking": "O servidor ainda está verificando a caixa de isolamento dos bots. As conexões pessoais abrem assim que ela passar.",
+  "serverError.connections.noPublicAddress": "Entrar com o login precisa do endereço público https deste servidor (DMZ_PUBLIC_URL), e ele não tem. Peça a quem mantém o servidor para configurá-lo.",
   "serverError.connections.unavailable": "As conexões pessoais precisam da caixa de isolamento dos bots, que não está ligada e aprovada neste servidor. Fale com um administrador.",
   "serverError.team.ownAppsNeedKey": "Ainda não dá para conectar seus próprios apps em {team}. Peça a um admin para adicionar a chave do Composio da equipe.",
   "serverError.chat.ownerOrAdmin": "Só o dono ou um admin pode fazer isso.",
