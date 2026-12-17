@@ -55,6 +55,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/cancelled-turn.e2e.test.ts",
   "server/drafts.test.ts",
   "server/host/session-bearer.e2e.test.ts",
+  "server/identity/automation-authorship.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
   "server/identity/own-dmzbot-notifications.e2e.test.ts",

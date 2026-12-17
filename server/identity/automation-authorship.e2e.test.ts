@@ -1,0 +1,160 @@
+// Routines and webhooks have an author on the real server in server mode (ADR 0012): the person who made one is recorded,
+// its turns act with what that person may do, and it pauses when they no longer may.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+type Item = { id: string; name: string; enabled: boolean; createdBy?: string; pausedReason?: string };
+
+const KEY = "synthetic-testing-key-0123456789abcdef";
+const LATER = () => ({ type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 });
+
+let server: IdentityServer;
+let folder: string, release: string;
+let owner: string, diego: string, carla: string, ana: string;
+let bot: { id: string };
+
+beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), "dmz-authorship-"));
+  release = join(folder, "release");
+  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, DMZ_TEST_INTERNAL_CAPABILITY_KEY: KEY });
+  owner = server.ownerCookie();
+  diego = server.cookieFor(["routines.create", "bots.create", "bots.manage", "webhooks.create"]);
+  carla = server.cookieFor(["routines.create"]);
+  ana = server.cookieFor(["routines.create", "bots.manage", "webhooks.create"]);
+  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  expect((await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, { chiefOfStaff: true })).status).toBe(200);
+  expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+}, 120_000);
+afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
+
+const keyOf = async (cookie: string) => {
+  const { email } = (await server.answer("GET", "/api/identity/me", cookie)).body.person as { email: string };
+  return ((await server.answer("GET", "/api/team/people", cookie)).body.people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
+};
+const routines = async (cookie: string) => (await server.answer("GET", "/api/routines", cookie)).body.routines as Item[];
+const routineOf = async (cookie: string, id: string) => (await routines(cookie)).find((one) => one.id === id);
+const webhooks = async (cookie: string) => (await server.answer("GET", "/api/webhooks", cookie)).body.webhooks as Item[];
+const makeRoutine = async (cookie: string, name: string, extra: Record<string, unknown> = {}) => {
+  const made = await server.answer("POST", "/api/routines", cookie, {}, { name, prompt: `Work on ${name}.`, botId: bot.id, enabled: true, schedule: LATER(), ...extra });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  return (made.body.routine as Item).id;
+};
+/** The person's profile holds exactly `permissions` from here on. */
+async function holds(cookie: string, permissions: readonly Permission[]) {
+  const id = server.profileOf(cookie);
+  const listed = (await server.answer("GET", "/api/identity/profiles", owner)).body.profiles as { id: string; name: string; updatedAt: number }[];
+  const profile = listed.find((one) => one.id === id)!;
+  const saved = await server.answer("PATCH", `/api/identity/profiles/${id}`, owner, {}, { name: profile.name, requiresCode: false, permissions, updatedAt: profile.updatedAt });
+  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+}
+const inbox = async (cookie: string) => JSON.stringify((await server.answer("GET", "/api/inbox", cookie)).body);
+const audit = async () => ((await server.answer("GET", "/api/identity/audit?type=agents", owner)).body.events ?? []) as { event: string; actor: string | null }[];
+
+/** The bearer of the turn this routine's run starts. The fake engine holds the turn open until `settle`. */
+async function ran(cookie: string, id: string, prompt: string) {
+  expect((await server.answer("POST", `/api/routines/${id}/run`, cookie)).status).toBe(201);
+  let env: Record<string, string> | undefined;
+  await vi.waitFor(() => {
+    const dump = JSON.parse(readFileSync(server.dumpPath, "utf8")) as { prompt: unknown; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } };
+    expect(JSON.stringify(dump.prompt)).toContain(prompt);
+    env = dump.mcpConfig.mcpServers.agents.env;
+  }, { timeout: 30_000, interval: 50 });
+  return { url: env!.DMZ_HARNESS_URL!, token: env!.DMZ_COMMS_TOKEN! };
+}
+async function call(turn: { url: string; token: string }, path: string, body: unknown) {
+  const res = await fetch(`${turn.url}${path}`, { method: "POST", headers: { authorization: `Bearer ${turn.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+}
+async function settle(turn: { url: string; token: string }) {
+  writeFileSync(release, "");
+  await vi.waitFor(async () => expect((await call(turn, "/api/internal/create-bot", {})).status).toBe(401), { timeout: 30_000, interval: 50 });
+  rmSync(release);
+}
+
+describe("an author on a server", () => {
+  it("is whoever made the item, never a name the request gives", async () => {
+    const someoneElse = await keyOf(owner);
+    const routine = await makeRoutine(diego, "authored", { createdBy: someoneElse, pausedReason: "no-author" });
+    const hook = await server.answer("POST", "/api/webhooks", diego, {}, { name: "Leads", prompt: "Read the lead.", botId: bot.id, createdBy: someoneElse });
+    expect((await routineOf(diego, routine))).toMatchObject({ enabled: true, createdBy: await keyOf(diego) });
+    // A body with keys the webhook schema does not know is refused whole, which keeps the client's author out too.
+    if (hook.status === 201) expect((hook.body.webhook as Item).createdBy).toBe(await keyOf(diego));
+    else expect(hook.status).toBe(400);
+    const clean = await server.answer("POST", "/api/webhooks", diego, {}, { name: "Sales", prompt: "Read the sale.", botId: bot.id });
+    expect((clean.body.webhook as Item).createdBy).toBe(await keyOf(diego));
+
+    // A change that names an author changes none.
+    const hookId = (clean.body.webhook as Item).id;
+    await server.answer("PATCH", `/api/routines/${routine}`, diego, {}, { name: "authored", createdBy: someoneElse });
+    await server.answer("PATCH", `/api/webhooks/${hookId}`, diego, {}, { name: "Sales", createdBy: someoneElse });
+    expect(await routineOf(diego, routine)).toMatchObject({ createdBy: await keyOf(diego) });
+    expect((await webhooks(diego)).find((one) => one.id === hookId)).toMatchObject({ createdBy: await keyOf(diego) });
+
+    // A restored backup belongs to whoever restores it, whatever it carries.
+    const exported = await server.answer("POST", "/api/teams/export", owner, {}, { format: "backup", name: "Backup" });
+    expect(exported.status, JSON.stringify(exported.body).slice(0, 300)).toBe(200);
+    const backup = exported.body as unknown as { routines: Record<string, unknown>[] };
+    const saved = backup.routines;
+    expect(saved.length).toBeGreaterThan(0);
+    const forged = await keyOf(diego);
+    for (const one of saved) one.createdBy = forged;
+    const before = new Set((await routines(owner)).map((one) => one.id));
+    const imported = await server.answer("POST", "/api/teams/import", owner, {}, backup);
+    expect(imported.status, JSON.stringify(imported.body).slice(0, 300)).toBeLessThan(300);
+    const restored = (await routines(owner)).filter((one) => !before.has(one.id));
+    expect(restored.length).toBeGreaterThan(0);
+    for (const one of restored) expect(one.createdBy).toBe(await keyOf(owner));
+  });
+
+  it("lends their permissions to the turn their routine starts", async () => {
+    const id = await makeRoutine(diego, "hiring", { enabled: false });
+    const turn = await ran(diego, id, "Work on hiring.");
+    const made = await call(turn, "/api/internal/create-bot", { name: "Hired", role: "Helper", instructions: "Help." });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    await settle(turn);
+  }, 90_000);
+
+  it("pauses when they lose the permission, comes back with it, and is taken over only by whoever may", async () => {
+    const id = await makeRoutine(diego, "weekly");
+    const all: Permission[] = ["routines.create", "bots.create", "bots.manage", "webhooks.create"];
+    await holds(diego, all.filter((one) => one !== "routines.create" && one !== "bots.manage"));
+    await vi.waitFor(async () => expect(await routineOf(ana, id)).toMatchObject({ enabled: false, pausedReason: "author-lacks-permission" }));
+    expect(await inbox(ana)).toContain("weekly");
+    expect(await inbox(carla)).not.toContain("weekly");
+    await holds(diego, all);
+    await vi.waitFor(async () => expect(await routineOf(ana, id)).toMatchObject({ enabled: true, createdBy: await keyOf(diego) }));
+    expect((await routineOf(ana, id))!.pausedReason).toBeUndefined();
+
+    await holds(diego, []);
+    await vi.waitFor(async () => expect((await routineOf(ana, id))!.enabled).toBe(false));
+    // Carla may make routines and does not own this bot: she may not take it over.
+    expect((await server.answer("PATCH", `/api/routines/${id}`, carla, {}, { enabled: true })).status).toBe(403);
+    const taken = await server.answer("PATCH", `/api/routines/${id}`, ana, {}, { enabled: true });
+    expect(taken.body.routine).toMatchObject({ enabled: true, createdBy: await keyOf(ana) });
+    expect((taken.body.routine as Item).pausedReason).toBeUndefined();
+    expect((await audit()).map((line) => line.event)).toEqual(expect.arrayContaining(["agents.work-paused", "agents.work-resumed", "agents.work-taken"]));
+    await holds(diego, all);
+  });
+
+  it("is missing on an item saved without one, which stays paused until someone takes it over", async () => {
+    const id = await makeRoutine(ana, "orphan");
+    await server.restart((dataDir) => {
+      const file = join(dataDir, "routines.json");
+      const saved = JSON.parse(readFileSync(file, "utf8")) as { routines: Item[] };
+      for (const routine of saved.routines) if (routine.id === id) delete routine.createdBy;
+      writeFileSync(file, JSON.stringify(saved));
+    });
+    await vi.waitFor(async () => expect(await routineOf(ana, id)).toMatchObject({ enabled: false, pausedReason: "no-author" }));
+    expect(await inbox(ana)).toContain("orphan");
+    expect((await webhooks(ana)).length).toBeGreaterThan(0);
+    const before = (await inbox(ana)).split("orphan").length;
+    await server.restart();
+    expect((await inbox(ana)).split("orphan").length).toBe(before);
+  }, 120_000);
+});
