@@ -19,6 +19,9 @@ export function serverModeEnvironment(parentEnv: NodeJS.ProcessEnv): NodeJS.Proc
     DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9",
     DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@acme.test>",
     ...(/^[A-Za-z0-9_-]{32,}$/.test(key) ? { [TEST_BOX_HOOK_ENV]: key } : {}),
+    // Their refusals are the server's (server/personal-connections-test-hook.ts).
+    ...(parentEnv.DMZ_TEST_COMPANY_APPS === "1" ? { DMZ_TEST_COMPANY_APPS: "1" } : {}),
+    ...(parentEnv.DMZ_TEST_PERSONAL_BOX === "1" ? { DMZ_TEST_PERSONAL_BOX: "1" } : {}),
   };
 }
 

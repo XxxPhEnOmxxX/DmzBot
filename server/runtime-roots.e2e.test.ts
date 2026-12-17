@@ -17,6 +17,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { withAnswer } from "./testing/your-computer.ts";
 import { isTitleCall } from "./testing/title-call.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RERUN_NOTE = "DmzBot restarted while your previous turn here was running";
@@ -120,7 +121,7 @@ async function composioStub() {
 }
 
 async function scenario(test: (f: any) => Promise<void>, options: { env?: Record<string, string>; fake?: Record<string, string>; scripted?: boolean } = {}) {
-  const parentEnv: NodeJS.ProcessEnv = { ...process.env, ...options.fake };
+  const parentEnv: NodeJS.ProcessEnv = { ...process.env, ...options.fake, ...COMPANY_APPS };
   const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: options.scripted !== false }, undefined, undefined, undefined, undefined, { serverMode: true });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
