@@ -276,14 +276,15 @@ describe("what the memory guard sees of a bot's browser", () => {
 describe("the agents' network in the bots' browser gate (server mode)", () => {
   it("hands the gate the policy and who uses each session when given them, and neither otherwise", () => {
     const configure = vi.spyOn(browserEgress, "configure");
-    const who = () => ({ bot: "scout", person: null });
+    const who = vi.fn(() => ({ bot: "scout", person: null }));
     const source = { policy: () => ({ mode: "free" as const, destinations: [] }), botAllow: () => undefined, record: () => {} };
     setup(undefined, { server: true, agentNetwork: { who, agentNetwork: () => source } });
     const governed = configure.mock.lastCall![0];
     setup(undefined, { server: true });
     const plain = configure.mock.lastCall![0];
     configure.mockRestore();
-    expect(governed.who).toBe(who);
+    expect(governed.who?.("dmz-scout")).toEqual({ bot: "scout", person: null });
+    expect(who, "with who drives it, nobody here").toHaveBeenCalledWith("dmz-scout", null);
     expect(governed.agentNetwork?.()).toBe(source);
     expect(plain.who).toBeUndefined();
     expect(plain.agentNetwork).toBeUndefined();

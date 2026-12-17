@@ -2595,3 +2595,80 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - o nome, o prompt, a agenda e o estado da rotina deixam de aparecer aos colegas que usam o mesmo bot; o autor sempre a vê, e quem tem `bots.manage` continua podendo pausá-la ou assumi-la;
   - as execuções seguem só do autor (2026-12-17-39), e as rotinas de sala não mudam.
+
+<a id="logins-do-navegador-por-pessoa"></a>
+
+## 2026-12-17 — Login do navegador salvo por cartão só de quem o salvou
+
+- **Pergunta:** "Você aprova corrigir os logins do navegador salvos por cartão, para servirem só a quem os salvou?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-38.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o login salvo numa conversa privada serve só a quem o salvou, nas conversas privadas dessa pessoa; cada um vê e apaga os próprios. Os criados nas Configurações por quem tem `connectors.manage` continuam da empresa, e os já salvos por cartão sem dono também.
+
+<a id="automacao-de-quem-criou"></a>
+
+## 2026-12-17 — Rotina, webhook e gatilho de app rodam na conversa de quem os criou
+
+- **Pergunta:** "Você aprova que, nos bots da organização ou de um setor, cada rotina, webhook ou gatilho de app rode na conversa privada de quem o criou, e não na do admin?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-39.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - a conversa de cada execução nasce privada do autor da automação, com a memória, as conversas, os arquivos e o navegador dele; o autor vê o resultado, e o dono do bot deixa de ver o das automações alheias. Salas não mudam;
+  - emenda o item 2.7 da ADR 0011, que a punha na conversa do dono do bot.
+- **Modelo confirmado pelo usuário na mesma conversa:**
+  - "Não existe essa do dono do Bot compartilhar o acesso ao mesmo bot para outra pessoa"; bot usado por várias pessoas é da organização, do setor ou da equipe, e "quem define isso é o admin";
+  - o admin "pode permitir que bots pessoais de outras pessoas possam conversar com o bot da organização, do setor". Hoje só o DmzBot de cada pessoa alcança esses bots; para os outros bots pessoais falta plano próprio.
+
+<a id="porta-443-no-ci"></a>
+
+## 2026-12-17 — O teste do instalador libera a porta 443 na máquina do GitHub
+
+- **Pergunta:** "Posso abrir esse ajuste no teste do instalador (2026-12-17-53)?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-53.
+- **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
+- **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.
+
+<a id="webhooks-chief-e-sites-internos"></a>
+
+## 2026-12-17 — Webhooks só do autor, tentativas em nome de quem pediu e sites internos no navegador
+
+- **Pergunta:** "Posso seguir com as quatro propostas acima?" As propostas: (1) tirar da tela a opção de sites internos, que não tem efeito, e desenhar a liberação por endereço exato junto com a do Postiz; (2) webhooks e gatilhos de app com a mesma regra das rotinas; (3) a segunda tentativa automática de quem tem Chief próprio em nome de quem fez o pedido; (4) preparar o desenho da tentativa mandada pelo próprio Chief.
+- **Citação:** "Sim"
+- **Escopo:** 2026-12-17-46 a 2026-12-17-49 e 2026-12-17-44.
+- **Validade:** até a entrega de cada uma, todas antes do passo 4b da 2026-12-14-26; a regra dos webhooks e gatilhos é permanente no modo servidor.
+- **Efeito:**
+  - **2026-12-17-46:** nome, instruções e estado de webhook e gatilho de app aparecem só ao autor e a quem tem `bots.manage`;
+  - **2026-12-17-47:** a tentativa automática age por quem fez o pedido que falhou;
+  - **2026-12-17-48:** só o desenho está aprovado; ele volta ao usuário antes do código;
+  - **2026-12-17-49:** a chave sem efeito sai da tela já; a liberação do endereço exato, inclusive a prévia do site que o bot está montando, é desenhada com a da 2026-12-17-44 e volta ao usuário antes do código. Até lá, o bloqueio dos [contratos da Tarefa 14](#contratos-da-tarefa-14-da-05) continua.
+
+<a id="navegador-e-biblioteca"></a>
+
+## 2026-12-17 — O navegador do bot volta a navegar no modo servidor, e a biblioteca da organização sai
+
+- **Pergunta:** "Posso fazer a correção do navegador como descrita e deixar a biblioteca da organização sair junto com o modo local?"
+- **Citação:** "Prossiga com as ecomendações"
+- **Escopo:** 2026-12-17-50 e 2026-12-14-26.
+- **Validade:** a regra do navegador é permanente no modo servidor, e a correção vem antes do passo 4b; a retirada vale até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - o portão de rede do navegador e a conferência de quem conecta usam a mesma identificação, a da sessão em uso;
+  - sem turno em andamento, quem tem o controle no visor responde pela conexão; só assistir não dá esse direito, e conexão sem dono conhecido continua recusada;
+  - as regras de rede de cada bot e os bloqueios fixos não mudam;
+  - a biblioteca da organização (`docs/org-library.md`), que só chega pelo aplicativo de computador ligado a um portal de administração externo, sai com o modo local. Importar modelos por arquivo continua.
+
+<a id="chief-e-primeira-mensagem"></a>
+
+## 2026-12-17 — A nova tentativa mandada pelo Chief, e a primeira mensagem a um bot compartilhado
+
+- **Pergunta:** "Posso seguir com o desenho da nova tentativa do Chief e com a correção da primeira mensagem a um bot compartilhado?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-48 e 2026-12-17-51.
+- **Validade:** permanente no modo servidor; as duas vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito (2026-12-17-48):**
+  - a tentativa que o Chief manda age por uma pessoa só quando ela fez o pedido que falhou, o Chief age a pedido dela e a conversa é privada dela; faltando uma condição, age por ninguém, e em sala continua recusada;
+  - o Chief acordado pelo aviso do servidor sobre aquela conversa conta como agindo por ela, uma vez por falha, repetindo só o pedido original, sem a nota do Chief, e nunca depois de parada pedida, recusa, limite ou travamento;
+  - quem é a pessoa vem do registro do servidor, nunca do Chief nem do modelo.
+- **Efeito (2026-12-17-51):** o servidor abre a conversa privada da pessoa com o bot, se ela puder usá-lo, e entrega a mensagem nela; se o envio falhar, a tela diz que falhou.

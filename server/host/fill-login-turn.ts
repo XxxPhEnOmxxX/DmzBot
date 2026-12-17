@@ -5,6 +5,7 @@ import { productName } from "../brand.ts";
 import { BROWSER_CONTROL_REFUSAL } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
 import { CODE_FROM_INBOX, fillLogin, type FillLoginDeps, type FillLoginOutcome, type LoginBrowserInput } from "../login-fill.ts";
+import type { VaultReader } from "../vault-store.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord } from "../store.ts";
 import { surfaceLabel } from "../surface.ts";
@@ -28,7 +29,9 @@ export interface FillLoginTurnDeps {
   target(bot: BotRecord, threadId: string): Promise<{ session: string; spec: Spec; env: NodeJS.ProcessEnv } | null>;
   claim(turn: Turn, resource: string): boolean;
   withSecretInput(session: string, spec: Spec, fill: () => Promise<FillLoginOutcome>, ctx: StepContext): Promise<FillLoginOutcome>;
-  logins: Pick<BotLogins, "candidates" | "sitesFor" | "markUsed"> & { hasAutofillLogins?(botId: string): boolean };
+  logins: Pick<BotLogins, "candidates" | "sitesFor" | "markUsed"> & { hasAutofillLogins?(botId: string, reader?: VaultReader): boolean };
+  /** Whose saved logins a turn in this conversation reaches (host/vault-readers.ts). */
+  reader(threadId: string): VaultReader;
   /** Why 1Password's logins may be missing just now. */
   onePasswordTrouble(): string | undefined;
   loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv): LoginBrowserInput;
@@ -55,7 +58,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         : "your browser is not available here: it is not installed yet, or this AI model cannot use browser tools";
       return { ok: false, text: where ? `${onlyInBrowser()}${notHere}, and ${why}. ${signIn}` : `fill_login works in the built-in browser, and this conversation has none. ${signIn}` };
     }
-    const hasLogins = deps.logins.hasAutofillLogins?.(bot.id) ?? deps.logins.sitesFor(bot.id).length > 0;
+    const reader = deps.reader(turn.threadId), hasLogins = deps.logins.hasAutofillLogins?.(bot.id, reader) ?? deps.logins.sitesFor(bot.id, reader).length > 0;
     if (!signsInByEmail && !hasLogins) {
       const trouble = deps.onePasswordTrouble();
       return { ok: false, text: `You have no saved logins to fill${trouble ? ` (1Password could not be read just now: ${trouble})` : ""}. ${signIn}` };
@@ -95,8 +98,8 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         ...(email ? { email } : {}),
         submit: rawSubmit !== false,
         botId: bot.id,
-        candidates: (host, pageUrl) => deps.logins.candidates(bot.id, host, pageUrl),
-        available: async () => deps.logins.sitesFor(bot.id),
+        candidates: (host, pageUrl) => deps.logins.candidates(bot.id, host, pageUrl, deps.reader(threadId)),
+        available: async () => deps.logins.sitesFor(bot.id, deps.reader(threadId)),
         trouble: deps.onePasswordTrouble,
       }, {
         ...deps.loginInput(session, spec, env),

@@ -92,13 +92,14 @@ const fileSchema = z.object({
 const memberSecretsSchema = z.object({
   version: z.literal(1),
   secrets: z.array(diskSecretSchema.extend({ person: z.string().regex(/^p_[\w-]{22}$/u) })),
+  logins: z.array(diskLoginSchema.extend({ person: z.string().regex(/^p_[\w-]{22}$/u) })).optional(),
 });
 
 type DiskLogin = z.infer<typeof diskLoginSchema>;
 type DiskFile = z.infer<typeof fileSchema>;
 
 /** One saved login with its secrets. Server-only: no route returns this. */
-export type StoredLogin = Omit<DiskLogin, "host" | "site" | "hosts" | "exactHost"> & LoginPlace;
+export type StoredLogin = Omit<DiskLogin, "host" | "site" | "hosts" | "exactHost"> & LoginPlace & { person?: string };
 type StoreFile = Omit<DiskFile, "logins" | "secrets"> & { logins: StoredLogin[]; secrets?: StoredSecret[] };
 /** One saved secret with its value. Server-only: no route returns this. `person`: a Team Cloud member's own, typed
  * into a card in their private chat; absent: the team's (every secret off a Team Cloud). */
@@ -139,6 +140,8 @@ export interface NewLogin extends LoginPlace {
   totp?: TotpKey | null;
   source: "card" | "settings";
   bots: LoginBots;
+  /** Server mode: whose own it is; absent, the company's. */
+  person?: string;
 }
 
 export interface LoginPatch {
@@ -154,7 +157,7 @@ export interface LoginPatch {
 const EMPTY: StoreFile = { version: 1, logins: [] };
 
 /** A record written before logins had a site: its one host becomes its sign-in host, and its site the host's. */
-function fromDisk({ host, site, hosts, exactHost, ...rest }: DiskLogin): StoredLogin {
+function fromDisk({ host, site, hosts, exactHost, ...rest }: DiskLogin & { person?: string }): StoredLogin {
   return { ...rest, site: site ?? loginSite(host), hosts: hosts ?? [host], exactHost: exactHost ?? false };
 }
 
@@ -165,7 +168,7 @@ function toDisk(login: StoredLogin): DiskLogin {
 export function summarizeLogin(login: StoredLogin): LoginSummary {
   return {
     id: login.id, site: login.site, hosts: [...login.hosts], exactHost: login.exactHost, username: login.username, hasTotp: Boolean(login.totp),
-    source: login.source, bots: login.bots, createdAt: login.createdAt,
+    source: login.source, bots: login.bots, createdAt: login.createdAt, ...(login.person ? { own: true as const } : {}),
     ...(login.lastUsedAt === undefined ? {} : { lastUsedAt: login.lastUsedAt }),
   };
 }
@@ -179,10 +182,18 @@ function sameBots(a: LoginBots, b: LoginBots): boolean {
   return a.length === b.length && a.every((id) => b.includes(id));
 }
 
-/** The same account: one username on one site, unless either is kept to hosts the other does not share. */
-function sameAccount(login: StoredLogin, input: NewLogin): boolean {
+/** The same account: one username on one site, unless either is kept to hosts the other does not share. Security: one
+ * person's never counts as another's or the company's, so saving never writes over someone else's password. */
+function sameAccount(login: StoredLogin, input: NewLogin & { person?: string }): boolean {
+  if (login.person !== input.person) return false;
   if (login.username.toLowerCase() !== input.username.toLowerCase() || login.site !== input.site) return false;
   return (!login.exactHost && !input.exactHost) || login.hosts.some((host) => input.hosts.includes(host));
+}
+
+/** A person's own login stands in for the company's same account in their turns, as saving it did in local mode. */
+function ownFirst(logins: StoredLogin[]): StoredLogin[] {
+  const own = logins.filter((login) => login.person);
+  return logins.filter((login) => login.person || !own.some((mine) => sameAccount({ ...login, person: mine.person }, mine)));
 }
 
 export class VaultStore {
@@ -238,7 +249,8 @@ export class VaultStore {
       }
     }
     const members = this.readMembers();
-    if (members.length) data = { ...data, secrets: [...data.secrets ?? [], ...members] };
+    if (members.secrets.length) data = { ...data, secrets: [...data.secrets ?? [], ...members.secrets] };
+    if (members.logins.length) data = { ...data, logins: [...data.logins, ...members.logins] };
     // A file that could not be opened is read again next time, so a repaired or moved-aside one is picked up without a restart.
     if (this.unreadable) return data;
     this.cache = data;
@@ -246,17 +258,19 @@ export class VaultStore {
     return data;
   }
 
-  private readMembers(): StoredSecret[] {
-    if (!existsSync(this.memberFile)) return [];
+  private readMembers(): { secrets: StoredSecret[]; logins: StoredLogin[] } {
+    const none = { secrets: [], logins: [] };
+    if (!existsSync(this.memberFile)) return none;
     try {
       const key = this.key(false);
       if (!key) throw new Error("missing key");
-      return memberSecretsSchema.parse(JSON.parse(decryptBrowserState(readFileSync(this.memberFile), key))).secrets;
+      const own = memberSecretsSchema.parse(JSON.parse(decryptBrowserState(readFileSync(this.memberFile), key)));
+      return { secrets: own.secrets, logins: (own.logins ?? []).map(fromDisk).map((login, at) => ({ ...login, person: own.logins![at]!.person })) };
     } catch {
       this.unreadable ??= MEMBER_SECRETS_FILE;
       if (!this.unreadableWarned) console.warn("saved logins: the members' secrets file could not be opened; nothing is written over it until it is repaired");
       this.unreadableWarned = true;
-      return [];
+      return none;
     }
   }
 
@@ -268,23 +282,25 @@ export class VaultStore {
     }
     const members = (data.secrets ?? []).filter((secret) => secret.person);
     const team = data.secrets?.filter((secret) => !secret.person);
-    const parsed = fileSchema.parse({ ...data, logins: data.logins.map(toDisk), ...(team ? { secrets: team } : {}) });
-    const ownParsed = memberSecretsSchema.parse({ version: 1, secrets: members });
+    const own = data.logins.filter((login) => login.person);
+    const parsed = fileSchema.parse({ ...data, logins: data.logins.filter((login) => !login.person).map(toDisk), ...(team ? { secrets: team } : {}) });
+    const ownParsed = memberSecretsSchema.parse({ version: 1, secrets: members, ...(own.length ? { logins: own.map(toDisk) } : {}) });
     const key = this.key(true)!;
     mkdirSync(join(this.file, ".."), { recursive: true });
     writeFileAtomic(this.file, encryptBrowserState(JSON.stringify(parsed), key), { mode: 0o600 });
-    if (members.length || existsSync(this.memberFile)) writeFileAtomic(this.memberFile, encryptBrowserState(JSON.stringify(ownParsed), key), { mode: 0o600 });
-    this.cache = { ...parsed, logins: parsed.logins.map(fromDisk), ...(ownParsed.secrets.length ? { secrets: [...parsed.secrets ?? [], ...ownParsed.secrets] } : {}) };
+    if (members.length || own.length || existsSync(this.memberFile)) writeFileAtomic(this.memberFile, encryptBrowserState(JSON.stringify(ownParsed), key), { mode: 0o600 });
+    this.cache = { ...parsed, logins: [...parsed.logins.map(fromDisk), ...own], ...(ownParsed.secrets.length ? { secrets: [...parsed.secrets ?? [], ...ownParsed.secrets] } : {}) };
     this.version++;
   }
 
-  list(): LoginSummary[] {
-    return this.read().logins.map(summarizeLogin).sort((a, b) => a.site.localeCompare(b.site) || a.username.localeCompare(b.username));
+  /** Security: without a reader, only the company's; a person's own reaches only their turns and their Settings. */
+  list(reader: VaultReader = TEAM_READER): LoginSummary[] {
+    return this.read().logins.filter((login) => secretReadable(login, reader)).map(summarizeLogin).sort((a, b) => a.site.localeCompare(b.site) || a.username.localeCompare(b.username));
   }
 
   /** When each login last changed, for Send to My Cloud's comparison: never a secret. */
   changes(): Array<{ id: string; site: string; hosts: string[]; exactHost: boolean; username: string; updatedAt: number }> {
-    return this.read().logins.map(({ id, site, hosts, exactHost, username, updatedAt }) => ({ id, site, hosts, exactHost, username, updatedAt }));
+    return this.read().logins.filter((login) => !login.person).map(({ id, site, hosts, exactHost, username, updatedAt }) => ({ id, site, hosts, exactHost, username, updatedAt }));
   }
 
   onePasswordConnectedAt(): number | null {
@@ -314,6 +330,7 @@ export class VaultStore {
       username: input.username, password: input.password,
       ...(input.totp ? { totp: input.totp } : {}),
       source: input.source, bots: input.bots, createdAt: at, updatedAt: at,
+      ...(input.person ? { person: input.person } : {}),
     };
     this.write({ ...data, logins: [...data.logins, login] });
     return summarizeLogin(login);
@@ -348,13 +365,13 @@ export class VaultStore {
     return true;
   }
 
-  usableFor(pageHost: string, botId: string | readonly string[]): StoredLogin[] {
-    return this.read().logins.filter((login) => loginMatchesHost(login, pageHost) && loginUsableBy(login, botId));
+  usableFor(pageHost: string, botId: string | readonly string[], reader: VaultReader = TEAM_READER): StoredLogin[] {
+    return ownFirst(this.read().logins.filter((login) => secretReadable(login, reader) && loginMatchesHost(login, pageHost) && loginUsableBy(login, botId)));
   }
 
   /** Where each login a bot may use fills, and its username, for the bot's prompt. */
-  sitesFor(botId: string | readonly string[]): Array<LoginPlace & { username: string }> {
-    return this.read().logins.filter((login) => loginUsableBy(login, botId))
+  sitesFor(botId: string | readonly string[], reader: VaultReader = TEAM_READER): Array<LoginPlace & { username: string }> {
+    return ownFirst(this.read().logins.filter((login) => secretReadable(login, reader) && loginUsableBy(login, botId)))
       .map((login) => ({ site: login.site, hosts: [...login.hosts], exactHost: login.exactHost, username: login.username }))
       .sort((a, b) => a.site.localeCompare(b.site) || a.username.localeCompare(b.username));
   }

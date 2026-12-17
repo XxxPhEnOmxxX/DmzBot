@@ -17,15 +17,24 @@ function signInWantedText(server: string, app?: McpServerApp): string {
   return `${refused} ${app.label} can be connected in one step with its connect card. Call COMPOSIO_MANAGE_CONNECTIONS with toolkits ${JSON.stringify([app.slug])} to show the card in this chat, then end your turn. Once it is connected, use the connected app's ${app.label} tools instead of this MCP server. If the card can't be shown, call ${signIn}`;
 }
 
-/** The JSON-RPC answer for a refused `tools/call`, or null when `body` is anything else and the 401 should pass through.
- * `sentCredentials`: the broker added a key or sign-in to the refused request. */
-export function refusedCallAnswer(server: string, sentCredentials: boolean, body: string, app?: McpServerApp): string | null {
+/** A refused `tools/call` as a failed tool result the model reads; null for any other message. */
+function failedCall(body: string, text: string): string | null {
   let frame: unknown;
   try { frame = JSON.parse(body); } catch { return null; }
   const { id, method } = (frame && typeof frame === "object" && !Array.isArray(frame) ? frame : {}) as { id?: unknown; method?: unknown };
   if (method !== "tools/call" || (typeof id !== "string" && typeof id !== "number")) return null;
+  return JSON.stringify({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } });
+}
+
+/** A call to a person's own server that is no longer theirs to make (broker.ts `allowed`). */
+export const closedCallAnswer = (server: string, body: string): string | null => failedCall(body,
+  `The MCP server "${server}" is a person's own, and this turn may no longer use it, so nothing ran. Don't retry and don't try it another way. Say so in one plain line.`);
+
+/** The JSON-RPC answer for a refused `tools/call`, or null when `body` is anything else and the 401 should pass through.
+ * `sentCredentials`: the broker added a key or sign-in to the refused request. */
+export function refusedCallAnswer(server: string, sentCredentials: boolean, body: string, app?: McpServerApp): string | null {
   const text = sentCredentials
     ? `The MCP server "${server}" refused the sign-in or key it was sent (HTTP 401), so nothing ran. Don't retry. If it signs in, call mcp_server with action sign_in and name ${server}, then end your turn; otherwise tell the person to update its key in Apps, MCP servers.`
     : signInWantedText(server, app);
-  return JSON.stringify({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } });
+  return failedCall(body, text);
 }

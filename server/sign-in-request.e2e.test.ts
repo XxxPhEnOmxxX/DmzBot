@@ -69,8 +69,8 @@ it.skipIf(process.platform === "win32")("asks the person to sign in from a real 
     const cards = (await messages()).filter((message) => message.kind === "signin");
     expect(cards).toHaveLength(1);
     expect(cards[0].signIn).toMatchObject({ site: "example.com", url: "https://www.example.com/dashboard", place: "browser", reason: "The dashboard is behind a login." });
-    // With no page open in the bot's browser, a login saved from the card would fill on the card's site only.
-    expect(await api("GET", `/api/bots/${bot.id}/sign-in-cards/${cards[0].id}/save-login?threadId=${bot.threadId}`)).toEqual({ status: 200, body: { site: "example.com" } });
+    // With no page open in the bot's browser, a login saved from the card would fill on the card's site only. In the owner's private chat it would be theirs alone (2026-12-17-38).
+    expect(await api("GET", `/api/bots/${bot.id}/sign-in-cards/${cards[0].id}/save-login?threadId=${bot.threadId}`)).toEqual({ status: 200, body: { site: "example.com", own: true } });
     expect((await api("GET", `/api/bots/${bot.id}/sign-in-cards/${cards[0].id}/save-login?threadId=other`)).status).toBe(404);
     const notices = stream.frames.filter((frame) => frame.kind === "notify" && frame.notification?.kind === "sign-in");
     expect(notices).toHaveLength(1);

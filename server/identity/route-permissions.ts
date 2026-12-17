@@ -19,6 +19,8 @@ export interface RouteEntry {
   methods: readonly Method[];
   path: string;
   rule: RouteRule;
+  /** Asked for besides `rule`: who passes holds both. */
+  also?: Permission;
   why?: string;
   /** The bot's owner, or the room's creator, passes too without the permission (server/host/bot-owner-gate.ts, which
    * refuses everyone else). */
@@ -258,6 +260,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/tts/voices"),
   base(["GET"], "/api/updates/check"),
   base(["GET"], "/api/vault"),
+  base(["DELETE"], "/api/vault/logins/:id"),
   base(["DELETE"], "/api/vault/secrets/:id"),
   base(["GET"], "/api/webhooks"),
   base(["GET"], "/api/workspace/banner"),
@@ -273,8 +276,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("rooms.create", "/api/groups/cross-department", ["POST"], "a new room"),
   need("routines.create", "/api/routines/*", ALL, "a routine runs on its own, so making and changing one is its own permission"),
   need("connections.own", "/api/team/my-connections/*", ALL, "a person's own sign-ins to apps and servers"),
-  need("connections.own", "/api/github/sign-in/*", ALL, "a person's own sign-in to GitHub"),
-  need("connections.own", "/api/instances/:id/own-auth/*", ALL, "a person's own sign-in to a provider"),
+  // Security: until each person's sign-in is kept apart, these two write what the server's owner uses (2026-12-17-21,
+  // PR 4 takes `also` off the GitHub line; own-auth stays outside, Q367).
+  { ...need("connections.own", "/api/github/sign-in/*", ALL, "a person's own sign-in to GitHub"), also: "bots.manage" },
+  { ...need("connections.own", "/api/instances/:id/own-auth/*", ALL, "a person's own sign-in to a provider"), also: "bots.manage" },
   need("webhooks.create", "/api/webhooks/*", ALL, "a webhook is a way in from outside"),
   need("webhooks.create", "/api/app-triggers/*", ALL, "an app event that starts a conversation"),
   need("webhooks.create", "/api/bots/:id/bot-api/*", ALL, "a bot's API is a way in from outside"),
@@ -352,6 +357,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/bursts/*"),
   need("server.manage", "/api/inbox/*"),
   need("server.manage", "/api/team/*"),
+  need("connectors.manage", "/api/team/connection-scopes", ["PUT"], "who connects an app or a server is a choice about connectors"),
   need("bots.manage", "/api/team/reports-to", ["PUT"], "who owns many bots at once"),
   need("server.manage", "/api/threads/*"),
   need("server.manage", "/api/groups/*"),

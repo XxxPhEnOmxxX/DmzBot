@@ -106,7 +106,7 @@ export function answerLoginHandoff(store: HandoffStore, what: Exclude<LoginHando
     return { ok: true, secret: { id: secret.id, name: secret.name, value: secret.value, bots: secret.bots, source: secret.source, ...(secret.refOnly ? { refOnly: true } : {}) } };
   }
   const login = store.get(what.id);
-  if (!login) return { ok: false, error: "This login is no longer saved on this computer." };
+  if (!login || login.person) return { ok: false, error: "This login is no longer saved on this computer." };
   return { ok: true, login: { site: login.hosts[0] ?? login.site, exactHost: login.exactHost, username: login.username, password: login.password,
     totp: login.totp ? totpAddress(login.totp) : null, bots: login.bots } };
 }

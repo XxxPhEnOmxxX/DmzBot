@@ -368,14 +368,27 @@ export function createSecretCards(deps: SecretCardsDeps) {
 
   /** mcp_server's fields with every secretRef swapped for a `vault:<id>` pointer: only in env, headers and
    * oauth.clientSecret, and `server` may read those items once the change is saved. */
-  function redeemMcpServer<T>(body: T, botId: string, threadId: string, server: string) {
+  function redeemMcpServer<T>(body: T, botId: string, threadId: string, server: string, ownAllowed = false) {
     const redeemed = vault.redeem(body, { botId, threadId }, (path) =>
       (path.length === 2 && (path[0] === "env" || path[0] === "headers")) || (path.length === 2 && path[0] === "oauth" && path[1] === "clientSecret"),
     "mcp_server's env, headers and oauth.clientSecret");
     if (!redeemed.ok) return redeemed;
     const own = redeemed.pointers.map((id) => vaultStore.secret(id)).find((item) => item?.person);
+    // A server that will be each person's own takes this chat's person's key, which stays in their Vault alone.
+    const only = own && ownAllowed && own.person === deps.vaultKeeper(threadId) ? soleHeaderKey(redeemed.value, redeemed.pointers) : null;
+    if (only) return { ...redeemed, own: { person: own!.person!, item: own!.id, header: only } };
     if (own) return { ok: false as const, error: `${own.name} is the person's own, and an MCP server here serves the whole team, so it cannot hold it. Ask a workspace admin to save the key for the team in Settings → Vault, then ask for it again.` };
     return { ...redeemed, commit: () => { redeemed.commit(); vaultStore.grantMcpKeys(server, redeemed.pointers); } };
+  }
+
+  /** The header of a server by address whose one credential is this one key; null for any other shape. */
+  function soleHeaderKey(value: unknown, pointers: readonly string[]): string | null {
+    const server = value as { url?: unknown; command?: unknown; env?: unknown; oauth?: unknown; headers?: Record<string, unknown> };
+    const headers = Object.entries(server.headers ?? {});
+    if (typeof server.url !== "string" || server.command !== undefined || server.env !== undefined || server.oauth !== undefined) return null;
+    if (headers.length !== 1 || pointers.length !== 1) return null;
+    const [name, held] = headers[0]!;
+    return held === `vault:${pointers[0]}` || held === `Bearer vault:${pointers[0]}` ? name : null;
   }
 
   function phoneSecretSubmissionKey(threadId: string, messageId: string, requestKey: string): string {

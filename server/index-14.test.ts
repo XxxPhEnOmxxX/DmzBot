@@ -4,9 +4,10 @@ import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { api, asPerson, BASE, connectorRelayCalls, deferredGate, drainSharedServer, events, fakeClaudeDump, fx, home, mintTestCapability, readJsonFileWhenReady, serverFetch, useIndexServer, waitForConnectorRows, WEBHOOK_BASE } from "./testing/index-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer({ serverMode: true, env: COMPANY_APPS }); // the company's Gmail: about per-bot grants, not whose mail it is
   afterEach(drainSharedServer);
 
   it("enforces per-bot connector tool grants on relayed tool calls", async () => {

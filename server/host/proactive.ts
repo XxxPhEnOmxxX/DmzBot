@@ -201,7 +201,7 @@ export function createProactive(deps: ProactiveDeps) {
     settled: () => deciderEnabled(cfg) || cfg.decider?.enabled === false || cfg.decider?.provider === "off",
   });
   const checks = createRoutineChecks({
-    dataDir: deps.dataDir, reads, accounts: accountsHere, mayRead, fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom,
+    dataDir: deps.dataDir, reads, accounts: accountsHere, mayRead, personsOwn: (botId) => Boolean(people?.personOf(botId)), fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom,
     report: async (found) => {
       if (people && found.routine.deliver === "brief") return people.report(found);
       await brief.report(found);

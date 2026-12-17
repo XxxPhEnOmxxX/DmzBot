@@ -5,7 +5,7 @@ import { loginHeldBackFor, loginUsableBy, normalizeLoginHost, type BitwardenSecr
 import type { LinkedSecret, VaultSecret } from "../../shared/vault";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
-import { addLogin, changeLogin, deleteLogin, disconnectOnePassword, grantOnePasswordItem, grantVault, refreshOnePassword } from "@/lib/logins";
+import { addLogin, changeLogin, deleteLogin, deleteOwnLogin, disconnectOnePassword, grantOnePasswordItem, grantVault, refreshOnePassword } from "@/lib/logins";
 import { relativeTime } from "@/lib/memory";
 import { usePerPerson } from "@/state/per-person";
 import { useCan } from "@/lib/use-permission";
@@ -131,7 +131,7 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
     setBusy(true);
     setKeysOff([]);
     try {
-      if (kind === "login") await deleteLogin(id);
+      if (kind === "login") await (logins?.some((login) => login.id === id && login.own) ? deleteOwnLogin(id) : deleteLogin(id));
       else setKeysOff(await deleteSecret(id));
       setDeleting(null);
       await load();
@@ -179,7 +179,7 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
           <div dir="auto" className="truncate text-[12px] text-ink-secondary">{login.username || t("settings.logins.noUsername")}</div>
           {signInHostsLine(login) && <div dir="ltr" className="truncate text-[12px] text-ink-tertiary" data-login-hosts>{signInHostsLine(login)}</div>}
           <div className="mt-0.5 text-[12px] leading-snug text-ink-tertiary">
-            {[t(SOURCE_KEYS[login.source]), whoLine(login.bots, login.onePassword), used(login.lastUsedAt)].join(" · ")}
+            {[...(login.own ? [t("settings.vault.secret.onlyYours")] : []), t(SOURCE_KEYS[login.source]), whoLine(login.bots, login.onePassword), used(login.lastUsedAt)].join(" · ")}
           </div>
           {loginHeldBackFor(login, allBots).length > 0 && (
             <div className="mt-0.5 text-[12px] leading-snug text-warning" data-login-held-back>
