@@ -225,7 +225,7 @@ Branch `dev/2026-12-14-26-p3c-testes-aux`, sem push. Só testes, catraca, ledger
 - Achados C1 a C7 no ledger. Afetam respostas: C1, C2 e C5.
 - Q318 (pareamento → sessão): já provada em `server/identity/`; nada novo.
 - Pendências antes do 4b: as da seção do ledger, com três invariantes que só rodam em bloco local.
-- Verificação: os arquivos do lote rodados na VM com `--maxWorkers=2`; catraca, lint e typecheck. Suíte ampla não rodou.
+- Verificação: catraca, lint e typecheck. **Correção (17/12):** nem todos os arquivos do lote tinham sido rodados (os grupos paravam no `--bail`); o CI do PR #86 mostrou cinco falhas. Rodados depois os 76 de `fe9cca74` e `aa0918c3`; quatro corrigidos e um é o achado C8 (ledger). Suíte ampla não rodou.
 
 ## PR 3c — executora A
 
