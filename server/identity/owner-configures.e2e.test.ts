@@ -78,6 +78,29 @@ describe("a bot's owner", () => {
     expect(seen).not.toContain(biaChat);
   });
 
+  it("reaches another person's notes by no spelling of a memory file's path, and by no rollback", async () => {
+    const note = () => ask(admin, ["GET", `/memory/thread/${biaChat}`]);
+    expect((await ask(admin, ["PUT", `/memory/thread/${biaChat}`, { text: "bia asked about salaries" }])).status).toBe(200);
+    const plain = `memory/threads/${biaChat}.md`;
+    const spellings = [plain, `./${plain}`, `memory//threads/${biaChat}.md`, `memory/./threads/${biaChat}.md`, `memory/topics/../threads/${biaChat}.md`,
+      `MEMORY/THREADS/${biaChat}.md`, `memory/Threads/${biaChat}.md`, plain.toUpperCase()];
+    for (const path of spellings) {
+      const query = `/memory/file?path=${encodeURIComponent(path)}`;
+      const read = await ask(ana, ["GET", query]);
+      expect(JSON.stringify(read.body), path).not.toContain("salaries");
+      expect((await ask(ana, ["PUT", "/memory/file", { path, text: "rewritten" }])).status, path).toBeGreaterThanOrEqual(400);
+      expect((await ask(ana, ["DELETE", query])).body.ok === true && path === plain, path).toBe(false);
+      expect((await note()).body.text, path).toBe("bia asked about salaries");
+    }
+    for (const soul of ["Be brief.", "Be thorough."]) expect((await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { soul })).status).toBe(200);
+    const history = (await ask(ana, ["GET", "/history?full=1"])).body as { rows: { id: string; field: string; before?: string; canRestore?: boolean }[]; revision: string };
+    const row = history.rows.find((one) => one.field === "soul" && one.before === "Be brief.")!;
+    expect((await ask(ana, ["POST", "/history/rollback", { id: biaChat, expectedRevision: history.revision }])).status).toBe(400);
+    expect((await ask(ana, ["POST", "/history/rollback", { id: row.id, expectedRevision: history.revision }])).status).toBe(200);
+    expect((await note()).body.text).toBe("bia asked about salaries");
+    expect(JSON.stringify((await ask(ana, ["GET", "/history?full=1"])).body)).not.toContain("salaries");
+  }, 90_000);
+
   it("stops setting it up once the bot is handed on", async () => {
     const people = (await server.answer("GET", "/api/team/people", ana)).body.people as { key: string }[];
     const me = (await server.answer("GET", `/api/bots`, ana)).body.bots as { id: string; createdBy?: string }[];
