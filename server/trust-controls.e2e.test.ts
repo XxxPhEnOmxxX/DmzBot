@@ -760,6 +760,53 @@ it("preserves accounts referenced by a fallback chain before delete or credentia
   expect((await api("DELETE", `/api/instances/${instanceId}`)).status).toBe(200);
 });
 
+// `reach` is how far an allowed upload gets: whole here; in server mode only Composio's upload request, for the link it
+// answers is on loopback, which the server refuses. That request is what shows a revoked send started no upload.
+async function revokedUpload(revocation: string, reach: "file" | "request") {
+  const b = await bot("File upload race " + revocation);
+  const file = join(fixture.info.dataDir, "workspaces", b.id, "board deck.pdf");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "%PDF-1.4 deck");
+  const token = await mint(b.id, b.threadId);
+  const before = relayed.length, uploaded = uploads.length;
+  const send = () => relay(token, "GMAIL_SEND_EMAIL", { to: "board@fixture.test", body: "y".repeat(600), attachment: file });
+  const held = send();
+  const card = await pending(b.threadId);
+  expect(card.card.subtitle).toContain(`Uploads board deck.pdf (${file}, 13 B)`);
+  expect(card.card.subtitle.indexOf(file)).toBeLessThan(card.card.subtitle.indexOf("[arguments truncated]"));
+  expect(uploads, "nothing is uploaded while the card waits").toHaveLength(uploaded);
+  sessionEntered = false;
+  blockSession = () => {};
+  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
+  await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
+  if (revocation === "scope") await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" } } });
+  else await mint(b.id, b.threadId);
+  blockSession();
+  blockSession = undefined;
+  const result = await held;
+  if (revocation === "scope") expect(result.body.result.isError).toBe(true);
+  else expect(result.status).toBe(401);
+  expect(uploads, "a revoked send uploads nothing").toHaveLength(uploaded);
+  expect(relayed).toHaveLength(before);
+  if (revocation === "turn") return;
+  await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: null });
+  const allowed = send();
+  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: (await pending(b.threadId)).card.requestId, behavior: "allow" });
+  if (reach === "request") {
+    expect((await allowed).body.result.content[0].text).toContain("uploading board deck.pdf for Gmail failed");
+    expect(uploads).toHaveLength(uploaded + 1);
+    expect(relayed).toHaveLength(before);
+    return;
+  }
+  const redone = (await allowed).body;
+  expect(redone.result.isError, JSON.stringify(redone)).not.toBe(true);
+  expect(uploads).toHaveLength(uploaded + 1);
+  expect(uploads.at(-1)).toMatchObject({ request: { toolkit_slug: "gmail", tool_slug: "GMAIL_SEND_EMAIL", filename: "board deck.pdf", mimetype: "application/pdf" }, bytes: "%PDF-1.4 deck" });
+  expect((relayed.at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
+}
+
+it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "request"));
+
 // Local mode: in server mode the server's own requests to loopback are refused, so the fixture's upload link is never reached.
 describe("with uploads to this machine", () => {
   beforeAll(async () => {
@@ -768,40 +815,5 @@ describe("with uploads to this machine", () => {
     localMode = true;
   }, 40_000);
 
-  it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", async (revocation) => {
-    const b = await bot("File upload race " + revocation);
-    const file = join(fixture.info.dataDir, "workspaces", b.id, "board deck.pdf");
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "%PDF-1.4 deck");
-    const token = await mint(b.id, b.threadId);
-    const before = relayed.length, uploaded = uploads.length;
-    const send = () => relay(token, "GMAIL_SEND_EMAIL", { to: "board@fixture.test", body: "y".repeat(600), attachment: file });
-    const held = send();
-    const card = await pending(b.threadId);
-    expect(card.card.subtitle).toContain(`Uploads board deck.pdf (${file}, 13 B)`);
-    expect(card.card.subtitle.indexOf(file)).toBeLessThan(card.card.subtitle.indexOf("[arguments truncated]"));
-    expect(uploads, "nothing is uploaded while the card waits").toHaveLength(uploaded);
-    sessionEntered = false;
-    blockSession = () => {};
-    await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
-    await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
-    if (revocation === "scope") await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" } } });
-    else await mint(b.id, b.threadId);
-    blockSession();
-    blockSession = undefined;
-    const result = await held;
-    if (revocation === "scope") expect(result.body.result.isError).toBe(true);
-    else expect(result.status).toBe(401);
-    expect(uploads, "a revoked send uploads nothing").toHaveLength(uploaded);
-    expect(relayed).toHaveLength(before);
-    if (revocation === "turn") return;
-    await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: null });
-    const allowed = send();
-    await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: (await pending(b.threadId)).card.requestId, behavior: "allow" });
-    const redone = (await allowed).body;
-    expect(redone.result.isError, JSON.stringify(redone)).not.toBe(true);
-    expect(uploads).toHaveLength(uploaded + 1);
-    expect(uploads.at(-1)).toMatchObject({ request: { toolkit_slug: "gmail", tool_slug: "GMAIL_SEND_EMAIL", filename: "board deck.pdf", mimetype: "application/pdf" }, bytes: "%PDF-1.4 deck" });
-    expect((relayed.at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
-  });
+  it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "file"));
 });
