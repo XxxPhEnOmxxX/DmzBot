@@ -6,7 +6,7 @@ import { browserMatesOf } from "../../shared/browser-mates";
 import { isHandoff, signInOutcome } from "../../shared/sign-in-request";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { cardSaveTarget, saveLoginFromCard } from "@/lib/logins";
+import { type CardSaveTarget, cardSaveTarget, saveLoginFromCard } from "@/lib/logins";
 import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
 import type { Bot, Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -51,7 +51,7 @@ export function SiteSignInCard({ botId, botName, color, threadId, message, stays
   const [pending, setPending] = useState<"done" | "cancel" | null>(null);
   const [explained, setExplained] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [target, setTarget] = useState<{ site: string; signInHost?: string } | null>(null);
+  const [target, setTarget] = useState<CardSaveTarget | null>(null);
   const [alsoThere, setAlsoThere] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const error = localError ?? card.error;
@@ -172,6 +172,9 @@ export function SiteSignInCard({ botId, botName, color, threadId, message, stays
           <p className="mb-2 text-[13px] leading-snug text-ink-secondary">{mates.length
             ? t("signIn.save.noteShared", { name: botName, site: target?.site ?? pageHost, bots: mates.join(", ") })
             : t("signIn.save.note", { name: botName, site: target?.site ?? pageHost })}</p>
+          {target?.own !== undefined && (
+            <p className="mb-2 text-[13px] leading-snug text-ink" data-testid="sign-in-save-whose">{t(target.own ? "signIn.save.onlyYours" : "signIn.save.company", { name: botName })}</p>
+          )}
           <LoginForm submitLabel={t("signIn.save.submit")} autoFocus onCancel={() => setSaving(false)}
             onSubmit={async (fields) => {
               await saveLoginFromCard({ botId, threadId, messageId: message.id }, fields, alsoThere ? target?.signInHost : undefined);

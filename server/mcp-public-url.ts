@@ -5,7 +5,7 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP, type BlockList } from "node:net";
 
-import { ownAddresses } from "../electron/egress-addresses.mjs";
+import { ownAddresses } from "../shared/egress-addresses.mjs";
 import { isFixedBlock } from "./safe-fetch.ts";
 
 /** Every address a host name resolves to. */

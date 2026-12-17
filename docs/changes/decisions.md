@@ -2533,3 +2533,75 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a ordem dos bots pedida na conversa passa a ser a de quem pediu;
   - `xResearch` segue em `bots.manage`, por gastar chave paga da empresa;
   - não mudam: modo de aprovação, pasta, computador e `autoStartVps` (`bots.trust`), departamentos e apagar bot pela conversa (Q196).
+
+<a id="cli-e-avisos-do-chief"></a>
+
+## 2026-12-17 — O que a linha de comando e os avisos do Chief perdem com a retirada do modo local
+
+- **Pergunta:** "Posso seguir as três recomendações: (1) desenhar `team apply`/`export` dentro do contêiner, (2) retirar os comandos de token do CLI e (3) aceitar a saída dos avisos do Chief?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-14-26 (passo 5) e 2026-12-17-42.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  1. **Equipe por arquivo (2026-12-17-42):** `team apply` e `team export` continuam só dentro do contêiner do servidor, em nome de uma pessoa e com registro na atividade. Está aprovado desenhar; por ser caminho privilegiado novo, o desenho volta ao usuário antes do código. O token de script continua sem permissão administrativa.
+  2. **Tokens no CLI:** `token create`, `token list` e `token revoke` saem no passo 5, com mensagem que aponta "Minha conta". Revê o item 5.1 do plano e a lista "Fica" da spec: criar token exige sessão com reautenticação recente, e o `login` do CLI sai no mesmo passo.
+  3. **Avisos do Chief:** no modo servidor não voltam as linhas "Waiting on your approval", "got your approval", "request was denied", "Nobody answered" e "needs your input"; o cartão na conversa do Chief mostra o pedido e o desfecho.
+
+<a id="falhas-dos-bots-da-pessoa"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa cuida das falhas dos bots dela
+
+- **Pergunta:** "Posso abrir essa correção, para entrar antes do passo 4b, com o DmzBot de cada pessoa tentando de novo e avisando sobre falhas só dos bots dela?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, quando a pessoa não tem Chief, o turno falho de um bot dela ganha a tentativa automática única que o modo local dá, e o DmzBot dela recebe o aviso de como terminou;
+  - o DmzBot da pessoa continua sem nascer Chief ([decisão](#respostas-antes-do-4b)) e não ganha outro poder de Chief;
+  - vale só para os bots da própria pessoa; o que falhou na conversa de outra pessoa não chega a ele.
+
+<a id="postiz-na-rede-da-empresa"></a>
+
+## 2026-12-17 — O Postiz na rede da empresa, liberado por um administrador
+
+- **Pergunta:** "Posso registrar essa mudança, com a liberação do endereço do Postiz feita só por administrador?"
+- **Citação:** "POde"
+- **Escopo:** 2026-12-17-44.
+- **Validade:** até a entrega da 2026-12-17-44.
+- **Efeito:**
+  - está aprovado registrar e desenhar; por abrir exceção num bloqueio fixo da ADR 0012, o desenho volta ao usuário antes do código;
+  - direção do desenho: só um administrador libera, e só o endereço exato do Postiz da empresa; o resto da máquina e da rede privada segue bloqueado.
+
+<a id="login-da-empresa-so-de-quem-comecou"></a>
+
+## 2026-12-17 — O login de MCP da empresa só termina com quem o começou
+
+- **Pergunta:** "Posso abrir essa correção, para que o login de MCP da empresa só termine no navegador do administrador que o começou?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-45.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, o retorno do login só troca o código na sessão do administrador que o começou; em outra sessão, ou sem sessão, nada é pedido ao provedor nem guardado;
+  - quem usa o DmzBot por um endereço diferente do `DMZ_PUBLIC_URL` vê o aviso e refaz o login pelo endereço oficial.
+
+<a id="rotina-so-do-autor-na-lista"></a>
+
+## 2026-12-17 — A rotina num bot compartilhado aparece só ao autor e a quem gerencia bots
+
+- **Pergunta:** "Posso abrir a correção para que a rotina criada num bot compartilhado apareça só ao autor e a quem gerencia bots?"
+- **Citação:** "Prossiga com oque for a opção recomendada que atenda os criterios"
+- **Escopo:** 2026-12-17-46.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - o nome, o prompt, a agenda e o estado da rotina deixam de aparecer aos colegas que usam o mesmo bot; o autor sempre a vê, e quem tem `bots.manage` continua podendo pausá-la ou assumi-la;
+  - as execuções seguem só do autor (2026-12-17-39), e as rotinas de sala não mudam.
+
+<a id="logins-do-navegador-por-pessoa"></a>
+
+## 2026-12-17 — Login do navegador salvo por cartão só de quem o salvou
+
+- **Pergunta:** "Você aprova corrigir os logins do navegador salvos por cartão, para servirem só a quem os salvou?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-38.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o login salvo numa conversa privada serve só a quem o salvou, nas conversas privadas dessa pessoa; cada um vê e apaga os próprios. Os criados nas Configurações por quem tem `connectors.manage` continuam da empresa, e os já salvos por cartão sem dono também.

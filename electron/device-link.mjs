@@ -2,7 +2,7 @@
 // from this computer's own internet connection. Lending keeps it open; this runs one connection of it.
 import { createChromeDoor } from "./device-chrome.mjs";
 import { createDeviceEgress } from "./device-egress.mjs";
-import { createLinkMux } from "./device-link-protocol.mjs";
+import { createLinkMux } from "../shared/device-link-protocol.mjs";
 
 const PING_MS = 10_000;
 /** An opening that has not finished by now never will (a proxy that took the connection and went quiet): give up, so

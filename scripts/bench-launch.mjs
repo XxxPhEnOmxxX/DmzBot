@@ -56,6 +56,8 @@ function stage() {
   rmSync(paths.stage, { recursive: true, force: true });
   const appDir = join(paths.stage, "app"), resources = join(paths.stage, "resources");
   cpSync(join(appRoot, "electron"), join(appDir, "electron"), { recursive: true, filter: (source) => !/\.test\.|node-test\.|[\\/]node_modules([\\/]|$)/.test(source) });
+  mkdirSync(join(appDir, "shared"), { recursive: true });
+  for (const file of ["data-dir-lease.mjs", "device-link-protocol.mjs", "egress-addresses.mjs", "server-origin.mjs", "skill-folder-plan.mjs"]) cpSync(join(appRoot, "shared", file), join(appDir, "shared", file));
   mkdirSync(join(appDir, "src", "locales"), { recursive: true });
   for (const file of readdirSync(join(appRoot, "src", "locales"))) if (file.endsWith(".json") && file !== "source-hashes.json") cpSync(join(appRoot, "src", "locales", file), join(appDir, "src", "locales", file));
   const manifest = JSON.parse(readFileSync(join(appRoot, "package.json"), "utf8"));

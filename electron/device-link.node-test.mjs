@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 
 import { createDeviceEgress, deviceRefusal, homeAddresses } from "./device-egress.mjs";
 import { linkUrl, runDeviceLink } from "./device-link.mjs";
-import { createLinkMux, MAX_CHUNK, MAX_STREAMS, STREAM_WINDOW } from "./device-link-protocol.mjs";
+import { createLinkMux, MAX_CHUNK, MAX_STREAMS, STREAM_WINDOW } from "../shared/device-link-protocol.mjs";
 
 const { WebSocketServer } = createRequire(import.meta.url)("ws");
 

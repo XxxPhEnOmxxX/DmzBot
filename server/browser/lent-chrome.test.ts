@@ -1,7 +1,7 @@
 import { createServer, connect, type Server, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { LinkOpened } from "../../electron/device-link-protocol.mjs";
+import type { LinkOpened } from "../../shared/device-link-protocol.mjs";
 import type { ChromeRoute } from "../device-links.ts";
 import { LentChromeDoors, lentChromeGuidance, type LentChromeDeps } from "./lent-chrome.ts";
 

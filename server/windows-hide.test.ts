@@ -1,5 +1,5 @@
 // A console-subsystem child spawned without windowsHide opens a visible console window on
-// Windows. Every spawn/exec site in server/ and electron/ must set windowsHide (a no-op elsewhere), spread
+// Windows. Every spawn/exec site in server/, electron/ and shared/ must set windowsHide (a no-op elsewhere), spread
 // OWN_GROUP, or be allowlisted here with the reason it may stay as it is.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, win32 } from "node:path";
@@ -23,7 +23,7 @@ function childProcessFiles(): string[] {
       else if (!isTestFile(entry) && /\.(ts|mts|mjs)$/.test(entry) && readFileSync(path, "utf8").includes("node:child_process")) found.push(path);
     }
   };
-  for (const dir of ["server", "electron"]) visit(join(ROOT, dir));
+  for (const dir of ["server", "electron", "shared"]) visit(join(ROOT, dir));
   return found;
 }
 

@@ -1,0 +1,135 @@
+// Who may answer, or undo, a card that several people read, on a server (ADR 0011): whoever sent the request or started
+// the conversation, and the bot's owner. No other member, and not whoever merely manages bots.
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { connect } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+type Room = { id: string; threadId: string };
+type Line = { id: string; role: string; kind?: string; automation?: { executionThreadId: string }; card?: { requestId?: string; answered?: string; answeredBy?: unknown } };
+const REFUSAL = /can answer this card\.$/u;
+let server: IdentityServer;
+let owner: string, ana: string, bia: string, manager: string, writer: string;
+let botId: string;
+
+type Launch = { askSocket: string; mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } };
+/** What the engine of the turn `start` opens was launched with. */
+async function launchedBy(start: () => Promise<{ status: number; body: unknown }>): Promise<Launch> {
+  rmSync(server.dumpPath, { force: true });
+  const started = await start();
+  expect(started.status, JSON.stringify(started.body)).toBeLessThan(300);
+  let launched: Launch | undefined;
+  await expect.poll(() => {
+    try { launched = existsSync(server.dumpPath) ? JSON.parse(readFileSync(server.dumpPath, "utf8")) as Launch : undefined; } catch { launched = undefined; }
+    return Boolean(launched?.askSocket);
+  }, { timeout: 30_000 }).toBe(true);
+  return launched!;
+}
+const room = async (name: string) => {
+  const made = await server.answer("POST", "/api/groups", owner, {}, { name, memberIds: [botId] });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  return made.body.group as Room;
+};
+const post = (who: string, at: Room, text: string) => server.answer("POST", `/api/groups/${at.id}/messages`, who, {}, { text, threadId: at.threadId, sendId: randomUUID() });
+const lines = async (threadId: string, who = owner) => (await server.answer("GET", `/api/threads/${threadId}/messages`, who)).body.messages as Line[];
+/** Has the running turn ask permission for a command, and answers the card that shows in `threadId`. */
+async function cardFrom(launched: Launch, threadId: string): Promise<Line> {
+  const socket = connect(launched.askSocket, () => socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "Bash", input: { command: "echo hi" } })}\n`));
+  socket.on("error", () => {});
+  let card: Line | undefined;
+  await expect.poll(async () => Boolean(card = (await lines(threadId)).find((line) => line.card?.requestId && !line.card.answered)), { timeout: 30_000 }).toBe(true);
+  return card!;
+}
+const respond = (who: string, threadId: string, requestId: string, behavior: "allow" | "deny" = "allow") =>
+  server.answer("POST", `/api/threads/${threadId}/respond`, who, {}, { requestId, behavior });
+
+async function refused(who: string, threadId: string, requestId: string) {
+  for (const behavior of ["allow", "deny"] as const) {
+    const answer = await respond(who, threadId, requestId, behavior);
+    expect([answer.status, String(answer.body.error)]).toEqual([403, expect.stringMatching(REFUSAL)]);
+  }
+  const byBot = await server.answer("POST", `/api/bots/${botId}/respond`, who, {}, { requestId, behavior: "allow", threadId });
+  expect(byBot.status, JSON.stringify(byBot.body)).toBeGreaterThanOrEqual(400);
+  expect((await lines(threadId)).find((line) => line.card?.requestId === requestId)?.card?.answered, "the card is still open").toBeFalsy();
+}
+
+beforeAll(async () => {
+  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" });
+  owner = server.ownerCookie();
+  ana = server.cookieFor([]);
+  bia = server.cookieFor([]);
+  manager = server.cookieFor(["bots.manage"]);
+  writer = server.cookieFor(["routines.create"]);
+  const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Vera", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  botId = (made.body.bot as { id: string }).id;
+  expect((await server.answer("PATCH", `/api/bots/${botId}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
+  expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+}, 120_000);
+afterAll(async () => { await server?.stop(); });
+
+describe("a card several people read", () => {
+  it("is answered by whoever sent the request, and by no other member or manager of bots", async () => {
+    const hall = await room("Sent");
+    const card = await cardFrom(await launchedBy(() => post(ana, hall, "run it")), hall.threadId);
+    for (const other of [bia, manager]) await refused(other, hall.threadId, card.card!.requestId!);
+    const answered = await respond(ana, hall.threadId, card.card!.requestId!);
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+    expect(answered.body.outcome).not.toBe("unavailable");
+  }, 90_000);
+
+  it("is also the bot's owner's to answer", async () => {
+    const hall = await room("Owned");
+    const card = await cardFrom(await launchedBy(() => post(bia, hall, "run it")), hall.threadId);
+    await refused(ana, hall.threadId, card.card!.requestId!);
+    expect((await respond(owner, hall.threadId, card.card!.requestId!, "deny")).status).toBe(200);
+  }, 90_000);
+
+  it("has a receipt that only who may answer it undoes", async () => {
+    const hall = await room("Undone");
+    const launched = await launchedBy(() => post(manager, hall, "call yourself Scout"));
+    const proposed = await server.answer("POST", "/api/internal/profile-requests", undefined, { authorization: `Bearer ${launched.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}` },
+      { fromBotId: botId, fromThreadId: hall.threadId, changes: { title: "Scout" }, reason: "asked" });
+    expect(proposed.body.state, JSON.stringify(proposed.body)).toBe("applied");
+    const undo = (who: string) => server.answer("POST", `/api/threads/${hall.threadId}/undo`, who, {}, { requestId: proposed.body.requestId });
+    for (const other of [ana, bia]) {
+      const kept = await undo(other);
+      expect([kept.status, String(kept.body.error)]).toEqual([403, expect.stringMatching(REFUSAL)]);
+    }
+    expect((await undo(manager)).body).toMatchObject({ ok: true, undone: true });
+  }, 90_000);
+
+  it("in the copy a routine's run leaves in the owner's chat, is the owner's alone to answer", async () => {
+    // Its own bot: the turns the tests above leave running hold the other one.
+    const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Rita", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+    const botId = (made.body.bot as { id: string }).id;
+    expect((await server.answer("PATCH", `/api/bots/${botId}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+    const chats = async () => ((await server.answer("GET", "/api/bots", owner)).body.bots as { id: string; tasks: { threadId: string }[] }[]).find((bot) => bot.id === botId)!.tasks.map((one) => one.threadId);
+    // A member's routine that names no private chat is the bot's place's: its chats are the bot's owner's (ADR 0011, 2.1).
+    const routine = await server.answer("POST", "/api/routines", writer, {}, {
+      name: "Inbox watch", prompt: "run it", botId, enabled: false,
+      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
+    });
+    expect(routine.status, JSON.stringify(routine.body)).toBe(201);
+    const launched = await launchedBy(() => server.answer("POST", `/api/routines/${(routine.body.routine as { id: string }).id}/run`, writer));
+    const socket = connect(launched.askSocket, () => socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "Bash", input: { command: "echo hi" } })}\n`));
+    socket.on("error", () => {});
+    let at = "", copy: Line | undefined;
+    await expect.poll(async () => {
+      for (const threadId of await chats()) {
+        copy = (await lines(threadId)).find((line) => line.automation && line.card?.requestId);
+        if (copy) return (at = threadId);
+      }
+      return "";
+    }, { timeout: 30_000 }).not.toBe("");
+    for (const other of [writer, bia, manager]) {
+      for (const threadId of [at, copy!.automation!.executionThreadId]) {
+        const answer = await respond(other, threadId, copy!.card!.requestId!);
+        expect([answer.status, answer.body.error]).toEqual([404, "no such conversation"]);
+      }
+    }
+    expect((await respond(owner, at, copy!.card!.requestId!)).status).toBe(200);
+  }, 90_000);
+});
