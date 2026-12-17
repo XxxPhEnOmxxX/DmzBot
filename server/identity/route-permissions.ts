@@ -378,6 +378,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["POST"], "history/rollback"),
   ownerToo(["GET", "POST"], "skills"),
   ownerToo(["GET", "PATCH", "DELETE"], "skills/:name"),
+  ownerToo(["POST", "DELETE"], "skills/:name/all-bots"),
   ownerToo(["POST"], "skill-template"),
   ownerToo(["PUT"], "skills-library"),
   ownerToo(["DELETE"], "skills-library/:name"),
