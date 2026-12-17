@@ -10,7 +10,6 @@
 //     nothing of theirs is sent to the connected-apps service.
 // Security: 0600 files in a 0700 folder that no backup carries and no bot box binds; a member's key and sign-in are pinned
 // to the server's address, so an admin re-pointing a server never sends them on.
-import { loginUsableBy, type LoginBots } from "../shared/logins.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -197,7 +196,7 @@ export interface PeopleConnectionsOptions {
   onChanged?: (person: string, kind: ConnectionKind, id: string) => void;
   fetchImpl?: typeof fetch;
   /** A Vault item a saved key points at. */
-  vaultSecret?: (id: string) => { value: string; person?: string; bots: LoginBots } | null | undefined;
+  vaultSecret?: (id: string) => { value: string; person?: string } | null | undefined;
 }
 
 /** Each member's own connections: never read by a route that answers with them, never copied into a turn but theirs. */
@@ -350,14 +349,15 @@ export class PeopleConnections {
     });
   }
 
-  /** `botId`: the bot it is for, when it is for one. */
-  key(person: string, name: string, url: string, botId?: string): PersonKey | null {
+  /** Which bots it serves is My connections' choice (`allows`), for a key in the Vault too: the Vault item's own list is
+   * for its other uses, and a member can't widen it there. */
+  key(person: string, name: string, url: string): PersonKey | null {
     const held = this.keys().people[person]?.servers[name];
     if (!held || held.url !== url) return null;
     if (!held.vaultItem) return held;
     const secret = this.options.vaultSecret?.(held.vaultItem);
-    // Security: only the person's own item, and only for a bot the Vault lets use it.
-    if (!secret || secret.person !== person || (botId !== undefined && !loginUsableBy(secret, botId))) return null;
+    // Security: only the person's own item.
+    if (!secret || secret.person !== person) return null;
     return { ...held, value: personKeyHeader([held.header], secret.value).value };
   }
   putKey(person: string, email: string, name: string, key: PersonKey): void {
@@ -403,8 +403,8 @@ export class PeopleConnections {
     return manager;
   }
   /** The member's own sign-in and key for a personal server, to test it as them. */
-  connection(person: string, name: string, url: string, botId?: string): { oauth: McpOAuthManager; key?: PersonKey } {
-    const key = this.key(person, name, url, botId);
+  connection(person: string, name: string, url: string): { oauth: McpOAuthManager; key?: PersonKey } {
+    const key = this.key(person, name, url);
     return { oauth: this.oauth(person), ...(key ? { key } : {}) };
   }
   /** Managers with a flow that may be waiting for its callback (made in this process). */

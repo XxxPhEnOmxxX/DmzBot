@@ -25,8 +25,11 @@ const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const CHATS: Record<string, string> = { "ada-chat": ADA, "bia-chat": BIA };
 const KEY = "ada-notes-key-0000000001";
 const bot = { id: "scout", name: "Scout", color: "#000" };
+/** Who holds connectors.manage now. */
+let managers = new Set([ADA]);
 
 function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown> } = {}) {
+  managers = new Set([ADA]);
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-own-card-"));
   const cfg = { mcpServers: { ...options.servers } } as unknown as AppConfig;
   const threads = new Map<string, Message[]>();
@@ -55,7 +58,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
   const mcpOAuth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") });
   const host = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => true, manages: (person: string) => person === ADA, active: () => true, canChat: () => true, botOwner: () => ADA, bots: () => [] },
+    server: { available: () => true, manages: (person: string) => managers.has(person), active: () => true, canChat: () => true, botOwner: () => ADA, bots: () => [] },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => (CHATS[threadId] ? `member:${CHATS[threadId]}` : "team"), requester: (threadId) => CHATS[threadId] ?? null, mint: () => "tok", mcpOAuth,
     botMcp: () => Object.fromEntries(Object.entries(cfg.mcpServers ?? {}).map(([name, raw]) => [name, { type: "http", ...(raw as object) } as McpServerSpec])),
@@ -94,10 +97,15 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
   };
   const add = async (extra: Record<string, unknown> = {}, threadId = "ada-chat") =>
     tool({ action: "add", name: "notes", url: "https://notes.example.com/mcp", headers: { Authorization: { secretRef: await typed(threadId) } }, ...extra }, threadId);
-  const mounted = async (threadId = "ada-chat") => (await host.turnMcp(bot, threadId, "gen")).notes as { headers: Record<string, string> } | undefined;
+  const mounted = async (threadId = "ada-chat", by = bot) => (await host.turnMcp(by, threadId, "gen")).notes as { headers: Record<string, string> } | undefined;
   const stored = () => (cfg.mcpServers as Record<string, { enabled?: boolean; headers: Record<string, string> }> | undefined)?.notes;
   const everything = (answer: string) => answer + JSON.stringify([cfg.mcpServers, [...threads.values()]]) + readFileSync(join(dataDir, "people-connections", "mcp-keys.json"), "utf8");
-  return { host, config, vaultStore, add, tool, typed, mounted, stored, everything, cards: () => [...threads.values()].flat() };
+    /** The person presses "turn on" on the card in their chat. */
+  const press = async (threadId = "ada-chat") => {
+    const card = rows(threadId).findLast((row) => row.card?.mcpRequest)!;
+    return (await chat.mcpRequests.respond({ botId: bot.id, threadId, requestId: card.card!.requestId!, behavior: "allow" }, true))!.body.result as { state: string };
+  };
+  return { press, host, config, vaultStore, add, tool, typed, mounted, stored, everything, cards: () => [...threads.values()].flat() };
 }
 
 describe("a server added with a person's own key", () => {
@@ -124,10 +132,6 @@ describe("a server added with a person's own key", () => {
     // Another person's pointer to hers is worth nothing.
     app.host.people.putKey(BIA, "bia@acme.test", "notes", { url: "https://notes.example.com/mcp", header: "Authorization", value: "", vaultItem: item.id });
     expect(await app.mounted("bia-chat")).toBeUndefined();
-    app.vaultStore.updateSecret(item.id, { bots: [] });
-    expect(await app.mounted()).toBeUndefined();
-    app.vaultStore.updateSecret(item.id, { bots: [bot.id] });
-    expect(await app.mounted()).toBeDefined();
     await app.host.forgetPerson(ADA);
     expect(await app.mounted()).toBeUndefined();
   });
@@ -154,6 +158,19 @@ describe("a server added with a person's own key", () => {
     expect(app.host.scopes.scope("mcp", "notes")).toBe("team");
   });
 
+  it("serves the bots its owner allows in My connections, whichever bot's card took it", async () => {
+    const app = setup();
+    await app.add();
+    app.config.setEnabled("notes", true);
+    const second = { ...bot, id: "second" };
+    app.host.people.setBot(ADA, "second", ADA, true);
+    expect(await app.mounted("ada-chat", second)).toMatchObject({ headers: { Authorization: `Bearer ${KEY}` } });
+    app.host.people.setBot(ADA, "second", ADA, false);
+    expect(await app.mounted("ada-chat", second)).toBeUndefined();
+    app.host.people.setBot(ADA, bot.id, ADA, false);
+    expect(await app.mounted()).toBeUndefined();
+  });
+
   it("takes another person's own key for it from their chat, and nobody else's changes", async () => {
     const app = setup();
     await app.add();
@@ -164,6 +181,28 @@ describe("a server added with a person's own key", () => {
     expect(await app.mounted("bia-chat")).toMatchObject({ headers: { Authorization: "Bearer bia-notes-key-0000000002" } });
     expect(await app.mounted()).toMatchObject({ headers: { Authorization: `Bearer ${KEY}` } });
     expect(app.stored()!.headers.Authorization).toBe("");
+  });
+
+  it("is turned on by its card only while whoever answers may still manage connectors", async () => {
+    const app = setup();
+    await app.add();
+    managers = new Set();
+    expect((await app.press()).state).toBe("failed");
+    expect(app.stored()!.enabled).toBe(false);
+    const still = setup();
+    await still.add();
+    expect((await still.press()).state).toBe("applied");
+    expect(still.stored()!.enabled).toBe(true);
+  });
+
+  it("gets no card to turn it on from a member's turn", async () => {
+    const app = setup();
+    await app.add();
+    const before = app.cards().filter((row) => row.card?.mcpRequest).length;
+    const answer = await app.tool({ action: "enable", name: "notes" }, "bia-chat");
+    expect(answer.status).toBe(403);
+    expect(app.cards().filter((row) => row.card?.mcpRequest)).toHaveLength(before);
+    expect(app.stored()!.enabled).toBe(false);
   });
 
   it("leaves a server added with no key of anyone's own the company's", async () => {

@@ -53,6 +53,8 @@ export interface InternalMcpDeps {
   guestDriven(): boolean;
   /** True off a Team Cloud; on one, the person this turn acts for is an owner or admin. */
   teamAdmin(): boolean;
+  /** Whether the person whose private chat this is manages connectors now: asked when they answer a card. */
+  answererManages?(): boolean;
   /** The bot's tool selection reaches this server; never widened here. */
   canUse(name: string): boolean;
   config: McpConfig;
@@ -410,6 +412,10 @@ export async function applyMcpChange(deps: Deps, request: Pick<McpChangeRequest,
     return { state: "failed", text: `${name} changed since you were asked, so nothing was applied.`, note: serverLine(language, "server.mcp.card.changedSince", { name }) };
   }
   if (fields && !deps.redeem(trimmedRefs(fields), name).ok) return { state: "expired", text: MCP_KEY_EXPIRED, note: serverLine(language, "server.mcp.card.keyExpired") };
+  // Security: a server that is each person's is turned on only by someone who may still manage connectors.
+  if (request.action === "enable" && deps.personal().includes(name) && deps.answererManages?.() === false) {
+    return { state: "failed", text: ASK_ADMIN, note: serverLine(language, "server.mcp.card.askAdmin", { name }) };
+  }
   const approved: Ctx = { ...deps, approved: true, fullAccess: () => true, teamAdmin: () => true, decide: () => {}, activity: () => {} };
   const outcome = await act(approved, { ...fields, action: request.action, name }, new AbortController().signal);
   if ("error" in outcome) return outcome.busy ? { state: "busy" } : { state: "failed", text: outcome.error };

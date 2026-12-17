@@ -321,14 +321,14 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     return { signIn: address === postizCloud() ? postizSignInUrl() : null, key: postizKeyUrl(address) };
   };
 
-  const personSpec = async (person: string, name: string, spec: Extract<McpServerSpec, { url: string }>, botId: string): Promise<McpServerSpec | null> => {
+  const personSpec = async (person: string, name: string, spec: Extract<McpServerSpec, { url: string }>): Promise<McpServerSpec | null> => {
     const manager = people.oauth(person);
     const at = ownTargets(name, spec.url);
     if (at.signIn && manager.authState(name, at.signIn) === "signed-in") {
       const token = await manager.accessToken(name, at.signIn);
       if (token) return { ...spec, url: at.signIn, headers: { Authorization: `Bearer ${token}` } };
     }
-    const key = people.key(person, name, at.key, botId);
+    const key = people.key(person, name, at.key);
     // The team's own headers never ride along: only this person's.
     return key ? { ...spec, url: at.key, headers: { [key.header]: key.value } } : null;
   };
@@ -346,7 +346,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return (wasSignedIn ? at.signIn : at.key) === url;
     };
     const holds = () => turnPerson(threadId, undefined, botId) === person && scopes.scope("mcp", name) === "person" && atThatAddress()
-      && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url, botId))) === sent);
+      && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url))) === sent);
     return Object.assign(own, { [MCP_CALL_CHECK]: holds } satisfies GuardedMcp);
   };
 
@@ -389,6 +389,12 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return scopes.scope("app", slug);
     },
     /** Off a Team Cloud, always; on one, the person this turn acts for is its owner or an admin, as Settings requires. */
+    /** Server mode: whether the person whose private chat this is manages connectors now, turn or no turn. */
+    chatPersonManages(threadId: string): boolean {
+      if (!rules) return true;
+      const member = audienceMember(deps.audienceOf(threadId));
+      return member !== null && rules.manages(member);
+    },
     actsForAdmin(threadId: string, generation?: string): boolean {
       if (!team) return true;
       const person = actingFor(threadId, generation);
@@ -525,7 +531,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       for (const name of names) {
         const spec = all[name];
         if (!spec || !("url" in spec)) continue;
-        const own = await personSpec(person, name, spec, bot.id);
+        const own = await personSpec(person, name, spec);
         if (own && "url" in own) out[name] = rules ? checkedAtEachCall(own, person, name, own.url, threadId, bot.id) : own;
       }
       return out;

@@ -93,6 +93,7 @@ export function createMcpChat(deps: McpChatDeps) {
       fullAccess: () => fullAccessForSource(sender.id, threadId),
       guestDriven: () => cloudGuestDriven(threadId),
       teamAdmin: () => teamConnections.actsForAdmin(threadId, generation),
+      answererManages: () => teamConnections.chatPersonManages(threadId),
       canUse: (name) => canUseMcpServer(sender.toolScope, name),
       config: deps.mcpConfig(), cfg: () => cfg, personal: () => teamConnections.personMcp(),
       authState: (name, url) => mcpOAuth.authState(name, url),
@@ -100,7 +101,7 @@ export function createMcpChat(deps: McpChatDeps) {
       signOut: async (name, url) => { await mcpOAuth.signOut(name, url); broadcast({ kind: "mcp.changed" }); },
       testAs: (name, url) => {
         const person = teamConnections.turnPerson(threadId, generation, sender.id);
-        return person ? teamConnections.people.connection(person, name, url, sender.id) : null;
+        return person ? teamConnections.people.connection(person, name, url) : null;
       },
       redeem: (body, server, own) => deps.secretCards().redeemMcpServer(body, sender.id, threadId, server, own),
       ownKey: (name, { person, item, header }) => {

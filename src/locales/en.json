@@ -368,6 +368,7 @@
   "server.mcp.card.newClientSecret": "new OAuth client secret",
   "server.mcp.card.keyExpired": "The key expired before this was answered.",
   "server.mcp.card.gone": "{name} no longer exists.",
+  "server.mcp.card.askAdmin": "Ask a workspace admin to turn {name} on.",
   "server.mcp.card.changedSince": "{name} changed after this was asked, so nothing was applied.",
   "server.mcp.card.restarted": "DmzBot restarted, so this request expired.",
   "server.mcp.card.failed": "This change couldn't be applied.",
