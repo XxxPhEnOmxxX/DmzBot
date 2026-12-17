@@ -10,6 +10,7 @@ Host de conexões ligado por pessoa, apps e "Minhas conexões", concessão por b
 - Rotina com coleta nativa e resumo do bot sem pessoa ainda leem a conta da empresa (testado: não chegam à de ninguém). O PR 3 fecha.
 - IMAP, inclusive código de login por e-mail, é um cofre só por instalação (2026-12-17-35).
 - App que a empresa não conectou vira de cada pessoa no primeiro uso; agir como admin pelo chat pede `connectors.manage`; o colega deixa de receber livre/ocupado pelo representante.
+- No modo servidor, "agir como admin" (servidor MCP da empresa e `publish_to_repo`) vale pela pessoa que o portão confere (`turnActorOf`; numa rotina, o autor, enquanto ativo). Conexão pessoal continua só na conversa privada da própria pessoa (`requester`).
 - Sem caixa, o Gmail da empresa para de servir nos turnos e a tela diz o motivo.
 - Fixtures: exceção `DMZ_TEST_COMPANY_APPS`, lista fechada, recusada em release.
 
