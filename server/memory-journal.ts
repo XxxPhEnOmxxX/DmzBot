@@ -356,7 +356,7 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
   if (change.threadId) entry.threadId = change.threadId;
   if (revertUnavailableReason) entry.revertUnavailableReason = revertUnavailableReason;
   // A row written after a forget, such as the turn's own diff, still starts from the text before it.
-  if (holdsForgotten(botId, before ?? "") || holdsForgotten(botId, diff.text)) entry = withoutText(entry);
+  if (holdsForgotten(botId, linesOnlyIn(before, after))) entry = withoutText(entry);
   enqueue(botId, entry);
   return entry;
 }
@@ -367,6 +367,18 @@ const withoutText = (entry: MemoryJournalEntry): MemoryJournalEntry => ({ ...ent
 
 // Server mode only: there a journal and the list of what was forgotten belong to the same people.
 const holdsForgotten = (botId: string, text: string): boolean => forgetsPerAudience(botId) && isForgotten(text, botId);
+
+// Only what a change takes away, or undoing it would bring back, is checked: the rest of the document is there anyway,
+// and checking costs a hash per word.
+function linesOnlyIn(text: string | null, other: string | null): string {
+  const kept = new Set((other ?? "").split("\n"));
+  return (text ?? "").split("\n").filter((line) => !kept.has(line)).join("\n");
+}
+
+function currentText(botId: string, path: string): string | null {
+  const doc = readMemoryDoc(botId, path);
+  return doc.exists ? doc.text : null;
+}
 
 /** Takes the text out of every row of this journal that mentions what was just forgotten, rows still being appended too. */
 export function scrubMemoryJournal(botId: string, mentions: (text: string) => boolean): void {
@@ -438,7 +450,7 @@ export function revertMemoryChange(botId: string, entryId: string, opts: { threa
   const entry = readMemoryJournal(botId, MAX_ROWS).find((row) => row.id === entryId);
   if (!entry) return { ok: false, status: 404, error: "no such memory change" };
   if (!entry.canRevert) return { ok: false, status: 400, error: entry.revertUnavailableReason ?? "this change cannot be reverted" };
-  if (holdsForgotten(botId, entry.before ?? "")) return { ok: false, status: 400, error: FORGOTTEN_REASON };
+  if (holdsForgotten(botId, linesOnlyIn(entry.before, currentText(botId, entry.path)))) return { ok: false, status: 400, error: FORGOTTEN_REASON };
   try {
     if (entry.kind === "created") {
       if (entry.path === MEMORY_INDEX) {

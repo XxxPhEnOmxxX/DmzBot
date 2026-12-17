@@ -48,6 +48,21 @@ describe("what a forget reaches", () => {
     expect(isForgotten("quartzo", ANA)).toBe(false);
   });
 
+  it("agrees with the plain matcher around punctuation, and knows a long passage by its beginning", () => {
+    const room = "forgetter--room-boundaries";
+    for (const passage of ["abc++", "(ana)", "café - leite", "d'água."]) {
+      rememberForgotten(passage, passageMatcher(passage)!, room);
+      for (const text of [passage, `x ${passage} y`, `x${passage}`, `${passage}x`, `"${passage}",`]) {
+        expect([passage, text, isForgotten(text, room)]).toEqual([passage, text, passageMatcher(passage)!(text)]);
+      }
+    }
+    const long = "um dois três quatro cinco seis sete oito nove dez";
+    rememberForgotten(long, passageMatcher(long)!, room);
+    expect(isForgotten(`antes ${long} depois`, room)).toBe(true);
+    expect(isForgotten("um dois três quatro cinco seis sete oito e mais", room)).toBe(true);
+    expect(isForgotten("um dois três quatro cinco seis sete", room)).toBe(false);
+  });
+
   it("is the room's when the forget came from a room", () => {
     rememberForgotten("topázio azul", passageMatcher("topázio azul")!, ROOM);
     expect(isForgotten("o topázio azul", ROOM)).toBe(true);
