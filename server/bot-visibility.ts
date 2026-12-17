@@ -409,7 +409,12 @@ export class VisibleSet {
 
   /** Server mode: a routine someone else made on a bot. A room's routines are the room's, whoever made them. */
   anothersRoutine(routine: RoutineRef): boolean {
-    return typeof routine.createdBy === "string" && !routine.groupId && routine.createdBy !== (this.audiences?.person ?? null);
+    return this.viewer.kind === "member" && typeof routine.createdBy === "string" && !routine.groupId && routine.createdBy !== (this.audiences?.person ?? null);
+  }
+
+  /** Server mode: a webhook or app trigger someone made on a bot is theirs, and who manages bots'. A room's is the room's. */
+  automationShown(item: RoutineRef): boolean {
+    return !this.anothersRoutine(item) || (this.viewer.kind === "member" && this.viewer.manages === true);
   }
 
   /** Server mode. A routine is its author's; who manages bots sees it too, to pause it or take it over, and none of its
@@ -528,6 +533,7 @@ export interface StreamSeen {
 export interface FrameContext {
   visible: VisibleSet;
   webhook: (webhookId: string) => { botId: string; groupId?: string } | undefined;
+  appTrigger?(triggerId: string): RoutineRef | null | undefined;
   freshBot: (botId: string) => Record<string, unknown> | undefined;
   freshGroup: (groupId: string) => Record<string, unknown> | undefined;
 }
@@ -734,11 +740,25 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
       const run = field("run");
       return routineRunVisible(run, visible) ? payload : undefined;
     }
-    case "webhook":
-      return webhookVisible(field("webhook"), visible) ? payload : undefined;
+    case "webhook": {
+      const webhook = field("webhook");
+      if (!webhookVisible(webhook, visible)) return visible.is(payload.formerAuthor) ? { kind: "webhook.deleted", webhookId: webhook.id } : undefined;
+      return { ...payload, webhook: automationForViewer(webhook, visible) };
+    }
     case "webhook.attempt": {
+      // What came in and why it failed are its author's alone.
       const webhook = ctx.webhook(str(field("attempt").webhookId));
-      return webhook && webhookVisible(webhook, visible) ? payload : undefined;
+      return webhook && webhookVisible(webhook, visible) && !visible.anothersRoutine(webhook) ? payload : undefined;
+    }
+    case "app-trigger": {
+      const trigger = field("trigger");
+      if (!visible.bot(str(payload.botId))) return undefined;
+      if (!visible.automationShown(trigger)) return visible.is(payload.formerAuthor) ? { kind: "app-trigger.deleted", triggerId: trigger.id } : undefined;
+      return { ...payload, trigger: automationForViewer(trigger, visible) };
+    }
+    case "app-trigger.attempt": {
+      const trigger = ctx.appTrigger?.(str(field("attempt").triggerId));
+      return visible.bot(str(payload.botId)) && trigger && !visible.anothersRoutine(trigger) ? payload : undefined;
     }
     case "runtime":
       return visible.thread(str(field("event").threadId)) ? payload : undefined;
@@ -781,10 +801,23 @@ export function noteSeen(payload: Record<string, unknown>, seen: StreamSeen): vo
 }
 
 /** A room webhook's attempts preview what it posted there, so it is shown only to someone who sees the room as well as the bot. */
-export function webhookVisible(value: { botId?: unknown; groupId?: unknown }, visible: Pick<VisibleSet, "everything" | "bot" | "group">): boolean {
+export function webhookVisible(value: RoutineRef, visible: Pick<VisibleSet, "everything" | "bot" | "group" | "automationShown">): boolean {
+  if (!visible.automationShown(value)) return false;
   if (visible.everything) return true;
   if (typeof value.botId !== "string" || !visible.bot(value.botId)) return false;
   return typeof value.groupId !== "string" || !value.groupId || visible.group(value.groupId);
+}
+
+/** A webhook or app trigger as one person is sent it: when someone else made it, without what went wrong or came in,
+ * and without the id of a conversation they may not read. The same object when it is theirs. */
+export function automationForViewer<T extends RoutineRef>(item: T, visible: VisibleSet): T {
+  if (!visible.anothersRoutine(item)) return item;
+  const shown = { ...item } as Record<string, unknown> & { problem?: { text?: string }; remote?: { error?: string } };
+  delete shown.verificationSample;
+  if (shown.problem?.text !== undefined) shown.problem = { ...shown.problem, text: "" };
+  if (shown.remote?.error !== undefined) { const { error: _error, ...remote } = shown.remote; shown.remote = remote; }
+  for (const key of ["sourceThreadId", "preferredThreadId", "lastReportedThreadId"] as const) if (typeof shown[key] === "string" && visible.hides(shown[key] as string)) delete shown[key];
+  return shown as T;
 }
 
 export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean {

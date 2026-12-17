@@ -25,6 +25,8 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
   perPerson?: boolean;
   /** Server mode: whether this person holds bots.manage. */
   managesBots?(person: string): boolean;
+  /** Server mode: the webhook or app trigger with this id. */
+  automation?(id: string): { createdBy?: string; groupId?: string } | undefined;
   /** index.ts's routines, made after this host. */
   routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
   authors: Pick<ReturnType<typeof createCloudRoutineAuthors>, "forget" | "wrote" | "writer" | "remove"> | null;
@@ -52,6 +54,12 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     if (person !== null && person !== at) return manages && author !== undefined && !routine.sourceThreadId && !deps.ownBot?.(routine.botId as string);
     return author === undefined || manages;
   };
+  /** Server mode: a webhook or app trigger someone made is known to a turn only in its author's conversations and in
+   * the private chat of who manages bots. */
+  const automationInTurn = (item: { createdBy?: string; groupId?: string }, threadId: string): boolean => {
+    const at = deps.privateTo(threadId);
+    return !item.createdBy || Boolean(item.groupId) || (at !== null && (at === item.createdBy || deps.managesBots?.(at) === true));
+  };
   /** A routine whose writer left runs as `to`'s (a person key; null: nobody's, whose asks go to the Admins), and stops
    * reporting into a chat of the person who left. */
   const hand = (id: string, left: string, to: string | null): void => {
@@ -77,6 +85,7 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
       return routine ? home(routine) : null;
     },
     inTurn,
+    automationInTurn,
     /** On a team, who a routine's chats are opened as: its person for a private one; the team (nobody, or outside work)
      * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. On a server only a
      * private one has an opener: another's chats are the bot's owner's (conversation-person.ts). Null in local mode. */
@@ -119,10 +128,13 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
       return { ...body, resultsThreadId: threadId ?? RESULTS_JUST_ME };
     },
     /** Why a bot's change to a trigger by id is refused in this conversation: one that lives in someone else's private chat. */
-    hiddenTrigger(request: { kind: string; proposal?: { routineId?: string } }, threadId: string): string | null {
+    hiddenTrigger(request: { kind: string; proposal?: { routineId?: string }; operation?: { webhookId?: string; triggerId?: string } }, threadId: string): string | null {
       const id = request.kind === "schedule" ? request.proposal?.routineId : undefined;
       const named = id ? heldRoutineOf(deps.routines(), id) : undefined;
-      return named && !inTurn(named, threadId) ? NO_SUCH_TRIGGER : null;
+      if (named && !inTurn(named, threadId)) return NO_SUCH_TRIGGER;
+      const other = request.operation?.webhookId ?? request.operation?.triggerId;
+      const item = other ? deps.automation?.(other) : undefined;
+      return item && !automationInTurn(item, threadId) ? NO_SUCH_TRIGGER : null;
     },
     /** The leave clean-up's part in routines. */
     leaving: {

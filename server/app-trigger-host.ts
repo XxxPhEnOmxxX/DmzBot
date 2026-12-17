@@ -1,5 +1,6 @@
 // Wires app-event automations into the server: the manager, the routes the app and the bot tools use, and the chat
 // receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
+import { automationForViewer, type VisibleSet } from "./bot-visibility.ts";
 import { editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 
@@ -39,7 +40,7 @@ export interface AppTriggerHostDeps {
   canChooseEventThread?: (botId: string, threadId: string) => boolean;
   botState: (botId: string) => "ready" | "busy" | "missing";
   timeZone: () => string;
-  visibleBot: (auth: RequestAuth, botId: string) => boolean;
+  visible: (auth: RequestAuth) => VisibleSet;
   emit: (frame: Record<string, unknown>) => void;
   audit: (row: { threadId: string; requestId: string; botId: string; botName: string; tool: string; summary: string }) => void;
   broker?: AppTriggerBroker;
@@ -56,6 +57,7 @@ export interface InternalTriggerContext {
   canCommit: () => boolean;
   /** Whether this turn may know of the routine: on a Team Cloud one that lives in someone's private chat only in theirs. */
   routineShown?: (routine: Routine) => boolean;
+  automationKnown: (item: { createdBy?: string; groupId?: string }) => boolean;
   /** Server mode: whoever asked for this turn. */
   by?: Editor;
 }
@@ -112,10 +114,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if (!path.startsWith("/api/app-triggers")) return PASS;
     try {
       if (path === "/api/app-triggers" && method === "GET") {
-        const snapshot = manager.snapshot();
-        const shown = snapshot.triggers.filter((trigger) => deps.visibleBot(auth, trigger.botId));
-        const ids = new Set(shown.map((trigger) => trigger.id));
-        return json(res, 200, { ...snapshot, triggers: shown, attempts: snapshot.attempts.filter((attempt) => ids.has(attempt.triggerId)) });
+        return json(res, 200, snapshotFor(auth));
       }
       if (path === "/api/app-triggers/events" && method === "GET") {
         const bot = deps.store.bot(url.searchParams.get("botId") ?? "");
@@ -124,7 +123,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       }
       if (path === "/api/app-triggers/sync" && method === "POST") {
         await manager.reconcile();
-        return json(res, 200, manager.snapshot());
+        return json(res, 200, snapshotFor(auth));
       }
       if (path === "/api/app-triggers" && method === "POST") {
         const body = (await readBody(req)) as Record<string, unknown>;
@@ -145,6 +144,9 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       const match = path.match(/^\/api\/app-triggers\/([\w-]+)(?:\/(test))?$/);
       if (!match) return PASS;
       const id = match[1]!;
+      // Someone else's does not exist for who does not manage bots.
+      const known = manager.get(id), seen = deps.visible(auth);
+      if (known && !(seen.bot(known.botId) && seen.automationShown(known))) return json(res, 404, { error: "no such automation" });
       if (match[2] === "test" && method === "POST") {
         const result = await manager.runNow(id, editorOf(auth));
         return result ? json(res, 202, result) : json(res, 404, { error: "no such automation" });
@@ -162,7 +164,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
           ...(typeof body.sameConversation === "boolean" ? { sameConversation: body.sameConversation } : {}),
         };
         const trigger = await manager.update(id, patch, {}, editorOf(auth));
-        return trigger ? json(res, 200, { trigger }) : json(res, 404, { error: "no such automation" });
+        return trigger ? json(res, 200, { trigger: automationForViewer(trigger, seen) }) : json(res, 404, { error: "no such automation" });
       }
       if (!match[2] && method === "DELETE") {
         return await manager.remove(id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such automation" });
@@ -171,6 +173,14 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     } catch (error) {
       return json(res, status(error), { error: error instanceof Error ? error.message : String(error) });
     }
+  };
+
+  const snapshotFor = (auth: RequestAuth) => {
+    const seen = deps.visible(auth), snapshot = manager.snapshot();
+    const shown = snapshot.triggers.filter((trigger) => seen.bot(trigger.botId) && seen.automationShown(trigger));
+    // What came in and why it failed are its author's alone.
+    const own = new Set(shown.filter((trigger) => !seen.anothersRoutine(trigger)).map((trigger) => trigger.id));
+    return { ...snapshot, triggers: shown.map((trigger) => automationForViewer(trigger, seen)), attempts: snapshot.attempts.filter((attempt) => own.has(attempt.triggerId)) };
   };
 
   /** The bot's side: trigger_info list and events, for the bot whose turn holds the capability. */
@@ -190,7 +200,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     const ownerId = target.forBot?.botId ?? context.from.id;
     const listing = listTriggers({
       botId: ownerId, triggerId: url.searchParams.get("triggerId") ?? undefined, routines: deps.routines().listRoutines().filter((routine) => context.routineShown?.(routine) ?? true),
-      webhooks: deps.webhooks.list(), appTriggers: manager.list(), runs: deps.routines().listRuns(), timeZone: deps.timeZone(), now: Date.now(),
+      webhooks: deps.webhooks.list().filter(context.automationKnown), appTriggers: manager.list().filter(context.automationKnown), runs: deps.routines().listRuns(), timeZone: deps.timeZone(), now: Date.now(),
     });
     const shown = listing.trigger;
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);

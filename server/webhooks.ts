@@ -68,6 +68,7 @@ export interface WebhookManagerOptions {
   canChooseEventThread?: (botId: string, threadId: string, author?: string) => boolean;
   botState: (botId: string) => "ready" | "busy" | "missing";
   enqueue: (input: {
+    createdBy?: string;
     webhookId: string;
     webhookName: string;
     prompt: string;
@@ -96,7 +97,7 @@ export interface WebhookManagerOptions {
 }
 
 export type WebhookManagerEvent =
-  | { kind: "webhook"; webhook: WebhookTrigger }
+  | { kind: "webhook"; webhook: WebhookTrigger; formerAuthor?: string }
   | { kind: "webhook.deleted"; webhookId: string }
   | { kind: "webhook.attempt"; attempt: WebhookAttempt };
 
@@ -562,7 +563,7 @@ export class WebhookManager {
     }
     if (patch.preferredThreadId) trigger.preferredThreadId = patch.preferredThreadId;
     else if (patch.preferredThreadId === null || clean.botId !== trigger.botId || clean.groupId) delete trigger.preferredThreadId;
-    const claimed = this.options.authority?.editing("webhook", trigger, { botIds: [trigger.botId, clean.botId], enabled: patch.enabled, changed: differs(trigger, { ...clean, preferredThreadId: patch.preferredThreadId === undefined ? trigger.preferredThreadId : patch.preferredThreadId }, ["prompt", "botId", "runOn", "delivery", "groupId", "eventTypes", "payloadFilter", "maxPendingRuns", "sameConversation", "preferredThreadId"].filter((key) => Object.hasOwn(patch, key))) }, by);
+    const was = trigger.createdBy, claimed = this.options.authority?.editing("webhook", trigger, { botIds: [trigger.botId, clean.botId], enabled: patch.enabled, changed: differs(trigger, { ...clean, preferredThreadId: patch.preferredThreadId === undefined ? trigger.preferredThreadId : patch.preferredThreadId }, ["prompt", "botId", "runOn", "delivery", "groupId", "eventTypes", "payloadFilter", "maxPendingRuns", "sameConversation", "preferredThreadId"].filter((key) => Object.hasOwn(patch, key))) }, by);
     Object.assign(trigger, clean, { updatedAt: this.now() }); if (claimed) this.options.authority!.claim("webhook", trigger, claimed);
     if (!clean.eventTypes?.length) delete trigger.eventTypes;
     if (!clean.payloadFilter) delete trigger.payloadFilter;
@@ -573,7 +574,7 @@ export class WebhookManager {
       this.options.cancelQueued?.(trigger.id, "The webhook was paused before this delivery started");
     }
     this.save();
-    this.emit(trigger);
+    this.emit(trigger, was === trigger.createdBy ? undefined : was);
     return publicTrigger(trigger);
   }
 
@@ -879,6 +880,7 @@ export class WebhookManager {
       return { deliveryId, duplicate: false };
     }
     const run = this.options.enqueue({
+      ...(trigger.createdBy ? { createdBy: trigger.createdBy } : {}),
       webhookId: trigger.id,
       webhookName: trigger.name,
       prompt: eventPrompt(trigger, event, now, deliveryId),
@@ -979,8 +981,8 @@ export class WebhookManager {
     return attempt;
   }
 
-  private emit(trigger: StoredWebhookTrigger): void {
-    this.options.emit?.({ kind: "webhook", webhook: publicTrigger(trigger) });
+  private emit(trigger: StoredWebhookTrigger, formerAuthor?: string): void {
+    this.options.emit?.({ kind: "webhook", webhook: publicTrigger(trigger), ...(formerAuthor ? { formerAuthor } : {}) });
   }
 
   private assertWritable(): void {
