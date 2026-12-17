@@ -23,6 +23,8 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
   team: boolean;
   /** Server mode: a routine has a home, and nothing else of a team's here. */
   perPerson?: boolean;
+  /** Server mode: whether this person holds bots.manage. */
+  managesBots?(person: string): boolean;
   /** index.ts's routines, made after this host. */
   routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
   authors: Pick<ReturnType<typeof createCloudRoutineAuthors>, "forget" | "wrote" | "writer" | "remove"> | null;
@@ -38,10 +40,14 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
 export function createTeamRoutines(deps: TeamRoutinesDeps) {
   /** The person whose private chat a routine lives in on a Team Cloud and on a server; null anywhere else. */
   const home = (routine: RoutinePlace): string | null => (deps.team || deps.perPerson ? routineHome(routine, deps) : null);
-  /** A turn's bot tools reach a private routine only in its person's own conversations. */
-  const inTurn = (routine: RoutinePlace, threadId: string): boolean => {
-    const person = home(routine);
-    return person === null || person === deps.privateTo(threadId);
+  /** A turn's bot tools reach a private routine only in its person's own conversations, and on a server one that
+   * someone made on a bot only in its author's, or in the private chat of who manages bots. A turn with nobody behind it
+   * (a room's, say) reaches the rooms' own and those with no author. */
+  const inTurn = (routine: RoutinePlace & { createdBy?: string; groupId?: string }, threadId: string): boolean => {
+    const person = home(routine), at = deps.privateTo(threadId), author = routine.groupId ? undefined : routine.createdBy;
+    if (author !== undefined && author === at) return true;
+    if (person !== null && person !== at) return false;
+    return author === undefined || (at !== null && deps.managesBots?.(at) === true);
   };
   /** A routine whose writer left runs as `to`'s (a person key; null: nobody's, whose asks go to the Admins), and stops
    * reporting into a chat of the person who left. */

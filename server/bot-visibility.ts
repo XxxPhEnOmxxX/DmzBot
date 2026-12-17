@@ -32,7 +32,7 @@ export interface ThreadAudiences {
   roomGone?(groupId: string): boolean;
 }
 
-export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown };
+export type RoutineRef = { id?: unknown; botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown; /** Server mode: whose routine or run this is. */ createdBy?: unknown; /** Set on a run, not on a routine. */ routineId?: unknown };
 
 /** `all`: every bot and room. `person` and `manages` are server mode's: the signed-in person's key, and that they hold bots.manage, which gives the
  * settings of every bot and no conversation. */
@@ -398,10 +398,23 @@ export class VisibleSet {
     return this.audiences?.roomGone?.(groupId) ?? false;
   }
 
-  /** A routine that lives in someone's private chat is theirs alone in server mode: no other member and no admin. */
+  is(person: unknown): boolean {
+    return typeof person === "string" && person === this.audiences?.person;
+  }
+
+  /** Server mode: a routine someone else made on a bot. A room's routines are the room's, whoever made them. */
+  anothersRoutine(routine: RoutineRef): boolean {
+    return typeof routine.createdBy === "string" && !routine.groupId && routine.createdBy !== (this.audiences?.person ?? null);
+  }
+
+  /** Server mode. A routine is its author's; who manages bots sees it too, to pause it or take it over, and none of its
+   * runs. One in someone's private chat that they did not make is theirs alone: no other member and no admin. */
   routineShown(routine: RoutineRef): boolean {
+    const author = typeof routine.createdBy === "string" && !routine.groupId ? routine.createdBy : null;
+    if (author !== null && author === this.audiences?.person) return true;
     const home = this.audiences?.routineHome?.(routine) ?? null;
-    return home === null || home === this.audiences!.person;
+    if (home !== null && home !== this.audiences!.person) return false;
+    return author === null || (typeof routine.routineId !== "string" && this.viewer.kind === "member" && this.viewer.manages === true);
   }
 
   /** Whether `attachment` answers yes before it asks which conversations name the file: everything is visible, or it is
@@ -704,7 +717,8 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     }
     case "routine": {
       const routine = field("routine");
-      if (!routineVisible(routine, visible)) return undefined;
+      // Whoever just stopped being its author has it on screen: they are told to drop it.
+      if (!routineVisible(routine, visible)) return visible.is(payload.formerAuthor) ? { kind: "routine.deleted", routineId: routine.id } : undefined;
       const shown = routineForViewer(routine, visible);
       return shown === routine ? payload : { ...payload, routine: shown };
     }
@@ -772,11 +786,16 @@ export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean 
   return typeof value.botId === "string" && visible.bot(value.botId);
 }
 
+/** What a routine says went wrong or came out: its author's words, not for who only looks after the bot. */
+const AUTHORS_ONLY = ["checkTrouble", "scriptRun"] as const;
+
 /** A routine as one person is sent it: without the id of a conversation they may not read (the chat a teammate's
- * routine opened for its results). The same object when nothing is left out. */
-export function routineForViewer<T extends { sourceThreadId?: unknown; resultsThreadId?: unknown }>(routine: T, visible: VisibleSet): T {
-  if (!visible.filtersThreads) return routine;
-  const hidden = (["sourceThreadId", "resultsThreadId"] as const).filter((key) => typeof routine[key] === "string" && visible.hides(routine[key] as string));
+ * routine opened for its results), and, when someone else made it, without its error text. The same object when nothing
+ * is left out. */
+export function routineForViewer<T extends RoutineRef & { checkTrouble?: unknown; scriptRun?: unknown }>(routine: T, visible: VisibleSet): T {
+  const theirs = visible.anothersRoutine(routine) ? AUTHORS_ONLY.filter((key) => routine[key] !== undefined) : [];
+  if (!visible.filtersThreads && !theirs.length) return routine;
+  const hidden = [...theirs, ...(["sourceThreadId", "resultsThreadId"] as const).filter((key) => typeof routine[key] === "string" && visible.hides(routine[key] as string))];
   if (!hidden.length) return routine;
   const shown = { ...routine };
   for (const key of hidden) delete shown[key];

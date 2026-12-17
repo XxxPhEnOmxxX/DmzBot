@@ -43,7 +43,7 @@ Mudança 2026-12-13-04 (feature). Grilling: [Q78 a Q102](../../../../.superpower
 - **Na 2026-12-13-12:** conexões pessoais, integrações e gatilhos de entrada por webhook. `connections.own` e `webhooks.create` continuam no desconto.
 - **Na 2026-12-13-05:** autoridade dos agentes, loopback e confiança `service`, que continuam vendo tudo, mais sandbox e limites.
 - **Na 2026-12-13-11:** estrutura da empresa, departamentos, mapa, memória por unidade e Lead.
-- **Na 2026-12-13-10:** a autoridade de quem criou a rotina e as rotinas de sala. Limite até lá: a rotina criada pela tela, sem conversa privada, aparece na lista como do bot, e o nome, o prompt e a agenda dela aparecem a quem usa o bot e a quem tem `bots.manage`.
+- **Na 2026-12-13-10:** a autoridade de quem criou a rotina e as rotinas de sala. Desde a [2026-12-17-46](../../../changes/decisions.md#rotina-so-do-autor-na-lista), a rotina criada num bot compartilhado aparece só ao autor e a quem tem `bots.manage`, que pode pausá-la ou assumi-la sem ler o texto de erro nem as execuções; as de sala não mudam.
 - **Na 2026-12-13-14:** conexão entre bots de pessoas diferentes.
 - **Na 2026-12-13-06:** o código que só serve ao Cloud.
 - **Descartados pelo usuário:** compartilhar bot pelo dono, pedido de acesso e compartilhar conversa.

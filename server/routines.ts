@@ -104,7 +104,7 @@ export interface RoutinePackageStamp {
 }
 
 export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetryMark {
-  id: string;
+  id: string; /** Server mode: its routine's author when it was made, so it stays theirs when the routine is deleted. */ createdBy?: string;
   routineId: string;
   routineName: string;
   prompt?: string;
@@ -595,7 +595,7 @@ export class RoutineManager {
     if (routineBots(clean).some((botId) => this.targetState({ ...clean, botId }) === "missing")) throw new Error(this.missingTargetMessage(clean.target)); if (patch.computer || clean.botId !== routine.botId || patch.botIds) for (const botId of routineBots(clean)) refuseKeptComputer({ ...clean, botId }, this.options.teamComputer);
     const scheduleChanged = JSON.stringify(clean.schedule) !== JSON.stringify(routine.schedule);
     const scriptChanged = clean.script?.sha256 !== routine.script?.sha256;
-    const claimed = routineClaim(this.options.authority, routine, clean, patch, by); if (claimed?.enabled === false) clean.enabled = false; const enabledChanged = clean.enabled !== routine.enabled;
+    const was = routine.createdBy, claimed = routineClaim(this.options.authority, routine, clean, patch, by); if (claimed?.enabled === false) clean.enabled = false; const enabledChanged = clean.enabled !== routine.enabled;
     if (enabledChanged && clean.enabled && clean.schedule.type === "once" && clean.schedule.at <= now) throw new RoutineScheduleError("Its time has passed. Edit it to pick a new time.");
     const nextRunAt = !clean.enabled ? null : scheduleChanged || enabledChanged
       ? this.initialOccurrence(clean.schedule, now)
@@ -615,7 +615,7 @@ export class RoutineManager {
         // updatedAt doubles as the confirmation cards' optimistic revision: keep it monotonic within one ms.
         updatedAt: Math.max(now, routine.updatedAt + 1),
       });
-      if (claimed) this.options.authority!.claim("routine", routine, claimed); if (patch.enabled !== undefined) delete routine.heldFor;
+      if (claimed) this.options.authority!.claim("routine", routine, claimed); if (patch.enabled !== undefined) delete routine.heldFor; if (claimed) for (const run of this.runs) if (run.routineId === routine.id && run.status === "queued") run.createdBy = routine.createdBy;
       for (const key of ["botIds", "continuity", "sameConversation", "modelSelection", "overlap", "runOnStartup", "accounts", "access", "deliver", "computer", "useLentComputer"] as const) if (!clean[key]) delete routine[key]; const noLent = routine.sourceThreadId !== undefined || routine.installedPackage !== undefined; if (noLent) delete routine.useLentComputer; if (clean.useLentComputer !== true || !clean.enabled || noLent) clearedLent = clearQueuedLent(this.runs, routine.id);
       if (!codeFirst(clean)) for (const key of ["checks", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt"] as const) delete routine[key];
       if (!clean.checks) delete routine.checks;
@@ -630,7 +630,7 @@ export class RoutineManager {
     }, discardResults);
     for (const run of stopped?.cancelled ?? []) this.emitRun(run); for (const run of clearedLent) if (run.status === "queued") this.emitRun(run);
     interruptRunTurns(stopped?.waited ?? [], this.options);
-    this.emitRoutine(routine);
+    this.emitRoutine(routine, was === routine.createdBy ? undefined : was);
     return this.routineWithHealth(routine);
   }
 
@@ -1455,8 +1455,8 @@ export class RoutineManager {
     }
   }
 
-  private emitRoutine(routine: Routine) {
-    this.timer?.poke(); this.options.emit?.({ kind: "routine", routine: this.routineWithHealth(routine) });
+  private emitRoutine(routine: Routine, formerAuthor?: string) {
+    this.timer?.poke(); this.options.emit?.({ kind: "routine", routine: this.routineWithHealth(routine), ...(formerAuthor ? { formerAuthor } : {}) });
   }
 
   private emitRun(run: RoutineRun) {

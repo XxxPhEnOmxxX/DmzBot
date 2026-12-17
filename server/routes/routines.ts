@@ -70,6 +70,10 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     if (path === "/api/routines/wake" && method === "GET") {
       return json(res, 200, deps.moveFrozen() ? { hold: false } : routines.wakeHold());
     }
+    // Someone else's routine does not exist for who may not see it, whatever id they kept.
+    const named = path.match(/^\/api\/routines\/([\w-]+)(?:\/run)?$/)?.[1];
+    const theirs = named ? routines.listRoutines().find((candidate) => candidate.id === named) : undefined;
+    if (theirs && visible.anothersRoutine(theirs) && !visible.routineShown(theirs)) return json(res, 404, { error: "no such routine" });
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
       const run = routines.runNow(routineMatch[1]!, undefined, editorOf(auth));
