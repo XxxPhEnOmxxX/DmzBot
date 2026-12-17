@@ -238,6 +238,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["DELETE"], "/api/vault/secrets/:id"),
   base(["GET"], "/api/webhooks"),
   base(["GET"], "/api/workspace/banner"),
+  base(["GET"], "/api/x/status"),
 
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
