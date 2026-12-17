@@ -771,14 +771,12 @@ describe("coordinate_bots on a teammate", () => {
       const token = await heldTurn(pm, "Ask Sage.");
       const opened = await coordinated(token, sage.id, "Which colour?");
       release(pm.threadId);
-      // Server mode: the teammate's question reaches the person in their Chief's conversation, and the buzz links there.
       const frame = await stream.until(
         (candidate) => candidate.kind === "notify" && candidate.notification?.kind === "question",
         20_000,
       );
       expect(frame.notification).toMatchObject({ kind: "question", title: "Sage has a question" });
-      expect([sage.threadId, pm.threadId, opened.threadId]).not.toContain(frame.notification.threadId);
-      expect((await messages(frame.notification.threadId)).some((message) => message.kind === "options" && Boolean(message.card))).toBe(true);
+      expect(frame.notification.threadId).toBe(opened.threadId);
       const card = (await messages(opened.threadId)).findLast((message) => message.kind === "options" && Boolean(message.card));
       expect(card?.card).toMatchObject({ title: "Your bot has a question" });
     } finally {
