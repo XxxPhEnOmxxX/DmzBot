@@ -38,7 +38,7 @@ export function createBotOwnerGate(deps: BotOwnerGateDeps) {
     const roomId = /^\/api\/groups\/([\w-]+)$/.exec(path)?.[1];
     if (roomId) return may(auth, "server.manage") || deps.room?.(roomId)?.createdBy === personKey(auth.session) ? null : permissionRefusal("server.manage");
     if (may(auth, "bots.manage")) return null;
-    const botId = /^\/api\/bots\/([\w-]+)\//.exec(path)?.[1] ?? "";
+    const botId = /^\/api\/bots\/([\w-]+)(?:\/|$)/.exec(path)?.[1] ?? "";
     const bot = deps.bot(botId);
     const owns = bot !== undefined && botOwner(bot) === personKey(auth.session);
     // Removing a skill from every bot is the company's, not one bot's.
