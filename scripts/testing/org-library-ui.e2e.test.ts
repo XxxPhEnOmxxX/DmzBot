@@ -8,8 +8,9 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { canonicalJson, parsePackageDocument } from "../../shared/package-format.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { request } from "../mcp-server.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, ownerRequest } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const FIXTURES = join(ROOT, "shared", "package-fixtures");
@@ -55,7 +56,7 @@ describe("the organization library in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: { ui: string; url: string; botId: string; dataDir: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--local-mode"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: { ...process.env, DMZ_TEST_ORG_LIBRARY_KEY: key }, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -69,7 +70,7 @@ describe("the organization library in the real renderer", () => {
     const click = (name: string) => ui("click", "--name", name);
     const press = (keys: string) => ui("press", "--keys", keys);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    const api = (path: string, method = "GET", body?: unknown) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
+    const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const evidence = (name: string) => ui("screenshot", "--out", join(ROOT, ".dmz-scratch", "verify-evidence", name));
 
     await click("New or share");
@@ -86,10 +87,10 @@ describe("the organization library in the real renderer", () => {
     for (const rel of [team, skills]) writeFileSync(join(blobs, `${rel.sha256}.json`), rel.bytes, { mode: 0o600 });
     const catalog = JSON.stringify({ format: "dmzbot.org-library", version: 1, libraryVersion: 1, organization: { id: ORG, name: "Customer Co" },
       packages: [team.entry(TEAM_ID), skills.entry(LIBRARY_ID)] });
-    const relayed = await fetch(`${info!.url}/api/testing/org-library`, {
+    const relayed = await fixtureFetch(`${info!.url}/api/testing/org-library`, {
       method: "POST", headers: { "content-type": "application/json", "x-dmzbot-test-org-library": key },
       body: JSON.stringify({ library: { adminOrigin: "https://admin.example.com", organizationId: ORG, organizationName: "Customer Co", digest: sha(catalog), catalog } }),
-    });
+    }, asOwner(info!));
     expect(relayed.status).toBe(200);
 
     await click("New or share");

@@ -77,15 +77,15 @@ async function connect(url: string) {
   try {
     const tools = await ensureUiBrowser();
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
-    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_REPLIES: JSON.stringify([reply]) }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_REPLIES: JSON.stringify([reply]) }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     evidence = process.env.DMZ_MOBILE_BLOCKS_EVIDENCE_DIR || join(process.env.DMZ_UI_EVIDENCE_DIR || dirname(fixture.info.logPath), "mobile-code-blocks");
     mkdirSync(evidence, { recursive: true });
     const save = () => writeFileSync(join(evidence!, "receipt.json"), JSON.stringify(receipts, null, 2));
-    const api = fixtureApi(fixture.info.url);
+    const api = fixtureApi(fixture);
     await api("PATCH", "/api/config", { language: "en" });
     const { bots } = await api("GET", "/api/bots");
     for (const bot of bots.filter((bot: { defaultBot?: unknown }) => bot.defaultBot)) await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
-    const created = await runControlDmz(["new-bot", "--name", "Pepper", "--url", fixture.info.url]) as { bot: { id: string; activeTaskId: string } };
+    const created = await runControlDmz(["new-bot", "--name", "Pepper", "--url", fixture.info.url], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
     preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__mobile-blocks.html", title: "Isolated mobile code blocks", logLevel: "warn" });
     const profile = join(fixture.info.dataDir, "chrome");
     mkdirSync(profile, { recursive: true });
@@ -127,7 +127,7 @@ async function connect(url: string) {
     await request("Input.insertText", { text: "Show separate text and code examples" });
     await request("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await request("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    const settled = await runControlDmz(["wait", "--bot", created.bot.id, "--task", created.bot.activeTaskId, "--timeout", "60", "--url", fixture.info.url]);
+    const settled = await runControlDmz(["wait", "--bot", created.bot.id, "--task", created.bot.activeTaskId, "--timeout", "60", "--url", fixture.info.url], { env: fixture.auth!.env });
     receipts.settled = settled;
     await expect.poll(() => evaluate(`${blocks}.length`), { timeout: 30_000 }).toBe(snippets.length);
     await expect.poll(() => evaluate(`${blocks}[1].querySelector('pre')?.classList.contains('shiki')`), { timeout: 30_000 }).toBe(true);

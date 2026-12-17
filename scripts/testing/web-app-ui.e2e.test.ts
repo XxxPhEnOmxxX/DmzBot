@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { ensureUiBrowser } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1";
@@ -56,9 +57,9 @@ async function connect(url: string) {
   try {
     const tools = await ensureUiBrowser();
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
-    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build, undefined, { serverMode: false });
+    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build, undefined, { serverMode: true });
     const { url, dataDir, logPath } = fixture.info;
-    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", url]) as { bot: { id: string; activeTaskId: string } };
+    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", url], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
     const profile = join(dataDir, "chrome");
     mkdirSync(profile, { recursive: true });
     chrome = spawn(tools.chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
@@ -120,12 +121,12 @@ async function connect(url: string) {
     await request("Input.insertText", { text: "Phone web app fixture message" });
     await request("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await request("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    const settled = await runControlDmz(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", url]) as { status: string };
+    const settled = await runControlDmz(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", url], { env: fixture.auth!.env }) as { status: string };
     expect(settled.status).toBe("settled");
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
     await request("Page.reload");
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
-    const messages = await fetch(`${url}/api/threads/${bot.activeTaskId}/messages?limit=50`).then(r => r.json());
+    const messages = await fixtureFetch(`${url}/api/threads/${bot.activeTaskId}/messages?limit=50`, {}, fixture.auth!).then(r => r.json());
     expect(messages.messages.filter((message: { role: string; text: string }) => message.role === "user" && message.text === "Phone web app fixture message")).toHaveLength(1);
     expect(await evaluate("caches.keys()" )).toEqual([]);
     expect(await evaluate("navigator.serviceWorker.getRegistrations().then(items=>items.length)")).toBe(0);

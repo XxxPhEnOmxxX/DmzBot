@@ -14,6 +14,7 @@ import type { PreviewStreamInput } from "../../src/lib/browser-stream-client.ts"
 import { liveAction } from "../../src/lib/browser-live-action.ts";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
 const forced = process.env.DMZ_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -86,7 +87,7 @@ describe("input to a page on the default browser engine", () => {
   const closers: Array<() => void> = [];
 
   const api = async (method: string, path: string, body?: unknown): Promise<Answer> => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   const serverLog = () => readFileSync(fixture.info.logPath, "utf8");
@@ -111,7 +112,7 @@ describe("input to a page on the default browser engine", () => {
     });
     await new Promise<void>((resolve) => pages.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(pages.address() as { port: number }).port}`;
-    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
+    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
     url = fixture.info.url;
     // A self-hosted server's bots reach this machine's own pages only where an admin allows it.
     expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { allow: ["127.0.0.1"] } } })).status).toBe(200);
@@ -133,7 +134,7 @@ describe("input to a page on the default browser engine", () => {
     const abort = new AbortController();
     closers.push(() => abort.abort());
     // As the panel opens it: a view that draws the page's dropdown lists.
-    const stream = await fetch(`${url}/api/bots/${bot.id}/browser/live?selects=1`, { headers: { origin: url, accept: "text/event-stream" }, signal: abort.signal });
+    const stream = await fixtureFetch(`${url}/api/bots/${bot.id}/browser/live?selects=1`, { headers: { accept: "text/event-stream" }, signal: abort.signal }, fixture.auth!);
     expect(stream.status).toBe(200);
     const view = { viewerId: "", inputBatch: 1, frames: 0, ended: false, error: "", retryable: false, selectPopups: [] as Array<{ id: string; options: Array<{ label: string }>; selectedIndex: number }> };
     const post = (body: Body) => api("POST", `/api/bots/${bot.id}/browser/action`, { ...body, viewerId: view.viewerId });
@@ -183,7 +184,7 @@ describe("input to a page on the default browser engine", () => {
       { server: "browser", tool: "agent_browser_fill", arguments: { selector: "#name", text: "hello" } },
       { server: "browser", tool: "agent_browser_click", arguments: { selector: "#missing" }, expectError: true },
     ], reply: "Done." }] } }));
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url]);
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url], { env: fixture.auth!.env });
     const results = () => evidence().flatMap((turn: any) => turn.evidence).filter((entry: any) => entry.step?.server === "browser").map((entry: any) => entry.response.result.isError === true);
     await expect.poll(results, { timeout: 180_000, interval: 200 }).toEqual([false, false, false, true]);
     await expect.poll(() => seen.includes("click:true") && seen.includes("input:hello"), { timeout: 15_000, interval: 100 }).toBe(true);
@@ -321,7 +322,7 @@ describe("input to a page on the default browser engine", () => {
     ]);
     const send = (turns: unknown[]) => {
       writeFileSync(planPath, JSON.stringify({ [bot.id]: { turns: [...earlier, ...turns] } }));
-      return runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url]);
+      return runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url], { env: fixture.auth!.env });
     };
     const answers = () => evidence().slice(before).flatMap((turn: any) => turn.evidence).filter((entry: any) => entry.step?.server === "browser");
     const text = (at: number) => answers()[at].response.result.content.map((part: any) => part.text).join(" ");

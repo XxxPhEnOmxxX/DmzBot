@@ -12,6 +12,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR, agentBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -81,7 +82,7 @@ afterAll(async () => {
 (enabled ? it : it.skip)("shows every page in a fixed preview card, the page inside at its own height", async () => {
   mkdirSync(evidenceDir, { recursive: true });
   const calls = join(evidenceDir, "tool-calls.json");
-  child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--local-mode"], {
+  child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env: { ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, stdio: ["ignore", "pipe", "pipe"],
   });
   let stdout = "", stderr = "";
@@ -112,8 +113,8 @@ afterAll(async () => {
   const measured: Record<string, { box: number; frame: number }> = {};
   for (const [index, page] of PAGES.entries()) {
     writeFileSync(calls, JSON.stringify([{ name: "show_html", server: "agents", input: page.input }]));
-    await runControlDmz(["send", "--bot", botId, "--text", `Show ${page.input.title}.`, "--url", url]);
-    expect((await runControlDmz(["wait", "--bot", botId, "--timeout", "60", "--url", url]) as { status: string }).status).toBe("settled");
+    await runControlDmz(["send", "--bot", botId, "--text", `Show ${page.input.title}.`, "--url", url], { env: asOwner(browser).env });
+    expect((await runControlDmz(["wait", "--bot", botId, "--timeout", "60", "--url", url], { env: asOwner(browser).env }) as { status: string }).status).toBe("settled");
     // A page drawn to its window never changes the frame's height: steady means the same for three seconds.
     const seen: string[] = [];
     await expect.poll(async () => {

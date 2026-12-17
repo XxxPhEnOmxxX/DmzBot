@@ -9,6 +9,8 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -25,7 +27,7 @@ describe("Slack management in agent settings", () => {
     let output = "";
     let errors = "";
     let info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } | undefined;
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--local-mode"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { output += String(chunk); });
@@ -62,7 +64,7 @@ describe("Slack management in agent settings", () => {
 
     // The real API on this local fixture answers { available: false }: no Slack row at all.
     await openProfile();
-    const real = await fetch(`${fixture.url}/api/bots/${fixture.botId}/slack-management`);
+    const real = await fixtureFetch(`${fixture.url}/api/bots/${fixture.botId}/slack-management`, {}, asOwner(fixture));
     expect(real.status).toBe(200);
     expect(await real.json()).toEqual({ available: false });
     expect(await row()).toBe(false);
@@ -111,8 +113,8 @@ describe("Slack management in agent settings", () => {
     await expect.poll(() => evaluate("window.slackFixture.pending.length"), { timeout: 10_000 }).toBe(1);
     expect(await row()).toBe(false);
     await click("Close settings");
-    await runControlDmz(["new-bot", "--name", "Slack Juniper", "--url", fixture.url]);
-    const saved = await fetch(`${fixture.url}/api/bots?messages=0`).then((response) => response.json()) as { bots: Array<{ id: string; name: string }> };
+    await runControlDmz(["new-bot", "--name", "Slack Juniper", "--url", fixture.url], { env: asOwner(fixture).env });
+    const saved = await fixtureFetch(`${fixture.url}/api/bots?messages=0`, {}, asOwner(fixture)).then((response) => response.json()) as { bots: Array<{ id: string; name: string }> };
     const second = saved.bots.find((bot) => bot.name === "Slack Juniper")!;
     expect(second).toBeDefined();
     // Select the known fixture bot through the actual sidebar's accessible row.

@@ -14,6 +14,8 @@ import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = join(ROOT, "scripts", "control-dmz.ts");
@@ -48,7 +50,7 @@ interface Launched {
 function launch(args: string[]): Promise<Launched> {
   return new Promise((done, fail) => {
     // Own process group: a timeout must also take down whatever it is running.
-    const child = spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", "--local-mode", ...args], {
+    const child = spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", "--server-mode", ...args], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
     });
     const killGroup = (signal: NodeJS.Signals) => {
@@ -171,7 +173,7 @@ describe("control-dmz ui drives the real renderer", () => {
   run("saves a key on Enter, checks it once saved, shows it masked, and keeps a refused or failed draft", async () => {
     launched = await launch([]);
     const { info } = launched;
-    await fixtureApi(info.url)("PUT", "/api/config", {
+    await fixtureApi(previewOf(info))("PUT", "/api/config", {
       openaiCompat: { key: "fixture-saved-key", url: "http://127.0.0.1:1/v1" },
     });
     const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
@@ -270,10 +272,10 @@ describe("control-dmz ui drives the real renderer", () => {
     expect(flagged).toMatchObject({ ok: true, features: { showToolCalls: true } });
     expect(flagged.features).toMatchObject({ skillAuthoring: true });
 
-    const savedBot = async () => (await fetch(`${info.url}/api/bots`).then((response) => response.json())).bots.find((bot: any) => bot.id === info.botId);
+    const savedBot = async () => (await fixtureFetch(`${info.url}/api/bots`, {}, asOwner(info)).then((response) => response.json())).bots.find((bot: any) => bot.id === info.botId);
     const originalBot = await savedBot();
     const originalModel = originalBot.modelSelection.model;
-    const models = await runControlDmz(["models", "--url", info.url]) as any;
+    const models = await runControlDmz(["models", "--url", info.url], { env: asOwner(info).env }) as any;
     const options = models.instances.find((instance: any) => instance.instanceId === originalBot.modelSelection.instanceId).models.options;
     const originalLabel = options.find((option: any) => option.id === originalModel).label;
     // A model the installed CLI is too old for is listed but cannot be picked.
@@ -329,7 +331,7 @@ describe("control-dmz ui drives the real renderer", () => {
     expect(transcript).toContain("Did 3 tool calls");
     expect(tree).not.toContain("Not logged in");
     expect(tree).not.toContain("Execution timeline");
-    expect(await runControlDmz(["doctor", "--url", info.url])).toMatchObject({ ok: true });
+    expect(await runControlDmz(["doctor", "--url", info.url], { env: asOwner(info).env })).toMatchObject({ ok: true });
     await expect(ui("click", info.ui, "--name", "Deliberately missing QA control")).rejects.toThrow("no element is named");
 
     // Planted with the same delay the real control has: a --name lookup that

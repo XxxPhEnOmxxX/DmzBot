@@ -20,6 +20,8 @@ import { publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -57,7 +59,7 @@ for (const [name, attempt] of Object.entries(tries)) {
 </script></body></html>`;
 
 async function launch(env: NodeJS.ProcessEnv): Promise<{ child: ReturnType<typeof spawn>; info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } }> {
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--local-mode"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
   });
   let stdout = "", stderr = "";
@@ -92,7 +94,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
   const fake = await startFakeNetlify(TOKEN);
   const { child, info } = await launch({ ...process.env, DMZ_NETLIFY_API_URL: fake.url, FAKE_CLAUDE_REPLY_FILE: replyFile });
   try {
-    const api = fixtureApi(info.url, { headers: { origin: info.url } });
+    const api = fixtureApi(previewOf(info));
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
@@ -282,7 +284,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     expect(((await api("GET", "/api/published-apps")).apps as unknown[]).length).toBe(1);
 
     // The token went to the stand-in and nowhere else: not into an answer, the page or the server's log.
-    const answer = await fetch(`${info.url}/api/published-apps/delete`, { method: "POST", headers: { "content-type": "application/json", origin: info.url }, body: JSON.stringify({ id: `netlify-${info.botId}-${rota.siteId}` }) });
+    const answer = await fixtureFetch(`${info.url}/api/published-apps/delete`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: `netlify-${info.botId}-${rota.siteId}` }) }, asOwner(info));
     expect({ status: answer.status, body: await answer.json() }).toEqual({ status: 404, body: { error: "No such published app.", code: "gone" } });
     expect(await evaluate("document.documentElement.outerHTML.includes(" + JSON.stringify(TOKEN) + ")")).toBe(false);
     expect(readFileSync(info.logPath, "utf8")).not.toContain(TOKEN);

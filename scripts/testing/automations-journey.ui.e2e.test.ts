@@ -11,6 +11,7 @@ import { launchRestartableServer, type RestartableServer } from "../../server/te
 import { runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.DMZ_AUTOMATIONS_JOURNEY_SHOTS || join(ROOT, ".dmz-scratch", "automations-journey");
@@ -41,11 +42,11 @@ function plan(bots: Array<{ id: string }>) {
 type App = Awaited<ReturnType<typeof openApp>>;
 
 (enabled ? it : it.skip)("explains an old automation notification and keeps it cleared after restart", async () => {
-  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: false });
+  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: true });
   let app: App | undefined;
   try {
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${server.url}${path}`, { method, headers: { "content-type": "application/json", origin: server.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fixtureFetch(`${server.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, server.auth!);
       expect(response.ok).toBe(true);
       return response.json();
     };
@@ -89,11 +90,11 @@ type App = Awaited<ReturnType<typeof openApp>>;
 }, 240_000);
 
 /** The real renderer on `server` in headless Chrome, and what a person does with it. */
-async function openApp(server: { url: string; port: number; dataDir: string; logPath: string }, options: { shots: string; bots: Record<string, string>; proxyHeaders?: Record<string, string> }) {
+async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir" | "logPath" | "auth">, options: { shots: string; bots: Record<string, string> }) {
   mkdirSync(options.shots, { recursive: true });
   const tools = await ensureUiBrowser(process.env);
-  const preview = await mountPreview({ info: { url: server.url } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Automations journey", logLevel: "warn", proxyHeaders: options.proxyHeaders });
-  const handle: UiHandle = { url: server.url, previewUrl: preview.previewUrl, session: `dmz-journey-${server.port}`, binary: tools.binary, home: server.dataDir, botId: Object.values(options.bots)[0]!, logPath: server.logPath, chrome: tools.chrome };
+  const preview = await mountPreview({ info: { url: server.url }, auth: server.auth }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Automations journey", logLevel: "warn" });
+  const handle: UiHandle = { url: server.url, previewUrl: preview.previewUrl, session: `dmz-journey-${server.port}`, binary: tools.binary, home: server.dataDir, botId: Object.values(options.bots)[0]!, logPath: server.logPath, chrome: tools.chrome, cookie: server.auth!.cookie, token: server.auth!.token };
   const browserEnv = sessionEnv(handle);
   const browser = (...args: string[]) => agentBrowser(tools.binary, browserEnv, args, 120_000);
   await browser("set", "viewport", "1280", "800");
@@ -157,17 +158,17 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
   let server: RestartableServer | undefined;
   let app: App | undefined;
   try {
-    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: false });
+    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: true });
     const live = server;
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${live.url}${path}`, { method, headers: { "content-type": "application/json", origin: live.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fixtureFetch(`${live.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, live.auth!);
       const value = await response.json() as any;
       if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${JSON.stringify(value)}`);
       return value;
     };
     const starter = (await api("GET", "/api/bots?messages=0")).bots[0];
     await api("PATCH", `/api/bots/${starter.id}/profile`, { name: "Hazel" });
-    const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--name", name, "--url", live.url])) as { bot: { id: string } }).bot.id;
+    const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--name", name, "--url", live.url], { env: live.auth!.env })) as { bot: { id: string } }).bot.id;
     const scout = await newBot("Scout");
     const ledger = await newBot("Ledger");
     writeFileSync(live.planPath, JSON.stringify(plan([{ id: starter.id }, { id: scout }, { id: ledger }])));

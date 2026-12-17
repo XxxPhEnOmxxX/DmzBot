@@ -21,6 +21,8 @@ import { publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -40,7 +42,7 @@ header{padding:28px 32px;font-size:30px;font-weight:700}main{padding:0 32px}
 </style></head><body><header>${name}</header><main><p>Order before noon for same-day pickup.</p></main></body></html>`;
 
 async function launch(env: NodeJS.ProcessEnv): Promise<{ child: ReturnType<typeof spawn>; info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } }> {
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--local-mode"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
   });
   let stdout = "", stderr = "";
@@ -76,7 +78,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
   const { child, info } = await launch({ ...process.env, DMZ_CLOUD_HOSTING_URL: hosting.url, DMZ_CLOUD_HOSTING_TOKEN: HOSTING_TOKEN, DMZ_NETLIFY_API_URL: netlify.url,
     DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY });
   try {
-    const api = fixtureApi(info.url, { headers: { origin: info.url } });
+    const api = fixtureApi(previewOf(info));
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
@@ -105,8 +107,8 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 
     // The bot publishes two folders of its own through its tool's route: the server reads them and asks the relay.
     const bot = ((await api("GET", "/api/bots")).bots as Array<{ id: string; threadId: string }>).find((one) => one.id === info.botId)!;
-    const { token: capability } = await fetch(`${info.url}/api/testing/internal-capability`, { method: "POST",
-      headers: { "content-type": "application/json", "x-dmzbot-test-capability": CAPABILITY_KEY }, body: JSON.stringify({ botId: bot.id, threadId: bot.threadId }) }).then((answer) => answer.json()) as { token: string };
+    const { token: capability } = await fixtureFetch(`${info.url}/api/testing/internal-capability`, { method: "POST",
+      headers: { "content-type": "application/json", "x-dmzbot-test-capability": CAPABILITY_KEY }, body: JSON.stringify({ botId: bot.id, threadId: bot.threadId }) }, asOwner(info)).then((answer) => answer.json()) as { token: string };
     const workspace = join(info.dataDir, "workspaces", info.botId);
     const tool = async (input: Record<string, unknown>) => {
       const answer = await fetch(`${info.url}/api/internal/apps/publish`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${capability}` }, body: JSON.stringify(input) });
