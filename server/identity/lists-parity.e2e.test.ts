@@ -35,3 +35,61 @@ describe("an empty department (2026-12-16-12)", () => {
     expect(await listed(manager)).toEqual(["Empty B", "Empty A"]);
   });
 });
+
+describe("changing the model of a bot with several conversations (2026-12-16-09)", () => {
+  type Task = { threadId: string; modelSelection?: { model: string } };
+  type Bot = { id: string; threadId: string; modelSelection: { instanceId: string; model: string }; tasks: Task[] };
+  const botAs = async (cookie: string, id: string) => (await server.answer("GET", `/api/bots/${id}`, cookie)).body.bot as Bot;
+  const MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
+  let admin: string, anaOwnThread: string, adminThread: string, botId: string;
+  const selection = (model: string) => ({ instanceId: "claude", model });
+  const newThread = async (cookie: string) => ((await server.answer("POST", `/api/bots/${botId}/tasks`, cookie, {}, {})).body.task as Task).threadId;
+
+  beforeAll(async () => {
+    admin = server.cookieFor(["bots.manage", "bots.create"]);
+    const made = await server.answer("POST", "/api/bots", admin, {}, { name: "Shared", modelSelection: selection(MODELS[0]!) });
+    botId = (made.body.bot as Bot).id;
+    expect((await server.answer("PUT", `/api/bots/${botId}/access`, admin, {}, { everyone: "chat", people: {} })).status).toBe(200);
+    anaOwnThread = await newThread(ana);
+    expect((await server.answer("PATCH", `/api/bots/${botId}/tasks/${anaOwnThread}`, ana, {}, { modelSelection: selection(MODELS[1]!) })).status).toBe(200);
+    adminThread = await newThread(admin);
+    expect((await server.answer("PATCH", `/api/bots/${botId}/tasks/${adminThread}`, admin, {}, { modelSelection: selection(MODELS[1]!) })).status).toBe(200);
+  }, 60_000);
+
+  const modelOf = async (cookie: string, threadId: string) => {
+    const bot = await botAs(cookie, botId);
+    return bot.tasks.find((task) => task.threadId === threadId)!.modelSelection?.model ?? bot.modelSelection.model;
+  };
+
+  it("takes the change of several bots at once, which keeps each conversation's own model", async () => {
+    const changed = await server.answer("PATCH", `/api/bots/${botId}`, admin, {}, { modelSelection: selection(MODELS[2]!), keepThreadModels: true });
+    expect(changed.status).toBe(200);
+    expect((await botAs(admin, botId)).modelSelection.model).toBe(MODELS[2]);
+    expect(await modelOf(ana, anaOwnThread)).toBe(MODELS[1]);
+    expect(await modelOf(admin, adminThread)).toBe(MODELS[1]);
+  });
+
+  it("still asks which conversation for a change that would move one", async () => {
+    expect((await server.answer("PATCH", `/api/bots/${botId}`, admin, {}, { modelSelection: selection(MODELS[0]!) })).status).toBe(409);
+  });
+
+  it("changes the model by its own route, moving the caller's conversation and never another person's", async () => {
+    const changed = await server.answer("PATCH", `/api/bots/${botId}/model`, admin, {}, selection(MODELS[0]!));
+    expect(changed.status).toBe(200);
+    expect(await modelOf(admin, adminThread)).toBe(MODELS[0]);
+    expect(await modelOf(ana, anaOwnThread)).toBe(MODELS[1]);
+  });
+
+  it("moves only the bot's default for a manager with no conversation there", async () => {
+    const newcomer = server.cookieFor(["bots.manage"]);
+    const changed = await server.answer("PATCH", `/api/bots/${botId}/model`, newcomer, {}, selection(MODELS[2]!));
+    expect(changed.status).toBe(200);
+    expect((await botAs(admin, botId)).modelSelection.model).toBe(MODELS[2]);
+    expect(await modelOf(ana, anaOwnThread)).toBe(MODELS[1]);
+  });
+
+  it("is still refused to who does not manage bots", async () => {
+    expect((await server.answer("PATCH", `/api/bots/${botId}/model`, ana, {}, selection(MODELS[2]!))).status).toBe(403);
+    expect((await server.answer("PATCH", `/api/bots/${botId}`, ana, {}, { modelSelection: selection(MODELS[2]!), keepThreadModels: true })).status).toBe(403);
+  });
+});
