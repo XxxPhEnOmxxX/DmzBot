@@ -1,5 +1,5 @@
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { requireSender, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import { userErrorFields } from "../user-errors.ts";
@@ -65,7 +65,7 @@ export function createBotLifecycleRoutes(deps: BotLifecycleRouteDeps): RouteHand
       if (refused) return json(res, 403, refused);
       // Judged again right before anything goes: what another person started meanwhile still keeps the bot.
       const result = await deleteBotWithLifecycle(m[1], () => {
-        const now = deps.deleteRefusal(auth, botId);
+        const now = deps.deleteRefusal(requireSender(req, auth), botId);
         if (now) throw Object.assign(new Error(now.error), { status: 403 }, userErrorFields(now));
       });
       return json(res, result.status, result.body);
