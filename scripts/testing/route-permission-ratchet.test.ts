@@ -47,6 +47,8 @@ describe("the route-permission table", () => {
     "/api/groups/:id/holds",
     // 2026-12-17-10, after a usage limit, a conversation of one's own: server/host/limit-resume-access.ts
     "/api/limit-resets", "/api/limit-resets/continue", "/api/limit-resets/release",
+    // 2026-12-16-16, what bots learned about the person who asks: server/routes/me.ts
+    "/api/me/learned", "/api/me/learned/:id/remove",
     // 2026-12-17-06, whether bots have X; the plan's count is for who manages providers: server/routes/x-connector.ts
     "/api/x/status",
   ]);
