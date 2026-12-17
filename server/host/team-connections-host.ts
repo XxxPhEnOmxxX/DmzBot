@@ -29,6 +29,7 @@ import { MCP_CALL_CHECK, type GuardedMcp } from "../bot-box/broker-mcp.ts";
 import { serverLine } from "../server-lines.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { POSTIZ_SERVER } from "../../shared/postiz.ts";
+import { postizCloud, postizEntryMethod, postizKeyUrl, postizSignInUrl, savedPostizAddress } from "../postiz/connection.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import { projectApiKey } from "../composio-session.ts";
 import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess } from "../team-connections.ts";
@@ -307,15 +308,26 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     });
   };
 
+  /** Where a person's own sign-in and key for a server go. Postiz has an endpoint for each, at the address the company
+   * set: its sign-in is Postiz Cloud's alone (null on a company's own Postiz). Every other server has the one address. */
+  const ownTargets = (name: string, url: string): { signIn: string | null; key: string } => {
+    const stored = rules && name === POSTIZ_SERVER ? teamServer(name) : null;
+    const postiz = deps.cfg().postiz;
+    if (!stored || !isRemoteMcpServer(stored) || postizEntryMethod(stored, postiz) === null) return { signIn: url, key: url };
+    const address = savedPostizAddress(postiz);
+    return { signIn: address === postizCloud() ? postizSignInUrl() : null, key: postizKeyUrl(address) };
+  };
+
   const personSpec = async (person: string, name: string, spec: Extract<McpServerSpec, { url: string }>): Promise<McpServerSpec | null> => {
     const manager = people.oauth(person);
-    if (manager.authState(name, spec.url) === "signed-in") {
-      const token = await manager.accessToken(name, spec.url);
-      if (token) return { ...spec, headers: { Authorization: `Bearer ${token}` } };
+    const at = ownTargets(name, spec.url);
+    if (at.signIn && manager.authState(name, at.signIn) === "signed-in") {
+      const token = await manager.accessToken(name, at.signIn);
+      if (token) return { ...spec, url: at.signIn, headers: { Authorization: `Bearer ${token}` } };
     }
-    const key = people.key(person, name, spec.url);
+    const key = people.key(person, name, at.key);
     // The team's own headers never ride along: only this person's.
-    return key ? { ...spec, headers: { [key.header]: key.value } } : null;
+    return key ? { ...spec, url: at.key, headers: { [key.header]: key.value } } : null;
   };
 
   /** Server mode: what a person's own server was mounted with is checked again at each call (bot-box/broker.ts): the turn
@@ -324,7 +336,12 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     const sent = JSON.stringify("headers" in own ? own.headers : {});
     const signedIn = () => people.oauth(person).authState(name, url) === "signed-in";
     const wasSignedIn = signedIn();
-    const atThatAddress = () => { const now = teamServer(name); return now !== null && isRemoteMcpServer(now) && now.url === url; };
+    const atThatAddress = () => {
+      const now = teamServer(name);
+      if (!now || !isRemoteMcpServer(now)) return false;
+      const at = ownTargets(name, now.url);
+      return (wasSignedIn ? at.signIn : at.key) === url;
+    };
     const holds = () => turnPerson(threadId, undefined, botId) === person && scopes.scope("mcp", name) === "person" && atThatAddress()
       && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url))) === sent);
     return Object.assign(own, { [MCP_CALL_CHECK]: holds } satisfies GuardedMcp);
@@ -335,6 +352,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     scopes,
     people,
     rules,
+    ownTargets,
     personApps,
     personMcp,
     /** Server mode: why a server can't be made each person's own; null when it can. One that carries the company's
@@ -505,7 +523,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         const spec = all[name];
         if (!spec || !("url" in spec)) continue;
         const own = await personSpec(person, name, spec);
-        if (own) out[name] = rules ? checkedAtEachCall(own, person, name, spec.url, threadId, bot.id) : own;
+        if (own && "url" in own) out[name] = rules ? checkedAtEachCall(own, person, name, own.url, threadId, bot.id) : own;
       }
       return out;
     },

@@ -403,7 +403,6 @@ export class McpOAuthManager {
     return { ...flow.status };
   }
 
-  /** The scheme is the redirect URI's: a proxy in front of this server may end TLS. */
   /** The sign-in this public callback would finish, if one of this manager's. Nothing is spent by asking. */
   private pending(host: string | undefined, search: string): Flow | undefined {
     const state = new URLSearchParams(search).get("state") ?? "";
@@ -419,6 +418,7 @@ export class McpOAuthManager {
     return this.pending(host, search) !== undefined;
   }
 
+  /** The scheme is the redirect URI's: a proxy in front of this server may end TLS. */
   async publicCallback(host: string | undefined, search: string): Promise<{ status: number; text: string }> {
     const match = this.pending(host, search);
     if (!match) return { status: 400, text: "Invalid sign-in callback. Return to DmzBot and try again." };

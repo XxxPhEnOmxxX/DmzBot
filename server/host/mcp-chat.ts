@@ -65,6 +65,7 @@ export function createMcpChat(deps: McpChatDeps) {
     personal: () => teamConnections.personMcp(),
     // A private chat's card doesn't name its bot; the chat is that bot's.
     turnPerson: (threadId, botId) => teamConnections.turnPerson(threadId, undefined, botId ?? store.botByThread(threadId)?.id),
+    ownSignInUrl: (name, url) => teamConnections.ownTargets(name, url).signIn,
     ownPlace: () => (teamConnections.rules ? "in the Apps screen, under My connections" : undefined),
     oauthFor: (person) => teamConnections.people.oauth(person),
     personName: (person) => teamConnections.nameOf(person),

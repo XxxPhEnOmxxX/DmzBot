@@ -152,10 +152,13 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         mcp: deps.host.personMcp().flatMap((name) => {
           const stored = server(name);
           if (!stored || !isRemoteMcpServer(stored)) return [];
-          const signedIn = deps.host.people.oauth(person).authState(name, stored.url) === "signed-in";
-          const key = deps.host.people.key(person, name, stored.url) !== null;
-          return [{ name, host: host(stored.url), connected: signedIn || key, how: signedIn ? "sign-in" : key ? "key" : null,
-            offers: stored.oauth || !Object.keys(stored.headers).length ? "sign-in" : "key", ...(noAddress ? { signIn: "no-public-address" as const } : {}) }];
+          const at = deps.host.ownTargets(name, stored.url);
+          const signedIn = at.signIn !== null && deps.host.people.oauth(person).authState(name, at.signIn) === "signed-in";
+          const key = deps.host.people.key(person, name, at.key) !== null;
+          const offers = at.signIn !== null && (stored.oauth || !Object.keys(stored.headers).length) ? "sign-in" : "key";
+          return [{ name, host: host(at.signIn ?? at.key), connected: signedIn || key, how: signedIn ? "sign-in" : key ? "key" : null, offers,
+            // A server with a second address for keys takes either.
+            ...(offers === "sign-in" && at.key !== at.signIn ? { key: true as const } : {}), ...(noAddress ? { signIn: "no-public-address" as const } : {}) }];
         }),
       });
     }
@@ -198,6 +201,7 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         return json(res, 409, { error: `${name} is ${team.name}'s, connected once for everyone by an admin.` });
       }
       deps.host.people.remember(person, email);
+      const at = deps.host.ownTargets(name, stored.url);
       if (action && method !== "DELETE") {
         const refused = deps.policy?.mcpRefusal(name, stored.url);
         if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
@@ -215,11 +219,12 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         }
       }
       if (action === "/sign-in" && method === "POST") {
+        if (at.signIn === null) return json(res, 400, { error: "This server doesn't offer a sign-in. Add your own key instead.", code: "not-oauth" });
         if (noAddress) return json(res, 409, { ...userError("serverError.connections.noPublicAddress") });
         const origin = mcpCallbackOrigin(provesSameOrigin(req) ? requestOrigin(req) : null, [deps.publicOrigin]);
         try {
           res.setHeader("Cache-Control", "no-store");
-          return json(res, 200, { auth: await deps.host.people.oauth(person).start(name, stored.url, undefined, auth.session.id, { remote: origin !== null, origin }) });
+          return json(res, 200, { auth: await deps.host.people.oauth(person).start(name, at.signIn, undefined, auth.session.id, { remote: origin !== null, origin }) });
         } catch (error) {
           if (error instanceof McpOAuthError && error.code === "not-oauth") return json(res, 400, { error: "This server doesn't offer a sign-in. Add your own key instead.", code: error.code });
           if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });
@@ -233,13 +238,13 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         if (value.length < 8 || value.length > 512 || !/^[\x21-\x7e]+(?: [\x21-\x7e]+)?$/.test(value)) return json(res, 400, { error: "Paste the key alone." });
         if (body?.url !== undefined && (typeof body.url !== "string" || !body.url)) return json(res, 400, { ...userError("serverError.mcp.addressAsText") });
         const current = server(name);
-        if (!current || !isRemoteMcpServer(current) || (body?.url !== undefined && current.url !== body.url)) return json(res, 409, { ...userError("serverError.mcp.addressChanged") });
+        if (!current || !isRemoteMcpServer(current) || (body?.url !== undefined && deps.host.ownTargets(name, current.url).key !== body.url)) return json(res, 409, { ...userError("serverError.mcp.addressChanged") });
         const headerKeys = Object.keys(current.headers);
-        deps.host.people.putKey(person, email, name, { url: current.url, ...personKeyHeader(headerKeys, value) });
+        deps.host.people.putKey(person, email, name, { url: deps.host.ownTargets(name, current.url).key, ...personKeyHeader(headerKeys, value) });
         return json(res, 200, { ok: true });
       }
       if (!action && method === "DELETE") {
-        await deps.host.people.oauth(person).signOut(name, stored.url);
+        await deps.host.people.oauth(person).signOut(name, at.signIn ?? stored.url);
         deps.host.people.deleteKey(person, name);
         return json(res, 200, { ok: true });
       }

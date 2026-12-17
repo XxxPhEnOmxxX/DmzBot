@@ -34,6 +34,8 @@ export interface McpSignInCardDeps {
   turnPerson(threadId: string, botId?: string): string | null;
   /** Where each person signs in to their own, said where a chat can't; DmzBot Cloud's team page unless this is a server. */
   ownPlace?(): string | undefined;
+  /** Where a person's own sign-in to a personal server goes, when not the server's address; null: it takes only a key. */
+  ownSignInUrl?(name: string, url: string): string | null;
   oauthFor(person: string): McpOAuthManager;
   personName(person: string): string;
   /** The https addresses this home is reached at; unset ones are skipped. */
@@ -114,7 +116,9 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
     if (!isRemoteMcpServer(server)) return { status: 409, reason: () => "Only servers reached by URL can be signed in to." };
     const elsewhere = server.runsOn;
     if (elsewhere) return { status: 409, reason: () => runsElsewhere(elsewhere) };
-    return server;
+    if (!deps.ownSignInUrl || !deps.personal().includes(name)) return server;
+    const url = deps.ownSignInUrl(name, server.url);
+    return url === null ? { status: 409, reason: (language) => serverLine(language, "server.mcp.signIn.keyOnly", { name }) } : { ...server, url };
   }
 
   const signedInTextNow = (name: string) => {
