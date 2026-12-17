@@ -20,8 +20,9 @@ it("gives each member three turns in order and tells it the last one is final", 
     return result;
   };
   try {
-    const first = (await cli("new-bot", "--name", "First", "--section", "A")).bot;
-    const second = (await cli("new-bot", "--name", "Second", "--section", "A")).bot;
+    // A department is an admin's to set, and the verbs' session is not one: the owner makes these bots.
+    const first = (await api("POST", "/api/bots", { name: "First", section: "A" })).bot;
+    const second = (await api("POST", "/api/bots", { name: "Second", section: "A" })).bot;
     const { group: room } = await api("POST", "/api/groups", {
       name: "Rounds", memberIds: [first.id, second.id],
       setup: { bulletin: "", defaultResponder: { kind: "everyone" } },
