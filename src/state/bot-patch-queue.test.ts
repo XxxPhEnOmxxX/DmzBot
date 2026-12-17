@@ -87,6 +87,22 @@ describe("bot patch queue", () => {
     );
   });
 
+  it("takes back a refused switch the server's record never held", async () => {
+    const onAuthoritative = vi.fn();
+    const queue = createBotPatchQueue({
+      send: async () => { throw new Error("refused"); },
+      // A field still at its default is absent from the record the server hands back.
+      reconcile: async () => bot(),
+      onAuthoritative,
+      onError: vi.fn(),
+    });
+
+    queue.enqueue("bot-1", { voiceNotes: false }, bot());
+    await queue.flush("bot-1");
+
+    expect(onAuthoritative.mock.calls[0]![1]).toStrictEqual({ voiceNotes: undefined });
+  });
+
   it("aborts an in-flight trusted grant when a newer approval level arrives", async () => {
     const sent: BotUpdatePatch[] = [];
     const signals: AbortSignal[] = [];
