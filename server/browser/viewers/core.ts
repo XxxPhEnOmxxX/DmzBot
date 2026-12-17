@@ -77,6 +77,8 @@ export interface ViewerOptions {
   owner: string;
   /** Whose hold this view shares, on any device: their account's key, the owner when unset. */
   person?: string;
+  /** The bot whose view this is: a hold taken from it is that bot's. */
+  botId?: string;
   canOperate: boolean;
   /** The largest frame this viewer can use, in device pixels. */
   maxWidth: number;
@@ -107,7 +109,7 @@ export interface HubHost {
   used(): void;
   /** The largest page the browser's windows may show on its screen; null when nothing limits it. */
   pageLimit(): { width: number; height: number } | null;
-  take(owner: string): Promise<TakeResult>;
+  take(owner: string, bot: string): Promise<TakeResult>;
   release(owner: string, releaseInput: (tab: Tab) => Promise<boolean>): Promise<void>;
   openTab(url: string | null, owner: string): Promise<Tab>;
   closeTab(tab: Tab): Promise<void>;
@@ -162,6 +164,7 @@ export class Viewer {
     this.options = {
       owner: options.owner,
       person: options.person ?? options.owner,
+      botId: options.botId ?? "",
       canOperate: options.canOperate,
       maxWidth: Math.max(1, Math.round(options.maxWidth)),
       maxHeight: Math.max(1, Math.round(options.maxHeight)),
@@ -782,7 +785,7 @@ export class ViewerHub {
         await this.host.running().catch(() => viewer.push({ type: "asleep" }));
         return;
       case "takeControl": {
-        const taking = this.host.take(viewer.options.person);
+        const taking = this.host.take(viewer.options.person, viewer.options.botId);
         this.broadcastControl();
         await taking.then(() => this.#hold.took(viewer)).finally(() => this.broadcastControl());
         return;

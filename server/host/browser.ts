@@ -13,7 +13,8 @@ import { BrowserRuntime, TransportError, attachesToChrome, browserRuntimeEnv, fo
 import { RelayTimeout, relay, relayCommand, relayFrame, relayInput } from "../browser-relay.ts";
 import { browserSteps } from "../browser-steps.ts";
 import { BrowserLive } from "../browser-live.ts";
-import { browserEgress, type EgressSetup } from "../browser/egress/registry.ts";
+import { browserEgress } from "../browser/egress/registry.ts";
+import type { AgentNetworkHost } from "./agent-network.ts";
 import { releaseEndedGates } from "../browser/egress/release-ended.ts";
 import {
   agentBrowserIntegration,
@@ -99,7 +100,7 @@ export interface BrowserHostDeps {
   browserBox?(seccompFd: number, ro: readonly string[]): LauncherBox | null;
   /** How many agent-browser browsers run at once; sized by this server's limits without it. */
   browsersAtOnce?(): number;
-  /** Server mode: the agents' network and who uses each session (host/agent-network.ts). */ agentNetwork?: Pick<EgressSetup, "who" | "agentNetwork">;
+  /** Server mode: the agents' network and who uses each session (host/agent-network.ts). */ agentNetwork?: AgentNetworkHost["browser"];
 }
 
 type Spec = { command: string; args?: readonly string[]; env: Record<string, string> };
@@ -163,7 +164,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const chromeEngine = new ChromeEngine({
     dataDir: DATA_DIR,
     host, ...(chromeEngineBoxed() && browserBox ? { browserBox } : {}),
-    ...(paneLink ? { pane: { backend: new PaneBackend(paneLink, DATA_DIR, (key) => browserEgress.open(key), { identity: () => cfg.browserEngine?.paneIdentity ?? "native" }), wanted: () => browserPaneWanted(cfg) } } : {}),
+    ...(paneLink ? { pane: { backend: new PaneBackend(paneLink, DATA_DIR, (key) => browserEgress.open(chromeEngine.sessionOf(key)), { identity: () => cfg.browserEngine?.paneIdentity ?? "native" }), wanted: () => browserPaneWanted(cfg) } } : {}),
     egressPort: (key) => browserEgress.open(key),
     releaseEgress: (key, options) => browserEgress.release(key, options),
     egressNotice: (key) => browserEgress.takeNotice(key),
@@ -276,7 +277,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
   // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
   const sitesSwitch = egressHost === "server";
-  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...deps.agentNetwork });
+  const network = deps.agentNetwork;
+  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)) } : {}) });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)

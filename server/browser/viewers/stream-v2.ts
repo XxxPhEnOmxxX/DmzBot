@@ -304,6 +304,7 @@ export class StreamV2 {
     const options: ViewerOptions = {
       owner: request.owner,
       ...(request.person ? { person: request.person } : {}),
+      botId: request.botId,
       canOperate: request.canOperate,
       maxWidth: intParam(params, "maxWidth", 1280, FRAME_CAP_LIMITS.maxWidth),
       maxHeight: intParam(params, "maxHeight", 800, FRAME_CAP_LIMITS.maxHeight),
