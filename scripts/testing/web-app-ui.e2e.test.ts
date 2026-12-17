@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
+import { openOwnerFront, type OwnerFront } from "./owner-front.ts";
 import { ensureUiBrowser } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
@@ -54,6 +55,7 @@ async function connect(url: string) {
   let fixture: VerificationServer | undefined;
   let chrome: ChildProcess | undefined;
   let cdp: Awaited<ReturnType<typeof connect>> | undefined;
+  let front: OwnerFront | undefined;
   try {
     const tools = await ensureUiBrowser();
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
@@ -85,7 +87,9 @@ async function connect(url: string) {
     await request("Runtime.enable");
     await request("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await request("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    await request("Page.navigate", { url });
+    // The page goes through the owner's front: a server-mode server answers nobody else, and Chrome holds no session.
+    front = await openOwnerFront(url, fixture.auth!);
+    await request("Page.navigate", { url: front.url });
     await expect.poll(() => evaluate("document.querySelector('textarea[aria-label^=\"Message\"]') !== null"), { timeout: 20_000 }).toBe(true);
     // iOS automatically zooms small form text on focus, leaving a standalone
     // window shifted after the keyboard closes. Keep the mention mirror aligned.
@@ -97,7 +101,7 @@ async function connect(url: string) {
     expect(touchText.input).toBeGreaterThanOrEqual(16);
     expect(touchText.mirror).toBe(touchText.input);
     const parsed = await request("Page.getAppManifest");
-    expect(parsed.url).toBe(`${url}/manifest.webmanifest`);
+    expect(parsed.url).toBe(`${front.url}/manifest.webmanifest`);
     expect(parsed.errors).toEqual([]);
     const installability = await request("Page.getInstallabilityErrors");
     expect(installability.installabilityErrors).toEqual([]);
@@ -134,6 +138,7 @@ async function connect(url: string) {
     console.log(`Web app evidence: ${logPath}.web-app.json`);
   } finally {
     cdp?.close();
+    await front?.close();
     if (chrome) await waitForExit(chrome, { signal: "SIGTERM" });
     await fixture?.close();
   }
