@@ -2452,3 +2452,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **C e D, só o plano curto por enquanto:** 17-12 (foto), 17-13 (histórico, desfazer e arrumar da memória), 17-14 (um Chief por departamento), 17-15 (chamada pelo Codex), 17-16 (resumo do dia por pessoa) e 17-17 (importar do Claude Code e do Codex); o código espera a aprovação de cada plano;
   - **E, já registradas:** 16-08 a 16-18 e 16-20 que seguem abertas;
   - **perdas aceitas:** importar cookies do navegador da pessoa (C-16) e o painel nativo do navegador no desktop, com passkeys e "meu Chrome" (C-17); fica a tela transmitida do navegador do servidor.
+
+<a id="planos-de-paridade"></a>
+
+## 2026-12-17 — Planos de paridade e conexões próprias antes do passo 4b
+
+- **Pergunta:** "Você aprova executar os planos da foto, do Chief por departamento, do histórico da memória, da importação e do resumo do dia sem e-mail e agenda, preparar o plano das conexões próprias para antes do 4b, deixar só quem gerencia bots desfazer e arrumar a memória da sala, e ficar sem a chamada pelo Codex até a 2026-12-14-27?"
+- **Citação:** "Aprovo, mas vamos perder alguma coisa relevante?" (a pergunta foi respondida na conversa).
+- **Escopo:** 2026-12-17-12, 13, 14, 16 (opção A), 17 e 21; a 2026-12-17-15 fica para depois da 2026-12-14-27.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - o código da 17-12, 17-13, 17-14, 17-16 (opção A) e 17-17 está aprovado, conforme cada plano;
+  - 2026-12-17-21: só o plano por enquanto; o código espera aprovação própria, e a entrega vem antes do passo 4b;
+  - memória da sala: os membros veem o histórico, e só `bots.manage` desfaz e arruma;
+  - perda temporária aceita: a chamada de voz pelo plano do Codex, até a 2026-12-14-27.
