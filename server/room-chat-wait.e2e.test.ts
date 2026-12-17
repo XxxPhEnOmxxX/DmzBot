@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
@@ -30,19 +32,14 @@ type StateMessage = {
   tool?: { name?: string; ok?: boolean; spoken?: string };
 };
 
+let owner: FixtureOwner | undefined;
+
+/** As the fixture's owner through the proxy: the server takes nobody's request. */
 const api = async (
   method: string,
   path: string,
   body?: unknown,
-  headers: Record<string, string> = {},
-): Promise<{ status: number; body: any }> => {
-  const response = await fetch(`${base}${path}`, {
-    method,
-    headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: response.status, body: await response.json() };
-};
+): Promise<{ status: number; body: any }> => owner!.api(method, path, body);
 
 const fixture = (displayName: string, environment: Record<string, string>) => ({
   driver: "claudeAgent",
@@ -86,6 +83,7 @@ beforeAll(async () => {
       DMZ_PORT: String(port),
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_STATIC_DIR: staticDir,
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -95,7 +93,7 @@ beforeAll(async () => {
   for (;;) {
     if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
     try {
-      if ((await fetch(`${base}/api/health`)).status === 200) break;
+      if ((await fetch(`${base}/api/health`)).status === 200) { owner = seedOwner(join(home, ".dmzbot"), base); break; }
     } catch {
     }
     if (Date.now() >= deadline) throw new Error(`server never became healthy: ${stderr}`);

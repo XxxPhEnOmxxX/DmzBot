@@ -77,6 +77,7 @@ afterAll(async () => {
   await fixture?.close();
 });
 
+// Local mode: in server mode no turn is "the owner's", so the check skips the server's own parts (finding C2 of PR 3c).
 it("about gives this version's docs and guide, and doctor only looks", async () => {
   const configBefore = readFileSync(join(dataDir, "config.json"), "utf8");
   const backups = () => (existsSync(join(dataDir, "doctor-backups")) ? readdirSync(join(dataDir, "doctor-backups")) : []);

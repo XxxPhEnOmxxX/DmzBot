@@ -5,23 +5,20 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { nextCronRuns } from "../shared/routine-schedule.ts";
 
 it("takes cron through the real routine tools, applying the bot's own routine at once, preserving its zone and rejecting invalid API input", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   const providerEvidence = () => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line))
     : [];
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const value = await response.json() as any;
+    const response = await fixture.api!(method, path, body);
+    const value = response.body as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     if (method !== "GET") evidence.push({ method, path, body, status: response.status, result: value });
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   try {
     expect((await cli("doctor")).ok).toBe(true);
     const { bot } = await cli("new-bot", "--name", "Cron fixture");

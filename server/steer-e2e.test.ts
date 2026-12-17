@@ -9,6 +9,10 @@ import { splitLaunchNote } from "./testing/launch-note.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 import { workerPort } from "./testing/worker-port.ts";
 import { readRegistry } from "./testing/registry.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson, seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+
+let owner: FixtureOwner;
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
@@ -29,18 +33,25 @@ posixOnly("mid-turn steering e2e", () => {
   let codexSteerGate: string;
   let hermesGate: string;
 
-  const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${BASE}${path}`, {
+  const ownerApi = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
+    const res = await fixtureFetch(`${BASE}${path}`, {
       method,
       headers: body ? { "content-type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-    });
+    }, owner.auth);
     return { status: res.status, body: await res.json() };
+  };
+  // A new bot is its creator's alone in server mode: these are everyone's, so a room of them is the member's too.
+  const api: typeof ownerApi = async (method, path, body) => {
+    const res = await ownerApi(method, path, body);
+    if (method === "POST" && path === "/api/bots") expect((await ownerApi("PATCH", `/api/bots/${res.body.bot.id}`, { visibility: "everyone" })).status).toBe(200);
+    return res;
   };
   const getBot = async (id: string) => (await api("GET", "/api/bots")).body.bots.find((b: any) => b.id === id);
   const askedAt = (botId: string, threadId: string) => (readRegistry(join(home, ".dmzbot")).bots as any[])
     .find((bot) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId).askedAt;
-  const PAIRED = { name: "Safari on Mac", id: expect.stringMatching(/^p_[\w-]{22}$/) };
+  const OWNER = { name: "Owner", id: expect.stringMatching(/^p_[\w-]{22}$/) };
+  const PAIRED = { name: "Maria", id: expect.stringMatching(/^p_[\w-]{22}$/) };
   /** A codex turn's command started, so the turn is live with no card waiting. */
   const codexCommandRunning = (threadId: string) => {
     try {
@@ -50,26 +61,11 @@ posixOnly("mid-turn steering e2e", () => {
       return false;
     }
   };
-  const asPairedPerson = async () => {
-    const opened = await api("POST", "/api/auth/pairing", {});
-    expect(opened.status).toBe(200);
-    const paired = await fetch(`${BASE}/api/auth/pair`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Safari/605.1" },
-      body: JSON.stringify({ code: opened.body.code }),
-    });
-    const session = await paired.json() as any;
-    expect(paired.status).toBe(200);
-    expect(session.session.label).toBe(PAIRED.name);
-    return async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-      const res = await fetch(`${BASE}${path}`, {
-        method,
-        headers: { authorization: `Bearer ${session.token}`, ...(body ? { "content-type": "application/json" } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: res.status, body: await res.json() };
-    };
-  };
+  // A private chat is one person's in server mode: the second device is that person's own session.
+  // In a room the second person is a member of this server, with their own session.
+  const asPairedPerson = async () =>
+    seedFixturePerson(join(home, ".dmzbot"), BASE, { profile: "member", name: "Maria", email: `m${Math.random().toString(36).slice(2)}@example.test` })
+      .api;
   const waitFor = async (predicate: () => Promise<boolean>, what: string, ms = 30_000) => {
     const deadline = Date.now() + ms;
     while (!(await predicate())) {
@@ -133,7 +129,7 @@ posixOnly("mid-turn steering e2e", () => {
     );
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
-      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, DMZ_PORT: String(PORT) },
+      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server", DMZ_PORT: String(PORT) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr!.on("data", (c) => (stderr += c));
@@ -147,6 +143,7 @@ posixOnly("mid-turn steering e2e", () => {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
+    owner = seedOwner(join(home, ".dmzbot"), BASE);
   }, 30_000);
 
   afterAll(async () => {
@@ -206,6 +203,8 @@ posixOnly("mid-turn steering e2e", () => {
     const created = (await api("POST", "/api/bots")).body.bot;
     try {
       await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
+      // No screen: otherwise the second turn is told its surface is now pinned, ahead of the message.
+      await api("PATCH", `/api/bots/${created.id}`, { computer: "off" });
       expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
       await waitFor(async () => (await getBot(created.id)).messages.some((m: any) => m.kind === "activity"), "the tool chip");
       queued = await api("POST", `/api/bots/${created.id}/messages`, { text: "a new task for later", followUp: "queue" });
@@ -546,6 +545,7 @@ posixOnly("mid-turn steering e2e", () => {
       async () => (await getGroup())?.messages.some((m: any) => m.text === "and summarize it"),
       "the coalesced burst to drain",
     );
+    expect((await getGroup())?.messages.find((m: any) => m.text === "and summarize it")?.sender).toEqual(PAIRED);
     await waitFor(async () => (await getGroup())?.working === false, "the burst turn to settle");
     expect(
       (await getGroup())?.messages.filter((m: any) => m.role === "bot" && m.kind === "text" && m.text?.startsWith("reply to:")),
@@ -576,7 +576,7 @@ posixOnly("mid-turn steering e2e", () => {
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
     await waitFor(async () => (await getBot(created.id)).busy === true, "the hung turn to start");
-    const person = await asPairedPerson();
+    const person = ownerApi; // a private chat is one person's
     const queued = await person("POST", `/api/bots/${created.id}/messages`, { text: "second" });
     expect(queued.status).toBe(202);
     expect(queued.body.queued).toBe(true);
@@ -590,12 +590,12 @@ posixOnly("mid-turn steering e2e", () => {
     );
     const drained = (await getBot(created.id)).messages.find((m: any) => m.text === "second");
     expect(drained.queueId).toBe(queued.body.queueId);
-    expect(drained.sender).toEqual(PAIRED);
+    expect(drained.sender).toEqual(OWNER);
     await api("POST", `/api/bots/${created.id}/interrupt`);
     await waitFor(async () => (await getBot(created.id)).busy === false, "the queued turn to settle");
   }, 30_000);
 
-  it("a message waiting for a free slot still names the paired person once it runs", async () => {
+  it("a message waiting for a free slot still names its sender once it runs", async () => {
     const created = (await api("POST", "/api/bots")).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     const limit = (await api("GET", "/api/config")).body.threads.maxConcurrentPerBot as number;
@@ -612,7 +612,7 @@ posixOnly("mid-turn steering e2e", () => {
       }
       await waitFor(async () => (await busy()).length === limit, "every slot to be taken");
 
-      const person = await asPairedPerson();
+      const person = ownerApi; // a private chat is one person's
       const queued = await person("POST", `/api/bots/${created.id}/messages`, { threadId: waiting, text: "when a slot frees up" });
       expect(queued.status).toBe(202);
       expect(queued.body).toMatchObject({ queued: true, reason: "capacity", threadId: waiting });
@@ -621,7 +621,7 @@ posixOnly("mid-turn steering e2e", () => {
       const line = async () =>
         (await api("GET", `/api/threads/${waiting}/messages?limit=20`)).body.messages.find((m: any) => m.text === "when a slot frees up");
       await waitFor(async () => Boolean(await line()), "the waiting message to start its turn");
-      expect((await line()).sender).toEqual(PAIRED);
+      expect((await line()).sender).toEqual(OWNER);
     } finally {
       for (const threadId of threads) await api("POST", `/api/bots/${created.id}/interrupt`, { threadId });
       await waitFor(async () => (await busy()).length === 0, "every slot to settle");
@@ -712,7 +712,7 @@ posixOnly("mid-turn steering e2e", () => {
     await waitFor(async () => codexCommandRunning(created.threadId), "the gated turn's held command");
 
     // the gate file makes the live steer lose: the words queue instead
-    const person = await asPairedPerson();
+    const person = ownerApi; // a private chat is one person's
     const queued = await person("POST", `/api/bots/${created.id}/messages`, { text: "steer these queued words" });
     expect(queued.body).toMatchObject({ ok: true, queued: true });
     expect((await getBot(created.id)).messages.some((m: any) => m.text === "steer these queued words")).toBe(false);
@@ -726,8 +726,8 @@ posixOnly("mid-turn steering e2e", () => {
     expect(steered.body.queueIds).toEqual([queued.body.queueId]);
     const folded = (await getBot(created.id)).messages.find((m: any) => m.text === "steer these queued words");
     expect(folded.steered).toBe(true);
-    expect(folded.sender).toEqual(PAIRED);
-    expect(steered.body.messages[0].sender).toEqual(PAIRED);
+    expect(folded.sender).toEqual(OWNER);
+    expect(steered.body.messages[0].sender).toEqual(OWNER);
     expect(askedAt(created.id, created.threadId)).toBe(folded.at);
 
     await api("POST", `/api/bots/${created.id}/interrupt`);
@@ -777,21 +777,21 @@ posixOnly("mid-turn steering e2e", () => {
     await waitFor(async () => (await getGroup())?.busyBotId === created.id, "the room turn to start");
     await waitFor(async () => (await getGroup())?.messages.some((m: any) => m.card), "the room question card");
 
-    const person = await asPairedPerson();
+    const person = ownerApi; // another person's line waits its turn instead of folding
     const queued = await person("POST", `/api/groups/${room.id}/messages`, { text: "steer these room words" });
     expect(queued.status).toBe(202);
     expect(queued.body).toMatchObject({ ok: true, queued: true });
     expect((await getGroup())?.messages.some((m: any) => m.text === "steer these room words")).toBe(false);
 
-    const steered = await api("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
+    const steered = await person("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
       threadId: room.threadId,
     });
-    expect(steered.status).toBe(200);
+    expect(steered.status, JSON.stringify(steered.body)).toBe(200);
     expect(steered.body).toMatchObject({ ok: true, steered: true });
     expect(steered.body.queueIds).toEqual([queued.body.queueId]);
     const folded = (await getGroup())?.messages.find((m: any) => m.text === "steer these room words");
     expect(folded?.steered).toBe(true);
-    expect(folded?.sender).toEqual(PAIRED);
+    expect(folded?.sender).toEqual(OWNER);
 
     const nativeRows = readFileSync(join(home, ".dmzbot", "native", `${room.threadId}.ndjson`), "utf8")
       .trim().split("\n").map((line) => JSON.parse(line));
@@ -817,12 +817,12 @@ posixOnly("mid-turn steering e2e", () => {
 
     expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "first" })).status).toBe(202);
     await waitFor(async () => (await getGroup())?.busyBotId === created.id, "the hung room turn to start");
-    const person = await asPairedPerson();
+    const person = ownerApi; // another person's line waits its turn instead of folding
     const queued = await person("POST", `/api/groups/${room.id}/messages`, { text: "second" });
     expect(queued.status).toBe(202);
     expect(queued.body).toMatchObject({ ok: true, queued: true });
 
-    const still = await api("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
+    const still = await person("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
       threadId: room.threadId,
     });
     expect(still.status).toBe(200);
@@ -835,7 +835,7 @@ posixOnly("mid-turn steering e2e", () => {
       async () => (await getGroup())?.messages.some((m: any) => m.text === "second"),
       "the preserved room queue to drain",
     );
-    expect((await getGroup())?.messages.find((m: any) => m.text === "second")?.sender).toEqual(PAIRED);
+    expect((await getGroup())?.messages.find((m: any) => m.text === "second")?.sender).toEqual(OWNER);
     await api("POST", `/api/groups/${room.id}/interrupt`, {});
     await waitFor(async () => (await getGroup())?.working === false, "the drained room turn to settle");
   }, 40_000);
@@ -861,7 +861,7 @@ posixOnly("mid-turn steering e2e", () => {
     )?.id;
     expect(firstTurnId).toBeTruthy();
 
-    const person = await asPairedPerson();
+    const person = ownerApi; // another person's line waits its turn instead of folding
     const replying = await person("POST", `/api/groups/${room.id}/messages`, {
       text: "steer this reply line",
       replyToId: firstTurnId,
@@ -870,7 +870,7 @@ posixOnly("mid-turn steering e2e", () => {
     expect(replying.body).toMatchObject({ ok: true, queued: true });
     expect(plain.body).toMatchObject({ ok: true, queued: true });
 
-    const steered = await api("POST", `/api/groups/${room.id}/queue/${replying.body.queueId}/steer`, {
+    const steered = await person("POST", `/api/groups/${room.id}/queue/${replying.body.queueId}/steer`, {
       threadId: room.threadId,
     });
     expect(steered.status).toBe(200);
@@ -913,11 +913,11 @@ posixOnly("mid-turn steering e2e", () => {
     writeFileSync(imagePath, "clip png");
     const imageText = `look at the clip\n\n<attached-image path="${imagePath}" name="clip.png" />`;
 
-    const person = await asPairedPerson();
+    const person = ownerApi; // another person's line waits its turn instead of folding
     const queued = await person("POST", `/api/groups/${room.id}/messages`, { text: imageText });
     expect(queued.body).toMatchObject({ ok: true, queued: true });
 
-    const steered = await api("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
+    const steered = await person("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
       threadId: room.threadId,
     });
     expect(steered.status).toBe(200);
@@ -961,11 +961,11 @@ posixOnly("mid-turn steering e2e", () => {
       const imagePath = join(attachments, "123e4567-e89b-42d3-a456-426614174007.png");
       writeFileSync(imagePath, "room steer png");
       const imageText = `what about this one\n\n<attached-image path="${imagePath}" name="room.png" />`;
-      const person = await asPairedPerson();
+      const person = ownerApi; // another person's line waits its turn instead of folding
       const queued = await person("POST", `/api/groups/${room.id}/messages`, { text: imageText });
       expect(queued.body).toMatchObject({ ok: true, queued: true });
 
-      const steered = await api("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
+      const steered = await person("POST", `/api/groups/${room.id}/queue/${queued.body.queueId}/steer`, {
         threadId: room.threadId,
       });
       expect(steered.status).toBe(200);
@@ -974,7 +974,7 @@ posixOnly("mid-turn steering e2e", () => {
       expect(steered.body.blockedBy).toBeUndefined();
       const folded = (await getGroup())?.messages.find((m: any) => m.text === imageText);
       expect(folded?.steered).toBe(true);
-      expect(folded?.sender).toEqual(PAIRED);
+      expect(folded?.sender).toEqual(OWNER);
     } finally {
       writeFileSync(steerFinishGate, "finish");
     }

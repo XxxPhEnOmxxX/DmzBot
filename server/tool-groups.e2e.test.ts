@@ -6,7 +6,15 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
+  const response = await fixtureFetch(url + path, { ...options, headers: { "content-type": "application/json" } }, auth);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 const MEETINGS = ["join_meeting", "meeting_status", "post_in_meeting_chat", "leave_meeting", "post_meeting_notes"];
 const PAGES = ["show_html", "publish_page", "unpublish_page", "share"];
@@ -15,10 +23,10 @@ it("lists a bot none of the groups its person turned off, from its next turn, an
   const stub = createServer((_req, res) => { res.writeHead(404, { "content-type": "application/json" }); res.end("{}"); });
   await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
   const stubUrl = `http://127.0.0.1:${(stub.address() as { port: number }).port}`;
-  const session = await launchVerificationServer({ ...process.env, DMZ_FAKE_IMAGE_API_URL: `${stubUrl}/v1` }, undefined, undefined, undefined, { scripted: true }, [], stubUrl);
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env, DMZ_FAKE_IMAGE_API_URL: `${stubUrl}/v1` }, undefined, undefined, undefined, { scripted: true }, [], stubUrl, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
-    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url) as Promise<any>;
   const planPath = join(session.info.dataDir, "room-plan.json");
   const evidenceFor = (botId: string) => {
     const lines = existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean) : [];

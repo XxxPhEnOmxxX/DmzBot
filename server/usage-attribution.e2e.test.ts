@@ -15,6 +15,7 @@ const PORT = workerPort(18800, 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const posixOnly = describe.skipIf(process.platform === "win32");
 
+// The whole file stays in local mode: its cases queue and steer one private conversation with a second person, which server mode does not have.
 posixOnly("usage attribution e2e", () => {
   let child: ChildProcess;
   let home: string;

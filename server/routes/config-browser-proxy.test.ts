@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { launchVerificationServer } from "../../scripts/control-dmz.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createConfigRoutes, type ConfigRouteDeps } from "./config.ts";
+import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 const PROXY = "socks5://127.0.0.1:1080";
 
@@ -32,13 +33,13 @@ describe("Team Cloud browser proxy configuration", () => {
 
 describe("local desktop browser proxy configuration", () => {
   it("saves a socks5 address, reports that it is saved, and does not echo the address", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     const api = async (method: "GET" | "PATCH", body?: unknown) => {
-      const response = await fetch(`${fixture.info.url}/api/config`, {
+      const response = await fixtureFetch(`${fixture.info.url}/api/config`, {
         method,
-        headers: { "content-type": "application/json", origin: fixture.info.url },
+        headers: { "content-type": "application/json", },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
+      }, fixture.auth!);
       const data: unknown = await response.json();
       return { status: response.status, data };
     };

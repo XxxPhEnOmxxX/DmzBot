@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireGroup } from "../shared/wire.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type Message = { role: string; kind: string; text?: string; tool?: { name?: string; ok?: boolean }; from?: { botId: string } };
 
@@ -16,15 +17,15 @@ describe.skipIf(process.platform === "win32")("parallel room threads", () => {
       ...process.env,
       FAKE_CLAUDE_MODE: "slow",
       FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-    });
+    }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     const { url } = fixture.info;
-    const control = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+    const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(url + path, {
+      const response = await fixtureFetch(url + path, {
         method,
         headers: body === undefined ? undefined : { "content-type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
-      });
+      }, fixture.auth!);
       const result = await response.json() as any;
       expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
       return result;

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 describe("per-bot thread capacity through an isolated HTTP fixture", () => {
   let fixture: VerificationServer;
@@ -19,11 +20,11 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
   const projectDirs: string[] = [];
 
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method,
-      headers: { "content-type": "application/json", origin: fixture.info.url },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = { status: response.status, body: await response.json() as any };
     evidence.push({ method, path, body, result });
     return result;
@@ -67,9 +68,9 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     return { botId: bot.id as string, threads };
   };
   const capabilityStatus = async (launched: any) => {
-    const response = await fetch(`${fixture.info.url}/api/internal/agents`, {
+    const response = await fixtureFetch(`${fixture.info.url}/api/internal/agents`, {
       headers: { authorization: `Bearer ${launched.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}` },
-    });
+    }, fixture.auth!);
     await response.arrayBuffer();
     evidence.push({ authority: "existing provider capability", path: "/api/internal/agents", status: response.status, pid: launched.pid });
     return response.status;
@@ -92,8 +93,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     evidence = [];
     // The gated fake goes into the configuration before the first start: set through the API afterwards, the server set
     // Claude up a second time.
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined,
-      (config, dataDir) => {
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, (config, dataDir) => {
         const wrapper = join(dataDir, "capacity-claude.mjs");
         writeFileSync(wrapper, [
           "#!/usr/bin/env node",
@@ -107,7 +107,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
           `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
         ].join("\n"), { mode: 0o700 });
         config.instances.claude.config.cli = wrapper;
-      });
+      }, { serverMode: true });
     const instance = (await api("GET", "/api/instances")).body.instances.find((candidate: any) => candidate.instanceId === "claude");
     model = instance.models.options[0].id;
     await limit(3);
@@ -479,14 +479,14 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       return { runId: run.id as string, threadId: started.threadId as string, token: launched.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN as string };
     };
     const delegate = async (turn: { threadId: string; token: string }) => {
-      const response = await fetch(`${fixture.info.url}/api/internal/coordinate-bots`, {
+      const response = await fixtureFetch(`${fixture.info.url}/api/internal/coordinate-bots`, {
         method: "POST",
         headers: {
           authorization: `Bearer ${turn.token}`,
           "content-type": "application/json",
         },
         body: JSON.stringify({ botIds: [target.botId], message: "Delegated slot probe" }),
-      });
+      }, fixture.auth!);
       const result = { status: response.status, body: await response.json() as any };
       evidence.push({ authority: "existing provider capability", path: "/api/internal/coordinate-bots", threadId: turn.threadId, result });
       expect(result.status, JSON.stringify(result.body)).toBe(200);
@@ -553,7 +553,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     const { botId, threads: [active, waiting, cancelled, deleted] } = await botWithThreads(4);
     expect((await send(botId, active, "ACTIVE_DURING_RELOAD")).body.queued).toBeUndefined();
     await dump(active);
-    const events = await openSse(`${fixture.info.url}/api/events`);
+    const events = await openSse(`${fixture.info.url}/api/events`, {}, { as: fixture.auth! });
     try {
       const queued = await send(botId, waiting, "RESTORE_AFTER_RELOAD", "reload_queue_receipt");
       // The receipt says why it waits, in words a client shows as they are, on every surface that carries it.

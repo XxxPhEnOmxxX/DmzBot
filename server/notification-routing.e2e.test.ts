@@ -9,7 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { HandoffView } from "./coordinator.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { personKeyOf } from "./person-key.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { ownerAt, seedFixturePerson, seedIdentity } from "./testing/server-fixture.ts";
 import { openSse } from "./testing/sse.ts";
 
 // The ordinary turn is pinned first: a gate that suppressed everything would pass every quiet case.
@@ -26,6 +29,8 @@ let home = "";
 let base = "";
 let stderr = "";
 let dumpFile = "";
+let owner: ReturnType<typeof ownerAt>;
+let ownerKey = "";
 
 const api = async (
   method: string,
@@ -33,11 +38,13 @@ const api = async (
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<{ status: number; body: any }> => {
-  const response = await fetch(`${base}${path}`, {
+  const init = {
     method,
     headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  };
+  // A turn's bearer and the test's capability key go straight to the server; everything else is the owner's browser.
+  const response = Object.keys(headers).length ? await fetch(`${base}${path}`, init) : await fixtureFetch(`${base}${path}`, init, owner.auth);
   return { status: response.status, body: response.status === 204 ? null : await response.json() };
 };
 
@@ -162,6 +169,8 @@ beforeAll(async () => {
       DMZ_PORT: String(port),
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
+      ...serverModeEnvironment(process.env),
+      DMZ_MODE: "server",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -177,7 +186,9 @@ beforeAll(async () => {
     if (Date.now() >= deadline) throw new Error(`server never became healthy: ${stderr}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-
+  const [seeded] = seedIdentity({ dataDir: data, people: [{ profile: "owner" }] });
+  owner = ownerAt(seeded!, base);
+  ownerKey = personKeyOf(seeded!.person.id);
 }, 45_000);
 
 afterAll(async () => {
@@ -188,7 +199,7 @@ afterAll(async () => {
 describe("an ordinary turn still announces itself", () => {
   it("badges the bot and banners the person when a person asked", async () => {
     const bot = await createBot("Herald", "quick");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "how did it go?" })).status).toBe(202);
 
@@ -238,7 +249,7 @@ describe("a room turn belongs to the room", () => {
     }
   }, 40_000);
 
-  it("sends a sign-in request raised mid-room to the room, not to the bot's DM", async () => {
+  it("keeps a sign-in request raised mid-room in the room and tells only the person it is for", async () => {
     const bot = await createBot("Handsy", "stuck");
     let roomId: string | undefined;
     try {
@@ -246,6 +257,8 @@ describe("a room turn belongs to the room", () => {
       expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
       const placed = await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser" });
       expect(placed.status, JSON.stringify(placed.body)).toBe(200);
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: "everyone" })).status).toBe(200);
+      const member = seedFixturePerson(join(home, ".dmzbot"), base, { profile: "member" });
       const room = (await api("POST", "/api/groups", {
         name: "War Room",
         memberIds: [bot.id],
@@ -256,7 +269,8 @@ describe("a room turn belongs to the room", () => {
       // the room must actually own the bot before it asks the person to sign in
       await expect.poll(async () => (await groupState(room.id))?.busyBotId, { timeout: 20_000 }).toBe(bot.id);
 
-      const stream = await openSse(`${base}/api/events`);
+      const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
+      const other = await openSse(`${base}/api/events`, {}, { as: { cookie: member.cookie } });
       try {
         const asked = await api(
           "POST",
@@ -271,14 +285,19 @@ describe("a room turn belongs to the room", () => {
           15_000,
         );
         expect(frame.notification).toMatchObject({
-          botId: bot.id,
-          threadId: room.threadId,
-          groupId: room.id,
           title: "Handsy in War Room needs you to sign in to example.com",
           body: "the login page wants a code",
         });
-        expect(frame.notification.threadId).not.toBe(bot.threadId);
+        // Said where it was asked, to the person it is for (2026-12-17-07).
+        expect(frame.notification.threadId).toBe(room.threadId);
+        expect(frame.notification.forPerson).toBe(ownerKey);
+        expect(JSON.stringify((await api("GET", `/api/threads/${room.threadId}/messages`)).body.messages)).toContain("the login page wants a code");
+        // A bot patch is an ordering barrier: once the other person's stream has it, it has every earlier notification.
+        expect((await api("PATCH", `/api/bots/${bot.id}`, { name: "Handsy observed" })).status).toBe(200);
+        await other.until((candidate) => candidate.kind === "bot" && candidate.bot?.id === bot.id && candidate.bot?.name === "Handsy observed");
+        expect(other.frames.filter((candidate) => candidate.kind === "notify")).toEqual([]);
       } finally {
+        other.close();
         stream.close();
       }
     } finally {
@@ -292,7 +311,7 @@ describe("a reply that tags the person", () => {
   it("buzzes once from a room, as a mention that names the room", async () => {
     const bot = await createBot("Tagger", "tagger");
     let roomId: string | undefined;
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       const room = (await api("POST", "/api/groups", {
         name: "Spec Review",
@@ -331,7 +350,7 @@ describe("a reply that tags the person", () => {
 
   it("stays an ordinary finished notice in a 1:1 thread", async () => {
     const bot = await createBot("Solo Tagger", "tagger");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "where are we?" })).status).toBe(202);
       const frame = await stream.until(
@@ -364,7 +383,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
   it("runs a consultation round trip with no badge or banner for the peer, and resumes the asker once", async () => {
     const peer = await createBot("Ink", "quick");
     const asker = await createBot("Pen", "asker");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       // Seeded unread, or the "no badge" checks below would pass for a hop that had just cleared it.
       expect((await api("PATCH", `/api/bots/${peer.id}`, { unread: true })).status).toBe(200);
@@ -419,7 +438,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
   const delegate = async (employeeEngine: string) => {
     const employee = await createBot("Ink", employeeEngine);
     const lead = await createBot("Pen", "lead");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     expect((await api("POST", `/api/bots/${lead.id}/messages`, { text: "Pen, hand the export to Ink." })).status).toBe(202);
     const work = () => handoffs().find((node) => node.botId === employee.id);
     await expect.poll(() => work()?.status, { timeout: 30_000 }).toMatch(/^(completed|failed)$/);
@@ -464,7 +483,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
     const boss = await createBot("Ledger", "quick");
     const asker = await createBot("Stylus", "asker");
     const peer = await createBot("Quill", "quick");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       const assigned = await api(
         "POST",
@@ -494,7 +513,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
 
   it("announces a thread a bot opened for itself only once the person asks in it", async () => {
     const bot = await createBot("Margin", "quick");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       const opened = await api("POST", "/api/internal/threads", { title: "Sort the notes", message: "Sort the notes by date." }, await capability(bot.id, bot.threadId));
       expect(opened.status, JSON.stringify(opened.body)).toBe(201);
@@ -518,7 +537,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
   it("still announces the person's own next message after a hop that finished", async () => {
     const asker = await createBot("Nib", "quick");
     const peer = await createBot("Vellum", "quick");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       const asked = await api(
         "POST",
@@ -534,7 +553,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
       // The hand-off is recorded in Vellum's chat, not announced: nothing there is unread.
       expect((await botState(peer.id))?.unread).toBeFalsy();
 
-      expect((await api("POST", `/api/bots/${peer.id}/messages`, { text: "and for me?" })).status).toBe(202);
+      expect((await api("POST", `/api/bots/${peer.id}/messages`, { text: "and for me?", threadId: peer.threadId })).status).toBe(202);
       const frame = await stream.until(
         (candidate) =>
           candidate.kind === "notify" &&
@@ -553,7 +572,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
   it("still announces the person's own next message after a hop that never started", async () => {
     const asker = await createBot("Quire", "quick");
     const peer = await createBot("Folio", "quick");
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       // An engine that is not there: the consultation is accepted, and its turn cannot start.
       expect((await api("PATCH", `/api/bots/${peer.id}`, {
@@ -574,8 +593,9 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
 
       expect((await api("PATCH", `/api/bots/${peer.id}`, {
         modelSelection: { instanceId: "quick", model: "claude-sonnet-5" },
+        threadId: peer.threadId,
       })).status).toBe(200);
-      expect((await api("POST", `/api/bots/${peer.id}/messages`, { text: "back? tell me when" })).status).toBe(202);
+      expect((await api("POST", `/api/bots/${peer.id}/messages`, { text: "back? tell me when", threadId: peer.threadId })).status).toBe(202);
       const frame = await stream.until(
         (candidate) =>
           candidate.kind === "notify" &&
@@ -596,7 +616,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
     const peer = await createBot("Sage", "curious", "fake-model");
     // On "Ask for approval" a peer's question is the person's; at Full access its asker answers it instead.
     for (const bot of [asker, peer]) expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask", applyToAllThreads: true })).status).toBe(200);
-    const stream = await openSse(`${base}/api/events`);
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     try {
       const asked = await api(
         "POST",
@@ -608,15 +628,15 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
       const workThread = asked.body.receipts[0].threadId as string;
       expect(workThread).not.toBe(peer.threadId);
       const frame = await stream.until(
-        (candidate) => candidate.kind === "notify" && candidate.notification?.botId === peer.id,
+        (candidate) => candidate.kind === "notify" && candidate.notification?.kind === "question",
         20_000,
       );
-      expect(frame.notification).toMatchObject({
-        kind: "question",
-        botId: peer.id,
-        threadId: workThread,
-        title: "Sage has a question",
-      });
+      expect(frame.notification).toMatchObject({ title: "Sage has a question", body: "Which color?" });
+      expect(frame.notification.threadId).toBe(workThread);
+      expect(frame.notification.forPerson).toBe(ownerKey);
+      expect((await api("GET", "/api/needs-you")).body.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "question", botId: peer.id, threadId: workThread }),
+      ]));
       // A new bot's onboarding card sits above it, so take the turn's own.
       const card = ((await api("GET", `/api/threads/${workThread}/messages`)).body.messages as any[]).findLast(
         (message: { kind: string; card?: { title?: string } }) => message.kind === "options" && Boolean(message.card),

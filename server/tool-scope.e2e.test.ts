@@ -6,6 +6,9 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { personKeyOf } from "./person-key.ts";
 
 async function withFixture(mode: "happy" | "hang", run: (helpers: {
   api(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: any }>;
@@ -13,16 +16,17 @@ async function withFixture(mode: "happy" | "hang", run: (helpers: {
   url: string;
   dataDir: string;
   dump(): Promise<any>;
-}) => Promise<void>) {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode });
+}) => Promise<void>, local = false) {
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: !local });
   try {
     await run({
       url: fixture.info.url, dataDir: fixture.info.dataDir,
       api: async (method, path, body, headers = {}) => {
-        const response = await fetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json", ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+        const init = { method, headers: { "content-type": "application/json", ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+        const response = local ? await fetch(`${fixture.info.url}${path}`, init) : await fixtureFetch(`${fixture.info.url}${path}`, init, fixture.auth!);
         return { status: response.status, body: await response.json() };
       },
-      control: (args) => runControlDmz([...args, "--url", fixture.info.url]),
+      control: (args) => runControlDmz([...args], { env: fixture.auth?.env ?? { DMZBOT_URL: fixture.info.url } }),
       dump: async () => {
         await expect.poll(() => existsSync(fixture.fixtureDumpPath), { timeout: 15_000 }).toBe(true);
         const value = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
@@ -34,7 +38,7 @@ async function withFixture(mode: "happy" | "hang", run: (helpers: {
 }
 
 it("validates, saves, clears and creates owner tool selections through the isolated API", async () => {
-  await withFixture("happy", async ({ api, control, dataDir }) => {
+  await withFixture("happy", async ({ api, control, dataDir, url }) => {
     const { bot } = await control(["new-bot", "--name", "Selected tools fixture"]);
     const path = `/api/bots/${bot.id}`;
     const scope = { allow: ["native:read", "native:read"], deny: ["mcp:notes:write"] };
@@ -48,9 +52,11 @@ it("validates, saves, clears and creates owner tool selections through the isola
     expect((await api("PATCH", path, { title: "Unrelated edit" })).body.bot.toolScope).toEqual({ allow: [] });
     expect((await api("PATCH", path, { toolScope: null })).body.bot).not.toHaveProperty("toolScope");
     expect((await api("PATCH", `${path}/profile`, { toolScope: scope })).status).toBe(400);
-    const paired = (await api("POST", "/api/auth/pairing", { scopes: ["client"] })).body;
-    const session = (await api("POST", "/api/auth/pair", { code: paired.code, label: "Scope fixture client" })).body;
-    expect((await api("PATCH", path, { toolScope: { allow: [] } }, { authorization: `Bearer ${session.token}` })).status).toBe(403);
+    // A member the bot is shared with: they read it, so the refusal is theirs, not an anonymous caller's.
+    const member = await seedFixturePerson(dataDir, url, { profile: "member", name: "Member", email: "member@example.com" });
+    expect((await api("PATCH", path, { visibility: { people: [personKeyOf(member.person.id)] } })).status).toBe(200);
+    expect((await member.api("GET", "/api/bots")).body.bots.map((row: { id: string }) => row.id)).toContain(bot.id);
+    expect((await member.api("PATCH", path, { toolScope: { allow: [] } })).status).toBe(403);
     expect((await api("PATCH", "/api/config", { newBotDefaults: { profile: { toolScope: { allow: [] } } } })).status).toBe(200);
     expect((await api("POST", "/api/bots", { name: "Inherited no tools" })).body.bot.toolScope).toEqual({ allow: [] });
     expect((await api("POST", "/api/bots", { name: "Explicit reset", settings: { toolScope: null } })).body.bot).not.toHaveProperty("toolScope");
@@ -82,11 +88,11 @@ it.each(["explicit", "inherited"] as const)("persists the %s tool selection befo
 }, 60_000);
 
 it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persisted selection fail-closed while reporting the %s result", async (surface) => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   let restarted: ReturnType<typeof spawn> | undefined;
   const log = openSync(fixture.info.logPath, "a", 0o600);
   try {
-    const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+    const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
     const { bot } = await control(["new-bot", "--name", "Corrupt scope fixture"]) as any;
     const { channel } = await control(["new-channel", "--name", "Corrupt scope room", "--members", bot.id]) as any;
     const stopped = once(fixture.child, "close"); fixture.child.kill(); await stopped;
@@ -96,38 +102,38 @@ it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persist
     storedBot.toolScope = { allow: "all" };
     writeFileSync(file, JSON.stringify(bots));
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-      env: verificationServerEnvironment(process.env, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
+      env: verificationServerEnvironment(process.env, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
       stdio: ["ignore", log, log],
     });
     await expect.poll(async () => {
       if (restarted!.exitCode !== null) throw new Error("Restarted fixture exited");
       try { return (await fetch(`${fixture.info.url}/api/health`)).ok; } catch { return false; }
     }, { timeout: 15_000 }).toBe(true);
-    const loaded = await fetch(`${fixture.info.url}/api/bots?messages=0`).then((response) => response.json()) as { bots: Array<{ id: string; toolScope?: unknown }> };
+    const loaded = await fixtureFetch(`${fixture.info.url}/api/bots?messages=0`, {}, fixture.auth!).then((response) => response.json()) as { bots: Array<{ id: string; toolScope?: unknown }> };
     expect(loaded.bots.find((row) => row.id === bot.id)?.toolScope).toEqual({ allow: "all" });
     if (surface === "preview") {
-      const preview = await fetch(`${fixture.info.url}/api/bots/${bot.id}/local-computer?threadId=${storedBot.threadId}`);
+      const preview = await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}/local-computer?threadId=${storedBot.threadId}`, {}, fixture.auth!);
       expect(preview.status).toBe(200);
       expect(await preview.json()).not.toHaveProperty("error");
-      expect((await fetch(`${fixture.info.url}/api/bots/${bot.id}/local-computer?threadId=not-a-task`)).status).toBe(404);
+      expect((await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}/local-computer?threadId=not-a-task`, {}, fixture.auth!)).status).toBe(404);
     } else if (surface === "direct") {
       const before = await control(["messages", "--bot", bot.id, "--limit", "10"]);
-      const sent = await fetch(`${fixture.info.url}/api/bots/${bot.id}/messages`, { method: "POST",
-        headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Must not run." }) });
+      const sent = await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}/messages`, { method: "POST",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Must not run." }) }, fixture.auth!);
       expect(sent.status).toBe(409);
       expect(await sent.json()).toMatchObject({ error: expect.stringMatching(/tool selection is invalid/i) });
       expect(await control(["messages", "--bot", bot.id, "--limit", "10"])).toEqual(before);
     } else {
       if (surface === "goal") {
-        const sent = await fetch(`${fixture.info.url}/api/groups/${channel.id}/messages`, { method: "POST",
-          headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Must not run.", mode: "goal" }) });
+        const sent = await fixtureFetch(`${fixture.info.url}/api/groups/${channel.id}/messages`, { method: "POST",
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Must not run.", mode: "goal" }) }, fixture.auth!);
         expect(sent.status).toBe(202);
       } else await control(["send-channel", "--channel", channel.id, "--text", "Must not run."]);
       await control(["wait", "--channel", channel.id, "--timeout", "30"]);
       const messages = await control(["messages", "--channel", channel.id, "--limit", "10"]);
       expect(JSON.stringify(messages)).toMatch(/tool selection is invalid/i);
       if (surface === "goal") {
-        const state = await fetch(`${fixture.info.url}/api/bots?messages=30`).then(response => response.json()) as {
+        const state = await fixtureFetch(`${fixture.info.url}/api/bots?messages=30`, {}, fixture.auth!).then(response => response.json()) as {
           groups: Array<{ id: string; messages: Array<{ kind: string; goalRun?: { status: string } }> }>;
         };
         const room = state.groups.find((group: { id: string }) => group.id === channel.id);
@@ -144,6 +150,7 @@ it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persist
   }
 }, 60_000);
 
+// Local mode: the guarded widening path is the loopback caller's (server/routes/bot-patch.ts), which server mode does not have.
 it("saves selection changes during direct and room turns and requires a trusted widening path", async () => {
   await withFixture("hang", async ({ api, control, dump, url }) => {
     const { bot } = await control(["new-bot", "--name", "Active scope fixture"]);
@@ -163,7 +170,7 @@ it("saves selection changes during direct and room turns and requires a trusted 
     await control(["send-channel", "--channel", channel.id, "--text", "Stay active in this room."]); await dump();
     expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { deny: ["native:bash"] } }, { origin: url })).status).toBe(200);
     await control(["interrupt", "--channel", channel.id]); await control(["wait", "--channel", channel.id, "--timeout", "30"]);
-  });
+  }, true);
 }, 60_000);
 
 it("carries the latest original tool selection into fresh direct and room MCP connections", async () => {
