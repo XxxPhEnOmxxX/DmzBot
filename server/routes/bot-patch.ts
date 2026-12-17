@@ -134,7 +134,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
         const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
-          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team");
+          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
         if (field) {
           return json(res, 403, {
             error: pairedDevice

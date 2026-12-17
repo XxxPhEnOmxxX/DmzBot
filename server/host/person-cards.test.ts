@@ -14,7 +14,8 @@ const key = (userId: string) => personKey({ id: "", userId, identityPerson: true
 const ana = person("ana"), diego = person("diego"), manager = person("mia", ["bots.manage"]), owner = person("otto", ["server.manage"], true);
 
 /** Where a card is: a conversation that is `privateTo` someone or nobody, read or not, with the rooms read besides. */
-const place = (options: { privateTo?: string; asked?: string | null; reads?: boolean; rooms?: readonly string[] } = {}) => ({
+const place = (options: { privateTo?: string; asked?: string | null; reads?: boolean; rooms?: readonly string[]; skillOwner?: string } = {}) => ({
+  skillOwner: options.skillOwner ?? null,
   threadId: "here", privateTo: options.privateTo ?? null, asked: options.asked === undefined ? key("sue") : options.asked,
   visible: { thread: (id: string) => id === "here" && options.reads !== false, group: (id: string) => (options.rooms ?? []).includes(id) },
 });
@@ -92,5 +93,14 @@ describe("who answers a card on a server", () => {
       expect(refusal(manager, bulletin, [], place({ rooms: [] }))).toMatch(/manages bots/);
       expect(refusal(manager, bulletin, [], place({ reads: false, rooms: ["launch"] }))).toMatch(/manages bots/);
     });
+  });
+});
+
+describe("a card that changes a bot's skills", () => {
+  it("is answered by whose the bot is now, or by who manages bots, not by whoever asked while it was theirs", () => {
+    const where = place({ skillOwner: "p_someoneelse" });
+    expect(refusal(ana, undefined, [key("ana")], where)).toContain("Only the person this bot belongs to");
+    expect(refusal(manager, undefined, [], where)).not.toContain("Only the person this bot belongs to");
+    expect(refusal(manager, undefined, [], place({ skillOwner: "p_someoneelse", asked: null }))).toBeNull();
   });
 });

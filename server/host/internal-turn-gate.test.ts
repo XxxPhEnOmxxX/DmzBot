@@ -9,7 +9,7 @@ import { turnRecordOf } from "./session-bearer.ts";
 
 const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", DIEGO = "p_dddddddddddddddddddddd", GONE = "p_gggggggggggggggggggggg";
 
-const BODY_DEPS = { triggerKind: () => "webhook" as const, settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null };
+const BODY_DEPS = { triggerKind: () => "webhook" as const, settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null, ownBot: () => null, teamSkill: () => false };
 
 /** A server whose people hold these permissions, with one bot of Diego's and one nobody owns. */
 function gate(held: Record<string, readonly Permission[]>) {
@@ -104,8 +104,8 @@ describe("the bearer of the engine's hooks",  () => {
 
   it("grants none of a person's permissions while its turn runs, though the turn's other bearers do", async () => {
     const live = { botId: "diegos", threadId: "t", kind: "hooks", actor: ANA }, agents = { ...live, kind: "agents" };
-    // skills/stage left this list in 2026-12-17-27: its body decides, and the case below keeps the hooks out of it.
-    expect(asking.length).toBeGreaterThan(19);
+    // skills/stage (2026-12-17-27) and the two Skill Burger edits (2026-12-17-32) left this list: their body decides.
+    expect(asking.length).toBeGreaterThan(17);
     for (const route of asking) {
       expect([route, await ask(turns, route, turnRecordOf(agents), {})]).toEqual([route, null]);
       expect([route, await ask(turns, route, turnRecordOf(live))]).toEqual([route, expect.objectContaining({ code: "agent_permission" })]);
