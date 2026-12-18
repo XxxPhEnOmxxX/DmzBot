@@ -10,7 +10,6 @@ import { activePerson } from "../identity/test-fixtures.ts";
 import { changePerson } from "../identity/people.ts";
 import { runHeadless } from "./main.ts";
 import type { HeadlessIo } from "./output.ts";
-import { neededForApply } from "./team-operator.ts";
 import { loadTeamFile } from "./team-file.ts";
 
 type Rec = Record<string, any>;
@@ -127,15 +126,8 @@ describe("team apply and export in server mode", () => {
       const { io, err } = capture();
       expect(await runHeadless(["team", "apply", file, "--as", "lean@example.test", ...extra], { io, env: env({ SOME_KEY: "sk-x" }), request: server.request, operator: { dataDir } })).toBe(5);
       expect(err.join("\n")).toContain("lean@example.test does not hold providers.manage");
-      expect(server.calls).toEqual([]);
+      expect(server.calls.filter((call) => !call.startsWith("GET "))).toEqual([]);
     }
-  });
-
-  it("works out what a file needs from its blocks", () => {
-    const load = (text: string) => loadTeamFile(writeFile("n.yaml", text));
-    expect(neededForApply(load("version: 1\nbots:\n  - name: A\n"))).toEqual(["bots.manage", "bots.create"]);
-    expect(neededForApply(load("version: 1\nteams:\n  - name: T\n    prune: true\nbots:\n  - name: A\n    team: T\n"), { prune: true })).toContain("server.manage");
-    expect(neededForApply(load("version: 1\nbots:\n  - name: A\n    model: claude/claude-sonnet-5\n"))).toContain("providers.manage");
   });
 
   it("applies with a credential held in memory only, sent to the container port, ended and audited with counts", async () => {

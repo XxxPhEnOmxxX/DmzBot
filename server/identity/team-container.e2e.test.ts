@@ -22,11 +22,11 @@ let session: VerificationServer;
 let dir: string;
 
 /** The command as `docker compose exec dmz dmzbot ...` runs it: server mode, the data folder, the container's own port, no token. */
-function team(args: string[], as: string | null = OWNER): Promise<Ran> {
+function team(args: string[], as: string | null = OWNER, extra: NodeJS.ProcessEnv = {}): Promise<Ran> {
   return new Promise((resolve, reject) => {
     const argv = [ENTRY, "team", ...args, ...(as ? ["--as", as] : [])];
     const child = spawn(process.execPath, ["--experimental-strip-types", ...argv], {
-      env: { ...process.env, DMZBOT_TOKEN: "", DMZBOT_URL: "", DMZ_PORT: new URL(session.info.url).port, DMZ_DATA_DIR: session.info.dataDir, ...serverModeEnvironment(process.env) },
+      env: { ...process.env, DMZBOT_TOKEN: "", DMZBOT_URL: "", DMZ_PORT: new URL(session.info.url).port, DMZ_DATA_DIR: session.info.dataDir, ...serverModeEnvironment(process.env), ...extra },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -119,11 +119,27 @@ describe("team apply and team export, inside the container", () => {
   it("refuses an engines block before writing anything to a person without providers.manage", async () => {
     const manager = seedFixturePerson(session.info.dataDir, session.info.url, { permissions: ["bots.manage", "bots.create"], email: "bots-only@acme.test" });
     const path = file("engines.yaml", `${LEAD}engines:\n  openai: { key: { env: SYNTHETIC_KEY } }\n`.replace("Container Lead", "Engines Lead"));
-    const ran = await team(["apply", path], manager.person.email);
+    const ran = await team(["apply", path], manager.person.email, { SYNTHETIC_KEY: "sk-synthetic-not-a-key" });
     expect(ran.code).toBe(5);
     expect(ran.stderr).toContain("providers.manage");
     expect((await bots()).some((bot) => bot.name === "Engines Lead")).toBe(false);
   }, 60_000);
+
+  it("asks only for what the plan writes: a person without bots.create updates a bot, but cannot add one", async () => {
+    const updater = seedFixturePerson(session.info.dataDir, session.info.url, { permissions: ["bots.manage"], email: "updater@acme.test" });
+    const update = file("update.yaml", "version: 1\nbots:\n  - name: Container Lead\n    title: Updated by a person without bots.create\n");
+    const updated = await team(["apply", update], updater.person.email);
+    expect(updated.code, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+    expect((await bots()).find((bot) => bot.name === "Container Lead")?.title).toBe("Updated by a person without bots.create");
+
+    const adds = file("adds.yaml", "version: 1\nbots:\n  - name: Container Lead\n    title: Updated by a person without bots.create\n  - name: Blocked New\n    soul: Never created.\n");
+    for (const extra of [[], ["--check"]]) {
+      const refused = await team(["apply", adds, ...extra], updater.person.email);
+      expect(refused.code, extra.join(" ")).toBe(5);
+      expect(refused.stderr).toContain("does not hold bots.create");
+    }
+    expect((await bots()).some((bot) => bot.name === "Blocked New")).toBe(false);
+  }, 120_000);
 
   it("is refused outside the container, without touching the network", async () => {
     const ran = await new Promise<Ran>((resolve) => {

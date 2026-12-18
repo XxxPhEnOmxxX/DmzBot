@@ -107,17 +107,6 @@ const file = (patch: Partial<TeamFile> = {}): TeamFile => ({
 const options = (patch: Partial<ApplyOptions> = {}): ApplyOptions => ({ apply: true, prune: false, rotateSecrets: false, waitIdleMs: 0, env: {}, ...patch });
 
 describe("team apply", () => {
-  it("reads the engines' list only when a bot names a model or limits tools (that route needs providers.manage)", async () => {
-    const { client } = workspace();
-    const reads: string[] = [];
-    const spy = { ...client, json: (async (path: string, init?: RequestInit) => { reads.push(path); return client.json(path, init); }) as typeof client.json };
-    const plain = { ...lead, model: undefined, tools: undefined, skills: [] } as DesiredBot;
-    await reconcile(spy, file({ teams: [], rooms: [], bots: [plain] }), options({ apply: false }));
-    expect(reads).not.toContain("/api/instances");
-    await reconcile(spy, file({ teams: [], rooms: [], bots: [lead] }), options({ apply: false }));
-    expect(reads).toContain("/api/instances");
-  });
-
   it("plans without writing, applies what it planned, and then has nothing left to do", async () => {
     const { client, writes, state } = workspace();
     const plan = await reconcile(client, file(), options({ apply: false }));

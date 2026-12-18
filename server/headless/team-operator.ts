@@ -7,8 +7,11 @@ import { join, resolve } from "node:path";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { defaultDataDir } from "../data-dir.ts";
+import { effectivePermissions } from "../../shared/identity/permissions.ts";
 import { openIdentityDb } from "../identity/db.ts";
 import { auditTeamEvent, endOperatorCredential, issueOperatorCredential } from "../identity/operator-credentials.ts";
+import { getPerson } from "../identity/people.ts";
+import { getProfile } from "../identity/profiles.ts";
 import { readServerMode } from "../identity/server-mode.ts";
 import { EXIT, flag, HeadlessError, usageError } from "./args.ts";
 import type { HeadlessClient } from "./client.ts";
@@ -19,19 +22,6 @@ import { loadTeamFile, type TeamFile } from "./team-file.ts";
 export interface OperatorDeps {
   /** Tests: the data folder, instead of DMZ_DATA_DIR or the default one. */
   dataDir?: string;
-}
-
-/** What the person must hold before anything is written: the permissions of the routes the file's blocks use. */
-export function neededForApply(file: TeamFile, flags: { prune?: boolean } = {}): Permission[] {
-  const needs = new Set<Permission>(["bots.manage"]);
-  if (file.bots.length) needs.add("bots.create");
-  if (file.rooms.length) needs.add("rooms.create");
-  // Engines write the keys; a bot's model or tool limits read the engines' list.
-  if (file.engines.length || file.bots.some((bot) => bot.model || bot.tools)) needs.add("providers.manage");
-  // A bot's tools with no model of its own read the workspace default; --prune can delete a room.
-  if (file.bots.some((bot) => bot.tools && !bot.model)) needs.add("server.manage");
-  if (flags.prune && file.teams.some((team) => team.prune)) needs.add("server.manage");
-  return [...needs];
 }
 
 const example = (kind: "apply" | "export") => kind === "apply"
@@ -73,12 +63,11 @@ export async function operatorTeamVerb(ctx: VerbContext, open: (credential: stri
     const path = ctx.positionals[0]!;
     file = path === "-" ? loadTeamFile(path, await ctx.io.readStdin()) : loadTeamFile(path);
   }
-  const needs = kind === "apply" ? neededForApply(file!, { prune: ctx.flags.prune === true }) : (["bots.manage"] as Permission[]);
 
   const db = openIdentityDb(dataDir);
   let credential: string | undefined;
   try {
-    const issued = issueOperatorCredential(db, { email, needs });
+    const issued = issueOperatorCredential(db, { email, needs: ["bots.manage"] });
     if (issued.status === "lacks") {
       throw new HeadlessError(`${email} does not hold ${issued.missing.join(", ")}`, EXIT.notAllowed, "nothing was changed");
     }
@@ -87,7 +76,13 @@ export async function operatorTeamVerb(ctx: VerbContext, open: (credential: stri
     const operatorCtx: VerbContext = { ...ctx, client: () => open(issued.credential) };
     let outcome: VerbOutcome;
     try {
-      outcome = kind === "apply" ? await teamApplyVerb(operatorCtx, file) : await teamExportVerb(operatorCtx);
+      outcome = kind === "apply" ? await teamApplyVerb(operatorCtx, file, (needs) => {
+        // The plan is the one --dry-run shows: only what it would write asks for more than bots.manage, before any write.
+        const person = getPerson(db, issued.personId);
+        const held = effectivePermissions(person?.profileId ? getProfile(db, person.profileId)?.permissions ?? new Set() : new Set());
+        const missing = [...needs].filter((permission) => !held.has(permission));
+        if (missing.length) throw new HeadlessError(`${email} does not hold ${missing.join(", ")}, which this file's plan needs`, EXIT.notAllowed, "nothing was changed");
+      }) : await teamExportVerb(operatorCtx);
     } catch (error) {
       if (error instanceof Error && error.message.includes(issued.credential)) error.message = error.message.split(issued.credential).join("«credential»");
       throw error;

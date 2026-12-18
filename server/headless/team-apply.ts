@@ -5,6 +5,7 @@ import { basename, dirname, join, posix, resolve } from "node:path";
 
 import { stringify as stringifyYaml } from "yaml";
 
+import type { Permission } from "../../shared/identity/permissions.ts";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { lineDiff } from "../../shared/line-diff.ts";
@@ -37,6 +38,8 @@ export interface Tally {
   unchanged: number;
   deleted: number;
   writes: number;
+  /** The permissions beyond bots.manage that the writes of this plan ask of the person (the route table's, by what the plan does). */
+  needs: Set<Permission>;
 }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item) => b.includes(item));
@@ -111,7 +114,7 @@ const describeNew = (bot: DesiredBot) => [
 ].filter(Boolean).join(" · ");
 
 export async function reconcile(client: HeadlessClient, file: TeamFile, options: ApplyOptions): Promise<Tally> {
-  const tally: Tally = { lines: [], created: 0, changed: 0, unchanged: 0, deleted: 0, writes: 0 };
+  const tally: Tally = { lines: [], created: 0, changed: 0, unchanged: 0, deleted: 0, writes: 0, needs: new Set() };
   const note = (line: string, kind: "created" | "changed" | "unchanged" | "deleted" | "kept") => {
     if (kind !== "unchanged") tally.lines.push(line);
     if (kind !== "kept") tally[kind] += 1;
@@ -147,6 +150,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
         note(`engine ${engine.kind}: its key is already set and the server does not show its base URL, so the file's was not compared (--rotate-secrets writes both)`, "kept");
       }
       if (!result.changed.length && !install) { note(`engine ${engine.kind}: already set`, "unchanged"); continue; }
+      tally.needs.add("providers.manage");
       note(`engine ${engine.kind}: ${[...result.changed.map((field: string) => field === "key" ? `key ${mask(keyValue)}` : field === "everyClaudeBot" ? (onlyClaudeApi ? "only Claude (API key) bots use the key" : "every Claude bot uses the key") : secretUrl ? "base URL set" : `base URL ${baseUrl}`),
         ...(install ? ["install"] : [])].join(" · ")}`, status.configured === true ? "changed" : "created");
     }
@@ -178,8 +182,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
   }
   const teamOf = (bot: DesiredBot) => bot.team ? sectionNamed(bot.team) ?? bot.team : undefined;
 
-  // Read only when a bot names a model or limits tools: the route asks for providers.manage (neededForApply says so).
-  const instances: Rec[] = file.bots.some((bot) => bot.model || bot.tools) ? (await client.json<Rec>("/api/instances")).instances ?? [] : [];
+  const instances: Rec[] = (await client.json<Rec>("/api/instances")).instances ?? [];
   // Check every bot before any bot is written, so one run lists every bad model or effort instead of stopping partway.
   const refused: string[] = [];
   for (const desired of file.bots.filter((bot) => bot.model)) {
@@ -227,6 +230,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     if (!existing) {
       note(`bot "${desired.name}": create${describeNew(desired) ? ` (${describeNew(desired)})` : ""}`, "created");
       created.add(key(desired.name));
+      tally.needs.add("bots.create");
       if (!options.apply) continue;
       const made = await write("/api/bots", { method: "POST", body: JSON.stringify({
         useDefaults: false, name: desired.name, ...(desired.title !== undefined ? { title: desired.title } : {}),
@@ -301,6 +305,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     const team = room.team ? sectionNamed(room.team) ?? room.team : undefined;
     const existing = rooms.find((group) => key(group.name) === key(room.name));
     if (!existing) {
+      tally.needs.add("rooms.create");
       note(`room "${room.name}": create (${room.members.length} member${room.members.length === 1 ? "" : "s"}${team ? `, team ${team}` : ""})`, "created");
       if (options.apply) await tool("create_channel", { name: room.name, member_ids: ids, ...(team ? { section: team } : {}),
         ...(room.brief !== undefined ? { bulletin: room.brief.trimEnd() } : {}), ...(responder ? { default_responder: responder } : {}) });
@@ -334,6 +339,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     for (const group of rooms.filter((candidate) => key(candidate.section) === key(section) && !roomNames.has(key(candidate.name)))) {
       if (!options.prune || !team.prune) { note(`room "${group.name}": not in file (kept${team.prune ? "; --prune deletes it" : ""})`, "kept"); continue; }
       note(`room "${group.name}": delete (not in file)`, "deleted");
+      tally.needs.add("server.manage");
       if (options.apply) await write(`/api/groups/${enc(group.id)}`, { method: "DELETE" });
     }
   }
@@ -353,8 +359,8 @@ async function waitIdle(client: HeadlessClient, bot: Rec, waitMs: number): Promi
 
 const summary = (tally: Tally) => `${tally.created} to create, ${tally.changed} to change, ${tally.unchanged} unchanged, ${tally.deleted} to delete`;
 
-/** `preloaded`: the file already read (the standard input, `-`) by the operator wrapper. */
-export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile): Promise<VerbOutcome> {
+/** `preloaded`: the file already read (the standard input, `-`) by the operator wrapper. `guard` sees what the plan would write, before anything is. */
+export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile, guard?: (needs: ReadonlySet<Permission>) => void): Promise<VerbOutcome> {
   const path = ctx.positionals[0];
   if (!path) throw usageError("name the team file: dmzbot team apply FILE");
   const check = ctx.flags.check === true;
@@ -369,6 +375,7 @@ export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile): Pro
   const client = await ctx.client();
   const plan = await reconcile(client, file, { ...options, apply: false });
   const changes = plan.created + plan.changed + plan.deleted;
+  guard?.(plan.needs);
   const planText = [...plan.lines, changes ? `Plan: ${summary(plan)}.` : "No changes."];
   if (!changes || dryRun || check) {
     return {
