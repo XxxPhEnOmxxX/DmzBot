@@ -43,6 +43,8 @@ export interface GateOptions {
 
 export interface EgressGate {
   port: number;
+  /** Closes every open connection; the gate keeps listening. */
+  drop(): void;
   close(): Promise<void>;
 }
 
@@ -433,6 +435,7 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
       const address = server.address();
       done({
         port: typeof address === "object" && address !== null ? address.port : 0,
+        drop: () => { for (const socket of sockets) socket.destroy(); },
         close: () => new Promise<void>((closed) => {
           for (const socket of sockets) socket.destroy();
           server.close(() => closed());

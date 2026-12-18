@@ -157,6 +157,11 @@ export class BrowserEgress {
     return verdict.allow ? { reached: verdict.reached } : { refused: verdict.reason };
   }
 
+  /** Closes every gate's open connections, so a released address taken away stops being used now. */
+  dropConnections(): void {
+    for (const gate of this.gates.values()) void gate.then((opened) => opened.drop(), () => undefined);
+  }
+
   /** The sessions with an open gate. */
   sessions(): string[] { return [...this.gates.keys()]; }
 
