@@ -1274,3 +1274,34 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
+
+## Passo 5, desenho aceito
+
+Desenho de 18/12 (etapa 1, só leitura), aceito pelo Chefe no mesmo dia. Um PR só (`dev/2026-12-14-26-p5-cli-e-deploy`), depois do merge do passo 6 e do lote E. Subagente A: CLI (5.1); subagente B: `deploy/` e workflows (5.2 e 5.3); o 5.4 (catracas e pesos) é do executor.
+
+### CLI
+
+- **Saem (plano 5.1):** `dmzbot`/`start`/`setup`, `service`, `connect --code`, `cli-usage` clássico, `caddy*`, `custom-domain*`, `cli-reach`; `serve` perde `--lan`, `--tailscale`, `--domain` e `--no-pair`.
+- **Saem (decisão `#cli-e-avisos-do-chief`):** `login`, `logout`, `use`, `servers`, `saved-servers.ts`, `token create|list|revoke` (a mensagem aponta "Minha conta", que já cria, lista e revoga por `/api/identity/me/tokens`), `connect` inteiro. O 403 de `headless/client.ts` e os avisos do `doctor` apontam "Minha conta".
+- **Saem pelo lote E, 4a.8 e 4b.4:** `pair`, `sessions`/`devices`, `access`, `fleet`, `account status`, `service --sentinel`. O `status` clássico já é inalcançável (o headless vence em `routeCli`).
+- **Mudam:** `serve` enxuto (`--port`, `--data-dir`, `--label`, `--public-url` https), para `dev:server` e as sondas; `doctor` sem texto de loopback, escopo e login, e com o fallback de contagem 401/403 do contêiner.
+- **Ficam:** `owner create|recover`, `identity audit verify`, `identity sessions revoke --all`, `config backups|restore`, `sentinel`, `browser install|status`, `doctor` (`--host`, `--data`), `status`, `bots`, `threads`, `computers`, `channels`, `models`, `messages`, `send`, `send-channel`, `run`, `wait`, `interrupt`, `new-bot`, `new-channel`, `set-model`, `edit`, `export`, `events`, `engine`, `mcp`, `help`, `--version`; `whoami` só com token (`DMZBOT_TOKEN` ou `--token-file`); `team apply|export --as` (2026-12-17-42) sem mudança, só ajuda e teste.
+- **Cruzamento com o 4b.5:** fica `actor:"cli"` em `identity/cli.ts` (operador no contêiner); apaga-se o `kind:"cli"` do loopback (`AdminActor`), se o 4b.5 ainda não o tirou; `cli.ts:434` vai com `access`.
+
+### deploy/ e scripts
+
+- **Saem (5.2):** `deploy/podman/`, `deploy/local/`, `compose.yaml` da raiz, `deploy/e2e/podman.sh`, `podman-service.yml`, o ramo Podman do `update.sh` (`podman_compose`) e os testes `deploy-update-podman` e `podman-installer`; a linha `DMZ_MODE: server` do `docker-compose.yml`, do `install.sh` e do `update.sh` e o teste que a afirma; a lista de e-mails, `access add` e o texto de pareamento do instalador.
+- **Saem (5.3):** `npm-package.yml`, `scripts/build-npm-package.mjs`, `deploy/update-npm.sh`, `deploy/e2e/update-npm.sh`, `update-npm.test` e o script `pair` do `package.json`.
+- **Já saem em outro passo:** `deploy/e2e/ssh-install*.mjs` e `own-server-link-ssh` (6.8); Tailscale do `scripts/doctor.mjs` (depende do 6, que tira `electron/tailnet.mjs`).
+- **Ficam (produção):** `docker-compose.yml`, `caddy/`, `install.sh`, `update.sh`, `update-runner.sh`, `backup.sh`, `restore.sh`, `box/`, `lib/*.sh`, `e2e/{run,update,signing}`, o `Dockerfile` e o wrapper `dmzbot` do contêiner.
+
+### Provas
+
+- **Vermelho primeiro:** `cli-program.test.ts` e `cli.test.ts` (comandos retirados dão "unknown command"; `serve` recusa as flags; a mensagem de token aponta "Minha conta"); `DMZ_MODE` com qualquer valor é recusado (4b.1).
+- **Verde (nada se perde):** `team-operator`, `team-apply`, `headless-cli.e2e` (o caso "teammate hangs" já falha na `main`), `doctor`, `host-doctor`, `identity/cli`, `config-cli`, `deploy-update`, `deploy-e2e`, `deploy-package`, `deploy-backup`, `deploy-caddyfile`, `deploy-verify`, `update-runner`, `server-installer`.
+- **Fumaça na fixture do modo servidor:** `team export --as`, `doctor` e `owner create` pelo contêiner falso.
+- **Gate:** lint, typecheck, `build:server`, `test:packaged-server`, `docker build` focado e `docker-image.test`; catracas e `vitest-shard-weights.json` no 5.4.
+
+### Decisões do Chefe (18/12)
+
+`browser` e `sentinel` ficam; `connect` sai inteiro e `whoami` fica só com token; `serve` fica enxuto; `actor:"cli"` fica em `identity/cli.ts`.
