@@ -152,13 +152,19 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // A narrow window keeps the sidebar behind its menu button.
     await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
     // Advanced keeps Automations in the sidebar; Simple, the preview's mode, in the account menu.
-    await expect.poll(() => evaluate(openFromSidebar("Automations")), { timeout: 15_000 }).toBe(true);
-    await expect.poll(() => text("main h1"), { timeout: 15_000 }).toBe("Automations");
+    // The entry is pressed again until the page answers: a press before the app is ready is lost.
+    await expect.poll(async () => {
+      if ((await text("main h1")) === "Automations") return "Automations";
+      await dismissOffer();
+      await evaluate(openFromSidebar("Automations"));
+      return text("main h1");
+    }, { timeout: 30_000, interval: 500 }).toBe("Automations");
   };
   /** Opens a bot's chat; with `thread`, that conversation, as a person would from the bot's thread list. */
   const openChat = async (bot: string, thread?: string) => {
     const id = options.bots[bot];
-    await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
+    // A narrow window keeps the bots behind the menu button: open it when the row is not there.
+    await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); if (!row) document.querySelector('button[aria-label="Open bot list"]')?.click(); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => evaluate("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
     if (!thread || (await text()).includes(thread)) return;
     await evaluate(`document.querySelector('button[aria-label="Expand ${bot} threads"]')?.click(); true`);
