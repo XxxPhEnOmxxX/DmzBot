@@ -7,12 +7,13 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { antigravityTokenPath } from "./drivers/antigravity-acp.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const codex = { instanceId: "codex", model: "gpt-fake-default" };
 const antigravity = { instanceId: "antigravity", model: "gemini-3.8-flash" };
 
 it("a sign-in Google cannot confirm for a moment is not a sign-out", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
   const runtime = join(dataDir, "fake-antigravity");
@@ -21,16 +22,16 @@ it("a sign-in Google cannot confirm for a moment is not a sign-out", async () =>
   const codexLog = join(dataDir, "codex-launches.jsonl");
   const evidence: unknown[] = [{ url, dataDir }];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(200);
     return value;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -69,7 +70,7 @@ it("a sign-in Google cannot confirm for a moment is not a sign-out", async () =>
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

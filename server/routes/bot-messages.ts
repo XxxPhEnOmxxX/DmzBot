@@ -28,7 +28,8 @@ import { messageTextRefusal } from "../message-text.ts";
 import { stopReachesLiveTurn } from "../person-stops.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import type { ReplyTarget } from "../replies.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import type { McpCardAnswer } from "../host/mcp-requests.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import { acceptedSendMatch, parseSendId } from "../send-idempotency.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
@@ -44,7 +45,7 @@ import { noteTypedSend } from "../typed-sends.ts";
 import { engineSessionOutdated, startFresh } from "../fresh-start.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
-import { refusalBody, refusalText, userError } from "../user-errors.ts";
+import { refusalBody, refusalText, userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ReviewReport } from "../skill-review.ts";
 import { refineFocus } from "../review-signals.ts";
@@ -65,8 +66,6 @@ export interface BotMessageRouteDeps {
     | "activeLeaf" | "activePath" | "appendMessage" | "bot" | "botByThread" | "bots" | "groupByThread" | "messagesFor"
     | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "setTaskAskedAt" | "taskByThread" | "tasks">;
   registry: Pick<ProviderRegistry, "get">;
-  /** On a team: the words for a turn with no AI to answer with, having told who can connect one. */
-  noAiRefusal?(threadId: string, sender: ResolvedSender | undefined, instanceId?: string): Error | null;
   /** On a Team Cloud shared bot chat: true when a line @-tags teammates without tagging the bot, so the line is posted without waking the bot. */
   skipBotForPersonMention?(bot: BotRecord, threadId: string, text: string, mentions?: readonly string[]): boolean;
   routines(): RoutineManager | null;
@@ -79,7 +78,6 @@ export interface BotMessageRouteDeps {
   directTurnDispatchClaims: { get(threadId: string): { threadId: string } | undefined };
   groupSpeakers: ReadonlyMap<string, { botId: string }>;
   desktopManaged: boolean;
-  cloudHome: boolean;
   DirectSendRefused: abstract new (...args: never[]) => { readonly status: number; readonly body: Record<string, unknown> };
   acceptDirectSend(input: DirectSendInput, guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>): Promise<DirectSendReceipt>;
   directSendRefusal(botId: string, threadId: string): { status: number; body: Record<string, unknown> } | null;
@@ -91,12 +89,12 @@ export interface BotMessageRouteDeps {
   botApiRetry?(botId: string, threadId: string, source: Message, sendId?: string): Promise<Message | null>;
   usageTriggerFor(auth: RequestAuth): UsageTrigger;
   messageSender(auth: RequestAuth): ResolvedSender | undefined;
-  cloudGuestSendRefusal(auth: RequestAuth, threadId: string): string | null;
-  cloudThreadRefusal(auth: RequestAuth, threadId: string): string | null;
   cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null;
   commandRememberRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null;
   requestBehavior(value: unknown): Behavior | null;
   requestedTaskBot(botId: string, rawThreadId: unknown): BotRecord;
+  /** Server mode: the sender's own conversation for a message that names none (host/own-conversation.ts). */
+  ownConversation(auth: RequestAuth, bot: BotRecord): string | undefined;
   botForThread(botId: string, threadId: string): BotRecord | null;
   threadBusy(botId: string, threadId: string): boolean;
   botAtThreadCapacity(botId: string): boolean;
@@ -112,7 +110,7 @@ export interface BotMessageRouteDeps {
   answeringCardAs(auth: RequestAuth, threadId: string, requestId: string, work: () => Promise<unknown>): Promise<void>;
   resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: Behavior): boolean;
   resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean>;
-  resolveAndSendMcp(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean>;
+  resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer, ownerReview: boolean): Promise<boolean>;
   resolveAndSendRoutine(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendProfile(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendModel(res: ServerResponse, args: CardAnswer): boolean;
@@ -136,7 +134,7 @@ export interface BotMessageRouteDeps {
   /** What a press on one of the bot's own server-built cards is about, from the server's records; null leaves the press the person's plain answer. */
   pressRecords(bot: BotRecord, action: WidgetAction): string | null;
   /** A press the server answers itself, with no turn: handled, refused (not the owner or an admin), or null for an ordinary press. */
-  serverPress(bot: BotRecord, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | null;
+  serverPress(bot: BotRecord, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | "someone-elses" | null;
   /** Shows a 👍 or 👎 relayed from another app on the message it answered, as that person's reaction. */
   relayedReaction(threadId: string, messageId: string, person: { email?: string; name?: string }, emoji: string): void;
   /** The conversation an answer to this card belongs to: a run's own, for the copy its automation posted in a chat. */
@@ -155,8 +153,6 @@ export interface BotMessageRouteDeps {
   typedCardAnswer?(auth: RequestAuth, threadId: string, text: string, target: Message | undefined, line: { sendId?: string; sender?: ResolvedSender }): Promise<{ status: number; message?: Message; error?: string } | null>;
   /** On a Team Cloud: why the person a relayed message names may not chat with this bot; null when they may. */
   relayRefusal?(bot: BotRecord, email: string | undefined): string | null;
-  /** The answer to someone's ask to chat with a team bot; null for any other card. */
-  resolveAccessRequest?(threadId: string, requestId: string, behavior: string, message: unknown): { status: number; body: unknown } | null;
 }
 
 /** External interfaces (the Slack worker) opt in. `onBehalfOf`, advertised by /api/health as
@@ -201,8 +197,8 @@ const reviewLineState = (report: ReviewReport): "nothing" | "queued" | "failed" 
 export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler {
   const {
     store, registry, handoffs, liveTurn, phoneSecretSubmissions, directTurnDispatchClaims, groupSpeakers,
-    desktopManaged: DESKTOP_MANAGED, cloudHome: CLOUD_HOME, DirectSendRefused,
-    acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor, messageSender, cloudGuestSendRefusal, cloudThreadRefusal,
+    desktopManaged: DESKTOP_MANAGED, DirectSendRefused,
+    acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor, messageSender,
     cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
     botAtThreadCapacity, parksBehindCoordination, activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
     turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp,
@@ -215,7 +211,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
    * from a browser while every bot is idle. */
   const ownerReview = (auth: RequestAuth, req: IncomingMessage) => auth.kind === "loopback"
     ? DESKTOP_MANAGED || Boolean(req.headers.origin) && !store.bots.some((bot) => bot.busy || activeGroupTurnForBot(bot.id))
-    : auth.scopes.includes("admin");
+    : auth.kind === "session" && auth.scopes.includes("admin");
   /** widget -> sendId of a press on its way in: a second tap before acceptance must not send a second answer. */
   const pressesInFlight = new Map<string, string | undefined>();
   const appMessageRate = new AppMessageRate();
@@ -274,15 +270,15 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (!pressed && !fromAnApp && !typed && !carriesFileComment(body.pointed)) return json(res, 400, { error: "text required" });
       const bot = store.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
-      requirePinnedClientThread(bot.id, body.threadId);
       if (body.threadId !== undefined && (typeof body.threadId !== "string" || !/^[\w-]+$/.test(body.threadId))) {
         return json(res, 400, { error: "threadId must be a task id" });
       }
-      const threadId = body.threadId ?? bot.threadId;
-      if ((pressed || fromAnApp) && store.groupByThread(threadId)) return json(res, 409, { error: ROOM_VIEW_ONLY });
-      const notYours = cloudGuestSendRefusal(auth, threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       if (body.mode !== undefined && body.mode !== "chat" && body.mode !== "goal") return json(res, 400, { error: "mode must be chat or goal" });
+      // A message opening the sender's own conversation is not ambiguous, so the older-app guard does not apply to it.
+      const own = body.threadId === undefined && !pressed && !fromAnApp ? deps.ownConversation(auth, bot) : undefined;
+      if (own === undefined) requirePinnedClientThread(bot.id, body.threadId);
+      const threadId = body.threadId ?? own ?? bot.threadId;
+      if ((pressed || fromAnApp) && store.groupByThread(threadId)) return json(res, 409, { error: ROOM_VIEW_ONLY });
       if (body.mode === "goal") {
         if (guarded || pressed || fromAnApp || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
@@ -312,6 +308,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const answered = press ? serverPress(bot, threadId, press.messageId, press.action, auth) : null;
       if (answered === "handled") return json(res, 202, { ok: true, threadId, handled: true });
       if (answered === "refused") return json(res, 403, userError("serverError.chat.ownerOrAdmin"));
+      if (answered === "someone-elses") return json(res, 403, userError("serverError.chat.someoneElsesCard"));
       // acceptDirectSend checks these again; nothing awaits between.
       const refused = directSendRefusal(bot.id, threadId);
       if (refused) return json(res, refused.status, refused.body);
@@ -561,7 +558,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (!parsed.success) return json(res, 400, { error: "body must be { ai, apps?, threadId? }" });
       const threadId = parsed.data.threadId ?? bot.threadId;
       if (store.botByThread(threadId)?.id !== bot.id) return json(res, 404, { error: "no such conversation" });
-      const connects = auth.scopes.includes("admin") ? undefined : deps.teamAiOwnerName?.();
+      const connects = auth.kind !== "turn" && auth.scopes.includes("admin") ? undefined : deps.teamAiOwnerName?.();
       const next = helperFollowup(store.messagesFor(threadId), () => followupFacts(bot, parsed.data, store.bots, routines?.listRoutines() ?? [], connects));
       if (!next) return json(res, 409, { ...userError("serverError.setup.noIntroToFollowUp") });
       if ("existing" in next) return json(res, 200, { message: next.existing });
@@ -572,8 +569,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const body = await readBody(req);
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body?.threadId);
-      const notYours = cloudThreadRefusal(auth, bot.threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       await startTurn(bot.id, "Summarize conversation context", {
         threadId: bot.threadId, compactOnly: true, cardContinuation: true, trigger: usageTriggerFor(auth),
       });
@@ -585,8 +580,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const body = await readBody(req);
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body?.threadId);
-      const notYours = cloudThreadRefusal(auth, bot.threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       // Synchronous from here: startTurn flips busy before the next request, so a turn cannot slip past this check.
       if (threadBusy(bot.id, bot.threadId)) return json(res, 409, userError("serverError.chat.busyFresh"));
       if (phoneSecretSubmissions.hasThread(bot.threadId)) return json(res, 409, userError("serverError.chat.savingCredential"));
@@ -598,8 +591,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const body = await readBody(req);
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body?.threadId);
-      const notYours = cloudThreadRefusal(auth, bot.threadId) ?? cloudGuestSendRefusal(auth, bot.threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       const refused = directSendRefusal(bot.id, bot.threadId);
       if (refused) return json(res, refused.status, refused.body);
       const focus = typeof body?.focus === "string" ? body.focus.slice(0, 500) : undefined;
@@ -616,8 +607,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const body = await readBody(req);
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body?.threadId);
-      const notYours = cloudThreadRefusal(auth, bot.threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       // The engine process answers for the conversation it last read, which the next turn may be about to replace:
       // already when asked, or by a Start fresh, rewind or summary that lands while it counts.
       const stale = () => engineSessionOutdated(store, bot.id, bot.threadId);
@@ -632,8 +621,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const body = await readBody(req);
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body.threadId);
-      const notYours = owners.decidesRetry(bot.threadId) ? null : cloudThreadRefusal(auth, bot.threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       const textRefused = messageTextRefusal(body.text);
       if (textRefused) return json(res, 400, { error: textRefused });
       const text = String(body.text ?? "").trim();
@@ -661,8 +648,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       }
       const rerunSelection = turnSelection(bot.id, bot.threadId) ?? bot.modelSelection;
       if (!registry.get(rerunSelection.instanceId)) {
-        const noAi = deps.noAiRefusal?.(bot.threadId, messageSender(auth), rerunSelection.instanceId);
-        if (noAi) throw noAi;
         return json(res, 409, {
           error: `provider instance "${rerunSelection.instanceId}" is unavailable — pick another model in settings`,
         });
@@ -676,8 +661,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const quoted = source.replyToId ? resolveReplyTarget(bot.threadId, source.replyToId) : undefined;
       const replyTo: ReplyTarget | undefined = quoted && source.reaction && text === source.text ? { ...quoted, reactedWith: source.reaction } : quoted;
       const dataContext = parseDataContext(body.dataContext) ?? (text === source.text ? source.dataContext : undefined);
-      const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), dataContext,
-        ...(CLOUD_HOME ? { sender: messageSender(auth) } : {}) });
+      const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), dataContext });
       return json(res, 202, { ok: true, message });
     }
 
@@ -686,8 +670,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const body = await readBody(req);
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body.threadId);
-      const notYours = cloudThreadRefusal(auth, bot.threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       if (threadBusy(bot.id, bot.threadId)) return json(res, 409, userError("serverError.chat.busyVersion"));
       if (phoneSecretSubmissions.hasThread(bot.threadId)) {
         return json(res, 409, userError("serverError.chat.savingCredential"));
@@ -717,10 +699,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (refusal) return json(res, 403, { error: refusal });
       }
       return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
-        const access = deps.resolveAccessRequest?.(bot.threadId, String(body.requestId), behavior, body.message);
-        if (access) return json(res, access.status, access.body);
         if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
-        const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior };
+        const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, manages: may(auth, "connectors.manage") };
         if (await resolveAndSendTeamSetup(res, answer, ownerReview(auth, req))) return;
         if (await resolveAndSendMcp(res, answer, ownerReview(auth, req))) return;
         if (resolveAndSendRoutine(res, {
@@ -769,7 +749,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
             const reply = await deliverLateQuestionAnswer(auth, bot.threadId, requestId, answer, pending, bot);
             return json(res, 200, { ok: true, outcome: "answered", late: true, ...(reply.queued ? { queued: true } : {}) });
           } catch (error) {
-            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
+            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued", ...userErrorFields(error) });
           }
         }
         return json(res, 200, { ok: true, outcome });
@@ -790,8 +770,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (refusal) return json(res, 403, { error: refusal });
       }
       return await answeringCardAs(auth, threadId, requestId, async () => {
-        const access = deps.resolveAccessRequest?.(threadId, requestId, behavior, body.message);
-        if (access) return json(res, access.status, access.body);
         if (resolveAndSendTrust(res, threadId, requestId, behavior)) return;
         const skillCard = store.messagesFor(threadId).find(
           (message) => message.card?.requestId === requestId && (message.card.skillRequest || message.card.skillBatch),
@@ -837,7 +815,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (mcpCard) {
           const mcpBotId = mcpCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!mcpBotId) return json(res, 400, { error: "This MCP server card has no valid owner" });
-          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior }, ownerReview(auth, req))) return;
+          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") }, ownerReview(auth, req))) return;
         }
         const profileCard = store.messagesFor(threadId).find(
           (message) => message.card?.requestId === requestId && message.card.profileRequest,
@@ -898,7 +876,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
             const reply = await deliverLateQuestionAnswer(auth, threadId, requestId, answer, pending, owner);
             return json(res, 200, { ok: true, outcome: "answered", late: true, ...(reply.queued ? { queued: true } : {}) });
           } catch (error) {
-            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
+            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued", ...userErrorFields(error) });
           }
         }
         return json(res, 200, { ok: true, outcome });

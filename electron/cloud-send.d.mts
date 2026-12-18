@@ -88,8 +88,6 @@ export interface CloudSendNotice {
   arrived?: CloudSendArrived;
   /** The one-time move's own line, while there is one; absent from an older desktop. */
   move?: import("./one-home.mjs").OneHomeView;
-  /** On My Cloud's page: a bot moving into a team, while its line shows; absent from an older desktop. */
-  teamMove?: import("./team-move.mjs").TeamMoveView;
   /** On this computer's page: some of its bots on their way to My Cloud. */
   botMove?: BotMoveView;
 }
@@ -106,20 +104,6 @@ export interface CloudSendPageBridge {
   /** The move's Try again, after a day of failing; absent from an older desktop. */
   moveRetry?(): Promise<CloudSendNotice>;
   onNotice(listener: (notice: CloudSendNotice) => void): () => void;
-  /** On My Cloud's page: the teams a bot of its can move into, from the Admin's verified session; absent from an older desktop. */
-  teams?(): Promise<{ teams: Array<{ id: string; name: string; ready: boolean }> }>;
-  /** Moves one bot into one of those teams (a real click). */
-  moveToTeam?(botId: string, teamId: string, name: string): Promise<import("./team-move.mjs").TeamMoveView | null>;
-  /** `moveToTeam` with main's refusal as a value, which the page says in its own language; `moveToTeam` keeps rejecting
-   * with the English only, for pages that predate this. Absent from an older desktop. */
-  moveToTeamCoded?(botId: string, teamId: string, name: string): Promise<{ view: import("./team-move.mjs").TeamMoveView | null } | { refused: import("./team-move.mjs").TeamMoveRefusal }>;
-  /** A team's own page: the bots its person has on My Cloud, and one moved in once they agree in main's own confirm. */
-  teamBring?(): Promise<{ team?: { id: string; name: string; ready: boolean }; bots: Array<{ id: string; name: string; stays?: "default" | "chief" | "last" }> }>;
-  teamBringMove?(botId: string): Promise<{ started: boolean; move: import("./team-move.mjs").TeamMoveView | null }>;
-  teamBringStatus?(): Promise<import("./team-move.mjs").TeamMoveView | null>;
-  teamRetry?(): Promise<import("./team-move.mjs").TeamMoveView | null>;
-  /** Shows that team's page, where the bot now lives. */
-  openTeam?(teamId: string): Promise<void>;
   /** On this computer's page: whether its bots can move to My Cloud now, and which are on their way. */
   botMoveState?(): Promise<BotMoveState>;
   /** The bots of this computer's a person can choose to move, asked on either page. */

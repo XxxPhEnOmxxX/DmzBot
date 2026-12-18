@@ -183,7 +183,7 @@ describe("the line on a computer whose bots come home because the person keeps t
 
 describe("a refusal the preload words before main is asked", () => {
   const unclicked = en["cloudAccount.keepHere.unclicked"];
-  const keys = ["cloudAccount.keepHere.unclicked", "cloudSend.move.unclicked", "teamMove.unclicked"] as const;
+  const keys = ["cloudAccount.keepHere.unclicked", "cloudSend.move.unclicked"] as const;
 
   it("is the preload's own sentence", () => {
     const preload = readFileSync(new URL("../../electron/preload.cjs", import.meta.url), "utf8");

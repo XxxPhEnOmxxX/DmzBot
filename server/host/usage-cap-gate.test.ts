@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import "../server-line-packs.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { hostTimeZone } from "../turn-clock.ts";
 import { resetUsageTotalsForTests, type UsageCapsConfig } from "../usage-caps.ts";
 import { appendUsage, flushUsageLedger } from "../usage-ledger.ts";
-import { capResets, createUsageCapGate, marksOf } from "./usage-cap-gate.ts";
+import { capAmount, capResets, createUsageCapGate, marksOf } from "./usage-cap-gate.ts";
 
 describe("the usage cap gate", () => {
   let dataDir: string;
@@ -90,7 +92,7 @@ describe("the usage cap gate", () => {
     let refused: unknown;
     try { open.assertTurn("a", false); } catch (error) { refused = error; }
     expect(refused).toMatchObject({ status: 409, code: "spend_cap", resetsAt: Date.parse("2026-10-01T00:00:00Z"),
-      message: `Not started: Ada’s monthly usage cap (5,000 tokens) is reached. New work starts again by itself after ${capResets(Date.parse("2026-10-01T00:00:00Z"))}, or sooner if the owner raises the cap in Settings → Spending.` });
+      message: `Not started: Ada’s monthly usage cap (5,000 tokens) is reached. New work starts again by itself after ${capResets(Date.parse("2026-10-01T00:00:00Z"))}, or sooner if someone with Usage and limits raises the cap in Settings → Spending.` });
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ about: "a" });
 
@@ -98,6 +100,29 @@ describe("the usage cap gate", () => {
     expect(() => open.assertTurn("a", true)).toThrow(/Ada’s monthly usage cap/);
     caps = { bots: { a: { monthlyTokens: 50_000 } } };
     open.assertTurn("a", false);
+  });
+
+  it("writes amounts and reset times in the language of the line, and English as it always was", () => {
+    const october = Date.parse("2026-10-01T00:00:00Z");
+    expect([capAmount("tokens", 5_000), capAmount("usd", 12.5), capAmount("tokens", 5_000, "en"), capResets(october, "en", "UTC")])
+      .toEqual(["5,000 tokens", "$12.50", "5,000 tokens", "Oct 1, 12:00 AM (UTC)"]);
+    expect([capAmount("tokens", 5_000, "pt-br"), capAmount("usd", 12.5, "pt-br"), capResets(october, "pt-br", "UTC")])
+      .toEqual(["5.000 tokens", "US$\u00a012,50", "1 de out., 0:00 (UTC)"]);
+    expect(capResets(october, "de", "UTC")).toBe(capResets(october, "en", "UTC"));
+  });
+
+  it("refuses and gives notice in Portuguese with Portuguese amounts and dates, naming who may raise the cap by permission", async () => {
+    caps = { bots: { a: { monthlyTokens: 5_000 } } };
+    await spend("2026-09-10T08:00:00.000Z", "a", 0, 6_000);
+    const open = createUsageCapGate({
+      dataDir, caps: () => caps, botName: () => "Ada", now: () => now, env: {}, language: () => "pt-br",
+      notice: (about, title, body) => notices.push({ about, title, body }), log: (line) => log.push(line),
+    });
+    const resets = capResets(Date.parse("2026-10-01T00:00:00Z"), "pt-br");
+    expect(open.refusal("a", false, "pt-br")).toBe("Não iniciado: o limite mensal de uso de Ada (5.000 tokens) foi atingido. O trabalho novo volta a começar "
+      + `sozinho depois de ${resets}, ou antes, se quem tem Consumo e limites aumentar o limite em Configurações → Gastos.`);
+    expect(notices).toEqual([{ about: "a", title: "Limite de uso atingido",
+      body: `O trabalho automático é pulado até ${resets}: o limite mensal de uso de Ada (5.000 tokens) foi atingido. Suas próprias mensagens continuam funcionando.` }]);
   });
 
   it("gives a routine one counted row a period, a queued run its line, and a bot handing work on what to say", async () => {
@@ -110,7 +135,10 @@ describe("the usage cap gate", () => {
     expect([skip.behind, skip.resetsAt]).toEqual(["cap:r1:server:day:tokens:2026-09-15", Date.parse("2026-09-16T00:00:00Z")]);
     expect(open.routineSkip("b", "r2")!.behind).toBe("cap:r2:server:day:tokens:2026-09-15");
     expect(skip.words(1)).toEqual({ text: `Skipped: the daily usage cap for all bots (1,000 tokens) is reached. Runs start again after ${resets}`,
-      codes: { errorCode: "routines.server.capSkippedOne", errorParams: { why: "routines.server.part.capServerDay", amount: "1,000 tokens", resets } } });
+      // resetsAt and timeZone: the reader's app words the reset time in its own language, as other routine lines do.
+      codes: { errorCode: "routines.server.capSkippedOne", errorParams: { why: "routines.server.part.capServerDay", amount: "1,000 tokens", resets,
+        resetsAt: Date.parse("2026-09-16T00:00:00Z"), timeZone: hostTimeZone(),
+        amountUnit: "tokens", amountValue: 1_000 } } });
     expect(skip.words(3).text).toBe(`Skipped 3 runs: the daily usage cap for all bots (1,000 tokens) is reached. Runs start again after ${resets}`);
     expect(open.runText("a", "webhook")).toContain("Not started: the daily usage cap for all bots (1,000 tokens) is reached.");
     expect(open.runText("a", "manual")).toBeNull();

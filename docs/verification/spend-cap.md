@@ -6,7 +6,7 @@
   engines that report tokens but no price) reaches the workspace cap: the
   message routes answer 409 with `code: "spend_cap"`, and a routine, peer hop
   or webhook stops in `startTurn` with the same refusal.
-- Notify admins once a month when the month crosses the warning percentage and
+- Notify people with Usage and limits once a month when the month crosses the warning percentage and
   once when it reaches the cap (`notify` frames of kind `spend`, withheld from
   client sessions), remembered across restarts in `<data>/usage/alerts.json`.
 - Count a turn the moment it settles, not when the ledger's append lands or a

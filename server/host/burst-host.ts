@@ -40,8 +40,6 @@ export interface BurstTurnOptions {
 
 export interface BurstHostDeps {
   dataDir: string;
-  cloudHome: boolean;
-  tier(): string | undefined;
   maxParallel(): number | undefined;
   hasRoom(): boolean;
   store: Pick<Store, "bot" | "taskByThread" | "createTask" | "appendMessage" | "patchMessage">;
@@ -68,7 +66,7 @@ const outcomeOf = (result: HostTurnResult): BurstTurnOutcome => ({ ok: result.ok
 export function createBurstHost(deps: BurstHostDeps): BurstManager & { model(bot: BotRecord, threadId: string): { selection: ModelSelection; name: string } } {
   const { store } = deps;
   const burstStore: BurstStore = openBurstStore(deps.dataDir);
-  const limits = (): BurstLimits => burstLimits({ cloudHome: deps.cloudHome, tier: deps.tier(), maxParallel: deps.maxParallel() });
+  const limits = (): BurstLimits => burstLimits({ maxParallel: deps.maxParallel() });
 
   function cardLine(burst: BurstRecord, card: BurstCardData): string {
     const language = deps.language(burst.threadId);

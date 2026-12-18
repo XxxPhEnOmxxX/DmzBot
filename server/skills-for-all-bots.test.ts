@@ -13,10 +13,9 @@ const library = await import("./skill-library.ts");
 const everywhere = await import("./skills-for-all-bots.ts");
 const ops = await import("./skills-for-all-bots-ops.ts");
 const { createSkillsForAllBotsHost } = await import("./host/skills-for-all-bots-host.ts");
-const { requesterScope, withAllBotsOffer } = await import("./routes/skills-for-all-bots.ts");
+const { requesterScope } = await import("./routes/skills-for-all-bots.ts");
 const { learnSource } = await import("./skill-learn.ts");
 const { flushDecisionLog } = await import("./decision-log.ts");
-const { personKey } = await import("./person-key.ts");
 const { workspaceDir } = await import("./workspace.ts");
 const { saveWorkflowSkill, workflowSkillsPrompt } = await import("./skill-burger/store.ts");
 const { DATA_DIR } = await import("./config.ts");
@@ -31,8 +30,8 @@ const unique = (prefix: string) => `${prefix}-${Math.random().toString(36).slice
 let bots: Bot[] = [];
 let sharedWithoutTeam = false;
 
-function wire(team = false) {
-  ops.wireAllBotsSkills({ team, sharedWithoutTeam: () => sharedWithoutTeam, bot: (id) => bots.find((bot) => bot.id === id), bots: () => bots });
+function wire() {
+  ops.wireAllBotsSkills({ sharedWithoutTeam: () => sharedWithoutTeam, bot: (id) => bots.find((bot) => bot.id === id), bots: () => bots });
 }
 function bot(name: string, more: Partial<Bot> = {}): Bot {
   const made = { id: unique(name.toLowerCase().replace(/[^a-z]/g, "")), name, color: "blue", threadId: unique("t"), ...more };
@@ -153,31 +152,6 @@ describe("a skill on all of the person's bots", () => {
 });
 
 describe("whose bots", () => {
-  it("on a Team Cloud: the member's own bots only, never another member's, a bot nobody owns or a stand-in", () => {
-    wire(true);
-    const alicesChief = bot("Alice's Chief", { createdBy: "alice@acme.test" });
-    const alicesWriter = bot("Alice's Writer", { createdBy: "bob@acme.test", reportsTo: "Alice@Acme.test" });
-    const bobs = bot("Bob's bot", { createdBy: "bob@acme.test" });
-    const team = bot("Team bot");
-    const standIn = bot("Elsewhere", { createdBy: "alice@acme.test", home: { place: "p", placeName: "Laptop", botId: "x" } });
-    expect(everywhere.allBotsScopeOfBot(team)).toBeNull();
-    expect(everywhere.allBotsScopeOfBot(standIn)).toBeNull();
-    learn(alicesChief.id, "client-onboarding");
-    putFrom(alicesChief.id, "client-onboarding");
-    expect([shared(alicesChief.id), shared(alicesWriter.id)]).toEqual([["client-onboarding"], ["client-onboarding"]]);
-    for (const other of [bobs, team, standIn]) expect(skills.listSkills(other.id)).toEqual([]);
-
-    const session = (email?: string) => ({ kind: "session", session: { email }, via: "bearer", scopes: ["client"] }) as never;
-    expect(requesterScope(alicesWriter as never, session("alice@acme.test"))).toEqual({ scope: everywhere.allBotsScopeOfPerson("alice@acme.test", true) });
-    expect(requesterScope(alicesWriter as never, session("bob@acme.test"))).toMatchObject({ status: 403 });
-    expect(requesterScope(alicesWriter as never, { kind: "loopback", scopes: ["admin"] } as never)).toMatchObject({ status: 403 });
-    expect(requesterScope(team as never, session("alice@acme.test"))).toMatchObject({ status: 409 });
-    // The button shows only to the bot's own person.
-    learn(alicesWriter.id, "own-thing");
-    const listed = skills.listSkills(alicesWriter.id);
-    expect(withAllBotsOffer(alicesWriter as never, session("alice@acme.test"), listed).filter((skill) => skill.canUseOnAllBots).map((skill) => skill.name)).toEqual(["own-thing"]);
-    expect(withAllBotsOffer(alicesWriter as never, session("bob@acme.test"), listed).some((skill) => skill.canUseOnAllBots)).toBe(false);
-  });
 
   it("on a server several people share without a team: none, and the tool and the page say why", async () => {
     sharedWithoutTeam = true;
@@ -203,13 +177,14 @@ function host(direct: boolean, room = false) {
       appendMessage: ((threadId: string, message: { card: unknown }) => { messages.push({ id: `m${messages.length}`, threadId, card: message.card }); }) as never,
       patchMessage: ((_thread: string, id: string, patch: { card: unknown }) => { messages.find((one) => one.id === id)!.card = patch.card; }) as never,
       groupByThread: (() => (room ? { id: "room" } : undefined)) as never,
+      messagesFor: (() => []) as never,
     },
     dataDir,
     persistence: () => ({ ok: true }),
     noteSkillChange: vi.fn(),
   });
-  const call = (from: Bot, body: Record<string, unknown>, actsFor: string | null = null) =>
-    made.stage(from as never, "t1", body, () => (direct ? "full-access" : null), async (asked) => asked, () => true, () => actsFor);
+  const call = (from: Bot, body: Record<string, unknown>) =>
+    made.stage(from as never, "t1", body, () => (direct ? "full-access" : null), async (asked) => asked, () => true);
   const last = () => messages.at(-1)!;
   const undo = (from: Bot) => made.undo(from.id, last().threadId, last() as never, last().card.skillRequest);
   const answer = (from: Bot, behavior: "allow" | "deny") =>
@@ -280,29 +255,14 @@ describe("changing them through skill_manage and the Skills page", () => {
     }
   });
 
-  it("leaves the bot's own skills to the usual paths, and refuses a team bot nobody owns", async () => {
+  it("leaves the bot's own skills to the usual paths", async () => {
     const chief = bot("Chief");
     learn(chief.id, "own-thing");
     const { call } = host(true);
     expect(await call(chief, { action: "update", skill_name: "own-thing", skill_md: SKILL("own-thing"), source: "conversation" })).toBeNull();
     expect(await call(chief, { action: "create", skill_md: SKILL("solo"), source: "conversation" })).toBeNull();
-    wire(true);
-    const nobodys = bot("Department Chief");
-    expect(await call(nobodys, { action: "create", all_bots: true, skill_md: SKILL("x-skill"), source: "conversation" })).toMatchObject({ status: 422 });
   });
 
-  it("on a Team Cloud, changes a member's bots only in a turn that acts for that member", async () => {
-    wire(true);
-    const alicesChief = bot("Alice's Chief", { createdBy: "alice@acme.test" });
-    const alicesWriter = bot("Alice's Writer", { createdBy: "alice@acme.test" });
-    const { call } = host(true);
-    const create = { action: "create", all_bots: true, skill_md: SKILL("team-thing"), source: "conversation" };
-    expect(await call(alicesChief, create, personKey({ id: "", email: "bob@acme.test" }))).toMatchObject({ status: 403 });
-    expect(await call(alicesChief, create, null)).toMatchObject({ status: 403 });
-    expect(skills.listSkills(alicesWriter.id)).toEqual([]);
-    expect(await call(alicesChief, create, personKey({ id: "", email: "alice@acme.test" }))).toMatchObject({ status: 201, body: { state: "applied" } });
-    expect(shared(alicesWriter.id)).toEqual(["team-thing"]);
-  });
 
   it("the page's Use on all bots posts a receipt in the bot's chat whose Undo gives each bot back what it had", () => {
     const chief = bot("Chief"), writer = bot("Writer"), keeper = bot("Keeper");

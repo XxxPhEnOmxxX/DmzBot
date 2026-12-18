@@ -8,6 +8,11 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
+
+let owner: FixtureOwner;
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -21,10 +26,10 @@ describe("/setup connects an app through a Connect card, against the real server
   let apps: FakeConnectedApps;
 
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
+    const response = await fixtureFetch(base + path, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, owner.auth);
     const result = { status: response.status, body: await response.json() as any };
     expect(result.status, `${method} ${path}: ${JSON.stringify(result.body)}`).toBeLessThan(400);
     return result.body;
@@ -75,6 +80,7 @@ describe("/setup connects an app through a Connect card, against the real server
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data,
         APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
         TEMP: home, TMP: home, TMPDIR: home, DMZ_TEST_SEALED_PATH: "1",
+        ...serverModeEnvironment({ ...process.env, ...COMPANY_APPS }), DMZ_MODE: "server",
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_USER_DATA: join(home, "user-data"),
         ...apps.env,
       }, stdio: ["ignore", "pipe", "pipe"],
@@ -86,6 +92,7 @@ describe("/setup connects an app through a Connect card, against the real server
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
       try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
     }, Boolean, "boot");
+    owner = seedOwner(data, base);
   }, 60_000);
   afterAll(async () => {
     if (child) await waitForExit(child, { signal: "SIGTERM" });

@@ -89,7 +89,7 @@ describe("trace tree", () => {
     const rows = [timed("a", "alpha", "t1", 0, 1_000, { parent: { threadId: "b", turnId: "t2" } }), timed("b", "beta", "t2", 0, 1_000, { parent: { threadId: "a", turnId: "t1" } })];
     expect(linkTurns(rows, [], noBot)).toHaveLength(2);
     const roots = linkTurns([timed("chief", "chief", "c1", 0, 1_000)], [{
-      threadId: "helper", turnId: "h1", provider: "claude", startedAt: T0 + 500, parent: { threadId: "chief", turnId: "c1" },
+      threadId: "helper", turnId: "h1", provider: "claudeAgent", startedAt: T0 + 500, parent: { threadId: "chief", turnId: "c1" },
       spans: [{ ...step("helper", "h1", 1, 500, 900), endedAt: undefined, running: true } as SpanRecord & { running: boolean }],
     }], () => ({ botId: "helper", botName: "Helper", model: "gpt-6", driverKind: "codex" }));
     const summary = summarizeRoot(roots[0]!, "", T0 + 5_000);

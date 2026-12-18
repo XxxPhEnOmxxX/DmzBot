@@ -18,8 +18,6 @@ import { PASS, type RouteHandler } from "./routes/table.ts";
 export interface BoatSignInHostDeps {
   /** The desktop app started this server (DMZ_DESKTOP_PARENT). */
   desktop: boolean;
-  /** A Cloud home or hosted workspace: cloud computers come with the plan, and the key field is hidden too. */
-  hosted: boolean;
   /** The port this server really listens on. */
   port: number;
   dataDir: string;
@@ -59,7 +57,7 @@ const localOwner = (req: IncomingMessage, auth: RequestAuth): boolean =>
   auth.kind === "loopback" && auth.trust !== "service" && !fromPairedDevice(req, auth);
 
 export function createBoatSignInHost(deps: BoatSignInHostDeps): BoatSignInHost {
-  const enabled = deps.desktop && !deps.hosted && BOAT_SIGN_IN_PORTS.includes(deps.port);
+  const enabled = deps.desktop && BOAT_SIGN_IN_PORTS.includes(deps.port);
   const store = createBoatSignInStore({ dataDir: deps.dataDir, post: deps.post, ...(deps.env ? { env: deps.env } : {}) });
   const keySaved = () => Boolean(deps.cfg.box?.token?.trim());
   const inUse = (): AppConfig | null => (boat.boatConfigured(deps.cfg) ? { box: { ...deps.cfg.box } } : null);

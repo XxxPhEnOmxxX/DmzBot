@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { BotLogins } from "../bot-logins.ts";
-import { VaultStore } from "../vault-store.ts";
+import { TEAM_READER, VaultStore } from "../vault-store.ts";
 import type { OnePasswordLogins } from "../onepassword.ts";
 
 import type { Surface } from "../../shared/wire.ts";
@@ -28,6 +28,7 @@ function harness(over: Partial<FillLoginTurnDeps> & { at?: Surface | null } = {}
     withSecretInput: (_session, _spec, fill) => fill(),
     logins: { sitesFor: () => [BANK], candidates: async () => [], markUsed: () => {} },
     onePasswordTrouble: () => undefined,
+    reader: () => TEAM_READER,
     loginInput: () => ({ engine: async () => null, insertText: async () => {}, press: async () => {}, click: async () => {} }),
     remember: () => {},
     stepContext: () => ({ botId: "b1", botName: "Statements", threadId: "t1", generation: "g1", turnId: () => null, record: false }),

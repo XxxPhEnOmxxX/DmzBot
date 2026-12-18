@@ -125,7 +125,7 @@ beforeEach(async () => {
         touch: target => touched.push(target.key),
       });
     },
-    live: auth => auth.kind === "loopback" || sessions.isLive(auth.session.id),
+    live: auth => auth.kind !== "session" || sessions.isLive(auth.session.id),
     authorize: (id, auth) => auth.kind === "session" && Boolean(auth.session.email) && authorizedTargets.has(id),
     targetBotId: id => id === viewerTargetId(perBotLocalVmTarget("test-bot")) ? "test-bot" : undefined,
     lease: (id, botId, lease, threadId) => {
@@ -519,7 +519,6 @@ it("excludes hidden bots and view-only/revoked access from member per-bot Local 
   const resolver = desktopViewerTargets({
     bots: () => [activeBot, hiddenBot],
     bot: (id) => [activeBot, hiddenBot].find((b) => b.id === id),
-    cloudHome: false,
     localVmMode: () => "per-bot",
     localVmMaxInstances: () => 2,
     status: async () => ({} as ContainerComputerStatus),
@@ -531,14 +530,14 @@ it("excludes hidden bots and view-only/revoked access from member per-bot Local 
   expect(resolver.authorize(viewerTargetId(perBotLocalVmTarget("visible-bot")), memberAuth)).toBe(true);
   expect(resolver.authorize(viewerTargetId(perBotLocalVmTarget("hidden-bot")), memberAuth)).toBe(false);
 
-  expect(memberPerBotControlAllowed(memberAuth, { cloudHome: false, mode: "per-bot", hidden: false, level: "chat", teamComputer: false, place: "vm" })).toBe(true);
-  expect(memberPerBotControlAllowed(memberAuth, { cloudHome: false, mode: "per-bot", hidden: true, level: "chat", teamComputer: false, place: "vm" })).toBe(false);
-  expect(memberPerBotControlAllowed(memberAuth, { cloudHome: false, mode: "per-bot", hidden: false, level: "view", teamComputer: false, place: "vm" })).toBe(false);
-  expect(memberPerBotControlAllowed(memberAuth, { cloudHome: false, mode: "per-bot", hidden: false, level: "none", teamComputer: false, place: "vm" })).toBe(false);
-  expect(memberPerBotControlAllowed(adminAuth, { cloudHome: false, mode: "per-bot", hidden: true, level: "none", teamComputer: false, place: "vm" })).toBe(true);
+  expect(memberPerBotControlAllowed(memberAuth, { mode: "per-bot", hidden: false, level: "chat", teamComputer: false, place: "vm" })).toBe(true);
+  expect(memberPerBotControlAllowed(memberAuth, { mode: "per-bot", hidden: true, level: "chat", teamComputer: false, place: "vm" })).toBe(false);
+  expect(memberPerBotControlAllowed(memberAuth, { mode: "per-bot", hidden: false, level: "view", teamComputer: false, place: "vm" })).toBe(false);
+  expect(memberPerBotControlAllowed(memberAuth, { mode: "per-bot", hidden: false, level: "none", teamComputer: false, place: "vm" })).toBe(false);
+  expect(memberPerBotControlAllowed(adminAuth, { mode: "per-bot", hidden: true, level: "none", teamComputer: false, place: "vm" })).toBe(true);
 
-  expect(memberPerBotViewerCloseAllowed(memberAuth, { cloudHome: false, mode: "per-bot", hidden: false, level: "chat" })).toBe(true);
-  expect(memberPerBotViewerCloseAllowed(memberAuth, { cloudHome: false, mode: "per-bot", hidden: true, level: "chat" })).toBe(false);
-  expect(memberPerBotViewerCloseAllowed(memberAuth, { cloudHome: false, mode: "per-bot", hidden: false, level: "view" })).toBe(false);
-  expect(memberPerBotViewerCloseAllowed(adminAuth, { cloudHome: false, mode: "per-bot", hidden: true, level: "none" })).toBe(true);
+  expect(memberPerBotViewerCloseAllowed(memberAuth, { mode: "per-bot", hidden: false, level: "chat" })).toBe(true);
+  expect(memberPerBotViewerCloseAllowed(memberAuth, { mode: "per-bot", hidden: true, level: "chat" })).toBe(false);
+  expect(memberPerBotViewerCloseAllowed(memberAuth, { mode: "per-bot", hidden: false, level: "view" })).toBe(false);
+  expect(memberPerBotViewerCloseAllowed(adminAuth, { mode: "per-bot", hidden: true, level: "none" })).toBe(true);
 });

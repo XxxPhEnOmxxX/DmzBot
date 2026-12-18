@@ -1,10 +1,24 @@
 import type { ServerResponse } from "node:http";
 
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { audienceMember, type Audience } from "../audience.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { blockingCap, capStates, dayKey, effectiveCaps, type CapState, type UsageCapsConfig } from "../usage-caps.ts";
 import { flushUsageLedger, parseUsageRange, readLatestUsage, readUsage, summarizeUsage, type UsageRow } from "../usage-ledger.ts";
 import { PASS } from "./table.ts";
 import { notBilledShare } from "./usage.ts";
+
+/** Whoever asked for the turn, and what it may do (server/host/internal-turn-gate.ts). */
+export interface UsageTurn {
+  actor?: string;
+  holds(permission: Permission): boolean;
+}
+
+/** Server mode: the exact totals count everyone's use, so a turn reads them only in the private conversation of whoever
+ * asked for it, with the permission the Usage page needs. */
+export function readsExactCaps(audience: Audience, turn: UsageTurn): boolean {
+  return turn.actor !== undefined && audienceMember(audience) === turn.actor && turn.holds("usage.manage");
+}
 
 interface BotUsageDeps {
   dataDir: string;
@@ -12,7 +26,7 @@ interface BotUsageDeps {
   readableFrom(threadId: string): (otherThreadId: string) => boolean;
   crossThreadReads(): boolean;
   knownThread(botId: string, threadId: string): boolean;
-  canReadCapTotals(threadId: string): boolean;
+  canReadCapTotals(threadId: string, turn: UsageTurn): boolean;
   caps(): UsageCapsConfig | undefined;
   onPlan(instanceId: string): boolean;
   env?: NodeJS.ProcessEnv;
@@ -44,8 +58,13 @@ function capHeadroom(cap: CapState) {
   return { ...capStatus(cap), used, remaining: Math.max(0, limit - used), percent, warn };
 }
 
+/** Security invariant: no limit or amount, and the percentage only in whole tens, because it counts use this reader may not see. */
+function capShare({ scope, period, unit, used, limit, reached, resetsAt }: CapState) {
+  return { scope, period, unit, percentUsed: Math.floor((used / limit) * 10) * 10, reached, resetsAt };
+}
+
 export function createBotUsageRoute(deps: BotUsageDeps) {
-  return async (ctx: { method: string; path: string; url: URL; res: ServerResponse; json: typeof sendJson; botId: string; threadId: string; requireActive(): void }): Promise<typeof PASS | void> => {
+  return async (ctx: { method: string; path: string; url: URL; res: ServerResponse; json: typeof sendJson; botId: string; threadId: string; turn: UsageTurn; requireActive(): void }): Promise<typeof PASS | void> => {
     if (ctx.method !== "GET" || ctx.path !== "/api/internal/engine-limits" || ctx.url.searchParams.get("scope") !== "bot") return PASS;
     if (deps.guestDriven(ctx.threadId)) return void ctx.json(ctx.res, 403, { error: GUEST_REFUSAL });
     const period = ctx.url.searchParams.get("period") ?? "today";
@@ -76,16 +95,17 @@ export function createBotUsageRoute(deps: BotUsageDeps) {
 
     const config = deps.caps();
     const states = capStates(config, deps.dataDir, now, deps.env, ctx.botId);
-    const exactCaps = currentReadable && deps.canReadCapTotals(ctx.threadId);
-    // A shared reply can carry only the cap details that a refusal would disclose.
+    const exactCaps = currentReadable && deps.canReadCapTotals(ctx.threadId, ctx.turn);
+    // Elsewhere a reached cap carries only what a refusal would disclose, and the others only how full they are.
     const blocking = exactCaps ? null : blockingCap(states);
-    const caps = exactCaps ? states.map(capHeadroom) : blocking ? [capStatus(blocking)] : [];
+    const shares = currentReadable ? states.filter((cap) => !cap.reached).map(capShare) : [];
+    const caps = exactCaps ? states.map(capHeadroom) : [...(blocking ? [capStatus(blocking)] : []), ...shares];
     return void ctx.json(ctx.res, 200, { text: JSON.stringify({
       period, thread: thread ?? "visible", timeZone: "UTC",
       totals: { turns, input, output, cachedInput, barTokens, costUsd, unpricedTurns: unpriced, notBilled: notBilledShare(rows, deps.onPlan) },
       context: latest ? { contextTokens: latest.contextTokens, contextWindow: latest.contextWindow } : null,
       caps, capsComplete: exactCaps || states.length === 0, stops: caps.length ? effectiveCaps(config, deps.env).stops : null,
-      note: "Usage covers settled turns visible to this conversation. Dollar amounts are estimates; unpriced turns have no cost estimate. When exact headroom is unavailable, only the cap that would refuse work is shown.",
+      note: "Usage covers settled turns visible to this conversation. Dollar amounts are estimates; unpriced turns have no cost estimate. When capsComplete is false, a cap shows percentUsed, rounded down to the nearest 10, instead of its amounts, and a reached cap shows its limit.",
     }) });
   };
 }

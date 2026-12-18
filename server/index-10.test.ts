@@ -4,8 +4,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { BASE, FAKE_MCP_SERVER, api, drainSharedServer, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, departmentBots, BASE, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -152,9 +152,11 @@ describe("harness HTTP API", () => {
   });
 
   it("ends a Chief of Staff's team section at the roster, in the preview and in a real turn", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Atlas", section: "Roster end" })).body.bot;
+    const [bot] = await departmentBots("Atlas");
+    let threadId: string | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        section: "Roster end",
         chiefOfStaff: true,
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
@@ -167,12 +169,14 @@ describe("harness HTTP API", () => {
       expect(team.split("\n").at(-1)).toMatch(/^- /);
 
       rmSync(fakeClaudeDump, { force: true });
-      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello" })).status).toBe(202);
+      // Nobody owns the bot, so its first conversation is nobody's; the person writes in one of their own.
+      ({ threadId } = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Roster" })).body.task);
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello", threadId })).status).toBe(202);
       const system = (await readJsonFileWhenReady<{ systemPrompt: string }>(fakeClaudeDump, 15_000)).systemPrompt;
       expect(system).toContain(roster);
       expect(system).not.toContain("DMZBOT STATUS");
     } finally {
-      await api("POST", `/api/bots/${bot.id}/interrupt`);
+      await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId });
       await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
@@ -753,8 +757,8 @@ describe("harness HTTP API", () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
-      const listing = await fetch(
-        `${BASE}/api/internal/skills?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+      const listing = await serverFetch(
+        `/api/internal/skills?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
         { headers: { authorization: `Bearer ${token}` } },
       );
       expect(listing.status).toBe(403);

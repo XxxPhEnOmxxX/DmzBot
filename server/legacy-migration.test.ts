@@ -1,4 +1,5 @@
 // Anything touching the new dir before ensureDirs() runs would make the ~/.opengrokbot rename a no-op: this pins the order.
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,6 +36,7 @@ beforeAll(async () => {
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home,
       USERPROFILE: home,
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       DMZ_PORT: String(PORT),
       DMZ_WEBHOOK_PORT: String(WEBHOOK_PORT),
       DMZ_BROWSER_CONNECTION: join(home, "browser-test-connection.json"),

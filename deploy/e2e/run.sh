@@ -119,7 +119,48 @@ prepare_like_a_server() {
     fi
   done
 }
+# GitHub's hosted runners sometimes start with a service of the image on port 443 (outbound-proxy, seen 2026-12-17), which
+# a fresh server has not. Only there, it is stopped for this run and started again at the end; the installer's own check
+# is never weakened. Anything that is not a service ends the run saying so. A service the runner's network goes through
+# (egress-outbound-proxy on 127.0.0.2:443, seen 2026-12-18) starts again at once: on that runner the installer's checks run
+# and must name the taken port, and the run stops before the real install, with a warning (decisions.md#porta-443-no-ci).
+STOPPED_UNITS=()
+HOST_KEEPS_PORT=""
+start_stopped_units() {
+  local unit
+  for unit in "${STOPPED_UNITS[@]}"; do sudo systemctl start "$unit" || echo "CI host: $unit did not start again"; done
+}
+free_the_ports() {
+  local port line pid unit
+  [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || return 0
+  for port in 80 443; do
+    line=$(sudo ss -Hltnp "sport = :$port" | head -n 1)
+    [ -n "$line" ] || continue
+    echo "CI host: port $port is taken: $line"
+    pid=$(printf '%s' "$line" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+    unit=$(ps -o unit= -p "${pid:-0}" 2>/dev/null | tr -d ' ' || true)
+    case "$unit" in
+      docker.service | containerd.service | "" | -) fail "port $port is taken on this CI host by something that is not a service of its own" ;;
+      *.service) ;;
+      *) fail "port $port is taken on this CI host by $unit, which is not a service" ;;
+    esac
+    systemctl status --no-pager --lines 0 "$unit" || true
+    sudo systemctl stop "$unit"
+    [ -z "$(sudo ss -Hltn "sport = :$port")" ] || { sudo systemctl start "$unit"; fail "port $port is still taken after $unit stopped"; }
+    if ! curl -sS -o /dev/null --retry 3 --retry-all-errors --max-time 15 https://api.github.com/; then
+      sudo systemctl start "$unit" || fail "this CI host has no network without $unit, which did not start again"
+      curl -sS -o /dev/null --retry 3 --retry-all-errors --max-time 15 https://api.github.com/ || fail "this CI host has no network even with $unit again"
+      HOST_KEEPS_PORT=$port
+      echo "::warning::CI host: its network goes through $unit on port $port, so this run checks the installer and does not install"
+      continue
+    fi
+    STOPPED_UNITS+=("$unit")
+    echo "CI host: $unit stopped for this run, as a server has port $port free"
+  done
+}
 prepare_like_a_server
+trap start_stopped_units EXIT
+free_the_ports
 echo "host: Ubuntu $OS_VERSION, kernel $(uname -r)"
 for f in /proc/sys/kernel/apparmor_restrict_unprivileged_userns /proc/sys/user/max_user_namespaces /proc/sys/kernel/unprivileged_userns_clone; do echo "$f: $(cat "$f" 2>/dev/null || echo absent)"; done
 # As a stock Ubuntu 24.04 server has it; a CI runner may relax it. 22.04 has no such setting.
@@ -137,6 +178,16 @@ if [ -n "${DMZ_INSTALL_IMAGE:-}" ]; then CHECK+=("DMZ_INSTALL_IMAGE=$DMZ_INSTALL
 "${CHECK[@]}" sh "$ROOT/deploy/install.sh" --check --domain "$DOMAIN" >"$OUT/check.txt" 2>&1 || status=$?
 cat "$OUT/check.txt"
 [ "$status" = 1 ] || fail "--check exited $status, not 1"
+if [ -n "$HOST_KEEPS_PORT" ]; then
+  # The runner keeps the port: the checks must say so, and nothing else but the DNS record; no install can follow here.
+  [ "$(grep -c '^  FIX   ' "$OUT/check.txt")" = 2 ] || fail "--check found more than the DNS record and the taken port to fix"
+  contains "$OUT/check.txt" "  FIX   $DOMAIN does not resolve yet." "--check did not name the DNS record"
+  contains "$OUT/check.txt" "  FIX   Port $HOST_KEEPS_PORT is already in use" "--check did not name the taken port"
+  [ ! -e "$DIR" ] || fail "--check made $DIR"
+  [ "$(sudo docker ps -aq | sort)" = "$containers_before" ] || fail "--check started a container"
+  echo "::warning::not installed on this runner: port $HOST_KEEPS_PORT carries its network; the other runner installs"
+  exit 0
+fi
 [ "$(grep -c '^  FIX   ' "$OUT/check.txt")" = 1 ] || fail "--check found more than the DNS record to fix"
 contains "$OUT/check.txt" "  FIX   $DOMAIN does not resolve yet." "--check did not name the DNS record"
 for line in "operating system: Ubuntu $OS_VERSION" "processor: x86-64" "processor cores:" "memory:" "Docker:" "free disk:" "ports 80 and 443: free" "outbound:" "user namespaces: on" "bots' sandbox: AppArmor is on" "clock: right" "version:"; do

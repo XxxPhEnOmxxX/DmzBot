@@ -6,11 +6,12 @@ import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { BOT_HTML_CSP } from "../shared/app-frame/csp.ts";
 import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
 import { FAKE_DESKTOP_TOKEN, fakePagesService } from "./testing/fake-pages.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const owner = randomBytes(32).toString("base64url");
 const realFetch = globalThis.fetch;
@@ -53,19 +54,26 @@ async function serveStub() {
 beforeAll(async () => {
   stub = await serveStub();
   globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner,
-    DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) }, undefined, undefined, undefined, { scripted: true });
 }, 90_000);
-afterAll(async () => {
+afterEach(async () => { await fixture?.close(); });
+afterAll(() => {
   globalThis.fetch = realFetch;
   stub?.server.close();
-  await fixture?.close();
 });
 
-it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and publishes it as static HTML", async () => {
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: fixture.info.url } }) as Promise<any>;
+/** The page's whole life. Server mode stops before publishing: a page is published with the desktop app's access, and
+ * server mode never runs inside it. */
+async function pageJourney(serverMode: boolean) {
+  fixture = serverMode
+    ? await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true })
+    : await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner,
+      DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
+    undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: false });
+  const cli = (...args: string[]) => runControlDmz(args, { env: serverMode ? fixture.auth!.env : { DMZBOT_URL: fixture.info.url } }) as Promise<any>;
   const api = async (path: string, init: RequestInit = {}) => {
-    const response = await fetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json" } });
+    const url = `${fixture.info.url}${path}`;
+    const request = { ...init, headers: { "content-type": "application/json" } };
+    const response = serverMode ? await fixtureFetch(url, request, fixture.auth!) : await fetch(url, request);
     return { status: response.status, body: await response.json() as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");
@@ -121,6 +129,8 @@ it("shows a jsx page, takes what the person pointed at to the bot as records, re
   expect(earlier.body).toMatchObject({ rev: 0 });
   expect(earlier.body.srcdoc).not.toContain("data-plan={plan.name}");
 
+  if (serverMode) return;
+
   const published = await api(`/api/threads/${threadId}/messages/${appId}/app/publish`, { method: "POST", body: JSON.stringify({ rev: 1 }) });
   expect(published).toMatchObject({ status: 200, body: { ok: true, card: { state: "live", title: "Pricing" } } });
   const [pageId] = [...stub.service.pages.keys()];
@@ -137,4 +147,13 @@ it("shows a jsx page, takes what the person pointed at to the bot as records, re
   // Sharing gives the page's own card the link; no second card is posted.
   const cards = (await transcript()).filter((message) => message.publishedPage);
   expect(cards.map((message) => [message.id, message.publishedPage.state])).toEqual([[appId, "live"]]);
+}
+
+it("shows a jsx page, takes what the person pointed at to the bot as records, and replaces the page", async () => {
+  await pageJourney(true);
+}, 120_000);
+
+// Local mode only, leaves with step 4: publishing takes the desktop app's pages access.
+it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and publishes it as static HTML, in local mode", async () => {
+  await pageJourney(false);
 }, 120_000);

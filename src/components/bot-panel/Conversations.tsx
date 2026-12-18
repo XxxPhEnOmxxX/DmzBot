@@ -10,8 +10,6 @@ import { api, currentTaskBot, openBotThread, visibleMessages, type Bot, type Mes
 import { lastLine } from "../sidebar-preview";
 import { formatUpdatedAt, isArchived, isWorking, mainThreadFirst, orderedThreadList, SidebarThreadRow, stampClock, threadRecency, threadRowActions, threadUpdatedLabel, useRelativeNow } from "../SidebarThreadRow";
 import { filterTasks } from "../TaskPicker";
-import { useConversationSide } from "../TeamSideSwitch";
-import { tasksOfSide } from "@/state/team-side";
 import type { SimplePageId } from "./page-registry";
 import { labelIconButtonCls, ListHeading, panelCardSurfaceCls, RowIcon, rowCls, ShowMoreRow } from "./rows";
 import { localizedTaskTitle } from "@/lib/task-title";
@@ -200,8 +198,7 @@ export function forgetConversationLines(): void {
 function useStartNewThread(bot: Bot): (() => void) | undefined {
   const dispatch = useStoreDispatch();
   const phone = !useMediaQuery(SIDEBAR_INLINE, true);
-  const side = useConversationSide(bot);
-  if (bot.yourAccess === "view" || side === "team") return undefined;
+  if (bot.yourAccess === "view") return undefined;
   const project = bot.projects?.find((folder) => folder.id === bot.tasks?.find((task) => task.threadId === bot.threadId)?.projectId);
   return () => {
     dispatch({ type: "newTask", botId: bot.id, ...(project ? { projectId: project.id } : {}) });
@@ -223,9 +220,8 @@ export function NewThreadButton({ bot, className, iconSize }: { bot: Bot; classN
 function useBotThreads(bot: Bot) {
   const state = useStoreSelector((s) => ({ instances: s.instances, pendingQueued: s.pendingQueued, transcriptGeneration: s.transcriptGeneration }), sameFields), dispatch = useStoreDispatch();
   const phone = !useMediaQuery(SIDEBAR_INLINE, true);
-  const side = useConversationSide(bot);
   const tasks = bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }];
-  const threads = (side ? tasksOfSide({ ...bot, tasks }, side) : tasks)
+  const threads = tasks
     .filter((task) => !task.routineRunId)
     .map((task) => {
       const thread = currentTaskBot(bot, task.threadId);

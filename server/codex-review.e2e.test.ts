@@ -7,6 +7,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const fake = join(root, "server", "testing", "fake-codex-app-server.ts");
@@ -14,28 +16,24 @@ const port = workerPort(18800, 10_000);
 const base = `http://127.0.0.1:${port}`;
 let home: string;
 let child: ChildProcess;
+let owner: FixtureOwner;
 let stderr = "";
 
-const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(`${base}${path}`, {
-    method, headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: response.status, body: await response.json() as any };
-};
+const api = async (method: string, path: string, body?: unknown) => owner.api(method, path, body);
 const start = async () => {
   child = spawn(process.execPath, [join(root, "server", "index.ts")], {
-    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_PORT: String(port) },
+    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_PORT: String(port), ...serverModeEnvironment(process.env), DMZ_MODE: "server" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   stderr = "";
   child.stderr!.on("data", (data) => { stderr += data; });
   const deadline = Date.now() + 20_000;
   for (;;) {
-    try { if ((await fetch(`${base}/api/health`)).ok) return; } catch {}
+    try { if ((await fetch(`${base}/api/health`)).ok) break; } catch {}
     if (Date.now() > deadline || child.exitCode !== null) throw new Error(`server failed: ${stderr.slice(-2000)}`);
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
+  owner = seedOwner(join(home, ".dmzbot"), base);
 };
 
 beforeAll(async () => {

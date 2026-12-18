@@ -16,7 +16,6 @@ import { heldRoutineOf } from "../routine-list.ts";
 import type { Routine, RoutineManager } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 import { NO_SUCH_TRIGGER } from "../trigger-tools.ts";
-import type { TeamMemberLeftDeps } from "./team-member-left.ts";
 
 export { NO_SUCH_TRIGGER };
 
@@ -24,6 +23,10 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
   team: boolean;
   /** Server mode: a routine has a home, and nothing else of a team's here. */
   perPerson?: boolean;
+  /** Server mode: whether this person holds bots.manage. */
+  managesBots?(person: string): boolean;
+  /** Server mode: the webhook or app trigger with this id. */
+  automation?(id: string): { createdBy?: string; groupId?: string } | undefined;
   /** index.ts's routines, made after this host. */
   routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
   authors: Pick<ReturnType<typeof createCloudRoutineAuthors>, "forget" | "wrote" | "writer" | "remove"> | null;
@@ -39,10 +42,23 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
 export function createTeamRoutines(deps: TeamRoutinesDeps) {
   /** The person whose private chat a routine lives in on a Team Cloud and on a server; null anywhere else. */
   const home = (routine: RoutinePlace): string | null => (deps.team || deps.perPerson ? routineHome(routine, deps) : null);
-  /** A turn's bot tools reach a private routine only in its person's own conversations. */
-  const inTurn = (routine: RoutinePlace, threadId: string): boolean => {
-    const person = home(routine);
-    return person === null || person === deps.privateTo(threadId);
+  /** A turn's bot tools reach a private routine only in its person's own conversations, and on a server one that
+   * someone made on a bot only in its author's, or in the private chat of who manages bots. A turn with nobody behind it
+   * (a room's, say) reaches the rooms' own and those with no author. */
+  const inTurn = (routine: RoutinePlace & { createdBy?: string; groupId?: string }, threadId: string): boolean => {
+    const person = home(routine), at = deps.privateTo(threadId), author = routine.groupId ? undefined : routine.createdBy;
+    if (author !== undefined && author === at) return true;
+    const manages = at !== null && deps.managesBots?.(at) === true;
+    // Someone else's chat keeps out who manages bots only for a routine made in a conversation (13-10): one made on the
+    // screen that came to report into a private chat is still theirs to pause.
+    if (person !== null && person !== at) return manages && author !== undefined && !routine.sourceThreadId && !deps.ownBot?.(routine.botId as string);
+    return author === undefined || manages;
+  };
+  /** Server mode: a webhook or app trigger someone made is known to a turn only in its author's conversations and in
+   * the private chat of who manages bots. */
+  const automationInTurn = (item: { createdBy?: string; groupId?: string }, threadId: string): boolean => {
+    const at = deps.privateTo(threadId);
+    return !item.createdBy || Boolean(item.groupId) || (at !== null && (at === item.createdBy || deps.managesBots?.(at) === true));
   };
   /** A routine whose writer left runs as `to`'s (a person key; null: nobody's, whose asks go to the Admins), and stops
    * reporting into a chat of the person who left. */
@@ -56,12 +72,20 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
   const field = (body: unknown, key: "botId" | "resultsThreadId" | "name" | "target"): unknown => (body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined);
   return {
     home,
+    /** Whose a routine is to change without editing its bot: its author's, and a room's or one with no author, its
+     * home's (server mode). */
+    writerOf(id: string): string | null {
+      const routine = heldRoutineOf(deps.routines(), id);
+      if (!routine) return null;
+      return (routine.groupId ? undefined : routine.createdBy) ?? home(routine);
+    },
     /** The home of the routine with this id. */
     homeOf(id: string): string | null {
       const routine = heldRoutineOf(deps.routines(), id);
       return routine ? home(routine) : null;
     },
     inTurn,
+    automationInTurn,
     /** On a team, who a routine's chats are opened as: its person for a private one; the team (nobody, or outside work)
      * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. On a server only a
      * private one has an opener: another's chats are the bot's owner's (conversation-person.ts). Null in local mode. */
@@ -104,10 +128,13 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
       return { ...body, resultsThreadId: threadId ?? RESULTS_JUST_ME };
     },
     /** Why a bot's change to a trigger by id is refused in this conversation: one that lives in someone else's private chat. */
-    hiddenTrigger(request: { kind: string; proposal?: { routineId?: string } }, threadId: string): string | null {
+    hiddenTrigger(request: { kind: string; proposal?: { routineId?: string }; operation?: { webhookId?: string; triggerId?: string } }, threadId: string): string | null {
       const id = request.kind === "schedule" ? request.proposal?.routineId : undefined;
       const named = id ? heldRoutineOf(deps.routines(), id) : undefined;
-      return named && !inTurn(named, threadId) ? NO_SUCH_TRIGGER : null;
+      if (named && !inTurn(named, threadId)) return NO_SUCH_TRIGGER;
+      const other = request.operation?.webhookId ?? request.operation?.triggerId;
+      const item = other ? deps.automation?.(other) : undefined;
+      return item && !automationInTurn(item, threadId) ? NO_SUCH_TRIGGER : null;
     },
     /** The leave clean-up's part in routines. */
     leaving: {
@@ -115,7 +142,7 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
         writer: deps.authors?.writer(routine.id), files: (routine.attachments ?? []).map((file) => basename(file.path)) })),
       deleteRoutine: (id: string) => { const routine = heldRoutineOf(deps.routines(), id); if (routine) { deps.routines()!.removeForBot(routine.botId, id); deps.authors?.remove(id); } },
       handRoutine: hand,
-    } satisfies Pick<TeamMemberLeftDeps, "routines" | "deleteRoutine" | "handRoutine">,
+    },
   };
 }
 

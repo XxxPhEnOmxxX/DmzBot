@@ -20,8 +20,6 @@ const PEOPLE = {
   "This computer, with My Cloud": fullContext({ places: true }),
   "My Cloud's page in the desktop window": fullContext({ here: false, cloud: true, places: true }),
   "My Cloud in a browser (owner)": fullContext({ desktop: false, here: false, cloud: true, environments: false }),
-  "a team member": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: false, environments: false }),
-  "a team admin": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: true, environments: false }),
 };
 
 describe("the pages", () => {
@@ -29,10 +27,8 @@ describe("the pages", () => {
     expect(ids(fullContext())).toEqual([...PLACE_PAGES, "features", "account", "app", "general", "appearance", "privacy"]);
   });
 
-  it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (who, ctx) => {
-    // A team's member is offered none of the installation's admin pages (AI, Desktops, Spending, Import & export, Data).
-    const expected = who === "a team member" ? PLACE_PAGES.filter((id) => !["ai", "desktops", "usage", "transfer", "data"].includes(id)) : PLACE_PAGES;
-    expect(ids(ctx).filter((id) => PLACE_PAGES.includes(id))).toEqual(expected);
+  it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (_who, ctx) => {
+    expect(ids(ctx).filter((id) => PLACE_PAGES.includes(id))).toEqual(PLACE_PAGES);
   });
 
   it.each(["local only", "This computer, with My Cloud", "My Cloud's page in the desktop window", "My Cloud in a browser (owner)"] as const)(
@@ -102,18 +98,9 @@ describe("the pages", () => {
     expect(JSON.stringify(SETTINGS_PAGES)).not.toContain("thisServer");
   });
 
-  it("shows People to admins of a team or a self-hosted server only", () => {
-    expect(ids(PEOPLE["a team admin"])).toContain("people");
-    expect(ids(PEOPLE["a team member"])).not.toContain("people");
+  it("shows People to admins of a self-hosted server only", () => {
     expect(ids(fullContext({ desktop: false, here: false, admin: true }))).toContain("people");
     expect(ids(PEOPLE["My Cloud's page in the desktop window"])).not.toContain("people");
-  });
-
-  it("offers a team's member none of the installation's admin pages, and a team's admin all of them", () => {
-    for (const page of ["ai", "desktops", "usage", "transfer", "data"] as const) {
-      expect(ids(PEOPLE["a team member"])).not.toContain(page);
-      expect(ids(PEOPLE["a team admin"])).toContain(page);
-    }
   });
 
   it("drops the place's pages and Plan & billing for a paired client, which keeps This app", () => {
@@ -159,7 +146,7 @@ describe("old links", () => {
   });
 
   it("opens Overview, saying so, when the page can't exist on this place", () => {
-    expect(resolveSettingsTarget("botAccess", PEOPLE["a team member"])).toEqual({ page: "overview", missing: "people" });
+    expect(resolveSettingsTarget("botAccess", PEOPLE["local only"])).toEqual({ page: "overview", missing: "people" });
   });
 });
 
@@ -204,14 +191,16 @@ describe("search", () => {
   });
 
   it("finds Activity in Data where it exists: a browser, for an admin", () => {
-    expect(first("activity", PEOPLE["a team admin"])?.anchor).toBe("activity");
+    expect(first("activity", fullContext({ desktop: false, here: false, admin: true }))?.anchor).toBe("activity");
     expect(find("activity", fullContext()).some((hit) => hit.entry.anchor === "activity")).toBe(false);
   });
 
   describe.each([["Simple", false], ["Advanced", true]] as const)("Import & export in %s", (_mode, advanced) => {
     const owner = fullContext({ advanced });
-    it.each(["grok", "grok bot", "move from"])("puts Move from Grok Bot first for “%s”, with no Advanced tag", (query) => {
-      expect(find(query, owner)[0]).toMatchObject({ entry: { id: "grok-move", page: "transfer", anchor: "grok-move" }, advanced: undefined });
+    it.each(["grok", "grok bot", "move from", "dmzbot mcp"])("finds no Grok Bot move and no DmzBot MCP for “%s”", (query) => {
+      const ids = find(query, owner).map((hit) => hit.entry.id);
+      expect(ids).not.toContain("grok-move");
+      expect(ids).not.toContain("dmzbot-mcp");
     });
 
     it.each(["import", "bring", "export", "backup", "restore"])("lands “%s” on Import & export", (query) => {
@@ -222,18 +211,12 @@ describe("search", () => {
 
     it("finds each row by its natural words", () => {
       const found = (query: string) => find(query, owner).map((hit) => hit.entry.id);
-      expect(found("import")).toEqual(expect.arrayContaining(["page:transfer", "grok-move", "ai-apps", "backup-import", "bring-in"]));
+      expect(found("import")).toEqual(expect.arrayContaining(["page:transfer", "ai-apps", "backup-import", "bring-in"]));
       expect(found("export")).toEqual(expect.arrayContaining(["page:transfer", "backup-export", "take-out"]));
       expect(found("backup")).toEqual(expect.arrayContaining(["backup-export", "backup-import"]));
       expect(first("restore", owner)?.id).toBe("backup-import");
     });
 
-    it("offers a team's member none of it, and a team's admin all of it", () => {
-      for (const query of ["grok", "import", "export", "backup", "restore", "bring"]) {
-        expect(find(query, { ...PEOPLE["a team member"], advanced }).filter((hit) => hit.entry.page === "transfer"), query).toEqual([]);
-        expect(find(query, { ...PEOPLE["a team admin"], advanced })[0]?.entry.page, query).toBe("transfer");
-      }
-    });
   });
 
   it("lists no import, export or backup row under Data", () => {
@@ -255,7 +238,7 @@ describe("search", () => {
 
   it("finds nothing for nonsense, and never a row whose page can't show here", () => {
     expect(find("zzqx")).toEqual([]);
-    for (const hit of find("people", PEOPLE["a team member"])) expect(hit.entry.page).not.toBe("people");
+    for (const hit of find("people", PEOPLE["local only"])) expect(hit.entry.page).not.toBe("people");
   });
 
   it("has a label in English for every row, and every row's page is a real page", () => {

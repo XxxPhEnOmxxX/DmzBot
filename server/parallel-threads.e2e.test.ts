@@ -8,10 +8,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudPairingSignature } from "./cloud-home.ts";
 import { BROWSER_HANDED_OVER, browserBusyText } from "./host/browser-seats.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { seedOwner } from "./testing/server-fixture.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -33,9 +34,13 @@ class Fixture {
   chatReleased = false;
   extraEnv: Record<string, string> = {};
   extraConfig: Record<string, unknown> = {};
+  owner: ReturnType<typeof seedOwner> | null = null;
   readonly role: Role;
-  constructor(role: Role) {
+  /** `serverMode: false`: on the computer, for what a server does not have (the built-in browser). */
+  readonly local: boolean;
+  constructor(role: Role, mode: { serverMode: boolean } = { serverMode: true }) {
     this.role = role;
+    this.local = !mode.serverMode;
     mkdirSync(this.dataDir, { recursive: true });
     mkdirSync(this.gates, { recursive: true });
   }
@@ -48,11 +53,11 @@ class Fixture {
     };
   }
   async api(method: string, path: string, body?: unknown) {
-    const response = await fetch(`${this.base}${path}`, {
-      method,
-      headers: this.headers(body === undefined ? {} : { "content-type": "application/json" }),
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    const init = { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+    const type: Record<string, string> = body === undefined ? {} : { "content-type": "application/json" };
+    const response = this.owner
+      ? await fixtureFetch(`${this.base}${path}`, { ...init, headers: type }, this.owner.auth)
+      : await fetch(`${this.base}${path}`, { ...init, headers: this.headers(type) });
     return { status: response.status, body: await response.json().catch(() => null) as any };
   }
   async start() {
@@ -115,7 +120,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     };
     this.child = spawn(process.execPath, ["--import", prelude, join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
-      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH, HOME: this.home, USERPROFILE: this.home, DMZ_DATA_DIR: this.dataDir, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), ...roleEnv, ...this.extraEnv },
+      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH, HOME: this.home, USERPROFILE: this.home, DMZ_DATA_DIR: this.dataDir, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), ...(this.local ? {} : serverModeEnvironment(process.env)), ...roleEnv, ...this.extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
     this.child.stdout?.on("data", (chunk) => { this.log += chunk; });
@@ -124,17 +129,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
       if (this.child!.exitCode !== null) throw new Error(`the server exited:\n${this.log}`);
       return fetch(`${this.base}/api/health`).then((r) => r.ok).catch(() => false);
     }, { timeout: 30_000, interval: 100 }).toBe(true);
-    if (this.cloud()) this.token = await this.pair();
-  }
-  async pair() {
-    const body = JSON.stringify({ label: "DmzBot app (Cloud)", ttlSeconds: 300, ...(this.role === "team" ? { team: TEAM, member: { email: "owner@acme.test", role: "admin" } } : {}) });
-    const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
-    const response = await fetch(`${this.base}/api/cloud/pairing`, { method: "POST", headers: {
-      host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-      "x-dmz-cloud-timestamp": timestamp, "x-dmz-cloud-nonce": nonce, "x-dmz-cloud-signature": `v1=${cloudPairingSignature(this.secret, timestamp, nonce, body)}`,
-    }, body });
-    const granted = await response.json() as { code: string };
-    return (await this.api("POST", "/api/auth/pair", { code: granted.code })).body.token as string;
+    if (!this.local) this.owner = seedOwner(this.dataDir, this.base);
   }
   release() {
     writeFileSync(join(this.gates, "release"), "finish");
@@ -260,12 +255,13 @@ const browse = (f: Fixture, threadId: string) => internal(f, "/api/internal/brow
   method: "tools/call", params: { name: "agent_browser_snapshot", arguments: {} },
 });
 
-// The stand-in is a script with a shebang, which Windows cannot run as a program.
+// The stand-in is a script with a shebang, which Windows cannot run as a program. serverMode: false, because the
+// built-in browser is off on a server (step 4).
 describe.skipIf(process.platform === "win32").each(["desktop"] as const)("two threads wanting one bot's browser on a %s server", (role) => {
   let f: Fixture;
   afterEach(async () => { await f?.stop(); });
   const running = async (env: Record<string, string>) => {
-    f = new Fixture(role);
+    f = new Fixture(role, { serverMode: false });
     f.extraEnv = { DMZ_AGENT_BROWSER_PATH: inertBrowser(f.home), DMZ_COMPUTER_CALL_WAIT_MS: "500", ...env };
     await f.start();
     const { botId, threads } = await botWithThreads(f, CLAUDE, 2);

@@ -1,10 +1,9 @@
 import { createRoot } from "react-dom/client";
 import App from "../../src/App";
 import { setAnalyticsEnabled, setEmailGateDone } from "../../src/lib/analytics";
-import { CLOUD_SETUP_HIDDEN, CLOUD_WELCOME_DONE } from "../../src/lib/cloud-setup";
 import { withTourFinished } from "../../src/lib/guided-tour";
 import { setAdvancedMode } from "../../src/lib/interface-mode";
-import { GROK_MOVE_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "../../src/lib/notices";
+import { TEAMS_NOTICE, WHATS_NEW_NOTICE } from "../../src/lib/notices";
 import { markSimpleModePromptSeen } from "../../src/lib/simple-mode-prompt";
 import { applySkin, type SkinId } from "../../src/lib/skins";
 import "../../src/styles.css";
@@ -18,7 +17,6 @@ const page = params.get("page") === "local" ? "local" : "cloud";
 setAnalyticsEnabled(false);
 setEmailGateDone("skipped");
 markSimpleModePromptSeen();
-localStorage.setItem(GROK_MOVE_NOTICE, "1");
 localStorage.setItem(TEAMS_NOTICE, "1");
 localStorage.setItem(WHATS_NEW_NOTICE, "1");
 localStorage.setItem("1");
@@ -66,7 +64,7 @@ if (page === "cloud") {
     if (url.pathname !== "/api/config" || (init?.method ?? "GET") !== "GET" || !response.ok) return response;
     const config = await response.json();
     const onboarding = { ...config.onboarding, completedAt: config.onboarding?.completedAt ?? new Date().toISOString() };
-    return Response.json({ ...config, cloudHome: true, onboarding: { ...onboarding, hintsSeen: [...withTourFinished(onboarding), CLOUD_SETUP_HIDDEN, CLOUD_WELCOME_DONE] } });
+    return Response.json({ ...config, cloudHome: true, onboarding: { ...onboarding, hintsSeen: withTourFinished(onboarding) } });
   };
 }
 

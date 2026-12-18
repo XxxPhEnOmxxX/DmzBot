@@ -224,11 +224,10 @@ describe("a member's own bot on a server", () => {
     }
   }, 60_000);
 
-  it("is never asked for nor shared by a conversation, and is deleted only by who manages bots", async () => {
-    for (const [method, path] of [["POST", `/api/bots/${bot.id}/access-request`], ["POST", `/api/bots/${bot.id}/tasks/${bot.threadId}/share`]] as const) {
-      expect([path, (await server.answer(method, path, diego)).body.code]).toEqual([path, "server_mode"]);
-    }
-    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, diego)).status).toBe(403);
+  // Its owner deletes it too while nobody else uses it (delete-own-bot.e2e.test.ts).
+  it("is deleted by who manages bots, and not by a person who can't see it", async () => {
+    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, ana)).status).toBe(403);
+    expect(await sees(diego)).toBe(true);
     expect((await server.answer("DELETE", `/api/bots/${bot.id}`, carla)).status).toBe(200);
     expect(await sees(carla)).toBe(false);
   }, 60_000);
@@ -579,25 +578,29 @@ describe("a conversation nobody else is in", () => {
     expect(await readers(fromRoom)).toEqual([]);
   }, 180_000);
 
-  it("is the owner's when a routine starts it, and stays theirs when the bot changes hands", async () => {
+  it("is its creator's when a routine starts it, never the owner's, even after the bot changes hands", async () => {
     const mira = (await server.answer("POST", "/api/bots", ana, {}, { name: "Mira" })).body.bot as Bot;
     await useBy(server, manager, mira, { everyone: "chat", people: {} });
     const made = await server.answer("POST", "/api/routines", manager, {}, { name: "Morning", prompt: "Summarise the morning.", botId: mira.id, enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
-    const run = async (owner: string) => {
-      const known = new Set((await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId));
+    const threadsOf = async (cookie: string) => (await botFor(server, cookie, mira.id)).tasks.map((one) => one.threadId);
+    const run = async () => {
+      const known = new Set(await threadsOf(manager));
       const started = await server.answer("POST", `/api/routines/${(made.body.routine as { id: string }).id}/run`, manager);
       expect(started.status, JSON.stringify(started.body)).toBeLessThan(300);
-      const fresh = async () => (await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId).filter((id) => !known.has(id));
+      const fresh = async () => (await threadsOf(manager)).filter((id) => !known.has(id));
       await expect.poll(async () => (await fresh()).length, { timeout: 30_000 }).toBeGreaterThan(0);
       return (await fresh())[0]!;
     };
-    const first = await run(ana);
-    expect(await readers(first)).toEqual(["ana"]);
-    expect((await server.answer("POST", `/api/bots/${mira.id}/interrupt`, ana, {}, { threadId: first })).status).toBeLessThan(300);
+    const first = await run();
+    expect(await readers(first)).toEqual(["manager"]);
+    expect(await threadsOf(ana)).not.toContain(first);
+    expect((await server.answer("POST", `/api/bots/${mira.id}/interrupt`, manager, {}, { threadId: first })).status).toBeLessThan(300);
     await hand(mira, beto);
-    expect([await readers(first), await readers(mira.threadId)]).toEqual([["ana"], ["ana"]]);
-    expect(await readers(await run(beto))).toEqual(["beto"]);
+    expect([await readers(first), await readers(mira.threadId)]).toEqual([["manager"], ["ana"]]);
+    const second = await run();
+    expect(await readers(second)).toEqual(["manager"]);
+    expect(await threadsOf(beto)).not.toContain(second);
   }, 180_000);
 });
 
@@ -864,7 +867,7 @@ describe("Ana, Diego and Carla on one server", () => {
     const me = (who: Person, method = "GET", body: unknown = {}) => server.answer(method, "/api/me", who.cookie, {}, body);
     expect(await me(ana)).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "" } });
     expect(await me(ana, "PUT", { aboutMe: "I close the month." })).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." } });
-    for (const extra of [{ name: "Carla" }, { displayName: "Carla" }, { email: "carla@acme.test" }, { avatarUrl: "" }]) {
+    for (const extra of [{ name: "Carla" }, { displayName: "Carla" }, { email: "carla@acme.test" }, { avatarUrl: "https://example.test/a.png" }]) {
       expect([extra, (await me(ana, "PUT", { aboutMe: "Overwritten", ...extra })).status]).toEqual([extra, 400]);
     }
     expect((await me(ana)).body).toEqual({ name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." });
@@ -937,4 +940,64 @@ describe("Ana, Diego and Carla on one server", () => {
     expect(await hers()).toEqual(before);
     expect(await bot(carla, own.id)).toBeUndefined();
   }, 90_000);
+});
+
+describe("a conversation whose person was lost before a restart", () => {
+  let server: IdentityServer;
+  let ana: string, diego: string, manager: string, stranger: string;
+  let bot: Bot;
+  let lost: string;
+  const SECRET = "the figure Ana asked about";
+
+  beforeAll(async () => {
+    server = await startIdentityServer();
+    const owner = server.ownerCookie();
+    [ana, diego, manager, stranger] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor(["bots.manage"]), server.cookieFor(["bots.manage"])];
+    bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Ledger", visibility: "everyone" })).body.bot as Bot;
+    // Diego owns the bot and does not manage bots; the stranger manages bots and does not read this one.
+    await useBy(server, owner, bot, { everyone: "none", people: { [await keyOf(server, ana)]: "chat", [await keyOf(server, diego)]: "chat", [await keyOf(server, manager)]: "chat" } });
+    expect((await server.answer("PUT", `/api/bots/${bot.id}/reports-to`, owner, {}, { person: await keyOf(server, diego) })).status).toBe(200);
+    const stream = server.stream(ana);
+    lost = ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, ana, {}, { title: "Figures" })).body.task as { threadId: string }).threadId;
+    expect((await say(server, ana, bot, lost, SECRET)).status).toBeLessThan(300);
+    await told(stream, SECRET);
+    expect((await server.answer("GET", `/api/threads/${lost}/messages`, manager)).status, "Ana's, before the damage").toBe(404);
+    // What a save lost before a restart leaves: the conversation, with nobody recorded on it.
+    await server.restart((dataDir) => {
+      const file = join(dataDir, "thread-starters.json");
+      const starters = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+      delete starters[lost];
+      writeFileSync(file, JSON.stringify(starters));
+    });
+  }, 180_000);
+  afterAll(async () => { await server?.stop(); });
+
+  const listed = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.bots as Bot[]).find((one) => one.id === bot.id)?.tasks.map((task) => task.threadId) ?? [];
+
+  it("is listed and read by whoever manages bots and reads the bot, and by nobody else, its owner included", async () => {
+    expect(await listed(manager)).toContain(lost);
+    expect(JSON.stringify((await server.answer("GET", `/api/threads/${lost}/messages`, manager)).body)).toContain(SECRET);
+    for (const [who, cookie] of [["Diego, the owner", diego], ["Ana", ana], ["the stranger", stranger]] as const) {
+      expect([who, (await listed(cookie)).includes(lost)]).toEqual([who, false]);
+      expect([who, (await server.answer("GET", `/api/threads/${lost}/messages`, cookie)).status]).toEqual([who, 404]);
+    }
+  });
+
+  it("streams to whoever manages bots and reads the bot, and not to its owner", async () => {
+    const theirs = server.stream(manager), owners = server.stream(diego);
+    await Promise.all([theirs, owners].map((one) => one.waitFor((event) => event.event === "hello")));
+    expect((await say(server, manager, bot, lost, "a line after the restart")).status).toBeLessThan(300);
+    await told(theirs, "a line after the restart");
+    // Sent after the manager's line: once Diego reads it, the manager's would have reached him.
+    const room = await roomOf(server, server.ownerCookie(), bot);
+    expect((await post(server, diego, room, "a line for the room")).status).toBeLessThan(300);
+    await told(owners, "a line for the room");
+    expect(owners.events.filter((event) => JSON.stringify(event.data).includes(lost))).toEqual([]);
+  }, 60_000);
+
+  it("shows its notifications to whoever manages bots and reads the bot, and not to its owner", async () => {
+    const notified = async (cookie: string) => ((await server.answer("GET", "/api/notifications", cookie)).body.notifications as { threadId?: string }[]).map((entry) => entry.threadId);
+    await expect.poll(() => notified(manager), { timeout: 30_000 }).toContain(lost);
+    for (const cookie of [diego, ana, stranger]) expect(await notified(cookie)).not.toContain(lost);
+  }, 60_000);
 });

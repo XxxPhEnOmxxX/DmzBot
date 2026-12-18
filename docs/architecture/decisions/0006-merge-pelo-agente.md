@@ -6,7 +6,7 @@
 | Data | 2026-12-12 |
 | Escopo | plataforma |
 | Altera | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), item 1: marcar pronto deixa de autorizar um workflow a fazer o merge. Os itens 2 a 5 da 0003 continuam, com o merge feito pelo agente; [ADR 0002](0002-pr-por-mudanca-com-ci.md), item 1 (re-executar workflow): a re-execução única do item 7 deixa de exigir pedido |
-| Emenda | 2026-12-14: o `branch-cleanup.yml` sai (item 3), [decisão](../../changes/decisions.md#plano-da-14-19) e [correção da premissa](../../changes/decisions.md#correcao-da-premissa-da-14-19); 2026-12-15: a aprovação do Code Review pelo diff da mudança, a fila de merge do orquestrador e a re-execução única (itens 1, 5, 6 e 7 e as alternativas), [decisão](../../changes/decisions.md#plano-da-15-01) |
+| Emenda | 2026-12-14: o `branch-cleanup.yml` sai (item 3), [decisão](../../changes/decisions.md#plano-da-14-19) e [correção da premissa](../../changes/decisions.md#correcao-da-premissa-da-14-19); 2026-12-15: a aprovação do Code Review pelo diff da mudança, a fila de merge do orquestrador e a re-execução única (itens 1, 5, 6 e 7 e as alternativas), [decisão](../../changes/decisions.md#plano-da-15-01); 2026-12-15: o CI completo só na cabeça da fila (itens 4 e 6), [decisão](../../changes/decisions.md#ci-na-cabeca-da-fila); 2026-12-16: sem o Maestri, saem a aprovação do Code Review, a fila do orquestrador e o CI só na cabeça da fila (itens 1, 4, 5 e 6 e as alternativas), [decisão](../../changes/decisions.md#sem-maestri) |
 
 ## Contexto e problema
 
@@ -19,19 +19,18 @@ Pela ADR 0003, marcar o PR pronto autorizava o `auto-merge.yml`, que fazia o mer
    - a branch contém a `main` atual;
    - a linha da mudança está `entregue` na branch, com o link do PR, e o ledger e o relatório estão commitados (feature e remoção);
    - não há comentário de revisão aberto, e as falhas anteriores à mudança estão classificadas no PR;
-   - emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): há a aprovação de um agente de Code Review válida para o diff da mudança (`git diff origin/main...HEAD`), conforme o item 5.
 2. **Se algum requisito falta**, ou o GitHub recusa o merge, o agente não faz o merge e diz o que falta. Com o CI vermelho, o merge continua só a pedido do usuário.
 3. **Nenhum workflow faz o merge.** O `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem. Emenda de 2026-12-14 ([decisão](../../changes/decisions.md#plano-da-14-19)): o `branch-cleanup.yml` também saiu, e a branch remota é apagada pelo `scripts/clean-branches.mjs`, rodado pelo agente (ADR 0004). Antes, o `branch-cleanup.yml` a apagava depois de qualquer merge, porque o merge do agente roda com o token do usuário e dispara `pull_request_target`.
 4. **Marcar pronto** passa a só pedir a execução completa do CI. A regra de marcar pronto uma vez, com o gate local verde e a `main` na branch, continua.
-5. **A aprovação vale para o diff da mudança.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): a aprovação do Code Review vale para `git diff origin/main...HEAD`. Um merge da `main` sem resolução manual (`git show --remerge-diff <merge>` vazio) não muda esse diff: mantém a aprovação e só pede o CI verde de novo. Outro commit, ou um merge com resolução manual, volta ao mesmo revisor, só no que mudou. Antes da emenda, a aprovação do Code Review não era requisito desta ADR, e qualquer commit novo a invalidava.
-6. **Fila de merge do orquestrador.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): o orquestrador mantém a fila dos PRs aprovados e faz um merge por vez. O próximo da fila traz a `main` nova e só sai com todos os requisitos do item 1 cumpridos.
-7. **Re-execução única.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, o agente para e leva ao orquestrador; a entrada em `scripts/testing/ci-retry-list.json` é uma correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado, e disparar workflow novo continua a pedido. Altera o item 1 da [ADR 0002](0002-pr-por-mudanca-com-ci.md), que exigia pedido explícito para re-executar workflow.
+5. **Sem aprovação de Code Review nem fila.** Emenda de 2026-12-16 ([decisão](../../changes/decisions.md#sem-maestri)): o merge não depende da aprovação de um agente de Code Review nem de uma fila mantida por um orquestrador; a revisão passa a ser pedida pelo usuário, quando quiser. Cada PR segue o item 1, um de cada vez, com a `main` trazida antes do pronto. Os itens 5 e 6 da emenda de 2026-12-15 e o CI só na cabeça da fila saem.
+6. **Retirado.** Emenda de 2026-12-16: a fila de merge do orquestrador saiu junto com o item 5; o número fica para não mudar as referências ao item 7.
+7. **Re-execução única.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, o agente para e leva ao usuário; a entrada em `scripts/testing/ci-retry-list.json` é uma correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado, e disparar workflow novo continua a pedido. Altera o item 1 da [ADR 0002](0002-pr-por-mudanca-com-ci.md), que exigia pedido explícito para re-executar workflow.
 
 ## Alternativas
 
 - **Manter o script.** Rejeitada pelo usuário.
 - **Pedir o merge ao usuário a cada PR** (ADR 0002). Rejeitada: o usuário quer a autorização permanente.
-- **Fila de merge do GitHub.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): não está disponível. O GitHub só a oferece a repositórios de organização ([`docs/ci.md`](../../ci.md#merge-queue)), e o DmzBot é de uma conta pessoal; por isso a fila fica com o orquestrador (item 6).
+- **Fila de merge do GitHub.** Não está disponível: o GitHub só a oferece a repositórios de organização ([`docs/ci.md`](../../ci.md#merge-queue)), e o DmzBot é de uma conta pessoal. Emenda de 2026-12-16: a fila do orquestrador que a substituía saiu com o Maestri.
 
 ## Consequências
 

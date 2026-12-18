@@ -10,7 +10,6 @@ describe("background connection checks across restarts", () => {
     const record = vi.fn();
     const check = createBackgroundCheck({
       due: () => ["server"], check: () => result, record,
-      asleep: () => false, wokeAt: () => null,
       setTimer: (run) => { pending.add(run); return { cancel: () => { pending.delete(run); } }; },
     });
     check.start();
@@ -32,7 +31,6 @@ describe("background connection checks across restarts", () => {
     const probe = vi.fn(async () => "ok");
     const check = createBackgroundCheck({
       due: () => ["server"], check: probe, record: vi.fn(),
-      asleep: () => false, wokeAt: () => null,
       setTimer: (run) => { callbacks.push(run); return { cancel: () => undefined }; },
     });
     check.start();

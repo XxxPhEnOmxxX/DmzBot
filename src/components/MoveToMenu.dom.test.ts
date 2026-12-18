@@ -117,10 +117,9 @@ describe("with the switch off, the bot menu and the moved rows are as they were"
     expect(q("[data-bot-menu-place]")).toBeNull();
   });
 
-  it.each([false, true])("advanced %s: the bots on My Cloud share one row, with no menu; a bot on a server has its own row", async (advanced) => {
+  it.each([false, true])("advanced %s: a bot on a server has its own row, with no menu", async (advanced) => {
     mode.advanced = advanced;
     await render([...OWN, onCloud("ivy"), onCloud("bo"), onMini("rover")]);
-    expect(all("[data-moved-to-my-cloud]").map((row) => row.textContent)).toEqual(["2 bots live on My Cloud"]);
     expect(all("[data-moved-to-place]").map((row) => row.textContent)).toEqual(["Rover lives on Mac mini"]);
     expect(q("[data-moved-row-actions]")).toBeNull();
   });
@@ -244,39 +243,12 @@ describe("with the switch on, one Move to lists every place", () => {
     expect(placeMove.seen).not.toHaveBeenCalledWith("ledger");
   });
 
-  it.each([false, true])("advanced %s: the bots on My Cloud get a row each, whose Move to brings that one back", async (advanced) => {
-    mode.advanced = advanced;
-    known.now = ON;
-    await render([...OWN, onCloud("ivy"), onCloud("bo"), onMini("rover")]);
-    expect(all("[data-moved-to-my-cloud]").map((row) => row.textContent)).toEqual(["Ivy lives on My Cloud", "Bo lives on My Cloud"]);
-    await click(all("[data-moved-row-actions]")[1] ?? null);
-    await click(q("[data-move-to-open]"));
-    await click(q("[data-move-to=computer]"));
-    expect(placeMove.facts).toHaveBeenCalledWith("bo", "computer");
-  });
 });
 
 describe("with every place in one list, another place's row of a bot that moved there from here has the way back", () => {
   const cloudRows = [{ home: "cloud" as const, id: "ivy", threadId: "t-ivy", name: "Ivy", color: "blue" }, { home: "cloud" as const, id: "atlas", threadId: "t-atlas", name: "Atlas", color: "blue" }];
   const together: PlacesTogetherState = { v: 1, available: true, on: true, here: "computer", home: "computer", other: { home: "cloud", state: "ready", bots: cloudRows, newBot: true }, arranged: [] } as PlacesTogetherState;
   const placesTogether = { state: vi.fn(async () => together), open: vi.fn(async () => true), openInPlace: vi.fn(async () => ({ ok: true })), onChanged: vi.fn(() => () => {}), arrange: vi.fn(async (entries: unknown[]) => entries) };
-
-  it.each([false, true])("advanced %s: My Cloud's row of Ivy offers Move to › This computer; Atlas, made there, offers no Move to", async (advanced) => {
-    mode.advanced = advanced;
-    known.now = ON;
-    window.ogb = { placeMove, cloudSendPage, placesTogether } as never;
-    await render([...OWN, onCloud("ivy")]);
-    expect(q("[data-moved-to-my-cloud]"), "listed by My Cloud's rows already").toBeNull();
-    await click(q('[data-placed-actions="cloud:ivy"]'));
-    expect(all("[data-placed-menu] [role=menuitem]").map((item) => item.textContent)).toEqual(["Open on My Cloud's page", "Move to"]);
-    await click(q("[data-move-to-open]"));
-    await click(q("[data-move-to=computer]"));
-    expect(placeMove.facts).toHaveBeenCalledWith("ivy", "computer");
-    expect(document.body.textContent).toContain("Move Ivy to this computer?");
-    await click([...document.body.querySelectorAll<HTMLElement>("button")].find((entry) => entry.textContent === "Cancel") ?? null);
-    await click(q('[data-placed-actions="cloud:atlas"]'));
-    expect(all("[data-placed-menu] [role=menuitem]").map((item) => item.textContent)).toEqual(["Open on My Cloud's page"]);
-  });
 
   it("while Ivy comes, its row there says how far, and its menu cancels", async () => {
     known.now = { ...ON, moves: [{ bot: { id: "ivy", name: "Ivy" }, to: { key: "computer", name: "Work laptop" }, from: { key: "cloud", name: "My Cloud" }, state: "moving", step: "copy", cancel: true }] };

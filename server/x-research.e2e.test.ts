@@ -1,30 +1,32 @@
 // End-to-end coverage for research through treg on a real server and a real agents proxy: which bots are shown the X
-// and research tools, and where their calls go. One loopback stub stands in for both treg (DMZ_TREG_URL, for a person's
-// own treg key) and the Admin's relay (DMZ_CLOUD_X_URL and DMZ_CLOUD_X_TOKEN, as a Cloud home is wired). No external
-// service is reached.
+// and research tools, and where their calls go. One loopback stub stands in for treg (DMZ_TREG_URL, for a person's own
+// treg key). No external service is reached.
 import { createServer, type Server } from "node:http";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string } | undefined, url: string): Promise<any> => {
+  const init = { ...options, headers: { "content-type": "application/json" } };
+  const response = auth ? await fixtureFetch(url + path, init, auth) : await fetch(url + path, init);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 interface Seen { method: string; path: string; authorization: string | undefined; tregToken: string | undefined; idempotencyKey: string | undefined; body: unknown }
-const RELAY_PATH = "/api/cloud/services/x", PLAN_TOKEN = "dmz_x_e2e_fixture", OWN_KEY = "treg_e2e_own_key";
+const OWN_KEY = "treg_e2e_own_key";
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];
 const POSTS = { output: { data: { items: [
   { id: "2107987482155561188", authorUsername: "maus", authorName: "Maus", createdUtc: 1791418354, text: "DmzBot searched X", likeCount: 4, viewCount: 120 },
 ], nextCursor: "" } } };
-const USAGE = { calls: 312, max: 5_000, resetsAt: "2026-11-01T00:00:00.000Z" };
-const USED_UP = "Your Pro plan's 5,000 X research calls for October are used up. They reset on 1 November.";
 const PEOPLE_ROW = { id: "apollo.people.search", name: "Find people", method: "GET", platform: "people", cost: { usd: 0.002, type: "per_call" }, input: { type: "object" } };
 
-/** The relay's answer to a search that names no job, which is how the server asks whether research is on: a 400 when
- * it is, a 503 `service_unavailable` when research is off there. */
-const PROBE = `${RELAY_PATH}/research/search`;
-
-/** treg at the root (own key, X-Treg-Token) and the relay under RELAY_PATH (plan token, bearer). Anything else is a 404. */
-async function serveStub(seen: Seen[], options: { researchOff?: boolean } = {}): Promise<{ server: Server; url: string }> {
+/** treg at the root (own key, X-Treg-Token). Anything else is a 404. */
+async function serveStub(seen: Seen[]): Promise<{ server: Server; url: string }> {
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk: Buffer) => { raw += chunk; });
@@ -36,20 +38,12 @@ async function serveStub(seen: Seen[], options: { researchOff?: boolean } = {}):
         res.writeHead(status, { "content-type": "application/json", ...headers });
         res.end(JSON.stringify(body));
       };
-      const own = req.headers["x-treg-token"] === OWN_KEY, plan = req.headers.authorization === `Bearer ${PLAN_TOKEN}`;
+      const own = req.headers["x-treg-token"] === OWN_KEY;
       if (own && path === "/auth/me") return send(200, { org_id: "org-e2e" });
       if (own && path === "/orgs/org-e2e/balance?limit=1") return send(200, { balance_micro: 4_250_000 });
       if (own && path === "/call/anyapi.x.search.posts") return send(200, POSTS, { "x-treg-cost-micro": "750" });
       if (own && path === "/catalog/endpoints/apollo.people.search") return send(200, { endpoint: PEOPLE_ROW });
       if (own && path === "/call/apollo.people.search?q_organization_domains=dmzbot.example") return send(200, { people: [{ name: "Maus" }] }, { "x-treg-cost-micro": "2000", "x-treg-call-id": "call-e2e" });
-      if (plan && req.method === "GET" && path === PROBE) {
-        return options.researchOff ? send(503, { error: "service_unavailable", message: "Research isn't available right now." })
-          : send(400, { error: "invalid_request", message: "Say what the research is for in q." });
-      }
-      if (plan && req.method === "GET" && path === `${RELAY_PATH}/usage`) return send(200, USAGE);
-      if (plan && path === `${RELAY_PATH}/call/anyapi.x.search.posts` && raw.includes("used up")) return send(429, { error: "quota_exceeded", message: USED_UP });
-      if (plan && path === `${RELAY_PATH}/call/anyapi.x.search.posts`) return send(200, POSTS);
-      if (plan && path === `${RELAY_PATH}/research/call/apollo.people.search`) return send(200, { people: [{ name: "Maus" }] }, { "x-dmz-research-charged-usd": "0.002" });
       send(404, { error: "not_found" });
     });
   });
@@ -59,14 +53,14 @@ async function serveStub(seen: Seen[], options: { researchOff?: boolean } = {}):
   return { server, url: `http://127.0.0.1:${address.port}` };
 }
 
-async function withFixture(test: (f: any) => Promise<void>, options: { plan: boolean; ownKey: boolean; researchOff?: boolean }) {
+async function withFixture(test: (f: any) => Promise<void>, options: { ownKey: boolean; local?: boolean }) {
   const seen: Seen[] = [];
-  const stub = await serveStub(seen, { researchOff: options.researchOff });
-  const env = { DMZ_TREG_URL: stub.url, ...(options.plan ? { DMZ_CLOUD_X_URL: `${stub.url}${RELAY_PATH}`, DMZ_CLOUD_X_TOKEN: PLAN_TOKEN } : {}) };
-  const session = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
+  const stub = await serveStub(seen);
+  const env = { DMZ_TREG_URL: stub.url };
+  const session = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: options.local !== true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth?.env ?? { DMZBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
-    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth, session.info.url) as Promise<any>;
   const planPath = join(session.info.dataDir, "room-plan.json");
   const turnFor = (botId: string) => {
     const lines = existsSync(planPath + ".evidence.jsonl") ? readFileSync(planPath + ".evidence.jsonl", "utf8").trim().split("\n").filter(Boolean) : [];
@@ -108,6 +102,7 @@ async function withFixture(test: (f: any) => Promise<void>, options: { plan: boo
 const SEARCH = { tool: "x_search", arguments: { query: "dmzbot" } };
 const PEOPLE = { tool: "research_call", arguments: { id: "apollo.people.search", params: { q_organization_domains: "dmzbot.example" } } };
 
+// Local mode: in server mode no route declares GET /api/x/status, so the X card's status is refused (finding C3 of PR 3c).
 it("shows no research tools without a treg key or a Cloud plan, even to a bot switched on", async () => withFixture(async (f) => {
   const config = await f.api("/api/config", undefined, "GET");
   expect(await f.status()).toEqual({ using: null, ownKey: false, included: false });
@@ -118,9 +113,10 @@ it("shows no research tools without a treg key or a Cloud plan, even to a bot sw
   const { tools } = await f.turn(bot, []);
   for (const tool of RESEARCH_TOOLS) expect(tools).not.toContain(tool);
   expect(f.seen).toEqual([]);
-}, { plan: false, ownKey: false }), 90_000);
+}, { ownKey: false, local: true }), 90_000);
 
-it("with the person's own treg key, every bot has the tools by default and calls go straight to treg, never the relay", async () => withFixture(async (f) => {
+// Local mode: in server mode no route declares GET /api/x/status, so the X card's status is refused (finding C3 of PR 3c).
+it("with the person's own treg key, every bot has the tools by default and calls go straight to treg", async () => withFixture(async (f) => {
   expect((await f.api("/api/config", undefined, "GET")).treg).toEqual({ configured: true, last4: OWN_KEY.slice(-4) });
   expect(await f.status()).toEqual({ using: "own", ownKey: true, included: false });
   expect(await f.api("/api/keys/test", { provider: "treg" })).toEqual({ ok: true, check: "treg", balanceUsd: 4.25 });
@@ -137,5 +133,4 @@ it("with the person's own treg key, every bot has the tools by default and calls
     ["GET", "/call/apollo.people.search?q_organization_domains=dmzbot.example", OWN_KEY, undefined],
   ]);
   expect(calls[2].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
-  expect(f.seen.some((seen: Seen) => seen.path.startsWith(RELAY_PATH))).toBe(false);
-}, { plan: false, ownKey: true }), 90_000);
+}, { ownKey: true, local: true }), 90_000);

@@ -32,7 +32,7 @@ artwork/avatars
 *.zip
 *.log
 
-# Workspaces, platforms, and docs not used by the server/cloud-home Docker build
+# Workspaces, platforms, and docs not used by the server Docker build
 # (keep workspace manifests needed by `pnpm install --frozen-lockfile`)
 apps/docs/**
 !apps/docs/package.json

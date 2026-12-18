@@ -34,8 +34,6 @@ export interface McpRpcAnswer {
 export interface ChatAppRouteDeps {
   store: Pick<Store, "bot" | "botByThread" | "groupByThread" | "messagesFor" | "patchMessage" | "taskByThread">;
   apps: ChatApps;
-  /** On a Cloud home, a guest changes only conversations it started. */
-  threadRefusal?(auth: RequestAuth, threadId: string): string | null;
   /** Whether this person may see the conversation now: asked when its app is fetched and again for every file of a folder
    * page they load, so leaving a room, or losing sight of its bot, closes its pages to them. */
   threadVisible?(auth: RequestAuth, threadId: string): boolean;
@@ -48,7 +46,7 @@ export interface ChatAppRouteDeps {
   connectors?: {
     gate: ConnectorGate;
     /** Whose own connections the viewer's calls use, where each person connects their own; null elsewhere. */
-    person(auth: RequestAuth): string | null;
+    person(auth: RequestAuth, botId: string): string | null;
     /** May this viewer have the bot act: a viewer who may only read its conversations may not. */
     mayAct(auth: RequestAuth, botId: string): boolean;
     /** Would a turn of this bot in this conversation run a change without asking. */
@@ -126,8 +124,6 @@ export function createChatAppRoutes(deps: ChatAppRouteDeps): RouteHandler {
         ? { error: { code: RPC_HOST_REFUSED, message: pageUseRefusal(pageMethodUse(body.method as PageRpcMethod), true) } } : { error: ROOM_VIEW_ONLY });
     }
     if (!store.taskByThread(bot.id, threadId)) return json(res, 404, { error: "no such conversation" });
-    const refused = deps.threadRefusal?.(auth, threadId);
-    if (refused) return json(res, 403, { error: refused });
     const row = appRow(store, threadId, messageId);
     if (!row || (row.from && row.from.botId !== bot.id)) return json(res, 404, { error: "That app is not in this conversation." });
     const pageMethod = pageCall(row);
@@ -155,7 +151,7 @@ export function createChatAppRoutes(deps: ChatAppRouteDeps): RouteHandler {
         apps, ...(deps.data ? { data: deps.data } : {}), ...(deps.dataOff ? { dataOff: deps.dataOff } : {}), ...(linked ? { connectors: linked.gate } : {}),
       }, {
         botId: bot.id, threadId, messageId: row.id, method: body.method as PageRpcMethod, params: isRecord(body.params) ? body.params : {},
-        ...(connectorCall && linked ? { viewer: { person: linked.person(auth), fullAccess: () => linked.fullAccess(bot.id, threadId) } } : {}),
+        ...(connectorCall && linked ? { viewer: { person: linked.person(auth, bot.id), fullAccess: () => linked.fullAccess(bot.id, threadId) } } : {}),
       });
       return json(res, answer.status, answer.body);
     }

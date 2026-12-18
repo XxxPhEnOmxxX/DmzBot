@@ -32,6 +32,8 @@ export interface LoginPlace {
 /** One saved login as Settings shows it. There is no password field, and no
  * route ever returns one: a saved password is only ever replaced. */
 export interface LoginSummary extends LoginPlace {
+  /** A server: only whoever reads this list may use it, in their own private chats. */
+  own?: true;
   id: string;
   username: string;
   /** A 2FA setup key is saved, so the one-time code is filled too. */

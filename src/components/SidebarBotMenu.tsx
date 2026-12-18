@@ -17,7 +17,7 @@ import { userBotMenu } from "@/lib/own-team-bot";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { ownerMenuLabel, pickOwnerOf } from "./TeamOwner";
-import { mayChangeOwner, mayRename, offersChief, useTeamPeople } from "@/state/team-people";
+import { mayChangeOwner, mayRename, offersChief, offersOwnDelete, useTeamPeople } from "@/state/team-people";
 import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { submenuPosition } from "./SidebarPopoverMenu";
@@ -26,7 +26,6 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { useMoveToMyCloud } from "./MoveToMyCloud";
 import { useMoveToPlace } from "./MoveToPlace";
 import { moveActions, moveToRows } from "./MoveTo";
-import { useMoveToTeam } from "./MoveToTeam";
 import type { MenuState } from "./Sidebar";
 import { departmentNames, moveBotsToSection, useMayMoveBots } from "./bot-sections";
 import { tilePinned } from "@/lib/sidebar-layout";
@@ -112,7 +111,7 @@ export function BotContextMenu({
   const member = admin === false;
   const mayPause = useCan("server.manage");
   const mayMove = useMayMoveBots();
-  const clearThreads = useDeleteAllThreads(simpleMenu), moveToTeam = useMoveToTeam({ blocked: (candidate) => (candidate.defaultBot ? t("teamMove.blockedDefault", { name: candidate.name }) : candidate.chiefOfStaff ? t("teamMove.blockedChief") : store.state().bots.filter((entry) => !entry.hidden).length <= 1 ? t("teamMove.blockedLast") : undefined) });
+  const clearThreads = useDeleteAllThreads(simpleMenu);
   const moveToCloud = useMoveToMyCloud(), moveToPlace = useMoveToPlace();
   const publishChoices = usePublishChoices();
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -191,7 +190,7 @@ export function BotContextMenu({
     sheetOut.style.top = `${place.top}px`;
   });
 
-  if (!motion.shown || !bot || !shown) return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToCloud.dialog}{moveToPlace.dialog}</>;
+  if (!motion.shown || !bot || !shown) return <>{clearThreads.dialog}{moveToCloud.dialog}{moveToPlace.dialog}</>;
   const canCoordinate = engine?.capabilities?.agentsMcp === true;
   const archiveBlocked = Boolean(bot.chiefOfStaff) || visibleBotCount <= 1;
   const archiveHint = bot.chiefOfStaff
@@ -203,7 +202,8 @@ export function BotContextMenu({
   const cloud = team?.perPerson ? null : team;
   const user = userBotMenu(bot, cloud?.me?.email), ownEdit = Boolean(cloud) && user.duplicate;
   const canDuplicate = canCustomizeNewBot && (!member || ownEdit);
-  const ownDelete = () => !cloud || !user.delete ? []
+  const ownDelete = () => offersOwnDelete(bot, team) ? [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />]
+    : !cloud || !user.delete ? []
     : user.delete === "shared" ? [item(<Trash2 size={16} />, t("common.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
       : [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />];
   const chiefItem = () => item(
@@ -384,7 +384,6 @@ export function BotContextMenu({
       offersChief(bot, team) ? chiefItem() : null,
       canDuplicate ? item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () => dispatch({ type: "duplicateBot", botId: bot.id })) : null,
       owner,
-      ...moveToTeam.items(bot, item),
       ...flatMoves,
       ...deleteAll,
     ];
@@ -406,7 +405,7 @@ export function BotContextMenu({
       item(<Archive size={16} className="text-ink-secondary" />, t("sidebar.bot.archive"), () => onArchive(bot), { disabled: archiveBlocked, hint: archiveHint }),
       <BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />,
     ];
-    return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToCloud.dialog}{moveToPlace.dialog}{createPortal(
+    return <>{clearThreads.dialog}{moveToCloud.dialog}{moveToPlace.dialog}{createPortal(
       <div
         ref={menuRef}
         data-bot-menu
@@ -441,7 +440,7 @@ export function BotContextMenu({
     )}{flyoutSheet({ more: moreItems, move: moveItems, publish: publishItems, place: placeRows })}</>;
   }
 
-  return <>{clearThreads.dialog}{moveToTeam.dialog}{moveToCloud.dialog}{moveToPlace.dialog}{createPortal(
+  return <>{clearThreads.dialog}{moveToCloud.dialog}{moveToPlace.dialog}{createPortal(
     <div
       ref={menuRef}
       data-bot-menu
@@ -510,7 +509,7 @@ export function BotContextMenu({
         item(<ClipboardCopy size={16} className="text-ink-secondary" />, t("sidebar.copyConversationId"), () => {
           void copyText(bot.threadId);
         }),
-        divider("d3"), ...moveToTeam.items(bot, item), ...flatMoves, ...placeEntry,
+        divider("d3"), ...flatMoves, ...placeEntry,
         ...(bot.defaultBot ? [<HideDefaultBotItem key="hide" bot={bot} onDone={onClose} className={MENU_ITEM} />, ...(member ? [] : [<DemoteDefaultBotItem key="demote" bot={bot} onDone={onClose} className={MENU_ITEM} />])] : member ? ownDelete() : [
           item(<Archive size={16} className="text-ink-secondary" />, t("sidebar.bot.archive"), () => onArchive(bot), { disabled: archiveBlocked, hint: archiveHint }),
           <BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />,

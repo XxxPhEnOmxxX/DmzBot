@@ -140,7 +140,7 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
     expect(captured.handles[0]!.fd).toBe(-1);
   });
 
-  it("lets a self-hosted owner open one linked outside-workspace file only on explicit confirmation, never non-owners, hosted workspaces, app data, folders, or unlinked paths", async () => {
+  it("lets a self-hosted owner open one linked outside-workspace file only on explicit confirmation, never non-owners, app data, folders, or unlinked paths", async () => {
     const store = new Store(() => sonnet);
     const bot = store.createBot({ name: "Scout" }, { seedMessages: false });
     const root = join(DATA_DIR, "task-workspaces", bot.id, bot.threadId);
@@ -164,7 +164,6 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
         method?: "POST" | "GET";
         query?: string;
         caller?: RequestAuth;
-        hostedWorkspace?: boolean;
         ownerOutsideFileRefuse?: readonly string[];
       }) => {
         const chunks: Buffer[] = [];
@@ -188,7 +187,6 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
           companionMutationToken: () => undefined,
           cliOwnerToken: () => undefined,
           messageFileRootsForThread: () => [root],
-          hostedWorkspace: opts.hostedWorkspace ?? false,
           ...(opts.ownerOutsideFileRefuse ? { ownerOutsideFileRefuse: opts.ownerOutsideFileRefuse } : {}),
         } as unknown as ThreadRouteDeps);
         const path = `/api/threads/${bot.threadId}/messages/${message.id}/file`;
@@ -233,7 +231,7 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
       const unlinkedRefusal = await callRoute({ body: { path: unlinkedFile, allowOutsideWorkspace: true }, ownerOutsideFileRefuse: [DATA_DIR] });
       expect(unlinkedRefusal.statusCode).toBe(403);
 
-      // Non-admin callers, service loopback, hosted workspaces, and cloud deployments (no ownerOutsideFileRefuse) cannot open outside files.
+      // Non-admin callers, service loopback, and cloud deployments (no ownerOutsideFileRefuse) cannot open outside files.
       const nonOwner = { kind: "session", session: { id: "member-1", membershipAuthority: "local" }, scopes: [] } as unknown as RequestAuth;
       const serviceLoopback = { kind: "loopback", trust: "service", scopes: [] } as unknown as RequestAuth;
       for (const caller of [nonOwner, serviceLoopback]) {
@@ -242,7 +240,6 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
         expect(JSON.parse(res.body).canOpenOutside).toBeUndefined();
         expect((await callRoute({ body: { path: outsideFile, allowOutsideWorkspace: true }, caller, ownerOutsideFileRefuse: [DATA_DIR] })).statusCode).toBe(403);
       }
-      expect((await callRoute({ body: { path: outsideFile, allowOutsideWorkspace: true }, hostedWorkspace: true, ownerOutsideFileRefuse: [DATA_DIR] })).statusCode).toBe(403);
       expect((await callRoute({ body: { path: outsideFile, allowOutsideWorkspace: true } })).statusCode).toBe(403);
     } finally {
       rmSync(outsideDir, { recursive: true, force: true });

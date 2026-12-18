@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -22,8 +24,13 @@ const PORT = workerPort(18800, 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 // A fresh connection per request: a request sent on an idle kept-alive socket while the server's event loop is busy
 // (seconds, on a Windows runner) is reset when Node's keep-alive timeout fires before the server reads it (Node 24).
-const request = (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
-  fetch(`${BASE}${path}`, { ...init, headers: { ...init.headers, connection: "close" } });
+/** The server's owner, once the server answers. */
+let owner: FixtureOwner | null = null;
+/** A request with a bearer of its own, a turn's capability token, goes without the owner's session. */
+const request = (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
+  const sent = { ...init, headers: { ...init.headers, connection: "close" } };
+  return owner && !init.headers?.authorization ? fixtureFetch(`${BASE}${path}`, sent, owner.auth) : fetch(`${BASE}${path}`, sent);
+};
 const SETTLED = "Your downstream room requests have settled.";
 const WOKE_WITH_RESULT = "woke after delegation: saw the result";
 const WOKE_WITHOUT_RESULT = "woke after delegation: no result";
@@ -152,7 +159,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
     const res = await request(path, {
       method,
-      headers: body ? { "content-type": "application/json" } : undefined,
+      headers: { "content-type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json() };
@@ -390,6 +397,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       HOME: home,
       USERPROFILE: home,
       DMZ_PORT: String(PORT),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
       // The suite's shared compile cache (server/testing/setup.ts).
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
@@ -418,6 +426,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
+    owner = seedOwner(join(home, ".dmzbot"), BASE);
     // The random starter can be Pixel, the name create-peer proposes, so pin this fixture's identity first.
     const starter = (await api("GET", "/api/bots")).body.bots[0];
     expect(starter).toBeDefined();
@@ -554,9 +563,10 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       });
       const defaultSelection = chief.modelSelection;
 
-      const send = await startRoutine(chief.id, "Create the specialist team and start the design review.");
-      expect(send.status).toBe(201);
-      const threadId = send.body.run.threadId;
+      // The owner asks. Server mode: a routine's turn acts for nobody, so it may not create a bot (A8, 2026-12-14-26).
+      const threadId = chief.threadId;
+      const send = await api("POST", `/api/bots/${chief.id}/messages`, { threadId, text: "Create the specialist team and start the design review." });
+      expect(send.status, JSON.stringify(send.body)).toBe(202);
       // Team setup applies at once at every level, Ask included: its one record is a notice with Undo, and nothing waits on a person.
       let notice: any;
       await waitUntil(async () => {
@@ -747,7 +757,8 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       const chief = await named("Atlas", { section: "Operations", chiefOfStaff: true, modelSelection: { instanceId: "chiefAsync", model: "fake-model" } });
 
       try {
-        expect((await startRoutine(chief.id, "ASSIGN_TO_PEER: have @LongWorker handle the long task.")).status).toBe(201);
+        const assigned = await startRoutine(chief.id, "ASSIGN_TO_PEER: have @LongWorker handle the long task.");
+        expect(assigned.status).toBe(201);
 
         let chiefBot: any;
         let helperBot: any;
@@ -762,6 +773,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
 
         expect(helperBot.busy).toBe(true);
         expect((await api("POST", `/api/bots/${chief.id}/messages`, {
+          threadId: assigned.body.run.threadId,
           text: "CHIEF_FOLLOW_UP: are you still available while that runs?",
         })).status).toBe(202);
         await waitUntil(async () => {

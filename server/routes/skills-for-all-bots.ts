@@ -1,11 +1,12 @@
 // A bot's Skills page for a skill on all of the person's bots: put one of this bot's own skills on all of them, or take a
-// shared one off every bot. A bot's copy is one of its own skills, so its switch is the per-bot routes'. On a Team Cloud
-// only the member the bot reports to may change what all of their bots have.
-import { ownerEmail } from "../../shared/bot-owner.ts";
+// shared one off every bot. A bot's copy is one of its own skills, so its switch is the per-bot routes'. In server mode
+// only the person the bot belongs to may change what all of their bots have, whoever else manages bots.
 import type { SkillsForAllBotsHost } from "../host/skills-for-all-bots-host.ts";
+import { botOwner } from "../../shared/bot-owner.ts";
+import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { listSkills } from "../skills.ts";
-import { allBotsScopeOfBot, allBotsScopeOfPerson, allBotsUnavailable, SHARED_WITHOUT_TEAM, skillsForAllBotsOnTeam } from "../skills-for-all-bots.ts";
+import { allBotsPerPerson, allBotsScopeOfBot, allBotsUnavailable, NOT_YOUR_BOTS, SHARED_WITHOUT_TEAM } from "../skills-for-all-bots.ts";
 import { removeFromAllBots } from "../skills-for-all-bots-ops.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -15,17 +16,13 @@ export interface SkillsForAllBotsRouteDeps {
   host: Pick<SkillsForAllBotsHost, "fromSkillsPage">;
 }
 
-/** The store this request may change through this bot: the bot's person's, and on a Team Cloud only when that is who
- * is asking. */
+/** The store this request may change through this bot: the bot's person's, and in server mode only when that is who is
+ * asking. */
 export function requesterScope(bot: BotRecord, auth: RequestAuth): { scope: string } | { status: number; error: string } {
   if (allBotsUnavailable()) return { status: 409, error: SHARED_WITHOUT_TEAM };
   const scope = allBotsScopeOfBot(bot);
   if (!scope) return { status: 409, error: "This bot belongs to no one, so it has no \"all my bots\"." };
-  if (!skillsForAllBotsOnTeam()) return { scope };
-  const email = auth.kind === "session" ? auth.session.email : undefined;
-  if (!email || allBotsScopeOfPerson(ownerEmail(email), true) !== scope) {
-    return { status: 403, error: "Only the person this bot reports to can change the skills on all of their bots." };
-  }
+  if (allBotsPerPerson() && (auth.kind !== "session" || personKey(auth.session) !== botOwner(bot))) return { status: 403, error: NOT_YOUR_BOTS };
   return { scope };
 }
 

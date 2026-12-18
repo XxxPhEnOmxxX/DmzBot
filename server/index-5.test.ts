@@ -2,12 +2,12 @@
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openSse } from "./testing/sse.ts";
 import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
-import { BASE, api, drainSharedServer, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { openSse } from "./testing/sse.ts";
+import { api, BASE, departmentBots, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("stores the fleet order: a partial, stable reorder every client reads back", async () => {
@@ -22,7 +22,7 @@ describe("harness HTTP API", () => {
     try {
       expect(await listed()).toEqual([fourth.id, third.id, second.id, first.id]);
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await events();
       try {
         await stream.until((frame) => frame.kind === "hello");
         const full = await api("PUT", "/api/bots/order", { botIds: [first.id, second.id, third.id, fourth.id] });
@@ -63,7 +63,7 @@ describe("harness HTTP API", () => {
       expect(start).toHaveLength(3);
       const wanted = [...start].reverse();
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await events();
       try {
         await stream.until((frame) => frame.kind === "hello");
         const full = await api("PUT", "/api/groups/order", { groupIds: wanted });
@@ -101,8 +101,7 @@ describe("harness HTTP API", () => {
   });
 
   it("gives a Chief in charge of every department each new one, live, and nothing to a Chief in charge of only some", async () => {
-    const whole = (await api("POST", "/api/bots")).body.bot;
-    const partial = (await api("POST", "/api/bots")).body.bot;
+    const [whole, partial] = await departmentBots("Whole", "Partial");
     const made: string[] = [];
     const department = async (name: string) => {
       made.push(name);
@@ -120,7 +119,7 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/bots/${whole.id}`, { chiefOfStaff: true, managedSections: ["", ...others], acknowledgePeerScope: true })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${partial.id}`, { chiefOfStaff: true, managedSections: [""], acknowledgePeerScope: true })).status).toBe(200);
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await events();
       try {
         await stream.until((frame) => frame.kind === "hello");
         await department("New fixture A");
@@ -144,47 +143,8 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("stores the department order: a partial, stable reorder every client reads back and is sent live", async () => {
-    const made = ["Order fixture A", "Order fixture B", "Order fixture C"];
-    const mine = (names: string[]) => names.filter((name) => made.includes(name));
-    const listed = async () => mine((await api("GET", "/api/sidebar-sections")).body.sections);
-    try {
-      for (const name of made) expect((await api("POST", "/api/sidebar-sections", { name, botIds: [] })).status).toBe(200);
-      expect(await listed()).toEqual(made);
-
-      const stream = await openSse(`${BASE}/api/events`);
-      try {
-        await stream.until((frame) => frame.kind === "hello");
-        const moved = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture C", "Order fixture A"] });
-        expect(moved.status).toBe(200);
-        expect(mine(moved.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-        const frame = await stream.until((candidate) => candidate.kind === "sections" && mine(candidate.sections ?? [])[0] === "Order fixture C");
-        expect(frame.sections).toEqual(moved.body.sections);
-      } finally {
-        stream.close();
-      }
-      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-      // A late device's first offer of its old order does not undo the order someone set.
-      const offered = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture C"], first: true });
-      expect(offered.status).toBe(200);
-      expect(mine(offered.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-
-      const invalid = { status: 400, body: { error: "sections must be a non-empty array of distinct department names" } };
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture A"] })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: [] })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A"], extra: true })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Nowhere"] }))
-        .toMatchObject({ status: 400, body: { error: "unknown department: Nowhere" } });
-      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-    } finally {
-      for (const name of made) await api("DELETE", `/api/sidebar-sections?section=${encodeURIComponent(name)}`);
-    }
-  });
-
   it("rejects a sidebar section Chief collision without changing any bot", async () => {
-    const incumbent = (await api("POST", "/api/bots")).body.bot;
-    const incoming = (await api("POST", "/api/bots")).body.bot;
-    const teammate = (await api("POST", "/api/bots")).body.bot;
+    const [incumbent, incoming, teammate] = await departmentBots("Incumbent", "Incoming", "Teammate");
     try {
       await api("PATCH", `/api/bots/${incumbent.id}`, { section: "Launch", chiefOfStaff: true });
       await api("PATCH", `/api/bots/${incoming.id}`, { section: "Research", chiefOfStaff: true });
@@ -341,14 +301,14 @@ describe("harness HTTP API", () => {
       "base64",
     );
 
-    const wrongType = await fetch(`${BASE}/api/attachments`, {
+    const wrongType = await serverFetch(`/api/attachments`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: "not an image",
     });
     expect(wrongType.status).toBe(400);
 
-    const saved = await fetch(`${BASE}/api/attachments`, {
+    const saved = await serverFetch(`/api/attachments`, {
       method: "POST",
       headers: { "content-type": "image/png" },
       body: new Uint8Array(png),
@@ -360,17 +320,17 @@ describe("harness HTTP API", () => {
     expect(savedPath).toContain("attachments");
 
     const name = savedPath.split(/[\\/]/).pop();
-    const served = await fetch(`${BASE}/api/attachments/${name}`);
+    const served = await serverFetch(`/api/attachments/${name}`);
     expect(served.status).toBe(200);
     expect(served.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await served.arrayBuffer()).equals(png)).toBe(true);
 
-    const traversal = await fetch(`${BASE}/api/attachments/..%2F..%2Fconfig.json`);
+    const traversal = await serverFetch(`/api/attachments/..%2F..%2Fconfig.json`);
     expect(traversal.status).toBe(404);
-    const unknown = await fetch(`${BASE}/api/attachments/00000000-0000-0000-0000-000000000000.png`);
+    const unknown = await serverFetch(`/api/attachments/00000000-0000-0000-0000-000000000000.png`);
     expect(unknown.status).toBe(404);
 
-    const tooBig = await fetch(`${BASE}/api/attachments`, {
+    const tooBig = await serverFetch(`/api/attachments`, {
       method: "POST",
       headers: { "content-type": "image/png" },
       body: Buffer.alloc(IMAGE_MAX_BYTES + 1),
@@ -378,14 +338,14 @@ describe("harness HTTP API", () => {
     expect(tooBig.status).toBe(413);
 
     const uploadId = "11111111-1111-4111-8111-111111111111";
-    const idempotent = await fetch(`${BASE}/api/attachments?uploadId=${uploadId}`, {
+    const idempotent = await serverFetch(`/api/attachments?uploadId=${uploadId}`, {
       method: "POST",
       headers: { "content-type": "image/png" },
       body: new Uint8Array(png),
     });
     expect(idempotent.status).toBe(201);
     const idempotentResult = (await idempotent.json()) as { path: string };
-    const retry = await fetch(`${BASE}/api/attachments?uploadId=${uploadId}`, {
+    const retry = await serverFetch(`/api/attachments?uploadId=${uploadId}`, {
       method: "POST",
       headers: { "content-type": "image/png" },
       body: new Uint8Array(png),
@@ -393,14 +353,14 @@ describe("harness HTTP API", () => {
     expect(retry.status).toBe(201);
     expect((await retry.json() as { path: string }).path).toBe(idempotentResult.path);
 
-    const conflictingRetry = await fetch(`${BASE}/api/attachments?uploadId=${uploadId}`, {
+    const conflictingRetry = await serverFetch(`/api/attachments?uploadId=${uploadId}`, {
       method: "POST",
       headers: { "content-type": "image/png" },
       body: new Uint8Array([1, 2, 3]),
     });
     expect(conflictingRetry.status).toBe(409);
 
-    const malformedId = await fetch(`${BASE}/api/attachments?uploadId=..%2Fescape`, {
+    const malformedId = await serverFetch(`/api/attachments?uploadId=..%2Fescape`, {
       method: "POST",
       headers: { "content-type": "image/png" },
       body: new Uint8Array(png),
@@ -416,34 +376,34 @@ describe("harness HTTP API", () => {
     writeFileSync(join(home, ".dmzbot", "attachments", audioName), audio);
     const size = audio.byteLength;
 
-    const bounded = await fetch(`${BASE}/api/attachments/${audioName}`, { headers: { range: "bytes=2-7" } });
+    const bounded = await serverFetch(`/api/attachments/${audioName}`, { headers: { range: "bytes=2-7" } });
     expect(bounded.status).toBe(206);
     expect(bounded.headers.get("content-type")).toBe("audio/mpeg");
     expect(bounded.headers.get("content-range")).toBe(`bytes 2-7/${size}`);
     expect(bounded.headers.get("content-length")).toBe("6");
     expect(Buffer.from(await bounded.arrayBuffer()).equals(audio.subarray(2, 8))).toBe(true);
 
-    const openEnded = await fetch(`${BASE}/api/attachments/${audioName}`, { headers: { range: "bytes=12-" } });
+    const openEnded = await serverFetch(`/api/attachments/${audioName}`, { headers: { range: "bytes=12-" } });
     expect(openEnded.status).toBe(206);
     expect(openEnded.headers.get("content-range")).toBe(`bytes 12-${size - 1}/${size}`);
     expect(Buffer.from(await openEnded.arrayBuffer()).equals(audio.subarray(12))).toBe(true);
 
-    const suffix = await fetch(`${BASE}/api/attachments/${audioName}`, { headers: { range: "bytes=-4" } });
+    const suffix = await serverFetch(`/api/attachments/${audioName}`, { headers: { range: "bytes=-4" } });
     expect(suffix.status).toBe(206);
     expect(suffix.headers.get("content-range")).toBe(`bytes ${size - 4}-${size - 1}/${size}`);
     expect(Buffer.from(await suffix.arrayBuffer()).equals(audio.subarray(size - 4))).toBe(true);
 
-    const pastEof = await fetch(`${BASE}/api/attachments/${audioName}`, { headers: { range: `bytes=${size}-` } });
+    const pastEof = await serverFetch(`/api/attachments/${audioName}`, { headers: { range: `bytes=${size}-` } });
     expect(pastEof.status).toBe(416);
     expect(pastEof.headers.get("content-range")).toBe(`bytes */${size}`);
 
     for (const bad of ["bytes=0-1,3-4", "bytes=x-y", "chunks=0-9"]) {
-      const ignored = await fetch(`${BASE}/api/attachments/${audioName}`, { headers: { range: bad } });
+      const ignored = await serverFetch(`/api/attachments/${audioName}`, { headers: { range: bad } });
       expect(ignored.status).toBe(200);
       expect(Buffer.from(await ignored.arrayBuffer()).equals(audio)).toBe(true);
     }
 
-    const plain = await fetch(`${BASE}/api/attachments/${audioName}`);
+    const plain = await serverFetch(`/api/attachments/${audioName}`);
     expect(plain.status).toBe(200);
     expect(Buffer.from(await plain.arrayBuffer()).equals(audio)).toBe(true);
 
@@ -451,13 +411,13 @@ describe("harness HTTP API", () => {
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
       "base64",
     );
-    const saved = await fetch(`${BASE}/api/attachments`, {
+    const saved = await serverFetch(`/api/attachments`, {
       method: "POST",
       headers: { "content-type": "image/png" },
       body: new Uint8Array(png),
     });
     const imageName = ((await saved.json()) as { path: string }).path.split(/[\\/]/).pop()!;
-    const imageWithRange = await fetch(`${BASE}/api/attachments/${imageName}`, { headers: { range: "bytes=0-4" } });
+    const imageWithRange = await serverFetch(`/api/attachments/${imageName}`, { headers: { range: "bytes=0-4" } });
     expect(imageWithRange.status).toBe(200);
     expect(imageWithRange.headers.get("content-range")).toBeNull();
     expect(Buffer.from(await imageWithRange.arrayBuffer()).equals(png)).toBe(true);
@@ -485,7 +445,7 @@ describe("harness HTTP API", () => {
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
         "base64",
       );
-      const uploaded = await fetch(`${BASE}/api/attachments`, {
+      const uploaded = await serverFetch(`/api/attachments`, {
         method: "POST",
         headers: { "content-type": "image/png" },
         body: new Uint8Array(png),
@@ -508,9 +468,8 @@ describe("harness HTTP API", () => {
         text: expect.stringContaining("Describe this image"),
       });
       expect(JSON.stringify(dump.prompt)).not.toContain("attached-image");
-      const channelMessage = imagePromptText(dump.prompt).split("\n").find((line) => line.startsWith("User: "));
-      expect(channelMessage).toBeDefined();
-      expect(JSON.parse(channelMessage!.slice("User: ".length))).toContain(`<attached-file path="${imagePath}" name="tiny.png" />`);
+      // A person's own line carries their name and no note, so it is not quoted (server/host/room-transcript.ts).
+      expect(imagePromptText(dump.prompt)).toContain(`\nOwner: Describe this image\n\n<attached-file path="${imagePath}" name="tiny.png" />`);
 
       const current = (await api("GET", "/api/bots?messages=20")).body.groups.find(
         (candidate: { id: string }) => candidate.id === room.id,
@@ -537,7 +496,7 @@ describe("harness HTTP API", () => {
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
         "base64",
       );
-      const uploaded = await fetch(`${BASE}/api/attachments`, {
+      const uploaded = await serverFetch(`/api/attachments`, {
         method: "POST",
         headers: { "content-type": "image/png" },
         body: new Uint8Array(png),
@@ -583,7 +542,7 @@ describe("harness HTTP API", () => {
 
   it("streams shared documents safely into the local attachments directory", async () => {
     const contents = Buffer.from("name,score\nAda,10\n");
-    const saved = await fetch(`${BASE}/api/files?name=${encodeURIComponent("scores.exe")}`, {
+    const saved = await serverFetch(`/api/files?name=${encodeURIComponent("scores.exe")}`, {
       method: "POST",
       headers: { "content-type": "text/csv; charset=utf-8" },
       body: contents,
@@ -599,7 +558,7 @@ describe("harness HTTP API", () => {
     }
 
     const archive = Buffer.from("archive");
-    const zip = await fetch(`${BASE}/api/files?name=payload.zip`, {
+    const zip = await serverFetch(`/api/files?name=payload.zip`, {
       method: "POST",
       headers: { "content-type": "application/zip" },
       body: archive,
@@ -609,7 +568,7 @@ describe("harness HTTP API", () => {
     expect(zipResult).toMatchObject({ name: "payload.zip", mime: "application/zip", bytes: archive.byteLength });
     expect(zipResult.path).toMatch(/\.zip$/);
 
-    const binary = await fetch(`${BASE}/api/files?name=payload.exe`, {
+    const binary = await serverFetch(`/api/files?name=payload.exe`, {
       method: "POST",
       headers: { "content-type": "application/x-msdownload" },
       body: Buffer.from("binary"),
@@ -618,10 +577,10 @@ describe("harness HTTP API", () => {
     const binaryResult = await binary.json() as { path: string; name: string; mime: string };
     expect(binaryResult).toMatchObject({ name: "payload.exe", mime: "application/octet-stream" });
     expect(binaryResult.path).toMatch(/[\\/]attachments[\\/][0-9a-f-]+\.bin$/);
-    const served = await fetch(`${BASE}/api/attachments/${binaryResult.path.split(/[\\/]/).at(-1)}`);
+    const served = await serverFetch(`/api/attachments/${binaryResult.path.split(/[\\/]/).at(-1)}`);
     expect(served.status).toBe(404);
 
-    const missingName = await fetch(`${BASE}/api/files`, {
+    const missingName = await serverFetch(`/api/files`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: Buffer.from("hello"),
@@ -629,7 +588,7 @@ describe("harness HTTP API", () => {
     expect(missingName.status).toBe(400);
 
     for (const name of ["..%2F..%2Fsecret.txt", "..%5C..%5Csecret.txt", "..%252F..%252Fsecret.txt"]) {
-      const traversal = await fetch(`${BASE}/api/files?name=${name}`, {
+      const traversal = await serverFetch(`/api/files?name=${name}`, {
         method: "POST",
         headers: { "content-type": "text/plain" },
         body: Buffer.from("hello"),
@@ -637,14 +596,14 @@ describe("harness HTTP API", () => {
       expect(traversal.status, name).toBe(400);
     }
 
-    const empty = await fetch(`${BASE}/api/files?name=empty.pdf`, {
+    const empty = await serverFetch(`/api/files?name=empty.pdf`, {
       method: "POST",
       headers: { "content-type": "application/pdf" },
       body: Buffer.alloc(0),
     });
     expect(empty.status).toBe(400);
 
-    const tooBig = await fetch(`${BASE}/api/files?name=large.pdf`, {
+    const tooBig = await serverFetch(`/api/files?name=large.pdf`, {
       method: "POST",
       headers: { "content-type": "application/pdf" },
       body: Buffer.alloc(FILE_MAX_BYTES + 1),
@@ -652,14 +611,14 @@ describe("harness HTTP API", () => {
     expect(tooBig.status).toBe(413);
 
     const uploadId = "22222222-2222-4222-8222-222222222222";
-    const first = await fetch(`${BASE}/api/files?name=notes.txt&uploadId=${uploadId}`, {
+    const first = await serverFetch(`/api/files?name=notes.txt&uploadId=${uploadId}`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: Buffer.from("retry-safe"),
     });
     expect(first.status).toBe(201);
     const firstResult = (await first.json()) as { path: string };
-    const retry = await fetch(`${BASE}/api/files?name=notes.txt&uploadId=${uploadId}`, {
+    const retry = await serverFetch(`/api/files?name=notes.txt&uploadId=${uploadId}`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: Buffer.from("retry-safe"),
@@ -667,14 +626,14 @@ describe("harness HTTP API", () => {
     expect(retry.status).toBe(201);
     expect((await retry.json() as { path: string }).path).toBe(firstResult.path);
 
-    const conflictingRetry = await fetch(`${BASE}/api/files?name=notes.txt&uploadId=${uploadId}`, {
+    const conflictingRetry = await serverFetch(`/api/files?name=notes.txt&uploadId=${uploadId}`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: Buffer.from("different"),
     });
     expect(conflictingRetry.status).toBe(409);
 
-    const malformedId = await fetch(`${BASE}/api/files?name=notes.txt&uploadId=not-a-uuid`, {
+    const malformedId = await serverFetch(`/api/files?name=notes.txt&uploadId=not-a-uuid`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: Buffer.from("hello"),
@@ -709,7 +668,7 @@ describe("harness HTTP API", () => {
     const created = await api("POST", "/api/bots");
     const bot = created.body.bot;
     const avatarUrl = await uploadAvatar();
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     try {
       await stream.until((frame) => frame.kind === "hello");
       const saved = await api("PATCH", `/api/bots/${bot.id}/profile`, {
@@ -811,7 +770,7 @@ describe("harness HTTP API", () => {
       modelSelection: selection,
       requireAvailableModel: true,
     })).body.bot;
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     try {
       await stream.until((frame) => frame.kind === "hello");
       const saved = await api("PATCH", `/api/bots/${bot.id}/model`, {
@@ -877,7 +836,7 @@ describe("harness HTTP API", () => {
       }
 
       for (const raw of ["null", "[]"]) {
-        const rejected = await fetch(`${BASE}/api/bots/${bot.id}/model`, {
+        const rejected = await serverFetch(`/api/bots/${bot.id}/model`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: raw,
@@ -893,6 +852,50 @@ describe("harness HTTP API", () => {
       expect(after.autoApprove).toBe(bot.autoApprove);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  // Finding D3 (2026-12-14-26): in server mode the owner lists an empty department but cannot reorder it (server/routes/sidebar-sections.ts:154).
+  it("stores the department order: a partial, stable reorder every client reads back and is sent live", async () => {
+    const made = ["Order fixture A", "Order fixture B", "Order fixture C"];
+    const mine = (names: string[]) => names.filter((name) => made.includes(name));
+    const listed = async () => mine((await api("GET", "/api/sidebar-sections")).body.sections);
+    try {
+      for (const name of made) expect((await api("POST", "/api/sidebar-sections", { name, botIds: [] })).status).toBe(200);
+      expect(await listed()).toEqual(made);
+
+      const stream = await openSse(`${BASE}/api/events`);
+      try {
+        await stream.until((frame) => frame.kind === "hello");
+        const moved = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture C", "Order fixture A"] });
+        expect(moved.status).toBe(200);
+        expect(mine(moved.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+        const frame = await stream.until((candidate) => candidate.kind === "sections" && mine(candidate.sections ?? [])[0] === "Order fixture C");
+        expect(frame.sections).toEqual(moved.body.sections);
+      } finally {
+        stream.close();
+      }
+      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+      // A late device's first offer of its old order does not undo the order someone set.
+      const offered = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture C"], first: true });
+      expect(offered.status).toBe(200);
+      expect(mine(offered.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+
+      const invalid = { status: 400, body: { error: "sections must be a non-empty array of distinct department names" } };
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture A"] })).toMatchObject(invalid);
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: [] })).toMatchObject(invalid);
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A"], extra: true })).toMatchObject(invalid);
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Nowhere"] }))
+        .toMatchObject({ status: 400, body: { error: "unknown department: Nowhere" } });
+      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+    } finally {
+      for (const name of made) await api("DELETE", `/api/sidebar-sections?section=${encodeURIComponent(name)}`);
     }
   });
 });

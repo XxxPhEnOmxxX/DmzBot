@@ -79,13 +79,13 @@ describe("address classes", () => {
 
 describe("what each host lets a bot's browser reach", () => {
   it("lets every host reach the public internet", async () => {
-    for (const host of ["desktop", "server", "cloud"] as const) {
+    for (const host of ["desktop", "server"] as const) {
       expect(await decide(host, "example.com:443", ["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"])).toBeNull();
     }
   });
 
   it("never reaches DmzBot's own ports, on loopback or on this machine's own addresses", async () => {
-    for (const host of ["desktop", "server", "cloud"] as const) {
+    for (const host of ["desktop", "server"] as const) {
       for (const [target, address] of [["127.0.0.1:8799", "127.0.0.1"], ["localhost:8799", "::1"], ["::ffff:7f00:1:8799", "::ffff:7f00:1"], ["192.168.1.5:8799", "192.168.1.5"], ["198.51.100.7:8799", "198.51.100.7"]]) {
         expect(await decide(host, target!, [address!], { allowed: () => true, botPort: async () => true }), `${host} ${target}`).toBe("dmz");
       }
@@ -93,7 +93,7 @@ describe("what each host lets a bot's browser reach", () => {
   });
 
   it("never reaches cloud metadata, link-local or reserved addresses, whatever the allow-list says", async () => {
-    for (const host of ["desktop", "server", "cloud"] as const) {
+    for (const host of ["desktop", "server"] as const) {
       const open = { allowed: () => true, localNetwork: true };
       expect(await decide(host, "169.254.169.254:80", ["169.254.169.254"], open)).toBe("metadata");
       expect(await decide(host, "metadata.google.internal:80", ["169.254.169.254"], open)).toBe("metadata");
@@ -131,7 +131,7 @@ describe("what each host lets a bot's browser reach", () => {
     expect(await decide("desktop", "example.com:8799", ["198.18.0.7"])).toBe("dmz");
   });
 
-  it.each(["server", "cloud"] as const)("reports the specific refusal for the benchmarking range on %s", async (host) => {
+  it.each(["server"] as const)("reports the specific refusal for the benchmarking range on %s", async (host) => {
     const open = { allowed: allowList(["198.18.0.0/15"]), localNetwork: true };
     expect(await decide(host, "example.com:443", ["198.18.0.7"], open)).toBe("fakeIp");
     expect(await decide(host, "mixed.example:443", ["203.0.113.7", "::ffff:198.19.255.254"], open)).toBe("fakeIp");
@@ -144,8 +144,6 @@ describe("what each host lets a bot's browser reach", () => {
     expect(await decide("server", "localhost:3000", ["127.0.0.1"])).toBeNull();
     expect(await decide("server", "localhost:3001", ["127.0.0.1"])).toBe("this-computer");
     expect(await decide("server", "127.0.0.1:9000", ["127.0.0.1"], { allowed: (address, port) => address === "127.0.0.1" && port === 9000 })).toBeNull();
-    expect(await decide("cloud", "localhost:3000", ["127.0.0.1"])).toBeNull();
-    expect(await decide("cloud", "localhost:9000", ["127.0.0.1"], { allowed: () => true })).toBe("this-computer");
   });
 
   it("lets a server's owner open this server's own sites and its local network, but never DmzBot or metadata", async () => {
@@ -161,15 +159,11 @@ describe("what each host lets a bot's browser reach", () => {
     const off = { localNetwork: false };
     expect(await decide("server", "app.example:443", ["198.51.100.7"], off)).toBe("this-computer");
     expect(await decide("server", "nas:443", ["10.0.0.20"], off)).toBe("local-network");
-    expect(await decide("cloud", "app.example:443", ["198.51.100.7"], on)).toBe("this-computer");
   });
 
-  it("keeps a server off the local network unless an admin allowed it, and Cloud off it always", async () => {
+  it("keeps a server off the local network unless an admin allowed it", async () => {
     expect(await decide("server", "nas:443", ["10.0.0.20"])).toBe("local-network");
     expect(await decide("server", "nas:443", ["10.0.0.20"], { allowed: (address) => address === "10.0.0.20" })).toBeNull();
-    for (const address of ["10.0.0.20", "172.20.0.2", "192.168.0.10", "100.64.1.1", "fdaa:0:1::3", "fd12::1"]) {
-      expect(await decide("cloud", `peer:443`, [address], { allowed: () => true, localNetwork: true }), address).toBe("local-network");
-    }
   });
 
   it("keeps DmzBot's own ports shut inside an allow entry, as the owner's switch already does", async () => {
@@ -180,7 +174,7 @@ describe("what each host lets a bot's browser reach", () => {
   });
 
   it("refuses when any address a name resolves to is refused", async () => {
-    expect(await decide("cloud", "mixed.example:443", ["93.184.215.14", "10.0.0.1"])).toBe("local-network");
+    expect(await decide("server", "mixed.example:443", ["93.184.215.14", "10.0.0.1"])).toBe("local-network");
   });
 });
 

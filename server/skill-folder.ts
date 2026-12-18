@@ -5,14 +5,14 @@ import { chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openS
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 
-import { planSkillFolder, SKILL_FOLDER_LIMITS, SKILL_IMPORT_SKIP_REPORT_MAX, skillFilePathProblem } from "../electron/skill-folder-plan.mjs";
+import { planSkillFolder, SKILL_FOLDER_LIMITS, SKILL_IMPORT_SKIP_REPORT_MAX, skillFilePathProblem } from "../shared/skill-folder-plan.mjs";
 import type { SkillImportSummary, SkippedSkillFile } from "../shared/skill-import.ts";
 import {
   formatSkillScanWarning, parseSkillMd, scanSkillText, SKILL_FILE_MAX_BYTES, type ParsedSkill,
 } from "../shared/skill-md.ts";
 import { directoryEntryState } from "./skill-storage.ts";
 
-export { planSkillFolder, SKILL_FOLDER_LIMITS, skillFilePathProblem, unsafeFileNameProblem, type FolderEntry } from "../electron/skill-folder-plan.mjs";
+export { planSkillFolder, SKILL_FOLDER_LIMITS, skillFilePathProblem, unsafeFileNameProblem, type FolderEntry } from "../shared/skill-folder-plan.mjs";
 export type { GitHubSkillOrigin } from "../shared/skill-import.ts";
 
 const MAX_WARNINGS = 20;

@@ -100,6 +100,8 @@ O levantamento de impacto da 2026-12-14-26 sobre este plano (scratch: `impacto-n
 
 ### Tarefa 6: provisionamento, primeiro dono, saúde e `shellApi`
 
+> **Revisto em 2026-12-18 ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)):** sem desktop, não há leitor do `shellApi`: ele não entra no descritor, e o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`.
+
 **Arquivos:** `deploy/install.sh`, `Dockerfile` (healthcheck), `deploy/docker-compose.yml` (healthcheck), `.github/workflows/docker.yml` (smoke), `server/identity/service.ts` e `shared/` (`shellApi`), testes.
 
 - [ ] **Testes vermelhos:** parâmetros de provisionamento da spec, com `--owner-email` (E2); `dmzbot owner create --email` pelo `docker compose exec` com o link só no terminal (nunca no log do script) e validade de 1 hora; SMTP opcional lido de arquivo; healthcheck, conferência HTTPS e smoke com `{"ok":true}`; o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e pelo `shellApi` no descritor, não pela linha de partida (hoje ela é `dmzbot server on http://127.0.0.1:PORT`, sem o modo, e depois do passo 4b só existe um modo; E7); descritor público com `shellApi: { min: 1, minSecure: 1 }` e sem versão, afirmado campo a campo e não pelo objeto inteiro, porque o passo 4b.6 da 14-26 tira `remoteSessions` da mesma linha (`server/identity/service.ts`, E7).

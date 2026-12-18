@@ -10,11 +10,12 @@ import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
-import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
+import { userError, userErrorFields, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
 import { findRoute, judgeRoute } from "./identity/route-gate.ts";
 import { denyRoute } from "./identity/route-refusal.ts";
 import type { Principal } from "./identity/sessions.ts";
+import { onParsedBody } from "./harness/http.ts";
 import type { Permission } from "../shared/identity/permissions.ts";
 
 /** `owner`: the machine's owner. `service`: a shared server where every bot's shell is a loopback caller too,
@@ -22,6 +23,8 @@ import type { Permission } from "../shared/identity/permissions.ts";
 export type LoopbackTrust = "owner" | "service" | "none";
 
 export type RequestAuth =
+  /** A bot's live turn, on the internal routes alone. Who asked for it is turnActors.turnActorOf; what it may do, mayTurn. */
+  | { kind: "turn" }
   | {
     kind: "loopback"; scopes: readonly Scope[]; trust?: "service";
     /** Set only on the verified companion-token path: the sidecar's id for the phone that authenticated. */
@@ -47,7 +50,7 @@ export function may(auth: RequestAuth, permission: Permission): boolean {
 
 /** `may`, but in local mode exactly the scope check a surface has always made: a client-scoped loopback caller is no admin there. */
 export function mayOrAdminScope(auth: RequestAuth, permission: Permission): boolean {
-  return auth.kind === "session" && auth.principal ? auth.principal.permissions.has(permission) : auth.scopes.includes("admin");
+  return auth.kind === "session" && auth.principal ? auth.principal.permissions.has(permission) : auth.kind !== "turn" && auth.scopes.includes("admin");
 }
 
 export interface RequestAuthResult {
@@ -105,18 +108,14 @@ export function serviceAllowed(method: string, path: string): boolean {
 /** Owner-trust loopback (the desktop app) or an admin-scoped session (a paired owner device, the owner's Cloud session);
  * never service-trust loopback (a shared server's bot shells) or a guest. */
 export function ownerOrAdmin(auth: RequestAuth): boolean {
-  return auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin");
+  return auth.kind === "loopback" ? auth.trust !== "service" : auth.kind === "session" && auth.scopes.includes("admin");
 }
 
-/** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a hosted workspace (any DMZ_ADMIN_*)
- * gets `service` and a headless server `owner`. Any other value fails closed. Server mode: always `none`.
+/** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a headless server gets `owner`. Any other value fails closed. Server mode: always `none`.
  * `localBrowsers`: see localBrowserTrust. */
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
   desktopManaged: boolean;
-  hostedWorkspace: boolean;
-  /** A Cloud home's network traffic arrives through its edge proxy, so bare loopback is a bot's shell: always `service`. */
-  cloudHome?: boolean;
   /** This server runs from TypeScript source rather than a build. */
   fromSource?: boolean;
 }): { trust: LoopbackTrust; reason: string; warning?: string; localBrowsers: boolean } {
@@ -130,25 +129,15 @@ function loopbackTrust(input: Parameters<typeof resolveLoopbackTrust>[0]): { tru
   const raw = (input.env ?? process.env).DMZ_LOOPBACK_TRUST;
   const requested = raw?.trim().toLowerCase();
   if (readServerMode(input.env ?? process.env)) return { trust: "none", reason: "server mode" };
-  if (input.cloudHome) {
-    return { trust: "service", reason: "DmzBot Cloud home", ...(raw !== undefined && requested !== "service" ? { warning: "DMZ_LOOPBACK_TRUST is ignored on a DmzBot Cloud home: a local request is always a service" } : {}) };
-  }
   if (input.desktopManaged) {
     return { trust: "owner", reason: "desktop app", ...(raw !== undefined ? { warning: "DMZ_LOOPBACK_TRUST is ignored in the desktop app" } : {}) };
   }
   if (requested === "owner" || requested === "service") {
-    return {
-      trust: requested,
-      reason: "DMZ_LOOPBACK_TRUST",
-      ...(requested === "owner" && input.hostedWorkspace
-        ? { warning: "DMZ_LOOPBACK_TRUST=owner on a shared workspace: every bot's shell can change settings and approve cards as the owner" }
-        : {}),
-    };
+    return { trust: requested, reason: "DMZ_LOOPBACK_TRUST" };
   }
   if (raw !== undefined && requested !== "") {
     return { trust: "service", reason: "DMZ_LOOPBACK_TRUST", warning: `DMZ_LOOPBACK_TRUST="${raw.replace(/[^\w.-]/g, "").slice(0, 40)}" is not owner or service; using service` };
   }
-  if (input.hostedWorkspace) return { trust: "service", reason: "hosted workspace" };
   return { trust: "owner", reason: "self-hosted default" };
 }
 
@@ -254,21 +243,11 @@ export function ipcPeer(req: IncomingMessage): boolean {
   return Boolean(socket) && socket.remoteAddress === undefined && socket.remoteFamily === undefined;
 }
 
-let legacyOrigins: ReadonlySet<string> = new Set();
-
-/** A Cloud home that moved to another provider (DMZ_CLOUD_LEGACY_ORIGINS): its old address forwards here with Host
- * rewritten to this home's own name, so a page or client still on the old address sends that address as its Origin.
- * Security: only these exact origins count as this server's own besides its Host's; X-Forwarded-Host, which any client
- * writes, is never read. */
-export function acceptLegacyOrigins(origins: readonly string[]): void {
-  legacyOrigins = new Set(origins);
-}
-
 export function isSameOrigin(req: IncomingMessage): boolean {
   const origin = headerValue(req.headers.origin);
   if (!origin) return true;
   const own = requestOrigin(req), presented = origin.trim().toLowerCase();
-  return own !== null && (presented === own || legacyOrigins.has(presented));
+  return own !== null && presented === own;
 }
 
 /** The desktop window's session adds the owner header to every request for this server, whichever page in it asks, and
@@ -536,20 +515,14 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/config$/ },
   // a person's own "About you" on a Team Cloud
   { methods: ["GET", "PUT"], path: /^\/api\/me$/ },
-  // whether the person saw their own welcome to the team, and its steps they finished (team-welcome.ts)
-  { methods: ["PUT"], path: /^\/api\/me\/welcome$/ },
   // their own "Email me when I'm away" switch on a Team Cloud
   { methods: ["GET", "PUT"], path: /^\/api\/me\/away-emails$/ },
   // what a bot remembers about the signed-in person on a Team Cloud: their own layer only (routes/bot-memory.ts ownLayer)
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/memory\/mine$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/mine\/file$/ },
-  // a Team Cloud member sharing their own private conversation, and saving a line to a bot's team memory: the handler
-  // lets only the conversation's person share it and only its author or an admin remove a line (routes/conversation-share.ts)
-  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/tasks\/[\w-]+\/share$/ },
+  // a Team Cloud member saving a line to a bot's team memory: only its author or an admin removes a line
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/memory\/team$/ },
   { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/team\/[\w-]+$/ },
-  // a Team Cloud's member moving a bot of their own in: it answers with a sign-in for that one bot
-  { methods: ["POST"], path: /^\/api\/team-move-in$/ },
   // a Team Cloud member's own connections: only the session's own person, never a value back
   { methods: ["GET"], path: /^\/api\/team\/my-connections$/ },
   { methods: ["POST"], path: /^\/api\/team\/my-connections\/(?:apps\/[\w-]{1,64}\/connect|mcp\/[a-z][a-z0-9_-]{0,31}\/sign-in)$/ },
@@ -587,8 +560,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // a bot's API: anyone who sees the bot reads whether it is on; the handler lets only someone who can edit the bot change it
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/bot-api$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/bot-api\/new-key$/ },
-  // asking to chat with a team bot one can view: the handler puts a card in the inbox of whoever can let them in
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/access-request$/ },
   // what the viewer's own bots put online, from conversations they can read; the handler deletes only what is theirs
   { methods: ["GET"], path: /^\/api\/published-apps(?:\/framing)?$/ },
   { methods: ["POST"], path: /^\/api\/published-apps\/delete$/ },
@@ -602,14 +573,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/team-files(?:\/file)?$/ },
   { methods: ["PUT"], path: /^\/api\/team-files\/file$/ },
   { methods: ["POST"], path: /^\/api\/team-files\/(?:folder|rename|delete)$/ },
-  // a Team Cloud's board: the handler shows and changes an item only for someone who sees its room thread and may write in
-  // the room (routes/board.ts); off a Team Cloud, or with the board off, they answer 404
-  { methods: ["GET"], path: /^\/api\/board$/ },
-  { methods: ["POST"], path: /^\/api\/board\/items$/ },
-  { methods: ["PATCH", "DELETE"], path: /^\/api\/board\/items\/[\w-]+$/ },
-  // Slack for Clouds: the Admin calls these with the member's own session, and the handler answers each as that member
-  // alone, on a personal Cloud its owner alone (routes/team-slack.ts); off a Cloud they answer 404
-  { methods: ["GET"], path: /^\/api\/slack\/team\/bots$/ },
   // Skill Burgers: the routes check who may change which (a bot's own: its editors; every chat: an admin).
   { methods: ["GET", "POST"], path: /^\/api\/skill-burgers$/ },
   // A name is lowercase letters, digits and single hyphens (shared/skill-md.ts). This path is still percent-encoded while
@@ -618,7 +581,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET", "PATCH", "DELETE"], path: SKILL_BURGER_NAME_PATH },
   { methods: ["POST"], path: SKILL_BURGER_PATHS_PATH },
   { methods: ["POST"], path: /^\/api\/skill-burger-summary$/ },
-  { methods: ["POST"], path: /^\/api\/slack\/team\/messages(?:\/[0-9a-f-]{36}\/stop)?$/ },
   // GitHub sign-in: a Team Cloud member's own only; anywhere else the handler takes the owner or an admin alone and never
   // answers with a token (routes/github-sign-in.ts)
   { methods: ["GET"], path: /^\/api\/github\/sign-in$/ },
@@ -651,10 +613,9 @@ export function requiredScope(
 // whatever role it records. It reaches what a paired chat device reaches and its own routes below, never a route that makes
 // a code, a key, a sign-in or a lent computer, so nothing it opens outlives "remove DmzBot". Handlers see `["client"]`
 // everywhere; the role its session records only says whose it is (a personal Cloud's owner's lines, cards and Chrome).
-/** DmzBot's own routes beyond a chat device's: renewing its places through the desktop app, and its browser link in the
- * person's Chrome (whose handlers decide who may link). */
+/** DmzBot's own routes beyond a chat device's: its browser link in the person's Chrome (whose handlers decide who may
+ * link). */
 export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
-  { methods: ["POST"], path: /^\/api\/auth\/extension-login\/renew$/ },
   { methods: ["POST"], path: /^\/api\/browser\/extension-link\/ticket$/ },
   { methods: ["GET"], path: /^\/api\/browser\/extension-link$/ },
 ];
@@ -662,8 +623,8 @@ export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: Re
  * ever for its own copy: routes/member-code.ts). */
 export const DMZBOT_NEVER: readonly RegExp[] = [
   /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/, /^\/api\/phones\/self(?:\/|$)/,
-  // A bot's API key, and a sign-in that moves a bot in: credentials of their own that would outlive removing DmzBot.
-  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/, /^\/api\/team-move-in(?:\/|$)/,
+  // A bot's API key: a credential of its own that would outlive removing DmzBot.
+  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/,
 ];
 
 export function dmzbotMayReach(method: string, path: string, features: { sharedComputers?: boolean; perBotLocalVm?: boolean } = {}, member = false): boolean {
@@ -727,12 +688,21 @@ const EDITOR_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
   ...BOT_PROFILE_SETTINGS, "threadId", "composio", "connectorTools", "connectorScopes", "mcpServers", "toolsOff",
 ]);
 /** A member who can only view a bot marks it read, nothing else. */
+/** What the owner of a bot sets besides, in server mode, without `bots.manage` (2026-12-17-32). The one list: the screen's
+ * PATCH and the bot's own `app_settings` calls both read it. `xResearch` spends the company's key and stays out. */
+const OWNER_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  ...EDITOR_BOT_PATCH_FIELDS, "voiceNotes", "voiceNoteEveryReply", "memoryEnabled", "memoryUpkeep", "memoryLearnAboutMe", "browser", "recordBrowserSteps",
+  "cacheKeepWarm", "helperModel", "parkDirectMessages",
+]);
+/** The first field of `body` that the owner of a bot may not set, else null. */
+export const ownerBotPatchViolation = (body: Record<string, unknown>): string | null => Object.keys(body).find((key) => !OWNER_BOT_PATCH_FIELDS.has(key)) ?? null;
 const VIEWER_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set(["unread"]);
 
-export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | "edit", ownDmzBot = false, teamMember = false): string | null {
+/** `owner`: a person of a server in server mode, on their own bot. */
+export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | "edit", ownDmzBot = false, teamMember = false, owner = false): string | null {
   if (level === "chat") return clientBotPatchViolation(body, ownDmzBot, teamMember);
   if (!body || typeof body !== "object" || Array.isArray(body)) return "body";
-  const allowed = level === "edit" ? EDITOR_BOT_PATCH_FIELDS : VIEWER_BOT_PATCH_FIELDS;
+  const allowed = level === "edit" ? (owner ? OWNER_BOT_PATCH_FIELDS : EDITOR_BOT_PATCH_FIELDS) : VIEWER_BOT_PATCH_FIELDS;
   return Object.keys(body).find((key) => !allowed.has(key)) ?? null;
 }
 
@@ -767,6 +737,14 @@ export interface IdentityGate {
 let installedIdentity: IdentityGate | undefined;
 export function useIdentityGate(gate: IdentityGate | undefined): void {
   installedIdentity = gate;
+}
+
+/** The server mode session the request's cookie names, for a public page that must know whose browser it is in. It opens no
+ * route; null without one, or while a password change is due. */
+export function signedInBrowser(req: IncomingMessage): { record: SessionRecord; principal?: Principal } | null {
+  const token = parseCookies(headerValue(req.headers.cookie)).get(IDENTITY_SESSION_COOKIE);
+  const found = token ? installedIdentity?.session(token) : null;
+  return found && !found.mustChangePassword ? found : null;
 }
 
 /** All that a session with a password change due may reach: making the change, and leaving. */
@@ -818,8 +796,6 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   // server's URL or arguments hold.
   if (upper === "GET" && (/^\/api\/webhooks\/[\w-]+\/address$/.test(path) || /^\/api\/(?:bots\/[\w-]+\/)?local-computer$/.test(path) ||
     path === "/api/mcp/servers")) return true;
-  // Hands out what a Grok Bot wrote about the person, from their Downloads folder.
-  if (upper === "GET" && path === "/api/setup-import/grok") return true;
   // Tells how many chats answer and asks npm for engine and AI app versions: Update all's and Settings', never a local program's.
   if (path === "/api/updates/engines" || path === "/api/updates/clis") return true;
   // Holds this server's restart for an update: the updater's (Update all or the quiet install), never a local program's.
@@ -843,6 +819,28 @@ function secureTokenMatch(actual: string | undefined, expected: string): boolean
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** What each admitted session's request was let in as, and how to judge it the same way again. */
+const admitted = new WeakMap<IncomingMessage, { auth: RequestAuth; again: () => RequestAuthResult }>();
+
+/** Security invariant: a body can take minutes to arrive, however small, and what is written or spent from it is asked
+ * of the sender again once it is here: the gate's own judgement (session live, person active, the route still theirs;
+ * 401 or 403 thrown). The request's own `auth` then takes what the profile holds now, in place, so every later `may`
+ * on it answers for now; who is asking does not change. In server mode every JSON body read with `readBody` is asked
+ * this on arrival; a handler that reads the bytes itself calls it (late-body-ratchet.test.ts). */
+export function requireSender(req: IncomingMessage, auth: RequestAuth): RequestAuth {
+  const found = admitted.get(req);
+  if (!found) return auth;
+  const again = found.again();
+  if (!again.auth) throw Object.assign(new Error(again.error), { status: again.status }, userErrorFields(again));
+  const held = found.auth;
+  if (held.kind === "session" && again.auth.kind === "session") {
+    held.scopes = again.auth.scopes;
+    const now = again.auth.principal;
+    if (held.principal && now) Object.assign(held.principal, { profile: now.profile, permissions: now.permissions });
+  }
+  return held;
+}
+
 export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions): RequestAuthResult {
   const method = req.method ?? "GET";
   const path = options.url.pathname;
@@ -857,7 +855,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   // A bot's internal routes take the turn's bearer and nothing else: no session is looked at, nor where the request comes from.
   if (serverMode && findRoute(method, path)?.rule === "turn") {
     const verdict = judgeRoute(method, path, options.turnBearer?.(req.headers.authorization, method, path) ? { kind: "turn" } : { kind: "stranger" });
-    if (verdict.allow) return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
+    // Security: whatever the table says, a turn's auth goes to no route but the internal ones.
+    if (verdict.allow) return path.startsWith("/api/internal/") ? { auth: { kind: "turn" }, status: 401, error: "" } : deny(403, "forbidden");
     return verdict.status === 401 ? deny(401, "unauthorized") : denyRoute(verdict, method, path);
   }
   const cookies = parseCookies(headerValue(req.headers.cookie));
@@ -926,7 +925,13 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
     if (via !== "ticket") (serverMode ? identity! : options.sessions).renew(session.id);
     const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
-    return { auth: { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) }, status: 401, error: "" };
+    const auth: RequestAuth = { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) };
+    // The first judgement is the gate's own; a later caller with narrower options does not replace it.
+    if (!admitted.has(req)) {
+      admitted.set(req, { auth, again: () => resolveRequestAuth(req, options) });
+      if (serverMode) onParsedBody(req, () => { requireSender(req, auth); return null; });
+    }
+    return { auth, status: 401, error: "" };
   }
 
   // A removed member's invalid credential must not fall back to loopback owner.

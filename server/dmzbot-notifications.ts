@@ -1,16 +1,24 @@
 import type { NotificationLogEntry, NotifyKind } from "../shared/notification.ts";
 import { holdsDmzBotTools } from "./chief-level.ts";
+import { audienceMember, type Audience } from "./audience.ts";
+import type { NotificationListing } from "./routes/notifications.ts";
 import type { BotRecord } from "./store.ts";
 
 export interface NotificationsHost {
   bot(id: string): BotRecord | null;
-  recent(): NotificationLogEntry[];
-  markRead(ids: readonly string[]): void;
-  announceRead(threadId: string, ids: string[]): void;
+  /** `reader`: in server mode the person whose own read marks these are. */
+  recent(reader?: string): NotificationLogEntry[];
+  markRead(ids: readonly string[], reader?: string): void;
+  announceRead(threadId: string, ids: string[], reader?: string): void;
   now(): number;
   /** A shared workspace (a Team Cloud, or sign-in members): the feed is filtered per viewer by the app, which a bot cannot be. */
   team(): boolean;
+  /** Server mode: each person's own list (host/person-notifications.ts), null for anyone not active. */
+  own?: { audienceOf(threadId: string): Audience; listing(person: string): NotificationListing | null };
 }
+
+/** The conversation the tool was called in, and whoever asked for the turn. */
+export interface NotificationTurn { threadId: string; actor?: string }
 
 type Lean = "needs-you" | "fyi";
 
@@ -55,17 +63,27 @@ function age(ms: number): string {
 
 export type NotificationsResult = { ok: true; text: string } | { ok: false; error: string };
 
-/** The feed is the personal install's alone. */
-function refusal(host: NotificationsHost, botId: string): string | null {
+const IN_THE_APP = "Where several people share this workspace, notifications are read in the app; I cannot go through them for you.";
+const IN_YOUR_CHAT = "Your notifications are read in the app, or in your own private conversation with your DmzBot when you ask for them there.";
+
+type Feed = { refused: string } | { refused?: undefined; reader?: string; unread(): NotificationLogEntry[] };
+
+/** Security invariant: in server mode the feed is the DmzBot's own person's, and only in a turn they asked for in their own
+ * private conversation, so nobody else asks for it or reads the answer. On a personal install it is the whole feed. */
+function feedFor(host: NotificationsHost, botId: string, turn: NotificationTurn): Feed {
   const bot = host.bot(botId);
-  if (!holdsDmzBotTools(bot)) return "Only DmzBot reads notifications in chat.";
-  return bot.defaultBot?.person || host.team() ? "Where several people share this workspace, notifications are read in the app; I cannot go through them for you." : null;
+  if (!holdsDmzBotTools(bot)) return { refused: "Only DmzBot reads notifications in chat." };
+  const person = bot.defaultBot?.person;
+  if (!host.own) return person || host.team() ? { refused: IN_THE_APP } : { unread: () => host.recent().filter((entry) => !entry.read) };
+  if (!person || turn.actor !== person || audienceMember(host.own.audienceOf(turn.threadId)) !== person) return { refused: IN_YOUR_CHAT };
+  const listed = host.own.listing(person);
+  return listed ? { reader: person, unread: () => host.recent(person).filter((entry) => !entry.read && listed(entry)) } : { refused: IN_YOUR_CHAT };
 }
 
-export function listUnread(host: NotificationsHost, botId: string): NotificationsResult {
-  const refused = refusal(host, botId);
-  if (refused) return { ok: false, error: refused };
-  const unread = host.recent().filter((entry) => !entry.read);
+export function listUnread(host: NotificationsHost, botId: string, turn: NotificationTurn): NotificationsResult {
+  const feed = feedFor(host, botId, turn);
+  if (feed.refused !== undefined) return { ok: false, error: feed.refused };
+  const unread = feed.unread();
   const now = host.now();
   const notifications = unread.slice(0, LIST_LIMIT).map((entry) => ({
     id: entry.id,
@@ -85,13 +103,14 @@ export function listUnread(host: NotificationsHost, botId: string): Notification
   };
 }
 
-export function markRead(host: NotificationsHost, botId: string, ids: unknown): NotificationsResult {
-  const refused = refusal(host, botId);
-  if (refused) return { ok: false, error: refused };
+export function markRead(host: NotificationsHost, botId: string, turn: NotificationTurn, ids: unknown): NotificationsResult {
+  const feed = feedFor(host, botId, turn);
+  if (feed.refused !== undefined) return { ok: false, error: feed.refused };
+  const reader = feed.reader === undefined ? [] as const : [feed.reader] as const;
   if (!Array.isArray(ids) || !ids.length || ids.length > LIST_LIMIT || !ids.every((id) => typeof id === "string" && id)) {
     return { ok: false, error: `Pass ids: 1 to ${LIST_LIMIT} notification ids from list_unread_notifications, for example {"ids":["…"]}. There is no mark-all.` };
   }
-  const unread = new Map(host.recent().filter((entry) => !entry.read).map((entry) => [entry.id, entry]));
+  const unread = new Map(feed.unread().map((entry) => [entry.id, entry]));
   const marked: NotificationLogEntry[] = [];
   const left: string[] = [];
   for (const id of new Set(ids as string[])) {
@@ -101,9 +120,9 @@ export function markRead(host: NotificationsHost, botId: string, ids: unknown): 
     else marked.push(entry);
   }
   const byThread = new Map<string, string[]>();
-  if (marked.length) host.markRead(marked.map((entry) => entry.id));
+  if (marked.length) host.markRead(marked.map((entry) => entry.id), ...reader);
   for (const entry of marked) byThread.set(entry.threadId, [...(byThread.get(entry.threadId) ?? []), entry.id]);
-  for (const [threadId, threadIds] of byThread) host.announceRead(threadId, threadIds);
+  for (const [threadId, threadIds] of byThread) host.announceRead(threadId, threadIds, ...reader);
   const lines = [
     marked.length ? `Marked ${marked.length} read: ${marked.map((entry) => `"${trim(entry.title, 60)}" (${entry.botName})`).join("; ")}.` : "Marked none read.",
     left.length ? `Left unread: ${left.join("; ")}.` : "",

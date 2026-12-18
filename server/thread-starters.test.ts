@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,6 +27,54 @@ describe("ThreadStarters", () => {
 
   const saved = () => JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
   const writes = () => writesTo(writeFileAtomic, file);
+
+  it("starts with nobody recorded and nothing to refuse when the file is not there yet", () => {
+    const starters = new ThreadStarters(file);
+
+    expect([starters.refusal(), starters.get("t-1")]).toEqual([null, undefined]);
+    expect([writes(), existsSync(file)]).toEqual([0, false]);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["only NUL bytes, as a lost write leaves it", "\0\0\0\0"],
+    ["not JSON", `{"t-1": "${ANA}"`],
+    ["a list", `["t-1", "${ANA}"]`],
+    ["null", "null"],
+    ["a number", "42"],
+  ])("refuses a file that is %s, and leaves it as it is", (_label, text) => {
+    writeFileSync(file, text);
+    const starters = new ThreadStarters(file);
+
+    expect(starters.refusal()).toMatch(/^thread-starters\.json cannot be read .*Restore it from a backup.*bots\.manage/);
+    expect(starters.refusal()).toContain(file);
+    expect([writes(), readFileSync(file, "utf8")]).toEqual([0, text]);
+  });
+
+  it("refuses a file it cannot read at all", () => {
+    mkdirSync(file);
+    const starters = new ThreadStarters(file);
+
+    expect(starters.refusal()).toMatch(/^thread-starters\.json cannot be read \(EISDIR/);
+    expect(writes()).toBe(0);
+  });
+
+  it("reads past a byte-order mark", () => {
+    writeFileSync(file, `\uFEFF${JSON.stringify({ "t-1": ANA })}`);
+    const starters = new ThreadStarters(file);
+
+    expect([starters.refusal(), starters.get("t-1")]).toEqual([null, ANA]);
+  });
+
+  it("keeps the readable entries of a readable file, and says how many it dropped", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    writeFileSync(file, JSON.stringify({ "t-1": ANA, "t-2": "not a person", "bad id!": DIEGO, "t-3": 7, "t-4": DIEGO }));
+    const starters = new ThreadStarters(file);
+
+    expect([starters.refusal(), starters.get("t-1"), starters.get("t-4"), starters.get("t-2")]).toEqual([null, ANA, DIEGO, undefined]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/dropped 3 unreadable entries/));
+    warn.mockRestore();
+  });
 
   it("keeps the person of the oldest conversation past 50,000 conversations", () => {
     const many: Record<string, string> = {};

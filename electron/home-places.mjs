@@ -31,7 +31,7 @@ const KINDS = Object.freeze(["team", "cloud", "profile", "server"]);
  *   log?(line: string): void,
  * }} deps `store`: this app's home-place.json (`{ team }` or `{ cloud }`); `environments()` / `persist()`: the saved
  * places and their file; `homeOrigin()`: My Cloud's verified origin, the place the window falls back to. `synced(state)`: each sign-in state as it
- * comes, after the places follow it (a team the person just joined opens from there: team-join-main.mjs).
+ * comes, after the places follow it.
  */
 export function createHomePlaces({ store, environments: read, persist, makeId, homeOrigin, homeName = (name) => name, synced = () => {}, log = () => {} }) {
   let cached = null;

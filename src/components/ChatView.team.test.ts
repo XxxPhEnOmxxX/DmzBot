@@ -19,8 +19,6 @@ vi.mock("@/identity/use-identity", async (original) => ({ ...await original<type
 const { ChatView } = await import("./ChatView");
 const { setColorUserBubbles } = await import("@/lib/user-bubble-preference");
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { t } = await import("@/lib/i18n");
-const { setAdvancedMode } = await import("@/lib/interface-mode");
 const { setTeamPeople } = await import("@/state/team-people");
 const { applyPresenceFrame } = await import("@/state/team-presence");
 
@@ -77,22 +75,6 @@ it("sets a person's name in the same type as a bot's name", () => {
   expect(name.className).toContain("text-[13px]");
   expect(name.className).toContain("font-semibold");
   expect(name.className).toContain("text-ink-secondary");
-});
-
-it("says a member's own DmzBot is theirs, not everyone's", () => {
-  draw(luna([], { defaultBot: { person: "ada@acme.test" } } as Partial<Bot>));
-  expect(container.textContent).not.toContain(t("team.sharedHeader", { team: "Acme" }));
-  expect(container.textContent).toContain(t("team.ownHelperHeader"));
-});
-
-it.each([[false, "[data-chathead-privacy='shared']"], [true, "[data-chathead-shared]"]])("names who can read a bot's shared chat from the bot's own sharing (Advanced: %s)", (advanced, shown) => {
-  setAdvancedMode(advanced);
-  const said = () => container.querySelector(shown)?.getAttribute("title");
-  draw(luna([]));
-  expect(said()).toBe(t("team.sharedHeader", { team: "Acme" }));
-  draw(luna([], { onlyPeopleAdded: true }));
-  expect(said()).toBe(t("team.sharedHeaderPeople"));
-  setAdvancedMode(false);
 });
 
 it("shows who else has a bot's chat open in server mode, with no sharing headers, and nothing on a private one", () => {

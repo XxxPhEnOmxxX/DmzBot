@@ -127,16 +127,14 @@ export function serverInstall(env: NodeJS.ProcessEnv = process.env, script = pro
  * /api/auth/session answer, never in the description anyone may read before pairing. */
 export const OWNER_LENDING = Object.freeze({ sharedComputers: true, lendingDetails: true, commandTimeouts: true, longCommands: true, fileEdits: true, lentMcp: true, mcpCaller: true } as const);
 
-export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; sharedComputers?: boolean; cloudHome?: boolean; cloudTeam?: boolean; ownHome?: boolean; botLink?: boolean; label?: string; emailApp?: boolean; hostedApp?: boolean;
-  /** DmzBot's browser link opens here: a place that lends the person's Chrome, never a team Cloud or a hosted workspace. */
+export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; sharedComputers?: boolean; ownHome?: boolean; botLink?: boolean; emailApp?: boolean; hostedApp?: boolean;
+  /** DmzBot's browser link opens here: a place that lends the person's Chrome, never a hosted workspace. */
   link?: boolean;
-  /** DmzBot may sign in through this desktop app: it is one, and it trusts some extension ID (DMZ_EXTENSION_IDS). */
-  extensionLogin?: boolean;
   /** This place trusts some extension ID: a code DmzBot redeems here is bound to its copy. */
   extensionTrusted?: boolean }): EnvironmentDescriptor {
   return {
     environmentId: input.environmentId,
-    label: input.label?.trim() || process.env.DMZ_ENVIRONMENT_LABEL?.trim() || process.env.DMZ_SERVER_NAME?.trim() || hostname(),
+    label: process.env.DMZ_ENVIRONMENT_LABEL?.trim() || process.env.DMZ_SERVER_NAME?.trim() || hostname(),
     platform: process.platform,
     version: serverVersion(),
     capabilities: {
@@ -144,23 +142,19 @@ export function environmentDescriptor(input: { environmentId: string; desktopMan
       // Never advertise a protocol this server would refuse.
       // lendingDetails: a lent computer may say its platform, and this server remembers what was lent to it.
       ...(input.sharedComputers === true ? { sharedComputers: true as const, lendingDetails: true as const, commandTimeouts: true as const, longCommands: true as const, fileEdits: true as const } : {}),
-      ...(input.sharedComputers === true && input.cloudHome === true ? { deviceLink: true as const } : {}),
-      ...(input.sharedComputers === true && input.cloudTeam !== true ? { lentMcp: true as const, mcpCaller: true as const } : {}),
-      ...(input.sharedComputers === true && input.cloudHome === true && input.cloudTeam !== true ? { myChromeLink: true as const, computerAsks: true as const } : {}),
-      ...(input.cloudHome === true ? { cloudHome: true as const, move: 1 as const } : {}),
-      ...(input.ownHome === true && input.cloudHome !== true ? { move: 1 as const, botMove: 1 as const } : {}),
-      ...(input.botLink === true && input.cloudTeam !== true ? { botLink: 3 as const, ...(input.cloudHome === true ? { botLinkInvite: 1 as const } : !input.desktopManaged ? { botLinkDial: 1 as const } : {}), ...(!input.desktopManaged ? { botLinkCommands: 1 as const } : {}) } : {}),
-      ...((input.cloudHome === true && input.cloudTeam !== true) || input.desktopManaged ? { moveBack: 1 as const } : {}),
-      ...(input.cloudHome === true && input.cloudTeam === true ? { cloudTeam: true as const } : {}),
+      ...(input.sharedComputers === true ? { lentMcp: true as const, mcpCaller: true as const } : {}),
+      ...(input.ownHome === true ? { move: 1 as const, botMove: 1 as const } : {}),
+      ...(input.botLink === true ? { botLink: 3 as const, ...(!input.desktopManaged ? { botLinkDial: 1 as const } : {}), ...(!input.desktopManaged ? { botLinkCommands: 1 as const } : {}) } : {}),
+      ...(input.desktopManaged ? { moveBack: 1 as const } : {}),
       selfUpdate: input.desktopManaged ? "desktop-managed" : "operator",
       ...(input.desktopManaged ? {} : { install: serverInstall() }),
       emailSignIn: input.emailSignIn === true,
       jobs: true,
       // Never advertised where no extension is trusted: DMZ_EXTENSION_IDS unset trusts none.
-      ...((input.desktopManaged && input.extensionLogin === true) || input.extensionTrusted === true || input.emailApp === true || input.hostedApp === true || input.link === true ? {
+      ...(input.extensionTrusted === true || input.emailApp === true || input.hostedApp === true || input.link === true ? {
         extension: {
           protocol: { ...EXTENSION_PROTOCOL }, minExtensionVersion: MIN_EXTENSION_VERSION,
-          login: input.desktopManaged && input.extensionLogin === true, link: input.link === true && input.cloudTeam !== true && input.hostedApp !== true,
+          login: false, link: input.link === true && input.hostedApp !== true,
           emailApp: input.emailApp === true, hostedApp: input.hostedApp === true, bind: input.extensionTrusted === true,
         },
       } : {}),

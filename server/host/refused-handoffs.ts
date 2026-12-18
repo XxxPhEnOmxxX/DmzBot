@@ -1,10 +1,9 @@
 // A routine's run that tried to hand work to a bot it may not reach. coordinate_bots refuses while the turn runs, and the
 // model may say anything after, so the run keeps who it was refused and ends saying so plainly, instead of "completed":
-// nothing arrived. The person who wrote the routine reads it in their inbox, whoever else the bot's failures reach.
+// nothing arrived.
 import { namesTeammate, refusalReason, unreachableTeammate, type RosterMember } from "../peer-roster.ts";
 import { serverLine } from "../server-lines.ts";
 import type { RoutineRunStatus } from "../../shared/routines.ts";
-import type { Delivery } from "./person-inbox.ts";
 
 /** The run that made a call, as it was before the call went out: a call can outlive it. */
 type Run = { id: string; routineId: string; botId: string };
@@ -26,14 +25,6 @@ export interface RefusedHandoffDeps {
   /** Where the run with this id stands: `queued`, `running` or `waiting` while it can still say something, a finished
    * status or nothing at all (its row left the history) once it cannot. */
   statusOf(runId: string): RoutineRunStatus | undefined;
-  /** The person key of who wrote this routine; absent off a Cloud and for a routine nobody wrote. */
-  writerOf(routineId: string): string | undefined;
-  /** Who this bot's failures in this conversation are for. */
-  askedPerson(botId: string, threadId: string): string | null;
-  /** This conversation is that person's own, where their failures stay rather than reaching their inbox. */
-  theirOwn(threadId: string, person: string): boolean;
-  /** Every person's inbox, made after this. */
-  inbox(): { deliver(person: string, delivery: Delivery): unknown };
   /** The language of a line in this conversation. */
   language(threadId: string): string | undefined;
   /** Shows the people in this conversation that `from` could not reach `target`. */
@@ -42,7 +33,6 @@ export interface RefusedHandoffDeps {
 
 export function createRefusedHandoffs(deps: RefusedHandoffDeps) {
   const refused = new Map<string, Refusals>();
-  const toldWriter = new Map<string, string>();
 
   function words(threadId: string, seen: readonly Refused[]): string {
     const language = deps.language(threadId), bot = seen[0]!.from.name;
@@ -90,18 +80,7 @@ export function createRefusedHandoffs(deps: RefusedHandoffDeps) {
         else refused.delete(threadId);
       }
       if (!seen.length) return null;
-      const said = words(threadId, seen);
-      const writer = run && deps.writerOf(run.routineId);
-      const asked = run ? deps.askedPerson(run.botId, threadId) : null, inboxedAnyway = writer === asked && !deps.theirOwn(threadId, asked!);
-      if (run && writer && !inboxedAnyway && toldWriter.get(run.routineId) !== said) {
-        toldWriter.set(run.routineId, said);
-        const from = seen[0]!.from;
-        deps.inbox().deliver(writer, {
-          kind: "notice", from: { name: from.name, botId: from.id }, origin: { botId: run.botId, threadId }, notify: "routine-failed",
-          title: serverLine(deps.language(threadId), "server.runs.handoffRefusedTitle", { bot: from.name }), text: said, quiet: writer === asked,
-        });
-      }
-      return said;
+      return words(threadId, seen);
     },
   };
 }

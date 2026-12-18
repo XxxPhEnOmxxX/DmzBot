@@ -12,6 +12,7 @@ export const CHAT_NOTICE = {
   "chat.notice.imageRouteFallback": "The image model is unavailable, so this turn used the main model.",
   "chat.notice.cutOffByRestart": "{name} was cut off by a restart; resuming",
   "chat.notice.stalled": "no activity for {minutes} minutes — the turn was stopped",
+  "chat.notice.spendLimit": "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending",
   "chat.notice.stalledCommand": "the command `{command}` ran for {minutes} minutes without finishing and looks stuck — the turn was stopped",
   "chat.notice.unattendedTooLong": "this turn had nobody waiting on it and worked for {minutes} minutes, its limit — the turn was stopped",
   "chat.notice.unattendedRequests": "this turn had nobody waiting on it and made {count} requests to its AI, its limit — the turn was stopped",
@@ -178,8 +179,6 @@ export const CHAT_NOTICE = {
   "chat.notice.memoryReclaimedOnly": "Ran out of room, so I stopped this task to keep everything here from freezing.",
   "chat.notice.memoryReclaimedOnlyDetail": "Ran out of room, so I stopped this task to keep everything here from freezing. ({detail})",
   "chat.notice.outOfProcesses": "There is no room to start another program ({code}), so this task could not run. Nothing was sent to the AI. It starts again by itself when there is room.",
-  "chat.notice.cloudBusyStart": "This Cloud is too busy right now to start the AI, so this task did not run. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more room.",
-  "chat.notice.cloudOutOfCpu": "The Cloud ran out of CPU for this task, so the AI could not start and nothing ran. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more CPU.",
 } as const;
 
 export type ChatNoticeKey = keyof typeof CHAT_NOTICE;

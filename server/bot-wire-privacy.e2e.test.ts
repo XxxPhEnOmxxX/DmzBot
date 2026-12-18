@@ -12,6 +12,8 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 
 // Library store import is root-explicit, so the spawned server’s DATA_DIR never has to match this process.
 import { installLibrarySkill } from "./skill-library.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
@@ -50,6 +52,7 @@ describe("bot wire privacy against the real server", () => {
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data,
         APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -60,6 +63,7 @@ describe("bot wire privacy against the real server", () => {
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
       try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
     }, Boolean);
+    owner = seedOwner(data, base);
   }
 
   async function stop() {
@@ -69,13 +73,8 @@ describe("bot wire privacy against the real server", () => {
     await waitForExit(proc, { signal: "SIGTERM" });
   }
 
-  const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const response = await fetch(base + path, {
-      method, headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: response.status, body: await response.json().catch(() => ({})) };
-  };
+  let owner: FixtureOwner;
+  const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => owner.api(method, path, body);
 
   beforeAll(() => {
     chmodSync(FAKE_CLI, 0o755);

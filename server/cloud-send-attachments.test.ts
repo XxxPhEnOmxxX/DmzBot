@@ -3,20 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 process.env.DMZ_ATTACHMENTS_MAX_BYTES = String(8 * 1024);
-const { ATTACHMENTS_DIR, CLOUD_HOME_ATTACHMENTS_MAX_BYTES, DEFAULT_ATTACHMENTS_MAX_BYTES, attachmentsMaxBytes, saveNamedAttachment } = await import("./attachments.ts");
+const { ATTACHMENTS_DIR, saveNamedAttachment } = await import("./attachments.ts");
 delete process.env.DMZ_ATTACHMENTS_MAX_BYTES;
 
 const partials = () => existsSync(ATTACHMENTS_DIR) ? readdirSync(ATTACHMENTS_DIR).filter((name) => name.endsWith(".partial")) : [];
 async function* chunks(...parts: Buffer[]) { for (const part of parts) yield part; }
 
 describe("the attachment store a move fills", () => {
-  it("is larger on a person's own Cloud, unless the server says otherwise", () => {
-    expect(attachmentsMaxBytes({})).toBe(DEFAULT_ATTACHMENTS_MAX_BYTES);
-    expect(attachmentsMaxBytes({ DMZ_CLOUD_ROLE: "home" })).toBe(CLOUD_HOME_ATTACHMENTS_MAX_BYTES);
-    expect(CLOUD_HOME_ATTACHMENTS_MAX_BYTES).toBeGreaterThan(DEFAULT_ATTACHMENTS_MAX_BYTES);
-    expect(attachmentsMaxBytes({ DMZ_CLOUD_ROLE: "home", DMZ_ATTACHMENTS_MAX_BYTES: "1000" })).toBe(1000);
-  });
-
   it("keeps an arriving attachment under its own name, once, counted against the store's limit, never leaving a partial file", async () => {
     expect(await saveNamedAttachment("a1.png", chunks(Buffer.alloc(1024, 1)), 1024)).toEqual({ stored: true });
     expect(await saveNamedAttachment("a1.png", chunks(Buffer.alloc(1024, 2)), 1024), "one already here is the same upload").toEqual({ stored: false });

@@ -15,9 +15,29 @@ import { profileLabel } from "@/lib/profile-name";
 
 export function AccountPage() {
   const identity = useIdentity();
-  const { ctx } = useSettingsShell();
-  if (identity.status === "server" && !ctx.desktop) return <IdentityAccount me={identity.me} advanced={ctx.advanced} />;
-  return <LocalAccountPage />;
+  const { ctx, place, go } = useSettingsShell();
+  if (identity.status !== "server") return <LocalAccountPage />;
+  return <>
+    <IdentityAccount me={identity.me} advanced={ctx.advanced} />
+    {ctx.desktop && <>
+      <SettingsGroup block="about-you">
+        <SettingsRows>
+          <SettingsLinkRow title={t("settings.bots.aboutYou")} badge={<PlaceBadge place={place} size={14} />} value={identity.me.person.name} onClick={() => go("bots", "about-you")} data={{ "data-account-name-row": "" }} />
+        </SettingsRows>
+      </SettingsGroup>
+      {ctx.organization && (
+        <SettingsGroup label={t("settings.section.organization")} block="organization">
+          <OrganizationSettings simple={!ctx.advanced} />
+        </SettingsGroup>
+      )}
+      {/* The week's spend is read with usage.manage, and counts only the conversations this person may see. */}
+      {!ctx.advanced && !ctx.client && (place.kind === "computer" || place.kind === "server") && ctx.can("usage.manage") && (
+        <SettingsGroup block="spent">
+          <SettingsRows><SpentRow place={place.name} /></SettingsRows>
+        </SettingsGroup>
+      )}
+    </>}
+  </>;
 }
 
 function LocalAccountPage() {
@@ -60,7 +80,7 @@ function LocalAccountPage() {
         <SettingsRows><InertRow title={t("settings.account.orgSignIn")} control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.account.signIn")}</button>} /></SettingsRows>
       </SettingsGroup>
     )}
-    {!ctx.advanced && !ctx.client && !(ctx.team && !ctx.admin) && (place.kind === "computer" || place.kind === "server") && (
+    {!ctx.advanced && !ctx.client && (place.kind === "computer" || place.kind === "server") && (
       <SettingsGroup block="spent">
         <SettingsRows><SpentRow place={place.name} /></SettingsRows>
       </SettingsGroup>

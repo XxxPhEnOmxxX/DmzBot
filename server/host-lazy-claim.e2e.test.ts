@@ -1,3 +1,4 @@
+// Stays in local mode: it drives the desktop app's computer connection and a local VM, which leave.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,6 +1,6 @@
 // Dev-only: the GitHub sign-in in the real Apps panel, a Team Cloud member's Apps page and a chat's card, against made-up
 // answers, served at /github-sign-in-preview.html; not in the packaged app. Every request is answered here.
-// ?view=apps|member|team-admin|chat&connect=<slug>&whom=team&gh=out|download|expired|installing|code|dmzbot|cli|token|invalid|refused|token-error|hidden
+// ?view=apps|member|team-admin|chat&connect=<slug>&whom=team&gh=out|download|expired|installing|code|dmzbot|cli|token|invalid|refused|token-error|personal|personal-off|hidden
 //  &composio=connected|open&q=git&skin=midnight|daylight&lang=de
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -24,6 +24,8 @@ const STATUS: Record<string, GithubSignInStatus> = {
   token: { state: "signed-in", login: "maya-shah", source: "token", scopes: [], checkedAt: AT },
   invalid: { state: "invalid", login: "maya-shah", source: "dmzbot", reason: "GitHub refused the saved sign-in." },
   refused: { state: "signed-out", download: false },
+  personal: { state: "signed-in", login: "maya-shah", source: "token", scopes: [], checkedAt: AT, personal: true },
+  "personal-off": { state: "signed-out", download: false, personal: true, unavailable: true },
   "token-error": { state: "signed-out", download: false },
 };
 const github = STATUS[gh] ?? STATUS.out!;

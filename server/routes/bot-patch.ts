@@ -31,7 +31,6 @@ import { perBotLocalVmConfigSchema } from "../local-vm-settings.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { createApprovalModeSupport } from "../harness-capabilities.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
 import { heldFrom } from "../host/room-reads.ts";
 import { unreadTargetTask } from "../task-record.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
@@ -41,7 +40,7 @@ import { phoneAppsFor } from "../phones/access.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
 import { may, memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
-import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
+import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -64,13 +63,12 @@ export interface BotPatchRouteDeps {
   browserLive: Pick<BrowserLive, "closeForBot">;
   memoryUpkeep: Pick<MemoryUpkeep, "dropBot">;
   cacheKeepWarm: Pick<CacheKeepWarm, "refresh">;
-  hostedModels: ReturnType<typeof hostedModelPolicy>;
   supportsApprovalMode: ReturnType<typeof createApprovalModeSupport>;
+  /** Stops the bot's running work when it leaves Custom for Ask, as the desktop's channel does. */
+  stopForDowngrade?(botId: string): Promise<void>;
   routines(): RoutineManager | null;
   activeVpsThreads: { has(botId: string): boolean };
   /** Full access comes only from the workspace policy. */
-  hostedWorkspace: boolean;
-  hostedFullAccessRefusal: string;
   desktopManaged: boolean;
   broadcast(payload: Record<string, unknown>): void;
   wireBot(bot: BotRecord): WireBot;
@@ -93,10 +91,8 @@ export interface BotPatchRouteDeps {
   forgetTemporaryBrowser(botId: string): Promise<void>;
   /** What this session may do with the bot: off a Team Cloud a member chats with every bot they see. */
   levelOf(auth: RequestAuth, botId: string): "none" | "view" | "chat" | "edit";
-  /** The people of server mode, where a bot's visibility follows its sharing by key; null in local mode and on a Team Cloud. */
+  /** The people of server mode, where a bot's visibility follows its sharing by key; null in local mode. */
   serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
-  /** A Team Cloud, where a bot's sharing follows its visibility. */
-  team: boolean;
   /** The bot's conversations the main-thread resolver may pick: a Team Cloud keeps only team-visible ones. */
   mainThreadTasks(botId: string): readonly TaskRecord[];
   /** A Team Cloud: marks a bot's shared conversation read or unread for this person alone; false for a private chat. */
@@ -107,15 +103,13 @@ export interface BotPatchRouteDeps {
   chiefChanged?(changed: readonly BotRecord[]): void;
   /** The bots of the turns now running, each with the grants its turn reads. */
   turnBots?: { values(): Iterable<BotRecord> };
-  /** A bot's model changed, from `before` to `after`, seen in `threadId` (host/no-terminal.ts says there what it takes away). */
-  modelSwitched?(botId: string, threadId: string, before: ModelSelection, after: ModelSelection, routinesFollow: boolean): void;
   vpsServerSwitched?(bot: BotRecord): void;
 }
 
 export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
   const {
-    store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, hostedModels, supportsApprovalMode, activeVpsThreads,
-    hostedWorkspace: HOSTED_WORKSPACE, hostedFullAccessRefusal: HOSTED_FULL_ACCESS_REFUSAL, desktopManaged: DESKTOP_MANAGED,
+    store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, supportsApprovalMode, activeVpsThreads,
+    desktopManaged: DESKTOP_MANAGED,
     broadcast, wireBot, publicGroupState, audienceChanged, storedAvatarExists, requestedTaskBot, threadBusy, activeGroupTurnForBot, groupTurnsForBot,
     checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession, interruptAllDirectThreads, cancelGroupTurnOperations,
     revokeInternalCapabilitiesForThread, runningTurnInstance, closeOpenApprovals, assertTeamComputerChangeIdle, forgetTemporaryBrowser,
@@ -136,11 +130,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 400, { error: "body must be a JSON object" });
       }
       const pairedDevice = req.headers["x-dmzbot-companion"] === "1";
-      if ((auth.kind === "session" && !may(auth, "bots.manage")) || pairedDevice) {
+      if ((auth.kind !== "loopback" && !may(auth, "bots.manage")) || pairedDevice) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
         const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
-          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team");
+          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
         if (field) {
           return json(res, 403, {
             error: pairedDevice
@@ -175,7 +169,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.threadId !== undefined && rawSelection === undefined) {
         return json(res, 400, { error: "threadId goes with modelSelection" });
       }
-      if (rawSelection !== undefined) requirePinnedClientThread(m[1], body.threadId);
+      // keepThreadModels leaves every conversation with a model of its own as it is, so none has to be named.
+      if (rawSelection !== undefined && body.keepThreadModels !== true) requirePinnedClientThread(m[1], body.threadId);
       const selectedTask = existingBot ? requestedTaskBot(existingBot.id, body.threadId) : null;
       const beforeProfile = existingBot ? profileSnapshot(existingBot) : undefined;
       const beforeVisibility = existingBot?.visibility;
@@ -628,15 +623,13 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       const requiresPrivateApprovalTransition =
         (requestedApprovalMode === "custom" && currentApprovalMode !== "custom") ||
         (currentApprovalMode === "custom" && requestedApprovalMode !== "custom");
-      if (requiresPrivateApprovalTransition) {
+      if (requiresPrivateApprovalTransition && !mayMoveCustom(auth)) {
         return json(res, 403, {
           error: "This approval-level change can only be made from the packaged desktop app",
         });
       }
-      if (HOSTED_WORKSPACE && requestedApprovalMode === "full" &&
-        (currentApprovalMode !== "full" || body.applyToAllThreads === true)) {
-        return json(res, 403, { error: HOSTED_FULL_ACCESS_REFUSAL });
-      }
+      // Read before the patch: a turn running under Custom would finish with its rules.
+      const stopsForCustom = currentApprovalMode === "custom" && requestedApprovalMode === "ask" && Boolean(existingBot?.busy);
       if (body.applyToAllThreads !== undefined) {
         if (typeof body.applyToAllThreads !== "boolean") return json(res, 400, { error: "applyToAllThreads must be true or false" });
         if (body.applyToAllThreads && (body.approvalMode === undefined || requestedApprovalMode === "custom")) {
@@ -645,7 +638,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       if (body.applyToAllThreads === true && existingBot) {
         const threads = store.tasks(existingBot.id);
-        if (threads.some((task) => approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "custom")) {
+        if (!mayMoveCustom(auth) && threads.some((task) => approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "custom")) {
           return json(res, 403, { error: "A thread on Custom approval can only leave it from the packaged desktop app" });
         }
         if (threads.some((task) => !supportsApprovalMode(task.modelSelection ?? targetSelection, requestedApprovalMode))) {
@@ -716,7 +709,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           patch.access = settled.access;
           patch.visibility = visibilityFromAccess(settled.access, botOwner(shared));
         }
-        if (deps.team) patch.access = accessFromVisibility(parsed.visibility);
       }
       if (body.alwaysAllow !== undefined) {
         if (!Array.isArray(body.alwaysAllow) || body.alwaysAllow.some((t: unknown) => typeof t !== "string")) {
@@ -791,8 +783,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const { instanceId, model } = memoryModel;
         const instance = registry.get(instanceId);
         if (instanceId !== (normalizedSelection ?? freshBrowserBot.modelSelection).instanceId || !instance?.openRouter ||
-            !instance.enabled || !instance.models.options.some((option) => option.id === model) ||
-            hostedModels?.allows({ instanceId, model }) === false) {
+            !instance.enabled || !instance.models.options.some((option) => option.id === model)) {
           return json(res, 400, { error: "Choose a model from this bot's current OpenRouter connection." });
         }
       }
@@ -870,12 +861,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         else if (!bot.tasks?.length) bot = store.patchBot(bot.id, { unread: body.unread }) ?? bot;
       }
       if (body.applyToAllThreads === true && requestedApprovalMode !== "custom") store.setAllThreadApprovalMode(bot.id, requestedApprovalMode);
+      if (stopsForCustom) await deps.stopForDowngrade?.(bot.id);
       if (body.memoryUpkeep === false || body.memoryEnabled === false) memoryUpkeep.dropBot(bot.id);
       if (body.cacheKeepWarm !== undefined) cacheKeepWarm.refresh();
       if (computerSpecified && requestedComputer !== undefined) store.clearAutoSurfacePins(m[1], requestedComputer);
-      if (normalizedSelection && movedTask) store.patchTask(bot.id, movedTask.threadId, { modelSelection: undefined,
-        ...hostedModels?.resetTask(movedTask.modelSelection, normalizedSelection) });
-      if (normalizedSelection && existingBot) deps.modelSwitched?.(bot.id, movedTask?.threadId ?? existingBot.threadId, movedTask?.modelSelection ?? existingBot.modelSelection, normalizedSelection, true);
+      if (normalizedSelection && movedTask) store.patchTask(bot.id, movedTask.threadId, { modelSelection: undefined });
       if (existingBot) {
         settleBrowserChange(bot, { browserProfile: beforeBrowserProfile, browser: beforeBrowserEnabled }, { closeForBot: (id) => browserLive.closeForBot(id), forgetTemporaryBrowser });
         notifyVpsSwitch(bot);

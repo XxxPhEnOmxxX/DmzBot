@@ -1,3 +1,4 @@
+import { useIdentity } from "@/identity/use-identity";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -6,7 +7,6 @@ import {
   ArrowLeftRight,
   Check,
   Cloud,
-  FolderOpen,
   Info,
   HelpCircle,
   Keyboard,
@@ -42,7 +42,6 @@ import type { WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { railShown, usePlaces } from "@/lib/places";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
-import { useCloudFilesReady } from "@/lib/cloud-files";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { api, type AppSettingsSection } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -290,15 +289,12 @@ export function accountDeviceRows(state: PhonePlaceState, place: string, pairing
   return { phone, connectPhone: connectPhoneItem(state, on.pairNow) };
 }
 
-export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
+export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
   activeView: string;
   automationsNeedYou: boolean;
   onAutomations: () => void;
   /** set only on a team */
   onTeamMap?: () => void;
-  /** set only where someone with no team may start one */
-  /** set once My Cloud's files are ready to open */
-  onFiles?: () => void;
   onPublishedApps?: () => void;
   onSkillBurgers?: () => void;
   /** set only on a Team Cloud: its shared folder */
@@ -308,7 +304,6 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   return [
     { key: "automations", label: t("sidebar.nav.automations"), icon: <Zap size={16} />, active: activeView === "routines", attention: automationsNeedYou, onSelect: onAutomations },
     ...(onTeamMap ? [{ key: "team-map", label: t("sidebar.nav.teamMap"), icon: <UsersRound size={16} />, active: activeView === "team-map", onSelect: onTeamMap }] : []),
-    ...(onFiles ? [{ key: "files", label: t("sidebar.nav.files"), icon: <FolderOpen size={16} />, active: activeView === "files", onSelect: onFiles }] : []),
     ...(onPublishedApps ? [{ key: "published-apps", label: t("sidebar.nav.publishedApps"), icon: <Rocket size={16} />, active: activeView === "published-apps", onSelect: onPublishedApps }] : []),
     ...(onSkillBurgers ? [{ key: "skill-burgers", label: t("skillBurger.list.title"), icon: <Hamburger size={16} />, active: activeView === "skill-burgers", onSelect: onSkillBurgers }] : []),
     ...(onTeamFiles ? [{ key: "team-files", label: t("sidebar.nav.teamFiles"), icon: <FolderTree size={16} />, active: activeView === "team-files", onSelect: onTeamFiles }] : []),
@@ -602,8 +597,9 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const remote = window.ogb?.remoteClient?.active === true;
   const besideRail = railShown(usePlaces());
   const sidebarShortcuts = railFootBeside(besideRail, circle);
-  const filesReady = useCloudFilesReady();
   const desktop = Boolean(window.ogb);
+  // Signed in to a company's server, the desktop's window names the account as a browser does, never "this device".
+  const browser = useIdentity().status === "server" || !desktop;
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
   const move = useAccountMove(cloudHome, { onOpen: () => openSettings("account"), onPairPhone: pairing.server ? undefined : () => dispatch(phonePairingSettingsAction()) });
   const news = useAnnouncements();
@@ -621,8 +617,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     } : {
       name,
       // A browser's line would name the server's address; Settings → Your account keeps it.
-      line: !desktop && place.kind === "server" ? profile?.email?.trim() ?? ""
-        : accountLine({ browser: !desktop, place: place.name }),
+      line: browser && place.kind === "server" ? profile?.email?.trim() ?? ""
+        : accountLine({ browser, place: place.name }),
       avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-ink/[0.08]" />,
       onOpen: () => openSettings("account"),
     },
@@ -637,7 +633,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
         // Every place has its bots and departments to see on the map, with or without a team.
         onTeamMap: () => dispatch({ type: "showTeamMap" }),
-        onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
         onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
         onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,
         onTeamFiles: hasTeam ? () => dispatch({ type: "showTeamFiles" }) : undefined,

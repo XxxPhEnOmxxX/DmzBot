@@ -26,7 +26,7 @@ export function createMemberCodeRoutes(deps: MemberCodeRouteDeps): RouteHandler 
     const body = await readBody(req) as Record<string, unknown> | null;
     if (!isInstallation(body?.installation)) return json(res, 400, { error: "Send the installation of the copy of DmzBot this code is for.", code: "member_code_installation" });
     if (session.installation && session.installation !== body.installation) return json(res, 403, { error: "A copy of DmzBot makes a code for itself only.", code: "member_code_not_member" });
-    if (!auth.scopes.includes("client")) return json(res, 403, { error: "This session can't chat here, so it makes no code.", code: "member_code_not_member" });
+    if (auth.kind === "turn" || !auth.scopes.includes("client")) return json(res, 403, { error: "This session can't chat here, so it makes no code.", code: "member_code_not_member" });
     let opened: ReturnType<SessionRegistry["openPairing"]>;
     try {
       opened = deps.sessions.openPairing({
@@ -36,7 +36,7 @@ export function createMemberCodeRoutes(deps: MemberCodeRouteDeps): RouteHandler 
       });
     } catch (error) {
       const code = (error as { code?: unknown }).code;
-      if (code === "cloud_personal" || code === "installation_removed") return json(res, 403, { error: (error as Error).message, code });
+      if (code === "installation_removed") return json(res, 403, { error: (error as Error).message, code });
       throw error;
     }
     return json(res, 200, { id: opened.id, code: formatPairingCode(opened.code), credential: opened.credential, expiresAt: opened.expiresAt, member: true });

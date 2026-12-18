@@ -198,7 +198,7 @@ describe("ACP retry preparation retains its logical turn", () => {
     const folder = mkdtempSync(join(tmpdir(), "acp-wrapped-retry-")); folders.push(folder);
     const failureFile = join(folder, "failure.json"), rpcFile = join(folder, "rpc.jsonl");
     writeFileSync(failureFile, JSON.stringify({ code: -32603, message: "Invalid value for 'tools': maximum number of items is 128." }));
-    const memory = new EngineMemory({ enabled: true, host: "cloud", tickMs: 5,
+    const memory = new EngineMemory({ enabled: true, tickMs: 5,
       read: () => ({ totalBytes: 16 * 1024 ** 3, availableBytes: 15 * 1024 ** 3, swapFreeBytes: 0, oomKills: 0, fullStall10: 0 }),
       groups: () => new Map(), log: () => {} });
     memory.useCap({ most: () => 1, waitsOnOthers: () => false });

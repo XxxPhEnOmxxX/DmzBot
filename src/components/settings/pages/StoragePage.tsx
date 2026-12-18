@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 import { settleSeen, storageBand, storageBotNames, storageFullness, storageScope } from "@/lib/storage-report";
 import { measureStorage, rememberStorageSeen, useStorageReport, useStorageSeen } from "@/lib/use-storage-report";
 import { useStoreSelector } from "@/state/store-select";
-import { useCloudTeamPeople } from "@/state/team-people";
 import { StorageView } from "../StorageView";
 import { useSettingsShell } from "../settings-shell";
 
@@ -14,9 +13,7 @@ export function StoragePage() {
   const { ctx } = useSettingsShell();
   const read = useStorageReport({ enabled: ctx.can("server.manage") && !ctx.client, everyMs: WHILE_RUNNING_MS, whileRunning: true });
   const bots = useStoreSelector((state) => state.bots);
-  const teamPeople = useCloudTeamPeople();
-  const me = teamPeople?.me?.email ?? null;
-  const names = useMemo(() => storageBotNames(bots, ctx.team ? { me } : null), [bots, ctx.team, me]);
+  const names = useMemo(() => storageBotNames(bots, null), [bots]);
   const [measuring, setMeasuring] = useState(false);
   const [now, setNow] = useState(Date.now);
   const answer = read.status === "ready" ? read.answer : null;
@@ -37,5 +34,5 @@ export function StoragePage() {
     void measureStorage().finally(() => setMeasuring(false));
   };
   return <StorageView answer={answer} fetchedAt={read.status === "ready" ? read.fetchedAt : now} now={now} nameOf={(id) => names.get(id)}
-    team={ctx.team} measuring={measuring} onMeasure={measure} />;
+    measuring={measuring} onMeasure={measure} />;
 }

@@ -3,9 +3,9 @@ import { EMPTY_ONBOARDING, type OnboardingStatus } from "@/lib/onboarding";
 import { withTourReset } from "@/lib/guided-tour";
 import { DESKTOP_NOTICES } from "../../electron/desktop-prefs.mjs";
 import { TEAM_PERSONAL_HINTS } from "../../shared/cloud-hints";
-import { ANNOUNCEMENT_NOTICE, CLOUD_OFFER_NOTICE, dismissNotice, EARLIER_WHATS_NEW_NOTICE, FOLLOWERS, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice,
+import { ANNOUNCEMENT_NOTICE, CLOUD_OFFER_NOTICE, dismissNotice, EARLIER_WHATS_NEW_NOTICE, FOLLOWERS, launchNotice, markLaunchNotice,
   MUST_ACT, nextNotice, noticeSeen, NOTICES, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, skipWhatsNew,
-  STAR_NOTICE, TEAM_NEWS_NOTICE, TEAMS_NOTICE, TOGETHER_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
+  STAR_NOTICE, TEAMS_NOTICE, TOGETHER_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
 
 let storage: Map<string, string>, session: Map<string, string>;
 beforeEach(() => {
@@ -16,12 +16,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const record = (hintsSeen: string[] = []): OnboardingStatus => ({ ...EMPTY_ONBOARDING, completedAt: "2026-09-01", version: 1, hintsSeen });
-const facts = (over: Partial<NoticeFacts> = {}): NoticeFacts => ({ [GROK_MOVE_NOTICE]: false, [WHATS_NEW_NOTICE]: false, [TEAM_NEWS_NOTICE]: false, [SIMPLE_MODE_NOTICE]: false,
+const facts = (over: Partial<NoticeFacts> = {}): NoticeFacts => ({ [WHATS_NEW_NOTICE]: false, [SIMPLE_MODE_NOTICE]: false,
   [TWO_PLACES_NOTICE]: false, [TOGETHER_NOTICE]: false, [ANNOUNCEMENT_NOTICE]: false, [STAR_NOTICE]: false, ...over });
 const none = () => false;
 
 it("is one queue, in this order, and a notice whose answer is unknown holds everything lower", () => {
-  expect(NOTICES).toEqual([GROK_MOVE_NOTICE, WHATS_NEW_NOTICE, TEAM_NEWS_NOTICE, SIMPLE_MODE_NOTICE, TWO_PLACES_NOTICE, TOGETHER_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
+  expect(NOTICES).toEqual([WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, TWO_PLACES_NOTICE, TOGETHER_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
   const all = Object.fromEntries(NOTICES.map((id) => [id, true])) as NoticeFacts;
   for (const [index, id] of NOTICES.entries()) {
     const before = new Set<NoticeId>(NOTICES.slice(0, index));
@@ -30,13 +30,11 @@ it("is one queue, in this order, and a notice whose answer is unknown holds ever
   }
   expect(nextNotice(all, () => true)).toBeNull();
   expect(nextNotice(facts(), none)).toBeNull();
-  expect(GROK_MOVE_NOTICE).toBe("grok-move-2026-11");
   expect(WHATS_NEW_NOTICE).toBe("whats-new-2026-12");
-  expect(TEAM_NEWS_NOTICE).toBe("team-news-2026-12");
 });
 
-it("the Grok Bot move is one the desktop keeps for its every page, as What's new is; a retired card's id stays for Clouds on an older version", () => {
-  expect(DESKTOP_NOTICES).toEqual([EARLIER_WHATS_NEW_NOTICE, "boat-credit-2026-11", GROK_MOVE_NOTICE, "modelgo-offer-2026-11", TEAMS_NOTICE, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, "modelgo-offer-2026-12",
+it("the desktop keeps What's new for its every page; a retired card's id stays for Clouds on an older version", () => {
+  expect(DESKTOP_NOTICES).toEqual([EARLIER_WHATS_NEW_NOTICE, "boat-credit-2026-11", "grok-move-2026-11", "modelgo-offer-2026-11", TEAMS_NOTICE, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, "modelgo-offer-2026-12",
     CLOUD_OFFER_NOTICE, WHATS_NEW_NOTICE]);
 });
 
@@ -47,10 +45,9 @@ it("one notice a launch: only an announcement card follows it", () => {
   expect(nextNotice(both, none, WHATS_NEW_NOTICE), "a reload while it is up shows it again").toBe(WHATS_NEW_NOTICE);
   expect(nextNotice(both, (id) => id === WHATS_NEW_NOTICE), "the next launch").toBe(TOGETHER_NOTICE);
   expect([...FOLLOWERS]).toEqual([ANNOUNCEMENT_NOTICE]);
-  expect([...MUST_ACT]).toEqual([GROK_MOVE_NOTICE]);
+  expect([...MUST_ACT]).toEqual([]);
   const card = facts({ [WHATS_NEW_NOTICE]: true, [ANNOUNCEMENT_NOTICE]: true, [STAR_NOTICE]: true });
   expect(nextNotice(card, (id) => id === WHATS_NEW_NOTICE, WHATS_NEW_NOTICE, true), "follows a closed What's new").toBe(ANNOUNCEMENT_NOTICE);
-  expect(nextNotice({ ...card, [GROK_MOVE_NOTICE]: true }, (id) => id === WHATS_NEW_NOTICE, WHATS_NEW_NOTICE, true), "held for the launch of a notice to act on").toBeNull();
 });
 
 it("a launch keeps the notice it showed first for the window's session; storage that throws keeps it for the page", () => {
@@ -92,6 +89,12 @@ it("someone has used the app before when a conversation from before this launch 
   expect(usedBefore([{ tasks: [task(launch, 3)] }], launch)).toBe(false);
   expect(usedBefore([{ tasks: [task(launch - 1, 0), task(launch - 1)] }, {}], launch)).toBe(false);
   expect(usedBefore([{}, { tasks: [task(launch + 5, 2), task(launch - 9, 2)] }], launch)).toBe(true);
+});
+
+it("the Grok Bot move is gone from the queue; its id stays only where the desktop's record reads it", () => {
+  expect(NOTICES as readonly string[]).not.toContain("grok-move-2026-11");
+  expect(MUST_ACT as readonly string[]).not.toContain("grok-move-2026-11");
+  expect(DESKTOP_NOTICES).toContain("grok-move-2026-11");
 });
 
 it("the sponsor's cards and the Product Hunt card are gone from the queue; their ids stay only where Clouds on an older version and the desktop's record read them", () => {

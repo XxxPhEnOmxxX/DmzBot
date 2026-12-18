@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Message } from "../store.ts";
+import { userErrorThrown } from "../user-errors.ts";
 import { createReactionRoutes, type ReactionRouteDeps } from "./reactions.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -23,7 +24,6 @@ async function fixture(overrides: Partial<ReactionRouteDeps> = {}) {
       return { message: { ...MESSAGE, reactions: [{ emoji: input.emoji, by: input.reactor.by }] }, delivery: "started" };
     },
     reactorFor: () => ({ by: "p_alice", name: "alice@example.test" }),
-    cloudGuestSendRefusal: () => null,
     ...overrides,
   };
   const routes = [createReactionRoutes(deps)];
@@ -68,15 +68,17 @@ describe("POST /api/threads/:threadId/messages/:messageId/reactions", () => {
     expect(calls).toEqual([]);
   });
 
-  it("refuses a Cloud guest in a conversation they did not start", async () => {
-    const { calls, send } = await fixture({ cloudGuestSendRefusal: () => "On this Cloud you can only write in conversations you started. Start a new conversation with this bot." });
-    expect(await send({ emoji: "👍" })).toEqual({ status: 403, body: { error: "On this Cloud you can only write in conversations you started. Start a new conversation with this bot." } });
-    expect(calls).toEqual([]);
-  });
-
   it("answers a refused delivery with its status and code", async () => {
     const { send } = await fixture({ react: async () => { throw Object.assign(new Error("this workspace has reached its monthly spend limit"), { status: 409, code: "spend_cap" }); } });
     expect(await send({ emoji: "👍" })).toEqual({ status: 409, body: { error: "this workspace has reached its monthly spend limit", code: "spend_cap" } });
+  });
+
+  it("carries the key and params of a refusal that has them, so the app words it in the person's language", async () => {
+    const { send } = await fixture({ react: async () => { throw Object.assign(userErrorThrown("serverError.spend.limitReached", { limit: "$5.00" }), { status: 409, code: "spend_cap" }); } });
+    const sent = await send({ emoji: "👍" });
+    expect(sent.status).toBe(409);
+    expect(sent.body).toMatchObject({ code: "spend_cap", errorKey: "serverError.spend.limitReached", errorParams: { limit: "$5.00" } });
+    expect(sent.body.error).toContain("$5.00");
   });
 
   it("leaves every other path and method to the routes after it", async () => {

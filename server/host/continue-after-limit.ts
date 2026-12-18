@@ -60,9 +60,10 @@ export function createContinueAfterLimit(deps: ContinueAfterLimitDeps) {
       if (limits.threadTitle(node.botId, node.threadId) === null) return false;
       const who = deps.botName(child.botId) ?? "a teammate";
       try {
-        const made = await continueAfterReset(limits, node.botId, node.threadId, undefined, { engine: limit.engine, who });
+        const made = await continueAfterReset(limits, node.botId, node.threadId, undefined, { engine: limit.engine, who }, node.id);
         if (!made.ok) warn("pick up after a teammate's limit:", made.error);
-        return made.ok;
+        // Paused for want of a person, it wakes nobody.
+        return made.ok && made.routine?.pausedReason === undefined;
       } catch (error) {
         warn("pick up after a teammate's limit:", error);
         return false;

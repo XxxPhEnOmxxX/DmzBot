@@ -7,13 +7,10 @@ import { waitForExit } from "./testing/cleanup.ts";
 type SavedBot = { id: string; approvalMode?: string; alwaysAllow?: string[]; toolScope?: { allow: string[] | null; deny: string[] } };
 
 it("has a permission taken back through the settings route on disk when the route answers, with the server killed at once", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const data = await response.json() as { bot: { id: string } };
+    const response = await fixture.api!(method, path, body);
+    const data = response.body as { bot: { id: string } };
     expect(response.status, JSON.stringify(data)).toBe(status);
     return data;
   };

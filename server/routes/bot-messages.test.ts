@@ -21,7 +21,7 @@ import { Store, type Message } from "../store.ts";
 import { sendingSession } from "../sending-sessions.ts";
 import { ownWindowLine } from "../own-window-sends.ts";
 import { typedWords } from "../typed-sends.ts";
-import { USER_ERROR } from "../user-errors.ts";
+import { USER_ERROR, userErrorThrown } from "../user-errors.ts";
 import { BROWSER_PAGE_SOURCE, BROWSER_TAB_SOURCE } from "../browser-page.ts";
 import { createBotMessageRoutes, type BotMessageRouteDeps } from "./bot-messages.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -60,7 +60,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     prompts: string[];
     started: Array<{ text: string; opts: StartOpts }>;
     relayed: Array<Parameters<BotMessageRouteDeps["relayedReaction"]>>;
-    serverPresses: Array<{ threadId: string; messageId: string; type: string }>; serverAnswer: "handled" | "refused" | null; records: string | null;
+    serverPresses: Array<{ threadId: string; messageId: string; type: string }>; serverAnswer: "handled" | "refused" | "someone-elses" | null; records: string | null;
     fromPhone: boolean; phoneSends: string[]; setupSaw: boolean[];
   } = { accepted: [], hold: null, refuse: null, busy: false, prompts: [], started: [], relayed: [], serverPresses: [], serverAnswer: null, records: null, fromPhone: false, phoneSends: [], setupSaw: [] };
   const startTurn: BotMessageRouteDeps["startTurn"] = async (botId, text, opts = {}) => {
@@ -224,6 +224,28 @@ describe("POST /api/threads/:id/respond skill batches", () => {
   });
 });
 
+describe("POST /api/threads/:id/respond, a late answer at the spend limit", () => {
+  it("refuses with the key and the amount for the person's language, not only the English", async () => {
+    let f!: Awaited<ReturnType<typeof fixture>>;
+    f = await fixture({
+      requestBehavior: (value: unknown) => value === "answer" ? value : null,
+      answeredIn: (thread: string) => thread,
+      cardAnswerRefusal: () => null,
+      answeringCardAs: async (_auth: unknown, _thread: string, _request: string, work: () => Promise<unknown>) => await work(),
+      resolveAndSendTrust: () => false,
+      resolveSkillRequest: () => ({ claimed: false }),
+      sendSkillResolution: () => false,
+      harnessCardOutcome: async () => null,
+      botForThread: (botId: string) => f.store.bot(botId),
+      answerRequest: async () => "unavailable",
+      deliverLateQuestionAnswer: async () => { throw Object.assign(userErrorThrown("serverError.spend.limitReached", { limit: "US$\u00a05,00" }), { status: 409, code: "spend_cap" }); },
+    });
+    f.store.appendMessage(f.threadId, { role: "bot", kind: "options", card: { title: "Q", subtitle: "Send it?", options: ["Yes", "No"], requestId: "q1", requestType: "question" } });
+    const answer = await f.respond({ requestId: "q1", behavior: "answer", message: "Yes" });
+    expect(answer).toMatchObject({ status: 409, body: { errorKey: "serverError.spend.limitReached", errorParams: { limit: "US$\u00a05,00" } } });
+  });
+});
+
 describe("a /refine message", () => {
   it("goes to the skill review, not the bot: saved in the chat, acknowledged, then the review's result", async () => {
     const lines: string[] = [];
@@ -349,16 +371,8 @@ describe("POST /api/bots/:id/context", () => {
 });
 
 describe("editing a message with no AI", () => {
-  it("says what a Send says on a team, and starts no turn", async () => {
-    const line = "Olive needs to connect an AI before bots can answer. I've told them.";
-    const { store, threadId, state, edit } = await fixture({ registry: { get: () => undefined }, noAiRefusal: () => Object.assign(new Error(line), { status: 409, code: "no_ai" }) });
-    const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
-    expect(await edit(sent.id, { threadId, text: "Hello again" })).toMatchObject({ status: 409, body: { error: line } });
-    expect(state.started).toEqual([]);
-  });
-
-  it("keeps its own words off a team", async () => {
-    const { store, threadId, edit } = await fixture({ registry: { get: () => undefined }, noAiRefusal: () => null });
+  it("says the model is unavailable", async () => {
+    const { store, threadId, edit } = await fixture({ registry: { get: () => undefined } });
     const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
     expect((await edit(sent.id, { threadId, text: "Hello again" })).body.error).toContain("is unavailable");
   });
@@ -448,13 +462,6 @@ describe("running a request again where several people write", () => {
     expect((await edit(asked(store, threadId).id, { threadId, text: "Draft the launch post" })).body).toEqual({ error: "Only Priya or an admin can run this request again.", code: "retry_not_yours" });
   });
 
-  it("leaves a private chat to whoever started it", async () => {
-    const { store, threadId, state, edit } = await fixture({ ...team({ person: PRIYA, admin: false }, false), cloudThreadRefusal: () => "On this Cloud you can only change conversations you started." });
-    const request = asked(store, threadId);
-    expect(await edit(request.id, { threadId, text: request.text })).toEqual({ status: 403, body: { error: "On this Cloud you can only change conversations you started." } });
-    expect(state.started).toEqual([]);
-  });
-
   it("changes nothing in a private chat or on a personal install", async () => {
     for (const over of [team({ person: TOM, admin: false }, false), {}]) {
       const { store, threadId, edit } = await fixture(over);
@@ -533,7 +540,11 @@ describe("POST /api/bots/:id/messages with widgetAction", () => {
     expect(state.accepted).toEqual([]);
     expect(sent()).toEqual([]);
     state.serverAnswer = "refused";
-    expect((await post(press)).status).toBe(403);
+    const refused = await post(press);
+    expect(refused).toMatchObject({ status: 403, body: { errorKey: "serverError.chat.ownerOrAdmin" } });
+    // A card that is another person's says so, in place of naming the owner or an admin, who may not press it either.
+    state.serverAnswer = "someone-elses";
+    expect(await post(press)).toMatchObject({ status: 403, body: { errorKey: "serverError.chat.someoneElsesCard" } });
     const other = store.createBot({ name: "Other" });
     const theirs = show("routineForm", other.threadId);
     state.serverPresses.length = 0;

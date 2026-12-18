@@ -5,14 +5,18 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 
 it("stops the teammates working for a request when the person stops the chat that asked, with no late results", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") =>
-    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const api = async (path: string) => {
+    const response = await fixtureFetch(`${session.info.url}${path}`, {}, session.auth!);
+    const result = await response.json() as any;
+    expect(response.ok, `${path}: ${JSON.stringify(result)}`).toBe(true);
+    return result;
+  };
   try {
     const post = (await cli("new-bot", "--name", "Post")).bot;
     const cos = (await cli("new-bot", "--name", "Chief of staff")).bot;
@@ -27,7 +31,7 @@ it("stops the teammates working for a request when the person stops the chat tha
     const evidence = (): any[] => existsSync(`${planPath}.evidence.jsonl`)
       ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
     const messages = async (threadId: string) => (await api(`/api/threads/${threadId}/messages`)).messages as any[];
-    const busy = async (id: string) => ((await api("/api/bots?messages=0", undefined, "GET")).bots as any[]).find((bot) => bot.id === id)?.busy;
+    const busy = async (id: string) => ((await api("/api/bots?messages=0")).bots as any[]).find((bot) => bot.id === id)?.busy;
     const helpers = () => readHandoffs(session.info.dataDir).filter((node) => node.parentId);
 
     await cli("send", "--bot", post.id, "--task", post.activeTaskId, "--text", "S1-JOB: fetch my mail");

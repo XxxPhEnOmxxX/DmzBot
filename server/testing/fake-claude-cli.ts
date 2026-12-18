@@ -4,6 +4,8 @@
 //     | stale-session (--resume answers 2.1.295's no-session error result, no init, stays up)
 //     | error-result | resume-dies-after-init | stream (partial deltas plus subagent noise)
 //     | not-logged-in (2.1.296's frames) | api-error | usage-limit (2.1.295's usage_limit_reached frames)
+//     | model-call (one model call as --include-partial-messages streams it: message_start "msg-call" writing 300 cache
+//     tokens, thinking_tokens estimates 40, 70 and a new block's 25, the text, its assistant frame and message_delta)
 //   FAKE_CLAUDE_API_ERROR  text for the api-error frame (default: overloaded)
 //   FAKE_CLAUDE_API_ERROR_KIND  the api-error frame's `error` (default: unknown); FAKE_CLAUDE_API_ERROR_STATUS its result's
 //     api_error_status; FAKE_CLAUDE_NO_TERMINAL_REASON=1: the result has no terminal_reason, only stop_reason "stop_sequence"
@@ -1392,6 +1394,19 @@ const playTurnNow = (prompt: JsonValue, late = false) => {
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "task-plan", is_error: true, content: "CHILD_TWO_FAILURE" }] } });
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "task-explore", content: "CHILD_ONE_REPORT" }] } });
     out({ type: "assistant", message: { content: [{ type: "text", text: "Parent answer." }], usage } });
+    finish();
+    return;
+  }
+
+  if (mode === "model-call") {
+    const callUsage = { input_tokens: 10, cache_read_input_tokens: 2, cache_creation_input_tokens: 300, output_tokens: 1 };
+    const event = (e: unknown) => out({ type: "stream_event", event: e, parent_tool_use_id: null, session_id: sessionId });
+    event({ type: "message_start", message: { id: "msg-call", usage: callUsage } });
+    for (const estimated of [40, 70, 25]) out({ type: "system", subtype: "thinking_tokens", estimated_tokens: estimated, session_id: sessionId });
+    event({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: replyParts[0] ?? "" } });
+    out({ type: "assistant", message: { id: "msg-call", content: [{ type: "text", text: replyParts[0] ?? "" }], usage: callUsage } });
+    event({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } });
+    event({ type: "message_stop" });
     finish();
     return;
   }

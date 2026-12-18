@@ -23,7 +23,7 @@ const bot = (id: string, extra: Partial<VisibilityBot> & { hidden?: boolean; def
   ({ id, threadId: `t-${id}`, section: "Sales", visibility: "admins", access: { everyone: "none", people: {} }, ...extra });
 const member = (email: string): Viewer => ({ kind: "member", email });
 const seen = (bots: VisibilityBot[], email: string, groups: VisibilityGroup[] = []) => new VisibleSet(bots, groups, member(email), undefined, TEAM, RULE);
-const session = (email: string, scopes: RequestAuth["scopes"] = ["client"]): RequestAuth =>
+const session = (email: string, scopes: readonly ("admin" | "client")[] = ["client"]): RequestAuth =>
   ({ kind: "session", scopes, session: { id: "s", email, membershipAuthority: "team" } } as unknown as RequestAuth);
 
 beforeEach(() => {
@@ -181,7 +181,7 @@ describe("who may change a department's people and brief", () => {
     wireBot: (record) => record as never,
     visibleFor: () => ({ everything: false, member: true, sections: () => ["Sales"] }),
     mayManage: mayManageDepartment,
-    mayEditBot: (auth, botId) => auth.kind === "loopback" || auth.scopes.includes("admin") || editable.has(botId),
+    mayEditBot: (auth, botId) => auth.kind !== "session" || auth.scopes.includes("admin") || editable.has(botId),
     peopleChanged: (section) => { broadcasts.push(section); },
   });
   const put = (auth: RequestAuth, section: string, people: unknown[]) =>
@@ -282,10 +282,10 @@ describe("who may change a department's people and brief", () => {
 describe("a department's own group opens for its people", () => {
   const opened: string[] = [];
   const routes = () => createGroupRoutes({
-    store: { sections: ["Sales", "Support"] } as never, cloudHome: false,
+    store: { sections: ["Sales", "Support"] } as never,
     // Leo sees a Sales bot shared with him personally, so Sales is among his sections.
     visibleFor: () => ({ everything: false, sections: (all: readonly string[]) => [...all] }) as never,
-    actorKey: () => "", threadStarters: { set: () => {} }, createChannel: () => { throw new Error("unused"); }, publicGroupState: (group) => group as never,
+    createChannel: () => { throw new Error("unused"); }, publicGroupState: (group) => group as never,
     mayOpenDepartment: mayOpenDepartmentGroup,
     ensureDefaultGroup: (target) => { opened.push(target.kind === "department" ? target.section : "team"); return { error: "stop here", status: 418 }; },
   });

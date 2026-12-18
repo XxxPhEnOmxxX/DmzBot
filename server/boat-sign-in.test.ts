@@ -646,7 +646,7 @@ describe("on the server", () => {
   const make = (more: Partial<Parameters<typeof createBoatSignInHost>[0]> = {}) => {
     cfg = loadConfig();
     host = createBoatSignInHost({
-      desktop: true, hosted: false, port: PORT, dataDir: dir, cfg, env: {}, refresh: () => { Object.assign(cfg, loadConfig()); },
+      desktop: true, port: PORT, dataDir: dir, cfg, env: {}, refresh: () => { Object.assign(cfg, loadConfig()); },
       managedBoatOwners: () => [], operationConflict: () => null, transitions, post: () => false, ...more,
     });
     // The clock of the host's own sign-in is the real one; nothing below waits on it.
@@ -766,8 +766,8 @@ describe("on the server", () => {
     expect((await call("GET", "/api/config")).status).toBe(0);
   });
 
-  it("is not offered on a self-hosted server, a hosted Cloud or any other port: paste a key only", async () => {
-    for (const more of [{ desktop: false }, { hosted: true }, { port: 5199 }, { port: 8800 }]) {
+  it("is not offered on a self-hosted server or any other port: paste a key only", async () => {
+    for (const more of [{ desktop: false }, { port: 5199 }, { port: 8800 }]) {
       make(more);
       // Exactly what the config said before sign-in existed: nothing added.
       expect(host.statusPart(), JSON.stringify(more)).toEqual({});

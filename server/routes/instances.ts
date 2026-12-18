@@ -44,7 +44,6 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { productName } from "../brand.ts";
 import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import { botBox } from "../bot-box/box.ts";
-import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { completeFromBody, type ProviderAuthSessions } from "../provider-auth-sessions.ts";
 import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
 import { fromPairedDevice, isLoopbackHost, isProxied, may } from "../request-auth.ts";
@@ -64,7 +63,6 @@ export interface InstanceRouteDeps {
   registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots" | "onWrongCli">;
   sessions: Pick<SessionRegistry, "isLive">;
   providerAuthSessions: Pick<ProviderAuthSessions, "status" | "start" | "revokeOwner" | "signOut" | "complete" | "cancel">;
-  hostedModels: boolean;
   providerConfigBusy: BusyFlag;
   providerInstancesChanging: Pick<Set<string>, "add" | "delete">;
   describeInstances(): Promise<unknown>;
@@ -107,7 +105,7 @@ function memberInstances(described: unknown): unknown[] {
     ...(instance.ownSignIn ? { ownSignIn: true, ...(instance.authentication ? { authentication: instance.authentication } : {}) } : {}),
     ...(instance.icon ? { icon: instance.icon } : {}), ...(instance.access ? { access: instance.access } : {}),
     models: instance.models, ...(instance.capabilities ? { capabilities: instance.capabilities } : {}),
-    snapshot: { state: instance.snapshot?.state, ...(typeof instance.snapshot?.authenticated === "boolean" ? { authenticated: instance.snapshot.authenticated } : {}) },
+    snapshot: { state: instance.snapshot?.state, ...(instance.snapshot?.busy ? { busy: true } : {}), ...(typeof instance.snapshot?.authenticated === "boolean" ? { authenticated: instance.snapshot.authenticated } : {}) },
   }));
 }
 
@@ -127,13 +125,12 @@ const phoneMayName = (url: string): boolean => keySafeUrl(url, "") !== null;
 
 export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const {
-    store, cfg, registry, sessions, providerAuthSessions, hostedModels, providerConfigBusy, providerInstancesChanging,
+    store, cfg, registry, sessions, providerAuthSessions, providerConfigBusy, providerInstancesChanging,
     persistProviderInstance, configStatus, broadcast, testCliBinary, cliProbeEnvironment, threadBusy,
     botForThread, activeGroupTurnForBot,
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
-  const describeInstances = async () => hostedModels ? deps.describeInstances()
-    : withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
+  const describeInstances = async () => withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const providerInUse = (instanceId: string): boolean => cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) =>
     bot.modelSelection.instanceId === instanceId || bot.fallback?.some(candidate => candidate.instanceId === instanceId) || store.tasks(bot.id).some((task) => task.modelSelection?.instanceId === instanceId)) ||
@@ -194,7 +191,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       return json(res, 200, { instances: await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns), claudeSignIn: claudeSignIn() });
     }
     if (method === "GET" && path === "/api/instances/ollama") {
-      if (hostedModels || !may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });
+      if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });
       const asked = url.searchParams.get("url")?.trim();
       const address = asked ? endpointBaseUrl(asked) : null;
       if (asked && !address) return json(res, 400, { error: "Enter an http or https address, such as http://127.0.0.1:11434." });
@@ -203,7 +200,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
     if (method === "GET" && path === "/api/health/engines") return json(res, 200, await countEngines(describeInstances, deps.boxRefusing));
     const companyMutation = /^\/api\/instances\/(company\.[\w.-]+)(?:\/|$)/.exec(path);
-    if (hostedModels && path.startsWith("/api/instances/") && method !== "GET") return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
     if (companyMutation && method !== "GET") return json(res, 403, { error: "Company accounts are read-only here. Manage this connection in desktop Settings." });
 
     const instanceIconPatch = /^\/api\/instances\/([\w.-]+)\/icon$/.exec(path);

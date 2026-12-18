@@ -49,8 +49,5 @@ describe("loopbackNavigationHint", () => {
     expect(loopbackNavigationHint(...failed, {})).toMatch(/Settings → Desktops & browser → Built-in browser/);
     // The desktop app: the browser and its loopback are the person's own computer.
     expect(loopbackNavigationHint(...failed, { DMZ_DESKTOP_PARENT: "1" })).toBe("");
-    // A Cloud home has no "Open sites on this server" row.
-    expect(loopbackNavigationHint(...failed, { DMZ_CLOUD_ROLE: "home" })).toBe("");
-    expect(loopbackNavigationHint(...failed, { DMZ_CLOUD_MACHINE_ID: "m-1" })).toBe("");
   });
 });

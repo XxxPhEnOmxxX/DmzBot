@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { rebuiltSessionNotice } from "./resume-recovery.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 /** Pesto's account, as the CLI's rate_limit_event reported it on Oct 9. */
 const weekly = (resetsAt: number) => ({
@@ -20,19 +21,19 @@ const LIMIT_WITH_RESET = /This Claude account has reached its weekly limit, whic
  * names for it, most specific first; any other turn is a happy one. Every
  * turn dumps to <thread>-<bot>.json. */
 async function launch() {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
+    const response = await fixtureFetch(url + path, {
       method,
-      headers: { "content-type": "application/json", origin: url },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.ok, `${method} ${path} ${response.status}: ${JSON.stringify(value)}`).toBe(true);
     return value;
   };
-  const control = (args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
   const modes = join(dataDir, "fake-modes.json");
   writeFileSync(modes, "{}");
@@ -102,15 +103,20 @@ async function launch() {
     for (const proxy of proxies) proxy.kill();
     await fixture.close();
   };
-  return { api, control, messages, play, told, handOff, close };
+  // A bot's department is an admin's to set, which the fixture's script token is not: the owner's session makes it.
+  const opsBot = async (name: string) => {
+    const { bot } = await api("POST", "/api/bots", { name, section: "Ops" });
+    return { ...bot, activeTaskId: bot.threadId as string };
+  };
+  return { api, control, opsBot, messages, play, told, handOff, close };
 }
 
 it("reports an account's weekly limit with its reset to the person and the Chief, never as setup or an update", async () => {
-  const { api, control, messages, play, told, close } = await launch();
+  const { api, control, opsBot, messages, play, told, close } = await launch();
   try {
-    const chief = (await control(["new-bot", "--name", "Tango", "--section", "Ops"])).bot;
+    const chief = await opsBot("Tango");
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
-    const pesto = (await control(["new-bot", "--name", "Pesto", "--section", "Ops"])).bot;
+    const pesto = await opsBot("Pesto");
     play(pesto.id, "usage-limit", weekly(Math.floor(Date.now() / 1000) + 3 * 86_400));
 
     await control(["send", "--bot", pesto.id, "--text", "Hey talk to @Tango"]);
@@ -135,10 +141,10 @@ it("reports an account's weekly limit with its reset to the person and the Chief
 }, 120_000);
 
 it("tells a Chief whose teammate is past its weekly limit which limit it is and when it resets", async () => {
-  const { control, handOff, close } = await launch();
+  const { control, opsBot, handOff, close } = await launch();
   try {
-    const chief = (await control(["new-bot", "--name", "Tango", "--section", "Ops"])).bot;
-    const pesto = (await control(["new-bot", "--name", "Pesto", "--section", "Ops"])).bot;
+    const chief = await opsBot("Tango");
+    const pesto = await opsBot("Pesto");
     const resumed = await handOff(chief.activeTaskId, chief, pesto, () => control(["send", "--bot", chief.id, "--text", "Have Pesto draft the launch note."]));
     expect(resumed).toMatch(LIMIT_WITH_RESET);
     expect(resumed).not.toMatch(/\bquota\b|stop_sequence|update_required/);
@@ -148,10 +154,10 @@ it("tells a Chief whose teammate is past its weekly limit which limit it is and 
 }, 120_000);
 
 it("tells a room's coordinator that a teammate is past its weekly limit, with the reset", async () => {
-  const { api, control, handOff, close } = await launch();
+  const { api, opsBot, handOff, close } = await launch();
   try {
-    const chief = (await control(["new-bot", "--name", "Tango", "--section", "Ops"])).bot;
-    const pesto = (await control(["new-bot", "--name", "Pesto", "--section", "Ops"])).bot;
+    const chief = await opsBot("Tango");
+    const pesto = await opsBot("Pesto");
     const room = (await api("POST", "/api/groups", {
       name: "Launch", memberIds: [chief.id, pesto.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: chief.id } },
     })).group;

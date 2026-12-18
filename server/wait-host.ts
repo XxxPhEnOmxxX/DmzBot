@@ -4,7 +4,7 @@ import type { Notification } from "../shared/notification.ts";
 import { buildNotification } from "./notify.ts";
 import type { RoutineManager, RoutineRun } from "./routines.ts";
 import type { BotRecord, Store } from "./store.ts";
-import type { WaitManager, WaitManagerOptions, WaitSetBy } from "./waits.ts";
+import type { WaitManager, WaitManagerOptions } from "./waits.ts";
 
 export interface WaitHostDeps {
   store: Pick<Store, "appendMessage" | "patchMessage" | "patchTask" | "messagesFor" | "bot">;
@@ -14,17 +14,15 @@ export interface WaitHostDeps {
   wrote(bot: BotRecord, threadId: string): void;
   notify(notification: Notification | null): void;
   enqueue(input: Parameters<RoutineManager["enqueueWebhook"]>[0]): { id: string };
-  cloudHome: boolean;
   now?: () => number;
 }
 
-/** The chat a wait's follow-up run works in: the one it was asked in, never on a Cloud home or in a room. */
+/** The chat a wait's follow-up run works in: the one it was asked in, never in a room. */
 export function waitRunChat(
   run: Pick<RoutineRun, "botId" | "resultsThreadId">,
   directChat: (botId: string, threadId: string) => boolean,
-  cloudHome: boolean,
 ): string | null {
-  if (cloudHome || !run.resultsThreadId) return null;
+  if (!run.resultsThreadId) return null;
   return directChat(run.botId, run.resultsThreadId) ? run.resultsThreadId : null;
 }
 
@@ -51,24 +49,6 @@ export function waitLineFields(
     && run.deliveryId && run.webhookId === `wait:${run.deliveryId}` ? { waitId: run.deliveryId } : {};
 }
 
-/**
- * Security invariant: whose turn sets a wait, from the harness's records only, so its follow-up is that person's work
- * and not an outside event's. A person's own request, in a turn no outside event drove, proves it; so
- * does the verified follow-up of a wait that carried it, which keeps what that wait had, however many waits deep. A
- * guest's turn, a routine's run, an outside event's run and a follow-up of any of them prove nothing.
- */
-export function waitSetBy(turn: {
-  personStarted: boolean; guest: boolean; outsideDriven: boolean;
-  /** The run this conversation is working in now, and whether this turn is that wait's verified follow-up. */
-  run: Pick<RoutineRun, "eventSource" | "waitSetBy"> | null; continuation: boolean;
-  /** Only the Cloud's owner has spoken in this conversation: a routine made here would be theirs. */
-  ownerOnly: () => boolean;
-}): WaitSetBy | undefined {
-  if (turn.guest || turn.outsideDriven) return undefined;
-  if (turn.run) return turn.continuation && turn.run.eventSource === "wait" ? turn.run.waitSetBy : undefined;
-  if (!turn.personStarted) return undefined;
-  return turn.ownerOnly() ? "owner" : "person";
-}
 
 interface WaitRunOwner {
   automationRunId?: string;
@@ -158,8 +138,7 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
         deliveryId: wait.id,
         receivedAt: now(),
         eventSource: "wait",
-        ...(wait.setBy ? { waitSetBy: wait.setBy } : {}),
-        ...(deps.cloudHome ? {} : { resultsThreadId: wait.threadId }),
+        resultsThreadId: wait.threadId,
       });
     },
     showCard(wait) {

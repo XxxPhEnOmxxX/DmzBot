@@ -19,7 +19,7 @@ afterEach(async () => {
 const SECRET = "sk-test-0123456789";
 
 async function serve(options: {
-  hosted?: boolean; botInstance?: string; botBusy?: boolean; auth?: RequestAuth;
+  botInstance?: string; botBusy?: boolean; auth?: RequestAuth;
   readable?: (config: { url: string; key: string }) => Promise<boolean>;
   models?: (instanceId: string, config: unknown, refresh: boolean) => Promise<unknown>;
 } = {}) {
@@ -35,7 +35,6 @@ async function serve(options: {
     cfg,
     registry: { refreshModels: async (instanceId: string) => { refreshed.push(instanceId); return true; } },
     endpointModelsReadable: options.readable ?? (async () => true),
-    hostedModels: Boolean(options.hosted),
     providerConfigBusy: { get: () => busy, set: (value: boolean) => { busy = value; } },
     providerInstancesChanging: new Set<string>(),
     describeInstances: async () => Promise.all(Object.entries(cfg.instances ?? {}).map(async ([instanceId, entry]) => ({
@@ -165,11 +164,6 @@ describe("added OpenAI-compatible servers", () => {
     expect(Object.keys(cfg.instances ?? {}).filter((id) => id.startsWith("openai-compat-"))).toHaveLength(1);
   });
 
-  it("is read-only on a hosted server", async () => {
-    const { cfg, call } = await serve({ hosted: true });
-    expect((await call("POST", "/api/instances/openai-compat", add)).status).toBe(403);
-    expect(Object.keys(cfg.instances ?? {})).toEqual(["openaiCompat", "claude"]);
-  });
 });
 
 describe("changing an added server's base URL", () => {
@@ -330,7 +324,7 @@ describe("changing an added server's base URL", () => {
     expect(persisted).toEqual([]);
   });
 
-  it("is refused for the built-in slot, other engines, a client without admin and a hosted server", async () => {
+  it("is refused for the built-in slot, other engines and a client without admin", async () => {
     const { cfg, call } = await serve();
     seed(cfg);
     expect((await call("PATCH", "/api/instances/openaiCompat", { url: "https://x.example/v1", apiKey: "k" })).status).toBe(400);
@@ -338,9 +332,6 @@ describe("changing an added server's base URL", () => {
     const service = await serve({ auth: { kind: "loopback", scopes: ["client"], trust: "service" } });
     seed(service.cfg);
     expect((await service.call("PATCH", `/api/instances/${ID}`, { url: "https://old.example.com/v2" })).status).toBe(403);
-    const hosted = await serve({ hosted: true });
-    seed(hosted.cfg);
-    expect((await hosted.call("PATCH", `/api/instances/${ID}`, { url: "https://old.example.com/v2" })).status).toBe(403);
   });
 });
 

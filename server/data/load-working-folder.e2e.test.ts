@@ -4,23 +4,24 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
 import type { DataPage, DataSheet } from "../../shared/data-surface.ts";
+import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 const key = "data-working-folder-fixture";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 async function api<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { origin: fixture.info.url, "content-type": "application/json", ...headers },
+  const response = await fixtureFetch(fixture.info.url + path, {
+    method, headers: { "content-type": "application/json", ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-  });
+  }, fixture.auth!);
   const result = await response.json();
   expect(response.ok, JSON.stringify(result)).toBe(true);
   return result as T;
 }
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key });
-  expect(await runControlDmz(["doctor", "--url", fixture.info.url])).toMatchObject({ ok: true });
+  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  expect(await runControlDmz(["doctor"], { env: fixture.auth!.env })).toMatchObject({ ok: true });
 }, 60_000);
 
 afterAll(async () => { await fixture?.close(); });

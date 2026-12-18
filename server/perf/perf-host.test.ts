@@ -33,7 +33,7 @@ describe("slow-event log lines", () => {
     const lines: string[] = [];
     const sampler = createProcessSampler({ list: () => null, intervalMs: 60_000, scope: "tree", now: () => clock });
     const host = createPerfHost({
-      dataDir: dir, timer: false, sampler, wholeMachine: false, now: () => clock, log: (line) => lines.push(line),
+      dataDir: dir, timer: false, sampler, now: () => clock, log: (line) => lines.push(line),
       limits: () => { if (!limits) throw new ReferenceError("not made yet"); return limits; },
       bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null },
     });
@@ -58,7 +58,7 @@ describe("the host's guard rails", () => {
     dirs.push(dir);
     const listeners: Array<(event: RuntimeEvent) => void> = [];
     const sampler = createProcessSampler({ list: () => null, intervalMs: 60_000, scope: "tree" });
-    const host = createPerfHost({ dataDir: dir, timer: false, sampler, wholeMachine: false, log: () => {},
+    const host = createPerfHost({ dataDir: dir, timer: false, sampler, log: () => {},
       bus: { subscribe: (listener) => { listeners.push(listener); return () => {}; } }, store: { onChange: () => () => {}, botByThread: () => null } });
     host.timings.flush();
     for (const type of ["turn.started", "turn.completed"]) for (const listener of listeners) listener({ eventId: "e", provider: "codex", threadId: "th_1", createdAt: "", turnId: "tu_1", type, ok: true } as RuntimeEvent);
@@ -75,7 +75,7 @@ describe("the host's guard rails", () => {
     // The view builder itself fails: a limits report whose engines cannot be read, which every view reads on every platform.
     const unreadable = { checkedAt: 0, get engines(): EngineLimitsReport["engines"] { throw new RangeError("x"); } };
     const sampler = createProcessSampler({ list: () => null, intervalMs: 60_000, scope: "tree" });
-    const host = createPerfHost({ dataDir: dir, timer: false, sampler, wholeMachine: false, log: (line) => lines.push(line), limits: () => unreadable,
+    const host = createPerfHost({ dataDir: dir, timer: false, sampler, log: (line) => lines.push(line), limits: () => unreadable,
       bus: { subscribe: (listener) => { listeners.push(listener); return () => {}; } }, store: { onChange: () => () => {}, botByThread: () => { throw new Error("store"); } } });
     expect(() => listeners[0]!({ eventId: "e", provider: "codex", threadId: "th_1", createdAt: "", turnId: "tu_1", type: "turn.started" } as RuntimeEvent)).not.toThrow();
     expect(host.health()).toBeNull();
@@ -91,7 +91,7 @@ describe("the host's guard rails", () => {
     dirs.push(dir);
     const lines: string[] = [];
     const broken = { report: () => { throw new RangeError("x"); }, start() {}, stop() {}, sampleNow: async () => {} } as unknown as ReturnType<typeof createProcessSampler>;
-    const host = createPerfHost({ dataDir: dir, timer: false, sampler: broken, wholeMachine: false, log: (line) => lines.push(line),
+    const host = createPerfHost({ dataDir: dir, timer: false, sampler: broken, log: (line) => lines.push(line),
       bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null } });
     if (process.platform === "win32") {
       expect(host.health()).toMatchObject({ v: 1, process: null });

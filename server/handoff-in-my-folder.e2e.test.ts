@@ -4,17 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("starts a teammate's thread in the delegating bot's project folder by default, and hands off without one when there is none, even when asked", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = session.info;
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
+    const response = await fixtureFetch(url + path, {
       method,
-      headers: { "content-type": "application/json", origin: url },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, session.auth!);
     const value = await response.json() as any;
     expect(response.ok, `${method} ${path} ${response.status}: ${JSON.stringify(value)}`).toBe(true);
     return value;
@@ -64,11 +65,10 @@ it("starts a teammate's thread in the delegating bot's project folder by default
 }, 120_000);
 
 it("keeps a teammate reached only across the department bridge in its own folder, at its own level", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = session.info;
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, session.auth!);
     const value = await response.json() as any;
     expect(response.ok, `${method} ${path} ${response.status}: ${JSON.stringify(value)}`).toBe(true);
     return value;
@@ -78,11 +78,13 @@ it("keeps a teammate reached only across the department bridge in its own folder
     try { return readFileSync(join(dataDir, "room-plan.json.evidence.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; }
   };
   try {
-    const sam = (await cli("new-bot", "--name", "Sam", "--section", "Ops")).bot;
-    const cliff = (await cli("new-bot", "--name", "Cliff", "--section", "Design")).bot;
+    // A department is an admin's to set, so the owner's session creates these bots.
+    const sam = (await api("POST", "/api/bots", { name: "Sam", section: "Ops" })).bot;
+    const cliff = (await api("POST", "/api/bots", { name: "Cliff", section: "Design" })).bot;
     const own = join(dataDir, "cliff-own");
     mkdirSync(own);
-    await api("PATCH", `/api/bots/${sam.id}`, { cwd: site });
+    // Sam is everyone's and Cliff the admins': a bot the person created is otherwise theirs alone, and reaches both.
+    await api("PATCH", `/api/bots/${sam.id}`, { cwd: site, visibility: "everyone" });
     await api("PATCH", `/api/bots/${cliff.id}`, { cwd: own, visibility: "admins", approvalMode: "ask" });
     await api("PUT", "/api/sidebar-sections/coordination", { enabled: true, mode: "all" });
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
@@ -90,14 +92,35 @@ it("keeps a teammate reached only across the department bridge in its own folder
       [cliff.id]: { reply: "Drafted", writeFiles: { "cliff-was-here.txt": "yes" } },
     }));
 
+    const sentBySam = () => evidence().filter((turn) => turn.botId === sam.id && Array.isArray(turn.evidence)).flatMap((turn) => turn.evidence)
+      .filter((entry: any) => entry?.step).map((entry: any) => String(entry.response.result?.content?.[0]?.text ?? JSON.stringify(entry.response)));
+    const ranIn = () => [site, own].filter((folder) => existsSync(join(folder, "cliff-was-here.txt")));
+
+    // From the person's own conversation nothing crosses the bridge at all.
     await api("POST", `/api/bots/${sam.id}/messages`, { text: "Get Cliff drafting in this project." });
-    await expect.poll(() => [site, own].filter((folder) => existsSync(join(folder, "cliff-was-here.txt"))), { timeout: 40_000 }).toEqual([own]);
+    await expect.poll(() => sentBySam().join("\n"), { timeout: 40_000 }).toMatch(/private chat, and work handed to Cliff across departments .* nothing was sent/);
+    await runControlDmz(["wait", "--bot", sam.id, "--task", sam.threadId, "--timeout", "30"], { env: session.auth!.env });
+    expect(ranIn()).toEqual([]);
+
+    // Work a room bot hands Sam outside the room opens a conversation that is nobody's own, in Sam's project folder: from it the bridge carries the work.
+    const boss = (await api("POST", "/api/bots", { name: "Boss", section: "Ops" })).bot;
+    const mate = (await api("POST", "/api/bots", { name: "Mate", section: "Ops" })).bot;
+    for (const bot of [boss, mate]) await api("PATCH", `/api/bots/${bot.id}`, { visibility: "everyone" });
+    writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
+      [boss.id]: { steps: [{ arguments: { bot_ids: [sam.id], message: "Get Cliff drafting.", thread: "new" } }], reply: "Passed on", resumeReply: "Done" },
+      [sam.id]: { steps: [{ arguments: { bot_ids: [cliff.id], message: "Draft the launch post.", thread: "new" } }], reply: "Assigned", resumeReply: "Done" },
+      [cliff.id]: { reply: "Drafted", writeFiles: { "cliff-was-here.txt": "yes" } },
+    }));
+    const { group } = await api("POST", "/api/groups", { name: "Ops room", memberIds: [boss.id, mate.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: boss.id } } });
+    await api("POST", `/api/groups/${group.id}/messages`, { text: "Boss, get the launch post drafted." });
+    await expect.poll(ranIn, { timeout: 40_000 }).toEqual([own]);
+    // Sam hands it on from the project folder, so only the bridge rule keeps Cliff out of it.
+    const opened = (await api("GET", "/api/bots")).bots.find((b: any) => b.id === sam.id).tasks.find((t: any) => t.openedBy?.botId === boss.id);
+    expect(opened?.cwd).toBe(site);
     const handed = ((await api("GET", "/api/bots")).bots.find((b: any) => b.id === cliff.id).tasks as any[]).find((t: any) => t.openedBy?.botId === sam.id);
     expect(handed?.cwd).not.toBe(site);
     expect(handed?.approvalMode ?? "ask").toBe("ask");
-    const replies = evidence().find((turn) => turn.botId === sam.id && Array.isArray(turn.evidence))?.evidence
-      .filter((entry: any) => entry?.step).map((entry: any) => String(entry.response.result?.content?.[0]?.text ?? JSON.stringify(entry.response)));
-    expect(replies?.join("\n")).toMatch(/works in its own folder/);
+    expect(sentBySam().join("\n")).toMatch(/works in its own folder/);
   } finally {
     await session.close();
     rmSync(site, { recursive: true, force: true });

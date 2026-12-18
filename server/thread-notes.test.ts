@@ -35,7 +35,7 @@ describe("which conversations keep their own notes", () => {
     { threadId: "run", createdAt: 3, routineRunId: "r1" },
   ];
   const scope = (over: Partial<Parameters<typeof createThreadScope>[0]> = {}) => createThreadScope({
-    tasks: () => tasks, chosen: () => undefined, room: () => false, routineRun: (id) => id === "run", team: false, ...over,
+    tasks: () => tasks, chosen: () => undefined, room: () => false, routineRun: (id) => id === "run", ...over,
   });
 
   it("is every 1:1 conversation but the bot's main one", () => {
@@ -51,12 +51,12 @@ describe("which conversations keep their own notes", () => {
     expect(scope({ tasks: () => archivedMain })("b", "acme")).toBe(true);
   });
 
-  it("leaves a one-chat bot, routine runs, rooms, unknown threads and a Team Cloud on the bot's memory", () => {
+  it("leaves a one-chat bot, routine runs, rooms, unknown threads and nobody's conversation on the bot's memory", () => {
     expect(scope({ tasks: () => [tasks[0]!] })("b", "main")).toBe(false);
     expect(scope()("b", "run")).toBe(false);
     expect(scope({ room: (id) => id === "acme" })("b", "acme")).toBe(false);
     expect(scope()("b", "elsewhere")).toBe(false);
-    expect(scope({ team: true })("b", "acme")).toBe(false);
+    expect(scope({ personOf: () => null })("b", "acme")).toBe(false);
   });
 });
 
@@ -146,13 +146,10 @@ describe("what each conversation's prompt holds", () => {
     expect(prompt).toContain(JSON.stringify(join(workspaceDir(botId), "memory", "threads", "acme.md")));
   });
 
-  it("shows nothing when memory is off, and notes without rules when writes are refused", () => {
+  it("shows nothing when memory is off", () => {
     const botId = freshBot();
     updateThreadNotes(botId, "acme", { action: "append", text: "Deadline 1 December" });
     expect(threadNotesPrompt(botId, "acme", { scoped: true, enabled: false, managedWrites: true })).toBe("");
-    const refused = threadNotesPrompt(botId, "acme", { scoped: true, writesRefused: true, managedWrites: true });
-    expect(refused).toContain("Deadline 1 December");
-    expect(refused).not.toContain("memory_update");
   });
 
   it("cuts long notes at the budget and says so", () => {

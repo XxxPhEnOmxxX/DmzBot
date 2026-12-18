@@ -40,11 +40,11 @@ export interface LoginMailCodesDeps {
   /** The apps each person connects for themselves here (only on a Team Cloud). */
   personApps(): readonly string[];
   /** The member this turn may use the own connections of, or null. */
-  turnPerson(threadId: string, generation: string): string | null;
+  turnPerson(threadId: string, generation: string, botId: string): string | null;
   appsAccess(person: string): PersonAppsAccess | null;
   appAllowed(slug: string): boolean;
-  /** The IMAP mailboxes this bot may read. */
-  imapAccounts(bot: Bot): readonly EmailAccount[];
+  /** The IMAP mailboxes this turn may read, asked again before each read. */
+  imapAccounts(bot: Bot, turn: Turn): readonly EmailAccount[];
   imapGuard: EmailGuard;
   /** A routine or automation is running this turn, so nobody is there to press a card. */
   unattended(threadId: string): boolean;
@@ -79,10 +79,14 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
       connectorAccessDecision(bot.connectorScopes, [{ slug, ...(account ? { account } : {}) }], [app]).ok && evaluateConnectorTools([slug], bot.connectorTools, [app]).allowed);
   };
 
-  function imapBox(account: EmailAccount): CodeMailbox {
+  function imapBox(bot: Bot, turn: Turn, account: EmailAccount): CodeMailbox {
+    const held = () => {
+      if (!deps.imapAccounts(bot, turn).some((one) => one.address === account.address && one.password === account.password)) throw new Error("this mailbox is no longer the turn's to read");
+      return account;
+    };
     return {
-      list: async (sinceMs) => (await run.recentInbox(account, deps.imapGuard, { sinceMs, limit: LIST_LIMIT })).map((mail) => ({ id: String(mail.uid), at: mail.at, from: mail.from, subject: mail.subject })),
-      body: async (id) => (await run.readMessage(account, deps.imapGuard, { mailbox: "INBOX", uid: Number(id) })).text,
+      list: async (sinceMs) => (await run.recentInbox(held(), deps.imapGuard, { sinceMs, limit: LIST_LIMIT })).map((mail) => ({ id: String(mail.uid), at: mail.at, from: mail.from, subject: mail.subject })),
+      body: async (id) => (await run.readMessage(held(), deps.imapGuard, { mailbox: "INBOX", uid: Number(id) })).text,
     };
   }
 
@@ -95,7 +99,7 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
     let cfg = deps.cfg();
     let access: BrokerAccess | undefined;
     if (deps.personApps().includes(app)) {
-      const person = deps.turnPerson(turn.threadId, turn.generation);
+      const person = deps.turnPerson(turn.threadId, turn.generation, bot.id);
       if (!person) return [];
       const own = deps.appsAccess(person);
       if (!own) return [];
@@ -118,7 +122,7 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
 
   /** `unknown`: a connected-apps lookup failed, so "none connected" can't be said. */
   async function mailboxes(bot: Bot, turn: Turn): Promise<{ boxes: CodeMailbox[]; unknown: boolean }> {
-    const boxes = deps.imapAccounts(bot).slice(0, ACCOUNTS_PER_APP).map(imapBox);
+    const boxes = deps.imapAccounts(bot, turn).slice(0, ACCOUNTS_PER_APP).map((account) => imapBox(bot, turn, account));
     let unknown = false;
     if (deps.composio.configured(deps.cfg()) && bot.composio !== false) {
       for (const app of ["gmail", "outlook"] as const) {
@@ -150,7 +154,7 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
     /** Offers the Gmail connect card once per person, ever; a person told where to connect counts as offered. */
     async offerConnect(bot: Bot, turn: Turn): Promise<MailCardOffer> {
       if (deps.unattended(turn.threadId)) return { shown: false };
-      const person = deps.turnPerson(turn.threadId, turn.generation);
+      const person = deps.turnPerson(turn.threadId, turn.generation, bot.id);
       const onTeam = deps.personApps().includes("gmail");
       const who = person ?? "home";
       if (asked.has(who)) return { shown: false };

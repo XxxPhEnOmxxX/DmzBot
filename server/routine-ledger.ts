@@ -14,7 +14,7 @@ export const OCCURRENCE_STATES: readonly OccurrenceState[] = ["queued", "running
 
 /** Why an occurrence ended as it did, as a fixed word. */
 export const OCCURRENCE_REASONS = [
-  "previous-run-active", "computer-no-start", "bot-busy", "computer-off", "cloud-down", "scheduler-late", "restored", "run-limit",
+  "previous-run-active", "computer-no-start", "bot-busy", "computer-off", "scheduler-late", "restored", "run-limit",
   "superseded", "restarted", "turn-gone", "cancelled", "failed", "not-started",
 ] as const;
 export type OccurrenceReason = typeof OCCURRENCE_REASONS[number];

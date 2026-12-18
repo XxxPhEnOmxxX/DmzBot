@@ -13,6 +13,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 
 import type { AttachmentReferences } from "../attachment-references.ts";
 import { baseBotId, isLayerId } from "../audience.ts";
+import { forgetBotMemoryJournal, journalFile } from "../memory-journal.ts";
+import { deleteBotMemoryFiles } from "../message-db.ts";
 
 /** A file in attachments/, by its URL or by its path (as JSON escapes it) a sent document's tag carries. */
 const ATTACHMENT = /attachments(?:\/|\\)+([A-Za-z0-9][\w.-]{0,200})/g;
@@ -73,6 +75,15 @@ export interface MemoryLayerRecords {
   /** The layer's indexed notes and its journal's state in memory. */
   forget(layer: string): void;
 }
+
+/** The memory layers as the server keeps them: its notes index and the journal beside them. */
+export const memoryLayerRecords: MemoryLayerRecords = {
+  journalFile,
+  forget(layer) {
+    deleteBotMemoryFiles(layer);
+    forgetBotMemoryJournal(layer);
+  },
+};
 
 function entries(dir: string): string[] {
   try { return readdirSync(dir); } catch { return []; }

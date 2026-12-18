@@ -1,4 +1,5 @@
 // Codex turns on the fake CLI, part 5; the fixture is server/testing/codex-driver-turns.ts.
+import { githubConnection } from "../testing/github-connection.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -10,7 +11,6 @@ import { recordEvents } from "../testing/events.ts";
 import { publishedMessages } from "../harness/text-items.testkit.ts";
 import { CodexDriver, codexUpdateCommand } from "./codex.ts";
 import { codexCliOverrides } from "./codex-process.ts";
-import { codexReleaseUpdate } from "./codex-update.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import * as procs from "../procs.ts";
 import { FAKE_CLI, codexSandboxSuffix, processIsAlive, useCodexTurns } from "../testing/codex-driver-turns.ts";
@@ -287,6 +287,25 @@ describe("CodexDriver turns (fake app-server)", () => {
 
       await fx.instance.dispose();
       expect(processIsAlive(pid)).toBe(false);
+    });
+
+    it("starts again on the same thread when the person connects or disconnects their GitHub", async () => {
+      const github = githubConnection();
+      try {
+        await fx.create({ mode: "resume" });
+        const pids: number[] = [];
+        for (const [turn, connected] of [false, true, true, false].entries()) {
+          github.set(connected);
+          await runTurn({ threadId: "t-warm-github", text: "one", ...(turn ? { resumeCursor: "codex-thread-1" } : {}) });
+          pids.push(seen().pid);
+        }
+        expect(pids[1]).not.toBe(pids[0]);
+        expect(pids[2]).toBe(pids[1]);
+        expect(pids[3]).not.toBe(pids[2]);
+        expect(methods("thread/resume").map((call) => call.params.threadId)).toEqual(["codex-thread-1"]);
+      } finally {
+        github.clear();
+      }
     });
 
     it.each([
@@ -768,11 +787,6 @@ describe("CodexDriver turns (fake app-server)", () => {
     );
   });
 
-  it("shows no update card on My Cloud, whose Codex updates with the Cloud", async () => {
-    expect(await codexReleaseUpdate("0.150.0", "codex", false)).toMatchObject({ title: "Update Codex to 0.156.1", command: "codex update" });
-    expect(await codexReleaseUpdate("0.150.0", "codex", true)).toBeUndefined();
-    expect(await codexReleaseUpdate("0.156.1", "codex", true)).toBeUndefined();
-  });
 
   it("marks a Codex 401 as setup so the UI offers sign-in instead of Retry", async () => {
     await fx.create({ mode: "unauthorized" });

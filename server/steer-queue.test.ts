@@ -30,6 +30,10 @@ import {
 import type { BotRecord, Message } from "./store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+
+let owner: FixtureOwner;
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -813,11 +817,11 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
   >;
 
   const api = async (method: string, path: string, body?: ApiBody): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${base}${path}`, {
+    const res = await fixtureFetch(`${base}${path}`, {
       method,
       headers: body ? { "content-type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-    });
+    }, owner.auth);
     const result = { status: res.status, body: await res.json() };
     if (method !== "GET") evidence.push({ method, path, body, result });
     return result;
@@ -948,6 +952,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       HOME: home,
       USERPROFILE: home,
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       DMZ_PORT: String(port),
     };
     if (process.env.PATH) env.PATH = process.env.PATH;
@@ -971,6 +976,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
+    owner = seedOwner(join(home, ".dmzbot"), base);
   }, 30_000);
 
   afterAll(async () => {

@@ -1,3 +1,4 @@
+import { botEditor, continuationEditor, type Editor } from "./host/automation-authority.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { requestScript, scriptCadenceLine, scriptCardSection, scriptNeedsApproval } from "./routine-request-script.ts";
 import { asSchedule, restorePatch } from "./routine-request-restore.ts";
@@ -131,6 +132,8 @@ export interface ProposeRoutineRequestArgs {
   from?: { botId: string; name: string; color: string };
   /** Caller/turn lease, checked synchronously right before the durable card append. */
   canCommit?: () => boolean;
+  /** Server mode: whoever asked for this turn. */
+  by?: Editor;
 }
 
 export interface RoutineProposalResult {
@@ -794,13 +797,14 @@ function requestCommit(payload: RoutineRequestCardData, messageId: string): Rout
   };
 }
 
-function revalidateOperation(operation: RoutineRequestOperation, manager: RoutineManager, botId: string, now: number): void {
+function revalidateOperation(operation: RoutineRequestOperation, manager: RoutineManager, botId: string, now: number, asker?: string): void {
   if (operation.action === "create") {
     const definition = operation.routine;
     const owner = operation.forBot?.botId ?? botId;
     const schedule = asSchedule(definition.schedule, now);
     const duplicate = manager.listRoutines().find((routine) => {
-      if (!routine.enabled || routine.target !== "bot" || routine.botId !== owner
+      // Another person's routine is not one the asker knows of (server mode).
+      if (!routine.enabled || routine.target !== "bot" || routine.botId !== owner || (routine.createdBy !== undefined && routine.createdBy !== asker)
         || routine.runOn !== definition.runOn || routine.prompt !== definition.instructions
         || routine.durationMinutes !== definition.durationMinutes
         || routine.timeoutMinutes !== definition.timeoutMinutes
@@ -955,7 +959,7 @@ export class RoutineRequestService {
     await this.requireCloudReadiness(operation, botId);
     // The probe is async: re-check the captured revision before persisting the snapshot.
     const cardAt = this.now();
-    revalidateOperation(operation, this.routines, botId, cardAt);
+    revalidateOperation(operation, this.routines, botId, cardAt, args.by?.person);
     const requestId = newId();
     const payload: RoutineRequestCardData = {
       version: 1,
@@ -964,6 +968,7 @@ export class RoutineRequestService {
       threadId,
       createdAt: cardAt,
       operation,
+      ...(args.by?.person ? { askedBy: args.by.person } : {}), ...(args.by?.continuation ? { continuation: true as const } : {}),
     };
     const definition = effectiveDefinition(operation, this.routines);
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
@@ -1068,7 +1073,7 @@ export class RoutineRequestService {
     }
   }
 
-  undo(args: { botId: string; threadId: string; requestId: string }): UndoRoutineRequestResult {
+  undo(args: { botId: string; threadId: string; requestId: string; by?: Editor }): UndoRoutineRequestResult {
     const message = this.store
       .messagesFor(args.threadId)
       .find((candidate) => candidate.card?.requestId === args.requestId && candidate.card.routineRequest);
@@ -1112,7 +1117,7 @@ export class RoutineRequestService {
           const patch = operation.action === "update"
             ? restorePatch(undo.before!, now)
             : { enabled: undo.before?.enabled ?? (operation.action === "pause") };
-          if (!this.routines.update(routineId, patch)) return stale;
+          if (!this.routines.update(routineId, patch, undefined, args.by)) return stale;
           break;
         }
         case "delete": {
@@ -1133,7 +1138,7 @@ export class RoutineRequestService {
             ...(before.overlap === "queue" ? { overlap: "queue" as const } : {}),
             ...(before.runOnStartup ? { runOnStartup: true } : {}),
             ...(before.resultsThreadId ? { resultsThreadId: before.resultsThreadId } : {}),
-          }).id;
+          }, undefined, args.by).id;
           break;
         }
         default:
@@ -1270,7 +1275,7 @@ export class RoutineRequestService {
         this.store.patchMessage(args.threadId, message.id, { card: { ...card, answered: "deny", held: undefined } });
         return { claimed: true, state: "denied" };
       }
-      revalidateOperation(payload.operation, this.routines, payload.botId, this.now());
+      revalidateOperation(payload.operation, this.routines, payload.botId, this.now(), payload.askedBy);
       if (payload.operation.forBot && this.validateTarget) {
         const refusal = this.validateTarget(payload.botId, payload.operation.forBot);
         if (refusal) throw new RoutineRequestError(refusal, 404, { terminal: true });
@@ -1375,7 +1380,7 @@ export class RoutineRequestService {
           action: "create",
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        }).id;
+        }, payload.continuation ? continuationEditor(payload.askedBy) : botEditor(payload.askedBy)).id;
       }
       case "update": {
         const current = verifyManageSnapshot(operation, this.routines, operation.forBot?.botId ?? payload.botId);
@@ -1390,7 +1395,7 @@ export class RoutineRequestService {
             action: "update",
             fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
             fingerprint,
-          },
+          }, botEditor(payload.askedBy),
         );
         if (!updated) throw new RoutineRequestError("That routine no longer exists", 404);
         return updated.id;
@@ -1406,7 +1411,7 @@ export class RoutineRequestService {
           action: operation.action,
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        });
+        }, botEditor(payload.askedBy));
         if (!updated) throw new RoutineRequestError("That routine no longer exists", 404);
         return updated.id;
       }
@@ -1420,7 +1425,7 @@ export class RoutineRequestService {
           action: "run_now",
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        });
+        }, botEditor(payload.askedBy));
         if (!run) throw new RoutineRequestError("That routine no longer exists", 404);
         return run.id;
       }

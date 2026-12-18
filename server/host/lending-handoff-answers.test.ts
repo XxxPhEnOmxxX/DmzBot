@@ -30,10 +30,10 @@ function world({ parked = true, opener = "a", card = true } = {}) {
   if (!parked && card) lines.get("t-b")!.push({ id: "q", at: 1, role: "bot", kind: "options", card: question("live-1") } as unknown as Message);
   const answerNode = vi.fn(() => true), answerLive = vi.fn(async () => true);
   const gate = createCloudLendingTurns({
-    store: store as never, cloudHome: true,
+    store: store as never,
     directRequest: () => ({ generations: new Set(["g1"]), origin: { kind: "user", request: "Tidy", person: OWNER, lends: true } }) as never,
     threadStarter: () => undefined, ownerPerson: (person) => person === OWNER, cardAnswerer: () => undefined, activeRoutineRun: () => null, ownerStartedRun: () => false,
-    routineRunIsOwners: () => false, memoryChangedBySomeoneElse: () => false, routines: () => null, routineAuthors: null, lentPlatform: () => "darwin",
+    routineRunIsOwners: () => false,
   });
   const routing = createQuestionRouting({
     store: store as never, active: () => [requester, node], node: (id: string) => [requester, node].find((one) => one.id === id), parkedFor: (botId: string) => parked && botId === "b" ? [node] : [],

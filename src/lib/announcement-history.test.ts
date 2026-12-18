@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
 import { api } from "@/state/store";
 import { EMPTY_ONBOARDING, type OnboardingStatus } from "@/lib/onboarding";
-import { GROK_MOVE_NOTICE, TEAMS_NOTICE } from "@/lib/notices";
+import { TEAMS_NOTICE } from "@/lib/notices";
 import { announcementHistory, announcementsReadAt, announcementsUnread, BUILT_IN_ANNOUNCEMENTS, firstListedVersion, markAnnouncementsRead, READ_BASELINE, readMark,
-  rememberNoticeSeen, withDownloadedUpdate, type HistoryFacts, type PersonRecord } from "./announcement-history";
+  withDownloadedUpdate, type HistoryFacts, type PersonRecord } from "./announcement-history";
 import type { ReleaseEntry } from "../../shared/release-notes";
 import { announcementsReadAt as readMarkOf, newestReadMarkOnly, personalHints, teamPersonalHint } from "../../shared/cloud-hints";
 import type { AnnouncementCard } from "../../shared/announcements";
 
 const NOW = Date.parse("2026-11-18T10:00:00Z");
-const desktopHere: HistoryFacts = { branded: false, organization: false, remote: false, team: false, canSave: true };
+const desktopHere: HistoryFacts = { branded: false, organization: false, remote: false, canSave: true };
 const record = (hintsSeen: string[] = []): OnboardingStatus => ({ ...EMPTY_ONBOARDING, completedAt: "2026-09-01", version: 1, hintsSeen });
 const card = (id: string, extra: Partial<AnnouncementCard> = {}): AnnouncementCard => ({ id, kind: "product", title: `Card ${id}`, body: "Words",
   primary: { label: "Open", action: { open_url: "https://example.com" } }, ends: "2027-01-01T00:00:00Z", ...extra } as AnnouncementCard);
@@ -26,26 +26,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the built-in announcements", () => {
-  it("are one registry, each with its notice id, a date and its words: only the Grok Bot move", () => {
-    expect(ids(desktopHere)).toEqual([GROK_MOVE_NOTICE]);
-    for (const entry of BUILT_IN_ANNOUNCEMENTS) expect(Number.isFinite(Date.parse(entry.date)), entry.id).toBe(true);
-  });
-
-  it("list only what was for this person here, by each one's own rules", () => {
-    expect(ids({ ...desktopHere, branded: true }), "a branded build: nothing").toEqual([]);
-    expect(ids({ ...desktopHere, organization: true }), "an organization's desktop: nothing").toEqual([]);
-    expect(ids({ ...desktopHere, organization: null }), "while that is read, nothing").toEqual([]);
-    expect(ids({ ...desktopHere, remote: true }), "a desktop that is another computer's client: nothing").toEqual([]);
-    const member: HistoryFacts = { ...desktopHere, team: true, canSave: false };
-    expect(ids(member), "a Team Cloud's member: nothing").toEqual([]);
-    expect(ids({ ...member, canSave: true }), "its admin: never the Grok Bot move").toEqual([]);
+  it("are one registry, now empty: the Grok Bot move, the last one, is gone", () => {
+    expect(BUILT_IN_ANNOUNCEMENTS).toEqual([]);
+    expect(ids(desktopHere)).toEqual([]);
   });
 
   it("the ModelGo offer and the Product Hunt launch are not announcements any more: they list nothing and raise no dot", () => {
     const gone = ["modelgo-offer-2026-11", "product-hunt-launch-2026-10", "boat-credit-2026-11"];
     const items = announcementHistory({ facts: desktopHere, cards: [], feedUpdatedAt: null, now: NOW });
     for (const id of gone) expect(items.map(item => item.id)).not.toContain(id);
-    expect(BUILT_IN_ANNOUNCEMENTS.map(entry => entry.id)).toEqual([GROK_MOVE_NOTICE]);
     for (const id of gone) storage.set(id, "1");
     const kept: PersonRecord = { record: record([...gone, readMark(NOW)]), desktopSeen: gone };
     expect(announcementsUnread(items, kept)).toBe(false);
@@ -54,7 +43,7 @@ describe("the built-in announcements", () => {
   it("a card from the file sits by its starts, else by when the file changed, among them", () => {
     const cards = [card("later", { starts: "2026-11-20T00:00:00Z" }), card("undated"), card("old", { starts: "2026-10-20T00:00:00Z" })];
     expect(ids(desktopHere, cards, Date.parse("2026-11-12T00:00:00Z")))
-      .toEqual(["later", "undated", GROK_MOVE_NOTICE, "old"]);
+      .toEqual(["later", "undated", "old"]);
   });
 });
 
@@ -91,8 +80,7 @@ describe("releases", () => {
 
   it("sit in the same newest-first timeline by their dates; a branded build lists none", () => {
     const order = listed(desktopHere).map(item => item.id);
-    expect(order.slice(0, 5)).toEqual(["release-0.1.175", "later", "release-0.1.173", "release-0.1.155", GROK_MOVE_NOTICE]);
-    expect(order.at(-1)).toBe(GROK_MOVE_NOTICE);
+    expect(order).toEqual(["release-0.1.175", "later", "release-0.1.173", "release-0.1.155"]);
     expect(listed({ ...desktopHere, branded: true }).some(item => item.source === "release")).toBe(false);
   });
 
@@ -135,7 +123,7 @@ describe("opening Announcements and seeing a popup", () => {
   it("on a page of one's own: the place's record keeps one read mark, the newest, beside its other hints, and the desktop's record keeps it too", async () => {
     vi.mocked(api).mockResolvedValue({ saved: true });
     const saved = vi.fn();
-    markAnnouncementsRead(NOW, record(["tour-finished", readMark(1)]), { team: false, desktop, saved });
+    markAnnouncementsRead(NOW, record(["tour-finished", readMark(1)]), { desktop, saved });
     await Promise.resolve(); await Promise.resolve();
     expect(storage.get("dmz.announcements.read-at")).toBe(String(NOW));
     expect(desktop.seen).toHaveBeenCalledWith(readMark(NOW));
@@ -144,23 +132,9 @@ describe("opening Announcements and seeing a popup", () => {
     expect(announcementsReadAt({ record: undefined, desktopSeen: [] })).toBe(NOW);
   });
 
-  it("on a Team Cloud: the person's own record, which members may write too, then the place's record read back", async () => {
-    vi.mocked(api).mockImplementation(async path => (path === "/api/config" ? { onboarding: { hintsSeen: [readMark(NOW)] } } : { welcome: {} }));
-    const saved = vi.fn();
-    markAnnouncementsRead(NOW, record(["teams-2026-11b"]), { team: true, saved });
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-    expect(vi.mocked(api).mock.calls).toEqual([["/api/me/welcome", { method: "PUT", body: JSON.stringify({ hints: [readMark(NOW)] }) }], ["/api/config"]]);
-    expect(saved).toHaveBeenCalledWith({ onboarding: { hintsSeen: [readMark(NOW)] } });
-    vi.mocked(api).mockClear();
-    rememberNoticeSeen(TEAMS_NOTICE, record(), { team: true, desktop, saved });
-    expect(vi.mocked(api).mock.calls[0]).toEqual(["/api/me/welcome", { method: "PUT", body: JSON.stringify({ hints: [TEAMS_NOTICE] }) }]);
-    expect(storage.get(TEAMS_NOTICE)).toBe("1");
-    expect(desktop.seen).toHaveBeenCalledWith(TEAMS_NOTICE);
-  });
-
   it("a failed save leaves the browser's record, and nothing throws", async () => {
     vi.mocked(api).mockRejectedValue(new Error("offline"));
-    expect(() => markAnnouncementsRead(NOW, record(), { team: false, saved: vi.fn() })).not.toThrow();
+    expect(() => markAnnouncementsRead(NOW, record(), { saved: vi.fn() })).not.toThrow();
     await Promise.resolve();
     expect(storage.get("dmz.announcements.read-at")).toBe(String(NOW));
   });
@@ -171,7 +145,7 @@ describe("a Team Cloud's personal record", () => {
     expect(teamPersonalHint(TEAMS_NOTICE)).toBe(true);
     expect(teamPersonalHint(readMark(NOW))).toBe(true);
     expect(teamPersonalHint("announcements-read-x")).toBe(false);
-    expect(teamPersonalHint(GROK_MOVE_NOTICE), "other notices stay the team's").toBe(false);
+    expect(teamPersonalHint("two-places"), "other notices stay the team's").toBe(false);
     expect(newestReadMarkOnly(["a", readMark(5), readMark(9), "b", readMark(7)])).toEqual(["a", readMark(9), "b"]);
     expect(readMarkOf(["a"])).toBeNull();
     const own = [TEAMS_NOTICE, readMark(9)], team = ["tour-finished", TEAMS_NOTICE, readMark(3)];

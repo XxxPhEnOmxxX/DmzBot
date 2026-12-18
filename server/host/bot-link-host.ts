@@ -55,7 +55,6 @@ export interface BotLinkHostDeps {
   sessions: { issue(input: { label: string; scopes: Array<"admin" | "client">; email?: string; userId?: string; expiresInMs?: number }): { token: string; session: { id: string } }; revoke(id: string): boolean };
   local(auth: RequestAuth): boolean;
   owner(auth: RequestAuth): boolean;
-  power(): { sleeping(): boolean; sleepSignal(): AbortSignal } | null | undefined;
   files: Pick<HandoffFiles, "carried" | "crossed" | "sentWith" | "returnedWith">;
   /** One crossed file into the attachment store, named by its bytes, under attach_file's own type and size rules. */
   storeFile(path: string, name: string, root: string): Promise<{ attachment: { kind: string; path: string; mime: string; name?: string }; bytes: number }>;
@@ -172,11 +171,11 @@ export function createBotLinkHost(deps: BotLinkHostDeps) {
    * removed is forgotten. Watched while the link is on, or while a room still has a far member. */
   let stopWatchingRooms: (() => void) | undefined;
   const watchRooms = () => { stopWatchingRooms ??= store.onChange((change) => { if (change.type === "group" && (store.standIns.size > 0 || rooms.any())) syncStandIns(); }); };
-  const routes = createBotLinkRoutes({ link, dialer, dialers: asks, commands, ...(deps.single ? { single: deps.single } : {}), turnedOn: watch, environmentId: deps.environmentId, ...(deps.kind ? { kind: deps.kind } : {}), local: deps.local, owner: deps.owner, power: deps.power,
+  const routes = createBotLinkRoutes({ link, dialer, dialers: asks, commands, ...(deps.single ? { single: deps.single } : {}), turnedOn: watch, environmentId: deps.environmentId, ...(deps.kind ? { kind: deps.kind } : {}), local: deps.local, owner: deps.owner,
     // A personal Cloud issues no session without its owner's scopes, so the link's carries them; `linkSessionRefusal`
     // (wired where requests are admitted) keeps it to the link's own routes.
     issue: (auth, label, computerId, invite) => {
-      const issued = deps.sessions.issue({ label, scopes: [...auth.scopes], userId: invite ? inviteSessionUser(computerId) : linkSessionUser(computerId), ...(invite ? { expiresInMs: INVITE_MS } : {}),
+      const issued = deps.sessions.issue({ label, scopes: auth.kind === "turn" ? [] : [...auth.scopes], userId: invite ? inviteSessionUser(computerId) : linkSessionUser(computerId), ...(invite ? { expiresInMs: INVITE_MS } : {}),
         ...(auth.kind === "session" && auth.session.email ? { email: auth.session.email } : {}) });
       return { token: issued.token, sessionId: issued.session.id };
     },

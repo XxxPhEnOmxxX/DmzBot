@@ -1,10 +1,9 @@
-// The inbox of a place that is no team's: this computer, or a Cloud of one person. There is one person here, so nothing is
+// The inbox of a place that is no team's: this computer. There is one person here, so nothing is
 // copied and nothing routed. An ask is the open card itself, read where it was asked, so one tap answers the one card
 // however many surfaces show it, and whatever was waiting before this inbox existed is listed. What a bot sent the person
 // is a line of its conversation, and a reply there is an ordinary line of theirs. Work one bot handed another files no line
 // when it finishes: that is the asking bot's news, and its own answer to the person is what lands here.
-// Security: a guest's conversation stays out of the owner's lines, and the owner's stays out of a guest's. An ask is listed
-// only for someone who may answer it, so a guest's questions reach the owner labelled with who asked, never as their own.
+// Security: an ask is listed only for someone who may answer it, and a local service sees nothing.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -18,7 +17,7 @@ import { ASK_NOTIFICATIONS } from "../ask-routing.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
-import type { Message, Store, StoreChange } from "../store.ts";
+import type { Store, StoreChange } from "../store.ts";
 import { clip, oneLine } from "./text-clip.ts";
 
 export const PLACE_INBOX_FILE = "place-inbox.json";
@@ -36,8 +35,6 @@ const id = z.string().min(1).max(512);
 const lineSchema = z.object({
   id, botId: id, threadId: id, groupId: id.optional(), kind: z.enum(["message", "result", "notice"]),
   from: z.string().max(200), workingFor: z.object({ botId: id, name: z.string().max(200) }).optional(),
-  /** The guest whose conversation this is: it is theirs, not the owner's. */
-  guest: id.optional(),
   text: z.string().max(NOTICE_TEXT_MAX), at: z.number(), seen: z.boolean().optional(), done: z.boolean().optional(),
   /** The conversation this result is news for: its next unread result replaces this line, so one job keeps one row. */
   job: id.optional(),
@@ -54,15 +51,12 @@ export interface OpenCardRow { threadId: string; id: string; at: number; card: s
 /** An inbox row plus, for a Results-chat copy of a question, the id of the original card (never sent to clients). */
 type AskRow = InboxRow & { copyOf?: string | null };
 
-/** Who is asking for the inbox: its owner (on a server with members, a member), a guest on someone's Cloud, or nobody it
- * belongs to (a bot's shell on a Cloud, a local service). */
-export type InboxViewer = { kind: "owner" } | { kind: "guest"; key: string } | { kind: "nobody" };
+/** Who is asking for the inbox: its owner (on a server with members, a member), or nobody it belongs to (a local service). */
+export type InboxViewer = { kind: "owner" } | { kind: "nobody" };
 
-/** Who is asking on this server. Security: on someone's Cloud loopback is a bot's shell, never its owner, and a session that
- * isn't the owner's is a guest; a local service is nobody's either. */
-export function placeInboxViewer(auth: RequestAuth, cloud: { personal: boolean; owner(auth: RequestAuth): boolean; personOf(session: Extract<RequestAuth, { kind: "session" }>["session"]): string }): InboxViewer {
-  if (cloud.personal && !cloud.owner(auth)) return auth.kind === "session" ? { kind: "guest", key: cloud.personOf(auth.session) } : { kind: "nobody" };
-  return auth.kind === "loopback" && auth.trust === "service" ? { kind: "nobody" } : { kind: "owner" };
+/** Who is asking on this server. Security: a local service is nobody's. */
+export function placeInboxViewer(auth: RequestAuth): InboxViewer {
+  return auth.kind === "turn" || (auth.kind === "loopback" && auth.trust === "service") ? { kind: "nobody" } : { kind: "owner" };
 }
 
 export interface PlaceInboxDeps {
@@ -75,10 +69,6 @@ export interface PlaceInboxDeps {
   sees(auth: RequestAuth, threadId: string): boolean;
   /** Whose answer counts on this card; decided where cards are answered, so a row never offers what the answer would refuse. */
   mayAnswer(auth: RequestAuth, threadId: string, requestId: string): boolean;
-  /** The guest this conversation is for; null for the owner's own, and for work no guest asked for. */
-  guestOf(threadId: string): string | null;
-  /** The name the guest wrote under in this conversation. */
-  guestName(threadId: string): string | undefined;
   /** The bot that handed this conversation's work on. */
   handedBy(threadId: string): string | null;
   /** Sends a notification as it is. */
@@ -137,9 +127,7 @@ export function createPlaceInbox(deps: PlaceInboxDeps) {
   const readWork = (line: Line): boolean => line.kind === "result" && line.seen === true;
   const lineTab = (line: Line): InboxRow["tab"] => (line.done || answeredThere(line) || readWork(line) ? "done" : "info");
   const lineFor = (auth: RequestAuth, line: Line): boolean => {
-    const viewer = deps.viewer(auth);
-    if (viewer.kind === "nobody" || !deps.sees(auth, line.threadId)) return false;
-    return viewer.kind === "guest" ? line.guest === viewer.key : line.guest === undefined;
+    return deps.viewer(auth).kind !== "nobody" && deps.sees(auth, line.threadId);
   };
 
   function askRows(auth: RequestAuth): AskRow[] {
@@ -161,21 +149,17 @@ export function createPlaceInbox(deps: PlaceInboxDeps) {
       const bot = (row.fromBotId ? store.bot(row.fromBotId) : undefined) ?? owner;
       if (!bot) continue;
       const group = store.groupByThread(row.threadId);
-      const guest = deps.guestOf(row.threadId);
       const handed = workingFor(row.threadId);
       rows.set(`${row.threadId}\u0000${card.requestId}`, {
         id: row.id, kind: "ask", tab: "needs-you", from: { name: bot.name, botId: bot.id }, ...(row.copyOf ? { copyOf: row.copyOf } : {}),
-        ...(handed ? { workingFor: handed } : {}), ...(guest ? { askedBy: { name: deps.guestName(row.threadId) ?? "" } } : {}),
+        ...(handed ? { workingFor: handed } : {}),
         origin: { botId: bot.id, threadId: row.threadId, title: titleOf(bot.id, row.threadId), ...(group ? { groupId: group.id } : {}), messageId: row.id },
         text: clip(card.subtitle || card.title || "", ROW_TEXT_MAX), at: row.at, unread: !seenAsks.has(row.id), card,
       });
     }
     const listed = new Set([...rows.values()].map((row) => row.id));
-    const viewer = deps.viewer(auth);
     for (const wait of deps.waiting?.() ?? []) {
       if (listed.has(wait.messageId) || !deps.sees(auth, wait.threadId)) continue;
-      const guest = deps.guestOf(wait.threadId);
-      if (viewer.kind === "guest" ? guest !== viewer.key : guest !== null) continue;
       const said = store.messagesFor(wait.threadId).find((one) => one.id === wait.messageId);
       const bot = (wait.botId ? store.bot(wait.botId) : undefined) ?? store.botByThread(wait.threadId);
       if (!said || !bot) continue;
@@ -236,14 +220,13 @@ export function createPlaceInbox(deps: PlaceInboxDeps) {
     if (recent(threadId).length >= PLACE_MESSAGES_HOURLY) return { status: 429, text: `You have sent ${PLACE_MESSAGES_HOURLY} messages from this conversation in the last hour, the most allowed. Don't retry: put it in your reply.` };
     sent.set(threadId, [...recent(threadId), now()]);
     const handed = workingFor(threadId);
-    const guest = deps.guestOf(threadId);
     const wire: InboxItem = { kind: "message", from: { name: bot.name, botId: bot.id }, replies: true };
     const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, inbox: wire, ...(group ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}) });
     addLine({ id: posted.id, botId: bot.id, threadId, ...(group ? { groupId: group.id } : {}), kind: "message", from: bot.name.slice(0, 200), ...(handed ? { workingFor: handed } : {}),
-      ...(guest ? { guest } : {}), ...(group ? { untilReply: true } : {}), text: clip(text, NOTICE_TEXT_MAX), at: now() });
+      ...(group ? { untilReply: true } : {}), text: clip(text, NOTICE_TEXT_MAX), at: now() });
     if (group) store.patchGroup(group.id, { unread: true });
     else store.patchTask(bot.id, threadId, { unread: true });
-    if (!guest && bot.notifications !== false) {
+    if (bot.notifications !== false) {
       deps.send({ kind: "mention", botId: bot.id, botName: bot.name, threadId, title: handed ? serverLine(conversationLanguage(threadId), "server.notify.workingFor", { who: bot.name, other: handed.name }) : serverLine(conversationLanguage(threadId), "server.notify.message", { who: bot.name }), body: oneLine(text, 200),
         ...(group ? { groupId: group.id } : {}), ...(bot.avatarUrl ? { avatarUrl: bot.avatarUrl } : {}) });
     }
@@ -261,9 +244,8 @@ export function createPlaceInbox(deps: PlaceInboxDeps) {
     const bot = result || notice ? store.bot(botId) : undefined;
     if (bot) {
       const handed = workingFor(threadId);
-      const guest = deps.guestOf(threadId);
       addLine({ id: crypto.randomUUID(), botId: bot.id, threadId, ...(notification.groupId ? { groupId: notification.groupId } : {}), kind: result ? "result" : "notice", from: bot.name.slice(0, 200),
-        ...(handed ? { workingFor: handed } : {}), ...(guest ? { guest } : {}), text: clip(notification.body || notification.title, NOTICE_TEXT_MAX), at: now(), ...(how.summary ? { job: threadId } : {}) });
+        ...(handed ? { workingFor: handed } : {}), text: clip(notification.body || notification.title, NOTICE_TEXT_MAX), at: now(), ...(how.summary ? { job: threadId } : {}) });
     }
     return notification;
   }
@@ -329,7 +311,3 @@ export function createPlaceInbox(deps: PlaceInboxDeps) {
 }
 
 export type PlaceInbox = ReturnType<typeof createPlaceInbox>;
-
-/** The name a guest wrote under last in a conversation. */
-export const guestNameIn = (lines: readonly Pick<Message, "role" | "peerAsk" | "sender">[]): string | undefined =>
-  lines.findLast((line) => line.role === "user" && !line.peerAsk && line.sender?.name)?.sender?.name;

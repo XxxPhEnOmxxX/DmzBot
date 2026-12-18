@@ -11,7 +11,6 @@ import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { createApprovalModeSupport } from "../harness-capabilities.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -30,17 +29,11 @@ export interface BotSettingsRouteDeps {
   registry: Pick<ProviderRegistry, "get">;
   commandAllowlist: Pick<CommandAllowlistStore, "add" | "remove">;
   commandAllowlistDrivers: ReadonlySet<string>;
-  cloudHome: boolean;
-  cloudOwnerProfileFields: readonly ("name" | "title" | "description" | "soul" | "notifications")[];
-  hostedModels: ReturnType<typeof hostedModelPolicy>;
   supportsApprovalMode: ReturnType<typeof createApprovalModeSupport>;
   directTurnBots: { get(threadId: string): BotRecord | undefined };
   broadcast(payload: Record<string, unknown>): void;
   notificationListed: NotificationListed;
   wireBot(bot: BotRecord): WireBot;
-  cloudOwnerSession(auth: RequestAuth): boolean;
-  /** On a Team Cloud a member who can edit the bot changes its profile as its owner would. */
-  levelOf?(auth: RequestAuth, botId: string): string;
   storedAvatarExists(avatarUrl: string): boolean;
   requestedTaskBot(botId: string, rawThreadId: unknown): BotRecord;
   threadBusy(botId: string, threadId: string): boolean;
@@ -51,6 +44,8 @@ export interface BotSettingsRouteDeps {
   canManageCommandAllowlist(auth: RequestAuth): boolean;
   commandAllowlistResponse(bot: BotRecord): CommandAllowlistResponse;
   cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null;
+  /** Server mode: the caller's own private conversation selected on this bot, when they have one. */
+  ownThread?(auth: RequestAuth, bot: BotRecord): string | undefined;
   /** A person opened this conversation (a Team Cloud's Needs you lines for them there are done). */
   threadRead?(auth: RequestAuth, threadId: string): void;
   /** A Team Cloud: marks a bot's shared conversation read or unread for this person alone (host/room-reads.ts); false
@@ -58,15 +53,13 @@ export interface BotSettingsRouteDeps {
   personMarkThread?(auth: RequestAuth, threadId: string, unread: boolean): boolean;
   /** A Team Cloud: whether this person's unread mark on a bot's shared conversation still holds; null for a private chat. */
   personHeldUnread?(auth: RequestAuth, threadId: string): boolean | null;
-  /** A bot's model changed (host/no-terminal.ts). */
-  modelSwitched?(botId: string, threadId: string, before: ModelSelection, after: ModelSelection, routinesFollow: boolean): void;
 }
 
 export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandler {
   const {
     store, cfg, registry, commandAllowlist,
-    commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS, cloudHome: CLOUD_HOME, cloudOwnerProfileFields: CLOUD_OWNER_PROFILE_FIELDS,
-    hostedModels, supportsApprovalMode, directTurnBots, broadcast, notificationListed, wireBot, cloudOwnerSession, storedAvatarExists,
+    commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS,
+    supportsApprovalMode, directTurnBots, broadcast, notificationListed, wireBot, storedAvatarExists,
     requestedTaskBot, threadBusy, activeGroupTurnForBot, checkedModelSelection, engineSwitchNeedsAsk, readCursor,
     canManageCommandAllowlist, commandAllowlistResponse, cardAnswerRefusal,
   } = deps;
@@ -113,13 +106,6 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
         return json(res, 400, { error: "avatarUrl must reference an existing stored image" });
       }
       const existingBot = store.bot(m[1]);
-      // On a Cloud home these fields ride every owner turn: only the owner's own devices change them.
-      if (CLOUD_HOME && existingBot && !cloudOwnerSession(auth) && deps.levelOf?.(auth, existingBot.id) !== "edit") {
-        const changed = CLOUD_OWNER_PROFILE_FIELDS.find((field) => parsed.patch[field] !== undefined && (field === "notifications"
-          ? (parsed.patch.notifications !== false) !== (existingBot.notifications !== false)
-          : parsed.patch[field] !== (existingBot[field] ?? "")));
-        if (changed) return json(res, 403, { error: "On this Cloud only its owner can change a bot's name, title, description, instructions or notifications." });
-      }
       const beforeProfile = existingBot ? profileSnapshot(existingBot) : undefined;
       const bot = store.patchBotProfile(m[1], parsed.patch);
       if (!bot) return json(res, 404, { error: "no such bot" });
@@ -139,14 +125,18 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
       }
       const existing = store.bot(m[1]);
       if (!existing) return json(res, 404, { error: "no such bot" });
-      requirePinnedClientThread(existing.id, undefined);
-      const selected = requestedTaskBot(existing.id, undefined);
+      // On a server a session names no conversation here: what moves is the bot's default and the caller's own private
+      // conversation, never the one another person has open.
+      const perPerson = auth.kind === "session" && deps.ownThread && store.tasks(existing.id).length > 1;
+      if (!perPerson) requirePinnedClientThread(existing.id, undefined);
+      const ownId = perPerson ? deps.ownThread!(auth, existing) : undefined;
+      const selected = perPerson && !ownId ? existing : requestedTaskBot(existing.id, ownId);
       if (existing.approvalGrant) {
         return json(res, 409, { error: "wait for the approval-level change to finish before changing models" });
       }
       const checked = checkedModelSelection(
         body,
-        { selection: selected.modelSelection, busy: threadBusy(selected.id, selected.threadId) },
+        { selection: selected.modelSelection, busy: !(perPerson && !ownId) && threadBusy(selected.id, selected.threadId) },
         true,
       );
       if (!checked.ok) return json(res, checked.status, refusalBody(checked));
@@ -165,9 +155,7 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
       }
       const bot = store.patchBot(existing.id, { modelSelection: checked.selection });
       if (!bot) return json(res, 404, { error: "no such bot" });
-      store.patchTask(bot.id, selected.threadId, { modelSelection: undefined,
-        ...hostedModels?.resetTask(selected.modelSelection, checked.selection) });
-      deps.modelSwitched?.(bot.id, selected.threadId, selected.modelSelection, checked.selection, true);
+      if (!perPerson || ownId) store.patchTask(bot.id, selected.threadId, { modelSelection: undefined });
       return json(res, 200, { bot: wireBot(bot) });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/read$/);

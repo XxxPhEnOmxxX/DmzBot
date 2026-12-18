@@ -118,12 +118,6 @@ describe("access to a bot", () => {
     expect(judgeRoute("PUT", "/api/team/reports-to", person(["server.manage"]))).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
     expect(status("PUT", "/api/team/reports-to", person(["bots.manage"]))).toBe("allow");
   });
-
-  it("is never asked for, and no conversation is shared", () => {
-    for (const [method, path] of [["POST", "/api/bots/x/access-request"], ["GET", "/api/bots/x/tasks/y/share"], ["POST", "/api/bots/x/tasks/y/share"]] as const) {
-      expect([method, path, judgeRoute(method, path, OWNER)]).toEqual([method, path, { allow: false, status: 404, code: "server_mode" }]);
-    }
-  });
 });
 
 describe("what the table does not know", () => {
@@ -197,5 +191,25 @@ describe("the table", () => {
     expect(routeIsAdministrative("POST", "/api/groups")).toBe(false);
     expect(routeIsAdministrative("GET", "/api/bots")).toBe(false);
     expect(routeIsAdministrative("GET", "/api/made-up")).toBe(false);
+  });
+});
+
+describe("a line that asks for a second permission too (`also`)", () => {
+  const MANAGER = person(["connections.own", "bots.manage"]);
+  it.each([
+    ["POST", "/api/instances/claude/own-auth/start"], ["GET", "/api/instances/claude/own-auth/status"],
+  ])("keeps %s %s to whoever holds both, as before connections.own counted for a member", (method, path) => {
+    expect(status(method, path, MEMBER)).toBe(403);
+    expect(status(method, path, person(["bots.manage"]))).toBe(403);
+    expect(status(method, path, MANAGER)).toBe("allow");
+    expect(judgeRoute(method, path, MEMBER)).toMatchObject({ code: "permission", permission: "bots.manage" });
+  });
+
+  it("asks nothing more of a member's own connections, their GitHub among them", () => {
+    expect(status("GET", "/api/github/sign-in", MEMBER)).toBe("allow");
+    expect(status("POST", "/api/github/sign-in/token", MEMBER)).toBe("allow");
+    expect(status("GET", "/api/github/sign-in", person(["bots.manage"]))).toBe(403);
+    expect(status("GET", "/api/team/my-connections", MEMBER)).toBe("allow");
+    expect(status("PUT", "/api/team/my-connections/bots/x", MEMBER)).toBe("allow");
   });
 });

@@ -48,7 +48,6 @@ async function serve(extra: Partial<InstanceRouteDeps> = {}, authFor: RequestAut
     registry,
     sessions: { isLive: () => true },
     providerAuthSessions: new ProviderAuthSessions(),
-    hostedModels: false,
     providerConfigBusy: { get: () => false, set: () => {} },
     providerInstancesChanging: new Set<string>(),
     describeInstances: () => registry.describe({ reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => {} } }),
@@ -242,7 +241,6 @@ describe("installing an engine's own build from Settings", () => {
       },
       sessions: { isLive: () => true },
       providerAuthSessions: new ProviderAuthSessions(),
-      hostedModels: false,
       providerConfigBusy: { get: () => options.busy === true, set: () => {} },
       providerInstancesChanging: new Set<string>(),
       describeInstances: async () => [],
@@ -610,11 +608,9 @@ describe("looking for Ollama", () => {
     expect(await refused.json()).toEqual({ error: "Enter an http or https address, such as http://127.0.0.1:11434." });
   });
 
-  it("is only for the owner: a shared server's bot shell or a hosted workspace can't make this server ask an address", async () => {
+  it("is only for the owner: a shared server's bot shell can't make this server ask an address", async () => {
     const shell = await serve({}, { kind: "loopback", scopes: ["admin"], trust: "service" });
     expect((await fetch(`${shell.base}/api/instances/ollama?url=${encodeURIComponent("http://127.0.0.1:9")}`)).status).toBe(403);
-    const hosted = await serve({ hostedModels: true });
-    expect((await fetch(`${hosted.base}/api/instances/ollama`)).status).toBe(403);
   });
 });
 
@@ -673,11 +669,9 @@ describe("signing Claude in from this computer's terminal", () => {
     expect((await send("GET", "/api/instances", { ...owner, "x-forwarded-for": "203.0.113.9" })).status).toBe(401);
   });
 
-  it("is never the terminal on a Cloud home or a Team Cloud, nor for a phone", async () => {
-    for (const extra of [{ env: { DMZ_CLOUD_ROLE: "home" } }, { env: { DMZ_CLOUD_ROLE: "team" } }, { teamHomes: () => true }]) {
-      const { send } = await desktopServer(extra);
-      expect(await (await send("GET", "/api/instances", owner)).json(), JSON.stringify(extra.env ?? "team homes")).toMatchObject({ claudeSignIn: "in-app" });
-    }
+  it("is never the terminal where each person signs in on their own, nor for a phone", async () => {
+    const { send } = await desktopServer({ teamHomes: () => true });
+    expect(await (await send("GET", "/api/instances", owner)).json()).toMatchObject({ claudeSignIn: "in-app" });
     const phone = await serve({ env: {}, teamHomes: () => false }, { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" });
     expect(await phone.call("GET", "/api/instances")).toMatchObject({ claudeSignIn: "in-app" });
   });

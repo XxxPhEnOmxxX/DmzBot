@@ -123,7 +123,6 @@ export interface CreateElevenLabsSessionInput {
   endpoint: LiveEndpoint;
   bot: LiveBot;
   history: LiveHistoryMessage[];
-  cloudHome: boolean;
   historyLimits?: Partial<LiveHistoryLimits>;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -146,7 +145,6 @@ export async function createElevenLabsLiveSession(input: CreateElevenLabsSession
     session_id: `elevenlabs_${randomBytes(12).toString("hex")}`,
     signed_url: url,
     instructions: fishInstructions(input.bot, input.history, {
-      cloudHome: input.cloudHome,
       historyLimits: input.historyLimits,
       provider: "elevenlabs",
     }),

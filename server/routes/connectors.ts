@@ -24,7 +24,6 @@ export interface ConnectorRouteDeps {
     remove(auth: RequestAuth, slug: string): Promise<{ status: number; body: unknown } | null>;
   };
   appRefusal(slug: string): string | null;
-  routineHoldsConnections(change: "added" | "removed"): void;
   connectionHealth: {
     added(kind: "app", slug: string, email: string | null): void;
     removed(kind: "app", slug: string): void;
@@ -79,7 +78,6 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       const own = await deps.settingsApps.authorize(auth, m[1]!, body.alias);
       if (own) return json(res, own.status, own.body);
       const started = await composio.authorizeService(cfg, m[1]!, body.alias);
-      deps.routineHoldsConnections("added");
       deps.connectionHealth.added("app", m[1]!, auth.kind === "session" ? auth.session.email ?? null : null);
       return json(res, 200, started);
     }
@@ -88,7 +86,6 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       const own = await deps.settingsApps.remove(auth, m[1]!);
       if (own) return json(res, own.status, own.body);
       const removed = await composio.removeAccount(cfg, m[1]!, m[2]!);
-      deps.routineHoldsConnections("removed");
       return json(res, 200, removed);
     }
     m = path.match(/^\/api\/connectors\/([\w-]+)$/);
@@ -96,7 +93,6 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       const own = await deps.settingsApps.remove(auth, m[1]!);
       if (own) return json(res, own.status, own.body);
       const removed = await composio.removeService(cfg, m[1]!);
-      deps.routineHoldsConnections("removed");
       deps.connectionHealth.removed("app", m[1]!);
       return json(res, 200, removed);
     }
@@ -128,7 +124,6 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       deps.patchMessage(threadId, message.id, { connector: { ...connector, alias, status: "authorizing", error: undefined, dismissed: false } });
       try {
         const started = await composio.authorizeService(cfg, connector.slug, alias);
-        deps.routineHoldsConnections("added");
         deps.connectionHealth.added("app", connector.slug, auth.kind === "session" ? auth.session.email ?? null : null);
         return json(res, 200, started);
       } catch (error) {

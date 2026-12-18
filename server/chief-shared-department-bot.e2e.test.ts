@@ -1,3 +1,4 @@
+// Stays in local mode: in server mode a Chief is a person's own and never reaches a bot fewer people see (A7, 2026-12-14-26).
 // Real server, fake engine: a Chief of Staff changes the setup of a bot shared with different people when that bot is in
 // a department the Chief is in charge of, and still may not for one outside its departments. A bot seen by fewer people
 // than the Chief is listed without its name and changed only on the person's card.

@@ -15,7 +15,7 @@ const OWNER: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 
-function fixture(options: { busy?: boolean; roomWorking?: boolean } = {}) {
+function fixture(options: { busy?: boolean; roomWorking?: boolean; assertWithinBudget?: PersonReplyDeps["assertWithinBudget"] } = {}) {
   const store = new Store(() => sonnet);
   const scout = store.createBot({ name: "Scout" });
   const otter = store.createBot({ name: "Otter" });
@@ -24,7 +24,7 @@ function fixture(options: { busy?: boolean; roomWorking?: boolean } = {}) {
   const deps: PersonReplyDeps = {
     store,
     sendSequencer: new SendSequencer(),
-    assertWithinBudget: () => {},
+    assertWithinBudget: options.assertWithinBudget ?? (() => {}),
     messageSender: () => undefined,
     usageTriggerFor: () => ({ kind: "user" }),
     groupThreadIsWorking: () => options.roomWorking === true,
@@ -95,6 +95,18 @@ describe("a person's one-tap reply", () => {
     expect(queuedSteeredMessage(scout.id, scout.threadId, "reaction-direct-0123456789")).toBeNull();
     expect(queuedChannelMessage(room.id, room.threadId, "reaction-room-0123456789")).toBeNull();
     replies.withdraw(scout.threadId, scout, "reaction-never-queued-01");
+  });
+
+  it("checks the budget for the conversation the answer is in, so a refusal can say its amount in that conversation's language", async () => {
+    const checked: string[] = [];
+    const refusal = Object.assign(new Error("this installation has reached its monthly spend limit of $5.00"), { status: 409, code: "spend_cap" });
+    const { scout, otter, room, calls, replies, asked } = fixture({ assertWithinBudget: (threadId) => { checked.push(threadId); throw refusal; } });
+    const direct = { ...asked(scout.threadId), reactedWith: "👍" };
+    await expect(replies.deliver({ auth: OWNER, threadId: scout.threadId, owner: scout, target: direct, answer: "👍", sendId: "reaction-budget-direct-01", about: "message" })).rejects.toBe(refusal);
+    const inRoom = { ...asked(room.threadId, { botId: otter.id, name: otter.name, color: otter.color }), reactedWith: "👍" };
+    await expect(replies.deliver({ auth: OWNER, threadId: room.threadId, owner: otter, target: inRoom, answer: "👍", sendId: "reaction-budget-room-0001", about: "message" })).rejects.toBe(refusal);
+    expect(checked).toEqual([scout.threadId, room.threadId]);
+    expect(calls).toEqual({ direct: [], room: [] });
   });
 
   it("keeps a late question answer's own refusal when the card was answered meanwhile", async () => {

@@ -1,8 +1,9 @@
 // The person's side of webhook automations. Deliveries land on a separate webhook-only loopback listener, so a relay never
 // exposes the rest of the control surface. Only the list is a client route; the rest, the address included, needs admin.
+import { editorOf } from "../host/automation-authority.ts";
 import { randomUUID } from "node:crypto";
 
-import { webhookVisible } from "../bot-visibility.ts";
+import { automationForViewer, webhookVisible, type VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { webhookCredential } from "../webhook-ingress.ts";
 import type { WebhookManager } from "../webhooks.ts";
@@ -11,7 +12,7 @@ import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 export interface WebhookRouteDeps {
   webhooks: WebhookManager;
   ingress: () => { available: boolean; baseUrl: string; error?: string };
-  visible: (auth: RequestAuth) => { everything: boolean; bot(id: string): boolean; group(id: string): boolean };
+  visible: (auth: RequestAuth) => VisibleSet;
 }
 
 export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRouteDeps): RouteHandler {
@@ -23,15 +24,15 @@ export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRoute
     if (path === "/api/webhooks" && method === "GET") {
       const seen = visible(auth);
       const shownHooks = webhooks.list().filter((webhook) => webhookVisible(webhook, seen));
-      const shownIds = new Set(shownHooks.map((webhook) => webhook.id));
-      return json(res, 200, { webhooks: shownHooks, attempts: webhooks.listAttempts().filter((attempt) => seen.everything || shownIds.has(attempt.webhookId)), ingress: ingress() });
+      const ownIds = new Set(shownHooks.filter((webhook) => !seen.anothersRoutine(webhook)).map((webhook) => webhook.id));
+      return json(res, 200, { webhooks: shownHooks.map((webhook) => automationForViewer(webhook, seen)), attempts: webhooks.listAttempts().filter((attempt) => seen.everything || ownIds.has(attempt.webhookId)), ingress: ingress() });
     }
     if (path === "/api/webhooks" && method === "POST") {
       const body = await readBody(req);
       // Security: on a Team Cloud an admin may not see another person's own DmzBot; a webhook into it is answered
       // exactly as one into a bot that does not exist.
       if (body && typeof body === "object" && !Array.isArray(body) && !webhookVisible(body, visible(auth))) body.botId = randomUUID();
-      const created = webhooks.create(body);
+      const created = webhooks.create(body, editorOf(auth));
       return json(res, 201, { webhook: created.webhook, ...withCredential(created.webhook, created.secret) });
     }
     const match = path.match(/^\/api\/webhooks\/([\w-]+)(?:\/(rotate|test|address))?$/);
@@ -40,16 +41,16 @@ export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRoute
     const known = webhooks.list().find((webhook) => webhook.id === id);
     if (known && !webhookVisible(known, visible(auth))) return json(res, 404, { error: "no such webhook" });
     if (match[2] === "test" && method === "POST") {
-      const result = webhooks.test(id, await readBody(req));
+      const result = webhooks.test(id, await readBody(req), editorOf(auth));
       return result ? json(res, 202, result) : json(res, 404, { error: "no such webhook" });
     }
     if (match[2] === "rotate" && method === "POST") {
-      const rotated = webhooks.rotateSecret(id);
+      const rotated = webhooks.rotateSecret(id, editorOf(auth));
       return rotated ? json(res, 200, { webhook: rotated.webhook, ...withCredential(rotated.webhook, rotated.secret) }) : json(res, 404, { error: "no such webhook" });
     }
     // The address as it is now, which the owning bot may already have given an app: reading it never replaces it.
     if (match[2] === "address" && method === "GET") {
-      const current = webhooks.currentSecret(id, false);
+      const current = webhooks.currentSecret(id, false, editorOf(auth));
       if (!current || !webhookVisible(current.webhook, visible(auth))) return json(res, 404, { error: "no such webhook" });
       if (!current.secret) return json(res, 404, { error: "this address was made before addresses were kept", kept: false });
       return json(res, 200, { webhook: current.webhook, ...withCredential(current.webhook, current.secret) });
@@ -65,8 +66,8 @@ export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRoute
         const next = { botId: cleaned(asked.botId ?? known.botId), groupId: cleaned(asked.groupId === undefined ? known.groupId : asked.groupId) };
         if (!webhookVisible(next, visible(auth))) return json(res, 404, { error: "no such webhook" });
       }
-      const webhook = webhooks.update(id, patch);
-      return webhook ? json(res, 200, { webhook }) : json(res, 404, { error: "no such webhook" });
+      const webhook = webhooks.update(id, patch, editorOf(auth));
+      return webhook ? json(res, 200, { webhook: automationForViewer(webhook, visible(auth)) }) : json(res, 404, { error: "no such webhook" });
     }
     if (!match[2] && method === "DELETE") {
       return webhooks.remove(id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such webhook" });

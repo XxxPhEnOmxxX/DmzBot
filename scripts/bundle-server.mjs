@@ -50,7 +50,6 @@ const ENTRY_POINTS = [
   "index.ts",
   "message-search.worker.ts",
   "text-changes.worker.ts",
-  "lending-memory.worker.ts",
   // the `dmzbot` command
   "dmzbot.ts",
   "pair-cli.ts",
@@ -61,8 +60,6 @@ const ENTRY_POINTS = [
   "doctor-quick-check.worker.ts",
   // one run of a routine's script, in a thread of its own (routine-script.ts)
   "routine-script.worker.ts",
-  // a Cloud server's backup runs it in the home before it packs the volume (cloud-backup-stage.ts)
-  "cloud-backup-db-snapshot.ts",
   // the container image's entry point
   "server-launcher.ts",
   // Imported directly by the packaged smoke probes.
@@ -87,17 +84,11 @@ const ENTRY_POINTS = [
   "bot-box/box-check.ts",
 ];
 
-// Single-file standalone entry points: copied to remote hosts (meetbot),
-// executed inside isolated sandboxes (box-bridge/box-probe), or run as root
-// with file-level trust checks (cloud-home-start).
+// Single-file standalone entry points: executed inside isolated sandboxes (box-bridge/box-probe).
 const STANDALONE_ENTRIES = [
-  // the DMZ Cloud Pro home image's entry point
-  "cloud-home-start.ts",
   // the bot box (server/bot-box): the in-box bridge and the probe run inside a box
   "bot-box/box-bridge.ts",
   "bot-box/box-probe.ts",
-  // the meeting bot, copied to a cloud computer and run there with its own Node
-  "meetings/meetbot.ts",
 ];
 
 // Keep chunks at the root of dist-server so every import.meta.url lookup

@@ -1,6 +1,6 @@
 // The real server in a disposable home: what DMZ_MODE=server switches off, and what it refuses to start with.
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,9 +24,10 @@ interface Server {
   output(): string;
 }
 
-async function start(extra: NodeJS.ProcessEnv, stdin?: string): Promise<Server> {
+async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<string, string> = {}): Promise<Server> {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-mode-"));
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dataDir, name), text);
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
   }));
@@ -78,7 +79,6 @@ describe("a server in server mode", () => {
     ["POST", "/api/auth/email/start"],
     ["POST", "/api/auth/email/verify"],
     ["POST", "/api/auth/email/app-verify"],
-    ["GET", "/pair/extension"],
     ["POST", "/api/auth/member-code"],
     ["POST", "/api/auth/cli-login"],
   ])("has no %s %s", async (method, path) => {
@@ -175,6 +175,35 @@ describe("a server without DMZ_MODE", () => {
   });
 });
 
+const exitOf = (server: Server) => new Promise<number | null>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error(`still running:\n${server.output()}`)), 40_000);
+  server.child.once("close", (code) => {
+    clearTimeout(timer);
+    resolve(code);
+  });
+});
+
+describe("a server whose thread-starters.json cannot be read", () => {
+  const DAMAGED = { "thread-starters.json": '{"t-1": "p_' };
+
+  it("does not start in server mode, says why and what to do, and leaves the file as it was", async () => {
+    const server = await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }, undefined, DAMAGED);
+    try {
+      expect(await exitOf(server)).toBe(1);
+      expect(server.output()).toContain("DmzBot startup failed: thread-starters.json cannot be read");
+      expect(server.output()).toContain("Restore it from a backup");
+      expect(readFileSync(join(server.dataDir, "thread-starters.json"), "utf8")).toBe(DAMAGED["thread-starters.json"]);
+    } finally {
+      await stop(server);
+    }
+  }, 60_000);
+
+  it("still starts without DMZ_MODE, as before", async () => {
+    const server = await ready(await start({}, undefined, DAMAGED));
+    await stop(server);
+  }, 60_000);
+});
+
 describe("a server that may not start", () => {
   it.each([
     ["an unknown mode", { DMZ_MODE: "xyz", DMZ_PUBLIC_URL: PUBLIC_URL }, '"server"'],
@@ -182,14 +211,7 @@ describe("a server that may not start", () => {
   ])("exits for %s, saying what to change", async (_label, env, needle) => {
     const server = await start(env);
     try {
-      const exit = await new Promise<number | null>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`still running:\n${server.output()}`)), 40_000);
-        server.child.once("close", (code) => {
-          clearTimeout(timer);
-          resolve(code);
-        });
-      });
-      expect(exit).toBe(1);
+      expect(await exitOf(server)).toBe(1);
       expect(server.output()).toContain("DmzBot startup failed");
       expect(server.output()).toContain(needle);
     } finally {

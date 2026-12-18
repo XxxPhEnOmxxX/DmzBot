@@ -965,10 +965,10 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 <a id="plano-da-14-16"></a>
 
-## 2026-12-14 — Plano curto da 2026-12-14-16 (falha fechada), para aprovação
+## 2026-12-14 — Plano curto da 2026-12-14-16 (falha fechada), aprovado em 15/12
 
 - **Pergunta:** o plano curto da correção aprovada em [#trilha-da-14-16](#trilha-da-14-16), a partir do levantamento só de leitura do executor #6 (origin/main `748840fc1b`, 14-12 em `53f81a498c`).
-- **Citação:** aguarda aprovação do usuário.
+- **Citação:** "Aprovo o plano da 14-16" (15/12; os fatos são conferidos contra a `main` atual antes do código, e mudança de comportamento volta ao usuário).
 - **Escopo:** 2026-12-14-16, Servidor e conversas; toca Identidade e acesso (ADR 0011).
 - **Validade:** até a entrega da 2026-12-14-16.
 - **Efeito proposto:**
@@ -1865,3 +1865,899 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - NC-2 e NC-3: corrigidas em commits próprios antes do resto do grupo G.
   - NC-4: o plano vale ("os ramos marcados fica (12) ficam como estão"): o parâmetro e os ramos por pessoa da cadeia do GitHub voltam, com o `index.ts` passando o literal, como nos outros módulos 12.
   - NC-5: as três exclusões de produção entram na tabela de decisão do usuário da T7 para confirmar ou devolver; as exclusões de testes e a correção da linha 158 vão ao ledger da T7.
+
+<a id="paralelo-15-12-noite"></a>
+
+## 2026-12-15 — Mais mudanças em paralelo com a 13-06 e a 14-26
+
+- **Pergunta:** quais abertas correm junto com o que está em execução (13-06 nas duas trilhas, 14-26 PR 2b, 15-03, 15-06, 15-10), sem tocar os mesmos arquivos.
+- **Citação:** "14-16 agora, com o #5 (Recomendado), 15-07: página de apps conectados, 14-18: mensagens em inglês, 15-11 e 15-09 nos merges".
+- **Escopo:** 2026-12-14-16, 2026-12-15-07, 2026-12-14-18, 2026-12-15-11, 2026-12-15-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - a 14-16 começa já, pelo plano curto [#plano-da-14-16](#plano-da-14-16) depois da aprovação do usuário, com os fatos atualizados contra a `main` atual. A 13-06 mantém `cloud-sharing.ts` e as chaves marcadoras e não toca `audience.ts` nem `thread-starters.ts`; o conflito possível fica em `server/index.ts`, resolvido quando a 13-06 trouxer a `main`;
+  - a 15-07 e a 14-18 vão aos próximos executores livres. Nem as branches da 13-06 nem o plano da 14-26 tocam os seus arquivos;
+  - a 15-11 começa depois do merge da 15-10 (mesmo `wrapper.ts`), e o levantamento da 15-09 depois do merge da 15-06 (mesmo `server/model-catalog/`), com a decisão entre retirar e ligar indo ao usuário;
+  - o Code Review das novas é do #10.
+
+<a id="t9-vermelhos-e-duvidas"></a>
+
+## 2026-12-15 — 2026-12-13-06, T9: dois testes vermelhos de outras tarefas e as dúvidas fora do quadro
+
+- **Pergunta:** a T9 da trilha B (`fdf4554b`, com a correção da T8 em `6e5ca4e6`) deixou vermelhos dois testes de tarefas posteriores: `src/locales/native-keys.test.ts` (10 chaves `native.files.*`, `native.teamMove.*` e `native.teamLink.*` sem uso desde a T8; catálogo da T10) e `scripts/testing/analytics-docs.test.ts` (`docs/analytics.md` ainda descreve os eventos `cloud_*` que o cliente não envia; documentação da T11). O executor também deixou intocados componentes de `src/` fora do quadro que servem só ao Cloud ou ficaram sem entrada, e apontou que a ida para o My Cloud (`electron/bot-move-main.mjs:215`) pode não ter mais destino no servidor desde `939a606988`.
+- **Citação:** decisão do orquestrador.
+- **Escopo:** 2026-12-13-06, trilha B.
+- **Validade:** até a junção das trilhas.
+- **Efeito:**
+  - as 10 chaves e os eventos `cloud_*` de `docs/analytics.md` saem na trilha B, num commit à parte depois de `fdf4554b`, porque são consequência direta da T8 e da T9; a T10 e a T11 deixam de tratá-los. Nenhum commit da trilha B depois da T9 fica vermelho;
+  - os itens fora do quadro (`bot-access` só do Cloud, `TeamBotStarter`, a tela de arquivos, os modelos do time, os demais `team` e `cloudHome` de `src/`) não mudam na T9: entram na tabela de decisão do usuário da 13-06, com a recomendação do executor por item, como a NC-5 da T7. `TeamSettingsDialog` e `TeamPhoneCard` ficam;
+  - a ida para o My Cloud fica como classificada (2026-12-14-26), anotada no ledger como sem destino no servidor desde `939a606988`; o cliente só a oferece com `cloudAccount`, que é sempre nulo;
+  - as rotas `/api/board*` da base de permissões vão ao grupo H da trilha A, se o servidor ainda as tiver.
+
+<a id="ci-na-cabeca-da-fila"></a>
+
+## 2026-12-15 — O CI completo roda só na cabeça da fila de merge
+
+- **Pergunta:** com o Windows no CI, uma execução completa leva cerca de 27 minutos, e os jobs esperam de 5 a 13 minutos por runner quando quatro PRs prontos rodam o CI ao mesmo tempo (limite de jobs simultâneos de uma conta pessoal). Cada PR rodava o CI completo duas ou três vezes: ao ficar pronto, depois de cada merge que mudava a `main` e na re-execução. A fila de merge do GitHub não existe para repositório de conta pessoal (ADR 0006, alternativas).
+- **Citação:** "Sim agora a 3 para não ficarmos esperando muito tente realizar essa mudança sem PR para que seja o mais rápido possível."
+- **Escopo:** o fluxo de todos os PRs (ADR 0006, itens 4 e 6; `docs/changes/pull-requests.md`, passos 6 e 8; `AGENTS.md`, seção Git).
+- **Validade:** até nova decisão do usuário.
+- **Efeito:**
+  - o Code Review revisa o PR em rascunho, depois do gate local e com a `main` na branch; o rascunho roda só o job `static`;
+  - com a aprovação, o PR entra na fila do orquestrador; só a cabeça da fila traz a `main` nova, é marcada pronta (com o label `full-ci` em feature e remoção) e roda o CI completo; os requisitos do merge (ADR 0006, item 1) não mudam;
+  - CI vermelho pela mudança: a correção volta ao mesmo revisor, só no que mudou, e o PR volta à cabeça da fila; a re-execução única continua;
+  - a mudança cuja evidência só o CI produz (Windows, instalador, empacotamento, o próprio CI) pode, por decisão do orquestrador, rodar o CI completo antes da revisão, com o label `full-ci` no rascunho;
+  - os PRs já prontos (#60, #62 e #64) seguem como estão;
+  - registrada direto na `main` local, sem PR, a pedido do usuário; sobe com o próximo merge da `main` numa branch de PR.
+
+<a id="sem-maestri"></a>
+
+## 2026-12-16 — O Maestri sai do fluxo de desenvolvimento
+
+- **Pergunta:** o usuário deixou de usar o Maestri como orquestrador e quer tirar do fluxo o que ele introduziu.
+- **Citação:** "Não vou usar mais o maestri e quero tirar todas as alterações que ele implementou no nosso fluxo de desenvolvimento".
+- **Escopo:** `AGENTS.md` (seção Git), `docs/changes/pull-requests.md`, `docs/ci.md` e a ADR 0006.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:**
+  - saem a aprovação obrigatória de um agente de Code Review para o merge, a fila de merge do orquestrador, a regra de marcar pronto só na cabeça da fila e o CI completo só nela; o merge continua pelo agente, com os requisitos do item 1 da ADR 0006;
+  - a re-execução única continua, e quando o mesmo teste falha de novo o agente leva ao usuário, não ao orquestrador;
+  - substitui, no que conflita, as entradas [plano da 15-01](#plano-da-15-01) e [CI na cabeça da fila](#ci-na-cabeca-da-fila), e a divisão de papéis orquestrador, executor e Code Review do canvas; as entradas antigas ficam como histórico;
+  - a pasta `.maestri/` (só os papéis do canvas, nunca versionada) é apagada do checkout.
+- **Entrega:** direto na `main`, sem PR, a pedido do usuário em 2026-12-16: "Pode já executar direto sem pr a de tirar o maestri".
+
+<a id="uma-conta-e-ssh"></a>
+
+## 2026-12-15 — Os agentes numa conta só e o SSH da VM sem penalidade para a origem dos agentes
+
+- **Pergunta:** (1) usar só uma conta do Claude para os agentes; (2) o SSH da VM recusava conexões ("Connection closed") porque o OpenSSH aplica `PerSourcePenalties` ao IP de origem, que é o mesmo para todos os agentes e o monitor.
+- **Citação:** pedido do usuário de usar uma conta só, por enquanto, e "Sim" às perguntas sobre a conta e o SSH.
+- **Escopo:** o ambiente de desenvolvimento ([#ambiente-na-vm](#ambiente-na-vm)).
+- **Validade:** até nova decisão do usuário; o SSH, até a VM ser apagada.
+- **Efeito:** todos os agentes passam à mesma conta; os dois que estavam em outras contas mudam com `--resume` num ponto seguro do trabalho. No `sshd_config` da VM, `MaxStartups 100:30:300` e a origem dos agentes isenta de `PerSourcePenalties`. Risco aceito: com uma conta só, um limite de uso para todos os agentes ao mesmo tempo.
+
+<a id="plano-da-15-11"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-11 (reserva `.cmd` do lançador do Chrome no Windows)
+
+- **Pergunta:** quando o lançador `.exe` não compila no Windows, o `ChromeLauncher` entrega ao agent-browser 0.45.0 o `chrome-launcher.cmd`, que o motor roda por `CreateProcessW` com o caminho `\\?\…`; não se sabe se o `.cmd` abre assim, nem se, aberto, mostra uma janela de console em headed.
+- **Citação:** decisão do orquestrador sobre o plano curto do executor; a correção que muda o comportamento vai ao usuário.
+- **Escopo:** 2026-12-15-11.
+- **Validade:** até a entrega da 15-11.
+- **Efeito:**
+  - teste primeiro: `scripts/verify-browser-identity.ts` aceita `buildLauncher`, e um caso só do Windows em `scripts/testing/browser-identity.e2e.test.ts` força a reserva `.cmd` e abre a página de prova como o bot;
+  - o vermelho roda num workflow temporário de diagnóstico no rascunho (só `windows-latest` e esse arquivo), removido antes da revisão, como no PR #63;
+  - se o caso falhar, o executor para e o orquestrador leva ao usuário a correção proposta (sem o `.exe`, o lançador fica `failed` e o bot usa o navegador do motor, sem as flags de identidade);
+  - se passar, a mudança fica só de teste, e a janela de console em headed é registrada como risco;
+  - a branch sai depois do merge da 2026-12-15-10; o Code Review é do mesmo revisor do PR #64.
+
+<a id="tabela-da-13-06"></a>
+
+## 2026-12-15 — 2026-12-13-06: o que a retirada do Cloud deixou sem uso (tabela da T7 e itens da trilha B)
+
+- **Pergunta:** a T7 (trilha A) e a T9 (trilha B) deixaram módulos sem chamador ou desligados, e três retiradas feitas fora do quadro (NC-5 do Code Review). Para cada um: retirar, deixar como está ou religar no modo servidor numa mudança própria. A tabela completa está no ledger da 13-06 (seção da T7 e "Trilha B: para a tabela do usuário").
+- **Citação:** "Alguma dessas há a necessidade de religar ?" e, à proposta de religar só a limpeza ao apagar a conversa com as duas varreduras seguras, "SIm".
+- **Escopo:** 2026-12-13-06; 2026-12-14-26 (itens 3 e 14); novas 2026-12-15-12 e 2026-12-15-13.
+- **Validade:** até a entrega da 2026-12-13-06 e das mudanças novas.
+- **Efeito:**
+  - **retirar na 13-06:** 1 (`idle-reclaim`, `orphan-sweep`), 4 (`server/trial-credit.ts`), 5 e 6 (`perf/diagnose-walk.ts`, `perf/storage-history.ts`), 7 (`routes/browser-sign-in-backups.ts`, com o cliente na trilha B), 9 (`first-hour*`; o `value-ledger` fica), 10 (`no-ai-notice`, `team-ai-owner`), 11 (`share-notice`), 12 (`team-welcome`), 13 (`team-templates`) e 17 (os estados de time do movimento de bot, na trilha A, e `electron/team-move.mjs` e `team-move-main.mjs`, na trilha B; a linha `/api/team-move-in/*` e o 404 saem na junção);
+  - **retirar com a 2026-12-14-26:** 3 (`computer-asks`, `ask_for_computer`) e 14 (`home-sites`);
+  - **confirmadas** as retiradas 16a (`host/no-terminal.ts`), 16b (`host/access-requests.ts`) e 16c (`routine-script-place.ts`);
+  - **fica como está:** 15 (a checagem de fundo da saúde das conexões nunca rodou no modo servidor; decide-se com a 12);
+  - **religar:** só o item 2 com as varreduras `tool-results-sweep` e `engine-session-sweep` do item 8, na correção nova 2026-12-15-12, porque apagar uma conversa deixa no disco dados dela; o teto dos logs (`thread-log-sweep`) fica fora; os módulos dos itens 2 e 8 não saem na 13-06;
+  - **trilha B:** como recomendado pelo executor; na 13-06 saem os itens nomeados (o ramo do time de `ShareBotButton`/`useTeamName`, `HeaderShare`, `AskToChat`, `TeamBotStarter`, a tela de arquivos do Cloud, o ramo do time dos modelos, de `setupSteps`/`introChips`, de `settings-context`, de `AppNotices` e do `App.tsx`, as regras de CSS e `[data-team-side]`); `ShareBotDialog`, `VisibilitySection` e `AccessOverview` ficam; a varredura dos demais `config.team` e `cloudHome` de `src/` vira a remoção nova 2026-12-15-13;
+  - sem migração nem compatibilidade: não há instalação em uso.
+
+<a id="achados-da-15-07"></a>
+
+## 2026-12-15 — Achados da 2026-12-15-07: restos do serviço gerenciado e a chave da Composio no app instalado
+
+- **Pergunta:** a 2026-12-15-07 reescreve só a página de apps conectados. O executor e o Code Review acharam, fora do escopo: a interface e outras páginas ainda apontam para o serviço gerenciado ou para um rótulo que não existe; o modo `managed` ficou como código morto; e o app instalado apaga a chave pessoal da Composio na partida.
+- **Citação:** "Não quero registrar mais mudanças agora, realmente é obrigátorio fazer isso agora ?"
+- **Escopo:** os dois achados; as chamadas do X de `server/included-services.ts` (`DMZ_CLOUD_X_URL`/`TOKEN`) ficam com a 2026-12-13-06 (T10), que retira o que só serve ao Cloud.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** os dois achados não entram no registro agora: ficam anotados aqui como candidatos (restos do serviço gerenciado na interface, nas páginas `self-hosted-composio.mdx`, `troubleshooting/connected-apps.mdx` e `github-sign-in.mdx` e no código morto do modo `managed`; e a chave pessoal da Composio apagada na partida do app instalado por `secureComposioConfig()`), para registro quando o usuário pedir. A página da 15-07 deixa de prometer guarda segura da chave.
+
+<a id="versao-de-teste"></a>
+
+## 2026-12-15 — Versão de teste do modo servidor, aberta na internet antes da 2026-12-12-09
+
+- **Pergunta:** o usuário precisa de uma versão funcional hoje para a equipe interna testar. O instalador documentado não funciona no modo servidor (sem imagem publicada, compose no modo local, primeiro admin por `dmzbot pair`), e a ADR 0005 §5 proíbe expor uma instalação na internet antes da 2026-12-12-09 (WAF, limite por IP, backup, imagens assinadas).
+- **Citação:** "Precisa subir hoje"; "E não vamos focar agora no client windows, vamos deixar ele por ultimo"; à pergunta de quem acessa, "Qualquer pessoa".
+- **Escopo:** a instalação de teste, na mesma VM do desenvolvimento; a ordem do roadmap (o cliente Windows por último).
+- **Validade:** até a 2026-12-12-09 ou até o usuário encerrar o teste.
+- **Efeito:**
+  - exceção à ADR 0005 §5 só para esta instalação: aberta na internet, com a proteção da aplicação (senha, código por e-mail, bloqueio após dez senhas erradas em quinze minutos), HSTS e TLS;
+  - instalada pelo código-fonte num commit fixo da `main`, como serviço de um usuário de sistema próprio, com pasta de dados, pasta temporária e porta próprias, limite de memória e CPU, e a caixa dos bots obrigatória;
+  - e-mail de login por uma caixa local (os códigos são lidos e repassados pelo dono), sem entrega real, até a troca por um SMTP com domínio verificado;
+  - uma atualização pode exigir recriar a pasta de dados, porque a 2026-12-14-26 retira o que a instalação de hoje usa; sem migração nem compatibilidade;
+  - fora do teste por ora: limites por pessoa (2026-12-14-02, 2026-12-14-17), agent-browser (2026-12-14-23), rotinas com a autoridade de quem as criou (2026-12-13-10) e o controle de computador, que ainda não foi provado no modo servidor; o cliente Windows fica por último.
+
+<a id="versao-de-teste-sem-caixa"></a>
+
+## 2026-12-15 — Versão de teste sem a caixa dos bots, para a assinatura do Claude conversar
+
+- **Pergunta:** no modo servidor, um bot só parte quando a caixa dele não mostra credencial além da do broker (ADR 0012 §3, `server/bot-box/brokered-spawn.ts`); o login por assinatura grava `.claude/.credentials.json`, e o bot recusa. A assinatura passa pelo broker só com a 2026-12-14-27. O usuário não tem chave de API agora e quer conversar com os bots hoje.
+- **Citação:** "Não tenho api key agora"; à proposta de desligar a caixa só nesta instalação e registrar a exceção, "Prossiga".
+- **Escopo:** só a instalação de [`#versao-de-teste`](#versao-de-teste); o produto e a ADR 0012 não mudam.
+- **Validade:** até a 2026-12-14-27 entrar ou até haver uma chave de API; aí a caixa volta como obrigatória e a instalação é refeita.
+- **Efeito:**
+  - exceção à ADR 0012 §3 nesta instalação: a caixa dos bots fica desligada, e o processo de cada bot roda com o usuário do serviço, vendo a pasta de dados, as sessões e as chaves;
+  - o acesso continua aberto (decisão de `#versao-de-teste`), sem dados nem chaves reais da empresa nesse ambiente;
+  - a exceção estreita do AppArmor para o Chrome da caixa pode ficar carregada, para a caixa voltar sem refazê-la.
+
+<a id="emendas-e14-a-e16-da-12-09"></a>
+
+## 2026-12-15 — Emendas E14 a E16 do plano da 2026-12-12-09 e a execução em duas trilhas
+
+- **Pergunta:** a versão de teste (`#versao-de-teste`) mostrou fatos que o plano aprovado da 2026-12-12-09 não cobre; a 12-09 é a única mudança grande fora da raia do servidor, e o passo 4a.8 da 2026-12-14-26 espera o merge dela.
+- **Citação:** "Precisamos definir o roadmap de execuções das mudanças essenciais pois preciso já subir uma versão funcional desse sistema para iniciar os testes".
+- **Escopo:** o plano da 2026-12-12-09; a ordem de execução dela.
+- **Efeito:**
+  - **E14:** as Tarefas 6 ou 8 provam o navegador dos bots, dentro da caixa, numa VM Ubuntu 24.04 com `kernel.apparmor_restrict_unprivileged_userns=1`; a solução entra em `deploy/box/prepare-host.sh` e na documentação da Tarefa 9. Num host com `bwrap-userns-restrict`, a transição no perfil `unpriv_bwrap` sozinha não basta, porque o perfil `bwrap` volta a empilhá-lo.
+  - **E15:** a documentação do modo servidor ensina os motores só pela tela do app ou por um prefixo de root sob `/usr`, nunca `~/.local`, porque com a caixa o servidor não roda programas da HOME do serviço.
+  - **E16:** o healthcheck afirma cada lado (`GET /api/health` direto e atrás do proxy); nenhum script usa `HEAD` nessa rota; o e2e da Tarefa 8 usa uma caixa de e-mail local em loopback; o autoteste da caixa dá 34 de 34 no contêiner.
+  - A publicação das imagens com o repositório público (E13) é decisão do usuário e fica pendente; até ela, a Tarefa 4 não começa.
+  - Duas trilhas sem arquivo em comum: a trilha A (Tarefas 0, 2, 4, os arquivos novos da 7 e a 9 em rascunho; o healthcheck do `Dockerfile` e o smoke do `docker.yml`, depois do merge da 2026-12-13-06) e a trilha B (Tarefas 1, 3, 5, 6 sem o `Dockerfile`, a ligação da 7 no `install.sh` e a 8). A Tarefa 5 espera a 4; a 8 junta as duas; as Tarefas 10 e 11 esperam a VM 24.04, a release de teste, o token e a chave `age` do usuário.
+  - **Ajuste da divisão:** o job `tenant stack` do `docker.yml` (E6) fica com a trilha B, no mesmo commit do `DMZ_MODE=server` no compose; a trilha A fica com o `publish`, a imagem do Caddy e o smoke. Entre a Tarefa 1 e a 6, o `install.sh --email` recusa com mensagem, sem fallback.
+
+<a id="plano-da-15-09"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-09: retirar o catálogo de modelos embutido
+
+- **Pergunta:** a 2026-12-15-09 pede decidir entre ligar e retirar o catálogo embutido (`server/model-catalog/`, o snapshot do models.dev e `scripts/build-model-catalog.mjs`).
+- **Citação:** "O desenvolvimento desse projeto deve ser algo rápido e eficiente e com qualidade".
+- **Escopo:** a 2026-12-15-09.
+- **Efeito:**
+  - retirar, como a 2026-12-15-06 fez com o `ModelCatalogStore`: nenhum código do produto importa `server/model-catalog/`, o snapshot não entra no pacote e nenhum script ou workflow chama o build; ligar seria desenhar a tela de provedores da 2026-12-14-27 antes do grilling dela;
+  - apagar `server/model-catalog/`, `scripts/build-model-catalog.{mjs,test.mjs}` e `third_party/models-dev/`; editar `.gitattributes`, `electron-builder.yml`, `third_party/openmausbot/NOTICE` (sai o parágrafo do models.dev, que o instalador não leva) e `docs/contexts/provedores-e-ferramentas/context.md`;
+  - um teste trava a volta: nada fora de `docs` cita `server/model-catalog` nem `models-dev.snapshot`;
+  - os presets e as regras do Codex ficam no histórico (4854a985) para a 2026-12-14-27, se ela quiser um catálogo;
+  - o único conflito novo com a 2026-12-13-06 é uma linha vizinha em `.gitattributes`; a 15-09 pode entrar antes ou depois dela. Code Review pelo #10.
+
+<a id="15-05-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-05 descartada: não se reproduz
+
+- **Pergunta:** a 2026-12-15-05 dizia que a linha de atualização automática aparece com o atualizador em modo `manual`. O plano curto, só de leitura, mostrou que `AutoUpdatesRow` (`src/components/AppSettingsRows.tsx`) devolve `null` com o estado `manual` desde a 2026-12-09-04 (`45b25a9a`), e que `AutoUpdatesRow.dom.test.ts`, `SettingsModal.updates.test.ts` e `electron/updater.test.mjs` já travam isso. O achado leu só a montagem em `AppPages.tsx`.
+- **Citação:** à pergunta "Posso marcar a 15-05 como descartada, apontando o commit `45b25a9a` e os testes que já a cobrem?", o usuário respondeu "Sim".
+- **Escopo:** a 2026-12-15-05.
+- **Efeito:** a mudança fica `descartada`, sem código; se a opção existe quando o app ganhar uma fonte de atualização é decisão da 2026-12-12-06.
+
+<a id="e13-e-validacao-da-12-09"></a>
+
+## 2026-12-15 — E13 da 2026-12-12-09: imagens privadas no GHCR a partir do repositório público; validação sem VM 24.04 limpa
+
+- **Pergunta:** com o repositório público, o job `publish` do `docker.yml` recusa publicar, e sem imagem o `install.sh` não instala (opções a, b e c em [`#emendas-e14-a-e16-da-12-09`](#emendas-e14-a-e16-da-12-09)). A Tarefa 10 pede uma VM Ubuntu 24.04 limpa, que o usuário não tem.
+- **Citação:** "6 não tenho como providenciar essa vm ubuntu limpa"; "restante todas recomendações".
+- **Escopo:** o plano da 2026-12-12-09 (Tarefas 4, 5, 8 e 10).
+- **Efeito:**
+  - **E13 (opção b):** o job `publish` deixa de exigir repositório privado; as imagens `dmz` e `caddy` vão ao GHCR como pacotes **privados**, assinadas com cosign, com SBOM e scanner, e cada VM as baixa com o próprio token (Q226). A Tarefa 4 começa depois do merge da 2026-12-13-06, que também toca o `docker.yml`.
+  - **Validação sem VM 24.04 limpa:** a VM de desenvolvimento não tem virtualização aninhada (sem `/dev/kvm`). O e2e da Tarefa 8 roda num runner `ubuntu-24.04` do GitHub, que é uma VM 24.04 de verdade; a Tarefa 10 roda num contêiner de sistema LXD Ubuntu 24.04 nessa VM, com Docker dentro, e registra o que um contêiner não prova (kernel e AppArmor do host, que é 26.04). A prova numa VM 24.04 de cliente fica para a primeira instalação real.
+  - A renovação do certificado curinga fica com o usuário, na manhã de 16/12.
+  - Começar pelo grilling da 2026-12-14-23; a verificação das entregues começa pela 2026-12-15-04 e pela 2026-12-14-35; mockups do 6b, a conta da 2026-12-14-27 e o plano da 2026-12-14-30 esperam a raia do servidor chegar a elas.
+
+<a id="nc-6-da-13-06"></a>
+
+## 2026-12-15 — NC-6 da 2026-12-13-06: três commits da trilha A com o teste de vocabulário vermelho
+
+- **Pergunta:** o Code Review aprovou o grupo H da T7 (`7b7f05d593..62d40af9`) e apontou que `2695dfcd2f`, `8199829f50` e `3c448442b1` ficaram com um teste de vocabulário vermelho, corrigido em `62d40af9`; a NC-1 (`#t7-da-13-06`) disse que nenhum outro commit da trilha A podia ficar vermelho.
+- **Citação:** decisão do orquestrador, como na NC-1.
+- **Escopo:** 2026-12-13-06, trilha A.
+- **Efeito:**
+  - exceção à regra "cada commit verde" só para esses três commits, sem reescrever a história: a branch é local, a trilha B e a junção já partem dela, e `62d40af9` fecha o vermelho;
+  - daqui até o PR, nenhum commit das duas trilhas fica vermelho; o próximo caso volta ao executor para corrigir antes do relatório;
+  - os itens 10 e 11 da tabela saem na 13-06, como o usuário decidiu em [`#tabela-da-13-06`](#tabela-da-13-06) (retirar), apesar de a tabela do executor recomendar religar; o item 17 fica só com `electron/team-move.mjs`, porque `team-move-main.mjs` já saiu na T8 da trilha B.
+
+<a id="14-23-adiada"></a>
+
+## 2026-12-15 — 2026-12-14-23 adiada: sem grilling agora
+
+- **Pergunta:** o grilling da 2026-12-14-23 (agent-browser no modo servidor) estava como o próximo da lista de decisões do usuário.
+- **Citação:** "Não quero implementar navegador de bot agora".
+- **Escopo:** a 2026-12-14-23 e a ordem das decisões pendentes.
+- **Validade:** até o usuário pedir.
+- **Efeito:** a 2026-12-14-23 continua aberta, sem grilling nem execução; os levantamentos ficam guardados. No modo servidor os bots seguem com o motor Chrome que já existe; a versão de teste usa esse motor, fora da caixa enquanto valer [`#versao-de-teste-sem-caixa`](#versao-de-teste-sem-caixa). A emenda E14 da 2026-12-12-09 (provar o navegador dos bots dentro da caixa no Ubuntu 24.04) não muda, porque trata do Chrome que já existe, não do agent-browser.
+
+<a id="nc-7-e-nc-8-da-13-06"></a>
+
+## 2026-12-15 — NC-7 e NC-8 da 2026-12-13-06: reescrever a trilha B depois de `e949a59c`
+
+- **Pergunta:** o Code Review reprovou a trilha B (`e949a59c..9c5dea54`): a catraca `per-person-surfaces.dom.test.ts` fica vermelha em seis commits (NC-7) e `server/app-settings/places.test.ts` fica vermelho de `a1d3d57b` até a ponta, por uma chave `teamNews.*` que cita um lugar das Configurações que saiu (NC-8).
+- **Citação:** decisão do orquestrador, aplicando [`#nc-6-da-13-06`](#nc-6-da-13-06) ("o próximo caso volta ao executor").
+- **Escopo:** 2026-12-13-06, trilha B.
+- **Efeito:**
+  - sem nova exceção: a branch é local e sem push, e nada depois de `e949a59c` foi aprovado nem serve de base a outra branch, então o executor reescreve só `e949a59c..ponta` (fixup e reordenação, sem editor interativo);
+  - as chaves `teamNews.*` órfãs saem na trilha B, no commit que tira o último leitor delas ou antes do primeiro vermelho; a trilha A não as toca;
+  - critério: cada commit depois de `e949a59c` com typecheck, lint, `per-person-surfaces.dom.test.ts` e `places.test.ts` verdes; a árvore final igual à ponta atual menos as chaves órfãs; o Code Review confere pelo `git range-diff`.
+
+<a id="juncao-da-13-06-pelo-ci"></a>
+
+## 2026-12-15 — Junção da 2026-12-13-06: a prova dos testes é o CI completo do PR
+
+- **Pergunta:** o `vitest related` da junção das trilhas A e B arrasta quase toda a suíte (o diff toca `request-auth` e os drivers) e roda há mais de 40 min com 2 workers na VM; o CI completo faz o mesmo em paralelo, em menos tempo.
+- **Citação:** decisão do orquestrador, [`#ci-na-cabeca-da-fila`](#ci-na-cabeca-da-fila) e a regra de velocidade com qualidade.
+- **Escopo:** só o PR da 2026-12-13-06.
+- **Efeito:**
+  - localmente, a junção passa por typecheck, lint, catracas, `verification-docs`, `src/locales/`, `generate-locale --check`, `check:electron` e os testes dos arquivos que a junção mudou;
+  - a fila está vazia, então o PR já é a cabeça da fila: traz a origin/main, recebe `full-ci`, fica pronto e roda o CI completo enquanto o Code Review revê só a junção;
+  - o merge continua pedindo o APROVADO do Code Review e o CI verde (ADR 0006); falha no CI volta ao executor.
+
+<a id="doze-verificadas-em-lote"></a>
+
+## 2026-12-15 — 12 mudanças marcadas como verificadas em lote
+
+- **Pergunta:** as mudanças `entregue` do registro esperam a conferência do usuário.
+- **Citação:** "Pode marcar essas 12 aí como verificadas".
+- **Escopo:** as 12 `entregue` do registro neste momento: 2026-12-13-06, 2026-12-14-16, 2026-12-14-24, 2026-12-14-35, 2026-12-15-01, 2026-12-15-02, 2026-12-15-03, 2026-12-15-04, 2026-12-15-06, 2026-12-15-07, 2026-12-15-09 e 2026-12-15-10.
+- **Validade:** só para essas mudanças.
+- **Efeito:** passam a `verificada` por delegação do usuário, **sem teste no ambiente funcional**: dispensa de teste não é teste aprovado (AGENTS.md). O `clean-branches` lê o registro da `origin/main`, então a marcação vale depois do próximo merge de PR que leve esta entrada.
+
+<a id="preparo-3b-3c-da-14-26"></a>
+
+## 2026-12-15 — Pontos do preparo dos PRs 3b e 3c da 2026-12-14-26
+
+- **Pergunta:** os preparos só de leitura dos lotes L2 a L4 (`preparo-3b.md` §7) e L5 a L8 (`preparo-3c.md` §8), refeitos sobre a `main` sem o Cloud, deixaram pontos para o orquestrador.
+- **Citação:** decisão do orquestrador, dentro do plano aprovado (Passo 3) e do critério de M1 §3.2 ("não migra quem testa um módulo que sai").
+- **Escopo:** 2026-12-14-26, passo 3.
+- **Efeito:**
+  - **Boat** (`cloud-computer-*.e2e` e `hosted-desktop.e2e` no L2/L4, `openai-boat.e2e` no L5): o Boat fica (Q341 a Q348), então migram no lote. Se o Boat não subir no modo servidor, o arquivo passa a `serverMode: false` explícito com o motivo, e o achado vem ao orquestrador; não se esconde a falha.
+  - **Candidatos a não migrar** (`cli-service-trust.e2e`, `bot-link-servers.e2e`, a parte local de `cli.test`, `host-lazy-claim.e2e`, `hosted-workspace-refused`, `speech-generation.e2e`, `self-hosted-speaker-labels.e2e`): vale o critério de M1 §3.2, aplicado pelo executor arquivo a arquivo; quem testa módulo que sai nos passos 4 a 6 não migra e entra no ledger com o passo que o leva; o resto migra.
+  - **Arquivos mistos** (`request-auth.e2e`, `headless/connect-existing-file.e2e`): a parte que vale no modo servidor migra no lote; a parte local fica num bloco próprio com `serverMode: false` até o passo que a retira (4 ou 5).
+  - **Equivalentes da Q318:** cada um ganha um e2e no modo servidor, além dos testes de unidade de `request-auth-identity.test.ts`: pareamento e `service` no L2, o token do desktop no L3.
+  - **Ajudantes novos da fixture** (pareamento → sessão) e o SSE no modo servidor entram no 3a, que já é o único PR que troca a fixture compartilhada; 3b e 3c não criam ajudante sem passar pelo orquestrador.
+  - **Divisão do 3b:** executor A com o L2 e executor B com o L3 e o L4, em paralelo, em branches auxiliares locais; a `STILL_LOCAL` da catraca se regenera na junção.
+  - **`runtime-roots.e2e`** vai no commit do L5.
+
+<a id="plano-da-14-18"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-14-18 e a ordem com a 2026-12-14-02
+
+- **Pergunta:** o plano curto só de leitura da 2026-12-14-18 (mensagens de gasto, limite, upload e perfis em inglês fixo ou com nome técnico) deixou oito pontos; o registro diz que ela executa depois da 2026-12-14-02, que está parada atrás da 2026-12-14-13.
+- **Citação:** decisão do orquestrador, dentro de [`#trilha-da-14-18-e-roteiro`](#trilha-da-14-18-e-roteiro) ("com plano curto do orquestrador") e de [`#paralelo-15-12-noite`](#paralelo-15-12-noite), em que o usuário mandou a 14-18 ao próximo executor livre.
+- **Escopo:** 2026-12-14-18 e 2026-12-14-02.
+- **Validade:** até a entrega da 2026-12-14-18.
+- **Efeito:**
+  - **Ordem:** a 14-18 vai antes da 14-02. A 14-02 parte da `main` com as mensagens e os formatos por idioma prontos, e as frases novas dela (Q214) seguem o mesmo padrão; `personRefusal` usa `capAmount` e `capResets` com o idioma.
+  - **Padrão:** sem mecanismo novo. Linhas do servidor por `serverLine` (`spendAlertText` com o idioma do app, como os avisos de teto), recusas HTTP por `userError`/`userErrorFields` com chaves `serverError.*`, linha de turno falho por `failedTurnTool(…, { text })` com `chat.notice.spendLimit`, num ajudante único fora do `server/index.ts`; `capAmount` e `capResets` recebem o idioma por `byLanguage`; `buildSpendNotification` não muda (a 2026-12-12-09 trilha B acrescenta outra função ao lado).
+  - **Inglês:** as frases em inglês ficam como estão, exceto o trecho com "admin" ou "owner", para não conflitar com os testes que o lote 3c da 2026-12-14-26 migra; o formato `en` de valores e datas não muda.
+  - **Quem decide:** as frases nomeiam a permissão pela tela de perfis: "quem tem Consumo e limites" / "someone with Usage and limits".
+  - **Moeda e datas em pt-BR:** `Intl` com USD ("US$ 12,50") e datas pt-BR.
+  - **Atalho `spend-limit`:** reconhecido só por `nameCode`, sem compatibilidade com a linha antiga em inglês (não há instalação em uso).
+  - **`{permission}`:** o cliente troca um id conhecido de `PERMISSIONS` por `permission.<id>.name` em `serverErrorText`.
+  - **Entram** as recusas 400 e 404 de `server/routes/usage-caps.ts`; **ficam fora** a Bot API, as recusas de permissão fora de gasto, limite, upload e perfis, os formatos en-US de outros módulos e as frases de disco da 2026-12-12-09 trilha B.
+  - Testes vermelhos primeiro, como no plano; o `source-hashes.json` se regenera com `--record-hashes` se conflitar com a 12-09. Code Review pelo #10.
+
+<a id="15-11-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-11 descartada: o lançador do Chrome no Windows sai com o modo local
+
+- **Pergunta:** o caso do Windows do plano [`#plano-da-15-11`](#plano-da-15-11) falhou (PR #69, execução 49673599323): sem o lançador `.exe`, a reserva `.cmd` não abre o Chrome pelo agent-browser 0.45.0 e o bot fica sem navegador. A correção proposta era cair no navegador do motor.
+- **Citação:** "No caso o modo client utiliza o navegador da maquina"; à pergunta "Posso descartar a 2026-12-15-11 […]? Isso fecha o PR #69 sem merge.", o usuário respondeu "Sim, descartar".
+- **Escopo:** a 2026-12-15-11.
+- **Efeito:**
+  - a mudança fica `descartada`, sem código: com a 2026-12-14-26 o instalador do Windows não leva servidor nem motor de navegador ([spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md)), e o navegador dos bots roda no servidor da empresa; o lançador do Windows só serve ao modo local, que sai;
+  - o PR #69 fecha sem merge; o teste do Windows e o ajuste de `verify-browser-identity.ts` ficam no histórico do PR;
+  - quem desenvolve o modo servidor no Windows sem o `.exe` segue sem navegador do bot até a 2026-12-14-26; não há instalação em uso.
+
+<a id="grok-bot-sai"></a>
+
+## 2026-12-15 — A migração do Grok Bot sai inteira, numa remoção própria (2026-12-15-14)
+
+- **Pergunta:** a 2026-12-14-20 trocaria só o título “Migrar do Grok Bot”, com a migração local ficando ([`#dependencias-da-12-09`](#dependencias-da-12-09), item 5). A sobra apontada na 2026-12-09-10 era o aviso da primeira abertura. O levantamento só de leitura mostrou que a função tem também o conector “DmzBot MCP” (`hand_off_task`, `task_status`), inerte desde a 2026-12-09-10 por depender do serviço de apps conectados, e que a 2026-12-14-26 tira as rotas no passo 4a.5, mas deixa a interface até o 6a ou o 7.
+- **Citação:** "Quero remover o aviso e a função de importar do grok bot"; às perguntas de trilha e do conector, "Sim, remoção" e "Sai junto".
+- **Escopo:** a nova 2026-12-15-14; a 2026-12-14-20; a 2026-12-14-26 (passo 4a.5).
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:**
+  - **2026-12-15-14**, remoção, Interface e desktop (toca Integrações e serviços auxiliares): saem o aviso e o anúncio, a importação, as rotas `/api/setup-import/grok*`, o conector e o handoff, as chaves `grokMove.*` e `settings.import.grok*`, a página `move-from-grok-bot` e o evento `grok_move_popup`; a rota genérica `/api/setup-import` fica para o 4a.5 da 14-26;
+  - substitui o item 5 de `#dependencias-da-12-09` quanto ao Grok: a 2026-12-14-20 fica com os textos de Cloud do grupo de servidores em Dispositivos;
+  - executa antes do passo 4a da 2026-12-14-26, com spec curta e plano em arquivo para aprovação do usuário; o grilling são as perguntas acima e as decisões do orquestrador abaixo;
+  - **decisões do orquestrador:** a regra de backup de `grok-connector-key` fica (o arquivo pode existir em dados antigos; apagar dado é mudança separada); o id `grok-move-2026-11` fica em `DESKTOP_NOTICES` como retirado, como o `boat-credit-2026-11`; `removeOldCursorSignIn` sai junto, porque não há instalação em uso; os dados que a importação gravou nos bots ficam como dado comum deles.
+
+<a id="foco-na-14-26"></a>
+
+## 2026-12-15 — Foco na retirada do modo local depois da 12-09, da 14-18 e da 14-20
+
+- **Pergunta:** com 22 mudanças abertas e o time dividido, em que concentrar os executores.
+- **Citação:** "Após essas finalizarem 2026-12-12-09 2026-12-14-18 2026-12-14-20 vamos focar só na retirada do modo local"; à pergunta se a 2026-12-15-14 entra no foco, "Entra no foco".
+- **Escopo:** 2026-12-14-26, 2026-12-15-14 e as demais abertas.
+- **Validade:** até a entrega da 2026-12-14-26 ou até o usuário mudar.
+- **Efeito:**
+  - a 2026-12-12-09, a 2026-12-14-18 e a 2026-12-14-20 terminam; nenhuma outra mudança começa a execução;
+  - a 2026-12-15-14 conta como preparação do passo 4a da 2026-12-14-26 e segue (spec e plano ao usuário, execução antes do 4a);
+  - o plano curto da 2026-12-15-12, já feito só de leitura, fica guardado sem execução;
+  - os executores que ficam livres vão à 2026-12-14-26: os lotes do passo 3 e o preparo só de leitura dos passos seguintes, sem tocar arquivo de passo em execução.
+
+<a id="spec-e-plano-da-15-14"></a>
+
+## 2026-12-16 — Spec e plano da 2026-12-15-14 aprovados
+
+- **Pergunta:** aprovar a spec curta e o plano em arquivo da retirada do Grok Bot (branch `dev/2026-12-15-14-retirar-grok-bot`, commit `1871d5a9`): quatro commits (interface, servidor e `shared/`, desktop e scripts, documentação), cada um com a guarda `scripts/testing/grok-bot-retired.test.ts` vermelha antes, no molde da 2026-12-15-09; a lista de anúncios embutidos vazia, sem a variante `modal` nem a marca `grok`; a linha do registro ligada à spec no fechamento.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-15-14.
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:** a execução começa pelo plano, antes do passo 4a da 2026-12-14-26; a guarda de ausência é exceção aceita à regra "retirada pura não ganha teste de ausência" dos planos da 13-06 e da 14-26, como na 15-09; gate inteiro de remoção e Code Review pelo primeiro revisor livre.
+
+<a id="preparo-4a-pontos-do-3b"></a>
+
+## 2026-12-16 — Preparo do passo 4a da 2026-12-14-26: o que muda no 3b
+
+- **Pergunta:** o preparo só de leitura do 4a (`preparo-4a.md` §6, scratch) achou testes que o preparo do 3b conta como migrantes, mas cujo módulo sai no 4a, e oito testes que usam o `SessionRegistry` de `server/sessions.ts`, que sai na 4a.8.
+- **Citação:** decisão do orquestrador, dentro de [`#preparo-3b-3c-da-14-26`](#preparo-3b-3c-da-14-26) e do critério de M1 §3.2.
+- **Escopo:** 2026-12-14-26, PRs 3b e 3c.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - `bot-move-places.e2e` (L2, sai com a 4a.5) e `email-signin` (L3, sai com a 4a.8) não migram: entram no ledger com o passo que os leva, como manda `#preparo-3b-3c-da-14-26`;
+  - os oito testes de L2, L3, L6 e L7 que usam o `SessionRegistry` passam ao ajudante de sessão da fixture que o 3a cria (pareamento → sessão); o que não couber nele volta ao orquestrador, sem ajudante novo;
+  - os demais pontos do preparo (divisão do 4a em fases e executores, folhas que se reduzem, `pair`, `desktopMainMover`, `desktop-viewer`, `cli-reach`) se decidem quando o 4a começar, contra a `main` de então.
+
+<a id="14-18-installation"></a>
+
+## 2026-12-16 — 2026-12-14-18: "installation" no inglês do limite de gasto
+
+- **Pergunta:** as chaves novas `chat.notice.spendLimit` e `serverError.spend.limitReached` levam ao catálogo o inglês de sempre de `server/spend.ts` ("this workspace has reached its monthly spend limit…"), e o catálogo proíbe "workspace" (`words.test.ts`, `everyday-words.test.ts`). O executor também perguntou se `chat.error.askOwnerSpendLimit` ("Ask the owner…") entra.
+- **Citação:** decisão do orquestrador, dentro de [`#plano-da-14-18`](#plano-da-14-18) e da regra de vocabulário do catálogo.
+- **Escopo:** 2026-12-14-18; uma linha de `server/incidents.e2e.test.ts` (lote L4 do 3b da 2026-12-14-26).
+- **Validade:** até a entrega da 2026-12-14-18.
+- **Efeito:**
+  - o inglês passa a "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending", igual no catálogo, no `error` e na linha guardada; sem exceção na regra de vocabulário;
+  - a 14-18 ajusta a linha de `server/incidents.e2e.test.ts` que espera o texto antigo; o 3b parte da `main` com ela, ou resolve o conflito de uma linha ficando com o texto novo;
+  - `chat.error.askOwnerSpendLimit` muda só o texto, para quem tem Consumo e limites; o critério do botão em `FailedTurnFix.tsx` (`useOwnerOrAdmin`) fica, porque sai no passo 7.3 da 2026-12-14-26.
+
+<a id="vermelho-herdado-da-12-09-a"></a>
+
+## 2026-12-16 — 2026-12-12-09, trilha A: o vermelho herdado de `verification-docs` fica sem reescrever
+
+- **Pergunta:** o Code Review aprovou `6df283a3..d2f9904f` da trilha A e apontou que o caso "docs/verification recipes cite things that exist" ficou vermelho de `82699cd7` (Tarefa 9, num intervalo já aprovado) até `a8342de8`, que o corrige; a branch já está no GitHub. Apontou também que uma imagem reprovada pelo scanner fica no pacote privado sem assinatura até a Tarefa 5 verificar a assinatura na VM.
+- **Citação:** decisão do orquestrador, como em [`#nc-6-da-13-06`](#nc-6-da-13-06).
+- **Escopo:** 2026-12-12-09, trilha A; a release.
+- **Validade:** até a entrega da 2026-12-12-09.
+- **Efeito:**
+  - exceção à regra "cada commit verde" para os commits de `82699cd7` a `fd0fe75f`, sem reescrever: a branch foi empurrada e a correção está no próprio intervalo; o APROVADO do Code Review vale com ela;
+  - nenhum outro commit das duas trilhas fica vermelho; o próximo caso volta ao executor antes do relatório, e o gate de cada tarefa inclui `verification-docs`;
+  - nenhuma release é publicada antes da Tarefa 5 (o `install.sh` e o `update.sh` verificam a assinatura);
+  - a trilha A não vira PR sozinha: o smoke do `docker.yml` precisa do `dbb82edf` da trilha B, e as duas se juntam na Tarefa 8.
+
+<a id="plano-da-16-01"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-01: prompt volátil por seção
+
+- **Origem:** análise de consumo de tokens no ambiente de teste (VM, 2026-12-15, 14:54–23:29 UTC, só leitura de `usage/2026-12.jsonl` e `native/*.ndjson`): ~91M tokens de entrada no Sonnet, 68% em turnos disparados por bots, limite de 5 horas atingido 20 vezes; 191 de 204 mensagens aos bots levaram o bloco volátil inteiro (70% dos bytes enviados), e cópias antigas dele ocupam ~11k tokens por chamada na mediana (p90 39k, máx. 70k); a skill `dmzbot-docs` (~7 KB) entrou em 154 delas porque o termo `dmzbot` casa com o nome do bot; o registro de uso grava `cacheWrite` e `reasoning` sempre 0.
+- **Citação:** “Quero que estejam todos em uma mudança só” e “Confirmo” (trilha ajuste, registro e delegação a um executor), em 2026-12-16.
+- **Trilha:** ajuste; o campo novo de `SendTurnInput` é opcional e interno, sem tabela, tela nem fronteira nova.
+- **Escopo, em três partes, commits separados, nesta ordem:**
+  1. medição: `server/drivers/claude.ts` e `server/usage-ledger.ts` repassam ao registro `cache_creation_input_tokens` e os tokens de raciocínio;
+  2. skill: `server/skill-library.ts` e/ou `skills/dmzbot-docs/manifest.json` — menções e nomes de bots não ativam a `dmzbot-docs`; perguntas sobre o app continuam ativando;
+  3. seções: `server/system-prompt.ts` e `server/index.ts` passam a lista das seções voláteis (`id`, rótulo, texto) num campo opcional de `SendTurnInput` (`server/contracts.ts`); `server/drivers/claude.ts` e `server/drivers/prompt-split.ts` guardam a impressão digital de cada seção na sessão viva e, num processo quente, enviam só as seções alteradas, com rótulo e a regra de que substituem a cópia anterior, e um aviso para a seção retirada.
+- **Fica como hoje (bloco completo):** processo novo, depois de compactação, sessão reiniciada e turno sem a lista de seções.
+- **Fora do escopo:** os demais drivers (Codex, ACP, Pi, OpenAI-chat) e levar as impressões digitais através de um relançamento do processo.
+- **Critérios de aceite:**
+  1. o registro de uso grava cache escrito e raciocínio de um turno do Claude;
+  2. recado entre bots com “@DmzBot” não carrega a skill; “como configuro o DmzBot?” carrega;
+  3. processo quente: só a disponibilidade mudou → a mensagem leva só essa seção; nada mudou → sem lembrete; turno de menção → só as menções; seção removida → aviso de retirada;
+  4. processo novo e pós-compactação enviam o bloco completo e o prefixo cacheado não muda;
+  5. verificação ponta a ponta na fixture isolada (`verify-dmz`): conversa entre dois bots com motor falso;
+  6. gate local (`pnpm lint`, `pnpm typecheck`, testes focados) e CI verdes.
+- **Depois do merge e da atualização do ambiente de teste:** o orquestrador repete a análise e compara com 2026-12-15; meta: lembrete médio de ~13 KB para ~1–2 KB nas conversas entre bots.
+- **Execução:** um executor, branch `dev/2026-12-16-01-prompt-volatil-por-secao` em worktree próprio, um PR, aprovação do Code Review antes do merge; efeitos externos só push da branch, PR e CI.
+
+<a id="escopo-da-16-01-todos-os-providers"></a>
+
+## 2026-12-16 — 2026-12-16-01 vale para todos os providers
+
+- **Citação:** “Quero que seja em todos os providers”, em 2026-12-16, depois de o orquestrador recomendar manter só o Claude.
+- **Escopo:** 2026-12-16-01; substitui o “Fora do escopo: os demais drivers” do [plano curto](#plano-da-16-01). Continua uma mudança só, trilha ajuste, um executor, um PR.
+- **Efeito no plano:**
+  - parte 1 (medição): cada driver que recebe do engine cache escrito ou raciocínio passa a gravá-los; o que o engine não informa fica sem valor, sem estimativa;
+  - parte 3 (seções) em todos os drivers que recebem `systemVolatile`: a comparação por seção fica num ponto comum em `server/drivers/prompt-split.ts`, usado pelo Claude (`claude.ts`), pelo ACP (`acp/session-system.ts`), pelo Pi (`pi-prompt.ts`), pelo Muse (`muse-code.ts`), pelo Codex (`codex-instructions.ts`/`codex.ts`) e pelo OpenAI-chat (`openai-chat.ts`/`openai-chat-replay.ts`); Antigravity e Grok são conferidos e entram se entregarem o bloco volátil;
+  - os recibos e impressões digitais guardados em disco passam a ser por seção; um recibo antigo, só com o bloco inteiro, vale como ausente e leva ao bloco completo uma vez;
+  - ordem dos commits: medição, skill, seções no Claude, helper comum com ACP/Pi/Muse, Codex, OpenAI-chat, Antigravity/Grok;
+  - critério de aceite 3 e 4 valem para cada driver, com a CLI ou o servidor falso dele; o `verify-dmz` continua com o motor falso.
+
+<a id="medicao-da-16-01"></a>
+
+## 2026-12-16 — 2026-12-16-01: medição pelo registrador e campo `cacheWrite` no evento de uso
+
+- **Origem:** relatório do executor (`relatorios/2026-12-16-01-executor.md`): o `cacheWrite` zerado vem de `server/usage-trace/recorder.ts`, que conhece o provider `claude` e não `claudeAgent`, e não conhece Pi, ACP, Muse nem Antigravity; o raciocínio do Claude é só estimativa do CLI.
+- **Citação:** “Siga com a melhor opção para a solução”, em 2026-12-16, sobre o campo no evento de uso.
+- **Escopo:** 2026-12-16-01, parte 1 (medição).
+- **Efeito:**
+  - o Claude grava o cache escrito e fica sem `reasoning`; o critério 1 passa a ser “cache escrito do Claude e raciocínio de quem o informa”;
+  - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
+  - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
+
+<a id="plano-da-16-02"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-02 e registro da 2026-12-16-03
+
+- **Origem:** pedido do usuário de delimitar as ferramentas de cada bot e de ter uma ferramenta para um bot configurar as de outros, “isso se já não existir”. Levantamento do orquestrador: a tela já tem a seleção de ferramentas (`toolScope`, Allow/Exclude com `native:*`, `mcp:<servidor>:<ferramenta>`) e as skills nativas por bot; a `app_settings` só alcança os 5 grupos de `toolsOff` (`bots.tools`), `bots.settings` e `bots.skills`, com `bots.manage` e `bots.trust` para ampliar. A 2026-12-13-12 cobre só recursos externos (Q262), sem sobreposição.
+- **Citação:** “Prossiga”, em 2026-12-16, às recomendações: um bot restringe livremente e amplia só com `bots.trust`; registrar a 16-02 como ajuste, já, e a 16-03 como feature, começando pelo grilling.
+- **2026-12-16-02 (ajuste), escopo:**
+  - duas entradas novas por bot na `app_settings` (`server/app-settings/`), em um ou vários bots de uma vez, como `bots.tools`: a seleção de ferramentas (`toolScope`, validada como na tela, `shared/tool-scope.ts`) e as skills nativas do Claude Code (`server/native-skill-choices.ts`);
+  - permissão: `bots.manage`; um valor que amplia o que o bot alcança (tirar de Exclude, pôr em Allow, voltar a “todas as ferramentas”, religar uma skill nativa) também exige `bots.trust` (`settingNeeds` em `server/app-settings/permissions.ts`);
+  - aplica na hora, com Desfazer e a linha em Atividade, como as entradas existentes; o efeito vale a partir do próximo turno do bot;
+  - um valor que deixaria o bot sem conseguir rodar (motor que não confirma a configuração MCP estrita exigida por `toolScope` em `server/drivers/claude.ts`) é recusado com o motivo;
+  - documentação: `docs/tool-selection.md` ganha como pedir a um bot; sem tool nova e sem mudar o schema de `app_settings` (o `tools/list` dos agentes é fixado por `server/drivers/agents-catalog-wire.test.ts`).
+- **Critérios de aceite:**
+  1. com `bots.manage`, um bot exclui `native:edit` de outro bot pela `app_settings` e o próximo turno do outro bot sai sem Edit (CLI falso do Claude);
+  2. a mesma chamada sem `bots.manage` é recusada; ampliar sem `bots.trust` é recusado, restringir não;
+  3. desligar uma skill nativa pela `app_settings` vale no próximo turno; religar exige `bots.trust`;
+  4. vários bots numa chamada; Desfazer volta o valor anterior; a linha aparece em Atividade;
+  5. valor inválido (seletor desconhecido, curinga parcial) é recusado com a mensagem da tela;
+  6. gate local e CI verdes; verificação na fixture isolada (`verify-dmz`).
+- **Execução:** executor #2, branch `dev/2026-12-16-02-ferramentas-por-app-settings`, um PR, revisão do Code Review; independente da 2026-12-16-01 (arquivos diferentes).
+- **2026-12-16-03 (feature):** perfis de ferramentas por papel e sugestões pelo uso; grilling com o usuário antes da spec; levantamento só de leitura pelo executor #5 enquanto isso; avaliar a relação com a 2026-12-13-11 (estrutura da empresa).
+
+<a id="mcp-na-16-02"></a>
+
+## 2026-12-16 — 2026-12-16-02 inclui os servidores MCP do bot
+
+- **Citação:** “Nessa mudança de ferramentas deve incluir mcps também”, em 2026-12-16.
+- **Escopo:** 2026-12-16-02.
+- **Efeito no plano:**
+  - além dos seletores `mcp:<servidor>:<ferramenta>` do `toolScope`, que já fazem parte da seleção, a `app_settings` passa a cobrir quais servidores MCP o bot recebe (`Bot.mcpServers`, o cartão Servidores MCP do bot; ausente = todos), em um ou vários bots;
+  - tirar um servidor restringe (`bots.manage`); dar um servidor ao bot, ou voltar a “todos”, amplia e exige também `bots.trust`;
+  - fica fora: criar, configurar, autenticar ou remover servidores MCP, que seguem pela ferramenta `mcp_server`;
+  - critério de aceite novo: um bot tira um servidor MCP de outro pela `app_settings` e o próximo turno do outro sai sem esse servidor; dar o servidor sem `bots.trust` é recusado.
+
+<a id="impedimentos-da-16-02"></a>
+
+## 2026-12-16 — Impedimentos da 2026-12-16-02, catálogo na 16-03 e registro da 16-04
+
+- **Origem:** relatório do executor #2 (`relatorios/2026-12-16-02-executor.md`): (1) o Claude só aceita seleção de MCP (`shared/tool-scope-support.ts:7`); excluir `native:` faz o turno falhar em `assertToolScopeSupported`; (2) `server/routes/bot-patch.ts` recusa com 409 toda ampliação de `toolScope` e `mcpServers` vinda de loopback sem Origin enquanto algum bot trabalha, o que inclui a `app_settings` e o Desfazer de uma restrição. E o pedido do usuário: “a seleção tem que ficar em um catálogo estruturado e organizado”.
+- **Citação:** “Todas recomendações”, em 2026-12-16.
+- **Efeito:**
+  - impedimento 1, opção A: a 16-02 mantém o escopo; nos motores com seleção nativa a exclusão de `native:` vale; num bot Claude ela é recusada com o motivo da tela, e o critério 1 passa a ser: num bot Claude, excluir uma ferramenta MCP (`mcp:<servidor>:<ferramenta>`) tira-a do próximo turno; num motor com seleção nativa (Pi, driver falso), excluir `native:edit` a tira; o mesmo valor num bot Claude é recusado;
+  - o suporte a nativas no Claude vira a 2026-12-16-04 (ajuste), depois do merge da 2026-12-16-01;
+  - impedimento 2, opção B: pela `app_settings` um bot só restringe (`toolScope`, `mcpServers`, skills nativas); ampliar e desfazer uma restrição ficam na tela, com a pessoa; a invariante da rota não muda; os critérios 2, 3 e 4 e o da `mcp-na-16-02` passam a exigir a recusa de toda ampliação vinda da `app_settings`, com o motivo apontando a tela, e o Desfazer da entrada é recusado do mesmo modo quando amplia; `bots.trust` não entra nesta mudança;
+  - catálogo: a 2026-12-16-03 cria o catálogo estruturado (nativas do motor, ferramentas do DmzBot por grupo, servidores MCP e suas ferramentas, skills; descrição e custo aproximado em tokens), base dos perfis por papel; a relação com o catálogo de recursos externos da 2026-12-13-12 se decide no grilling dela; na 16-02, o `get` das entradas novas devolve as opções disponíveis para o bot agrupadas por essas origens, sem dado novo.
+
+<a id="windows-fora-do-ci"></a>
+
+## 2026-12-16 — O Windows sai do CI até o fim das mudanças (`CI_WINDOWS=off`)
+
+- **Pergunta:** como deixar o gate completo mais rápido. Nas execuções medidas, o CI levou de 12 a 13 minutos sem Windows e 23 e 34 minutos com ele, porque os shards do Windows são mais lentos e ocupam a cota de jobs simultâneos.
+- **Citação:** "Eu quero tirar o windows pois não vamos usar client windows por agora isso será lá pro final de todas as mudanças".
+- **Escopo:** o CI de todos os PRs, e a verificação do Windows antes de marcar pronto.
+- **Validade:** até o trabalho do cliente Windows começar, no fim das mudanças; aí `CI_WINDOWS` volta a `on` e uma execução completa mostra o que quebrou no intervalo.
+- **Efeito:**
+  - substitui [#windows-no-ci](#windows-no-ci): variável `CI_WINDOWS=off` em 2026-12-16; nenhum job do Windows do `ci.yml` roda, e o rótulo `windows` deixa de valer;
+  - o aviso `verify Windows locally` do job `static` não trava o PR: a verificação local do Windows fica dispensada, e o corpo do PR registra "Windows não verificado" com o motivo do aviso. Dispensa de teste não é teste aprovado;
+  - a exceção de [#browser-identity-windows-vermelho](#browser-identity-windows-vermelho) fica sem efeito enquanto o job não roda.
+
+<a id="plano-da-16-06"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-06: doze shards Linux no CI
+
+- **Pergunta:** aprovar o plano curto para encurtar o gate completo depois de [#windows-fora-do-ci](#windows-fora-do-ci). Com os tempos de três execuções reais, a simulação leva o shard mais longo de 461 s para 340 s de testes; atualizar os pesos não ajuda.
+- **Citação:** "Prossiga dispare outro sonnet 5.5 medium para executar".
+- **Escopo:** 2026-12-16-06; uma sessão separada com o Sonnet 5.5, em esforço médio, executa, e o orquestrador planeja e revisa antes do push.
+- **Validade:** até a entrega da 2026-12-16-06.
+- **Efeito:**
+  - `VITEST_SHARDS["ubuntu-latest"]` passa de 8 para 12; Windows, macOS e os subconjuntos não mudam;
+  - os testes que fixam o número mudam primeiro; `docs/ci.md`, o modelo de PR e os comentários acompanham; `pull-requests.md` deixa de chamar o repositório de privado e com cota paga;
+  - fora: dividir os testes mais lentos e atualizar os pesos;
+  - aceite: o CI completo do próprio PR abaixo de 11 minutos, contra 12 a 13 de antes; se não ficar, o resultado volta ao usuário antes do merge.
+
+<a id="testes-da-15-14-no-ci"></a>
+
+## 2026-12-16 — Os testes dos módulos relacionados da 2026-12-15-14 rodam no CI
+
+- **Pergunta:** dispensar, no gate local da 15-14, os testes que importam os módulos mudados e deixar essa cobertura para o CI completo do PR. Na VM, uma rodada ampla de cerca de 1 h e outra de cerca de 20 min foram encerradas sem terminar.
+- **Citação:** "Esses testes locais está demorando demais rode eles no github actions".
+- **Escopo:** 2026-12-15-14.
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:** na VM ficam lint, typecheck, catálogos, `check:electron`, os testes alterados pela mudança, `src/locales/` e a guarda; o resto roda no PR com `full-ci`, e o merge segue exigindo o CI verde. Dispensa de teste não é teste aprovado.
+
+<a id="retirada-nao-piora-respostas"></a>
+
+## 2026-12-16 — A retirada do modo local não pode piorar as respostas
+
+- **Pergunta:** nenhuma; requisito trazido pelo usuário durante o passo 3b da 2026-12-14-26.
+- **Citação:** "Essa remoção do modo local não deve impactar na qualidade das respostas".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** cada achado diz se afeta respostas. O que afeta é levado ao usuário com proposta de correção antes do passo 4b, que apaga o modo local.
+
+<a id="respostas-antes-do-4b"></a>
+
+## 2026-12-16 — Três correções de respostas antes do passo 4b
+
+- **Pergunta:** (1) rotinas e webhooks agem sem pessoa e perdem ferramentas, e a correção está na 2026-12-14-28, planejada para depois da 2026-12-14-26: antecipar só essa parte; (2) o DmzBot da pessoa não nasce Chief e não lê nem marca notificações: liberar as notificações, porque nascer Chief é escolha de produto; (3) o bot só sabe do teto de gasto quando ele já foi atingido: informar a folga.
+- **Citação:** "Aprovo", em resposta a "Você aprova as três recomendações?".
+- **Escopo:** 2026-12-14-28 (só a Tarefa 10), 2026-12-16-21 e 2026-12-16-22.
+- **Validade:** até a entrega das três, antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - a Tarefa 10 da 2026-12-14-28 (rotinas e webhooks com autor) sai antes do 4b; o resto dela continua depois da 2026-12-14-26;
+  - a 2026-12-16-21 corrige só as notificações (B6); o DmzBot da pessoa continua sem nascer Chief (B5);
+  - a 2026-12-16-22 faz o bot receber a folga do teto no modo servidor (A1);
+  - a aprovação é da direção e da ordem; o plano de cada correção ainda vai ao usuário.
+
+<a id="planos-da-16-21-e-16-22"></a>
+
+## 2026-12-16 — Planos curtos da 2026-12-16-21 e da 2026-12-16-22
+
+- **Pergunta:** aprovar os dois planos, incluindo mostrar só o percentual do teto a quem não tem `usage.manage`.
+- **Citação:** "Aprovo, mas isso é totalmente ajustável e escalável depois?"; depois da resposta, "Prossiga".
+- **Escopo:** 2026-12-16-21 e 2026-12-16-22, cada uma em PR próprio, depois do merge do PR #77.
+- **Validade:** até a entrega das duas.
+- **Efeito:**
+  - **16-21:** o DmzBot lista e marca só as notificações que a própria pessoa vê no app, com a marca de lida dela; só na conversa privada e em turno pedido por ela; aprovações, perguntas e falhas seguem sem poder ser marcadas pelo chat;
+  - **16-22:** em conversa privada, com `usage.manage`, o bot recebe os valores exatos do teto; nos demais casos, só o percentual usado, sem valores; teto atingido segue avisado como antes;
+  - teste vermelho antes, no modo servidor, com uma segunda pessoa que não pode ver os dados da primeira; sem migração nem dependência nova;
+  - os dois limites de escala já existentes viram a 2026-12-16-24 e a 2026-12-16-25, sem plano aprovado.
+
+<a id="correcoes-antes-do-4b-em-paralelo"></a>
+
+## 2026-12-17 — Correções antes do passo 4b, com executores em paralelo
+
+- **Pergunta:** executar as cinco correções (salas, memória, autoria de rotinas, webhooks e eventos de app, diagnóstico e configurações pelo bot, notas por conversa), tirar o `publish_page` dos bloqueios do 4b e manter como estão o “Sobre você” fora das salas e o token de script agindo como a pessoa.
+- **Citação:** "pode orquestrar a execução dessas tarefas e essas correções com diferentes executores em paralelismo, sem conflitos, onde for possível. Os executores deverão estar em seções separadas e com remote control ativo."
+- **Escopo:** 2026-12-16-07, 2026-12-16-15, 2026-12-17-01, 2026-12-17-02, o PR P0 da 2026-12-14-28 e os passos restantes do plano aprovado da 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - **16-07, salas:** o passo de meta age por quem criou a meta, e o trabalho repassado em sala é de quem pediu, inclusive para adiantar e parar; só essa pessoa ou quem gerencia bots para. Meta de rotina fica para depois da autoria;
+  - **16-15, memória:** a captura pendente volta depois do reinício, e a arrumação diária alcança a camada de cada pessoa e de cada sala, sem misturá-las; a consolidação entre conversas segue desligada; histórico e desfazer da camada ficam para depois, porque pedem tela;
+  - **17-01, diagnóstico e configurações pelo bot:** no modo servidor valem para o turno de quem tem `server.manage`, conferido a cada pedido; rotina, convidado e trabalho de outro bot seguem recusados;
+  - **17-02, notas por conversa:** voltam nas conversas privadas, dentro da camada da própria pessoa; conversa principal, salas e rotinas como hoje;
+  - **14-28, P0:** aprovada a proposta que está no plano;
+  - a 2026-12-16-19 (`publish_page`) deixa de bloquear o 4b: nada no desktop atual envia o acesso, e a ferramenta já não funciona no modo local;
+  - cada correção em branch e PR próprios, teste vermelho antes, sem migração nem dependência nova; a 17-02 começa depois da 16-15, porque as duas mexem na memória;
+  - o Chief inicial sem dono (E1) e o reenvio do bloco por turno (E2) ainda vão ao usuário.
+
+<a id="retirada-nao-perde-funcionalidade"></a>
+
+## 2026-12-17 — A retirada do modo local não tira funcionalidade
+
+- **Pergunta:** parar de criar a rotina "Keep an eye on my day" no modo servidor, onde ela nasce num bot sem dono, e deixar o resumo por pessoa para uma mudança futura?
+- **Citação:** "Sim, basicamente não devemos perder nenhuma funcionalidade de experiência de uso. Toda essa mudança é para exclusivamente tirarmos o modo local."
+- **Escopo:** 2026-12-14-26 e as correções que saem antes do passo 4b.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - amplia `#retirada-nao-piora-respostas`: o que a pessoa usa no modo local e falta no modo servidor precisa de solução antes do 4b, que apaga o modo local;
+  - a rotina automática deixa de nascer no bot sem dono. Como o critério não admite perder o resumo do dia, o resumo por pessoa vem antes do 4b, com plano próprio para aprovação;
+  - um inventário compara os dois modos; cada falta ganha linha no registro e proposta;
+  - o que o usuário já aprovou retirar no grilling da 2026-12-14-26 continua saindo.
+
+<a id="paridade-antes-do-4b"></a>
+
+## 2026-12-17 — Paridade do modo servidor antes do passo 4b
+
+- **Pergunta:** "Você aprova executar A, B e E, preparar os planos de C e D, e aceitar a perda da importação de cookies e do painel nativo do navegador?", sobre as 21 perdas do inventário de paridade.
+- **Citação:** "Aprovo".
+- **Escopo:** o inventário no [ledger da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/ledger.md); as mudanças 2026-12-17-05 a 2026-12-17-17 e as abertas entre a 2026-12-16-08 e a 2026-12-16-20, menos a 2026-12-16-19.
+- **Validade:** até a entrega da 2026-12-14-26; tudo isto vem antes do passo 4b.
+- **Efeito:**
+  - **A, correções pequenas:** 17-05 (conta no desktop e o próprio nome), 17-06 (cartão do X), 17-07 (avisos na sala); conversa apagada em todas as janelas entra na 16-08, e departamento vazio, na 16-12;
+  - **B, o que hoje só um administrador consegue:** 17-08 (chamada de voz e transcrição), 17-09 (configurar o próprio bot), 17-10 (salas que a pessoa criou, retornos e limite do provedor), 17-11 (nível de aprovação "Custom", só para quem tem `bots.trust`); cada PR com revisão de segurança;
+  - **C e D, só o plano curto por enquanto:** 17-12 (foto), 17-13 (histórico, desfazer e arrumar da memória), 17-14 (um Chief por departamento), 17-15 (chamada pelo Codex), 17-16 (resumo do dia por pessoa) e 17-17 (importar do Claude Code e do Codex); o código espera a aprovação de cada plano;
+  - **E, já registradas:** 16-08 a 16-18 e 16-20 que seguem abertas;
+  - **perdas aceitas:** importar cookies do navegador da pessoa (C-16) e o painel nativo do navegador no desktop, com passkeys e "meu Chrome" (C-17); fica a tela transmitida do navegador do servidor.
+
+<a id="planos-de-paridade"></a>
+
+## 2026-12-17 — Planos de paridade e conexões próprias antes do passo 4b
+
+- **Pergunta:** "Você aprova executar os planos da foto, do Chief por departamento, do histórico da memória, da importação e do resumo do dia sem e-mail e agenda, preparar o plano das conexões próprias para antes do 4b, deixar só quem gerencia bots desfazer e arrumar a memória da sala, e ficar sem a chamada pelo Codex até a 2026-12-14-27?"
+- **Citação:** "Aprovo, mas vamos perder alguma coisa relevante?" (a pergunta foi respondida na conversa).
+- **Escopo:** 2026-12-17-12, 13, 14, 16 (opção A), 17 e 21; a 2026-12-17-15 fica para depois da 2026-12-14-27.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - o código da 17-12, 17-13, 17-14, 17-16 (opção A) e 17-17 está aprovado, conforme cada plano;
+  - 2026-12-17-21: só o plano por enquanto; o código espera aprovação própria, e a entrega vem antes do passo 4b;
+  - memória da sala: os membros veem o histórico, e só `bots.manage` desfaz e arruma;
+  - perda temporária aceita: a chamada de voz pelo plano do Codex, até a 2026-12-14-27.
+
+<a id="conexoes-proprias"></a>
+
+## 2026-12-17 — Conexões próprias da pessoa antes do passo 4b
+
+- **Pergunta:** "Você aprova executar as conexões próprias em 4 PRs antes do 4b, com essas quatro recomendações?", sobre o [plano da 2026-12-17-21](../contexts/provedores-e-ferramentas/plans/2026-12-17-conexoes-proprias.md).
+- **Citação:** "Aprovam."
+- **Escopo:** 2026-12-17-21, PRs 1 a 4 do plano.
+- **Validade:** até a entrega da 2026-12-14-26; os quatro PRs vêm antes do passo 4b.
+- **Efeito:**
+  - a conexão vale nos bots da própria pessoa e no DmzBot dela; em bot de outra pessoa, só depois de ela liberar aquele bot, com aviso de que o dono o configura;
+  - e-mail e agenda são sempre conectados por cada pessoa, nunca pela empresa para todos; caixa compartilhada volta com a 2026-12-13-12;
+  - desativar a pessoa revoga as conexões dela;
+  - a instalação usa um id próprio, sorteado uma vez e mantido pela 2026-12-13-12 (emenda à Q270);
+  - a tela avisa a quem conecta que quem controla a conta Composio da empresa alcança as conexões por fora do DmzBot.
+
+<a id="cinco-pontos-antes-do-4b"></a>
+
+## 2026-12-17 — Cinco pontos de paridade e privacidade antes do passo 4b
+
+- **Pergunta:** "Você aprova esses cinco pontos?", sobre: conexões próprias só com a caixa de isolamento ligada; dono poder apagar o próprio bot quando ninguém mais tiver conversas com ele; quem gerencia bots deixar de ver decisões de conversas privadas alheias; skill em todos os bots da própria pessoa, inclusive os futuros; "lembre disso" de qualquer membro na sala.
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-17-21, 2026-12-17-25, 2026-12-17-27, 2026-12-17-28 e 2026-12-17-29.
+- **Validade:** até a entrega da 2026-12-14-26; tudo antes do passo 4b.
+- **Efeito:**
+  1. **Conexões próprias (17-21):** só funcionam em servidor com a caixa de isolamento (`DMZ_BOT_BOX`) ligada; sem ela, a tela diz o motivo e nada conecta.
+  2. **Apagar o próprio bot (17-29):** o dono apaga sem `bots.manage` quando ninguém mais tem conversas com o bot; havendo conversas de outra pessoa, continua exigindo `bots.manage`.
+  3. **Atividade do bot (17-25):** quem tem `bots.manage` deixa de ver decisões tomadas em conversas privadas de outras pessoas.
+  4. **Skill em todos os bots (17-27):** volta para os bots da própria pessoa, inclusive os que ela criar depois; nunca alcança bot alheio.
+  5. **Memória da sala (17-28):** "lembre disso" de qualquer membro que lê a sala grava na memória da sala; desfazer e arrumar seguem com `bots.manage`. Altera, só para a camada de sala, o item 2 da decisão sobre a Q195 (2026-12-13-05, Tarefa 3).
+
+<a id="fim-da-chamada-de-voz"></a>
+
+## 2026-12-17 — A chamada de voz termina na tela quando o bot ou a conversa é excluído
+
+- **Pergunta:** "Você aprova corrigir o fim da chamada de voz quando o bot ou a conversa é excluído, parando o microfone e avisando só quem estava na chamada?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-16-23.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o quadro de fim da chamada chega só à conexão que já recebia aquela chamada; o microfone para também quando o bot some da tela; a mensagem com o motivo volta se o modo local a mostra.
+
+<a id="cofres-por-pessoa"></a>
+
+## 2026-12-17 — Senhas de cartão e caixa de e-mail só de quem as salvou
+
+- **Pergunta:** "Você aprova corrigir já as senhas salvas por cartão, para servirem só a quem as salvou, e corrigir a caixa de e-mail por pessoa logo depois da primeira parte das conexões próprias?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-34 (senhas por cartão) e 2026-12-17-35 (caixa de e-mail IMAP).
+- **Validade:** até a entrega da 2026-12-14-26; as duas vêm antes do passo 4b.
+- **Efeito:**
+  - **senhas por cartão, já:** a salva numa conversa privada serve só a quem a salvou e só ali; sala, rotina sem pessoa e conversa compartilhada usam só as da empresa; admin não vê as dos outros. As já gravadas sem dono continuam da empresa;
+  - **caixa de e-mail, depois do PR 1 da 2026-12-17-21:** um cofre por pessoa, com as regras das conexões próprias (`#conexoes-proprias` e `#cinco-pontos-antes-do-4b`), inclusive a caixa de isolamento ligada. Caixa já gravada sem dono não vai a ninguém; a tela avisa e nada é apagado sozinho. Rotina fica sem essa caixa até o PR 3 da 2026-12-17-21.
+
+<a id="dono-configura-o-proprio-bot"></a>
+
+## 2026-12-17 — O dono configura o próprio bot por inteiro, na tela e conversando
+
+- **Pergunta:** "Você aprova liberar esses ajustes ao dono do bot na tela e na conversa, corrigir a ordem dos bots e manter a busca no X só com quem gerencia bots?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-32.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:**
+  - o dono sem `bots.manage` muda, na tela e na conversa: `voiceNotes`, `voiceNoteEveryReply`, `memoryEnabled`, `memoryUpkeep`, `memoryLearnAboutMe`, `browser`, `recordBrowserSteps`, `cacheKeepWarm`, `helperModel` e `parkDirectMessages`;
+  - pedindo ao bot, o dono faz o que a tela já permite: skills do próprio bot, aparência, estilo de resposta, arquivar, fixar e os fluxos que ele salvou. Só em pedido dele, na conversa dele e em bots dele; colega, sala, rotina e webhook seguem como antes;
+  - a ordem dos bots pedida na conversa passa a ser a de quem pediu;
+  - `xResearch` segue em `bots.manage`, por gastar chave paga da empresa;
+  - não mudam: modo de aprovação, pasta, computador e `autoStartVps` (`bots.trust`), departamentos e apagar bot pela conversa (Q196).
+
+<a id="cli-e-avisos-do-chief"></a>
+
+## 2026-12-17 — O que a linha de comando e os avisos do Chief perdem com a retirada do modo local
+
+- **Pergunta:** "Posso seguir as três recomendações: (1) desenhar `team apply`/`export` dentro do contêiner, (2) retirar os comandos de token do CLI e (3) aceitar a saída dos avisos do Chief?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-14-26 (passo 5) e 2026-12-17-42.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  1. **Equipe por arquivo (2026-12-17-42):** `team apply` e `team export` continuam só dentro do contêiner do servidor, em nome de uma pessoa e com registro na atividade. Está aprovado desenhar; por ser caminho privilegiado novo, o desenho volta ao usuário antes do código. O token de script continua sem permissão administrativa.
+  2. **Tokens no CLI:** `token create`, `token list` e `token revoke` saem no passo 5, com mensagem que aponta "Minha conta". Revê o item 5.1 do plano e a lista "Fica" da spec: criar token exige sessão com reautenticação recente, e o `login` do CLI sai no mesmo passo.
+  3. **Avisos do Chief:** no modo servidor não voltam as linhas "Waiting on your approval", "got your approval", "request was denied", "Nobody answered" e "needs your input"; o cartão na conversa do Chief mostra o pedido e o desfecho.
+
+<a id="falhas-dos-bots-da-pessoa"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa cuida das falhas dos bots dela
+
+- **Pergunta:** "Posso abrir essa correção, para entrar antes do passo 4b, com o DmzBot de cada pessoa tentando de novo e avisando sobre falhas só dos bots dela?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, quando a pessoa não tem Chief, o turno falho de um bot dela ganha a tentativa automática única que o modo local dá, e o DmzBot dela recebe o aviso de como terminou;
+  - o DmzBot da pessoa continua sem nascer Chief ([decisão](#respostas-antes-do-4b)) e não ganha outro poder de Chief;
+  - vale só para os bots da própria pessoa; o que falhou na conversa de outra pessoa não chega a ele.
+
+<a id="postiz-na-rede-da-empresa"></a>
+
+## 2026-12-17 — O Postiz na rede da empresa, liberado por um administrador
+
+- **Pergunta:** "Posso registrar essa mudança, com a liberação do endereço do Postiz feita só por administrador?"
+- **Citação:** "POde"
+- **Escopo:** 2026-12-17-44.
+- **Validade:** até a entrega da 2026-12-17-44.
+- **Efeito:**
+  - está aprovado registrar e desenhar; por abrir exceção num bloqueio fixo da ADR 0012, o desenho volta ao usuário antes do código;
+  - direção do desenho: só um administrador libera, e só o endereço exato do Postiz da empresa; o resto da máquina e da rede privada segue bloqueado.
+
+<a id="login-da-empresa-so-de-quem-comecou"></a>
+
+## 2026-12-17 — O login de MCP da empresa só termina com quem o começou
+
+- **Pergunta:** "Posso abrir essa correção, para que o login de MCP da empresa só termine no navegador do administrador que o começou?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-45.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, o retorno do login só troca o código na sessão do administrador que o começou; em outra sessão, ou sem sessão, nada é pedido ao provedor nem guardado;
+  - quem usa o DmzBot por um endereço diferente do `DMZ_PUBLIC_URL` vê o aviso e refaz o login pelo endereço oficial.
+
+<a id="rotina-so-do-autor-na-lista"></a>
+
+## 2026-12-17 — A rotina num bot compartilhado aparece só ao autor e a quem gerencia bots
+
+- **Pergunta:** "Posso abrir a correção para que a rotina criada num bot compartilhado apareça só ao autor e a quem gerencia bots?"
+- **Citação:** "Prossiga com oque for a opção recomendada que atenda os criterios"
+- **Escopo:** 2026-12-17-46.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - o nome, o prompt, a agenda e o estado da rotina deixam de aparecer aos colegas que usam o mesmo bot; o autor sempre a vê, e quem tem `bots.manage` continua podendo pausá-la ou assumi-la;
+  - as execuções seguem só do autor (2026-12-17-39), e as rotinas de sala não mudam.
+
+<a id="logins-do-navegador-por-pessoa"></a>
+
+## 2026-12-17 — Login do navegador salvo por cartão só de quem o salvou
+
+- **Pergunta:** "Você aprova corrigir os logins do navegador salvos por cartão, para servirem só a quem os salvou?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-38.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o login salvo numa conversa privada serve só a quem o salvou, nas conversas privadas dessa pessoa; cada um vê e apaga os próprios. Os criados nas Configurações por quem tem `connectors.manage` continuam da empresa, e os já salvos por cartão sem dono também.
+
+<a id="automacao-de-quem-criou"></a>
+
+## 2026-12-17 — Rotina, webhook e gatilho de app rodam na conversa de quem os criou
+
+- **Pergunta:** "Você aprova que, nos bots da organização ou de um setor, cada rotina, webhook ou gatilho de app rode na conversa privada de quem o criou, e não na do admin?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-17-39.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - a conversa de cada execução nasce privada do autor da automação, com a memória, as conversas, os arquivos e o navegador dele; o autor vê o resultado, e o dono do bot deixa de ver o das automações alheias. Salas não mudam;
+  - emenda o item 2.7 da ADR 0011, que a punha na conversa do dono do bot.
+- **Modelo confirmado pelo usuário na mesma conversa:**
+  - "Não existe essa do dono do Bot compartilhar o acesso ao mesmo bot para outra pessoa"; bot usado por várias pessoas é da organização, do setor ou da equipe, e "quem define isso é o admin";
+  - o admin "pode permitir que bots pessoais de outras pessoas possam conversar com o bot da organização, do setor". Hoje só o DmzBot de cada pessoa alcança esses bots; para os outros bots pessoais falta plano próprio.
+
+<a id="porta-443-no-ci"></a>
+
+## 2026-12-17 — O teste do instalador libera a porta 443 na máquina do GitHub
+
+- **Pergunta:** "Posso abrir esse ajuste no teste do instalador (2026-12-17-53)?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-53.
+- **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
+- **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.
+- **Revisão (2026-12-18):** numa máquina do GitHub (22.04), o serviço na porta 443 (`egress-outbound-proxy`, em `127.0.0.2:443`) é a própria saída de internet, e sem ele a máquina fica sem rede; noutra (24.04) ele não existe e o teste passa inteiro (sonda, run 50187769447). Pergunta: "Posso mudar o teste do instalador para a opção A, em que, nas máquinas com o serviço que controla a saída de internet, ele faz as checagens e para antes da instalação real?" Citação: "Pode". Efeito: nessa máquina o serviço volta na hora; as checagens do instalador rodam e precisam apontar a porta ocupada e o DNS, nada mais; o teste termina com aviso, sem instalar. Se as duas máquinas vierem assim, a rodada não prova a instalação real.
+
+<a id="webhooks-chief-e-sites-internos"></a>
+
+## 2026-12-17 — Webhooks só do autor, tentativas em nome de quem pediu e sites internos no navegador
+
+- **Pergunta:** "Posso seguir com as quatro propostas acima?" As propostas: (1) tirar da tela a opção de sites internos, que não tem efeito, e desenhar a liberação por endereço exato junto com a do Postiz; (2) webhooks e gatilhos de app com a mesma regra das rotinas; (3) a segunda tentativa automática de quem tem Chief próprio em nome de quem fez o pedido; (4) preparar o desenho da tentativa mandada pelo próprio Chief.
+- **Citação:** "Sim"
+- **Escopo:** 2026-12-17-46 a 2026-12-17-49 e 2026-12-17-44.
+- **Validade:** até a entrega de cada uma, todas antes do passo 4b da 2026-12-14-26; a regra dos webhooks e gatilhos é permanente no modo servidor.
+- **Efeito:**
+  - **2026-12-17-46:** nome, instruções e estado de webhook e gatilho de app aparecem só ao autor e a quem tem `bots.manage`;
+  - **2026-12-17-47:** a tentativa automática age por quem fez o pedido que falhou;
+  - **2026-12-17-48:** só o desenho está aprovado; ele volta ao usuário antes do código;
+  - **2026-12-17-49:** a chave sem efeito sai da tela já; a liberação do endereço exato, inclusive a prévia do site que o bot está montando, é desenhada com a da 2026-12-17-44 e volta ao usuário antes do código. Até lá, o bloqueio dos [contratos da Tarefa 14](#contratos-da-tarefa-14-da-05) continua.
+
+<a id="navegador-e-biblioteca"></a>
+
+## 2026-12-17 — O navegador do bot volta a navegar no modo servidor, e a biblioteca da organização sai
+
+- **Pergunta:** "Posso fazer a correção do navegador como descrita e deixar a biblioteca da organização sair junto com o modo local?"
+- **Citação:** "Prossiga com as ecomendações"
+- **Escopo:** 2026-12-17-50 e 2026-12-14-26.
+- **Validade:** a regra do navegador é permanente no modo servidor, e a correção vem antes do passo 4b; a retirada vale até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - o portão de rede do navegador e a conferência de quem conecta usam a mesma identificação, a da sessão em uso;
+  - sem turno em andamento, quem tem o controle no visor responde pela conexão; só assistir não dá esse direito, e conexão sem dono conhecido continua recusada;
+  - as regras de rede de cada bot e os bloqueios fixos não mudam;
+  - a biblioteca da organização (`docs/org-library.md`), que só chega pelo aplicativo de computador ligado a um portal de administração externo, sai com o modo local. Importar modelos por arquivo continua.
+
+<a id="chief-e-primeira-mensagem"></a>
+
+## 2026-12-17 — A nova tentativa mandada pelo Chief, e a primeira mensagem a um bot compartilhado
+
+- **Pergunta:** "Posso seguir com o desenho da nova tentativa do Chief e com a correção da primeira mensagem a um bot compartilhado?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-48 e 2026-12-17-51.
+- **Validade:** permanente no modo servidor; as duas vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito (2026-12-17-48):**
+  - a tentativa que o Chief manda age por uma pessoa só quando ela fez o pedido que falhou, o Chief age a pedido dela e a conversa é privada dela; faltando uma condição, age por ninguém, e em sala continua recusada;
+  - o Chief acordado pelo aviso do servidor sobre aquela conversa conta como agindo por ela, uma vez por falha, repetindo só o pedido original, sem a nota do Chief, e nunca depois de parada pedida, recusa, limite ou travamento;
+  - quem é a pessoa vem do registro do servidor, nunca do Chief nem do modelo.
+- **Efeito (2026-12-17-51):** o servidor abre a conversa privada da pessoa com o bot, se ela puder usá-lo, e entrega a mensagem nela; se o envio falhar, a tela diz que falhou.
+
+<a id="dmzbot-contido"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa não gasta um turno quando a tela já diz o que fazer
+
+- **Pergunta:** "Posso seguir com a opção A, em que o DmzBot não gasta um turno quando a tela já diz o que fazer e não repete pedido que já usou ferramenta?"
+- **Citação:** "Prossiga"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - sem Chief, limite de uso, falta de crédito, login, instalação, recusa e execução que não iniciou geram só a notificação, sem turno do DmzBot; o Chief próprio não muda;
+  - o turno que já tinha feito ou respondido algo não é repetido (a mesma régua da recuperação, `nothingRan`);
+  - com a recuperação automática desligada, a tentativa única continua;
+  - a falha da repetição não conta para a oferta de trocar de modelo.
+
+<a id="controle-do-navegador"></a>
+
+## 2026-12-17 — Só quem conversa com o bot ou o edita controla o navegador dele
+
+- **Pergunta:** "Posso abrir a correção para que só quem pode conversar com o bot ou editá-lo consiga controlar o navegador dele?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-52.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - nos dois visores ao vivo e no visor desktop, tomar o controle, clicar, digitar, navegar, abrir aba, enviar arquivo e responder a login pedem acesso `chat` ou `edit` ao bot, conferido na hora do uso, pela mesma regra do portão de rede da 2026-12-17-50;
+  - quem só pode ver assiste, e a tela não oferece o controle e diz o motivo;
+  - quem é rebaixado perde o controle e continua assistindo; quem perde o acesso tem o visor fechado.
+
+<a id="enderecos-internos-liberados"></a>
+
+## 2026-12-17 — Endereços internos liberados por um administrador, e a prévia do bot desenhada à parte
+
+- **Pergunta:** "Posso seguir com os três: liberar o Postiz da empresa, liberar sites internos no navegador dos bots e desenhar a prévia à parte?"
+- **Citação:** "Oide" (lido como "Pode")
+- **Escopo:** 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54.
+- **Validade:** permanente no modo servidor; as três vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - quem tem `agents.network` libera um endereço exato, nunca faixa nem curinga, e cada liberação fica na Auditoria;
+  - duas listas, vazias no começo: a dos aplicativos (o Postiz da empresa, que não vale para o navegador nem para outros apps) e a dos sites para o navegador dos bots;
+  - metadados da nuvem, Docker, portas do próprio DmzBot e portas comuns de banco nunca são liberados; o endereço é conferido a cada conexão e a cada redirecionamento;
+  - o usuário aceitou o risco de uma página maliciosa da internet tentar agir num site interno liberado no navegador;
+  - a ADR 0012 (§5.1, "Nenhuma política abre um bloqueio fixo") é emendada antes do código;
+  - a chave sem efeito (`ServerSitesRow`) sai da tela;
+  - a prévia do site que o bot está montando só tem o desenho aprovado: cada bot vê só a própria, sem administrador, e o desenho volta ao usuário antes do código.
+
+<a id="duas-orquestradoras"></a>
+
+## 2026-12-17 — Duas orquestradoras, com as demandas em paralelo
+
+- **Pergunta:** abrir uma sessão executora para a caixa de e-mail por pessoa (2026-12-17-35) na próxima vaga e outra para as rotinas e o resumo do dia (2026-12-17-21, PR 3) depois do PR #116, sem passar de três?
+- **Citação:** "Se organizando com o outro chefe pode orquestrar as outras demandas em paralelo"
+- **Escopo:** 2026-12-17-35, 2026-12-17-21 (PR 3) e as demandas já aprovadas que vêm antes do passo 4b da 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - as duas orquestradoras combinam a ordem entre si e abrem executoras, no máximo três rodando testes;
+  - não aprova desenho que ainda volta ao usuário (2026-12-17-42, 2026-12-17-44 e 2026-12-17-49) nem dispensa requisito de merge.
+
+<a id="sem-desktop-e-celular"></a>
+
+## 2026-12-18 — Sem aplicativo de desktop nem de celular, por enquanto
+
+- **Contexto:** o usuário lembrou que "no DMZ bot por enquanto não vamos ter client android/IOS nem desktop". O plano da 2026-12-14-26 mantinha um desktop Windows como cliente do servidor (passos 6a e 6b), e a 2026-12-12-09 punha o `shellApi` no descritor para ele (Tarefa 6).
+- **Pergunta:** "Posso mudar o plano assim: tirar o aplicativo de desktop inteiro num passo só, no lugar dos passos 6a e 6b, e cancelar a parte de desktop da instalação por empresa?"
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-14-26 (passos 4a, 6a, 6b e 7) e 2026-12-12-09 (Tarefa 6).
+- **Validade:** até o usuário decidir ter um cliente nativo; o código fica no histórico do git.
+- **Efeito:**
+  - o produto é o servidor com a interface web; não há cliente Electron, Android nem iOS;
+  - os passos 6a e 6b viram um passo só, "6 — retirar o desktop": saem `electron/` inteiro, o empacotamento e o lançamento para Windows (`electron-builder.yml`, `package-win.yml`, `release.yml` no que é do desktop, os jobs `electron-smokes` e `windows-cua`), os testes e as catracas do desktop, a skill `windows-release`, a ponte do desktop em `src/` e as chaves `native.*` do catálogo; as ADRs que descrevem o desktop (inclusive a 0009) são emendadas no mesmo passo;
+  - continua depois do 4b, porque até lá o desktop sobe o servidor embutido;
+  - nos lotes do 4a e no 4b, o que o plano guardava "até o 6a" ou "até o 6b" só por causa do desktop pode sair no próprio lote; o que a interface web usa fica até o 7;
+  - a 2026-12-12-09 não põe `shellApi` no descritor; o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`;
+  - o celular já saía inteiro no lote D do 4a; fica `packages/phone-protocol` só enquanto algo do servidor o importar.
+
+<a id="rotinas-com-a-conta-da-pessoa"></a>
+
+## 2026-12-17 — Rotinas e resumo do dia com a conta da própria pessoa
+
+- **Pergunta:** "Aprova as cinco recomendações, A, B, C, 1 e 2, incluindo puxar a correção da 2026-12-17-30 para dentro das rotinas?" (A, B e C sobre o PR 3 da 2026-12-17-21; 1 e 2 sobre a 2026-12-17-55, registradas em `#mcp-proprio-completo`).
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-17-21 (PR 3) e 2026-12-17-30.
+- **Validade:** permanente no modo servidor; as duas vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - **A:** a rotina criada pela tela, que roda na conversa privada de quem a criou (2026-12-17-39), usa as conexões dessa pessoa como a criada na conversa; rotina nascida em sala ou em conversa com outras pessoas não usa;
+  - **B:** o trabalho que a rotina própria repassa a outro bot usa as conexões da autora, como no modo local; a 2026-12-17-30 é corrigida no mesmo PR, para que, depois de um reinício, esse trabalho continue marcado como vindo da rotina e nunca vire pedido de pessoa;
+  - **C:** "Executar agora" disparado por outra pessoa não usa as contas da autora; só o horário marcado e a própria autora usam, e a execução guarda quem a disparou.
+- **Complemento (2026-12-18):** pergunta "Aprova liberar que a rotina da própria pessoa, no DmzBot dela, passe trabalho a outros bots com que ela pode conversar, com estes limites: só a rotina dela, disparada pelo horário marcado ou por ela mesma; o trabalho rodando numa conversa privada dela; e nunca para uma sala?", citação "Aprovo":
+  - **D:** a rotina própria (a regra de A e C) no DmzBot da pessoa pode passar trabalho a outro bot com que ela pode conversar, como um pedido dela; o trabalho roda numa conversa privada dela e nunca vai para uma sala; webhook, gatilho de app, rotina de outra pessoa e "Executar agora" de outra pessoa continuam barrados.

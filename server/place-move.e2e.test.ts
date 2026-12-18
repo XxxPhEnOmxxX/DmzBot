@@ -342,7 +342,7 @@ it("a server on a release from before it moved one bot: no move, and the page is
     if (req.url === "/api/auth/session") return send(200, { kind: "session", own: true, environmentId });
     if (req.url === "/.well-known/dmzbot/environment") return send(200, { environmentId, label: "Old server", capabilities: { move: 1 } });
     if (req.url?.startsWith("/api/bots")) return send(200, { bots: [] });
-    return send(404, { error: "Bots move into a team from My Cloud." });
+    return send(404, { error: "Bots don't move to or from this place." });
   });
   await new Promise<void>((resolve) => old!.listen(0, "127.0.0.1", resolve));
   const port = (old.address() as { port: number }).port;

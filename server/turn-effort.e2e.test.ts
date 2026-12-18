@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: VerificationServer;
 let choice = "high";
@@ -30,10 +31,10 @@ const helper = createServer((req, res) => {
 });
 
 const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { origin: fixture.info.url, "content-type": "application/json" },
+  const response = await fixtureFetch(fixture.info.url + path, {
+    method, headers: { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15_000),
-  });
+  }, fixture.auth!);
   const text = await response.text();
   expect(response.ok, `${method} ${path}: ${text}`).toBe(true);
   return text ? JSON.parse(text) : null;
@@ -53,10 +54,10 @@ async function send(text: string) {
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => helper.listen(0, "127.0.0.1", resolve));
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   await api("PUT", "/api/config", { decider: { baseUrl: `http://127.0.0.1:${(helper.address() as AddressInfo).port}` } });
   await api("PUT", "/api/config", { decider: { enabled: true, key: "tsk_fixture_only" } });
-  const catalog = await runControlDmz(["models", "--url", fixture.info.url]) as { instances: Array<{ instanceId: string; models: { options: Array<{ id: string; effortLevels?: string[] }> } }> };
+  const catalog = await runControlDmz(["models"], { env: fixture.auth!.env }) as { instances: Array<{ instanceId: string; models: { options: Array<{ id: string; effortLevels?: string[] }> } }> };
   const options = catalog.instances.find((item) => item.instanceId === "claude")!.models.options;
   model = (options.find((item) => /sonnet|opus/i.test(item.id)) ?? options[0]!).id;
   botId = (await api("POST", "/api/bots", { name: "Effort fixture", modelSelection: { instanceId: "claude", model } })).bot.id;

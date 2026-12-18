@@ -3,25 +3,25 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireBot, WireGroup } from "../shared/wire.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 // The scripted fake engine reports this prompt size on every turn, so each room turn measures the bot as nearly full.
 const CONTEXT_TOKENS = 990_000;
 
 it("shows a bot's room context, compacts on request, and compacts before a turn above the threshold", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: String(CONTEXT_TOKENS) },
-    undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: String(CONTEXT_TOKENS) }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]);
+  const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const post = (path: string, body: unknown = {}) =>
-    fetch(url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    fixtureFetch(url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, fixture.auth!);
   try {
     const bot = (await control("new-bot", "--name", "Editor") as { bot: Pick<WireBot, "id" | "name"> }).bot;
     const other = (await control("new-bot", "--name", "Outsider") as { bot: Pick<WireBot, "id"> }).bot;
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { reply: "Edited." } }));
     const room = (await control("new-channel", "--name", "Edit bay", "--members", bot.id) as { channel: Pick<WireGroup, "id"> & { activeTaskId: string } }).channel;
-    const read = async () => ((await (await fetch(url + "/api/bots?messages=0")).json()) as { groups: WireGroup[] })
+    const read = async () => ((await (await fixtureFetch(url + "/api/bots?messages=0", {}, fixture.auth!)).json()) as { groups: WireGroup[] })
       .groups.find(group => group.id === room.id)!;
-    const chips = async () => ((await (await fetch(`${url}/api/threads/${room.activeTaskId}/messages`)).json()) as { messages: Array<{ kind: string; tool?: { name: string } }> })
+    const chips = async () => ((await (await fixtureFetch(`${url}/api/threads/${room.activeTaskId}/messages`, {}, fixture.auth!)).json()) as { messages: Array<{ kind: string; tool?: { name: string } }> })
       .messages.filter(message => message.kind === "activity" && /compacted/.test(message.tool?.name ?? "")).map(message => message.tool!.name);
     const send = async (text: string) => {
       await control("send-channel", "--channel", room.id, "--text", `@Editor ${text}`);
@@ -33,8 +33,8 @@ it("shows a bot's room context, compacts on request, and compacts before a turn 
 
     const turns = () => readFileSync(join(dataDir, "room-plan.json.evidence.jsonl"), "utf8").trim().split("\n")
       .map(line => JSON.parse(line) as { botId: string; pid: number }).filter(turn => turn.botId === bot.id);
-    const config = async (context: Record<string, unknown>) => expect((await fetch(url + "/api/config", {
-      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ context }) })).ok).toBe(true);
+    const config = async (context: Record<string, unknown>) => expect((await fixtureFetch(url + "/api/config", {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ context }) }, fixture.auth!)).ok).toBe(true);
 
     await config({ autoCompact: false });
     await send("Cut the intro.");
@@ -61,16 +61,15 @@ it("shows a bot's room context, compacts on request, and compacts before a turn 
 }, 90_000);
 
 it("drops a member's reading once another member's turn replaces its warm process", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: String(CONTEXT_TOKENS) },
-    undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: String(CONTEXT_TOKENS) }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]);
+  const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   try {
     const first = (await control("new-bot", "--name", "Editor") as { bot: Pick<WireBot, "id"> }).bot;
     const second = (await control("new-bot", "--name", "Cutter") as { bot: Pick<WireBot, "id"> }).bot;
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({ [first.id]: { reply: "Edited." }, [second.id]: { reply: "Cut." } }));
     const room = (await control("new-channel", "--name", "Edit bay", "--members", `${first.id},${second.id}`) as { channel: Pick<WireGroup, "id"> }).channel;
-    const read = async () => ((await (await fetch(url + "/api/bots?messages=0")).json()) as { groups: WireGroup[] })
+    const read = async () => ((await (await fixtureFetch(url + "/api/bots?messages=0", {}, fixture.auth!)).json()) as { groups: WireGroup[] })
       .groups.find(group => group.id === room.id)!;
     const send = async (text: string) => {
       await control("send-channel", "--channel", room.id, "--text", text);
@@ -78,7 +77,7 @@ it("drops a member's reading once another member's turn replaces its warm proces
     };
     const turns = () => readFileSync(join(dataDir, "room-plan.json.evidence.jsonl"), "utf8").trim().split("\n")
       .map(line => JSON.parse(line) as { botId: string; pid: number });
-    await fetch(url + "/api/config", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ context: { autoCompact: false } }) });
+    await fixtureFetch(url + "/api/config", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ context: { autoCompact: false } }) }, fixture.auth!);
 
     await send("@Editor Cut the intro.");
     await expect.poll(async () => (await read()).memberContext?.[first.id]?.tokens, { timeout: 5_000 }).toBe(CONTEXT_TOKENS);

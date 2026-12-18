@@ -1,29 +1,20 @@
 // While an update holds this server's restart, a message to a room, or the new thread a room feed line starts, is refused
 // in plain words before it is accepted, on an isolated fixture; once the hold is let go the room takes both.
-import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { RESTARTING_REFUSAL } from "./restart-hold.ts";
 
-const owner = randomBytes(32).toString("base64url");
-const realFetch = globalThis.fetch;
 let fixture: VerificationServer;
 
 beforeAll(async () => {
-  globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 }, 90_000);
 afterAll(async () => {
-  globalThis.fetch = realFetch;
   await fixture?.close();
 });
 
-const call = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(`${fixture.info.url}${path}`, {
-    method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  return { status: response.status, body: await response.json() as any };
-};
+/** As the fixture's owner through the proxy: the server takes nobody's request. */
+const call = async (method: string, path: string, body?: unknown) => fixture.api!(method, path, body) as Promise<{ status: number; body: any }>;
 
 it("refuses a room message while the restart is held, and takes it once the hold is let go", async () => {
   const { body: { bots } } = await call("GET", "/api/bots");

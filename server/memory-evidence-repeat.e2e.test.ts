@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -6,6 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import type { WireBot } from "../shared/wire.ts";
 import { CAPTURE_MARKER } from "./memory-capture.ts";
 import { ORGANIZE_MARKER } from "./memory-organize.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("captures a repeated quote only when a real statement supports it", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-memory-evidence-"));
@@ -17,14 +18,13 @@ it("captures a repeated quote only when a real statement supports it", async () 
     }]),
     [ORGANIZE_MARKER]: '{"moves": []}',
   }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes },
-    undefined, undefined, undefined, undefined, ["codex"]);
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
   const api = async <T>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
+    const response = await fixtureFetch(fixture.info.url + path, {
       method,
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     expect(response.status, `${method} ${path}`).toBe(status);
     return response.json() as Promise<T>;
   };
@@ -39,19 +39,25 @@ it("captures a repeated quote only when a real statement supports it", async () 
       const { bot } = await api<{ bot: WireBot }>("/api/bots", "POST", {
         name: `Evidence ${added}`, modelSelection: { instanceId: "codex", model: codex.models.default },
       }, 201);
-      const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+      const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
       await control("send", "--bot", bot.id, "--task", bot.threadId, "--text", person);
       expect(await control("wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30")).toMatchObject({ status: "settled" });
-      type Upkeep = { lastCapture?: { added: number } };
-      await expect.poll(async () => (await api<Upkeep>(`/api/bots/${bot.id}/memory/upkeep`)).lastCapture,
-        { timeout: 20_000 }).toBeDefined();
-      expect((await api<Upkeep>(`/api/bots/${bot.id}/memory/upkeep`)).lastCapture?.added).toBe(added);
-      const { text } = await api<{ text: string }>(`/api/bots/${bot.id}/memory/file?path=MEMORY.md`);
+      // A person's own conversation is captured into that person's layer of the bot, never into its shared memory.
+      const { botId: layer } = await api<{ botId: string }>(`/api/bots/${bot.id}/memory/mine`);
+      expect(layer).not.toBe(bot.id);
+      // No route reads a layer's upkeep status or journal (finding B3b): both come from the data folder.
+      const disk = (path: string) => { try { return readFileSync(join(fixture.info.dataDir, path), "utf8"); } catch { return ""; } };
+      const lastCapture = () => (JSON.parse(disk("memory-upkeep.json") || "{}") as { bots?: Record<string, { lastCapture?: { added: number } }> }).bots?.[layer]?.lastCapture;
+      await expect.poll(lastCapture, { timeout: 20_000 }).toBeDefined();
+      expect(lastCapture()?.added).toBe(added);
+      const { text } = await api<{ text: string }>(`/api/bots/${bot.id}/memory/mine/file?path=MEMORY.md`);
       expect(text.includes("The person prefers short replies")).toBe(added === 1);
-      const { entries } = await api<{ entries: Array<{ via: string }> }>(`/api/bots/${bot.id}/memory/journal`);
-      expect(entries.filter((row) => row.via === "capture")).toHaveLength(added);
-      const { learned } = await api<{ learned: Array<{ text: string }> }>("/api/profile/learned");
-      expect(learned.map((row) => row.text)).toEqual(added ? ["The person prefers short replies"] : []);
+      expect((await api<{ text: string }>(`/api/bots/${bot.id}/memory/file?path=MEMORY.md`)).text).not.toContain("The person prefers short replies");
+      const captures = () => disk(`memory-journal/${layer}.ndjson`).split("\n").filter(Boolean).map((line) => JSON.parse(line) as { via: string }).filter((row) => row.via === "capture");
+      await expect.poll(() => captures().length, { timeout: 10_000 }).toBe(added);
+      // What was learned about the person goes into their own About you, the text the settings screen reads.
+      const { aboutMe } = await api<{ aboutMe?: string }>("/api/me");
+      expect((aboutMe ?? "").includes("The person prefers short replies")).toBe(added === 1);
     }
   } finally {
     await fixture.close();

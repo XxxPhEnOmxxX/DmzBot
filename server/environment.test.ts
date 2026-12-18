@@ -118,7 +118,7 @@ describe("environment identity", () => {
   it("describes the server for clients without leaking anything secret", () => {
     process.env.DMZ_APP_VERSION = "0.1.99";
     process.env.DMZ_ENVIRONMENT_LABEL = "cab mini";
-    const d = environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionLogin: true });
+    const d = environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionTrusted: true });
     expect(d).toEqual({
       environmentId: "abc",
       label: "cab mini",
@@ -126,14 +126,14 @@ describe("environment identity", () => {
       version: "0.1.99",
       capabilities: {
         remoteSessions: true, moveBack: 1, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true,
-        extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: true, link: false, emailApp: false, hostedApp: false, bind: false },
+        extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: false, link: false, emailApp: false, hostedApp: false, bind: true },
       },
     });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, cloudHome: true }).capabilities, "DmzBot signs in through a desktop app only").not.toHaveProperty("extension");
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities, "nothing trusted: nothing about DmzBot is advertised").not.toHaveProperty("extension");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "no trusted extension ID: nothing about DmzBot is advertised").not.toHaveProperty("extension");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, cloudHome: true, extensionTrusted: true }).capabilities.extension, "a Cloud that trusts it binds DmzBot's codes")
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, extensionTrusted: true }).capabilities.extension, "a server that trusts it binds DmzBot's codes")
       .toMatchObject({ bind: true, login: false });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionLogin: false, link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities.selfUpdate).toBe("operator");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "the desktop updates its own server").not.toHaveProperty("install");
     const none = () => false;
@@ -146,50 +146,28 @@ describe("environment identity", () => {
     expect(serverInstall({ DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot", DMZ_CLI_PREFIX: "podman exec -it dmzbot dmzbot" }, "/app/dist-server/index.js", none)).toBe("podman-service");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, sharedComputers: false }).capabilities)
       .not.toHaveProperty("sharedComputers");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, sharedComputers: true, extensionLogin: true }).capabilities)
-      .toEqual({ remoteSessions: true, sharedComputers: true, lendingDetails: true, commandTimeouts: true, longCommands: true, fileEdits: true, lentMcp: true, mcpCaller: true, moveBack: 1, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true, extension: expect.objectContaining({ login: true }) });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, cloudHome: true }).capabilities)
-      .toEqual({ remoteSessions: true, cloudHome: true, move: 1, moveBack: 1, selfUpdate: "operator", install: expect.any(String), emailSignIn: false, jobs: true });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, cloudHome: false }).capabilities).not.toHaveProperty("cloudHome");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "only a Cloud home, or a server one person owns, takes a move").not.toHaveProperty("move");
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities).not.toHaveProperty("cloudHome");
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "only a server one person owns takes a move").not.toHaveProperty("move");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, ownHome: true }).capabilities).toEqual({ remoteSessions: true, move: 1, botMove: 1, selfUpdate: "operator", install: expect.any(String), emailSignIn: false, jobs: true });
-    // A bot moves back only to or from a person's own Cloud or their desktop's own server; a team's Cloud and a server one
-    // person runs by hand never offer it.
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, cloudHome: true, cloudTeam: true }).capabilities).not.toHaveProperty("moveBack");
+    // A bot moves back only to or from their desktop's own server; a server one person runs by hand never offers it.
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities).not.toHaveProperty("moveBack");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, ownHome: false }).capabilities).not.toHaveProperty("move");
     // One bot moves to or from a computer or a server only while nobody but its one owner can sign in there (`ownHome` is
     // own-home.ts takesMove, read as each description is made); a Cloud does not say it yet.
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, ownHome: true }).capabilities).toMatchObject({ botMove: 1, moveBack: 1 });
-    for (const shared of [{ desktopManaged: true }, { desktopManaged: true, ownHome: false }, { desktopManaged: false, ownHome: false }, { desktopManaged: false, cloudHome: true, ownHome: true },
-      { desktopManaged: false, cloudHome: true, cloudTeam: true }]) {
+    for (const shared of [{ desktopManaged: true }, { desktopManaged: true, ownHome: false }, { desktopManaged: false, ownHome: false }]) {
       expect(environmentDescriptor({ environmentId: "abc", ...shared }).capabilities, JSON.stringify(shared)).not.toHaveProperty("botMove");
     }
-    // A lent computer may lend its internet connection only to a Cloud home that lends at all.
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, cloudHome: true, sharedComputers: true }).capabilities)
-      .toEqual({ remoteSessions: true, sharedComputers: true, lendingDetails: true, commandTimeouts: true, longCommands: true, fileEdits: true, deviceLink: true, lentMcp: true, mcpCaller: true, myChromeLink: true, computerAsks: true, cloudHome: true, move: 1, moveBack: 1, selfUpdate: "operator", install: expect.any(String), emailSignIn: false, jobs: true });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, sharedComputers: true }).capabilities).not.toHaveProperty("deviceLink");
+    for (const desktopManaged of [false, true]) {
+      const capabilities = environmentDescriptor({ environmentId: "abc", desktopManaged, sharedComputers: true }).capabilities;
+      for (const key of ["deviceLink", "myChromeLink", "computerAsks"]) expect(capabilities, `${desktopManaged} ${key}`).not.toHaveProperty(key);
+    }
   });
 
-  it("advertises lentMcp wherever computers are lent, except on a team Cloud", () => {
+  it("advertises lentMcp wherever computers are lent", () => {
     const base = { environmentId: "abc", desktopManaged: false };
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudHome: true }).capabilities.lentMcp).toBe(true);
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudHome: true, cloudTeam: true }).capabilities).not.toHaveProperty("lentMcp");
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudHome: true, cloudTeam: true }).capabilities).not.toHaveProperty("mcpCaller");
-    expect(environmentDescriptor({ ...base, sharedComputers: false, cloudHome: true }).capabilities).not.toHaveProperty("lentMcp");
-  });
-
-  it("advertises myChromeLink only on a personal Cloud home with lending", () => {
-    const base = { environmentId: "abc", desktopManaged: false };
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudHome: true }).capabilities.myChromeLink).toBe(true);
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudHome: true, cloudTeam: true }).capabilities).not.toHaveProperty("myChromeLink");
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudHome: false }).capabilities).not.toHaveProperty("myChromeLink");
-    expect(environmentDescriptor({ ...base, sharedComputers: false, cloudHome: true }).capabilities).not.toHaveProperty("myChromeLink");
-  });
-
-  it("says a team's Cloud home is a team's, so a sign-in page names the team", () => {
-    const base = { environmentId: "abc", desktopManaged: false, label: "Acme Labs" };
-    expect(environmentDescriptor({ ...base, cloudHome: true, cloudTeam: true }).capabilities.cloudTeam).toBe(true);
-    expect(environmentDescriptor({ ...base, cloudHome: true }).capabilities).not.toHaveProperty("cloudTeam");
+    expect(environmentDescriptor({ ...base, sharedComputers: true }).capabilities.lentMcp).toBe(true);
+    expect(environmentDescriptor({ ...base, sharedComputers: false }).capabilities).not.toHaveProperty("lentMcp");
   });
 
   it("falls back to the checkout's package.json version, then to unknown", () => {

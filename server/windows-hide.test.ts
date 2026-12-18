@@ -1,5 +1,5 @@
 // A console-subsystem child spawned without windowsHide opens a visible console window on
-// Windows. Every spawn/exec site in server/ and electron/ must set windowsHide (a no-op elsewhere), spread
+// Windows. Every spawn/exec site in server/, electron/ and shared/ must set windowsHide (a no-op elsewhere), spread
 // OWN_GROUP, or be allowlisted here with the reason it may stay as it is.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, win32 } from "node:path";
@@ -23,7 +23,7 @@ function childProcessFiles(): string[] {
       else if (!isTestFile(entry) && /\.(ts|mts|mjs)$/.test(entry) && readFileSync(path, "utf8").includes("node:child_process")) found.push(path);
     }
   };
-  for (const dir of ["server", "electron"]) visit(join(ROOT, dir));
+  for (const dir of ["server", "electron", "shared"]) visit(join(ROOT, dir));
   return found;
 }
 
@@ -74,24 +74,12 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "server/browser/desktop/displays.ts", match: "spawn(xvnc", why: "Xvnc per-display server, Linux desktops only" },
   { file: "server/browser/desktop/displays.ts", match: "spawnProcess(file, args", why: "Xvnc per-display server, Linux desktops only" },
   { file: "server/caddy.ts", match: 'spawnSync("tar"', why: "ensureCaddy refuses win32 before any download; the tar extraction is POSIX-only" },
-  { file: "server/cloud-clock-keeper.ts", match: "spawnSync(DATE", why: "/bin/date clock step, Linux cloud home" },
-  { file: "server/cloud-home-start.ts", match: 'spawnSync("/usr/bin/flock"', why: "Linux cloud home" },
-  { file: "server/cloud-home-start.ts", match: "spawnSync(command, args", why: "Linux cloud home" },
-  { file: "server/cloud-home-start.ts", match: "spawn(command, args, { env: clockPipe", why: "Linux cloud home" },
-  { file: "server/cloud-home-start.ts", match: "spawn(edgeBin", why: "Linux cloud home" },
-  { file: "server/cloud-home-start.ts", match: "spawn(tunnel.command", why: "Linux cloud home" },
   { file: "server/fleet-cli.ts", match: 'execFileSync("/usr/bin/getent"', why: "Linux root fleet agent (getuid/getent)" },
   { file: "server/fleet-cli.ts", match: "execFileSync(process.execPath", why: "Linux root fleet agent (getuid/getent)" },
   { file: "server/fleet-cli.ts", match: "spawn(command!", why: "Linux root fleet agent (getuid/getent)" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("rm"', why: "GNU rm probe, Linux-gated" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("nice"', why: "GNU coreutils, Linux" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("chmod"', why: "GNU coreutils, Linux" },
-  { file: "server/meetings/meetbot.ts", match: 'execFileSync("pactl"', why: "PulseAudio null sink, Linux meeting bot" },
-  { file: "server/meetings/meetbot.ts", match: 'execFileSync("ffmpeg"', why: "Linux meeting bot" },
-  { file: "server/meetings/meetbot.ts", match: "spawn(config.chrome", why: "/usr/bin/google-chrome, Linux meeting bot" },
-  { file: "server/meetings/meetbot.ts", match: 'spawn("bash"', why: "whisper venv install, Linux" },
-  { file: "server/meetings/meetbot.ts", match: "spawn(python", why: "whisper worker, Linux" },
-  { file: "server/meetings/meetbot.ts", match: 'spawn("ffmpeg"', why: "Linux meeting bot" },
   { file: "server/server-launcher.ts", match: "spawn(process.execPath, server.args", why: "Linux container image entry" },
   { file: "server/engine-records.ts", match: "execFile(PS, args", why: "ps(1) process records, POSIX" },
   { file: "server/engine-records.ts", match: "execFileSync(PS", why: "ps(1) process records, POSIX" },
@@ -104,7 +92,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "electron/build-speech-helper.mjs", match: '"swiftc"', why: "macOS build tool, not shipped runtime" },
   { file: "electron/build-speech-helper.mjs", match: '"lipo"', why: "macOS build tool, not shipped runtime" },
   { file: "electron/build-speech-helper.mjs", match: '"codesign"', why: "macOS build tool, not shipped runtime" },
-  { file: "electron/cloud-sync-mark.mjs", match: "/usr/bin/xattr", why: "macOS quarantine mark; the win32 branch writes Zone.Identifier without a child" },
   { file: "electron/cua.mjs", match: 'execFileAsync("/usr/bin/open"', why: "darwin-gated standalone driver attach (returns null off darwin)" },
   { file: "electron/shell-path.mjs", match: 'execFile(shell, ["-l", "-i", "-c"', why: "POSIX login-shell PATH probe; commandPath returns env.PATH on win32" },
   { file: "electron/speech.mjs", match: "/usr/bin/mkfifo", why: "macOS speech lifeline fifo" },

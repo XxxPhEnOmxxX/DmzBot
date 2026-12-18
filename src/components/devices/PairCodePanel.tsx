@@ -11,7 +11,6 @@ import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
 import { canPairDevices, computerLink, pairingBlockedReason, phoneRefusedHost, phoneSecretNote, sameWifiOnlyLink, type PairingOffer } from "../ServerPairingCard";
 import { Select } from "../Select";
-import { TeamPhoneCard } from "../TeamPhoneCard";
 import { PhoneCodeCard, TypedCode, Waiting } from "./CodeCard";
 
 /** One copyable line to run on a new server. */
@@ -154,9 +153,6 @@ export function PairCodePanel({ kind, address, onConnected, cloudHome = false, a
   const link = offer ? (kind === "computer" ? computerLink(offer, address) : phoneLink ? { link: phoneLink, address: "" } : null) : null;
   const { state: copied, copy } = useCopyFeedback(link?.link ?? "");
 
-  if (session?.kind === "session" && session.team && config?.team?.name) {
-    return <TeamPhoneCard team={config.team.name} blocked={config.managedPolicy?.remoteAccess === false ? t("policy.teamRemoteBlocked", { organization: config.managedPolicy.organizationName }) : null} />;
-  }
   if (session && !canPairDevices(session)) {
     return <p data-pair-blocked="" className="text-[13px] leading-[18px] text-ink-secondary">{t(pairingBlockedReason(session) === "chat-only" ? "remote.serverPairing.chatOnlyShort" : "devicesPage.addFlow.adminOnly")}</p>;
   }

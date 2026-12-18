@@ -25,6 +25,14 @@ export function readThreadNotifications(threadId: string, broadcast: (payload: R
   }
 }
 
+/** One viewer's list: `seen` the conversations they may, `spend` whether money notices are theirs, `reaches` the asks. */
+export function listingOf({ seen, spend, reaches, reader }: {
+  seen(threadId: string): boolean; spend: boolean; reaches(entry: NotificationLogEntry): boolean; reader?: string;
+}): NotificationListing {
+  const listed = (entry: NotificationLogEntry) => (entry.kind !== "spend" || spend) && (!entry.threadId || seen(entry.threadId)) && reaches(entry);
+  return reader === undefined ? listed : Object.assign(listed, { reader });
+}
+
 /** Whether a notification is in a request's own list. `shown`: in server mode another person's private chat's
  * notifications are theirs alone, an admin's list included. `reaches`: an ask only its person. `reader`: in server mode
  * the person signed in, whose read marks are their own. */
@@ -32,11 +40,7 @@ export function notificationListedFor(shown: (auth: RequestAuth) => (threadId: s
   reaches: (auth: RequestAuth, entry: NotificationLogEntry) => boolean = () => true,
   reader: (auth: RequestAuth) => string | null = () => null) {
   return (auth: RequestAuth): NotificationListing => {
-    const seen = shown(auth);
-    const admin = may(auth, "usage.manage");
-    const person = reader(auth);
-    const listed = (entry: NotificationLogEntry) => (entry.kind !== "spend" || admin) && (!entry.threadId || seen(entry.threadId)) && reaches(auth, entry);
-    return person === null ? listed : Object.assign(listed, { reader: person });
+    return listingOf({ seen: shown(auth), spend: may(auth, "usage.manage"), reaches: (entry) => reaches(auth, entry), reader: reader(auth) ?? undefined });
   };
 }
 

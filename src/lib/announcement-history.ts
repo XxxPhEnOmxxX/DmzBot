@@ -3,7 +3,7 @@
 // cards from the project's announcements file come from src/lib/announcements.ts.
 import { useSyncExternalStore } from "react";
 import type { OnboardingStatus } from "@/lib/onboarding";
-import { dismissNotices, GROK_MOVE_NOTICE, noticeSeen } from "@/lib/notices";
+import { dismissNotices, noticeSeen } from "@/lib/notices";
 import type { LocaleKey } from "@/locales";
 import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
@@ -19,15 +19,12 @@ export interface HistoryFacts {
   organization: boolean | null;
   /** The desktop app connected to another computer as its client. */
   remote: boolean;
-  /** A Team Cloud's page. */
-  team: boolean;
   /** This person may change this place's settings. */
   canSave: boolean;
 }
 
-export type HistoryMark = "grok";
-/** A popup the Announcements page opens again. */
-export type HistoryModal = "grok-move";
+/** A built-in announcement's mark (src/components/announcements/AnnouncementsPage.tsx BUILT_IN_MARK). None is left. */
+export type HistoryMark = never;
 export type HistoryAction = { open_url: string };
 export interface HistoryButton { label: LocaleKey; action: HistoryAction }
 
@@ -40,18 +37,14 @@ export interface BuiltInAnnouncement {
   body: LocaleKey;
   mark: HistoryMark;
   for(facts: HistoryFacts): boolean;
-  /** A popup opens again; a card shows its buttons, the first one primary. */
-  open: { modal: HistoryModal } | { buttons: readonly HistoryButton[] };
+  /** A card shows its buttons, the first one primary. */
+  open: { buttons: readonly HistoryButton[] };
   /** An offer's end (epoch ms): after it, Ended in place of its buttons. */
   until?: number | null;
 }
 
-const everywhere = (facts: HistoryFacts) => !facts.branded && facts.organization === false;
-
-export const BUILT_IN_ANNOUNCEMENTS: readonly BuiltInAnnouncement[] = [
-  { id: GROK_MOVE_NOTICE, date: "2026-11-04", title: "settings.import.grokTitle", body: "grokMove.popup.body", mark: "grok",
-    for: facts => everywhere(facts) && !facts.remote && facts.canSave && !facts.team, open: { modal: "grok-move" } },
-];
+/** The Grok Bot move, the last one, left in 2026-12-15-14: its id stays seen where it was recorded. */
+export const BUILT_IN_ANNOUNCEMENTS: readonly BuiltInAnnouncement[] = [];
 
 /** Where the person stands before they ever open Announcements: everything up to the newest announcement before Teams
  * counts as read, so only Teams raises the dot for people who used the app before it. */
@@ -151,8 +144,6 @@ export function announcementsUnread(items: readonly HistoryItem[], person: Perso
 }
 
 export interface RecordWriter {
-  /** A Team Cloud's page: the person's own record (PUT /api/me/welcome), as members cannot change the team's. */
-  team: boolean;
   desktop?: { seen(id: string): Promise<void> };
   /** The place's new record, once saved. */
   saved: (config: ConfigStatus) => void;
@@ -160,9 +151,7 @@ export interface RecordWriter {
 
 function savePersonal(hints: readonly string[], hintsSeen: string[] | null, writer: RecordWriter): void {
   for (const hint of hints) void writer.desktop?.seen(hint).catch(() => {});
-  const saving = writer.team
-    ? api("/api/me/welcome", { method: "PUT", body: JSON.stringify({ hints }) }).then(() => api<ConfigStatus>("/api/config"))
-    : hintsSeen ? api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) }) : null;
+  const saving = hintsSeen ? api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) }) : null;
   void saving?.then(writer.saved).catch(() => {});
 }
 
@@ -175,11 +164,10 @@ export function markAnnouncementsRead(now: number, record: OnboardingStatus | un
   changed();
 }
 
-/** The person closed (or used) a built-in popup that is theirs alone, as the Teams one is on a Team Cloud; `also`, the
- * notices it stands for. */
+/** The person closed (or used) a built-in popup; `also`, the notices it stands for. */
 export function rememberNoticeSeen(id: string, record: OnboardingStatus | undefined, writer: RecordWriter, also: readonly string[] = []): void {
   const ids = [id, ...also], patch = dismissNotices(record, ids);
-  savePersonal(ids, writer.team ? [] : patch?.onboarding.hintsSeen ?? null, writer);
+  savePersonal(ids, patch?.onboarding.hintsSeen ?? null, writer);
   changed();
 }
 

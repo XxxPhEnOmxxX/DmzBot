@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ async function start(extra: NodeJS.ProcessEnv): Promise<{ code: number | null; s
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: dir, USERPROFILE: dir, DMZ_DATA_DIR: join(dir, "data"), DMZ_PORT: String(await freePortBlock([0, 1])),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       ...extra,
     },
     stdio: ["ignore", "ignore", "pipe"],
@@ -40,6 +42,8 @@ describe("a server configured as a hosted workspace", () => {
   it.each([
     ["DMZ_ADMIN_URL", { DMZ_ADMIN_URL: "https://admin.example.test", DMZ_ADMIN_WORKSPACE: "acme" }],
     ["DMZ_ADMIN_MEMBERSHIP", { DMZ_ADMIN_MEMBERSHIP: "portal" }],
+    ["DMZ_HOSTED_MODELS", { DMZ_HOSTED_MODELS: "{}" }],
+    ["DMZ_HOSTED_MODEL_TOKEN", { DMZ_HOSTED_MODEL_TOKEN: "x" }],
   ])("refuses to start with %s set, naming the variables to remove", async (_name, extra) => {
     const { code, stderr } = await start(extra);
     expect(code).toBe(1);

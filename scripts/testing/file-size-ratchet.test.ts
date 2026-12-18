@@ -16,7 +16,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 14915,
+  "server/index.ts": 14505,
   "src/state/store.tsx": 3240,
   "electron/main.mjs": 3109,
   "server/store.ts": 2246,
@@ -39,10 +39,9 @@ const LINES: Record<string, number> = {
   "server/container-computer.ts": 1148,
   "src/components/PhoneSetupFlow.tsx": 1085,
   "server/cli.ts": 1052,
-  "server/meetings/meetbot.ts": 1047,
   "packages/phone-protocol/src/wire.ts": 1002, // The driver wire contract: one shared file keeps every request and reply shape together.
   "src/components/ChatMarkdown.tsx": 1017,
-  "electron/data-dir-lease.node-test.mjs": 846, // the data-folder lease's own tests: many platform cases (Windows probes in data-dir-lease-windows.node-test.mjs)
+  "shared/data-dir-lease.node-test.mjs": 846, // the data-folder lease's own tests: many platform cases (Windows probes in data-dir-lease-windows.node-test.mjs)
 };
 
 function sourceFiles(): string[] {

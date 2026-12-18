@@ -10,18 +10,18 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { botOwner } from "../../shared/bot-owner.ts";
+
 import type { SkillRequestCardData } from "../../shared/skill-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
-import { personKey } from "../person-key.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "../server-lines.ts";
 import { learnSource } from "../skill-learn.ts";
 import { parseSkillManageReferences } from "../skill-request-card.ts";
 import { listSkills, preparedLearnedSkill, STAGED_GIST_MAX, STAGED_SKILL_FILE_MAX_BYTES } from "../skills.ts";
-import { allBotsScopeOfBot, allBotsUnavailable, SHARED_WITHOUT_TEAM, SKILLS_FOR_ALL_BOTS_DIR, skillsForAllBotsOnTeam } from "../skills-for-all-bots.ts";
+import { allBotsPerPerson, allBotsScopeOfBot, allBotsScopeOfPerson, allBotsUnavailable, NOT_YOUR_BOTS, SHARED_WITHOUT_TEAM, SKILLS_FOR_ALL_BOTS_DIR } from "../skills-for-all-bots.ts";
 import { copyDigest, ownCopy, putOnAllBots, removeFromAllBots, restoreSwitches, sharedCopy, type SkillCopy } from "../skills-for-all-bots-ops.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 
@@ -29,7 +29,7 @@ type Action = "create" | "update" | "delete";
 type Result = { status: number; body: Record<string, unknown> };
 
 export interface SkillsForAllBotsHostDeps {
-  store: Pick<Store, "bot" | "appendMessage" | "patchMessage" | "groupByThread">;
+  store: Pick<Store, "bot" | "appendMessage" | "patchMessage" | "groupByThread" | "messagesFor">;
   dataDir: string;
   persistence(botId: string, threadId: string, opensCard: boolean): { ok: true } | { ok: false; status: number; error: string };
   noteSkillChange(botId: string, threadId: string): void;
@@ -109,7 +109,7 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     return { copy: { skillMd: prepared.files[0]!.content, files: kept, source: learnSource(source) }, name: prepared.parsed.name, gist, warnings: prepared.warnings };
   }
 
-  function appendCard(args: { requestId: string; bot: BotRecord; threadId: string; action: Action; name: string; gist: string; preview: string; source: string; warnings: string[]; applied?: { previous?: SkillRequestCardData["previous"] } }): string {
+  function appendCard(args: { requestId: string; bot: BotRecord; threadId: string; action: Action; name: string; gist: string; preview: string; source: string; warnings: string[]; applied?: { previous?: SkillRequestCardData["previous"]; off?: string[] } }): string {
     const language = conversationLanguage(args.threadId);
     const preview = redactSecretsInText(args.preview);
     const payload: SkillRequestCardData = {
@@ -123,7 +123,7 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     store.appendMessage(args.threadId, {
       role: "bot", kind: "options", from: { botId: args.bot.id, name: args.bot.name, color: args.bot.color },
       card: {
-        title, subtitle: `${args.gist ? `${args.gist}\n\n` : ""}${body}`, options: args.applied ? [] : [OPTION[args.action], "Deny"],
+        title, subtitle: `${args.gist ? `${args.gist}\n\n` : ""}${body}${offLine(language, args.applied?.off)}`, options: args.applied ? [] : [OPTION[args.action], "Deny"],
         ...(args.applied ? { answered: "allow" as const, autoApplied: true, title: done } : {}),
         requestId: args.requestId, tool: "stage_skill", skillRequest: payload,
       },
@@ -131,8 +131,14 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     return args.applied ? done : title;
   }
 
-  /** Applies a recorded change; what Undo needs goes back into the record. */
-  function apply(record: SkillRecord): { ok: true; record: SkillRecord; kept: string[]; failed: string[] } | { error: string } {
+  const offLine = (language: string | undefined, ids: readonly string[] | undefined) =>
+    ids?.length ? `\n\n${serverLine(language, "server.allBotsSkill.offBody", { names: botNames(ids).join(", ") })}` : "";
+  /** The record is still of the person this bot belongs to. */
+  const stillTheirs = (record: SkillRecord, botId: string) => !allBotsPerPerson() || allBotsScopeOfBot(store.bot(botId)) === record.scope;
+
+  /** Applies a recorded change through `botId`; what Undo needs goes back into the record. */
+  function apply(record: SkillRecord, botId: string): { ok: true; record: SkillRecord; kept: string[]; failed: string[]; off?: string[] } | { error: string } {
+    if (!stillTheirs(record, botId)) return { error: NOT_YOUR_BOTS };
     const current = sharedCopy(record.scope, record.name);
     if (record.action === "delete") {
       if (!current || copyDigest(current) !== record.digest) return { error: `skill "${record.name}" changed after this card was shown; ask the bot to propose it again` };
@@ -143,56 +149,40 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     if (record.action === "create" && current) return { error: `"${record.name}" is already on all your bots; update it instead` };
     if (record.action === "update" && (!current || copyDigest(current) !== record.digest)) return { error: `skill "${record.name}" changed after this card was shown; ask the bot to propose it again` };
     const copy = loaded(record.copy!);
-    const put = putOnAllBots(record.scope, record.name, copy);
+    const put = putOnAllBots(record.scope, record.name, copy, botId);
     if ("error" in put) return put;
-    return { ok: true, record: { ...record, digest: copyDigest(copy), ...(current ? { previous: stored(current) } : {}) }, kept: put.kept, failed: put.failed };
+    return { ok: true, record: { ...record, digest: copyDigest(copy), ...(current ? { previous: stored(current) } : {}) }, ...put };
   }
 
-  const outcomeLine = (kept: readonly string[], failed: readonly string[]) =>
-    `${kept.length ? ` Kept their own different copy: ${botNames(kept).join(", ")}.` : ""}${failed.length ? ` Not yet on: ${botNames(failed).join(", ")}; it is tried again when each is next used.` : ""}`;
-
-  /** The person this bot's turn must act for on a Team Cloud, by person key; null where any turn of the bot may. */
-  const ownerKey = (bot: BotRecord | null | undefined): string | null | false => {
-    if (!skillsForAllBotsOnTeam()) return null;
-    const owner = bot ? botOwner(bot) : null;
-    return owner ? personKey({ id: "", email: owner }) : false;
-  };
+  const outcomeLine = (kept: readonly string[], failed: readonly string[], off: readonly string[] = []) =>
+    `${kept.length ? ` Kept their own different copy: ${botNames(kept).join(", ")}.` : ""}${failed.length ? ` Not yet on: ${botNames(failed).join(", ")}; it is tried again when each is next used.` : ""}${off.length ? ` Arrived turned off, because the security check flagged it, on: ${botNames(off).join(", ")}.` : ""}`;
 
   function applyWithReceipt(bot: BotRecord, threadId: string, record: SkillRecord, card: { gist: string; preview: string; source: string; warnings: string[] }, direct: DirectApply):
-    { ok: true; done: string; kept: string[]; failed: string[] } | { error: string } {
-    const applied = apply(record);
+    { ok: true; done: string; kept: string[]; failed: string[]; off?: string[] } | { error: string } {
+    const applied = apply(record, bot.id);
     if ("error" in applied) return applied;
     const requestId = randomUUID();
     writeRecord(requestId, applied.record);
     const previous = applied.record.previous ? { preview: applied.record.previous.skillMd, source: applied.record.previous.source } : undefined;
-    const done = appendCard({ requestId, bot, threadId, action: record.action, name: record.name, ...card, applied: { previous } });
+    const done = appendCard({ requestId, bot, threadId, action: record.action, name: record.name, ...card, applied: { previous, off: applied.off } });
     appendDecision(deps.dataDir, { threadId, requestId, botId: bot.id, botName: bot.name, tool: "stage_skill", summary: done, decision: "auto-approved", source: direct });
     deps.noteSkillChange(bot.id, threadId);
-    return { ok: true, done, kept: applied.kept, failed: applied.failed };
+    return { ok: true, done, kept: applied.kept, failed: applied.failed, off: applied.off };
   }
 
-  /** Null when the call is about the bot's own skill; then the usual paths take it. `actsFor`: on a Team Cloud, the person
-   * key the turn acts for (host/acting-person.ts); only the bot's own person's turn may change all of their bots, so a
-   * teammate chatting with a shared bot cannot reach its owner's private bots through it. */
+  /** Null when the call is about the bot's own skill; then the usual paths take it. */
   async function stage(from: BotRecord, threadId: string, received: Record<string, unknown>, direct: () => DirectApply | null,
     withImport: (body: Record<string, unknown>) => Promise<Record<string, unknown> | { importError: string }>, active: () => boolean,
-    actsFor: () => string | null = () => null): Promise<Result | null> {
+    /** Server mode: the person this turn acts for. */ actor?: string | null): Promise<Result | null> {
     const claim = claimed(from, received);
     if (!claim) return null;
     if (allBotsUnavailable()) return { status: 422, body: { error: SHARED_WITHOUT_TEAM } };
     const live = store.bot(from.id), scope = allBotsScopeOfBot(live);
     if (!scope) return { status: 422, body: { error: "This bot belongs to no one on this team, so it has no \"all my bots\". Ask the person to have their own Chief of Staff do it, or add the skill to this bot alone without all_bots." } };
-    const owner = ownerKey(live);
-    if (owner === false || (owner !== null && actsFor() !== owner)) {
-      return { status: 403, body: { error: "Only the person this bot reports to can change the skills on all of their bots, in their own conversation with it." } };
-    }
+    if (allBotsPerPerson() && (!actor || !live || botOwner(live) !== actor)) return { status: 403, body: { error: NOT_YOUR_BOTS } };
     const body = claim.action === "create" ? await withImport(received) : received;
     if ("importError" in body) return { status: 422, body: { error: body.importError } };
     if (!active()) return { status: 401, body: { error: "This turn has ended." } };
-    // In a room, the existing card: never on the strength of what a teammate wrote there.
-    const applies = store.groupByThread(threadId) ? null : direct();
-    const persistence = deps.persistence(from.id, threadId, !applies);
-    if (!persistence.ok) return { status: persistence.status, body: { error: persistence.error } };
     let record: SkillRecord, gist: string, warnings: string[] = [], preview: string, source: string;
     if (claim.action === "delete") {
       const current = sharedCopy(scope, claim.name);
@@ -208,10 +198,15 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
       record = { scope, action: claim.action, name: change.name, digest: current ? copyDigest(current) : "", copy: stored(change.copy) };
       ({ gist, warnings } = change); preview = change.copy.skillMd; source = change.copy.source;
     }
+    // In a room, the existing card: never on the strength of what a teammate wrote there. In server mode, one the security
+    // check flagged waits on the card too.
+    const applies = store.groupByThread(threadId) || (allBotsPerPerson() && warnings.length) ? null : direct();
+    const persistence = deps.persistence(from.id, threadId, !applies);
+    if (!persistence.ok) return { status: persistence.status, body: { error: persistence.error } };
     if (applies) {
       const done = applyWithReceipt(from, threadId, record, { gist, preview, source, warnings }, applies);
       if ("error" in done) return { status: 422, body: { state: "failed", error: done.error } };
-      return { status: 201, body: { state: "applied", name: record.name, action: claim.action, allBots: true, warnings, summary: `${done.done}.${outcomeLine(done.kept, done.failed)}` } };
+      return { status: 201, body: { state: "applied", name: record.name, action: claim.action, allBots: true, warnings, summary: `${done.done}.${outcomeLine(done.kept, done.failed, done.off)}` } };
     }
     const requestId = randomUUID();
     writeRecord(requestId, record);
@@ -240,13 +235,13 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
       return { status: 409, body: { error: `A different "${name}" is already on all your bots. Remove this bot's own copy to use that one, or remove that one from all your bots first.` } };
     }
     if (existing) {
-      const put = putOnAllBots(scope, name, copy);
-      return "error" in put ? { status: 409, body: { error: put.error } } : { status: 200, body: { name, kept: botNames(put.kept), failed: botNames(put.failed) } };
+      const put = putOnAllBots(scope, name, copy, bot.id);
+      return "error" in put ? { status: 409, body: { error: put.error } } : { status: 200, body: { name, kept: botNames(put.kept), failed: botNames(put.failed), ...(put.off ? { off: botNames(put.off) } : {}) } };
     }
     const record: SkillRecord = { scope, action: "create", name, digest: "", copy: stored(copy) };
     const done = applyWithReceipt(bot, bot.threadId, record, { gist: own.description, preview: copy.skillMd, source: copy.source, warnings: own.warnings }, "self");
     if ("error" in done) return { status: 409, body: { error: done.error } };
-    return { status: 200, body: { name, kept: botNames(done.kept), failed: botNames(done.failed) } };
+    return { status: 200, body: { name, kept: botNames(done.kept), failed: botNames(done.failed), ...(done.off ? { off: botNames(done.off) } : {}) } };
   }
 
   function resolve(args: { botId: string; botName?: string; threadId: string; requestId: string; behavior: "allow" | "deny" | "answer"; reviewedSha256?: string },
@@ -264,14 +259,15 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     }
     if (!request.sha256 || args.reviewedSha256 !== request.sha256) return { claimed: true, status: 409, error: "reviewedSha256 must match the skill shown on the approval card" };
     const record = readRecord(request.requestId);
-    const applied = record && record.name === request.name ? apply(record) : { error: "this approval card no longer matches its skill" };
+    const applied = record && record.name === request.name ? apply(record, args.botId) : { error: "this approval card no longer matches its skill" };
     if ("error" in applied) {
       store.patchMessage(args.threadId, messageId, { card: { ...card, held: applied.error } });
       return { claimed: true, status: 422, error: applied.error };
     }
     writeRecord(request.requestId, applied.record);
     const done = serverLine(conversationLanguage(args.threadId), LINES[applied.record.action].done, { name: request.name });
-    store.patchMessage(args.threadId, messageId, { card: { ...card, answered: "allow", held: undefined, title: done } });
+    const subtitle = `${card.subtitle ?? ""}${offLine(conversationLanguage(args.threadId), applied.off)}`;
+    store.patchMessage(args.threadId, messageId, { card: { ...card, answered: "allow", held: undefined, title: done, subtitle } });
     deps.noteSkillChange(args.botId, args.threadId);
     decided("user-approved");
     return { claimed: true, outcome: "allowed-once" };
@@ -284,18 +280,19 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     | { claimed: true; state: "invalid"; error: string; status: number; stale?: true } {
     const record = readRecord(request.requestId);
     if (!record) return { claimed: true, state: "invalid", error: "This change can't be undone here.", status: 409 };
+    if (!stillTheirs(record, botId)) return { claimed: true, state: "invalid", error: NOT_YOUR_BOTS, status: 403 };
     const current = sharedCopy(record.scope, record.name);
     const stale = { claimed: true as const, state: "invalid" as const, error: UNDO_STALE, status: 409, stale: true as const };
     let failed: string[];
     if (record.action === "delete") {
       if (current || !record.previous) return stale;
-      const put = putOnAllBots(record.scope, record.name, loaded(record.previous));
+      const put = putOnAllBots(record.scope, record.name, loaded(record.previous), botId);
       if ("error" in put) return { claimed: true, state: "invalid", error: put.error, status: 409 };
       failed = [...new Set([...put.failed, ...restoreSwitches(record.name, record.switches ?? [])])];
     } else {
       if (!current || copyDigest(current) !== record.digest) return stale;
       // An adopted copy stays with its bot as the copy it had, when the skill comes off all bots.
-      const undone = record.previous ? putOnAllBots(record.scope, record.name, loaded(record.previous)) : removeFromAllBots(record.scope, record.name);
+      const undone = record.previous ? putOnAllBots(record.scope, record.name, loaded(record.previous), botId) : removeFromAllBots(record.scope, record.name);
       if ("error" in undone) return { claimed: true, state: "invalid", error: undone.error, status: 409 };
       failed = undone.failed;
     }
@@ -306,7 +303,18 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     return { claimed: true, state: "undone" };
   }
 
-  return { stage, fromSkillsPage, resolve, undo };
+  /** Server mode: why `person` may not answer or undo this card, or null. Its bot's owner alone does, and only while the
+   * bot is still theirs; other cards are not this one's to judge. */
+  function cardRefusal(threadId: string, requestId: string, person: string | null): string | null {
+    if (!allBotsPerPerson()) return null;
+    const request = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card?.skillRequest;
+    if (!request?.allBots) return null;
+    const bot = store.bot(request.botId), owner = bot ? botOwner(bot) : null;
+    const record = readRecord(request.requestId);
+    return owner && person === owner && (!record || record.scope === allBotsScopeOfPerson(owner)) ? null : NOT_YOUR_BOTS;
+  }
+
+  return { stage, fromSkillsPage, resolve, undo, cardRefusal };
 }
 
 export type SkillsForAllBotsHost = ReturnType<typeof createSkillsForAllBotsHost>;

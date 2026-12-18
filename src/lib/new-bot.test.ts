@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ track: vi.fn(), openBot: vi.fn(), denied: [] as string[] }));
-vi.mock("@/lib/use-permission", () => ({ serverDenies: (permission: string) => fixture.denied.includes(permission) }));
+vi.mock("@/lib/use-permission", () => ({ serverDenies: (permission: string) => fixture.denied.includes(permission), serverGrants: () => false }));
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("@/state/thread-navigation", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/thread-navigation")>(), openBot: fixture.openBot,
@@ -12,7 +12,6 @@ import { setTeamChats } from "@/state/team-chats";
 import { setTeamPeople, type TeamPeople } from "@/state/team-people";
 import { botLimitReason, closeBotLimit, createdPausedBot } from "./bot-limit";
 import { makeNewBot, setNewBotNameAsker, type BotDefaultsAnswer, type NewBotAnswer } from "./new-bot";
-import { teamSide } from "@/state/team-side";
 
 const ME = { email: "ada@acme.test", name: "Ada", role: "member", you: true as const };
 const BOB = { email: "bob@acme.test", name: "Bob", role: "admin" };
@@ -133,7 +132,6 @@ describe("New bot", () => {
     expect(ask).toHaveBeenLastCalledWith("Marketing");
     expect(inMarketing.created()).toMatchObject({ name: "Echo", section: "Marketing" });
     expect(inMarketing.created(), "the department's list gives it to its people; nothing wider is asked").not.toHaveProperty("visibility");
-    expect(teamSide(), "it opens where the department's people read it").toBe("team");
 
     ask.mockResolvedValueOnce({ name: "Notes", audience: "me" });
     const mine = server();

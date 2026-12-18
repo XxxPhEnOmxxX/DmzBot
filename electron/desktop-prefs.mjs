@@ -12,7 +12,8 @@ import { accountFullName } from "./system-name.mjs";
 export { DESKTOP_PORTS } from "./desktop-ports.mjs";
 /** The only notices a page may record, so no page can write anything else into the file. "boat-credit-2026-11" is
  * retired: this app shows no such card, but a Cloud on an older version still asks, and a desktop that closed the card
- * goes on answering that it was seen. */
+ * goes on answering that it was seen. "grok-move-2026-11" is retired too and stays for the same reason: a page from an
+ * older version may still record it. */
 export const DESKTOP_NOTICES = Object.freeze(["whats-new-2026-11", "boat-credit-2026-11", "grok-move-2026-11", "modelgo-offer-2026-11", "teams-2026-11b", "whats-new-2026-11b", "whats-new-2026-11c",
   "modelgo-offer-2026-12", "cloud-offer-2026-12", "whats-new-2026-12"]);
 const WHATS_NEW = DESKTOP_NOTICES[0];

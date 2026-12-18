@@ -77,9 +77,18 @@ type Important = BriefState["important"][number];
 export interface BriefDeps {
   store: Pick<Store, "bots" | "bot" | "tasks" | "taskByThread" | "messagesFor" | "activePath" | "appendMessage" | "patchMessage" | "patchTask" | "groupByThread">;
   dataDir: string;
+  /** Where this brief keeps its state under dataDir; brief.json without one. */
+  file?: string;
+  /** The bot the brief belongs to; without one, proactiveOwner decides. */
+  bot?(): BotRecord | null;
+  /** Whether no email and no calendar is read for it, asked at each build: the card then says so, shows none of either,
+   * and finished work alone is worth showing. */
+  internalOnly?(): Promise<boolean>;
+  /** The only one who may press on this brief, a draft included; without it, the owner or an admin dismisses. */
+  presser?(auth: RequestAuth): boolean;
+  /** Whether a chat may still hold this brief's cards; without it, any chat of the bot's. */
+  keeps?(threadId: string): boolean;
   now?: () => number;
-  /** A hosted team workspace or a Team Cloud: the people there are not one person, so there is no brief. */
-  hosted: boolean;
   /** The proactive bot's briefing routine is on; with it paused or deleted there is no brief. */
   watching(): boolean;
   mainThread(botId: string): string | undefined;
@@ -164,7 +173,7 @@ export function turnReply(lines: readonly Message[], turnId: string | undefined)
 
 export function createBrief(deps: BriefDeps) {
   const now = deps.now ?? Date.now;
-  const file = join(deps.dataDir, BRIEF_FILE);
+  const file = join(deps.dataDir, deps.file ?? BRIEF_FILE);
   let state: BriefState = { version: 1, important: [], dismissed: [], preps: [] };
   try {
     const parsed = stateSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
@@ -206,12 +215,12 @@ export function createBrief(deps: BriefDeps) {
     return start;
   };
 
-  /** The bot the brief belongs to: proactiveOwner decides. */
-  const chief = (): BotRecord | null => proactiveOwner(deps.store);
+  /** The bot the brief belongs to. */
+  const chief = (): BotRecord | null => (deps.bot ? deps.bot() : proactiveOwner(deps.store));
 
   /** The brief's chat: chosen once, the bot's main chat at the time, and chosen again only if it is gone. */
   function home(bot: BotRecord): string | undefined {
-    if (state.home?.botId === bot.id && deps.store.taskByThread(bot.id, state.home.threadId)) return state.home.threadId;
+    if (state.home?.botId === bot.id && deps.store.taskByThread(bot.id, state.home.threadId) && deps.keeps?.(state.home.threadId) !== false) return state.home.threadId;
     const threadId = deps.mainThread(bot.id);
     if (!threadId) return undefined;
     state.home = { botId: bot.id, threadId };
@@ -222,7 +231,7 @@ export function createBrief(deps: BriefDeps) {
   /** Today's card, while it is this bot's: one the brief's earlier bot posted stays where it is. */
   const currentCard = (bot: BotRecord): { row: Message; card: NonNullable<BriefState["card"]> } | null => {
     const card = state.card;
-    if (!card || card.day !== today() || card.botId !== bot.id) return null;
+    if (!card || card.day !== today() || card.botId !== bot.id || deps.keeps?.(card.threadId) === false) return null;
     const row = deps.store.messagesFor(card.threadId).find((message) => message.id === card.messageId);
     return row?.serverCard ? { row, card } : null;
   };
@@ -279,16 +288,18 @@ export function createBrief(deps: BriefDeps) {
     });
   }
 
-  function facts(chiefBot: BotRecord): BriefFacts {
+  function facts(chiefBot: BotRecord, internalOnly: boolean): BriefFacts {
     const at = now(), zone = timeZone(), day = today(), language = state.language ?? deps.language(), w = briefWords(language);
     const { needs: failed, done } = routineRows(dayStart(), w);
-    const clashRows: NeedRow[] = (calendar?.clashes ?? []).map(([first, second]) => ({
+    // What an earlier build read leaves the card with the apps it came from.
+    const read = internalOnly ? undefined : calendar;
+    const clashRows: NeedRow[] = (read?.clashes ?? []).map(([first, second]) => ({
       key: `clash:${oneLine(first.title, 52)}:${oneLine(second.title, 52)}`,
       text: w.overlap(oneLine(first.title, 52), oneLine(second.title, 52)),
       note: w.both(clockTime(first.start, zone, language), clockTime(second.start, zone, language)),
       said: { text: words("brief.row.clash", { first: oneLine(first.title, 52), second: oneLine(second.title, 52) }), note: words("brief.row.clashNote", { first: moment(first.start, "clock", zone), second: moment(second.start, "clock", zone) }) },
     }));
-    const troubleRows: NeedRow[] = (trouble ?? []).map((one) => {
+    const troubleRows: NeedRow[] = (internalOnly ? [] : trouble ?? []).map((one) => {
       const app = one.app === "gmail" ? "Gmail" : one.app === "outlook" ? "Outlook" : "Google Calendar";
       // Several accounts connected: the newest was read and refused, so Connected apps is where to look, not a later try.
       const connectedApps = one.signedOut || one.severalAccounts === true;
@@ -299,11 +310,11 @@ export function createBrief(deps: BriefDeps) {
       : helpersSort
         ? [{ key: "unfenced:meetings", text: w.unpreparedMeetings, note: w.unpreparedNote(chiefBot.name), said: { text: words("brief.row.unpreparedMeetings"), note: words("brief.row.unpreparedNote", { name: chiefBot.name }) } }]
         : [{ key: "unfenced:all", text: w.unsorted, note: w.unsortedNote(chiefBot.name), said: { text: words("brief.row.unfenced"), note: words("brief.row.unfencedNote", { name: chiefBot.name }) } }];
-    const meetings = calendar === undefined ? null : calendar.meetings
+    const meetings = read === undefined ? null : read.meetings
       .filter((meeting) => qualifies(meeting) || (meeting.ownedCalendar === true && meeting.status !== "cancelled" && !meeting.allDay && !meeting.selfDeclined))
       .filter((meeting) => meeting.end > at && localDate(meeting.start, zone) === day)
       .map((meeting) => ({ title: meeting.title, start: meeting.start, ...(meeting.joinUrl ? { joinUrl: meeting.joinUrl } : {}) }));
-    const emails = liveImportant(at).flatMap((row): BriefEmail[] => {
+    const emails = (internalOnly ? [] : liveImportant(at)).flatMap((row): BriefEmail[] => {
       const header = headers.get(row.messageId);
       return header ? [{ messageId: row.messageId, threadId: row.threadId, from: header.from, subject: header.subject, needsReply: row.needsReply, ...(header.why ? { why: header.why, ...(header.whyText ? { whyText: header.whyText } : {}) } : {}),
         ...(row.app === "outlook" ? { app: "outlook" as const, ...(header.link ? { link: header.link } : {}) } : {}) }] : [];
@@ -311,10 +322,10 @@ export function createBrief(deps: BriefDeps) {
     const dreamt = deps.ideas?.(chiefBot.id);
     const ideas = (dreamt?.ideas ?? []).map((idea): BriefRow => ({ text: idea, note: w.noticedAcross(dreamt!.conversations), said: { note: words("brief.row.noticedAcross", { count: String(dreamt!.conversations) }) } }));
     return {
-      now: at, ...(zone ? { timeZone: zone } : {}), ...(language ? { language } : {}), intro: state.introducedOn === undefined || state.introducedOn === day,
+      now: at, ...(zone ? { timeZone: zone } : {}), ...(language ? { language } : {}), intro: state.introducedOn === undefined || state.introducedOn === day, ...(internalOnly ? { internalOnly } : {}),
       ...(state.morningLine?.day === day ? { overnight: state.morningLine.text } : {}),
       needs: [...troubleRows, ...failed, ...clashRows, ...needsYouRows(w), ...unfencedRows],
-      meetings, emails, ...(waiting !== undefined ? { waiting } : {}), routines: done, ...(ideas.length ? { ideas } : {}),
+      meetings, emails, ...(waiting !== undefined && !internalOnly ? { waiting } : {}), routines: done, ...(ideas.length ? { ideas } : {}),
     };
   }
 
@@ -343,8 +354,8 @@ export function createBrief(deps: BriefDeps) {
 
   /** Posts today's brief, or edits it in place. `create`: post one when it has anything to show, not only what needs the
    * person. `worth`: the card has something in it, so an arrival may open it. */
-  async function render(options: { create: boolean; notify: boolean; morning?: boolean }): Promise<{ botId: string; threadId: string; worth: boolean } | null> {
-    if (deps.hosted || !deps.watching()) return null;
+  async function render(options: { create: boolean; notify: boolean; morning?: boolean; prune?: boolean }): Promise<{ botId: string; threadId: string; worth: boolean } | null> {
+    if (!options.prune && !deps.watching()) return null;
     const bot = chief();
     if (!bot) return null;
     if (rendering) {
@@ -354,12 +365,14 @@ export function createBrief(deps: BriefDeps) {
     rendering = true;
     try {
       await rereadHeaders();
+      const internalOnly = (await deps.internalOnly?.()) === true;
       const existing = currentCard(bot);
-      const built = facts(bot);
+      if (options.prune && !existing) return null;
+      const built = facts(bot, internalOnly);
       const threadId = existing?.card.threadId ?? home(bot);
       if (!threadId) return null;
       const needsPerson = built.needs.length > 0 || built.emails.length > 0;
-      const worth = needsPerson || (built.meetings?.length ?? 0) > 0 || (built.ideas?.length ?? 0) > 0 || Boolean(built.overnight);
+      const worth = needsPerson || (built.meetings?.length ?? 0) > 0 || (built.ideas?.length ?? 0) > 0 || Boolean(built.overnight) || ((internalOnly || deps.presser !== undefined) && built.routines.length > 0);
       if (!existing && !(options.create ? worth : needsPerson)) return null;
       if (deps.threadBusy(bot.id, threadId)) {
         dirty = true;
@@ -434,7 +447,6 @@ export function createBrief(deps: BriefDeps) {
   /** What the checks found that needs no AI: today's meetings, clashes, reminders, other routines, trouble, and the
    * emails the helper models picked. */
   async function report(found: CheckReport): Promise<void> {
-    if (deps.hosted) return;
     if (found.meetings) calendar = { meetings: found.meetings, clashes: found.clashes ?? [] };
     trouble = found.trouble ?? [];
     waiting = found.waiting;
@@ -520,7 +532,6 @@ export function createBrief(deps: BriefDeps) {
   /** The person arrived: the first open of a day, or a return after 3 hours away, shows today's brief when it has anything
    * in it. Any other ping only records the time, so the brief never takes the screen from a chat in use. */
   async function active(source: "desktop" | "phone", zone?: string, language?: string): Promise<PresenceAnswer> {
-    if (deps.hosted) return { returned: false };
     const at = now();
     if (zone && validZone(zone) && zone !== state.timeZone) state.timeZone = zone;
     const relabel = language !== undefined && language !== state.language;
@@ -545,7 +556,7 @@ export function createBrief(deps: BriefDeps) {
    * and pushed. A watch run still sorting the night's mail gets a few minutes first; a busy chat, until it is free. */
   async function morning(): Promise<void> {
     const clock = deps.morning?.at(), zone = validZone(timeZone());
-    if (!clock || !zone || deps.hosted || !deps.watching() || !chief()) return;
+    if (!clock || !zone || !deps.watching() || !chief()) return;
     const day = today();
     if (state.morningOn === day) return;
     const minutes = localMinutes(now(), zone), due = clockMinutesOf(clock);
@@ -565,7 +576,7 @@ export function createBrief(deps: BriefDeps) {
   /** When a sleeping Cloud must be up for the next morning brief, or null with no morning time. */
   function nextWakeAt(): number | null {
     const clock = deps.morning?.at(), zone = validZone(timeZone());
-    if (!clock || !zone || deps.hosted || !deps.watching()) return null;
+    if (!clock || !zone || !deps.watching()) return null;
     const due = clockMinutesOf(clock);
     const todayAt = atLocalMinutes(dayStart() + due * MINUTE, due, zone);
     const next = state.morningOn === today() || now() >= todayAt + MORNING_WAIT_MIN * MINUTE ? atLocalMinutes(todayAt + DAY, due, zone) : todayAt;
@@ -575,12 +586,15 @@ export function createBrief(deps: BriefDeps) {
   const briefRow = (threadId: string, messageId: string): boolean =>
     [state.card, ...(state.earlier ?? [])].some((card) => card?.threadId === threadId && card.messageId === messageId);
 
-  /** Security invariant: only the owner or an admin dismisses, only on the brief card itself, and the press starts no
-   * turn. Null for any other press, which goes to the bot as usual. */
-  function serverPress(bot: Pick<BotRecord, "id">, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | null {
-    if (deps.hosted || action.type !== DISMISS_ACTION || !briefRow(threadId, messageId) || state.card?.botId !== bot.id) return null;
+  /** Security invariant: only the owner or an admin dismisses (only `presser`, where the brief is one person's, who alone
+   * also asks for a draft), only on the brief card itself, and a dismissal starts no turn. Null for any press that goes to
+   * the bot as usual. */
+  function serverPress(bot: Pick<BotRecord, "id">, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | "someone-elses" | null {
+    const dismiss = action.type === DISMISS_ACTION;
+    if (!(dismiss || (deps.presser && action.type === DRAFT_ACTION)) || !briefRow(threadId, messageId) || state.card?.botId !== bot.id) return null;
     if (deps.store.messagesFor(threadId).find((row) => row.id === messageId)?.serverCard !== true) return null;
-    if (!ownerOrAdmin(auth)) return "refused";
+    if (!(deps.presser ? deps.presser(auth) : ownerOrAdmin(auth))) return deps.presser ? "someone-elses" : "refused";
+    if (!dismiss) return null;
     const target = isRecord(action.payload) && typeof action.payload.messageId === "string" ? action.payload.messageId : null;
     if (!target) return "handled";
     const header = headers.get(target);
@@ -592,7 +606,7 @@ export function createBrief(deps: BriefDeps) {
 
   /** What a press on the brief is about, from the server's own records by id: a press carries only an id. */
   function pressRecords(bot: Pick<BotRecord, "id">, action: WidgetAction): string | null {
-    if (deps.hosted || action.type !== DRAFT_ACTION || state.card?.botId !== bot.id || !isRecord(action.payload)) return null;
+    if (action.type !== DRAFT_ACTION || state.card?.botId !== bot.id || !isRecord(action.payload)) return null;
     const messageId = action.payload.messageId;
     const row = typeof messageId === "string" ? state.important.find((one) => one.messageId === messageId) : undefined;
     if (!row) return null;
@@ -612,6 +626,8 @@ export function createBrief(deps: BriefDeps) {
     chief, report, consume, active, serverPress, pressRecords, timeZone,
     /** Something the brief shows changed outside a check (a watch run failed): edit today's card in place. */
     refresh: (): Promise<unknown> => render({ create: false, notify: true }),
+    /** Today's card made again even with the brief off, so it never keeps what the person may no longer read. */
+    prune: (): Promise<unknown> => render({ create: false, notify: false, prune: true }),
     dismissedFrom: (): string[] => [...new Set(state.dismissed.filter((one) => one.from && now() - one.at <= DISMISSED_MS).reverse().map((one) => one.from))].slice(0, 20),
     /** Each minute: the morning brief when it is due, else an edit a busy chat held back. */
     tick: (): void => {

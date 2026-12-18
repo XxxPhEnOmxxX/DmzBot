@@ -162,6 +162,9 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     TMPDIR: fixtureTemp,
     HERMES_HOME: join(dataDir, ".hermes"),
     DMZ_DATA_DIR: dataDir,
+    // A machine whose tests run as root (a VM, a container) passes its operator's explicit DMZ_BROWSER_SANDBOX=0 on, or
+    // Chrome refuses to start; CI never sets it, so its Chrome keeps the sandbox.
+    ...(parentEnv.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}),
     DMZ_PORT: String(port),
     DMZ_WEBHOOK_PORT: String(port + 1),
     // A caller's FAKE_CLAUDE_MODE overrides this below to drive failure paths.
@@ -231,13 +234,6 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     childEnv.DMZ_COMPOSIO_TOOLKITS_API = composioUrl;
     if (parentEnv.COMPOSIO_API_KEY) childEnv.COMPOSIO_API_KEY = parentEnv.COMPOSIO_API_KEY;
   }
-  // Research against loopback stubs only (server/x-research.e2e.test.ts): the relay token crosses only with its stub,
-  // and a treg stand-in replaces treg.to, so no test reaches a real relay or treg.
-  const xUrl = parentEnv.DMZ_CLOUD_X_URL?.trim() ?? "";
-  if (/^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[A-Za-z0-9_-]+)*$/.test(xUrl)) {
-    childEnv.DMZ_CLOUD_X_URL = xUrl;
-    if (parentEnv.DMZ_CLOUD_X_TOKEN) childEnv.DMZ_CLOUD_X_TOKEN = parentEnv.DMZ_CLOUD_X_TOKEN;
-  }
   // Included app hosting against a loopback stand-in only (server/testing/fake-app-hosting.ts): its token crosses only with it.
   const hostingUrl = parentEnv.DMZ_CLOUD_HOSTING_URL?.trim() ?? "";
   if (/^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[A-Za-z0-9_-]+)*$/.test(hostingUrl) && parentEnv.DMZ_CLOUD_HOSTING_TOKEN) {
@@ -245,6 +241,7 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     childEnv.DMZ_CLOUD_HOSTING_TOKEN = parentEnv.DMZ_CLOUD_HOSTING_TOKEN;
   }
   // @devs reports reach a loopback fake only, else a closed port: never the DmzBot team.
+  // Research against a loopback treg stand-in only (server/x-research.e2e.test.ts), so no test reaches treg.to.
   const tregUrl = parentEnv.DMZ_TREG_URL?.trim() ?? "";
   if (/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(tregUrl)) childEnv.DMZ_TREG_URL = tregUrl;
   // Loopback only, for harness mechanics: a fake ElevenLabs the measurement
@@ -353,9 +350,10 @@ export async function launchVerificationServer(
   }
   // DMZ_TEST_PORTS=19975-19999 keeps a recipe's fixture in a range of its own.
   const range = /^(\d+)-(\d+)$/.exec((parentEnv.DMZ_TEST_PORTS ?? process.env.DMZ_TEST_PORTS)?.trim() ?? "");
-  const port = range ? await freePortBlock([0, 1], Number(range[1]), Number(range[2]) - Number(range[1])) : await freePortBlock([0, 1]);
+  const pickPort = () => range ? freePortBlock([0, 1], Number(range[1]), Number(range[2]) - Number(range[1])) : freePortBlock([0, 1]);
+  let port = await pickPort();
   if (signal?.aborted) throw new ControlDmzError("verification launch cancelled");
-  const url = `http://127.0.0.1:${port}`;
+  let url = `http://127.0.0.1:${port}`;
   // Native browser daemons use UNIX sockets, and a macOS temp home can exceed
   // their path limit.
   const dataDir = mkdtempSync(join(browser && process.platform !== "win32" ? "/tmp" : tmpdir(), "dmzbot-verify-data-"));
@@ -420,52 +418,70 @@ export async function launchVerificationServer(
   configure?.(config, dataDir);
   writeFileSync(join(dataDir, "config.json"), JSON.stringify(config, null, 2));
 
-  const log = openSync(logPath, "a", 0o600);
-  const childEnv = verificationServerEnvironment(parentEnv, dataDir, port, mode);
-  // Opt-in live Local VM fixture: keep the temporary home and fake engine,
-  // granting only the explicitly selected machine connection and static UI.
-  if (localVm) Object.assign(childEnv, {
-    DMZ_EXTRA_PATH: [localVm.binDir, ...(process.platform === "win32" ? [join(childEnv.SYSTEMROOT || "C:\\Windows", "System32")] : [])].join(delimiter),
-    CONTAINER_HOST: localVm.host,
-    CONTAINER_SSHKEY: localVm.sshKey,
-    DMZ_STATIC_DIR: localVm.staticDir,
-  });
-  if (browser) Object.assign(childEnv, {
-    DMZ_AGENT_BROWSER_PATH: browser.binaryPath,
-    AGENT_BROWSER_EXECUTABLE_PATH: browser.executablePath,
-  });
-  if (boatFixtureApi) childEnv.DMZ_BOAT_API = boatFixtureApi;
-  if (staticDir) childEnv.DMZ_STATIC_DIR = staticDir;
-  const child = spawn(process.execPath, verificationServerArgs(childEnv), {
-    cwd: ROOT,
-    env: childEnv,
-    stdio: ["ignore", log, log],
-  });
-  closeSync(log);
-
   // A CI runner's temporary folder goes with the runner, so a failed start carries the end of the server's log.
-  const logTail = () => {
+  const logged = () => {
     try {
-      return `\n${readFileSync(logPath, "utf8").slice(-2_000)}`;
+      return readFileSync(logPath, "utf8");
     } catch {
       return "";
     }
   };
-  const deadline = Date.now() + hostTimeout(20_000);
+  const logTail = () => `\n${logged().slice(-2_000)}`;
+  const start = () => {
+    const log = openSync(logPath, "a", 0o600);
+    const childEnv = verificationServerEnvironment(parentEnv, dataDir, port, mode);
+    // Opt-in live Local VM fixture: keep the temporary home and fake engine,
+    // granting only the explicitly selected machine connection and static UI.
+    if (localVm) Object.assign(childEnv, {
+      DMZ_EXTRA_PATH: [localVm.binDir, ...(process.platform === "win32" ? [join(childEnv.SYSTEMROOT || "C:\\Windows", "System32")] : [])].join(delimiter),
+      CONTAINER_HOST: localVm.host,
+      CONTAINER_SSHKEY: localVm.sshKey,
+      DMZ_STATIC_DIR: localVm.staticDir,
+    });
+    if (browser) Object.assign(childEnv, {
+      DMZ_AGENT_BROWSER_PATH: browser.binaryPath,
+      AGENT_BROWSER_EXECUTABLE_PATH: browser.executablePath,
+    });
+    if (boatFixtureApi) childEnv.DMZ_BOAT_API = boatFixtureApi;
+    if (staticDir) childEnv.DMZ_STATIC_DIR = staticDir;
+    const started = spawn(process.execPath, verificationServerArgs(childEnv), {
+      cwd: ROOT,
+      env: childEnv,
+      stdio: ["ignore", log, log],
+    });
+    closeSync(log);
+    return started;
+  };
+  let child = start();
+  let deadline = Date.now() + hostTimeout(20_000);
   try {
-    for (;;) {
+    // A port is only probed, never reserved (server/testing/ports.ts), and another DmzBot that took it answers health as
+    // this one would. Only this server's own "listening" line makes it ours; a taken port means another one.
+    for (let attempt = 1; ;) {
       if (signal?.aborted) throw new ControlDmzError("verification launch cancelled");
+      const output = logged();
+      if (attempt < 3 && new RegExp(`EADDRINUSE: address already in use 127\\.0\\.0\\.1:${port}(?!\\d)`).test(output)) {
+        await waitForExit(child, { signal: "SIGTERM" });
+        attempt++;
+        port = await pickPort();
+        url = `http://127.0.0.1:${port}`;
+        child = start();
+        deadline = Date.now() + hostTimeout(20_000);
+        continue;
+      }
       if (child.exitCode !== null || child.signalCode !== null) {
         throw new Error(`verification server exited before it was ready; see ${logPath}${logTail()}`);
       }
-      try {
-        const timeout = AbortSignal.timeout(1_000);
-        const response = await fetch(`${url}/api/health`, {
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        });
-        const body = response.ok ? await response.json() as { app?: string } : null;
-        if (body?.app === "dmzbot") break;
-      } catch {
+      if (output.includes(`dmzbot server on ${url}\n`)) {
+        try {
+          const timeout = AbortSignal.timeout(1_000);
+          const response = await fetch(`${url}/api/health`, {
+            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+          });
+          const body = response.ok ? await response.json() as { app?: string } : null;
+          if (body?.app === "dmzbot") break;
+        } catch {
+        }
       }
       if (Date.now() >= deadline) throw new Error(`verification server did not become ready; see ${logPath}${logTail()}`);
       await new Promise((resolve) => setTimeout(resolve, 150));

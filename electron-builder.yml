@@ -26,6 +26,11 @@ afterPack: ./scripts/after-pack.mjs
 files:
   - electron/**
   - "!electron/**/*.test.*"
+  - shared/data-dir-lease.mjs
+  - shared/device-link-protocol.mjs
+  - shared/egress-addresses.mjs
+  - shared/server-origin.mjs
+  - shared/skill-folder-plan.mjs
   - "!electron/resources/speech-helper"
   - "!electron/resources/speech-helper.swift"
   - "!electron/resources/speech-helper-Info.plist"
@@ -61,9 +66,7 @@ extraResources:
     to: licenses/hpke-core-LICENSE.txt
   - from: third_party/hpke-js/common-LICENSE.txt
     to: licenses/hpke-common-LICENSE.txt
-  # models.dev data in the bundled model catalog snapshot; code adapted from OpenCode in the browser cookie import.
-  - from: third_party/models-dev/LICENSE
-    to: licenses/models-dev-LICENSE.txt
+  # Code adapted from OpenCode in the browser cookie import.
   - from: third_party/opencode/LICENSE
     to: licenses/opencode-LICENSE.txt
   # Orca (MIT): the Google cookies a sign-in import never copies.
@@ -139,7 +142,6 @@ mac:
     NSBonjourServices:
       - _dmzbot._tcp
     NSScreenCaptureUsageDescription: DmzBot uses Screen Recording so bots can see this Mac before acting.
-    NSDownloadsFolderUsageDescription: DmzBot looks in Downloads for the file your Grok Bot saved when you move it here.
   # Notarization runs manually after the build (notarytool + staple),
   # mirroring the BlueyLite ship_release.sh flow.
   notarize: false

@@ -20,7 +20,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 
 async function fixture(run: EmailHostDeps["run"] = {}, bot: EmailBot | null = { id: "b1", name: "Ada", color: "blue" }, connected = true) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-host-")); dirs.push(dataDir);
-  const service = createEmailService({ dataDir, publicOnly: false, guard: openGuard, discover: { fetchText: async () => null, mx: async () => [], srv: async () => [], cname: async () => [], reverse: async () => [] }, test: { mailbox: (async () => ({ messages: 1 })) as never, sending: (async () => {}) as never } });
+  const service = createEmailService({ dataDir, guard: openGuard, discover: { fetchText: async () => null, mx: async () => [], srv: async () => [], cname: async () => [], reverse: async () => [] }, test: { mailbox: (async () => ({ messages: 1 })) as never, sending: (async () => {}) as never } });
   if (connected) await service.connect({ address: "me@shop.example", password: PASSWORD });
   const rows: Array<Record<string, unknown>> = [];
   const host = createEmailHost({ service, dataDir, bot: () => bot, inRoom: () => false, appendMessage: (_thread, message) => rows.push(message), run });
@@ -38,7 +38,7 @@ const ALL_READS = {
 describe("a turn's Email tools", () => {
   it("saved attachments go with their conversation, and with their bot", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-host-")); dirs.push(dataDir);
-    const service = createEmailService({ dataDir, publicOnly: false, guard: openGuard });
+    const service = createEmailService({ dataDir, guard: openGuard });
     let change: (event: { type: string; threadId?: string; botId?: string }) => void = () => {};
     createEmailHost({ service, dataDir, bot: () => null, inRoom: () => false, appendMessage: () => {}, onChange: (listener) => { change = listener; } });
     const file = (bot: string, thread: string) => { const folder = boxUploadsDir(dataDir, bot, thread); mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, "a.pdf"), "x"); return join(folder, "a.pdf"); };

@@ -4,18 +4,19 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
 }, 90_000);
 afterAll(async () => { await fixture?.close(); });
 
 it("saves a shown page as an app that follows its newest version and outlives its chat, files and all", async () => {
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: fixture.info.url } }) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (path: string, init: RequestInit = {}) => {
-    const response = await fetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json" } });
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json" } }, fixture.auth!);
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");
@@ -59,7 +60,7 @@ it("saves a shown page as an app that follows its newest version and outlives it
     const doc = (await api(`/api/local-apps/${folderApp}/app?origin=${encodeURIComponent(fixture.info.url)}`)).body;
     const files = /<base href="([^"]+)"/.exec(doc.srcdoc)?.[1];
     expect(files).toMatch(/\/api\/local-app-files\/[\w-]{43}\/$/);
-    const csv = await fetch(`${files}data.csv`);
+    const csv = await fixtureFetch(`${files}data.csv`, {}, fixture.auth!);
     expect(csv.status).toBe(200);
     expect(await csv.text()).toContain("North,12");
   }

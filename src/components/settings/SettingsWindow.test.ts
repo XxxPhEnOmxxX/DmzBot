@@ -127,18 +127,10 @@ describe("the Settings window", () => {
       const html = render("transfer");
       expect(html).toMatch(/data-settings-page="transfer"[^>]*>[\s\S]*?Import &amp; export/);
       expect(html).toMatch(/<h2[^>]*>Import &amp; export<\/h2>/);
-      expect(ascending(order(html, ['data-settings-block="bring-in"', 'data-import-section="grok"', "Move from Grok Bot", 'data-import-section="apps"',
+      expect(ascending(order(html, ['data-settings-block="bring-in"', 'data-import-section="apps"',
         "From your AI apps", "Import backup", 'data-settings-block="take-out"', "Export full backup"]))).toBe(true);
       expect(html).not.toContain("Bring in a bot from another app");
-    });
-
-    it("draws the Grok Bot mark in the row's leading slot, and opens nothing until Start is pressed", () => {
-      const html = render("transfer");
-      const row = html.slice(html.indexOf('data-import-section="grok"'), html.indexOf('data-import-section="apps"'));
-      expect(row).toMatch(/data-settings-slot=""[^>]*>\s*<span aria-hidden="true"[^>]*>\s*<svg[^>]*viewBox="0 0 70 70"/);
-      expect(row).toContain("fill-[var(--color-ink)]");
-      expect(row).toMatch(/data-grok-move-open[^>]*aria-expanded="false"|aria-expanded="false"[^>]*data-grok-move-open/);
-      expect(row).not.toContain("data-grok-move=");
+      for (const gone of ['data-import-section="grok"', "Grok Bot", "DmzBot MCP"]) expect(html, gone).not.toContain(gone);
     });
 
     it("opens from the helper's link and an old backups link", () => {
@@ -146,19 +138,10 @@ describe("the Settings window", () => {
       expect(render("backups")).toMatch(/data-settings-page-open="transfer"/);
     });
 
-    it("shows on My Cloud in a browser, to a team's admin, and not at all to a team's member", () => {
+    it("shows on My Cloud in a browser", () => {
       vi.stubGlobal("window", {});
       fixture.config = { cloudHome: true };
-      expect(render("transfer")).toContain("Move from Grok Bot");
-      fixture.config = { cloudHome: true, team: { name: "Acme" } };
-      expect(navPages(render("overview"))).toContain("transfer");
-      expect(render("transfer")).toContain("Move from Grok Bot");
-      fixture.admin = false;
-      expect(navPages(render("overview"))).not.toContain("transfer");
-      const member = render("import");
-      expect(member).toMatch(/data-settings-page-open="overview"/);
-      expect(member).not.toContain("Move from Grok Bot");
-      expect(member).not.toContain("data-backup-export");
+      expect(render("transfer")).toContain('data-import-section="apps"');
     });
 
     it("leaves no import, export or backup row on Overview or Data", () => {
@@ -236,17 +219,6 @@ describe("the Settings window", () => {
     expect(general).toContain("Saved in this browser");
     expect(general).not.toContain("Open at login");
     expect(render("appearance")).not.toContain("Window frame");
-  });
-
-  it("offers a team's member no AI page (an old link lands on Overview and says so), and shows People to admins only", () => {
-    vi.stubGlobal("window", {});
-    fixture.config = { cloudHome: true, team: { name: "Acme" } };
-    fixture.admin = false;
-    expect(render("ai")).toContain("AI isn&#x27;t on Acme.");
-    expect(navPages(render("overview"))).not.toContain("ai");
-    expect(navPages(render("overview"))).not.toContain("people");
-    fixture.admin = true;
-    expect(navPages(render("overview"))).toContain("people");
   });
 
   it("opens an old page's link on its new page", () => {
@@ -358,12 +330,9 @@ describe("Settings → Features", () => {
     expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false });
   });
 
-  it("shows no switch its server doesn't know, and isn't offered to a team's member", () => {
+  it("shows no switch its server doesn't know", () => {
     fixture.config = {};
     render("features");
     expect(featureSwitches()).toEqual({});
-    fixture.config = { cloudHome: true, team: { name: "Acme" }, features: { skillBurger: true, threadTabs: false } };
-    fixture.admin = false;
-    expect(navPages(render("overview"))).not.toContain("features");
   });
 });

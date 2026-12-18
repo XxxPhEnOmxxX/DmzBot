@@ -20,7 +20,7 @@ import { roomThreadSummaries } from "../message-db-thread-summaries.ts";
 import type { RoomThreadCloser, RoomThreadOwner, RoomThreadSummariesResponse } from "../../shared/room-threads.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { prepareRoomPointed, roomPickBots, type RoomPick } from "../room-pointed.ts";
-import { refusalBody } from "../user-errors.ts";
+import { refusalBody, userErrorFields } from "../user-errors.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import { personOf, promptWithReply, type PersonName } from "../replies.ts";
 import { clientGroupPatchViolation, may, requestSource, type RequestAuth } from "../request-auth.ts";
@@ -72,7 +72,6 @@ export interface ChannelRouteDeps {
   groupSpeakers: ReadonlyMap<string, { botId: string }>;
   groupTurnOperations: ReadonlyMap<string, ReadonlySet<{ threadId: string; cancelled: boolean }>>;
   lastReply: Pick<Map<string, string>, "delete">;
-  cloudThreadRefusal(auth: RequestAuth, threadId: string): string | null;
   /** Resolves a thread owner pick against the team's people list when on Team Cloud. */
   resolveThreadOwner?(input: { id: string; name?: string; email?: string }): RoomThreadOwner | null;
   /** A Team Cloud: the people who can see a room thread, the only ones who may own it. */
@@ -111,11 +110,6 @@ export interface ChannelRouteDeps {
     options: { via?: "api"; sender?: ResolvedSender; trigger?: UsageTrigger; threadId?: string; mentions?: string[]; pointed?: RoomPick },
   ): Message;
   applyRoomHoldsFromMessage(groupId: string, text: string, mentions?: readonly string[]): void;
-  /** A person's chat line in a thread whose board item waits on a person: the line addressed to the bot that asked, and
-   * the move that takes the item back to work once it is sent. Null for every other thread (board/wiring.ts). */
-  boardReply?(groupId: string, threadId: string, text: string): { text: string; botId: string; resume(): void } | null;
-  /** What a resent line may have been saved as by `boardReply`. */
-  boardAddressed?(groupId: string, threadId: string, text: string): string | null;
   cancelGroupTurnOperations(groupId: string, threadId: string): void;
   /** Whether this bot's live turn in the thread is a job another bot handed it. */
   speakerOnHandedWork(threadId: string, botId: string): boolean;
@@ -136,7 +130,7 @@ type StopAnswer = { status: 200 | 403 | 409; body: { ok: true } | { error: strin
 export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
   const {
     store, cfg, broadcast, notificationListed, actorKey, threadStarters, phoneSecretSubmissions, sendSequencer, roomMemberContexts, skillReview,
-    groupSpeakers, groupTurnOperations, lastReply, cloudThreadRefusal, messageSender, usageTriggerFor, publicGroupState,
+    groupSpeakers, groupTurnOperations, lastReply, messageSender, usageTriggerFor, publicGroupState,
     groupWithThread, updateChannel, groupIsWorking, groupThreadIsWorking, readCursor, pageSize, messagePage,
     resolveReplyTarget, runningTurnInstance, startGroupTurn, engineSteersImages, applyRoomHoldsFromMessage, cancelGroupTurnOperations,
     drainQueuedChannelSends, clearTurnDigestState, closeOpenApprovals, revokeInternalCapabilitiesForThread,
@@ -144,14 +138,13 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
   const DESKTOP_MANAGED = deps.desktopManaged;
   const roomStops = new StopReceipts<StopAnswer>();
-  const deleteRefusal = (auth: RequestAuth, groupId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
+  const deleteRefusal = (groupId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
     if (phoneSecretSubmissions.hasThread(threadId)) {
       return { status: 409, error: "this task is securely saving a credential — try again when it finishes" };
     }
     if (groupThreadIsWorking(groupId, threadId)) return { status: 409, error: "this task is running — stop it first" };
     if (!store.groupTaskByThread(groupId, threadId)) return { status: 404, error: "no such channel task" };
-    const notYours = cloudThreadRefusal(auth, threadId);
-    return notYours ? { status: 403, error: notYours } : null;
+    return null;
   };
   const deleteGroupTasks = (groupId: string, threadIds: string[]) => {
     const stagedSkillCleanups = new Map(threadIds.map((threadId) => [threadId, stagedSkillCleanupsForThread(threadId)]));
@@ -180,8 +173,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       if (!group || group.dm || !store.groupTaskByThread(group.id, m[2])) return json(res, 404, { error: "no such conversation" });
       const fork = parseForkRequest(await readBody(req));
       if (!fork) return json(res, 400, { error: "Provide a string messageId or set latest to true" });
-      const notYours = cloudThreadRefusal(auth, m[2]);
-      if (notYours) return json(res, 403, { error: notYours });
       if (groupThreadIsWorking(group.id, m[2])) return json(res, 409, FORK_BUSY);
       const task = store.forkGroupTask(group.id, m[2], fork.messageId);
       if (!task) return json(res, 404, fork.messageId === undefined ? FORK_NO_TEXT : { error: "no such completed message in this conversation" });
@@ -206,8 +197,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const creationKey = taskCreationKey(body.sendId, group.id, auth, actorKey);
       const existing = creationKey && store.groupTasks(group.id).find(task => task.creationKey === creationKey);
       if (existing) {
-        const refusal = cloudThreadRefusal(auth, existing.threadId);
-        if (refusal) return json(res, 403, { error: refusal });
         return json(res, 200, { group: own(groupWithThread(group)), task: existing } satisfies RoomTaskCreateResponse);
       }
       const restarting = deps.restarting?.();
@@ -239,7 +228,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const allowed: string[] = [];
       const refused: BulkDeleteRefusal[] = [];
       for (const threadId of parsed.threadIds) {
-        const refusal = deleteRefusal(auth, group.id, threadId);
+        const refusal = deleteRefusal(group.id, threadId);
         if (refusal) refused.push({ threadId, reason: refusal.status === 409 ? "busy" : "not-found" });
         else if (parsed.scope === "closed" && outsideClosedScope(store.groupTaskByThread(group.id, threadId))) refused.push({ threadId, reason: "not-closed" });
         else allowed.push(threadId);
@@ -330,8 +319,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       if (parsedLimit && !parsedLimit.ok) return json(res, 400, { error: parsedLimit.error });
       // Older clients echo the title with a pin or unpin request.
       const titleChange = renaming && (!pinning || body.title !== existing.title);
-      const notYours = titleChange ? cloudThreadRefusal(auth, m[2]) : null;
-      if (notYours) return json(res, 403, { error: notYours });
       // A rename may land mid-turn: the turn's automatic titles skip a title a person chose.
       const patch: GroupTaskPatch = {
         ...(parsedLimit?.ok ? { turnTimeoutMinutes: parsedLimit.minutes } : {}),
@@ -352,7 +339,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const group = store.group(m[1]);
       if (!group) return json(res, 404, { error: "no such channel" });
       if (group.dm) return json(res, 400, { error: "bot-to-bot channels keep one canonical conversation" });
-      const refusal = deleteRefusal(auth, group.id, m[2]);
+      const refusal = deleteRefusal(group.id, m[2]);
       if (refusal) return json(res, refusal.status, { error: refusal.error });
       const updated = deleteGroupTasks(group.id, [m[2]]);
       if (!updated?.deleted.length) return json(res, 400, { error: "a channel keeps at least one task" });
@@ -369,8 +356,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const renamed = store.group(m[1]);
       if (renamed && body && typeof body === "object" &&
         ((body.name !== undefined && body.name !== renamed.name) || (body.bulletin !== undefined && body.bulletin !== (renamed.bulletin ?? "")))) {
-        const notYours = cloudThreadRefusal(auth, renamed.threadId);
-        if (notYours) return json(res, 403, { error: notYours });
       }
       if (deps.personMarkRoom && auth.kind === "session" && renamed && typeof body?.unread === "boolean") {
         const { unread, ...shared } = body;
@@ -473,9 +458,9 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const threadId = body.threadId ?? group.threadId;
       const trigger = usageTriggerFor(auth);
       try {
-        assertWithinBudget(cfg, DATA_DIR);
+        assertWithinBudget(cfg, DATA_DIR, undefined, conversationLanguage(threadId));
       } catch (error) {
-        return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap" });
+        return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap", ...userErrorFields(error) });
       }
       const ownsThread = group.dm
         ? group.threadId === threadId
@@ -507,9 +492,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             if (cancelledChatFollowup("channel", group.id, threadId, sendId)) {
               throw Object.assign(new Error("this queued sendId was cancelled; send a new message to try again"), { status: 409 });
             }
-            let accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id, channelMode);
-            const addressed = accepted.kind === "conflict" ? deps.boardAddressed?.(group.id, threadId, text) : null;
-            if (addressed) accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, addressed, replyTo?.id, channelMode);
+            const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id, channelMode);
             if (accepted.kind === "conflict") {
               throw Object.assign(new Error("sendId already belongs to another message"), { status: 409 });
             }
@@ -519,7 +502,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             const queued = queuedChannelMessage(group.id, threadId, sendId);
             if (queued) {
               if (
-                (queued.text !== text && queued.text !== deps.boardAddressed?.(group.id, threadId, text)) ||
+                queued.text !== text ||
                 queued.replyToId !== replyTo?.id ||
                 queued.mode !== channelMode
               ) {
@@ -551,26 +534,22 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             : sameNameRefusal(text, members, mentions, conversationLanguage(threadId));
           if (sameName) throw Object.assign(new Error(sameName), { status: 409 });
           if (channelMode === "chat" && !owners.stopRefusal(auth, threadId)) applyRoomHoldsFromMessage(current.id, text, mentions);
-          const board = channelMode === "chat" && !via && (trigger.kind === "user" || trigger.kind === "owner") ? deps.boardReply?.(current.id, threadId, text) ?? null : null;
-          const lineText = board?.text ?? text, lineMentions = board ? [...new Set([...(mentions ?? []), board.botId])] : mentions;
           const threadWorking = groupThreadIsWorking(current.id, threadId);
           const decision = admit("room", {}, { roomWorking: threadWorking, threadWorking });
           if (decision.action === "queue") {
-            const queued = queueChannelMessage(current.id, threadId, lineText, {
+            const queued = queueChannelMessage(current.id, threadId, text, {
               replyToId: replyTo?.id,
               sendId,
               mode: channelMode,
               via,
               sender: messageSender(auth),
               trigger,
-              mentions: lineMentions,
+              mentions,
               ...(pick ? { pointed: pick } : {}),
             });
-            board?.resume();
             return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt };
           }
-          const message = startGroupTurn(current.id, lineText, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), trigger, threadId, mentions: lineMentions, ...(pick ? { pointed: pick } : {}) });
-          board?.resume();
+          const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), trigger, threadId, mentions, ...(pick ? { pointed: pick } : {}) });
           return { ok: true as const, threadId, message };
         },
       );
@@ -726,8 +705,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const group = store.group(m[1]);
       if (!group) return json(res, 404, { error: "no such room" });
       if (!group.memberIds.includes(m[2])) return json(res, 404, { error: "that bot is not in this room" });
-      const notYours = cloudThreadRefusal(auth, group.threadId);
-      if (notYours) return json(res, 403, { error: notYours });
       if (!roomMemberContexts.request(group.threadId, m[2])) {
         return json(res, 409, { error: "this bot has no measured context in this room yet" });
       }

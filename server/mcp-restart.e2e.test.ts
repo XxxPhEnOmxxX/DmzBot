@@ -8,18 +8,19 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
 it("restart keeps the key and replaces the warm process, and so does turning the server off and on in one turn", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-mcp-restart-"));
   const gate = join(scratch, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const response = await fixtureFetch(fixture.info.url + path, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const dump = () => JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
@@ -48,20 +49,15 @@ it("restart keeps the key and replaces the warm process, and so does turning the
   try {
     bot = (await api("POST", "/api/bots", { name: "Iris" })).body.bot;
     const setup = await turn();
+    // An MCP server here is the company's, so its key is too: one typed into this private chat's card would be the person's own.
+    const saved = await api("POST", "/api/vault/secrets", { name: "Mail key", value: "kept-key-value", bots: [bot.id] });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
     const asked = await setup.internal("/api/internal/request-credential", { fromBotId: bot.id, fromThreadId: bot.threadId, label: "Mail key", reason: "To read the mail.", delivery: "ref" });
-    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
-    const saved = await api("POST", `/api/bots/${bot.id}/secret-cards/${asked.body.messageId}/save`, { threadId: bot.threadId, value: "kept-key-value" });
-    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-    const again = await setup.internal("/api/internal/request-credential", { fromBotId: bot.id, fromThreadId: bot.threadId, label: "Mail key", reason: "To read the mail.", delivery: "ref" });
-    const ref = /secret-ref:[0-9a-f]+/.exec(again.body.text)![0];
+    const ref = /secret-ref:[0-9a-f]+/.exec(asked.body.text)![0];
     const server = { name: "mail", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", FAKE_MCP] };
     const added = await setup.internal("/api/internal/mcp-servers", { action: "add", ...server, env: { MAIL_KEY: ref } });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     expect(added.body.text).toContain("Test: it started and listed its tools");
-    await setup.done();
-    // Saving the key answered the card the setup turn asked with, so that turn goes on once more. It runs now, while nothing
-    // else is sent: later it would take the thread or the warm process from a turn this test checks.
-    await expect.poll(() => { try { return JSON.stringify(dump().prompt).includes("DmzBot secret update"); } catch { return false; } }, { timeout: 30_000 }).toBe(true);
     await setup.done();
 
     const launched = await turn();

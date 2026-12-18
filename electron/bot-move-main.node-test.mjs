@@ -34,7 +34,6 @@ function world({ busy = () => null, checks = [], untouched = [], ready = () => t
         return reply(200, { v: 1, movedTo: { held: [`routine:r-${id}`, `webhook:w-${id}`] } });
       }
       if (id && body.state === "moved") { w.holds.set(id, "moved"); return reply(200, { v: 1, movedTo: {} }); }
-      if (id && body.state === "back") { if (w.elsewhere?.has(id)) return reply(409, { error: "lives elsewhere" }); w.holds.delete(id); return reply(200, { v: 1, released: true }); }
       return reply(404);
     },
   };
@@ -156,18 +155,13 @@ test("a check that fails lets every bot of the choice go on here, and the move t
   assert.equal(w.move.view().phase, "failed");
 });
 
-test("bots already on their way are not moved twice, and My Cloud ending brings the ones that moved back", async () => {
+test("bots already on their way are not moved twice", async () => {
   const w = world();
   w.move.start(bots(2), "acct-1");
   assert.deepEqual(w.move.moving(), ["b0", "b1"]);
   assert.equal(w.move.start(bots(2)), null, "no bot left to move");
   await settle(w);
   assert.deepEqual(w.move.moving(), [], "done");
-  await w.move.back("acct-2");
-  assert.equal(w.holds.size, 2, "another account's Cloud ending says nothing of these");
-  await w.move.back("acct-1");
-  assert.equal(w.holds.size, 0);
-  assert.deepEqual(w.journal.moves, []);
 });
 
 test("Move everything stops a choice still on its way, and its bots go on here until that move takes them", async () => {
@@ -306,16 +300,12 @@ test("a pass that fails lets My Cloud's line go, and the next pass that holds it
   assert.deepEqual(arrivedAsks(w), ["/api/bot-moves/b0"]);
 });
 
-test("a bot that came back from My Cloud on a move of its own is no longer this move's, and My Cloud ending passes over a line that went elsewhere", async () => {
+test("a bot that came back from My Cloud on a move of its own is no longer this move's", async () => {
   const w = world();
   w.move.start(bots(3), "acct-1");
   await settle(w);
   w.move.forget("b0");
   assert.deepEqual(w.journal.moves[0].bots.map((bot) => bot.id), ["b1", "b2"]);
-  w.elsewhere = new Set(["b1"]);
-  await w.move.back("acct-1");
-  assert.deepEqual([...w.holds.keys()], ["b0", "b1"], "b0 was never asked; b1's line says elsewhere and stays; b2 is back");
-  assert.deepEqual(w.journal.moves, []);
   w.move.forget("b9");
 });
 

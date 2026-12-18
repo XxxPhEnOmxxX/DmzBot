@@ -20,10 +20,8 @@ const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 function selfHosted(names: MeRouteDeps["names"]) {
   const changed = vi.fn();
   const routes = createMeRoutes({
-    team: null, session: (auth) => (auth.kind === "session" ? auth.session : null), changed, names,
-    welcome: { read: () => { throw new Error("no welcome off a team"); }, save: () => { throw new Error("no welcome off a team"); } },
+    session: (auth) => (auth.kind === "session" ? auth.session : null), changed, names,
     profile: () => { throw new Error("no member profile off a team"); }, save: () => { throw new Error("no member profile off a team"); },
-    seed: () => { throw new Error("no member profile off a team"); }, seeded: () => [],
   });
   return { routes, changed };
 }
@@ -58,11 +56,10 @@ describe("/api/me on a self-hosted server", () => {
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: grace })).body.displayName).toBe("");
   });
 
-  it("has nothing for the owner's own computer, which goes by the profile, nor any welcome off a team", async () => {
+  it("has nothing for the owner's own computer, which goes by the profile", async () => {
     const routes = setup();
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: owner })).status).toBe(404);
     expect((await callRoute(routes, { method: "PUT", path: "/api/me", auth: owner, body: { displayName: "Ada" } })).status).toBe(404);
-    expect((await callRoute(routes, { method: "PUT", path: "/api/me/welcome", auth: signedIn(session("s1")), body: { welcomed: true } })).status).toBe(404);
   });
 
   it("answers 404 where no names are kept, such as a Cloud home", async () => {
@@ -78,11 +75,9 @@ describe("/api/me in server mode", () => {
     const changed = vi.fn(), setName = vi.fn();
     const profile = (record: SessionRecord) => ({ name: "", email: record.email ?? "", aboutMe: about.get(record.userId!) ?? "" });
     const routes = createMeRoutes({
-      team: null, session: (auth) => (auth.kind === "session" ? auth.session : null), changed,
+      session: (auth) => (auth.kind === "session" ? auth.session : null), changed,
       names: { store: { of: () => null, byKey: () => null, save: setName, lineNames: (fallback) => fallback }, shownAs: (record) => `${record.userId} of the account` },
-      welcome: { read: () => { throw new Error("no welcome off a team"); }, save: () => { throw new Error("no welcome off a team"); } },
       profile, save: (record, patch) => { about.set(record.userId!, patch.aboutMe ?? ""); return profile(record); },
-      seed: () => { throw new Error("no seed in server mode"); }, seeded: () => [],
     });
     const call = (method: string, auth: RequestAuth, body?: unknown) => callRoute(routes, { method, path: "/api/me", auth, ...(body === undefined ? {} : { body }) });
     return { call, changed, setName, about };
@@ -100,7 +95,7 @@ describe("/api/me in server mode", () => {
 
   it("refuses any field but aboutMe whole, saving nothing, and a text that is too long or no text", async () => {
     const { call, changed, setName, about } = setup();
-    for (const extra of [{ name: "Other" }, { displayName: "Other" }, { email: "other@acme.test" }, { avatarUrl: "" }, { fillEmpty: true }]) {
+    for (const extra of [{ name: "Other" }, { displayName: "Other" }, { email: "other@acme.test" }, { avatarUrl: "https://example.test/a.png" }, { fillEmpty: true }]) {
       expect([extra, (await call("PUT", ana, extra)).status]).toEqual([extra, 400]);
       expect([extra, (await call("PUT", ana, { aboutMe: "Kept?", ...extra })).status]).toEqual([extra, 400]);
     }

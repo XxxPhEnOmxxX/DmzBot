@@ -20,7 +20,6 @@ import { writeFileAtomic } from "../atomic.ts";
 import { audienceMember, type Audience } from "../audience.ts";
 import { isRestricted } from "../bot-visibility.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
-import type { CloudTeam } from "../cloud-team.ts";
 import { peerStatus, peerStatusWords } from "../peer-roster.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { BotRecord, Message, Store, StoreChange } from "../store.ts";
@@ -29,6 +28,7 @@ import { clip, oneLine } from "./text-clip.ts";
 
 export const PERSON_INBOX_FILE = "person-inbox.json";
 const INBOX_TITLE = "Inbox";
+const ASKS_IN_PLACE: ReadonlySet<Notification["kind"]> = new Set(["approval", "question", "sign-in", "secret"]);
 /** A person's own chat with their Chief by this title is the one their inbox takes over first. */
 const BRIEF_TITLE = "Brief";
 const MAX_ITEMS = 2_000;
@@ -94,7 +94,6 @@ export interface Delivery {
 export interface PersonInboxDeps {
   /** Security invariant: an inbox is a person's own chat with their Chief at its own level, so what a confined conversation says never lands there. */
   confined?(threadId: string): boolean;
-  team: CloudTeam | null;
   /** Server mode: no Cloud team, and the inbox works as a team's does. */
   perPerson?: boolean;
   dataDir: string;
@@ -135,8 +134,8 @@ function reasoned(wire: InboxItem, reason: InboxItem["reason"]): InboxItem {
 }
 
 export function createPersonInbox(deps: PersonInboxDeps) {
-  const { team, store } = deps;
-  const on = Boolean(team) || deps.perPerson === true;
+  const { store } = deps;
+  const on = deps.perPerson === true;
   const now = deps.now ?? Date.now;
   const file = join(deps.dataDir, PERSON_INBOX_FILE);
   let homes: Record<string, { botId: string; threadId: string }> = {};
@@ -162,10 +161,11 @@ export function createPersonInbox(deps: PersonInboxDeps) {
 
   // A key is the owner as it is: server mode keeps keys, which differ by case, and no address stands behind them.
   const ownerKey = (bot: BotRecord) => { const owner = botOwner(bot); return owner ? (isPersonKey(owner) ? owner : deps.personKeyOf(owner)) : null; };
-  /** The person's own Chief, else their own DmzBot. */
+  /** The person's own Chief (of no department, else any), else their own DmzBot. */
   function representativeOf(person: string): BotRecord | null {
     const own = (bot: BotRecord) => !bot.hidden && ownerKey(bot) === person;
-    return store.bots.find((bot) => bot.chiefOfStaff && own(bot)) ?? store.bots.find((bot) => Boolean(bot.defaultBot?.person) && own(bot)) ?? null;
+    const chiefs = store.bots.filter((bot) => bot.chiefOfStaff && own(bot));
+    return chiefs.find((bot) => !bot.section?.trim()) ?? chiefs[0] ?? store.bots.find((bot) => Boolean(bot.defaultBot?.person) && own(bot)) ?? null;
   }
 
   /** The person's inbox: the one it was, while its bot still represents them, else their own chat with that bot (the one
@@ -354,7 +354,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
     let answer: string | null = null;
     try {
       answer = person ? await deps.representative!.answer({
-        person: { key: person.key, name: person.name }, bot: { id: bot.id }, team: team?.name ?? "", asker: item.from, question: delivery.text, shared: shared(item.person, bot),
+        person: { key: person.key, name: person.name }, bot: { id: bot.id }, team: "", asker: item.from, question: delivery.text, shared: shared(item.person, bot),
       }) : null;
     } catch (error) {
       console.warn(`person inbox: the assistant could not answer: ${error instanceof Error ? error.message : String(error)}`);
@@ -450,6 +450,8 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       text: notification.body || notification.title, title: notification.title, notify: notification.kind, ...(card ? { card } : {}), quiet: true,
     });
     if (!delivered) return notification;
+    // Who reads the conversation that asks is told there, as the card is; the inbox line stays, to answer from.
+    if (ASKS_IN_PLACE.has(notification.kind) && !how.routine && deps.sees(person, notification.threadId)) return { ...notification, forPerson: person };
     const bot = store.bot(delivered.botId);
     if (!bot || bot.notifications === false) return null;
     const { groupId: _room, avatarUrl: _face, ...rest } = notification;

@@ -6,8 +6,7 @@ import {
   approvalModeOptionsFor,
   approvalModeSelectionRequiresLocalDesktop,
   shownApprovalMode,
-  simpleApprovalName,
-} from "@/lib/approval-mode-options";
+  simpleApprovalName, customLockedText } from "@/lib/approval-mode-options";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { CALL_MODES, effectiveCallMode, useCallMode } from "@/lib/call-mode";
 import { callCapabilityHelp } from "@/lib/call-capability";
@@ -60,7 +59,7 @@ function approvalMenu(choice: ApprovalChoice, simple: boolean) {
   const localOnly = approvalModeSelectionRequiresLocalDesktop(mode, trusted);
   return {
     current,
-    note: localOnly ? t("approvalMode.customLocalOnlyDot") : choice.busy ? t("approvalMode.whileWorking") : undefined,
+    note: localOnly ? customLockedText(true) : choice.busy ? t("approvalMode.whileWorking") : undefined,
     items: [
       ...approvalModeOptionsFor(choice.driverKind, trusted).map((option): SidebarMenuItem => {
         const Icon = option.Icon;

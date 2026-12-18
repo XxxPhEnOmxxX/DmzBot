@@ -17,7 +17,13 @@ export interface GithubSignInLast {
   at: number;
 }
 
-export type GithubSignInStatus = { last?: GithubSignInLast } & (
+export type GithubSignInStatus = {
+  last?: GithubSignInLast;
+  /** Server mode: the signed-in person's own sign-in, not the server's one. */
+  personal?: true;
+  /** This server cannot keep a person's sign-in from the bots now, so none is taken. */
+  unavailable?: true;
+} & (
   /** `download`: Start first fetches GitHub CLI (about 15 MB). */
   | { state: "signed-out"; download: boolean }
   /** Getting GitHub CLI (a download the first time) and the code ready: ask again shortly. */

@@ -8,6 +8,7 @@ import type { RoutineCheckResult } from "./routines.ts";
 export const ROUTINE_LINE = {
   "routines.server.checksFailed": "The checks could not run; they try again at the next check.",
   "routines.server.nothingNew": "Nothing new since the last check",
+  "routines.server.needsAccount": "Mail and calendar are read only with your own account, in a routine of yours. Connect it in Apps, under My connections, and allow this bot. Nothing of them was read.",
   "routines.server.nothingNewBrief": "Checked {checked}: nothing new needed the AI, so no run started. Anything worth knowing goes to your brief.",
   "routines.server.nothingNewChecked": "Checked {checked}: nothing new needed the AI, so no run started.",
   "routines.server.nothingNewHeld": "Checked {checked} while another run of this automation was still going: work that needs a new AI run waits until it ends.",
@@ -56,7 +57,6 @@ export const ROUTINE_LINE = {
   "routines.server.missedMany": "Missed {count} scheduled runs because {why}",
   "routines.server.missedTooLate": "Missed because {why} until more than {hours} hours after its time",
   "routines.server.part.computerOff": "this computer was asleep or DmzBot was not running",
-  "routines.server.part.cloudDown": "this Cloud was asleep or restarting",
   "routines.server.part.heldUp": "the scheduler was held up starting another run",
   "routines.server.restored": "Not run again: this schedule was restored from a backup made before this run had its turn",
   "routines.server.restoredMany": "Not run again: {count} scheduled runs from before this schedule was restored from a backup",

@@ -106,6 +106,7 @@ input.on("line", (line) => {
   if (method === "turn/interrupt" && FAKE_MUSE_INTERRUPT === "silent") return;
   send({ id, result: { commandId: params.commandId } });
   if (method !== "turn/start" || FAKE_MUSE_TURN === "hang") return;
+  if (process.env.FAKE_MUSE_PROMPTS) appendFileSync(process.env.FAKE_MUSE_PROMPTS, JSON.stringify(params.input?.[0]?.text ?? "") + "\\n");
   const { sessionId, commandId: turnId } = params;
   send({ method: "item/completed", params: { sessionId, item: { itemId: "m1", kind: "agentMessage", status: "completed", turnId, text: "hello" } } });
   send({ method: "turn/completed", params: { sessionId, turnId, terminal: "completed" } });
@@ -177,6 +178,43 @@ describe.skipIf(process.platform === "win32")("Muse Code's process", () => {
       await instance.dispose();
     }
     expect(engine!.exitCode !== null || engine!.signalCode !== null).toBe(true);
+  }, 20_000);
+
+  it("sends only the volatile sections that changed, the mentions of a tagged turn and a withdrawn notice", async () => {
+    const { cli } = fakeMuse();
+    const prompts = join(root, "prompts.jsonl");
+    vi.stubEnv("FAKE_MUSE_PROMPTS", prompts);
+    const instance = await MuseCodeDriver.create({ instanceId: "museCode", displayName: "Muse Code", enabled: true,
+      environment: {}, config: MuseCodeDriver.decodeConfig({ cli }) });
+    const events = recordEvents(instance.adapter);
+    const threadId = "t-muse-sections-" + Math.random().toString(36).slice(2);
+    const section = (id: string, label: string, text: string) => ({ id, label, text: `\n\n${text}` });
+    const send = async (text: string, sections: Array<{ id: string; label: string; text: string }>, mentionTurn = false) => {
+      const volatile = sections.map((part) => part.text).join("");
+      const { turnId } = await instance.adapter.sendTurn({ threadId, text, cwd: root, system: "Standing rules." + volatile, systemStable: "Standing rules.",
+        systemVolatile: volatile, systemVolatileSections: sections, ...(mentionTurn ? { mentionTurn } : {}) });
+      await events.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      return readFileSync(prompts, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string).at(-1)!;
+    };
+    try {
+      const mentions = section("mentions", "Mentions", "Tagged: @Testy"), memory = section("memory", "Memory", "likes quiet hours");
+      const free = section("availability", "Team availability", "Ada is free"), busy = section("availability", "Team availability", "Ada is busy");
+      expect(await send("first", [free, mentions, memory])).toBe("Standing rules." + free.text + mentions.text + memory.text + "\n\nfirst");
+      const changed = await send("second", [busy, mentions, memory]);
+      expect(changed).toContain("Ada is busy");
+      expect(changed).not.toContain("Tagged: @Testy");
+      expect(changed).not.toContain("likes quiet hours");
+      expect(await send("third", [busy, mentions, memory])).toBe("third");
+      const tagged = await send("fourth", [busy, mentions, memory], true);
+      expect(tagged).toContain("Tagged: @Testy");
+      expect(tagged).not.toContain("Ada is busy");
+      const withdrawn = await send("fifth", [busy, mentions]);
+      expect(withdrawn).toMatch(/no longer[^\n]*Memory/i);
+      expect(withdrawn).not.toContain("Ada is busy");
+    } finally {
+      events.stop();
+      await instance.dispose();
+    }
   }, 20_000);
 
   describe("Stop", () => {

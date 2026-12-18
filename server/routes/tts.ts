@@ -11,16 +11,19 @@ import * as tts from "../tts/index.ts";
 import { toUtterances, VOICE_FIRST_BLOCK_MAX_CHARS } from "../tts/speech-text.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { requireSender } from "../request-auth.ts";
 
 /** About six minutes of 16 kHz mono 16-bit PCM. */
 export const TRANSCRIBE_MAX_BYTES = 12 * 1024 * 1024;
 
 export interface TtsRouteDeps {
   config(): AppConfig;
+  /** Why nothing may be transcribed now (a reached spend cap); null when it may. */
+  refusal?(): { status: number; body: unknown } | null;
 }
 
 export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
-  return async ({ req, res, url, path, method, json, readBody }) => {
+  return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (!path.startsWith("/api/tts/")) return PASS;
     const cfg = deps.config();
     if (method === "POST" && path === "/api/tts/prepare") {
@@ -108,6 +111,11 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         req.resume();
         return json(res, 409, userError("serverError.voice.fishKeyRequired"));
       }
+      const refused = deps.refusal?.();
+      if (refused) {
+        req.resume();
+        return json(res, refused.status, refused.body);
+      }
       const maxBytes = deepseekKey ? deepseek.ASR_MAX_BYTES : TRANSCRIBE_MAX_BYTES;
       const declared = Number(req.headers["content-length"] ?? 0);
       if (declared > maxBytes) {
@@ -126,6 +134,8 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         req.on("error", reject);
       });
       if (!audio) return json(res, 413, { error: `audio exceeds ${maxBytes} bytes` });
+      // Before the paid provider hears a byte.
+      requireSender(req, auth);
       const controller = new AbortController();
       const cancel = () => { if (!res.writableEnded) controller.abort(); };
       res.on("close", cancel);

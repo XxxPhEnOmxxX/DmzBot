@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
 const backup = { instanceId: "claude", model: "claude-sonnet-5" };
@@ -52,7 +53,7 @@ async function withRecoveryFixture(
         FAKE_CLAUDE_MODE: options.backupFails ? "not-logged-in" : "happy",
       };
       config.automaticRecovery = { enabled: options.enabled !== false, backup };
-    });
+    }, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const failureFile = join(dataDir, "startup-failure.json");
   const gateFile = join(dataDir, "startup-release");
@@ -60,10 +61,10 @@ async function withRecoveryFixture(
   const backupFile = join(dataDir, "backup-prompts.jsonl");
   const evidence: unknown[] = [{ url, options }];
   const api = async (method: string, path: string, body?: unknown, expectedStatus?: number) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result = await response.json();
     const context = `${method} ${path}: ${JSON.stringify(result)}`;
     if (expectedStatus === undefined) expect(response.ok, context).toBe(true);
@@ -71,7 +72,7 @@ async function withRecoveryFixture(
     return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -189,8 +190,8 @@ it("keeps a Set me up request a setup turn on the backup, and an edit of it too"
 
 it("recovers a coordinated specialist and returns its result to the Chief exactly once", async () => {
   await withRecoveryFixture({ scripted: true }, async ({ api, control, calls, dataDir, evidence }) => {
-    const { bot: chief } = await control("new-bot", "--name", "Recovery Chief", "--section", "Leadership");
-    const { bot: specialist } = await control("new-bot", "--name", "Recovery specialist", "--section", "Engineering");
+    const { bot: chief } = await api("POST", "/api/bots", { name: "Recovery Chief", section: "Leadership" }, 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
+    const { bot: specialist } = await api("POST", "/api/bots", { name: "Recovery specialist", section: "Engineering" }, 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
     await api("PATCH", `/api/bots/${chief.id}`, {
       chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true,
     });
@@ -297,7 +298,7 @@ it.each([
   { name: "prompt already accepted", method: "session/prompt" },
   { name: "partial output", method: "session/prompt", afterOutput: true },
   { name: "authentication failure", error: { code: -32603, message: "Authentication required: invalid API key" } },
-])("does not automatically replay when $name", async ({ name: _name, ownBackups = true, ...options }) => {
+])("does not automatically replay when $name", async ({ name, ownBackups = true, ...options }) => {
   await withRecoveryFixture(options, async ({ api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "No replay");
     const threadId = bot.activeTaskId;
@@ -306,8 +307,11 @@ it.each([
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "DO_NOT_REPLAY_THIS_9S");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status)
       .toBe(options.afterOutput ? "settled" : "failed");
-    expect(backupPrompts()).toHaveLength(0);
-    expect(calls().filter((call) => call.method.endsWith(".error"))).toHaveLength(1);
+    // decisions.md#dmzbot-contido: with Automatic recovery off DmzBot still tries the turn once more, on the same engine.
+    // What the screen does not explain is also told to DmzBot, whose report runs on the engine that serves as backup here.
+    await expect.poll(() => calls().filter((call) => call.method.endsWith(".error")).length, { timeout: 15_000 })
+      .toBe(name.startsWith("disabled") ? 2 : 1);
+    expect(backupPrompts().filter((prompt) => !JSON.stringify(prompt).includes("incident report"))).toHaveLength(0);
     const state = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
     expect(state.tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ modelSelection: primary, busy: false });
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");

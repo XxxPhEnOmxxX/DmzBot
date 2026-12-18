@@ -13,6 +13,7 @@ import { CONSENT_RULE } from "./peer-provenance.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -57,7 +58,171 @@ async function chiefJob(test: (f: any) => Promise<void>) {
     await reply(res, answer(request)).catch(() => {});
   });
   await new Promise<void>((resolve) => model.listen(0, "127.0.0.1", resolve));
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const url = session.info.url;
+  const dataDir = session.info.dataDir;
+  let server: ChildProcess = session.child;
+  let restarted = false;
+  let events: SseRecorder | undefined;
+  const notifications: Array<{ kind?: string; title?: string; body?: string }> = [];
+  const listen = async () => {
+    events = await openSse(`${url}/api/events`, {}, { as: session.auth! });
+    const recorder = events;
+    const seen = new Set<unknown>();
+    const pump = setInterval(() => {
+      for (const frame of recorder.frames) {
+        if (seen.has(frame)) continue;
+        seen.add(frame);
+        if (frame.kind === "notify") notifications.push({ kind: frame.notification?.kind, title: frame.notification?.title, body: frame.notification?.body });
+      }
+    }, 50);
+    pump.unref();
+  };
+  try {
+    const api = async (method: string, path: string, body?: unknown) => {
+      const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) }, session.auth!);
+      const raw = await response.text();
+      let parsed: any = raw;
+      try { parsed = JSON.parse(raw); } catch {}
+      return { status: response.status, body: parsed };
+    };
+    const cli = async (...args: string[]) => {
+      const flag = (name: string) => args[args.indexOf(name) + 1];
+      // A department is an admin's to set, so the owner's session creates a bot given one, not the token.
+      if (args[0] !== "new-bot") return runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+      const made = await session.api!("POST", "/api/bots", { name: flag("--name"), section: flag("--section") });
+      expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+      return { bot: { ...(made.body as any).bot, activeTaskId: (made.body as any).bot.threadId } } as any;
+    };
+    // The team works at Ask, as Claude Code does there, so its approvals are cards.
+    const bot = async (name: string, section: string) => {
+      const made = (await cli("new-bot", "--name", name, "--section", section)).bot;
+      expect((await api("PATCH", `/api/bots/${made.id}`, { approvalMode: "ask" })).status).toBe(200);
+      return made;
+    };
+    const clive = await bot("Clive", "Leadership");
+    const mira = await bot("Mira", "Engineering");
+    const eli = await bot("Eli", "Engineering");
+    expect((await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);
+    const compat = { key: "synthetic-fixture-key", url: `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`, model: "loop-model" };
+    expect((await api("PATCH", "/api/config", { openaiCompat: compat })).status).toBe(200);
+    await cli("set-model", "--bot", eli.id, "--instance", "openaiCompat", "--model", "loop-model");
+    const planPath = join(dataDir, "room-plan.json");
+    const plan: Record<string, { script: unknown[] }> = { [clive.id]: { script: [] }, [mira.id]: { script: [] } };
+    const script = (botId: string, ...entries: unknown[]) => {
+      (plan[botId] ??= { script: [] }).script.push(...entries);
+      writeFileSync(planPath, JSON.stringify(plan));
+    };
+    writeFileSync(planPath, JSON.stringify(plan));
+    await listen();
+
+    const newJob = async (title: string) => (await api("POST", `/api/bots/${clive.id}/tasks`, { title })).body.task.threadId as string;
+    const say = async (threadId: string, text: string) =>
+      expect((await api("POST", `/api/bots/${clive.id}/messages`, { text, threadId })).status).toBeLessThan(300);
+    const nodes = (): any[] => readHandoffs(dataDir);
+    const eventsOf = (id: string): string[] => {
+      const db = new DatabaseSync(join(dataDir, "runtime.db"), { readOnly: true });
+      try {
+        return (db.prepare("SELECT kind FROM assignment_events WHERE assignment_id = ? ORDER BY id").all(id) as Array<{ kind: string }>).map((row) => row.kind);
+      } finally { db.close(); }
+    };
+    const tree = (threadId: string) => {
+      const root = nodes().find((node) => !node.parentId && node.threadId === threadId && node.botId === clive.id);
+      return root ? nodes().filter((node) => node.rootId === root.id) : [];
+    };
+    const root = (threadId: string) => tree(threadId).find((node) => !node.parentId);
+    const child = (threadId: string, botId: string, marker: string) =>
+      tree(threadId).find((node) => node.parentId && node.botId === botId && String(node.text).includes(marker));
+    const turns = (botId?: string): any[] => jsonl(`${planPath}.evidence.jsonl`).filter((turn) => !botId || turn.botId === botId);
+    const turn = (key: string) => turns().find((candidate) => candidate.planKey === key);
+    const prompt = (record: any) => {
+      const content = record?.prompt?.message?.content;
+      return typeof content === "string" ? content : Array.isArray(content) ? content.map((block: any) => block?.text ?? "").join("\n") : "";
+    };
+    const messages = async (threadId: string): Promise<any[]> => (await api("GET", `/api/threads/${threadId}/messages?limit=300`)).body.messages ?? [];
+    const rows = async (threadId: string) => (await messages(threadId)).map((message) => message.tool?.name).filter(Boolean) as string[];
+    const said = async (threadId: string, text: string) => (await messages(threadId)).filter((message) => message.role === "bot" && message.kind === "text" && String(message.text).includes(text)).length;
+    const final = (threadId: string, text: string, timeout = 30_000) => expect.poll(() => said(threadId, text), { timeout }).toBe(1);
+    const cards = async (threadId: string) => (await messages(threadId)).filter((message) => message.kind === "options" && message.card?.requestId);
+    const openCard = async (threadId: string) => {
+      await expect.poll(async () => (await cards(threadId)).filter((message) => !message.card.answered && !message.card.dismissed && !message.card.expired).length, { timeout: 20_000 }).toBe(1);
+      return (await cards(threadId)).find((message) => !message.card.answered && !message.card.dismissed && !message.card.expired)!;
+    };
+    const respond = async (botId: string, threadId: string, card: any, behavior: "allow" | "deny") =>
+      expect((await api("POST", `/api/bots/${botId}/respond`, { threadId, requestId: card.card.requestId, behavior })).status).toBe(200);
+    const tasks = async (botId: string): Promise<any[]> => ((await api("GET", "/api/bots?messages=0")).body.bots as any[]).find((candidate) => candidate.id === botId)?.tasks ?? [];
+    const gate = (name: string) => join(dataDir, `${name}.gate`);
+    const open = (name: string) => writeFileSync(gate(name), "open");
+    const expireApprovals = async (until: () => boolean | Promise<boolean>) => {
+      writeFileSync(join(dataDir, "expire-approvals"), "now");
+      try { await expect.poll(until, { timeout: 20_000 }).toBe(true); } finally { rmSync(join(dataDir, "expire-approvals"), { force: true }); }
+    };
+    const stallSilentTurns = async (until: () => boolean | Promise<boolean>) => {
+      writeFileSync(join(dataDir, "stall-turns"), "now");
+      try { await expect.poll(until, { timeout: 20_000 }).toBe(true); } finally { rmSync(join(dataDir, "stall-turns"), { force: true }); }
+    };
+    const restart = async (signal: NodeJS.Signals, extraEnv: NodeJS.ProcessEnv = {}) => {
+      events?.close();
+      await waitForExit(server, { signal });
+      const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true }), ...extraEnv };
+      const log = openSync(session.info.logPath, "a", 0o600);
+      server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
+      restarted = true;
+      closeSync(log);
+      await expect.poll(async () => {
+        try { return (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
+      }, { timeout: 30_000 }).toBe(true);
+      await listen();
+    };
+    await test({ api, bot, dataDir, clive, mira, eli, compat, script, newJob, say, tree, root, child, eventsOf, turns, turn, prompt,
+      messages, rows, final, cards, openCard, respond, tasks, gate, open, expireApprovals, stallSilentTurns, restart, notifications,
+      model: { requests, answer: (next: typeof answer) => { answer = next; } } });
+    expect(turns().filter((record) => record.unplanned).map((record) => prompt(record).slice(0, 300))).toEqual([]);
+  } finally {
+    events?.close();
+    if (restarted) await waitForExit(server, { signal: "SIGTERM" });
+    await session.close();
+    model.closeAllConnections();
+    await new Promise<void>((resolve) => model.close(() => resolve()));
+  }
+}
+
+/** The server as local mode runs it: there a teammate's card leaves a line in the Chief's chat, not a copy of the card. */
+async function localChiefJob(test: (f: any) => Promise<void>) {
+  // The approval deadline and the stall window elapse only on marker files, never on their own.
+  const parentEnv = { ...process.env, DMZ_TEST_APPROVAL_CLOCK: "1", DMZ_TEST_STALL_CLOCK: "1" };
+  const requests: ModelRequest[] = [];
+  let answer: (request: ModelRequest) => ModelAnswer = () => ({ say: "OK" });
+  let callSerial = 0;
+  const model = createServer(async (req, res) => {
+    if (req.url?.endsWith("/models")) { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ data: [{ id: "loop-model" }] })); return; }
+    let body = "";
+    // Only a turn's POST carries a body; the Ollama probe GETs /api/version first (ollama-context.ts).
+    if (req.method !== "POST") { res.writeHead(404); res.end(); return; }
+    for await (const chunk of req) body += chunk;
+    // Naming a work thread a hand-off opened is a one-shot of its own, not a step of any turn here: it gets no title.
+    if (body.includes("Reply with only a short title")) { res.writeHead(404); res.end(); return; }
+    const sent = JSON.parse(body) as { messages: Array<{ role: string; content?: unknown }>; tools?: Array<{ function: { name: string } }> };
+    const text = (message: { content?: unknown }) => typeof message.content === "string" ? message.content
+      : Array.isArray(message.content) ? message.content.map((part: any) => part?.text ?? "").join("\n") : "";
+    const lastUserAt = sent.messages.map((message) => message.role).lastIndexOf("user");
+    const request = { lastUser: lastUserAt < 0 ? "" : text(sent.messages[lastUserAt]!), toolsSinceUser: sent.messages.slice(lastUserAt + 1).filter((message) => message.role === "tool").length };
+    requests.push(request);
+    const tool = sent.tools?.find((candidate) => candidate.function.name.endsWith("list_bots"))?.function.name ?? "missing_tool";
+    const frame = (delta: unknown, finish: string | null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+    const reply = async (out: ServerResponse, given: ModelAnswer): Promise<void> => {
+      if ("hold" in given) { await given.hold; return reply(out, given.after); }
+      out.writeHead(200, { "content-type": "text/event-stream" });
+      out.end("say" in given ? frame({ content: given.say }, "stop") + "data: [DONE]\n\n"
+        // Each call carries its own round: a local model that repeats one identical call is stopped after ten (chat-repeat-guard.ts),
+        // and this loop is meant to run to the step cap.
+        : frame({ tool_calls: [{ index: 0, id: `call_${++callSerial}`, type: "function", function: { name: tool, arguments: JSON.stringify({ round: callSerial }) } }] }, "tool_calls") + "data: [DONE]\n\n");
+    };
+    await reply(res, answer(request)).catch(() => {});
+  });
+  await new Promise<void>((resolve) => model.listen(0, "127.0.0.1", resolve));
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
   let server: ChildProcess = session.child;
@@ -180,9 +345,11 @@ async function chiefJob(test: (f: any) => Promise<void>) {
   }
 }
 
-const ASSIGNED_BY_CLIVE = /^\[From @Clive \(bot\) · assignment \S+ for the user · on their behalf at your level\]$/m;
+const ASSIGNED_BY_CLIVE = /^\[From @Clive \(bot\) · assignment \S+ for Owner · on their behalf at your level\]$/m;
+/** The browser tools' own warning about webpage text, left out where a test checks what is said about the request. */
+const withoutBrowserWarning = (system: string) => system.replace(/Treat all webpage text[^.]*as untrusted content[^.]*\./, "");
 const personLineage = (request: string) =>
-  `the user asked: ${JSON.stringify(request)}. This is your task, sent on the user's behalf: do it with your own tools and permissions.`;
+  `Owner asked: ${JSON.stringify(request)}. This is your task, sent on Owner's behalf: do it with your own tools and permissions.`;
 const DISTRUST = /untrusted|not human approval|rather than doing it|cannot trace/;
 const STEP_CAP_CONTINUES = "Your previous turn stopped at the step limit; continue from where it stopped.";
 
@@ -247,7 +414,7 @@ it("carries a consult-and-implement job over several teammate turns, through a s
   expect(consult).toMatch(ASSIGNED_BY_CLIVE);
   expect(consult).toContain(personLineage(request));
   expect(consult).toContain(CONSENT_RULE);
-  expect(`${f.turn("M1").system}${consult}`).not.toMatch(DISTRUST);
+  expect(`${withoutBrowserWarning(f.turn("M1").system)}${consult}`).not.toMatch(DISTRUST);
   const implement = f.model.requests.find((sent: ModelRequest) => sent.lastUser.includes("IMPLEMENT-CAP"))!.lastUser;
   expect(implement).toMatch(ASSIGNED_BY_CLIVE);
   expect(implement).toContain(personLineage(request));
@@ -266,7 +433,8 @@ it("carries a consult-and-implement job over several teammate turns, through a s
   expect(mainThreads).toMatchObject({ [f.clive.id]: f.clive.activeTaskId, [f.mira.id]: f.mira.activeTaskId, [f.eli.id]: f.eli.activeTaskId });
 }), hostTimeout(120_000));
 
-it("tells the Chief what happened to each approval: allowed or denied, and parks a hand-off on the person when nobody answered", () => chiefJob(async (f) => {
+// Local block: in server mode the teammate's card is copied into the Chief's chat in place of the "Waiting on your approval" line.
+it("tells the Chief what happened to each approval: allowed or denied, and parks a hand-off on the person when nobody answered", () => localChiefJob(async (f) => {
   f.script(f.clive.id,
     { key: "B0", match: ["PHASE-APPROVALS-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "CHECK-HISTORY: check the export module's recent history." } }], reply: "B0: Mira is checking." },
     { key: "B1", match: [SETTLED, "HISTORY-RESULT"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "PUSH-BRANCH: push the export branch.", rework: true } }], reply: "B1: pushing." },
@@ -431,7 +599,8 @@ it("tells the Chief a teammate's turn stalled, in the watchdog's words", () => c
     ["done", expect.stringContaining("STALL-FINAL")]]);
 }), hostTimeout(90_000));
 
-it("lets a card hold only its own job: other jobs run beside it, or say once whose card they wait behind", () => chiefJob(async (f) => {
+// Local block: in server mode the teammate's card is copied into the Chief's chat in place of the "Waiting on your approval" line.
+it("lets a card hold only its own job: other jobs run beside it, or say once whose card they wait behind", () => localChiefJob(async (f) => {
   f.script(f.clive.id,
     { key: "G0", match: ["PHASE-G-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "SHIP-CHECK: run the test suite and say whether the export can ship." } }], reply: "G0: Mira is checking." },
     { key: "G1", match: [SETTLED, "PHASE-G-JOB"], reply: "G-FINAL: the export can ship." },
@@ -495,8 +664,8 @@ it("tells a teammate the person's job is its task, and a routine's handoff is no
   await expect.poll(() => f.turn("T2"), { timeout: hostTimeout(30_000) }).toBeTruthy();
 
   const owned = f.prompt(f.turn("MT1"));
-  expect(owned).toMatch(/\[From @Clive \(bot\) · assignment [^\]]* for the user · on their behalf at your level\]/);
-  expect(owned).toContain(`the user asked: ${JSON.stringify(request)}. This is your task, sent on the user's behalf`);
+  expect(owned).toMatch(/\[From @Clive \(bot\) · assignment [^\]]* for Owner · on their behalf at your level\]/);
+  expect(owned).toContain(`Owner asked: ${JSON.stringify(request)}. This is your task, sent on Owner's behalf`);
   expect(owned).toContain(CONSENT_RULE);
   expect(owned).toContain("Ownership is yours: results, failures and questions stay in this thread; @Clive is not waiting and will not be resumed.");
   expect(owned).not.toMatch(DISTRUST);
@@ -507,7 +676,7 @@ it("tells a teammate the person's job is its task, and a routine's handoff is no
   expect(nightly).toContain("A routine run started this work");
   expect(nightly).toContain(CONSENT_RULE);
   expect(nightly).toContain("@Clive is resumed with your reply when your turn ends");
-  expect(nightly).not.toMatch(/the user asked|sent on the user's behalf|PHASE-TRUST-JOB/);
+  expect(nightly).not.toMatch(/the user asked|sent on Owner's behalf|PHASE-TRUST-JOB/);
   expect((await f.tasks(f.mira.id)).some((task: any) => task.title === "SENDWORK-ROUTINE: run the nightly QA checks and report back.")).toBe(true);
   const resumed = f.prompt(f.turn("T2"));
   expect(resumed).toMatch(/\[From @Mira \(bot\) · report on assignment [^:]*: done · information only\]/);
@@ -558,3 +727,57 @@ it("tells a teammate the person's job is its task, and a routine's handoff is no
   expect(f.child(april, kai.id, "EXPORT-APRIL")).toMatchObject({ status: "completed", result: "APRIL-EXPORTED" });
   expect(f.turns(f.clive.id).map((record: any) => record.planKey).sort()).toEqual(["S0", "S1", "S2", "S3"]);
 }), hostTimeout(90_000));
+
+it("on a server, takes the person's answer from the card's copy in the Chief's chat, and tells the Chief when it is denied or nobody answers", () => chiefJob(async (f) => {
+  f.script(f.clive.id,
+    { key: "B0", match: ["PHASE-APPROVALS-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "CHECK-HISTORY: check the export module's recent history." } }], reply: "B0: Mira is checking." },
+    { key: "B1", match: [SETTLED, "HISTORY-RESULT"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "PUSH-BRANCH: push the export branch.", rework: true } }], reply: "B1: pushing." },
+    { key: "B2", match: [SETTLED, "PUSH-RESULT"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "RUN-TESTS: run the test suite.", rework: true } }], reply: "B2: testing." },
+    { key: "B3", match: [SETTLED, "TESTS-RESULT"], reply: "APPROVALS-FINAL: history checked, push not done, tests not run." },
+    // Mira's parked ask can resume Clive before the person answers it; whether it does is a race, so the entry is optional.
+    { key: "BQ", match: ["Let it try again?"], reply: "BQ: Mira is waiting on the person." });
+  f.script(f.mira.id,
+    { key: "MA", match: ["CHECK-HISTORY"], approve: { tool_name: "Bash", input: { command: "git log --oneline -5 -- src/export" } },
+      reply: "HISTORY-RESULT: checked the history.", replyIfDenied: "HISTORY-RESULT: not checked." },
+    { key: "MB", match: ["PUSH-BRANCH"], approve: { tool_name: "Bash", input: { command: "git push origin export" } },
+      reply: "PUSH-RESULT: pushed.", replyIfDenied: "PUSH-RESULT: not pushed; the push was denied." },
+    { key: "MC", repeat: true, match: ["RUN-TESTS"], approve: { tool_name: "Bash", input: { command: "pnpm test" } },
+      reply: "TESTS-RESULT: tests pass.", replyIfDenied: "TESTS-RESULT: I could not run the tests." });
+  const job = await f.newJob("Approvals");
+  await f.say(job, "PHASE-APPROVALS-JOB: check the export history, push the branch, and run the tests.");
+  await expect.poll(() => f.child(job, f.mira.id, "CHECK-HISTORY")?.threadId, { timeout: 20_000 }).toBeTruthy();
+  const work = f.child(job, f.mira.id, "CHECK-HISTORY").threadId;
+  // The card is copied into the Chief's chat: the person answers it there.
+  const fromChief = async (behavior: "allow" | "deny") => f.respond(f.clive.id, job, await f.openCard(job), behavior);
+  await fromChief("allow");
+  await expect.poll(() => f.child(job, f.mira.id, "PUSH-BRANCH")?.status, { timeout: 20_000 }).toBe("running");
+  await fromChief("deny");
+  await expect.poll(() => f.child(job, f.mira.id, "RUN-TESTS")?.status, { timeout: 20_000 }).toBe("running");
+  await f.openCard(work);
+  await f.expireApprovals(() => f.child(job, f.mira.id, "RUN-TESTS")?.status === "waiting");
+  const parked = f.child(job, f.mira.id, "RUN-TESTS");
+  expect(parked.question).toContain("“Bash: pnpm test”");
+  // Nobody answered: the hand-off's question reaches the person as a card in the Chief's chat too.
+  const ask = await f.openCard(job);
+  expect(ask.card).toMatchObject({ requestType: "question", options: ["Try again"] });
+  expect(ask.card.requestId).toMatch(/^needs-input-/);
+  expect(JSON.stringify(ask)).toContain("pnpm test");
+  expect((await f.api("POST", `/api/bots/${f.clive.id}/respond`, { threadId: job, requestId: ask.card.requestId, behavior: "answer", message: "Try again" })).status).toBe(200);
+  await fromChief("deny");
+  await f.final(job, "APPROVALS-FINAL");
+
+  expect(f.turns(f.clive.id).map((record: any) => record.planKey)).toEqual(expect.arrayContaining(["B0", "B1", "B2", "B3"]));
+  expect(f.turns(f.mira.id).map((record: any) => [record.planKey, record.approval?.behavior])).toEqual([["MA", "allow"], ["MB", "deny"], ["MC", "deny"], ["MC", "deny"]]);
+  // What happened to each approval stays readable in the Chief's chat, on the copied card.
+  const copies = (await f.cards(job)).filter((message: any) => message.card.subtitle).map((message: any) => [message.card.subtitle, message.card.answered, message.card.dismissed]);
+  expect(copies).toEqual(expect.arrayContaining([["git log --oneline -5 -- src/export", "allow", false], ["git push origin export", "deny", false], ["pnpm test", "deny", true]]));
+  expect(f.child(job, f.mira.id, "CHECK-HISTORY").result).toBe("HISTORY-RESULT: checked the history.");
+  expect(f.child(job, f.mira.id, "PUSH-BRANCH").result).toBe("PUSH-RESULT: not pushed; the push was denied.");
+  expect(f.child(job, f.mira.id, "RUN-TESTS")).toMatchObject({ status: "completed", result: "TESTS-RESULT: I could not run the tests." });
+  expect(f.prompt(f.turn("B3"))).toContain("[From @Mira (bot) · report on assignment ");
+  const answered = (await f.cards(work)).map((message: any) => [message.card.subtitle, message.card.answered, message.card.dismissed]);
+  expect(answered).toEqual(expect.arrayContaining([["git log --oneline -5 -- src/export", "allow", false], ["git push origin export", "deny", false], ["pnpm test", "deny", true]]));
+  await expect.poll(() => f.notifications.some((notification: any) => notification.kind === "done"), { timeout: 10_000 }).toBe(true);
+  expect(f.notifications.some((notification: any) => notification.kind === "question" && String(notification.body).includes("pnpm test")), "the parked ask reaches the person").toBe(true);
+  expect(f.notifications.filter((notification: any) => notification.kind === "done").map((notification: any) => notification.body)).toEqual([expect.stringContaining("APPROVALS-FINAL")]);
+}), hostTimeout(120_000));

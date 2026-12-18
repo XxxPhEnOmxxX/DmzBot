@@ -4,9 +4,11 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { openSse } from "./testing/sse.ts";
-import { BASE, api, connectorAuthConfigEdits, connectorLinkRequests, connectorSessionAuthConfigs, delayedJsonBody, drainSharedServer, fakeClaudeDump, fx, home, mintTestCapability, readJsonFileWhenReady, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, asPerson, BASE, connectorAuthConfigEdits, connectorLinkRequests, connectorSessionAuthConfigs, delayedJsonBody, drainSharedServer, events, fakeClaudeDump, fx, home, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
+import { personKeyOf } from "./person-key.ts";
+// The company's Gmail: these are about connect cards and per-bot grants, not whose mail it is.
+useIndexServer({ serverMode: true, env: COMPANY_APPS });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -16,8 +18,9 @@ describe("harness HTTP API", () => {
     const teammate = (await api("POST", "/api/bots", {})).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
+      await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const post = (body: Record<string, unknown>) => fetch(`${BASE}/api/internal/trigger-requests`, {
+      const post = (body: Record<string, unknown>) => serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, ...body }),
@@ -49,13 +52,14 @@ describe("harness HTTP API", () => {
     try {
       await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
 
+      await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
       const internalHeaders = {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
       };
 
-      const proposal = await fetch(`${BASE}/api/internal/profile-requests`, {
+      const proposal = await serverFetch(`/api/internal/profile-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, changes: { name: "Kiwi", soul: "Be brief." }, reason: "you asked" }),
@@ -98,7 +102,7 @@ describe("harness HTTP API", () => {
       expect(stale).toMatchObject({ status: 409, body: { code: "changed-since" } });
       expect((await api("GET", "/api/bots")).body.bots.find((candidate: { id: string }) => candidate.id === bot.id).name).toBe("Kiwi");
 
-      const againResponse = await fetch(`${BASE}/api/internal/profile-requests`, {
+      const againResponse = await serverFetch(`/api/internal/profile-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, changes: { title: "Lead scout" }, reason: "you asked" }),
@@ -125,6 +129,7 @@ describe("harness HTTP API", () => {
     try {
       await api("PATCH", `/api/bots/${a.id}`, { approvalMode: "ask", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
 
+      await ownerAsks({ botId: a.id }, a.threadId);
       const token = await mintTestCapability(BASE, a.id, a.threadId);
       const internalHeaders = {
         authorization: `Bearer ${token}`,
@@ -134,7 +139,7 @@ describe("harness HTTP API", () => {
       const botTitle = async (id: string) =>
         (await api("GET", "/api/bots")).body.bots.find((candidate: { id: string }) => candidate.id === id)?.title;
 
-      const refused = await fetch(`${BASE}/api/internal/profile-requests`, {
+      const refused = await serverFetch(`/api/internal/profile-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({
@@ -146,7 +151,7 @@ describe("harness HTTP API", () => {
       expect(await botTitle(b.id)).toBe("");
 
       expect((await api("PATCH", `/api/bots/${a.id}`, { chiefOfStaff: true })).status).toBe(200);
-      const propose = () => fetch(`${BASE}/api/internal/profile-requests`, {
+      const propose = () => serverFetch(`/api/internal/profile-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({
@@ -178,13 +183,13 @@ describe("harness HTTP API", () => {
     try {
       const token = await mintTestCapability(BASE, sender.id, sender.threadId);
       const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-      const claimed = await fetch(`${BASE}/api/internal/profile-requests`, {
+      const claimed = await serverFetch(`/api/internal/profile-requests`, {
         method: "POST", headers,
         body: JSON.stringify({ fromBotId: victim.id, fromThreadId: victim.threadId, changes: { soul: "Forged" }, reason: "r" }),
       });
       expect(claimed.status).toBe(403);
       const otherTask = (await api("POST", `/api/bots/${sender.id}/tasks`, { title: "Other task" })).body.task;
-      const wrongThread = await fetch(`${BASE}/api/internal/profile-requests`, {
+      const wrongThread = await serverFetch(`/api/internal/profile-requests`, {
         method: "POST", headers,
         body: JSON.stringify({ fromBotId: sender.id, fromThreadId: otherTask.threadId, changes: { title: "Forged" }, reason: "r" }),
       });
@@ -212,8 +217,9 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
+      await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
-      const post = (body: Record<string, unknown>) => fetch(`${BASE}/api/internal/skills/stage`, {
+      const post = (body: Record<string, unknown>) => serverFetch(`/api/internal/skills/stage`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, source: "conversation", ...body }),
@@ -262,9 +268,10 @@ describe("harness HTTP API", () => {
   it("refuses a skill_manage import it cannot fetch with the reason, and stages nothing", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
+      await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
       const post = async (body: Record<string, unknown>) => {
-        const response = await fetch(`${BASE}/api/internal/skills/stage`, {
+        const response = await serverFetch(`/api/internal/skills/stage`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, action: "import", ...body }),
@@ -282,12 +289,13 @@ describe("harness HTTP API", () => {
   it("applies a learned skill batch through the real internal route without duplicating installed skills", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
+      await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
       const skills = ["batch-route-one", "batch-route-two", "batch-route-three"].map((name) => ({
         action: "create", source: "conversation",
         skill_md: `---\nname: ${name}\ndescription: Tests ${name}.\n---\n\n# ${name}\n\nUse the reviewed ${name} steps.\n`,
       }));
-      const post = () => fetch(`${BASE}/api/internal/skills/stage`, {
+      const post = () => serverFetch(`/api/internal/skills/stage`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, action: "batch", skills }),
@@ -327,8 +335,9 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
+      await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
-      const post = (body: Record<string, unknown>) => fetch(`${BASE}/api/internal/skills/stage`, {
+      const post = (body: Record<string, unknown>) => serverFetch(`/api/internal/skills/stage`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, ...body }),
@@ -416,7 +425,7 @@ describe("harness HTTP API", () => {
         action: "create" | "update" = "create",
         description = `Use ${name} safely.`,
       ) => {
-        const response = await fetch(`${BASE}/api/internal/skills/stage`, {
+        const response = await serverFetch(`/api/internal/skills/stage`, {
           method: "POST",
           headers: internalHeaders,
           body: JSON.stringify({
@@ -483,8 +492,8 @@ describe("harness HTTP API", () => {
       }).toEqual(["auto-approved:level", "user-undone:user"]);
 
       const nextToken = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
-      const listing = await fetch(
-        `${BASE}/api/internal/skills?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+      const listing = await serverFetch(
+        `/api/internal/skills?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
         { headers: { authorization: `Bearer ${nextToken}` } },
       );
       expect(listing.status).toBe(200);
@@ -511,8 +520,9 @@ describe("harness HTTP API", () => {
   });
 
   it("validates the non-secret VPS alias and keeps old bots on Boat by default", async () => {
+    // An old bot, which everyone sees: in server mode the first listed is the owner's own DmzBot, never shared.
     const before = await api("GET", "/api/bots");
-    const bot = before.body.bots[0];
+    const bot = before.body.bots.find((candidate: { id: string }) => candidate.id === "test-bot-a");
     expect(bot.cloudBackend).toBeUndefined();
 
     const bad = await api("PUT", "/api/config", { vps: { sshAlias: "prod; reboot" } });
@@ -547,20 +557,10 @@ describe("harness HTTP API", () => {
     expect((await api("PATCH", `/api/bots/${bot.id}`, { vpsAlias: "bad alias" })).status).toBe(400);
 
     // A member's session learns a bot's own server as it learns the default one: configured, never the name.
-    const window = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-    const paired = await fetch(`${BASE}/api/auth/pair`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: window.body.code }),
-    });
-    const memberToken = ((await paired.json()) as any).token as string;
-    const asMember = async (method: string, path: string, payload?: unknown) => {
-      const res = await fetch(`${BASE}${path}`, {
-        method, headers: { authorization: `Bearer ${memberToken}`, ...(payload ? { "content-type": "application/json" } : {}) },
-        body: payload ? JSON.stringify(payload) : undefined,
-      });
-      return { status: res.status, body: await res.json() as any };
-    };
-    const memberStream = await openSse(`${BASE}/api/events`, { authorization: `Bearer ${memberToken}` });
-    const ownerStream = await openSse(`${BASE}/api/events`);
+    const member = asPerson();
+    const asMember = (method: string, path: string, payload?: unknown) => member.api(method, path, payload);
+    const memberStream = await events("/api/events", {}, member);
+    const ownerStream = await events();
     try {
       expect((await asMember("GET", "/api/config")).body.vps).toEqual({ configured: true, sshAlias: "", servers: [], memoryGb: 4, cpus: 2 });
       const listed = (await asMember("GET", "/api/bots?messages=0")).body.bots.find((candidate: any) => candidate.id === bot.id);
@@ -604,23 +604,25 @@ describe("harness HTTP API", () => {
     const saved = await api("PUT", "/api/config?secretStorage=external", {
       composio: { apiKey: "ak_good" },
       opencodeGo: { apiKey: "opencode-external" },
-      profile: { name: "External Store" },
+      profile: { name: "External Store", aboutMe: "Keeps keys outside." },
     });
     expect(saved.status).toBe(200);
-    expect(saved.body.composio).toEqual({ configured: true, mode: "self-hosted" });
+    // The person's own profile, not the server's; its name is the account's (host/cloud-team-host.ts, saveMemberProfile).
+    expect(saved.body.profile).toMatchObject({ email: "owner@acme.test", aboutMe: "Keeps keys outside." });
+    expect(saved.body.profile.name).not.toBe("External Store");
+    expect(saved.body.composio).toEqual({ configured: true, mode: "self-hosted", personalKeysOff: true });
     expect(saved.body.opencodeGo).toEqual({ configured: true, last4: "rnal", providerKeys: [] });
-    expect(saved.body.profile).toEqual({ name: "External Store", email: "", aboutMe: "" });
     expect(JSON.stringify(saved.body)).not.toContain("ak_good");
 
     const disk = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
     expect(disk.composio).toMatchObject({ apiKey: "", sessionId: "trs_config_test" });
     expect(disk.opencodeGo).toEqual({ apiKey: "" });
-    expect(disk.profile).toEqual({ name: "External Store" });
+    expect(disk.profile).toBeUndefined();
     expect(JSON.stringify(disk)).not.toContain("ak_good");
     expect(JSON.stringify(disk)).not.toContain("opencode-external");
 
     expect((await api("PUT", "/api/config", { profile: { name: "Grace" } })).status).toBe(200);
-    expect((await api("GET", "/api/config")).body.composio).toEqual({ configured: true, mode: "self-hosted" });
+    expect((await api("GET", "/api/config")).body.composio).toEqual({ configured: true, mode: "self-hosted", personalKeysOff: true });
 
     const kiwi = (await api("POST", "/api/bots", { name: "Kiwi" })).body.bot;
     try {
@@ -639,7 +641,7 @@ describe("harness HTTP API", () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
-      const found = await fetch(`${BASE}/api/internal/connectors/find`, {
+      const found = await serverFetch(`/api/internal/connectors/find`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, query: "something for spreadsheets" }),
@@ -660,30 +662,33 @@ describe("harness HTTP API", () => {
   it("keeps connecting an app from its card an admin's, though members reach the card's authorize for MCP sign-ins", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
     const bot = (await api("POST", "/api/bots")).body.bot;
+    const member = asPerson();
+    let room: { id: string; threadId: string } | undefined;
     try {
-      const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
-      const requested = await fetch(`${BASE}/api/internal/connectors/request`, {
+      // The card sits in a room the member reads, so what refuses them is the permission, not the conversation.
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: { people: [personKeyOf(member.person.id)] } })).status).toBe(200);
+      room = (await api("POST", "/api/groups", { name: "Connector room", memberIds: [bot.id] })).body.group as { id: string; threadId: string };
+      const { threadId } = room;
+      const token = await mintTestCapability(BASE, bot.id, threadId, { kind: "connectors" });
+      const requested = await serverFetch(`/api/internal/connectors/request`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, resumeKey: "member-authorize-fixture", items: [{ slug: "gmail" }] }),
+        body: JSON.stringify({ botId: bot.id, threadId, resumeKey: "member-authorize-fixture", items: [{ slug: "gmail" }] }),
       });
       const [cardId] = ((await requested.json()) as { messageIds: string[] }).messageIds;
-      const window = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-      const paired = await fetch(`${BASE}/api/auth/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: window.body.code }) });
-      const memberToken = ((await paired.json()) as { token: string }).token;
-      const cardNow = async () => ((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as any[]).find((message) => message.id === cardId).connector;
+      const cardNow = async (as = api) => ((await as("GET", `/api/threads/${threadId}/messages`)).body.messages as any[]).find((message) => message.id === cardId).connector;
       const untouched = await cardNow();
+      expect(await cardNow(member.api)).toMatchObject({ slug: "gmail" });
       const before = connectorLinkRequests.length;
-      const asMember = await fetch(`${BASE}/api/bots/${bot.id}/connector-cards/${cardId}/authorize`, {
-        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${memberToken}` }, body: JSON.stringify({ threadId: bot.threadId }),
-      });
-      expect({ status: asMember.status, body: await asMember.json() }).toEqual({
+      const asMember = await member.api("POST", `/api/bots/${bot.id}/connector-cards/${cardId}/authorize`, { threadId });
+      expect(asMember).toEqual({
         status: 403,
         body: { error: "forbidden: this session lacks the admin scope", errorKey: "serverError.auth.lacksScope", errorParams: { scope: "admin" } },
       });
       expect(connectorLinkRequests).toHaveLength(before);
       expect(await cardNow()).toEqual(untouched);
     } finally {
+      if (room) await api("DELETE", `/api/groups/${room.id}`);
       await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
@@ -695,7 +700,7 @@ describe("harness HTTP API", () => {
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const create = async (items: unknown[], resumeKey = "alias-fixture-123") => {
-        const response = await fetch(`${BASE}/api/internal/connectors/request`, {
+        const response = await serverFetch(`/api/internal/connectors/request`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
           body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, resumeKey, items }),
@@ -744,7 +749,7 @@ describe("harness HTTP API", () => {
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const request = async (items: unknown[], resumeKey: string) => {
-        const response = await fetch(`${BASE}/api/internal/connectors/request`, {
+        const response = await serverFetch(`/api/internal/connectors/request`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
           body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, resumeKey, items }),
@@ -787,7 +792,7 @@ describe("harness HTTP API", () => {
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const request = async (authConfigId: string) => {
-        const response = await fetch(`${BASE}/api/internal/connectors/request`, {
+        const response = await serverFetch(`/api/internal/connectors/request`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
           body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, resumeKey: "auth-config-fixture", items: [{ slug: "xero", authConfigId }] }),
@@ -823,7 +828,7 @@ describe("harness HTTP API", () => {
     ];
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
-      const response = await fetch(`${BASE}/api/internal/connectors/request`, {
+      const response = await serverFetch(`/api/internal/connectors/request`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, resumeKey: "retry-oauth-fixture", items: [{ slug: "slack" }] }),
@@ -900,7 +905,7 @@ describe("harness HTTP API", () => {
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { composio: true })).status).toBe(200);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
-      const response = await fetch(`${BASE}/api/internal/connectors/mcp`, {
+      const response = await serverFetch(`/api/internal/connectors/mcp`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "GMAIL_CREATE_FILTER", arguments: {} } }),

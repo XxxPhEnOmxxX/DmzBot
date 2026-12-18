@@ -5,22 +5,26 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 
 const SETTLED = "Your downstream room requests have settled.";
 const LINE = "JOB: find out where my mail lives";
 
 it("stops one hand-off and leaves the next request in that teammate's thread going", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const post = (path: string) => request(path, { method: "POST", body: "{}" }, session.info.url)
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const send = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const post = (path: string) => send(path, { method: "POST", body: "{}" })
     .then((body: any) => ({ status: 200, body }), (error: { status?: number }) => ({ status: error.status }));
-  const api = (path: string) => request(path, {}, session.info.url) as Promise<any>;
+  const api = (path: string) => send(path, {}) as Promise<any>;
   try {
     const asker = (await cli("new-bot", "--name", "Post")).bot;
     const research = (await cli("new-bot", "--name", "Research")).bot;
-    const { task: second } = await request(`/api/bots/${asker.id}/tasks`, { method: "POST", body: JSON.stringify({ title: "Second chat" }) }, session.info.url) as any;
+    const { task: second } = await send(`/api/bots/${asker.id}/tasks`, { method: "POST", body: JSON.stringify({ title: "Second chat" }) }) as any;
     const planPath = join(session.info.dataDir, "room-plan.json");
     const started = join(session.info.dataDir, "research-started");
     const ask = (message: string, { expectError = false, rework = false } = {}) => ({ arguments: { bot_ids: [research.id], message, thread: "standing", ...(rework ? { rework } : {}) }, expectError });

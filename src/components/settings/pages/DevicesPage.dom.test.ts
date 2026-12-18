@@ -208,7 +208,7 @@ describe("the Devices page", () => {
   it("lists each device group by what a person calls it, every row with its state in a mark and words, and puts this computer in its own tab", async () => {
     await render();
     expect([...document.querySelectorAll("section:is([data-settings-block=phones], [data-settings-block^=group-]) > div h3")].map((heading) => heading.textContent))
-      .toEqual(["Phones and tablets", "Computers", "Clouds and your own servers"]);
+      .toEqual(["Phones and tablets", "Computers", "Your own servers"]);
     const iphone = $("[data-device-row='phone:iphone']")!;
     expect(iphone.getAttribute("data-device-status")).toBe("online");
     expect(iphone.querySelector("[data-device-state]")?.getAttribute("data-device-state")).toBe("online");
@@ -437,7 +437,7 @@ describe("the Devices page", () => {
     companion = { ...companion, devices: [], connectedDeviceIds: [] };
     await render();
     expect([...document.querySelectorAll("[data-add-empty]")].map((one) => [one.getAttribute("data-add-empty"), one.textContent]))
-      .toEqual([["phones", "Add a phone"], ["computers", "Add a computer"], ["servers", "Add a Cloud or own server"]]);
+      .toEqual([["phones", "Add a phone"], ["computers", "Add a computer"], ["servers", "Add your own server"]]);
     expect($("[data-add-empty=computers]")?.closest("[data-settings-empty]")?.querySelector("[data-devices-empty=computers]")).not.toBeNull();
     expect(document.querySelectorAll("[data-add-group=computers]")).toHaveLength(1);
     expect($("[data-add-empty=computers]")?.className).toContain("settings-quiet");
@@ -1026,16 +1026,6 @@ describe("pairing asked for from elsewhere", () => {
 });
 
 describe("what a Cloud's or server's page says about pairing", () => {
-  it("shows a team member their own phone card on the page", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
-    session = { kind: "session", id: "s1", label: "Chrome", scopes: ["client"], expiresAt: 0, team: { id: "t", name: "Acme", role: "member" } };
-    config = { ...config, team: { name: "Acme" } };
-    await render({ here: false, cloud: true, team: true, admin: false });
-    expect($("[data-settings-block=phones] [data-team-phone]")).not.toBeNull();
-    expect($("[data-add-group=phones]")).toBeNull();
-    expect(layers()).toBe(0);
-  });
-
   it("says pairing codes are off where an organization's Admin signs people in", async () => {
     delete (window as unknown as { ogb?: unknown }).ogb;
     vi.mocked(fetch).mockImplementation(async (input) => {
@@ -1390,7 +1380,7 @@ describe("the map view", () => {
     await render();
     await openMapView();
     expect($("[data-map-legend]")?.textContent).toBe("Solid: connected now · Dashed: away");
-    expect([...document.querySelectorAll("[data-map-group] > span[id]")].map((label) => label.textContent)).toEqual(["Phones", "Clouds and servers"]);
+    expect([...document.querySelectorAll("[data-map-group] > span[id]")].map((label) => label.textContent)).toEqual(["Phones", "Own servers"]);
     expect($("[data-map-node='place:vps'] .truncate")).toBeNull();
   });
 
@@ -1420,7 +1410,7 @@ describe("the map view", () => {
     expect($("[data-map-node=here]")?.getAttribute("aria-label")).toContain("Private network: Not set up");
     expect($("[data-map-node='phone:pixel']")?.getAttribute("data-map-line")).toBe("away");
     expect($("[data-map-node='phone:iphone']")?.getAttribute("data-map-line")).toBe("on");
-    expect($("[data-map-summary]")?.textContent).toBe("2 phones · 2 Clouds and your own servers");
+    expect($("[data-map-summary]")?.textContent).toBe("2 phones · 2 own servers");
   });
 
   it("with nothing else connected, draws the hub alone and says so", async () => {

@@ -6,7 +6,7 @@ import * as NodeOS from "node:os";
 import type { NetworkInterfaceInfo } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { LinkOpened } from "../../../electron/device-link-protocol.mjs";
+import type { LinkOpened } from "../../../shared/device-link-protocol.mjs";
 import { checkAgentConnection, type AgentNetwork, type AgentNetworkSource } from "../../agent-network/policy.ts";
 import { familiesInTurn, gateChromeFlags, openGate, resolveTarget, type EgressGate, type GateTarget } from "./gate.ts";
 import { ownAddresses, refusalFor, type EgressRules, type Refusal } from "./policy.ts";
@@ -603,7 +603,7 @@ describe("egress gate with the person's own computer as the way out", () => {
     const refusals: Array<[GateTarget, string]> = [];
     const opened = await openGate({
       refuseName: (target) => (target.host.endsWith("reddit.com") ? "reddit" : null),
-      decide: (target, addresses) => refusalFor(target, addresses, { host: "cloud", ownPort: (port) => port === 8799, botPort: async () => false, localNetwork: false, allowed: () => false }, ownAddresses(interfaces())),
+      decide: (target, addresses) => refusalFor(target, addresses, { host: "server", ownPort: (port) => port === 8799, botPort: async () => false, localNetwork: false, allowed: () => false }, ownAddresses(interfaces())),
       onRefusal: (target, reason) => refusals.push([target, reason]),
       upstream: () => way,
       own: () => ownAddresses(interfaces()),

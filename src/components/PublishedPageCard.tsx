@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy, Globe, Loader2, Lock, X } from "lucide-react";
 import type { PublishedPageCard as Card } from "../../shared/published-page";
-import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { usePageOpener } from "@/lib/page-open";
@@ -9,12 +8,15 @@ import { t } from "@/lib/i18n";
 import { api, type Message } from "@/state/store";
 import { ASK_CHIP, ASK_CHIP_IDLE } from "./AskCard";
 
+const PLAN_LABEL: Record<string, string> = { starter: "Starter", personal: "Personal", pro: "Pro", max: "Max" };
+const planLabel = (tier: string | undefined) => tier === undefined ? "Pro" : Object.hasOwn(PLAN_LABEL, tier) ? PLAN_LABEL[tier] : "Cloud";
+
 const usageLine = (card: Card) => card.usage ? t("chat.page.usage", { pages: card.usage.pages, limit: card.usage.limit }) : null;
 
 function limitLine(card: Card): string {
   const limit = card.usage?.limit;
   if (limit === undefined) return card.message ?? "";
-  return card.plan === "free" ? t("chat.page.freeLimit", { limit }) : t("chat.page.planLimit", { limit, plan: cloudPlanLabel(card.plan) });
+  return card.plan === "free" ? t("chat.page.freeLimit", { limit }) : t("chat.page.planLimit", { limit, plan: planLabel(card.plan) });
 }
 
 /** A page a bot published: its link, Copy link, Open and Unpublish; or, at the plan's limit, why not and where to get more.

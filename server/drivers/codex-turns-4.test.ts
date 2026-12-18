@@ -1,17 +1,14 @@
 // Codex turns on the fake CLI, part 4; the fixture is server/testing/codex-driver-turns.ts.
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type RuntimeEvent } from "../contracts.ts";
-import { DATA_DIR, NATIVE_DIR } from "../config.ts";
+import { NATIVE_DIR } from "../config.ts";
 import { ChatGptPlanAuthController } from "./chatgpt-plan-auth.ts";
-import { chatgptAccountHome } from "./codex-account-home.ts";
-import { recordEvents } from "../testing/events.ts";
-import { CodexDriver } from "./codex.ts";
 import { rebuiltSessionNotice } from "../resume-recovery.ts";
 import { formatQuestionAnswers } from "../../shared/ask-question.ts";
 import * as procs from "../procs.ts";
-import { FAKE_CLI, codexSandboxSuffix, processIsAlive, useCodexTurns } from "../testing/codex-driver-turns.ts";
+import { codexSandboxSuffix, processIsAlive, useCodexTurns } from "../testing/codex-driver-turns.ts";
 
 vi.mock("./codex-release.ts", async (importOriginal) => ({
   ...await importOriginal<typeof import("./codex-release.ts")>(),
@@ -19,75 +16,6 @@ vi.mock("./codex-release.ts", async (importOriginal) => ({
 }));
 describe("CodexDriver turns (fake app-server)", () => {
   const fx = useCodexTurns();
-
-  it.each([
-    ["Cloud home", "DMZ_CLOUD_ROLE", "home"],
-    ["hosted enterprise", "DMZ_ADMIN_URL", "https://admin.example.test"],
-  ])("signs each added ChatGPT account in on %s with Codex's device code, in a Codex home of its own", async (_name, variable, value) => {
-    vi.stubEnv(variable, value);
-    const planCalls = (["models", "accessToken", "snapshot", "start", "signOut"] as const)
-      .map((method) => vi.spyOn(ChatGptPlanAuthController.prototype, method).mockRejectedValue(new Error("Unexpected plan call")));
-    const personHome = join(fx.scratch, ".codex"), loginLog = join(fx.scratch, "logins.jsonl"), dump = join(fx.scratch, "turn.json");
-    mkdirSync(personHome, { recursive: true });
-    writeFileSync(join(personHome, "config.toml"), "model = \"gpt-fake-default\"\n");
-    const firstLogin = JSON.stringify({ auth_mode: "chatgpt", email: "first@example.test", tokens: { access_token: "fixture-first" } });
-    writeFileSync(join(personHome, "auth.json"), firstLogin);
-    const shared = { HOME: fx.scratch, USERPROFILE: fx.scratch, FAKE_CODEX_LOGIN_FILE: "1", FAKE_CODEX_LOGIN_LOG: loginLog, FAKE_CODEX_DUMP: dump, FAKE_CODEX_DUMP_TURNS_ONLY: "1" };
-    const make = (instanceId: string, email: string, config: object, environment: Record<string, string> = {}) => CodexDriver.create({
-      instanceId, displayName: instanceId, enabled: true, environment: { ...shared, FAKE_CODEX_DEVICE_EMAIL: email, ...environment },
-      config: { cli: FAKE_CLI, fullAuto: false, ...config },
-    });
-    const first = await make("codex", "unused@example.test", {}, { CODEX_HOME: personHome });
-    const work = await make(`chatgpt-work-${variable}`, "work@example.test", { authMode: "chatgpt-plan" });
-    const spare = await make(`chatgpt-spare-${variable}`, "spare@example.test", { authMode: "chatgpt-plan" });
-    const workHome = chatgptAccountHome(`chatgpt-work-${variable}`), spareHome = chatgptAccountHome(`chatgpt-spare-${variable}`);
-    try {
-      expect(workHome).not.toBe(spareHome);
-      for (const home of [workHome, spareHome]) {
-        expect(home.startsWith(join(DATA_DIR, "providers", "chatgpt-plan") + sep)).toBe(true);
-        if (process.platform !== "win32") expect(statSync(home).mode & 0o777).toBe(0o700);
-      }
-      expect(work.authenticationMethod).toBeUndefined();
-      expect(work.signOut).toBeTypeOf("function");
-      expect(await work.snapshot()).toMatchObject({ state: "available", authenticated: false });
-
-      const started = await work.startAuthentication!();
-      expect(started).toMatchObject({ phase: "waiting", authorizationUrl: "https://auth.openai.com/codex/device", userCode: "0CSG-0IXIM" });
-      await vi.waitFor(async () => expect((await work.getAuthentication!(started.flowId!)).phase).toBe("succeeded"), { timeout: 10_000 });
-
-      // Only the work account's home got a login; the first account's login is untouched and the spare has none.
-      expect(JSON.parse(readFileSync(join(workHome, "auth.json"), "utf8"))).toMatchObject({ email: "work@example.test" });
-      expect(lstatSync(join(workHome, "auth.json")).isSymbolicLink()).toBe(false);
-      expect(existsSync(join(spareHome, "auth.json"))).toBe(false);
-      expect(readFileSync(join(personHome, "auth.json"), "utf8")).toBe(firstLogin);
-      expect(realpathSync(join(workHome, "config.toml"))).toBe(realpathSync(join(personHome, "config.toml")));
-      const logins = readFileSync(loginLog, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-      expect(logins.filter((call) => call.codexHome === workHome).map((call) => call.args.join(" ")))
-        .toEqual(["login status", "login status", "login --device-auth", "login status"]);
-      expect(logins.filter((call) => call.codexHome !== workHome).every((call) => call.args.join(" ") === "login status")).toBe(true);
-
-      expect(await work.snapshot()).toMatchObject({ authenticated: true, account: { email: "work@example.test" } });
-      expect(await spare.snapshot()).toMatchObject({ authenticated: false });
-      expect(await first.snapshot()).toMatchObject({ authenticated: true, account: { email: "first@example.test" } });
-
-      // A turn of the work account runs with its home, never the first account's.
-      const turns = recordEvents(work.adapter);
-      await work.adapter.sendTurn({ threadId: "work-turn", text: "Fixture" });
-      await turns.until((event) => event.type === "turn.completed");
-      expect(turns.events.find((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
-      expect(JSON.parse(readFileSync(dump, "utf8")).env.CODEX_HOME).toBe(workHome);
-
-      // Signing the work account out removes only its login.
-      await work.signOut!();
-      expect(existsSync(join(workHome, "auth.json"))).toBe(false);
-      expect(readFileSync(join(personHome, "auth.json"), "utf8")).toBe(firstLogin);
-      expect(await work.snapshot()).toMatchObject({ authenticated: false });
-      expect(await first.snapshot()).toMatchObject({ authenticated: true });
-      for (const call of planCalls) expect(call).not.toHaveBeenCalled();
-    } finally {
-      await Promise.all([first, work, spare].map((engine) => engine.dispose()));
-    }
-  });
 
   it("keeps the browser ChatGPT plan sign-in on the person's own computer", async () => {
     vi.spyOn(ChatGptPlanAuthController.prototype, "models").mockResolvedValue({ default: "", options: [] });

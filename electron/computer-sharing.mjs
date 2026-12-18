@@ -15,7 +15,7 @@ import { createLentScreenPresence } from "./lent-screen-presence.mjs";
 import { BACKGROUND_HEADERS, CloudAsleepError, asleepAnswer, createCloudPowerGate } from "./cloud-power.mjs";
 import { linkUrl, runDeviceLink } from "./device-link.mjs";
 import { createComputerAsks } from "./computer-asks.mjs";
-import { LINK_ASLEEP, linkPath } from "./device-link-protocol.mjs";
+import { LINK_ASLEEP, linkPath } from "../shared/device-link-protocol.mjs";
 import { isSystemDrive, shareableDrive } from "./shared-drives.mjs";
 import nativeText from "./native-text.cjs";
 import { actingBot } from "./lending-indicator.mjs";
@@ -891,7 +891,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
     /** Not now: nothing is lent, and this pairing is not asked again. */
     declineOwn(env, info) { changeGrant(env.id); disconnect(env, records[env.id]); store({ ...records, [env.id]: { ...info, enabled: false, own: true, folders: [], terminal: false, computer: false } }); changed(); },
     cloudState,
-    /** What Files copies to My Cloud (electron/lent-folders.mjs): the folders lent to it, with this grant's id and the
+    /** What Files copies to My Cloud: the folders lent to it, with this grant's id and the
      * places no grant reaches, and `paused` while lending is; `{ off: true }` while nothing is lent to it. */
     lentToCloud(env) {
       const grant = env ? records[env.id] : undefined;

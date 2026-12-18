@@ -43,7 +43,7 @@ Mudança 2026-12-13-04 (feature). Grilling: [Q78 a Q102](../../../../.superpower
 - **Na 2026-12-13-12:** conexões pessoais, integrações e gatilhos de entrada por webhook. `connections.own` e `webhooks.create` continuam no desconto.
 - **Na 2026-12-13-05:** autoridade dos agentes, loopback e confiança `service`, que continuam vendo tudo, mais sandbox e limites.
 - **Na 2026-12-13-11:** estrutura da empresa, departamentos, mapa, memória por unidade e Lead.
-- **Na 2026-12-13-10:** a autoridade de quem criou a rotina e as rotinas de sala. Limite até lá: a rotina criada pela tela, sem conversa privada, é do dono do bot, e o nome, o prompt e a agenda dela aparecem a quem usa o bot e a quem tem `bots.manage`.
+- **Na 2026-12-13-10:** a autoridade de quem criou a rotina e as rotinas de sala. Desde a [2026-12-17-46](../../../changes/decisions.md#rotina-so-do-autor-na-lista), a rotina criada num bot compartilhado aparece só ao autor e a quem tem `bots.manage`, que pode pausá-la ou assumi-la sem ler o texto de erro nem as execuções; as de sala não mudam.
 - **Na 2026-12-13-14:** conexão entre bots de pessoas diferentes.
 - **Na 2026-12-13-06:** o código que só serve ao Cloud.
 - **Descartados pelo usuário:** compartilhar bot pelo dono, pedido de acesso e compartilhar conversa.
@@ -210,7 +210,7 @@ Com `usePerPerson()`:
 
 - **Privacidade por padrão:**
   - uma conversa sem audiência resolvida não é mostrada a ninguém, exceto ao loopback;
-  - não há conversa de equipe: a conversa principal nasce privada de quem cria o bot, a de uma rotina nascida numa conversa privada é da pessoa dessa conversa, a de outra rotina ou de um webhook nasce privada de quem é dono do bot naquele momento, e a de equipe gravada antes é lida só pelo dono atual do bot (emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7);
+  - não há conversa de equipe: a conversa principal nasce privada de quem cria o bot, a de uma rotina nascida numa conversa privada é da pessoa dessa conversa, a de uma rotina, um webhook ou um gatilho de app nasce privada do autor dele (emenda de 2026-12-17, 2026-12-17-39), e a de equipe gravada antes é lida só pelo dono atual do bot (emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7);
   - a conversa que um bot abre a partir de uma sala é lida por quem lê essa sala, e a aberta a partir de outra conversa, por quem lê a conversa de origem; se a origem não existe mais, ninguém a lê; a conversa sem pessoa e sem origem de um bot sem dono não é lida por ninguém até o bot ter dono;
   - um ponto que ainda leia `CLOUD_TEAM` para estas regras é falha de privacidade e tem teste ponta a ponta;
   - a recusa de conversa alheia responde 404, como no Team, para não confirmar que ela existe.

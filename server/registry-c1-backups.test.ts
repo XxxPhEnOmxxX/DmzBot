@@ -1,22 +1,16 @@
 // Stage (c1) PR 12 tests (docs/design/threads-in-sqlite.md, sections 4 (c1) & 7):
 // - readRegistryFolder materializes flipped folders read-only from registry.db (seq order, strips threadsIn, DM rooms untouched)
 // - Workspace backups (personal & team-private) materialize bots.json and groups.json inline with no registry.db in archive
-// - Cloud backup stage (prepareBackupStage) stages a matched set (registry.db + bots.json + groups.json + registry.generation)
-//   without a write lock, retries on drift, and fails loudly on a flipped folder if no matched set can be captured.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { prepareBackupStage } from "./cloud-backup-stage.ts";
 import { openRegistryDb, REGISTRY_DB } from "./registry-db.ts";
 import { readRegistryFolder } from "./registry-folder.ts";
 import { applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup, stageWorkspaceBackup } from "./workspace-backup.ts";
 
 const PASSWORD = "correct horse battery staple";
-const GB = 1024 ** 3;
-const roomy = () => ({ free: 100 * GB, total: 200 * GB });
 const scratch: string[] = [];
 const envRole = process.env.DMZ_CLOUD_ROLE;
 const makeDir = () => {
@@ -149,59 +143,5 @@ describe("materialized workspace backups from flipped folders", () => {
     const source = createFlippedFolder();
     rmSync(join(source, REGISTRY_DB));
     await expect(createWorkspaceBackup(source, { password: PASSWORD })).rejects.toThrow(/registry\.db is missing/);
-  });
-});
-
-describe("Cloud backup stage matched set on flipped folders", () => {
-  it("stages registry.db + bots.json + groups.json + registry.generation as one matched set", async () => {
-    const dir = createFlippedFolder({ generation: "9" });
-    const done = await prepareBackupStage({ dataDir: dir, disk: roomy, log: () => {}, matchRetryMs: 0 });
-    expect(done.staged.sort()).toEqual(["bots.json", "groups.json", "registry.db", "registry.generation"]);
-    expect(readdirSync(done.stage).sort()).toEqual(["bots.json", "groups.json", "registry.db", "registry.generation"]);
-    expect(readFileSync(join(done.stage, "registry.generation"), "utf8").trim()).toBe("9");
-    const check = new DatabaseSync(join(done.stage, REGISTRY_DB), { readOnly: true });
-    try {
-      expect((check.prepare("SELECT COUNT(*) AS n FROM threads").get() as { n: number }).n).toBe(3);
-    } finally {
-      check.close();
-    }
-  });
-
-  it("retries when files change during snapshot and succeeds once stable", async () => {
-    const dir = createFlippedFolder({ generation: "3" });
-    let attempts = 0;
-    const done = await prepareBackupStage({
-      dataDir: dir,
-      disk: roomy,
-      log: () => {},
-      maxMatchAttempts: 5,
-      matchRetryMs: 5,
-      afterRegistrySnapshot: (attempt) => {
-        attempts = attempt;
-        if (attempt === 1) {
-          // Simulate a concurrent save touching bots.json during attempt 1.
-          writeFileSync(join(dir, "bots.json"), JSON.stringify([
-            { id: "bot-1", name: "Ada Renamed", threadId: "t-shared", threadsIn: { generation: 3 } },
-          ]));
-        }
-      },
-    });
-    expect(attempts).toBe(2);
-    expect(done.staged).toContain("registry.db");
-    expect(done.staged).toContain("bots.json");
-    expect(JSON.parse(readFileSync(join(done.stage, "bots.json"), "utf8"))[0].name).toBe("Ada Renamed");
-  });
-
-  it("fails loudly on a flipped folder if no matched set can be captured within max attempts", async () => {
-    const dir = createFlippedFolder({ generation: "5" });
-    // Mismatch: registry.generation says 6 while registry.db & bots.json say 5.
-    writeFileSync(join(dir, "registry.generation"), "6\n");
-    await expect(prepareBackupStage({
-      dataDir: dir,
-      disk: roomy,
-      log: () => {},
-      maxMatchAttempts: 3,
-      matchRetryMs: 1,
-    })).rejects.toThrow(/could not stage a matched registry set for flipped folder after 3 attempts/);
   });
 });

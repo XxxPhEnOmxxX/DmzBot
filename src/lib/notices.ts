@@ -13,9 +13,6 @@ export const OLDER_WHATS_NEW_NOTICE = "whats-new-2026-11b";
 /** The first What's new, with the new Cloud and Team only. */
 export const EARLIER_WHATS_NEW_NOTICE = "whats-new-2026-11";
 export const UPDATES_CONSENT_NOTICE = "updates-consent";
-/** New in Team mode (src/lib/team-news.ts): once per person on a Team Cloud, never in What's new's own launch. On a Team
- * Cloud its record is each person's. */
-export const TEAM_NEWS_NOTICE = "team-news-2026-12";
 /** The Simple mode popup, once per browser (simple-mode-prompt.ts keeps whether it was closed). */
 export const SIMPLE_MODE_NOTICE = "simple-mode-prompt";
 export const CLOUD_INTRO = "cloud-trial-intro-v1";
@@ -26,8 +23,6 @@ export const STAR_NOTICE = "github-star-dismissed";
 export const TWO_PLACES_NOTICE = "two-places";
 /** "This computer and My Cloud together" is on by default now: once per person on this computer (main keeps that). */
 export const TOGETHER_NOTICE = "together-default";
-/** The Move from Grok Bot popup: each person sees it once, first of all, after their welcome. */
-export const GROK_MOVE_NOTICE = "grok-move-2026-11";
 /** What seeing What's new counts as seen with it: the ones before it and the Teams popup. */
 export const WHATS_NEW_COVERS = [PREVIOUS_WHATS_NEW_NOTICE, OLDER_WHATS_NEW_NOTICE, EARLIER_WHATS_NEW_NOTICE, TEAMS_NOTICE] as const;
 /** The DmzBot Cloud popup (src/lib/cloud-offer-popup.ts): once per desktop, to someone on this computer's page with no Cloud
@@ -44,9 +39,7 @@ export const ANNOUNCEMENT_NOTICE = "announcement";
  * come after it there. The rest wait for later launches, in this order.
  */
 export const NOTICES = [
-  GROK_MOVE_NOTICE,
   WHATS_NEW_NOTICE,
-  TEAM_NEWS_NOTICE,
   SIMPLE_MODE_NOTICE,
   TWO_PLACES_NOTICE,
   TOGETHER_NOTICE,
@@ -65,7 +58,7 @@ export const FOLLOWERS: readonly NoticeId[] = [ANNOUNCEMENT_NOTICE];
 const FOLLOWING_CARDS: readonly NoticeId[] = [ANNOUNCEMENT_NOTICE];
 /** Notices the person has to act on. An announcement card never goes ahead of one, even one left for a later launch: it
  * waits for that launch and follows it there. */
-export const MUST_ACT: readonly NoticeId[] = [GROK_MOVE_NOTICE];
+export const MUST_ACT: readonly NoticeId[] = [];
 
 /** `launch`: the notice this launch already showed (launchNotice), the only one besides FOLLOWERS that may show again in it.
  * `closed`: that notice was closed in this page, so it doesn't come back however its facts read. The following cards follow

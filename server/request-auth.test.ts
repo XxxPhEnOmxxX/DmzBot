@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   dmzbotMayReach,
-  acceptLegacyOrigins,
   BROWSER_SIGN_IN,
   clearSessionCookie,
   fromBrowser,
@@ -211,7 +210,7 @@ describe("scopes", () => {
       ["GET", "/api/computers/boxes"], ["POST", "/api/computers/boxes/bx_23456789/delete"],
       ["POST", "/api/webhooks"], ["POST", "/api/webhooks/w/rotate"], ["POST", "/api/bots/x/skills"], ["PATCH", "/api/bots/x/skills/s"],
       ["PATCH", "/api/bots/x/model"], ["PATCH", "/api/groups/g/setup"], ["POST", "/api/teams/import"], ["POST", "/api/share/import"], ["POST", "/api/share/export"],
-      ["POST", "/api/team-library/github"], ["GET", "/api/setup-import/grok"],
+      ["POST", "/api/team-library/github"],
       ["GET", "/api/bots/x/memory"], ["PUT", "/api/bots/x/memory"], ["PUT", "/api/sidebar-sections/coordination"], ["PUT", "/api/groups/order"], ["GET", "/api/threads/t/events"],
       ["GET", "/api/mcp/servers"], ["POST", "/api/mcp/servers"], ["GET", "/api/bots/x/mcp-servers"], ["POST", "/api/connectors/slack/authorize"],
       ["POST", "/api/bots/x/slack-management"], ["GET", "/api/bots/x/slack-management/extra"], ["POST", "/api/bots/x/library"], ["GET", "/api/bots/x/library/extra"],
@@ -526,7 +525,7 @@ describe("resolveRequestAuth", () => {
     );
     expect(connectorRefresh.auth).toBeNull();
     expect(connectorRefresh.status).toBe(403);
-    for (const path of ["/api/desktop-viewer/vps/bot-1", "/api/desktop-viewer/local/shared/websockify", "/api/webhooks/hook-1/address", "/api/setup-import/grok",
+    for (const path of ["/api/desktop-viewer/vps/bot-1", "/api/desktop-viewer/local/shared/websockify", "/api/webhooks/hook-1/address",
       "/api/local-computer", "/api/bots/bot-1/local-computer", "/api/usb-phones/PHONE1/stream", "/api/usb-phones/emulator-5554/stream", "/api/usb-phones/SM.G991B/stream",
       "/api/bots/bot-1/browser/stream", "/api/bots/bot-1/browser/desktop", "/api/mcp/servers"]) {
       expect(resolveRequestAuth(request({ host: "127.0.0.1:8799" }, "GET"), options(path)).status, path).toBe(403);
@@ -602,36 +601,12 @@ describe("resolveRequestAuth", () => {
     expect(csrf.error).toBe("forbidden: cross-origin request");
   });
 
-  it("takes a moved Cloud home's configured former address as its own, and no other, whatever X-Forwarded-Host says", () => {
+  it("never takes the name X-Forwarded-Host gives as its own", () => {
     const token = pairedToken();
-    const { credential } = sessions.openPairing({ browser: true, owner: "ada@example.test" });
-    const browser = sessions.exchange({ code: credential, label: "Chrome on Mac", source: "1.2.3.4", browser: true });
-    if (!browser.ok) throw new Error(browser.error);
-    // What the old address's forwarder sends: Host rewritten to this home's name, the page's own Origin kept.
-    const forwarded = (origin: string, cookie = token, extra: Record<string, string> = {}) => ({
+    const forwarded = (origin: string) => ({
       host: "dmz-u-1.homes.example", "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.9", "x-forwarded-host": "dmz-u-1.fly.dev",
-      cookie: `${cookieName}=${cookie}`, origin, ...extra,
+      cookie: `${cookieName}=${token}`, origin,
     });
-    const page = { "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" };
-    try {
-      acceptLegacyOrigins(["https://dmz-u-1.fly.dev"]);
-      expect(resolve(forwarded("https://dmz-u-1.fly.dev"), "/api/bots", "POST").auth?.kind).toBe("session");
-      expect(resolve(forwarded("https://DMZ-U-1.fly.dev "), "/api/bots", "POST").auth?.kind).toBe("session");
-      expect(resolve(forwarded("https://dmz-u-1.fly.dev", browser.token, page), "/api/bots", "POST").auth?.kind).toBe("session");
-      expect(resolve(forwarded("https://dmz-u-1.fly.dev"), "/api/events").auth?.kind).toBe("session");
-      expect(isSameOrigin(request({ host: "dmz-u-1.homes.example", "x-forwarded-proto": "https", origin: "https://dmz-u-1.fly.dev", upgrade: "websocket" }))).toBe(true);
-      expect(provesSameOrigin(request({ host: "dmz-u-1.homes.example", "x-forwarded-proto": "https", origin: "https://dmz-u-1.fly.dev" }))).toBe(true);
-      // Only the exact origin: not another app on the same provider, its http twin, a port, or a name X-Forwarded-Host gives.
-      for (const origin of ["https://dmz-u-2.fly.dev", "http://dmz-u-1.fly.dev", "https://dmz-u-1.fly.dev:8443", "https://evil.example"]) {
-        const refused = resolve(forwarded(origin), "/api/bots", "POST");
-        expect(refused, origin).toMatchObject({ auth: null, status: 403, error: "forbidden: cross-origin request" });
-      }
-      expect(isSameOrigin(request({ host: "dmz-u-1.homes.example", "x-forwarded-proto": "https", "x-forwarded-host": "evil.example", origin: "https://evil.example" }))).toBe(false);
-      // Never loopback trust: the former address is a remote page's, so a request with no session is still refused.
-      expect(resolve({ host: "127.0.0.1:8799", origin: "https://dmz-u-1.fly.dev" }).auth).toBeNull();
-    } finally {
-      acceptLegacyOrigins([]);
-    }
     const unconfigured = resolve(forwarded("https://dmz-u-1.fly.dev"), "/api/bots", "POST");
     expect(unconfigured).toMatchObject({ auth: null, status: 403, error: "forbidden: cross-origin request" });
     expect(isSameOrigin(request({ host: "dmz-u-1.homes.example", "x-forwarded-proto": "https", "x-forwarded-host": "dmz-u-1.fly.dev", origin: "https://dmz-u-1.fly.dev" }))).toBe(false);
@@ -760,29 +735,27 @@ describe("resolveRequestAuth", () => {
     const as = (path: string, method = "GET") => resolve({ host: "bots.example.com", authorization: `Bearer ${paired.token}` }, path, method);
     const chat = as("/api/bots/b1/messages", "POST");
     expect(chat.auth, "it chats").not.toBeNull();
-    expect(chat.auth?.scopes, "and handlers see a chat device's scope").toEqual(["client"]);
-    expect(as("/api/auth/extension-login/renew", "POST").auth, "its own renewal").not.toBeNull();
+    expect(chat.auth, "and handlers see a chat device's scope").toMatchObject({ scopes: ["client"] });
     expect(as("/api/browser/extension-link/ticket", "POST").auth, "its browser link, whose handler decides").not.toBeNull();
     for (const [path, method] of [["/api/auth/pairing", "POST"], ["/api/config", "PUT"], ["/api/auth/sessions", "GET"], ["/api/team/phone-pairing", "POST"], ["/api/shared-computers/connect", "POST"], ["/api/phones/self", "PUT"],
-      ["/api/bots/b1/bot-api", "POST"], ["/api/bots/b1/bot-api", "GET"], ["/api/bots/b1/bot-api/new-key", "POST"], ["/api/team-move-in", "POST"]] as const) {
+      ["/api/bots/b1/bot-api", "POST"], ["/api/bots/b1/bot-api", "GET"], ["/api/bots/b1/bot-api/new-key", "POST"]] as const) {
       expect(as(path, method), `${method} ${path}`).toMatchObject({ auth: null, status: 403 });
     }
     expect(dmzbotMayReach("POST", "/api/auth/pairing"), "no admin code, ever").toBe(false);
     const phone = sessions.openPairing({ scopes: ["admin", "client"] });
     const device = sessions.exchange({ code: phone.code, label: "Phone", source: "a" });
     if (!device.ok) throw new Error(device.error);
-    expect(resolve({ host: "bots.example.com", authorization: `Bearer ${device.token}` }, "/api/auth/pairing", "POST").auth?.scopes, "an ordinary device keeps its role").toEqual(["admin", "client"]);
+    expect(resolve({ host: "bots.example.com", authorization: `Bearer ${device.token}` }, "/api/auth/pairing", "POST").auth, "an ordinary device keeps its role").toMatchObject({ scopes: ["admin", "client"] });
   });
 
-  it("hands DmzBot's handlers a chat device's scope on a personal Cloud too, while its record stays the owner's", () => {
-    sessions.requireAdmin({ error: "Only the owner signs in here." } as never);
+  it("hands DmzBot's handlers a chat device's scope, while its record stays the owner's", () => {
     const installation = "mbx_" + "Q".repeat(22);
     const { code } = sessions.openPairing({ installation, scopes: ["admin", "client"] });
     const paired = sessions.exchange({ code, label: "DmzBot (Chrome)", source: "a", installation });
     if (!paired.ok) throw new Error(paired.error);
     const as = (path: string, method = "GET") => resolve({ host: "bots.example.com", authorization: `Bearer ${paired.token}` }, path, method);
     const sent = as("/api/bots/b1/messages", "POST").auth;
-    expect(sent?.scopes, "it can't delete or reconfigure bots as admin").toEqual(["client"]);
+    expect(sent, "it can't delete or reconfigure bots as admin").toMatchObject({ scopes: ["client"] });
     expect(sent?.kind === "session" && sent.session.scopes, "whose it is: the owner's").toEqual(["admin", "client"]);
     expect(as("/api/auth/pairing", "POST"), "still never an admin route").toMatchObject({ auth: null, status: 403 });
   });
@@ -953,33 +926,21 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
     expect(desktopMainMover({ kind: "loopback", scopes: ["client"], trust: "service", desktopMain: true } as never, place), "nor a shared workspace's program").toBe(false);
   });
 
-  it("defaults to service on a hosted workspace, owner elsewhere, and lets the operator choose", () => {
-    const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean; hostedWorkspace?: boolean } = {}) =>
-      resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+  it("defaults to owner, and lets the operator choose", () => {
+    const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean } = {}) =>
+      resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
     expect(pick({})).toEqual({ trust: "owner", reason: "self-hosted default", localBrowsers: false });
-    expect(pick({}, { hostedWorkspace: true })).toEqual({ trust: "service", reason: "hosted workspace", localBrowsers: false });
     expect(pick({ DMZ_LOOPBACK_TRUST: "service" })).toEqual({ trust: "service", reason: "DMZ_LOOPBACK_TRUST", localBrowsers: false });
     expect(pick({ DMZ_LOOPBACK_TRUST: " Service " }).trust).toBe("service");
-    const forced = pick({ DMZ_LOOPBACK_TRUST: "owner" }, { hostedWorkspace: true });
-    expect(forced.trust).toBe("owner");
-    expect(forced.warning).toMatch(/shared workspace/);
+    expect(pick({ DMZ_LOOPBACK_TRUST: "owner" }).trust).toBe("owner");
     const typo = pick({ DMZ_LOOPBACK_TRUST: "own3r\n" });
     expect(typo.trust).toBe("service");
     expect(typo.warning).toMatch(/not owner or service/);
     expect(typo.warning).not.toContain("\n");
     expect(pick({ DMZ_LOOPBACK_TRUST: "" }).trust).toBe("owner");
-    const desktop = pick({ DMZ_LOOPBACK_TRUST: "service" }, { desktopManaged: true, hostedWorkspace: true });
+    const desktop = pick({ DMZ_LOOPBACK_TRUST: "service" }, { desktopManaged: true });
     expect(desktop.trust).toBe("owner");
     expect(desktop.warning).toMatch(/ignored in the desktop app/);
-  });
-
-  it("is always service on a DMZ Cloud home, where a local request is only ever a process on the machine", () => {
-    const pick = (env: NodeJS.ProcessEnv) => resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, cloudHome: true });
-    expect(pick({})).toEqual({ trust: "service", reason: "DmzBot Cloud home", localBrowsers: false });
-    expect(pick({ DMZ_LOOPBACK_TRUST: "service" })).toEqual({ trust: "service", reason: "DmzBot Cloud home", localBrowsers: false });
-    const forced = pick({ DMZ_LOOPBACK_TRUST: "owner" });
-    expect(forced.trust).toBe("service");
-    expect(forced.warning).toMatch(/ignored on a DmzBot Cloud home/);
   });
 
   it("lets only the CLI that started the server, holding its secret, mint a pairing code under service trust", () => {
@@ -1100,22 +1061,20 @@ describe("a browser on this machine is not the owner", () => {
     expect(check(page, "/api/bots", "GET", { localBrowsers: true }).auth).toEqual({ kind: "loopback", scopes: ["admin", "client"], desktopViewer: true });
     // The desktop owner header is still required for desktop mutations.
     expect(check(page, "/api/bots/bot-1", "PATCH", { localBrowsers: true, desktopToken: "owner-token-123" }).status).toBe(403);
-    const pick = (env: NodeJS.ProcessEnv, flags: { fromSource?: boolean; desktopManaged?: boolean; hostedWorkspace?: boolean } = {}) =>
-      resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+    const pick = (env: NodeJS.ProcessEnv, flags: { fromSource?: boolean; desktopManaged?: boolean } = {}) =>
+      resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
     const dev = { DMZ_DEV_TRUST_LOCAL_BROWSER: "1" };
     expect(pick(dev, { fromSource: true })).toMatchObject({ trust: "owner", localBrowsers: true, warning: expect.stringMatching(/development only/) });
     expect(pick(dev, { fromSource: false })).toMatchObject({ localBrowsers: false, warning: expect.stringMatching(/ignored/) });
     expect(pick(dev, { fromSource: true, desktopManaged: true })).toMatchObject({ localBrowsers: false, warning: expect.stringMatching(/ignored/) });
-    expect(pick(dev, { fromSource: true, hostedWorkspace: true })).toMatchObject({ trust: "service", localBrowsers: false });
     expect(pick({ ...dev, DMZ_LOOPBACK_TRUST: "service" }, { fromSource: true }).localBrowsers).toBe(false);
     expect(pick({ DMZ_DEV_TRUST_LOCAL_BROWSER: "true" }, { fromSource: true })).toEqual({ trust: "owner", reason: "self-hosted default", localBrowsers: false });
-    expect(resolveLoopbackTrust({ env: dev, desktopManaged: false, hostedWorkspace: false, cloudHome: true, fromSource: true }).localBrowsers).toBe(false);
   });
 });
 
 describe("server mode: this machine is never the owner", () => {
   const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean; fromSource?: boolean } = {}) =>
-    resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+    resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
 
   it("gives loopback no trust at all, whatever else would have made it the owner or a service", () => {
     for (const flags of [{}, { desktopManaged: true }, { fromSource: true }]) {
@@ -1125,7 +1084,6 @@ describe("server mode: this machine is never the owner", () => {
     }
     expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "owner" }).trust).toBe("none");
     expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "service" }).trust).toBe("none");
-    expect(resolveLoopbackTrust({ env: { DMZ_MODE: "server" }, desktopManaged: false, hostedWorkspace: true, cloudHome: true }).trust).toBe("none");
   });
 
   it("changes nothing without DMZ_MODE", () => {

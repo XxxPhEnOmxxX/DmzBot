@@ -21,6 +21,8 @@ export interface FakeComposioProject {
   links: Array<{ user: string; toolkit: string }>;
   /** The person finished the sign-in: an active account for that user. */
   connect(userId: string, toolkit: string): string;
+  /** What the app tool `slug` answers to `user`, for a test that needs a real result; by default the call names who it ran as. */
+  respond?: (user: string, slug: string, args: Record<string, unknown>) => unknown;
   /** While true, every request answers 503. */
   down: boolean;
   close(): Promise<void>;
@@ -99,7 +101,7 @@ export async function startFakeComposioProject(apiKey: string): Promise<FakeComp
       const user = fake.sessions.get(decodeURIComponent(mcp[1]!));
       if (!user) return send(404, { message: "Session not found" });
       record.user = user;
-      const frame = body as { id?: unknown; method?: string; params?: { name?: string; arguments?: { tools?: Array<{ tool_slug?: string }> } } };
+      const frame = body as { id?: unknown; method?: string; params?: { name?: string; arguments?: { tools?: Array<{ tool_slug?: string; arguments?: Record<string, unknown> }> } } };
       if (frame.id === undefined) { res.writeHead(202); return res.end(); }
       if (frame.method === "initialize") return send(200, { jsonrpc: "2.0", id: frame.id, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "fake-composio", version: "1" } } });
       if (frame.method === "tools/list") return send(200, { jsonrpc: "2.0", id: frame.id, result: { tools: [{ name: "COMPOSIO_MULTI_EXECUTE_TOOL", inputSchema: { type: "object" } }] } });
@@ -107,7 +109,8 @@ export async function startFakeComposioProject(apiKey: string): Promise<FakeComp
         const slugs = (frame.params?.arguments?.tools ?? []).map((tool) => String(tool.tool_slug));
         fake.toolCalls.push({ user, tool: String(frame.params?.name), slugs });
         const mine = fake.accounts.filter((entry) => entry.user_id === user).map((entry) => entry.id);
-        return send(200, { jsonrpc: "2.0", id: frame.id, result: { content: [{ type: "text", text: JSON.stringify({ successful: true, data: { as: user, accounts: mine } }) }] } });
+        const results = fake.respond && (frame.params?.arguments?.tools ?? []).map((tool) => ({ tool_slug: tool.tool_slug, response: fake.respond!(user, String(tool.tool_slug), tool.arguments ?? {}) }));
+        return send(200, { jsonrpc: "2.0", id: frame.id, result: { content: [{ type: "text", text: JSON.stringify({ successful: true, data: results ? { results } : { as: user, accounts: mine } }) }] } });
       }
       return send(200, { jsonrpc: "2.0", id: frame.id, error: { code: -32601, message: "Method not found" } });
     }

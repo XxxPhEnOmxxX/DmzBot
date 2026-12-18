@@ -241,7 +241,7 @@ describe("a model that refuses tools over Chat Completions, at OpenAI's address"
     expect(f.paths()).toEqual(["/v1/chat/completions", "/v1/responses"]);
     expect(f.calls[0]!.body).not.toHaveProperty("reasoning_effort");
     expect(textOf(first.events, "assistant_text")).toBe("Hello there.");
-    expect(first.events.find((event) => event.type === "thread.token-usage.updated")).toMatchObject({ input: 40, output: 12, cachedInput: 8 });
+    expect(first.events.find((event) => event.type === "thread.token-usage.updated")).toMatchObject({ input: 40, output: 12, cachedInput: 8, reasoning: 5 });
     expect(first.end).toMatchObject({ usage: { input: 40, output: 12, cachedInput: 8 } });
 
     expect(await f.turn()).toMatchObject({ end: { ok: true } });

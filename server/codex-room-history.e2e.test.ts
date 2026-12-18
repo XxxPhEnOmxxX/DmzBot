@@ -10,6 +10,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const fake = join(root, "server", "testing", "fake-codex-app-server.ts");
@@ -18,15 +20,10 @@ const base = `http://127.0.0.1:${port}`;
 let home: string;
 let callLog: string;
 let child: ChildProcess;
+let owner: FixtureOwner;
 let stderr = "";
 
-const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(`${base}${path}`, {
-    method, headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: response.status, body: await response.json() as any };
-};
+const api = async (method: string, path: string, body?: unknown) => owner.api(method, path, body);
 
 const calls = (): Array<{ method: string; params: Record<string, unknown> | null }> => existsSync(callLog)
   ? readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
@@ -51,7 +48,7 @@ beforeAll(async () => {
   } }));
   child = spawn(process.execPath, [join(root, "server", "index.ts")], {
     cwd: root,
-    env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir, CODEX_HOME: join(home, ".codex"), DMZ_PORT: String(port) },
+    env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir, CODEX_HOME: join(home, ".codex"), DMZ_PORT: String(port), ...serverModeEnvironment(process.env), DMZ_MODE: "server" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr!.on("data", (data) => { stderr += data; });
@@ -59,6 +56,7 @@ beforeAll(async () => {
     if (child.exitCode !== null) throw new Error(`server exited: ${stderr.slice(-2000)}`);
     try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
   }, "server start");
+  owner = seedOwner(dataDir, base);
 }, 30_000);
 
 afterAll(async () => {

@@ -1,36 +1,43 @@
 // How many threads one bot runs at once.
 import { boxMemory } from "./box-memory.ts";
 import { engineMemory } from "./engine-memory.ts";
+import { userError, userErrorThrown } from "./user-errors.ts";
 
 export const MAX_CONCURRENT_BOT_THREADS = 16;
 const DEFAULT_THREADS_FLOOR = 3, BYTES_PER_DEFAULT_THREAD = 2 * 1024 ** 3;
 
 /** Where the memory gate runs it decides, so only the ceiling applies; elsewhere nothing protects the machine. */
-export interface BotThreadsHost { memoryGate: boolean; totalBytes: number; oneThreadPerBot: boolean }
+export interface BotThreadsHost { memoryGate: boolean; totalBytes: number }
 type SavedThreads = { threads?: { maxConcurrentPerBot?: number } };
 
 /** The memory this server may use: its container's limit where one is set, not the machine's. */
-export const botThreadsHost = (oneThreadPerBot = false): BotThreadsHost => ({ memoryGate: engineMemory.enabled, totalBytes: boxMemory().bytes, oneThreadPerBot });
+export const botThreadsHost = (): BotThreadsHost => ({ memoryGate: engineMemory.enabled, totalBytes: boxMemory().bytes });
 
-export function defaultBotThreads(host: Pick<BotThreadsHost, "memoryGate" | "totalBytes"> = botThreadsHost()): number {
+export function defaultBotThreads(host: BotThreadsHost = botThreadsHost()): number {
   if (host.memoryGate) return MAX_CONCURRENT_BOT_THREADS;
   return Math.min(MAX_CONCURRENT_BOT_THREADS, Math.max(DEFAULT_THREADS_FLOOR, Math.round(host.totalBytes / BYTES_PER_DEFAULT_THREAD)));
 }
 
-/** Separate work a person or a routine starts. A plan's limit outranks a saved number. */
+/** Separate work a person or a routine starts. */
 export function maxConcurrentBotThreads(cfg: SavedThreads, host: BotThreadsHost = botThreadsHost()): number {
-  if (host.oneThreadPerBot) return 1;
   return cfg.threads?.maxConcurrentPerBot ?? defaultBotThreads(host);
 }
 
-/** Work a bot's own turn started (its own thread, a hand-off). That turn may be waiting on it, so a plan's limit never holds
- * it behind the turn that started it. */
+/** Work a bot's own turn started (its own thread, a hand-off): held by the same number. */
 export function maxConcurrentChildThreads(cfg: SavedThreads, host: BotThreadsHost = botThreadsHost()): number {
-  return host.oneThreadPerBot ? MAX_CONCURRENT_BOT_THREADS : maxConcurrentBotThreads(cfg, host);
+  return maxConcurrentBotThreads(cfg, host);
 }
 
 export function botThreadLimitText(cfg: SavedThreads, host: BotThreadsHost = botThreadsHost()): string {
-  return host.oneThreadPerBot
-    ? "Starter runs one thread at a time per bot — wait for it to finish, or move to a bigger plan to run more"
-    : `this bot has reached its limit of ${maxConcurrentBotThreads(cfg, host)} parallel threads — wait for one to finish`;
+  return userError("serverError.turn.threadLimit", { limit: maxConcurrentBotThreads(cfg, host) }).error;
+}
+
+/** A turn refused at the bot's parallel threads (409, `thread_limit`), with the key a client words it by. */
+export function botThreadLimitRefusal(cfg: SavedThreads, host: BotThreadsHost = botThreadsHost()): Error {
+  return Object.assign(userErrorThrown("serverError.turn.threadLimit", { limit: maxConcurrentBotThreads(cfg, host) }), { status: 409, code: "thread_limit" });
+}
+
+/** A turn refused because its conversation is already working, or its bot is in a channel (409, `thread_busy`). */
+export function turnBusyRefusal(where: "thread" | "room"): Error {
+  return Object.assign(userErrorThrown(where === "thread" ? "serverError.turn.threadBusy" : "serverError.turn.roomBusy"), { status: 409, code: "thread_busy" });
 }

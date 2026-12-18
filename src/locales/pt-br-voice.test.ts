@@ -27,7 +27,6 @@ const STEP_BESIDE: Record<string, string> = {
   "changes.failed": "a Try again button under it",
   "room.feed.loadFailed": "a Try again button beside it",
   "native.update.noAdmin": "the steps to install by hand follow it (electron/updater-coordinator.mjs handOff)",
-  "grokMove.history.failed": "a note inside grokMove.movedNoChat: the bot moved, and nothing is left to do",
   "serverSetup.fail.resolve": "serverSetup.next.* follows it",
   "serverSetup.fail.unreachable": "serverSetup.next.* follows it",
   "serverSetup.fail.ssh": "serverSetup.next.* follows it",

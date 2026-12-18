@@ -8,6 +8,7 @@ import { parseVisibility } from "../bot-visibility.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { serverEntries } from "./bot-access.ts";
 import { teamCreator } from "../new-bot-sharing.ts";
+import { editorOf } from "../host/automation-authority.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { OrgLibrary } from "../org-library.ts";
 import {
@@ -23,7 +24,7 @@ import { createTeamBackup, importTeamBackup } from "../team-backup.ts";
 import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-library.ts";
 import { withCatalogPictures } from "../team-library-pictures.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { requireSender, type RequestAuth } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -115,7 +116,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const packageId = typeof body?.packageId === "string" && /^[a-f0-9-]{36}$/.test(body.packageId) ? body.packageId : null;
       if (!packageId) return json(res, 400, { error: "Choose a package from your organization's library." });
       if (!orgLibrary) return json(res, 404, { error: "This package is not in your organization's library.", code: "not_listed" });
-      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth) });
+      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) });
       if (!outcome.ok) return json(res, outcome.status, { error: outcome.error, code: outcome.code });
       if (outcome.value.alreadyAdded) return json(res, 200, outcome.value);
       const imported = outcome.value.result;
@@ -185,10 +186,12 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         importVisibility = serverPeople ? visibilityFromAccess(accessFromVisibility(parsed.visibility), teamCreator(auth).createdBy ?? null) : parsed.visibility;
       }
       const body = await readBody(req, MAX_TEAM_BACKUP_BYTES);
+      // The folder was judged before the body; asked again of who the sender is now.
+      if (projectCwd !== null && !mayRunCommands(requireSender(req, auth))) return json(res, 403, permissionRefusal("bots.trust"));
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
-          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { visibility: importVisibility, ...teamCreator(auth) });
+          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth) });
           // A restore writes transcripts without store events: these frames carry the restored pages to other clients.
           const bots = imported.bots.map((bot) => publicBot(bot));
           const groups = imported.groups.map((group) => groupWithThread(group));
@@ -208,7 +211,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : "Invalid bot package" });
       }
-      const deps = { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth) };
+      const deps = { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) };
       const options = {
         mode: importMode as "add" | "project",
         cwd: projectCwd,

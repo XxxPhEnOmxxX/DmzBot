@@ -13,14 +13,13 @@ import { CORE_TOOLS, OWN_SWITCH_TOOLS, serverTurnedOff, TOOL_GROUP_MEMBERS, tool
 const FULLEST = {
   DMZ_BOT_ID: "bot-full", DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1", DMZ_VOICE_NOTES: "1", DMZ_SPEECH: "1", DMZ_CHIEF_OF_STAFF: "1",
   DMZ_COMPUTER_SELECTION: "1", DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1", DMZ_TEAM_PEOPLE: "1", DMZ_IMAGE_GENERATION: "1", DMZ_VIDEO_GENERATION: "1", DMZ_APP_HOSTING: "1",
-  DMZ_MEETINGS: "1", DMZ_CHIEF: "1", DMZ_TEAM_BOARD: "1",
+  DMZ_MEETINGS: "1", DMZ_CHIEF: "1",
 };
 const listed = (env: Record<string, string>) => availableTools(catalogProfileFromEnv(env));
 const names = (env: Record<string, string>) => listed(env).map((tool) => tool.name);
 /** The catalog's every tool, across the profiles that between them mount all of it. */
 const EVERY_TOOL = new Set([
   ...names(FULLEST),
-  ...names({ ...FULLEST, DMZ_TEAM_PEOPLE: "0", DMZ_CLOUD_HOME: "1" }),
   ...names({ ...FULLEST, DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }),
 ]);
 const buckets: Array<[string, ReadonlySet<string>]> = [
@@ -49,7 +48,7 @@ describe("tool groups on the agents server", () => {
   it("with every group off keeps the core and the tools with switches of their own", () => {
     const left = names({ ...FULLEST, DMZ_TOOLS_OFF: TOOL_GROUPS.join(",") });
     expect(left).toEqual(names(FULLEST).filter((tool) => !toolsOffNames(TOOL_GROUPS).has(tool)));
-    for (const tool of ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "join_meeting", "post_meeting_notes", "generate_image"]) {
+    for (const tool of ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "generate_image"]) {
       expect(left).not.toContain(tool);
     }
     expect(left).toEqual(expect.arrayContaining(["show_widget", "memory_update", "x_search", "message_person", "app_settings"]));
@@ -75,10 +74,11 @@ describe("tool groups on the agents server", () => {
       data: JSON.stringify(DATA_TOOLS).length,
       email: JSON.stringify(EMAIL_TOOLS).length,
     };
-    for (const group of ["meetings", "pages", "images"] as const) {
+    for (const group of ["pages", "images"] as const) {
       bytes[group] = full.filter((tool) => TOOL_GROUP_MEMBERS[group].tools.has(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
     }
-    for (const group of TOOL_GROUPS) {
+    // "meetings" stands for no tool here: the app lists the group until step 7 of 2026-12-14-26.
+    for (const group of TOOL_GROUPS.filter((one) => one !== "meetings")) {
       const tokens = bytes[group] / 4;
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeGreaterThan(tokens * 0.8);
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeLessThan(tokens * 1.25);

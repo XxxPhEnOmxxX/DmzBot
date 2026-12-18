@@ -40,11 +40,9 @@ vi.mock("@/components/onboarding/view-transition", () => ({ withViewTransition: 
 const { Composer } = await import("./Composer");
 const { ChatView } = await import("./ChatView");
 const { CitationBadge } = await import("./CitationUI");
-const { CloudIntent } = await import("./CloudIntent");
 const { GuidedTour } = await import("./onboarding/GuidedTour");
 const { setSendKey } = await import("@/lib/send-key");
 const { setFollowUpDefault } = await import("@/lib/follow-up");
-const { setPendingIntent } = await import("@/lib/cloud-intent");
 const { setLocale } = await import("@/lib/i18n");
 const { api } = await import("@/state/store");
 const { addCitationToDraft, changeDraftAttachmentPending, keepsReadingPlace } = await import("@/lib/drafts");
@@ -213,17 +211,6 @@ describe.each(SEND_KEYS)("in %s mode", (mode) => {
     expect(sends()).toEqual([expect.objectContaining({ type: "send", text: expect.stringContaining("the quote") })]);
     expect(keepsReadingPlace(sends()[0].sendId), "a send from the message box follows the end").toBe(false);
   });
-
-  it("the Cloud's first job starts on the same key", () => {
-    setPendingIntent("Watch my inbox");
-    render(createElement(CloudIntent));
-    const job = () => textarea('textarea[aria-label="What should the Cloud do while you\'re away?"]');
-    expect(job().value).toBe("Watch my inbox");
-    const given = () => vi.mocked(api).mock.calls.filter(([, init]) => String(init?.body).includes("cloud-intent-given")).length;
-    expectSendKey(mode, job, given);
-    expect(given()).toBe(1);
-    setPendingIntent(null);
-  });
 });
 
 describe("an input method in the composer's menus", () => {
@@ -294,12 +281,6 @@ describe("the send key in hints", () => {
     setSendKey(mode);
     render(createElement(GuidedTour));
     expect(document.body.textContent).toContain(`Type anything and press ${label}. Every chat`);
-  });
-
-  it("names the key on the Cloud's first-job button", () => {
-    setSendKey("mod-enter");
-    render(createElement(CloudIntent));
-    expect(host.querySelector('button[aria-label="Start setting it up"]')?.getAttribute("title")).toBe("Start setting it up (Ctrl+Enter)");
   });
 });
 

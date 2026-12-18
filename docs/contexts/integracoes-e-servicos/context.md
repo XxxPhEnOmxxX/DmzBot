@@ -15,7 +15,7 @@ Liga o servidor ao mundo externo e aos processos satélites: telefones (companio
 
 Fica fora: o formato de conversas, threads e eventos ([Servidor e conversas](../servidor-e-conversas/context.md)); o motor de ferramentas, o cliente MCP e o sandbox de turnos ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); a UI e o shell ([Interface e desktop](../interface-e-desktop/context.md)); deploy, cobrança e diagnóstico geral ([Distribuição e operação](../distribuicao-e-operacao/context.md)). Os serviços do projeto de origem (relay, control plane, broker da Composio, Cloud home, Team Cloud, conector gerido e páginas públicas) foram retirados na mudança 2026-12-09-10: o servidor não os contata e um servidor com modo Cloud configurado (`DMZ_CLOUD_ROLE`) recusa a inicialização. O código de Cloud home e Team Cloud que sobra é morto, sem mudança planejada para retirá-lo.
 
-**Um modo só (em curso).** Pela [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), esta área serve só ao servidor da empresa. Saem pela mudança [2026-12-14-26](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md), no passo 4a: o celular inteiro (o companion, `server/phones/`, `phone-*`, as telas e o Android; fica `packages/phone-protocol`), o empréstimo de computador e o MCP emprestado, a VM local, o bot-link, os lugares e a movimentação, a frota, o meetbot, a extensão do Chrome e o Tailscale. Ficam os computadores VPS, os webhooks, os apps conectados e a publicação. **O código ainda existe** até lá; os itens abaixo marcam o que sai.
+**Um modo só (em curso).** Pela [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), esta área serve só ao servidor da empresa. Saem pela mudança [2026-12-14-26](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md), no passo 4a: o celular inteiro (o companion, `server/phones/`, `phone-*`, as telas e o Android; fica `packages/phone-protocol`), o empréstimo de computador e o MCP emprestado, a VM local, o bot-link, os lugares e a movimentação, a frota, o meetbot, a extensão do Chrome e o Tailscale. Ficam os computadores VPS, os webhooks, os apps conectados e a publicação. **O código ainda existe** até lá, salvo o meetbot e a entrada da extensão do Chrome (`extension-login`, `pair-extension`), que já saíram; os itens abaixo marcam o que sai.
 
 Regra de divisão: o transporte, o pareamento e as credenciais de um computador remoto são daqui; a ferramenta que o agente usa sobre ele (computer-use, MCP do container) é de Provedores e ferramentas.
 
@@ -44,7 +44,7 @@ Invariantes:
 
 Possuídos, no diretório de dados: dono e sono do Cloud, bot-link, telefones, compartilhamento e empréstimo de computadores, usuários e configurações da Composio, OAuth de MCP remoto e pedidos de criação e remoção de computadores Boat. A instalação de apps conectados fica com permissão 0600, fora de backup e de mudança de máquina.
 
-Credenciais: a senha de e-mail é selada com chave própria em `server/email/store.ts`; o token do GitHub em `server/github/token.ts`. Crédito de teste e chaves retidas nunca entram em backup ou mudança de máquina (`server/cloud-credit-provider.ts`, `server/cloud-held-keys.ts`). Computadores emprestados guardam só nome, plataforma, capacidades e horários.
+Credenciais: a senha de e-mail é selada com chave própria em `server/email/store.ts`; no modo servidor cada pessoa tem as próprias caixas em `people-connections/email/<pessoa>/` (`server/email/people.ts`), que servem só a turnos que agem por ela numa conversa privada dela e são apagadas quando ela é desativada (2026-12-17-35); o token do GitHub em `server/github/token.ts`. Crédito de teste e chaves retidas nunca entram em backup ou mudança de máquina (`server/cloud-credit-provider.ts`, `server/cloud-held-keys.ts`). Computadores emprestados guardam só nome, plataforma, capacidades e horários.
 
 Consumidos: `config.json` (alias SSH, backend), bots e rotinas de [Servidor e conversas](../servidor-e-conversas/context.md).
 
@@ -67,7 +67,7 @@ Pontos de entrada:
 
 Código no servidor:
 
-- Pastas: `server/bot-link/`, `server/cloud-browser/`, `server/email/`, `server/github/`, `server/phones/`, `server/phone-screen/`, `server/postiz/`, `server/pages/`, `server/places/`, `server/meetings/` (bot em reuniões).
+- Pastas: `server/bot-link/`, `server/cloud-browser/`, `server/email/`, `server/github/`, `server/phones/`, `server/phone-screen/`, `server/postiz/`, `server/pages/`, `server/places/`.
 - Prefixos: `server/cloud-*`, `server/boat-*`, `server/vps-*`, `server/container-*`, `server/composio-*`, `server/connector-*`, `server/phone-*`, `server/webhook-*`, `server/share-*`, `server/lent-*`, `server/lending-*`, `server/hosted-*`, `server/network-*`, `server/connection-*` (saúde das conexões), `server/move-*` (mudança de máquina), `server/package-*` (exportar e importar pacotes). O sign-in por e-mail (`server/sign-*`) passou a [Identidade e acesso](../identidade-e-acesso/context.md) pela ADR 0005.
 
 Testes:
@@ -92,4 +92,4 @@ Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 001
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Documentos de referência: [docs/team-sharing.md](../../team-sharing.md), [docs/composio.md](../../composio.md).
 
-<!-- unidades: companion/ packages/ server/bot-link/ server/cloud-browser/ server/email/ server/github/ server/phones/ server/phone-screen/ server/postiz/ server/pages/ server/places/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/phone-* server/webhook-* server/share-* server/lent-* server/lending-* server/hosted-* server/network-* server/meetings/ server/connection-* server/move-* server/package-* -->
+<!-- unidades: companion/ packages/ server/bot-link/ server/cloud-browser/ server/email/ server/github/ server/phones/ server/phone-screen/ server/postiz/ server/pages/ server/places/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/phone-* server/webhook-* server/share-* server/lent-* server/lending-* server/hosted-* server/network-* server/connection-* server/move-* server/package-* -->

@@ -5,12 +5,13 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
+import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SETTLED = "Your downstream room requests have settled.";
@@ -24,25 +25,29 @@ const jsonl = (path: string): any[] => existsSync(path)
 
 async function scenario(test: (f: any) => Promise<void>) {
   const parentEnv: NodeJS.ProcessEnv = { ...process.env };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
   let server: ChildProcess = session.child;
   let restarted = false;
   try {
     const api = async (method: string, path: string, body?: unknown, token?: string) => {
-      const response = await fetch(`${url}${path}`, { method,
-        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { origin: url }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000) });
+      const response = await fixtureFetch(`${url}${path}`, { method,
+        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000) }, token ? null : session.auth!);
       const raw = await response.text();
       let parsed: any = raw;
       try { parsed = JSON.parse(raw); } catch {}
       return { status: response.status, body: parsed };
     };
-    const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
     // Two peers of one section: each can reach the other with every tool.
-    const owner = (await cli("new-bot", "--name", "Owner", "--section", "Ops")).bot;
-    const peer = (await cli("new-bot", "--name", "Peer", "--section", "Ops")).bot;
+    // A department is not the verbs' to set in server mode: the owner creates them in their session.
+    const made = async (name: string) => {
+      const { bot } = (await api("POST", "/api/bots", { name, section: "Ops" })).body;
+      return { ...bot, activeTaskId: bot.threadId };
+    };
+    const owner = await made("Owner");
+    const peer = await made("Peer");
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, { script: unknown[] }> = { [owner.id]: { script: [] }, [peer.id]: { script: [] } };
     const script = (botId: string, ...entries: unknown[]) => {
@@ -101,7 +106,7 @@ async function scenario(test: (f: any) => Promise<void>) {
     const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const restart = async () => {
       await waitForExit(server, { signal: "SIGTERM" });
-      const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
+      const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
       const log = openSync(session.info.logPath, "a", 0o600);
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
       restarted = true;

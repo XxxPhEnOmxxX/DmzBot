@@ -41,14 +41,11 @@ async function withFixture(run: (helpers: {
   // hang: the engine keeps its turn open until it is interrupted
 }) => Promise<void>, engine: Record<string, string> = { FAKE_CLAUDE_MODE: "hang" }, toolSearch = "false") {
   // Claude Code's tool search defers the agents tools instead of bridging them, so a bridged Claude turn has it off.
-  const fixture = await launchVerificationServer({ ...process.env, ENABLE_TOOL_SEARCH: toolSearch, ...engine });
+  const fixture = await launchVerificationServer({ ...process.env, ENABLE_TOOL_SEARCH: toolSearch, ...engine }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   try {
     await run({
-      api: async (method, path, body) => {
-        const response = await fetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-        return { status: response.status, body: await response.json() };
-      },
-      control: (args) => runControlDmz([...args, "--url", fixture.info.url]),
+      api: (method, path, body) => fixture.api!(method, path, body),
+      control: (args) => runControlDmz(args, { env: fixture.auth!.env }),
       launched: async () => {
         await expect.poll(() => existsSync(fixture.fixtureDumpPath), { timeout: 30_000 }).toBe(true);
         const value = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")) as Launched;

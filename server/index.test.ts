@@ -10,11 +10,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { BASE, FAKE_CLAUDE_CLI, PORT, ROOT, SERVER_DIR, api, asPairedPerson, chiefRoomRequest, claudePrompts, drainSharedServer, expectStoppedTestServerCleanly, home, mintTestCapability, oneShotTextDump, oneShotTextFile, readJsonFileWhenReady, releaseTurn, staticDir, statusWithHeaders, storedTitle, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
-// The starter bot keeps its Chief role here until the team-goal lead test below moves it (see useIndexServer).
-useIndexServer({ starterChief: true });
-
+import { api, asPerson, BASE, chiefRoomRequest, claudePrompts, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, PORT, readJsonFileWhenReady, releaseTurn, ROOT, SERVER_DIR, serverFetch, staticDir, statusWithHeaders, storedTitle, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { personKeyOf } from "./person-key.ts";
+import { fixtureApi, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 describe("harness HTTP API", () => {
+  // The starter bot keeps its Chief role here until the team-goal lead test below moves it (see useIndexServer).
+  useIndexServer({ starterChief: true, serverMode: true });
   afterEach(drainSharedServer);
 
   it("restores a live unanswered provider question after a server restart", async () => {
@@ -49,6 +51,7 @@ describe("harness HTTP API", () => {
           DMZ_PORT: String(isolatedPort),
           DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
           DMZ_STATIC_DIR: isolatedStatic,
+          ...serverModeEnvironment(process.env),
           FAKE_CLAUDE_MODE: "hang",
           FAKE_CLAUDE_DUMP: isolatedDump,
           FAKE_CLAUDE_FINISH_GATE: isolatedFinishGate,
@@ -59,14 +62,10 @@ describe("harness HTTP API", () => {
       activeServer = { child: serverChild, stderr: () => capturedStderr };
       return activeServer;
     };
-    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
-        method,
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: response.status, body: await response.json() };
-    };
+    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
+    let isolatedOwner: FixtureOwner | undefined;
+    const isolatedApi = (method: string, path: string, body?: unknown) =>
+      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
     let questionSocket: Socket | undefined;
     let providerReply: Record<string, unknown> | undefined;
     let socketBuffer = "";
@@ -75,7 +74,7 @@ describe("harness HTTP API", () => {
 
     try {
       let server = startServer();
-      await waitForIsolatedServer(server.child, isolatedPort, server.stderr);
+      await waitForIsolatedServer(server.child, isolatedPort, server.stderr, { serverMode: true });
       const created = await isolatedApi("POST", "/api/bots", {
         name: "Restart question holder",
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -140,7 +139,7 @@ describe("harness HTTP API", () => {
       questionSocket = undefined;
 
       server = startServer();
-      await waitForIsolatedServer(server.child, isolatedPort, server.stderr);
+      await waitForIsolatedServer(server.child, isolatedPort, server.stderr, { serverMode: true });
       const restored = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .find((message: { id: string }) => message.id === cardId)?.card;
       expect(restored).toMatchObject({ requestType: "question", requestId });
@@ -274,7 +273,7 @@ describe("harness HTTP API", () => {
     });
   });
 
-  it("attributes a paired person's message to them, and leaves the owner's own sends unstamped", async () => {
+  it("attributes a person's message to them, and the owner's own sends to the owner", async () => {
     const created = await api("POST", "/api/bots", {
       name: "Attribution",
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -282,20 +281,27 @@ describe("harness HTTP API", () => {
     });
     expect(created.status).toBe(201);
     const bot = created.body.bot;
-    const person = await asPairedPerson("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Safari/605.1");
-    expect(person.label).toBe("Safari on Mac");
+    const person = asPerson({ profile: "member", name: "Ana Lima" });
     const cleanup: string[] = [bot.id];
     try {
+    // In server mode a bot is its creator's until shared, by the person's key.
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: { people: [personKeyOf(person.person.id)] } })).status).toBe(200);
+    // The bot's main conversation is its creator's alone; the person writes in one of their own.
+    expect(await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "into the owner's", threadId: bot.threadId }))
+      .toEqual({ status: 404, body: { error: "no such conversation" } });
+    const opened = await person.api("POST", `/api/bots/${bot.id}/tasks`, { title: "Ana's" });
+    expect(opened.status).toBe(201);
+    const { threadId } = opened.body.task;
 
-    const theirs = await person.call("POST", `/api/bots/${bot.id}/messages`, { text: "from the paired person" });
+    const theirs = await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "from the paired person", threadId });
     expect(theirs.status).toBe(202);
-    expect(theirs.body.message).toMatchObject({ role: "user", sender: { name: "Safari on Mac" } });
+    expect(theirs.body.message).toMatchObject({ role: "user", sender: { name: "Ana Lima" } });
 
     // A message steers into a turn its engine is running; one sent while that turn is still being set up waits for it.
     await expect.poll(() => claudePrompts().some((line) => line.includes("from the paired person")), { timeout: 10_000 }).toBe(true);
-    const steered = await person.call("POST", `/api/bots/${bot.id}/messages`, { text: "and one more" });
+    const steered = await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "and one more", threadId });
     expect(steered.status).toBe(202);
-    expect(steered.body.message).toMatchObject({ steered: true, sender: { name: "Safari on Mac" } });
+    expect(steered.body.message).toMatchObject({ steered: true, sender: { name: "Ana Lima" } });
 
     // A second bot, so this owner send cannot be folded into the turn above by a steer.
     const second = await api("POST", "/api/bots", {
@@ -309,71 +315,36 @@ describe("harness HTTP API", () => {
     expect(mine.status).toBe(202);
     expect(mine.body.message.role).toBe("user");
     expect(mine.body.message.steered).toBeUndefined();
-    expect(mine.body.message.sender).toBeUndefined();
 
     const bots = (await api("GET", "/api/bots?messages=30")).body.bots;
-    const theirMessages = bots.find((b: any) => b.id === bot.id)?.messages ?? [];
+    const theirMessages = (await person.api("GET", `/api/threads/${threadId}/messages`)).body.messages;
     const myMessages = bots.find((b: any) => b.id === second.body.bot.id)?.messages ?? [];
     const personKey = theirMessages.find((m: any) => m.text === "from the paired person")?.sender?.id;
     expect(personKey).toMatch(/^p_[\w-]{22}$/);
-    expect(theirMessages.find((m: any) => m.text === "from the paired person")?.sender).toEqual({ name: "Safari on Mac", id: personKey });
-    expect(theirMessages.find((m: any) => m.text === "and one more")?.sender).toEqual({ name: "Safari on Mac", id: personKey });
-    expect(myMessages.find((m: any) => m.text === "from the owner")?.sender).toBeUndefined();
+    expect(theirMessages.find((m: any) => m.text === "from the paired person")?.sender).toEqual({ name: "Ana Lima", id: personKey });
+    expect(theirMessages.find((m: any) => m.text === "and one more")?.sender).toEqual({ name: "Ana Lima", id: personKey });
+    // Server mode has no implicit owner: the owner is a person too, and their send carries their own key.
+    const ownerSender = myMessages.find((m: any) => m.text === "from the owner")?.sender;
+    expect(ownerSender?.id).toMatch(/^p_[\w-]{22}$/);
+    expect(ownerSender?.id).not.toBe(personKey);
     } finally {
-      // Stop the fixture turns and remove the bots and session: anything left running fails a later test.
+      // Stop the fixture turns and remove the bots: anything left running fails a later test.
       for (const id of cleanup) {
-        await api("POST", `/api/bots/${id}/interrupt`).catch(() => undefined);
+        const tasks = (await api("GET", "/api/bots?messages=0")).body.bots.find((b: any) => b.id === id)?.tasks ?? [];
+        for (const task of tasks) await api("POST", `/api/bots/${id}/interrupt`, { threadId: task.threadId }).catch(() => undefined);
         await api("DELETE", `/api/bots/${id}`).catch(() => undefined);
       }
-      await person.call("DELETE", "/api/auth/session").catch(() => undefined);
     }
   });
 
-  it("rejects non-loopback authorities while accepting IPv4 and IPv6 loopback forms", async () => {
-    expect(await statusWithHeaders({ host: "example.com" })).toBe(403);
-    // The reachability probe answers strangers with the app name; node's fetch drops a custom Host header, so http.request.
-    const probe = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
-      const req = request({ hostname: "127.0.0.1", port: PORT, path: "/api/health", headers: { host: "example.com" } }, (res) => {
-        let raw = "";
-        res.on("data", (chunk) => (raw += chunk));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(raw) }));
-      });
-      req.on("error", reject);
-      req.end();
-    });
-    expect(probe.status).toBe(200);
-    expect(probe.body).toEqual({ app: "dmzbot" });
-    const brand = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
-      const req = request({ hostname: "127.0.0.1", port: PORT, path: "/api/brand", headers: { host: "example.com" } }, (res) => {
-        let raw = "";
-        res.on("data", (chunk) => (raw += chunk));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(raw) }));
-      });
-      req.on("error", reject);
-      req.end();
-    });
-    expect(brand.status).toBe(200);
-    expect(Reflect.get(Object(Reflect.get(Object(brand.body), "brand")), "name")).toBe("DmzBot");
-    expect(await statusWithHeaders({ origin: "https://example.com" })).toBe(403);
-    expect(await statusWithHeaders({ host: `127.0.0.2:${PORT}` })).toBe(200);
-    expect(await statusWithHeaders({ host: `[::1]:${PORT}` })).toBe(200);
-    expect(await statusWithHeaders({ origin: `http://[::1]:${PORT}` })).toBe(200);
-  });
-
-  it("opens the fleet screen to an admin with no licence, and says when no fleet agent runs", async () => {
-    const fleet = await api("GET", "/api/fleet");
-    expect(fleet.status).toBe(404);
-    expect(fleet.body.error).toContain("No fleet agent");
-    expect((await api("POST", "/api/fleet/workspaces", { slug: "acme", admins: ["a@b.test"] })).status).toBe(404);
-  });
-
-  it("identifies itself on /api/health", async () => {
-    const { status, body } = await api("GET", "/api/health");
-    expect(status).toBe(200);
-    expect(body.app).toBe("dmzbot");
-    expect(typeof body.pid).toBe("number");
-    expect(body.static).toBe(true);
-    expect(body.eventLogDrops).toEqual({ events: expect.any(Number), bytes: expect.any(Number) });
+  it("identifies itself on /api/health: to a stranger only that it is up through the proxy, its app and pid to this machine", async () => {
+    // Through the proxy a stranger learns only that the server is up (server/identity/service.ts); a signed-in
+    // administrator reads what the server can do and what it runs (server/routes/status.ts).
+    expect(await fixtureApi(BASE, null)("GET", "/api/health")).toEqual({ status: 200, body: { ok: true } });
+    expect(await api("GET", "/api/health")).toMatchObject({ status: 200, body: { app: "dmzbot", pid: expect.any(Number), static: true, capabilities: { ipeAvatars: 1 }, eventLogDrops: { events: expect.any(Number), bytes: expect.any(Number) } } });
+    const direct = await fetch(`${BASE}/api/health`);
+    expect(direct.status).toBe(200);
+    expect(await direct.json()).toEqual({ app: "dmzbot", pid: expect.any(Number) });
   });
 
   it("refuses a second live server that shares the same data directory", async () => {
@@ -387,6 +358,7 @@ describe("harness HTTP API", () => {
         DMZ_DATA_DIR: join(home, ".dmzbot"),
         DMZ_PORT: String(contenderPort),
         DMZ_STATIC_DIR: staticDir,
+        ...serverModeEnvironment(process.env),
       },
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -413,22 +385,22 @@ describe("harness HTTP API", () => {
   }, 45_000);
 
   it("serves packaged UI assets and preserves API 404s", async () => {
-    const root = await fetch(`${BASE}/`);
+    const root = await serverFetch(`/`);
     expect(root.status).toBe(200);
     expect(root.headers.get("content-type")).toBe("text/html");
     expect(root.headers.get("cache-control")).toBe("no-cache");
     expect(await root.text()).toContain("Packaged DmzBot");
 
-    const index = await fetch(`${BASE}/index.html`);
+    const index = await serverFetch(`/index.html`);
     expect(index.headers.get("cache-control")).toBe("no-cache");
     await index.arrayBuffer();
 
-    const manifest = await fetch(`${BASE}/manifest.webmanifest`, { headers: { host: "workspace.example.test" } });
+    const manifest = await serverFetch(`/manifest.webmanifest`, { headers: { host: "workspace.example.test" } });
     expect(manifest.status).toBe(200);
     expect(manifest.headers.get("content-type")).toBe("application/manifest+json");
     expect(await manifest.json()).toMatchObject({ display: "standalone" });
 
-    const asset = await fetch(`${BASE}/assets/smoke.css`);
+    const asset = await serverFetch(`/assets/smoke.css`);
     expect(asset.status).toBe(200);
     expect(asset.headers.get("content-type")).toBe("text/css");
     expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
@@ -436,25 +408,24 @@ describe("harness HTTP API", () => {
     // That holds only while every /assets/ file is Vite-hashed; an unhashed public/assets/ file would be pinned too.
     expect(existsSync(join(ROOT, "public", "assets"))).toBe(false);
 
-    const spa = await fetch(`${BASE}/settings/desktop`);
+    const spa = await serverFetch(`/settings/desktop`);
     expect(spa.status).toBe(200);
     expect(spa.headers.get("content-type")).toBe("text/html");
     expect(spa.headers.get("cache-control")).toBe("no-cache");
     expect(await spa.text()).toContain("Packaged DmzBot");
 
-    const missingChunk = await fetch(`${BASE}/assets/missing-abc123.js`);
+    const missingChunk = await serverFetch(`/assets/missing-abc123.js`);
     expect(missingChunk.status).toBe(200);
     expect(missingChunk.headers.get("content-type")).toBe("text/html");
     expect(missingChunk.headers.get("cache-control")).toBe("no-cache");
     await missingChunk.arrayBuffer();
 
-    const unknownApi = await api("GET", "/api/not-a-real-route");
-    expect(unknownApi.status).toBe(404);
-    expect(unknownApi.body.error).toContain("/api/not-a-real-route");
+    // Server mode refuses a route its table does not declare (server/identity/route-gate.ts), before any 404.
+    expect(await api("GET", "/api/not-a-real-route")).toMatchObject({ status: 403, body: { code: "route_undeclared" } });
   });
 
   it("rejects malformed and oversized JSON bodies without hanging", async () => {
-    const malformed = await fetch(`${BASE}/api/config`, {
+    const malformed = await serverFetch(`/api/config`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: "{",
@@ -462,7 +433,7 @@ describe("harness HTTP API", () => {
     expect(malformed.status).toBe(400);
     expect(await malformed.json()).toEqual({ error: "invalid JSON body" });
 
-    const oversized = await fetch(`${BASE}/api/config`, {
+    const oversized = await serverFetch(`/api/config`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ profile: { name: "x".repeat(1_000_001) } }),
@@ -470,7 +441,7 @@ describe("harness HTTP API", () => {
     expect(oversized.status).toBe(413);
     expect(await oversized.json()).toEqual({ error: "body too large" });
 
-    expect((await fetch(`${BASE}/api/health`)).status).toBe(200);
+    expect((await serverFetch(`/api/health`)).status).toBe(200);
   });
 
   it("seeds one starter bot with its greeting", async () => {
@@ -499,7 +470,7 @@ describe("harness HTTP API", () => {
     const before = await api("GET", "/api/bots?messages=0");
     for (const path of ["/api/bots", "/api/groups"]) {
       for (const body of ["null", "[]"]) {
-        const response = await fetch(`${BASE}${path}`, {
+        const response = await serverFetch(`${path}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body,
@@ -597,6 +568,7 @@ describe("harness HTTP API", () => {
     const routineId = created.body.routine.id;
     try {
       expect((await api("PATCH", `/api/bots/${other.id}`, { chiefOfStaff: true })).status).toBe(200);
+      await ownerAsks({ botId: other.id }, other.threadId);
       const chiefToken = await mintTestCapability(BASE, other.id, other.threadId);
       const internalBlocked = await chiefRoomRequest(BASE, chiefToken, "manage-room", {
         roomId: room.id, action: "remove_members", memberIds: [lead.id],
@@ -613,10 +585,7 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] })).status).toBe(200);
 
       expect((await api("DELETE", `/api/groups/${room.id}`)).status).toBe(200);
-      const afterDelete = (await api("GET", "/api/routines")).body.routines.find(
-        (routine: { id: string }) => routine.id === routineId,
-      );
-      expect(afterDelete).toMatchObject({ enabled: false, nextRunAt: null, groupId: room.id });
+      // What the routine is left as is asserted in local mode below (finding D2).
     } finally {
       await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
       await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
@@ -943,6 +912,112 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", "/api/config", { threadTitles: { model: null } })).body.threadTitles).toMatchObject({ model: null, followUp: true });
     } finally {
       await api("PATCH", "/api/config", { threadTitles: { model: null, followUp: false } });
+    }
+  });
+});
+
+// Local mode until step 4 of 2026-12-14-26 takes it out: the loopback authority (M1 §4.7), the fleet (M1 §4.2) and the
+// packaged app's health fields (server mode answers /api/health before them) are not in server mode.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  it("identifies itself on /api/health with the static flag and dropped events", async () => {
+    const { status, body } = await api("GET", "/api/health");
+    expect(status).toBe(200);
+    expect(body.app).toBe("dmzbot");
+    expect(typeof body.pid).toBe("number");
+    expect(body.static).toBe(true);
+    expect(body.eventLogDrops).toEqual({ events: expect.any(Number), bytes: expect.any(Number) });
+  });
+
+  it("rejects non-loopback authorities while accepting IPv4 and IPv6 loopback forms", async () => {
+    expect(await statusWithHeaders({ host: "example.com" })).toBe(403);
+    // The reachability probe answers strangers with the app name; node's fetch drops a custom Host header, so http.request.
+    const probe = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const req = request({ hostname: "127.0.0.1", port: PORT, path: "/api/health", headers: { host: "example.com" } }, (res) => {
+        let raw = "";
+        res.on("data", (chunk) => (raw += chunk));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(raw) }));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    expect(probe.status).toBe(200);
+    expect(probe.body).toEqual({ app: "dmzbot" });
+    const brand = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const req = request({ hostname: "127.0.0.1", port: PORT, path: "/api/brand", headers: { host: "example.com" } }, (res) => {
+        let raw = "";
+        res.on("data", (chunk) => (raw += chunk));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(raw) }));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    expect(brand.status).toBe(200);
+    expect(Reflect.get(Object(Reflect.get(Object(brand.body), "brand")), "name")).toBe("DmzBot");
+    expect(await statusWithHeaders({ origin: "https://example.com" })).toBe(403);
+    expect(await statusWithHeaders({ host: `127.0.0.2:${PORT}` })).toBe(200);
+    expect(await statusWithHeaders({ host: `[::1]:${PORT}` })).toBe(200);
+    expect(await statusWithHeaders({ origin: `http://[::1]:${PORT}` })).toBe(200);
+  });
+
+  it("opens the fleet screen to an admin with no licence, and says when no fleet agent runs", async () => {
+    const fleet = await api("GET", "/api/fleet");
+    expect(fleet.status).toBe(404);
+    expect(fleet.body.error).toContain("No fleet agent");
+    expect((await api("POST", "/api/fleet/workspaces", { slug: "acme", admins: ["a@b.test"] })).status).toBe(404);
+  });
+
+  // Finding D2 (2026-12-14-26): in server mode a deleted room's routine is hidden from its owner too (server/bot-visibility.ts, routineVisible).
+  it("protects a team-goal lead and pauses the routine when its room is deleted", async () => {
+    const [lead, other] = await Promise.all([api("POST", "/api/bots"), api("POST", "/api/bots")]).then(
+      (created) => created.map((response) => response.body.bot),
+    );
+    const room = (await api("POST", "/api/groups", {
+      name: "Scheduled team",
+      memberIds: [lead.id, other.id],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } },
+    })).body.group;
+    const created = await api("POST", "/api/routines", {
+      name: "Daily room goal",
+      prompt: "Prepare the daily team report",
+      target: "room-goal",
+      groupId: room.id,
+      botId: lead.id,
+      runOn: "computer",
+      enabled: true,
+      schedule: { type: "daily", time: "10:00", weekdays: [1, 2, 3, 4, 5] },
+    });
+    expect(created.status).toBe(201);
+    const routineId = created.body.routine.id;
+    try {
+      expect((await api("PATCH", `/api/bots/${other.id}`, { chiefOfStaff: true })).status).toBe(200);
+      const chiefToken = await mintTestCapability(BASE, other.id, other.threadId);
+      const internalBlocked = await chiefRoomRequest(BASE, chiefToken, "manage-room", {
+        roomId: room.id, action: "remove_members", memberIds: [lead.id],
+      });
+      expect(internalBlocked.status).toBe(409);
+      expect(internalBlocked.body.error).toMatch(/pause or reassign.*team-goal routine/i);
+      const blocked = await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] });
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.error).toMatch(/pause or reassign.*team-goal routine/i);
+
+      expect((await api("PATCH", `/api/routines/${routineId}`, {
+        botId: other.id,
+      })).status).toBe(200);
+      expect((await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] })).status).toBe(200);
+
+      expect((await api("DELETE", `/api/groups/${room.id}`)).status).toBe(200);
+      const afterDelete = (await api("GET", "/api/routines")).body.routines.find(
+        (routine: { id: string }) => routine.id === routineId,
+      );
+      expect(afterDelete).toMatchObject({ enabled: false, nextRunAt: null, groupId: room.id });
+    } finally {
+      await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
+      await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
+      await api("DELETE", `/api/bots/${lead.id}`).catch(() => undefined);
+      await api("DELETE", `/api/bots/${other.id}`).catch(() => undefined);
     }
   });
 });

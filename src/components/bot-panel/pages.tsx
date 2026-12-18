@@ -6,7 +6,7 @@ import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
-import { fetchMemoryOverview, markMemoryReviewed, MEMORY_INDEX, saveMemoryDoc, saveThreadNotes, type LendingReview } from "@/lib/memory";
+import { fetchMemoryOverview, markMemoryReviewed, MEMORY_INDEX, ownMemoryHistory, saveMemoryDoc, saveThreadNotes, type LendingReview } from "@/lib/memory";
 import { openExternalLink } from "@/lib/app-links";
 import { shortPath } from "@/lib/short-path";
 import { ApiError, type Bot } from "@/state/store";
@@ -24,9 +24,10 @@ import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerive
 import { ThreadsPage } from "./Conversations";
 import { RoutinesPage } from "./Routines";
 import { SettingsPage } from "./SettingsPage";
+import { usePerPerson } from "@/state/per-person";
+import { MemoryHistory } from "./MemoryHistory";
 import { MemoryText } from "./MemoryText";
 import { LendingReviewNotice } from "../bot-settings/MemorySection";
-import { useTeamMemoryEntries } from "../conversation-share/conversation-share";
 import type { SettingPopupId, SimplePageId } from "./page-registry";
 import { BotSwitch, buttonCls, Card, ItemRow, LinkRow, NoteRow, RadioRow, RowIcon, rowCls, RowText, SwitchRow, TextRow, TrashButton } from "./rows";
 import { useMemoryDoc } from "./use-memory-doc";
@@ -132,8 +133,9 @@ export function AppsPage({ bot, derived }: PageContext) {
  * memory, its topic files included, with the lines they saved to the team's memory. */
 export function MemoryPage({ bot }: PageContext) {
   const memory = useMemoryDoc(bot);
+  // Server mode only: there this page is the person's own layer, which has a history of its own.
+  const perPerson = usePerPerson();
   const memoryOn = bot.memoryEnabled !== false;
-  const teamSaved = useTeamMemoryEntries(bot.id, memory.mine && memoryOn && !bot.defaultBot?.person, memory.docs);
   if (!memoryOn) return <Card><NoteRow>{t("botPanel.library.memoryOff", { name: bot.name })}</NoteRow></Card>;
   if (memory.error) return <Card><NoteRow tone="warn">{t("botPanel.library.memoryError")}</NoteRow></Card>;
   const index = memory.docs?.find((doc) => doc.path === MEMORY_INDEX);
@@ -153,19 +155,7 @@ export function MemoryPage({ bot }: PageContext) {
         <MemoryText key={doc.path} attr={doc.path} label={doc.path.replace(/^memory\//, "").replace(/\.md$/, "")} doc={doc} placeholder={t("memoryPage.empty")}
           save={(text, hash) => saveMemoryDoc(bot.id, doc.path, text, hash, true)} />
       ))}
-      {teamSaved.entries.length > 0 && (
-        <Card>
-          {teamSaved.entries.map((entry) => (
-            <div key={entry.id} data-team-memory-entry={entry.id} className={rowCls}>
-              <div className="min-w-0 flex-1 text-[13px] leading-[1.45] text-ink">
-                {entry.text}
-                {entry.yours && <span className="block text-[12px] text-ink-secondary">{t("teamMemorySave.yours")}</span>}
-              </div>
-              <TrashButton label={t("botPanel.memory.forget")} onClick={() => void teamSaved.remove(entry.id)} />
-            </div>
-          ))}
-        </Card>
-      )}
+      {perPerson && <MemoryHistory base={ownMemoryHistory(bot.id)} botName={bot.name} label={t("memory.changes")} canChange onChanged={() => void memory.reload()} />}
     </div>
   );
 }

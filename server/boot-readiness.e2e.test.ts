@@ -9,6 +9,7 @@ import { afterEach, expect, it } from "vitest";
 import { runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { seedOwner } from "./testing/server-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLI = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -36,7 +37,7 @@ async function boot(home: string, knobs: Record<string, string> = {}) {
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
     cwd: ROOT,
-    env: verificationServerEnvironment({ ...process.env, ...knobs }, home, port),
+    env: verificationServerEnvironment({ ...process.env, ...knobs }, home, port, { serverMode: true }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
@@ -47,12 +48,13 @@ async function boot(home: string, knobs: Record<string, string> = {}) {
     if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
     try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
   }, { timeout: 20_000, interval: 50 }).toBe(true);
+  const owner = seedOwner(home, base);
   const get = async (path: string) => {
-    const response = await fetch(base + path, { headers: { origin: base } });
+    const response = await owner.api("GET", path);
     expect(response.status).toBe(200);
-    return response.json() as Promise<any>;
+    return response.body as any;
   };
-  const control = (...args: string[]) => runControlDmz([...args, "--url", base]) as Promise<any>;
+  const control = (...args: string[]) => runControlDmz(args, { env: owner.auth.env }) as Promise<any>;
   const stop = () => waitForExit(child, { signal: "SIGTERM" });
   return { get, control, stop };
 }
@@ -60,8 +62,9 @@ async function boot(home: string, knobs: Record<string, string> = {}) {
 it("makes a first run's starter bot on the engine a new bot gets", async () => {
   const server = await boot(freshHome());
   const { bots } = await server.get("/api/bots?messages=0");
-  expect(bots).toHaveLength(1);
-  expect(bots[0].modelSelection).toMatchObject({ instanceId: "claude", model: expect.stringMatching(/.+/) });
+  // Server mode: the starter, which is nobody's, and the owner's own Chief (chief-of-staff per person, ADR 0011).
+  expect(bots).toHaveLength(2);
+  for (const bot of bots) expect(bot.modelSelection).toMatchObject({ instanceId: "claude", model: expect.stringMatching(/.+/) });
 });
 
 it("answers on a later start while an engine CLI is still being probed, and runs turns once it has answered", async () => {

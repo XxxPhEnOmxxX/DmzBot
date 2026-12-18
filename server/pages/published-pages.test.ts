@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublishedPageCard } from "../../shared/published-page.ts";
-import { FAKE_DESKTOP_TOKEN, FAKE_HOME, FAKE_TOKEN_URL, fakePagesService } from "../testing/fake-pages.ts";
-import { applyIncludedPagesMessage, pagesHomeSignature } from "./access.ts";
+import { FAKE_DESKTOP_TOKEN, FAKE_TOKEN_URL, fakePagesService } from "../testing/fake-pages.ts";
+import { applyIncludedPagesMessage } from "./access.ts";
 import { PageBundleError, readPageBundle, skippedNote } from "./bundle.ts";
 import * as bundle from "./bundle.ts";
 import { PagesStore, PublishedPagesStore } from "./store.ts";
@@ -36,13 +36,13 @@ function deferred() {
   return { promise, resolve };
 }
 
-function setup(options: { home?: boolean; quota?: number; selfHosted?: boolean; liveRoots?: (botId: string, threadId: string) => readonly string[] | null; paused?: () => boolean } = {}) {
+function setup(options: { quota?: number; selfHosted?: boolean; liveRoots?: (botId: string, threadId: string) => readonly string[] | null; paused?: () => boolean } = {}) {
   const service = fakePagesService({ quota: options.quota });
   const work = join(dir, "work"), data = join(dir, "data");
   mkdirSync(work, { recursive: true });
   const cards: Array<{ threadId: string; id: string; text: string; card: PublishedPageCard }> = [];
   let ids = 0;
-  const pages = createPublishedPages({ dataDir: data, cloudHome: options.home ? FAKE_HOME : null, selfHosted: options.selfHosted, fetch: (input, init) => service.fetch(input, init),
+  const pages = createPublishedPages({ dataDir: data, selfHosted: options.selfHosted, fetch: (input, init) => service.fetch(input, init),
     pageOrigin: () => "https://cloud.example.test",
     ...(options.liveRoots ? { liveRoots: options.liveRoots } : {}), ...(options.paused ? { paused: options.paused } : {}),
     patch: (threadId, messageId, text, card) => { const shown = cards.find((each) => each.id === messageId && each.threadId === threadId); if (shown) Object.assign(shown, { text, card }); } });
@@ -205,13 +205,6 @@ describe("publishing a page", () => {
     expect(f.cards.filter(({ card }) => card.state === "limit")).toHaveLength(1);
     await f.publish({ path: "three", threadId: "thread-2" });
     expect(f.cards.filter(({ card }) => card.state === "limit").map(({ threadId }) => threadId)).toEqual(["thread-1", "thread-2"]);
-  });
-
-  it("publishes as a Cloud home with a request signed by its bootstrap secret", async () => {
-    const f = setup({ home: true });
-    writeSite(join(f.work, "site"));
-    expect((await f.publish({ path: "site" })).status).toBe(200);
-    expect(f.service.minted).toEqual([{ action: "create", caller: "home" }]);
   });
 
   it("refuses a missing path, a path outside the working folder, a single file that isn't a page, and a folder without index.html", async () => {
@@ -449,7 +442,7 @@ describe("pages stored before the visibility setting", () => {
     const service = fakePagesService();
     service.pages.set(pageId, { title: "Old report", files: new Map() });
     signIn();
-    const pages = createPublishedPages({ dataDir: data, cloudHome: null, fetch: (input, init) => service.fetch(input, init),
+    const pages = createPublishedPages({ dataDir: data, fetch: (input, init) => service.fetch(input, init),
       pageOrigin: () => "https://cloud.example.test", patch: () => {} });
     const outcome = await pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: join(dir, "legacy-work", "site"), title: "Old report",
       roots: [join(dir, "legacy-work")], post: () => "m1" });
@@ -824,11 +817,6 @@ describe("pages access", () => {
     expect(() => applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: { url: "http://cloud.example.test/x", token: FAKE_DESKTOP_TOKEN } })).toThrow();
     expect(() => applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: { url: FAKE_TOKEN_URL, token: "dmz_xd_short" } })).toThrow();
     expect(applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: { url: FAKE_TOKEN_URL, token: FAKE_DESKTOP_TOKEN } })).toBe(true);
-  });
-
-  it("signs a home's request exactly as the Admin checks it", () => {
-    // The same vector is pinned in dmzbot-cloud tests/cloud-pages.test.ts.
-    expect(pagesHomeSignature("s".repeat(43), "cm-test-home", "1792670400", "nonce-nonce-nonce-1", '{"action":"create"}')).toBe("-l5MK4qJn3rjF4nxLQKYLk_YuRucAOsx_Ucrt1CcwTU");
   });
 });
 
