@@ -27,20 +27,17 @@ it("remembers at once, learns only what the person said, forgets everywhere, and
     [TIDY_MARKER]: '{"pairs": []}',
   }));
   const fixture = await launchVerificationServer({ ...process.env, TZ: "Asia/Kolkata", FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: learnerLog },
-    undefined, undefined, undefined, { scripted: true });
+    undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   const evidence = () => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
     : [];
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    const response = await fixture.api!(method, path, body);
     expect(response.status, `${method} ${path}`).toBe(status);
-    return response.json() as Promise<T>;
+    return response.body as T;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
   const turn = async (bot: { id: string; activeTaskId: string }, text: string, steps: Step[], reply: string) => {
     const before = evidence().length;
     writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps, reply } }));
@@ -50,8 +47,9 @@ it("remembers at once, learns only what the person said, forgets everywhere, and
     const row = evidence().at(-1);
     return { system: row.system as string, results: (row.evidence as Array<{ step?: Step; response: any }>).filter((entry) => entry.step).map((entry) => String(entry.response?.result?.content?.[0]?.text ?? "")) };
   };
-  const notes = async (botId: string) => (await api<{ text: string }>(`/api/bots/${botId}/memory/file?path=MEMORY.md`)).text;
-  const aboutMe = async () => String((await api("/api/config")).profile?.aboutMe ?? "");
+  // Notes and About you are the person's own layer (ADR 0011): /memory/mine and /api/me, not the bot's shared memory.
+  const notes = async (botId: string) => (await api<{ text: string }>(`/api/bots/${botId}/memory/mine/file?path=MEMORY.md`)).text;
+  const aboutMe = async () => String((await api("/api/me")).aboutMe ?? "");
   const captured = async (botId: string) => (await api(`/api/bots/${botId}/memory/upkeep`)).lastCapture?.at ?? 0;
   const learnerPrompts = () => existsSync(learnerLog) ? readFileSync(learnerLog, "utf8").trim().split("\n").filter(Boolean).map((line) => String(JSON.parse(line).prompt)) : [];
   try {
@@ -98,6 +96,7 @@ it("remembers at once, learns only what the person said, forgets everywhere, and
     for (const text of forgot.results) expect(text).not.toMatch(/MEMORY\.md|memory\//);
     expect(await notes(bot.id)).not.toMatch(/short answers|\(IST\)/);
     expect(await aboutMe()).not.toMatch(/short answers|\(IST\)/);
+    // In server mode a learned fact lives in the person's own About you (checked above), so the owner's learned list has nothing left to hold.
     expect((await api("/api/profile/learned")).learned).toEqual([]);
     // What it remembers never shows a note with a date and no words.
     expect((await notes(bot.id)).split("\n").filter((line) => /^- \d{4}-\d{2}-\d{2} · from [^·]* · ?$/.test(line))).toEqual([]);
