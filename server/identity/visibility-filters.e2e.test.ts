@@ -9,6 +9,7 @@ import { WebSocket } from "ws";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const KEY = "synthetic-testing-key-0123456789abcdef";
 type Bot = { id: string; threadId: string };
 type Group = { id: string; threadId: string };
 let server: IdentityServer, base: string;
@@ -53,7 +54,7 @@ const say = async (who: string, path: string, body: Record<string, unknown>) =>
   expect((await server.answer("POST", path, who, {}, { sendId: randomUUID(), ...body })).status).toBeLessThan(300);
 
 beforeAll(async () => {
-  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" });
+  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", DMZ_TEST_INTERNAL_CAPABILITY_KEY: KEY });
   base = /dmzbot server on (http:\/\/127\.0\.0\.1:\d+)/u.exec(server.output())![1]!;
   owner = server.ownerCookie();
   ana = server.cookieFor(["webhooks.create", "routines.create"]);
@@ -149,6 +150,15 @@ describe("a bot a person may not use", () => {
     expect(JSON.stringify(found.body)).not.toContain("layoffs");
   }, 60_000);
 
+  it("is not written about in a note kept from a room that fewer people can see", async () => {
+    // The helpdesk sits in a room with Payroll, which is now Ana's alone: what the room says is not the helpdesk's to keep.
+    const minted = await server.answer("POST", "/api/testing/internal-capability", undefined, { "x-dmzbot-test-capability": KEY }, { botId: pub.id, threadId: mixed.threadId });
+    expect(minted.status, JSON.stringify(minted.body)).toBe(201);
+    const note = await server.answer("POST", "/api/internal/memory/log", undefined, { authorization: `Bearer ${String(minted.body.token)}` }, { text: "SECRET-AFTER-77 noted" });
+    expect(note.status, JSON.stringify(note.body)).toBe(403);
+    expect(String(note.body.error)).toMatch(/visible to fewer people than you are/);
+  });
+
   it.each(["SSE", "WebSocket"])("sends them nothing of it live over %s, reactions included", async (transport) => {
     const open_ = (who: string) => {
       if (transport === "SSE") {
@@ -188,4 +198,42 @@ describe("a bot a person may not use", () => {
       hers.close();
     }
   }, 60_000);
+});
+
+describe("a bot made already restricted", () => {
+  it("is never shown to a person it was not made for, however it came: made, or brought in with a team", async () => {
+    const anaKey = ((await get(owner, "/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === "person1@example.test")!.key;
+    const theirs = server.stream(bia);
+    try {
+      await theirs.waitFor((event) => event.event === "hello");
+      const created = await server.answer("POST", "/api/bots", owner, {}, { name: "Layoffs Planning", visibility: "admins" });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const made = created.body.bot as Bot;
+      expect((await server.answer("POST", "/api/bots", owner, {}, { name: "Bad", visibility: { people: ["nope"] } })).status).toBe(400);
+      const manifest = { format: "dmzbot.team", version: 2, team: { name: "Copy", members: [{ key: "helper", name: "Copy helper", appearance: { color: "blue" } }] } };
+      const importWith = (visibility: string) => server.answer("POST", `/api/teams/import?visibility=${encodeURIComponent(visibility)}`, owner, {}, manifest);
+      const imported = await importWith(JSON.stringify({ people: [anaKey] }));
+      expect(imported.status, JSON.stringify(imported.body)).toBe(201);
+      const importedIds = (imported.body.bots as { id: string }[]).map((bot) => bot.id);
+      expect(importedIds.length).toBeGreaterThan(0);
+      expect((await importWith("nobody")).status).toBe(400);
+
+      const hers = (await get(ana, "/api/bots?messages=0") as { bots: Bot[] }).bots.map((bot) => bot.id);
+      for (const id of importedIds) expect(hers).toContain(id);
+      expect(hers).not.toContain(made.id);
+      const listed = (await get(owner, "/api/bots?messages=0") as { bots: Bot[] }).bots.map((bot) => bot.id);
+      for (const id of [made.id, ...importedIds]) expect(listed).toContain(id);
+      // Sent after, on a bot both use: once its line arrives, any line for the ones above would have.
+      const shared = await room("Marker room", [scout.id]);
+      await say(owner, `/api/groups/${shared.id}/messages`, { text: "Marker line", threadId: shared.threadId });
+      await expect.poll(() => JSON.stringify(theirs.events), { timeout: 20_000 }).toContain("Marker line");
+      const seen = JSON.stringify(theirs.events);
+      for (const hiddenMark of [made.id, made.threadId, "Layoffs Planning", "Copy helper", ...importedIds]) expect(seen).not.toContain(hiddenMark);
+      const bias = (await get(bia, "/api/bots?messages=0") as { bots: Bot[] }).bots.map((bot) => bot.id);
+      for (const id of [made.id, ...importedIds]) expect(bias).not.toContain(id);
+      for (const id of [made.id, ...importedIds]) expect((await server.answer("DELETE", `/api/bots/${id}`, owner)).status).toBe(200);
+    } finally {
+      theirs.close();
+    }
+  }, 90_000);
 });

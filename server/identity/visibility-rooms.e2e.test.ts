@@ -88,3 +88,56 @@ describe("a reaction", () => {
     expect(byOf(changed)).toEqual([[biaKey, "👍"], [anaKey, "👎"]]);
   });
 });
+
+describe("a room that held a restricted bot", () => {
+  const listed = async (who: string) => ((await server.answer("GET", "/api/bots?messages=0", who)).body.groups as (Group & { audienceFloor?: unknown })[]);
+
+  it("never widens because the bot left it; only an admin's reset does", async () => {
+    const early = await makeBot("Payroll Heron", { everyone: "chat", people: {} });
+    const desk = await makeBot("Front Wren", { everyone: "chat", people: {} });
+    const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Pay desk", memberIds: [early.id, desk.id] });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const hall = made.body.group as Group;
+    // The bot is restricted after the room was made, then leaves it.
+    expect((await server.answer("PUT", `/api/bots/${early.id}/access`, owner, {}, { everyone: "none", people: { [anaKey]: "chat" } })).status).toBe(200);
+    expect((await server.answer("PATCH", `/api/groups/${hall.id}`, owner, {}, { memberIds: [desk.id] })).status).toBe(200);
+    expect((await server.answer("GET", `/api/threads/${hall.threadId}/messages`, bia)).status).toBe(404);
+    expect((await listed(bia)).map((group) => group.id)).not.toContain(hall.id);
+    expect((await listed(ana)).map((group) => group.id)).toContain(hall.id);
+    expect((await server.answer("GET", `/api/threads/${hall.threadId}/messages`, ana)).status).toBe(200);
+    // Only who manages bots is told the floor.
+    expect((await listed(owner)).find((group) => group.id === hall.id)?.audienceFloor).toEqual({ people: expect.arrayContaining([anaKey]) });
+    expect(JSON.stringify((await listed(owner)).find((group) => group.id === hall.id)?.audienceFloor)).not.toContain(biaKey);
+    expect(JSON.stringify(await listed(ana))).not.toContain("audienceFloor");
+    // A member who may read the room does not widen it; the owner's reset does.
+    expect((await server.answer("PATCH", `/api/groups/${hall.id}`, ana, {}, { resetAudience: true })).status).toBe(403);
+    expect((await server.answer("PATCH", `/api/groups/${hall.id}`, owner, {}, { resetAudience: true })).status).toBe(200);
+    expect((await server.answer("GET", `/api/threads/${hall.threadId}/messages`, bia)).status).toBe(200);
+    expect((await listed(bia)).map((group) => group.id)).toContain(hall.id);
+  });
+});
+
+describe("bots with different audiences", () => {
+  it("do not reach each other as teammates, nor meet in a call", async () => {
+    const board = await makeBot("Board Heron", { everyone: "none", people: {} });
+    const roster = async (bot: Bot) => JSON.stringify((await server.answer("GET", `/api/bots/${bot.id}/system-prompt`, owner)).body);
+    // Same audience: teammates. Another: not, whichever way round, and widening the other changes nothing.
+    expect(await roster(onlyThem)).toContain("Benefits Lynx");
+    expect(await roster(onlyThem)).not.toContain("Board Heron");
+    expect(await roster(board)).not.toContain("Payroll Zebra");
+    expect((await server.answer("PUT", `/api/bots/${board.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+    expect(await roster(onlyThem)).not.toContain("Board Heron");
+    expect(await roster(board)).not.toContain("Payroll Zebra");
+
+    const later = Date.now() + 86_400_000, refusal = /Bots in one room must be visible to the same people/;
+    const call = (botIds: string[]) => server.answer("POST", "/api/calendar-calls", owner, {}, { name: "Comp committee", botIds, schedule: { type: "once", at: later }, durationMinutes: 10 });
+    const mixed = await call([shared.id, onlyThem.id]);
+    expect(mixed.status, JSON.stringify(mixed.body)).toBe(400);
+    expect(String(mixed.body.error)).toMatch(refusal);
+    const solo = await call([shared.id]);
+    expect(solo.status, JSON.stringify(solo.body)).toBe(201);
+    const moved = await server.answer("PATCH", `/api/calendar-calls/${(solo.body.call as { id: string }).id}`, owner, {}, { botIds: [shared.id, onlyThem.id] });
+    expect(moved.status).toBe(400);
+    expect(String(moved.body.error)).toMatch(refusal);
+  });
+});

@@ -93,6 +93,8 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/limit-resume.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/limit-resume.e2e.test.ts", "server/identity/personal-mcp.e2e.test.ts", "server/identity/personal-always-allow.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/visibility-filters.e2e.test.ts",
+  "server/identity/reaction-replies.e2e.test.ts",
+  "server/identity/search-access-change.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
   "server/identity/learned-facts.e2e.test.ts",
   "server/identity/lists-parity.e2e.test.ts",
