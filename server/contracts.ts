@@ -144,7 +144,7 @@ export interface SendTurnInput {
   noEngineImages?: true;
   /** A guest turn: no shell or command execution, no reads outside its folder. Sent only to drivers whose guestTurns is "confined". */
   guestConfined?: boolean;
-  /** Work from the person's other place while it may not run commands here (server/bot-link/far-side.ts): no shell,
+  /** Work from the person's other place while it may not run commands here: no shell,
    * command execution or reads outside the working folders, at the level `approvalMode` says (writes in the working
    * folder only). Sent only to drivers whose guestTurns is "confined". */
   linkLimited?: true;

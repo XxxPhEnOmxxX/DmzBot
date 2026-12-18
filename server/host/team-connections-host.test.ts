@@ -8,7 +8,6 @@ import type { AppConfig } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { personKey } from "../person-key.ts";
-import { excludedWorkspaceAuthPath } from "../workspace-backup-policy.ts";
 import { appsFromCreator } from "../inherited-apps.ts";
 import { APP_TOOLS_ENV } from "../connector-app-tools.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
@@ -376,7 +375,7 @@ describe("MCP servers each person connects", () => {
     expect((await host.turnMcp(BOT, "ada-chat", "g")).mail).toBeUndefined();
   });
 
-  it("keeps members' keys in a folder of its own that no backup carries", () => {
+  it("keeps members' keys in a folder of its own", () => {
     const { host, dataDir } = setup();
     adaConnected(host, dataDir);
     const folder = join(dataDir, "people-connections");
@@ -384,8 +383,6 @@ describe("MCP servers each person connects", () => {
       expect(statSync(folder).mode & 0o777).toBe(0o700);
       expect(statSync(join(folder, "mcp-keys.json")).mode & 0o777).toBe(0o600);
     }
-    for (const file of ["people-connections/mcp-keys.json", "people-connections/apps.json", `people-connections/mcp-oauth/${ADA}.json`]) expect(excludedWorkspaceAuthPath(file), file).toBe(true);
-    expect(excludedWorkspaceAuthPath("team-connection-scopes.json"), "the scopes hold no secret").toBe(false);
     host.forgetServer("mail");
     expect(readFileSync(join(folder, "mcp-keys.json"), "utf8")).not.toContain("ada-own-mail-key");
     expect(host.scopes.scope("mcp", "mail")).toBe("team");

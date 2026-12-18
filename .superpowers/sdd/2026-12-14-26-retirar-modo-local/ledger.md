@@ -1069,6 +1069,57 @@ Branch `dev/2026-12-14-26-p4a-lote-a`, saída da `main` em `795fedeb17`. Commits
 - `third_party/openmausbot/NOTICE:115` ainda cita `server/meetings/meetbot.ts`; atribuição de licença, não mexi.
 - Sobras sem efeito: a pasta `meetings` em `perf/disk-categories.ts`, o sinônimo "meetings" em `app-settings/registry-bots.ts`.
 
+## Passo 4a, lote B (branch `dev/2026-12-14-26-p4a-lote-b`, saída da `main` em `97dbe4d680`)
+
+Commits: `9ae48d9d34` (teste novo, nasce verde) e um por folha: envio e mudança de bot, elo entre bots e lugares, importação de setup, backup do workspace. Executado por quatro subagentes, um por folha, com escopos de arquivo fechados (o usuário pediu paralelizar em 18/12 ~01:00, memória `paralelizar-mudancas-entre-agentes`); eu fiquei com `server/index.ts`, `bundle-server.mjs`, `route-permissions`, catracas, `ci-scope` e a junção.
+
+### Decisões da Chefe (D1–D4)
+
+- D1: a dica "bots só trabalham juntos dentro de um lugar" sai inteira. Vermelho visto no código antigo (`not.toContain('only within one place')`); verde depois, em `identity/boot-schedules.e2e.test.ts`.
+- D2: `moved-paths-repair` e `workspace-backup-paths` saem. A linha B do plano ("caminhos movidos") caiu: sem chamador desde a 13-06 (`32929cd735`).
+- D3: saem só as asserções de `excludedWorkspaceAuthPath`, arquivo por arquivo. **Não há backup dentro do app: `deploy/update.sh` copia a pasta de dados inteira.**
+- D4: `login-handoff` sai com o passo do `ci.yml` e o smoke (`scripts/smoke-login-handoff.cjs`).
+- Dois e2e novos, verdes antes de remover: no boot, rotina agendada e check-back disparam; tarefa passada entre bots volta. Motivo: o modo servidor dependia de `moveFreeze.hold()` para ligar `routines`, `botWaits`, `checkBacks`, `proactive`, `memoryUpkeep`; agora `start()` direto, coberto pelo e2e.
+
+### Desvios do plano
+
+- `routes/cloud-computer-recovery.ts` FICA (reinicia/substitui o computador do Boat); a lista do plano estava errada.
+- Reduzidos, não apagados: `own-home.ts` (sai `here()` e o `dataDir`; `takesMove` fica por causa do e2e de lending), `move-back.ts` (só `desktopMainMover`), `setup-import.ts` (só a recusa de MCP por política e o zip enviado), `mcp-start-time.ts` (`launcherOf` ficou privado), `bot-logins.ts` (sai `receiveHandoff`).
+- `GET/POST /api/setup-import` saiu; fica o envio por zip (`setup-import-upload`, invariantes 1–9 portadas). `server/setup-import.e2e.test.ts` só testava as rotas removidas e saiu.
+- Saíram junto, por consequência: `deploy/e2e/own-server-link-ssh.mjs` e `scripts/testing/own-home-fixture.ts` (só testavam o elo); `docs/verification/{workspace-backups,company-backups,backup-responsiveness,own-home}.md`; sete chaves `server.rooms.linked*` nos catálogos; variável de teste `DMZ_TEST_LOOPBACK_CLOUD`; `claimRequest` de `webhook-ingress` e `bot-api-host` (só mudança e manutenção o usavam); `off /api/bot-link/*` e `/api/places/*`.
+- Ficam `off /api/workspace-backup/*` e as demais linhas que `src/` ainda chama (sai no 7).
+- `/api/internal/waits` e `coordinate_bots` com nome desconhecido: só "No bot with id or name…", sem apontar para outro lugar. Prompts do time conferidos byte a byte contra a versão anterior (despejo temporário, apagado).
+
+### Perdas de proteção (sem equivalente no modo servidor, só porque o recurso saiu)
+
+- Elo: sessão de elo restrita (`linkSessionRefusal`), nível limitado do trabalho vindo do outro lugar, nunca o mesmo bot ao vivo em dois lugares, linhagem do dono (`owner-lineage`).
+- Envio/mudança: porta privada de `login-handoff`, congelamento por mudança.
+- Backup: exclusão de credenciais, pasta secreta, chaves de membro, tokens de hook e histórico do registro, e remoção das conversas privadas de time. Não existe mais exportação no app.
+- Setup: rota só do dono em loopback; regras de link físico/FIFO só valem para disco próprio; zip com link ou arquivo especial é recusado.
+
+### Cruzamento com o lote C
+
+- `memory-dream.test.ts`: o B trocou `stampOwner` por mapa de remetentes; o C mexe em `cloud-lending`.
+- `own-home.ts`: o B tirou `here()`; o C tem `routineLendRefusal`/chaves de lending. `routes/computers.ts` não foi tocado pelo B.
+
+### Sobras sem efeito (não mexi)
+
+- `linkLimited` em `contracts.ts`, `shell-off.ts`, `engine-prestart.ts`, drivers `claude`/`codex` e seus testes: nada o preenche mais.
+- `dataEngine.release` (`server/data/engine.ts`), `memoryUpkeep.pause/resume` e os `isTicking` de rotinas/esperas/check-backs: só o gate do backup os chamava.
+- `self-help-host` pede `places` e `index.ts` passa `() => []`.
+- `storeImportedSkills` sem escritor de produção; `locate/placesFor/skillFolderAllowed` e a guarda do macOS em `setup-import.ts` ficaram sem efeito.
+- `src/lib/setup-import.ts` ainda chama `/api/setup-import`; `src/` chama `/api/workspace-backup/*` (passo 7).
+- `electron/` não foi tocado (sobem o servidor até o 4b); só `electron/own-places.node-test.mjs` ganhou uma constante local no lugar do import apagado. As entradas mortas da catraca `electron-import` saíram.
+- `packages/phone-protocol/src/environment.ts` cita arquivos apagados em comentário.
+- `scripts/smoke-packaged-server.mjs`: portão de loopback trocado (POST `/api/bots`, 201 no desktop, 403 em confiança de serviço); só `node --check`, não executado.
+
+### Verificação do lote B
+
+- Antes de remover: boot-schedules 2/2, ci-scope 230, linha B (setup-import-upload, identity/setup-import.e2e, routes/config-reload, setup-import) 42/42; D1 vermelho no código antigo.
+- Depois: `typecheck`, `lint`, `i18n:check` limpos; catracas (electron-import, route-permission, verification-docs, fixture-mode, late-body, admin-scope, file-size, ci-scope, grok-bot-retired, parent-port, registry-folder, bot-box/env, vocabulary) verdes.
+- 156 arquivos de unidade (testes tocados e os que importam os módulos tocados): 3434 passaram, 1 vermelho (`environment.test.ts`, esperava `moveBack`), corrigido e 11/11.
+- e2e (35 arquivos escolhidos por `coordinate_bots`, `bot_idle`, `message_person`, check-back, wait_until): em duas rodadas a VM estourou o teto de 25 min da vaga sem resumo final; 0 vermelhos entre os ~320 casos que terminaram. Sem resultado completo: `check-backs`, `waits`, `self-help` (parciais) e 20 e2e menores que não chegaram a rodar (bot-visibility, card-answerers, chief-level-*, department-wall, handoff-status, start-thread-routing, talk-server, usage-*, webhook-restart, external-runtime, routine-same-conversation, cache-keepwarm-*). Ficam para o CI.
+- `smoke-packaged-server.mjs` (portão de loopback trocado) não foi executado.
 ## Paridade antes do 4b — exec-paridade (18/12)
 
 Branch `dev/2026-12-14-26-paridade`, saída da `main` de 17/12 (#125). A tabela de 17/12 foi conferida linha a linha no código de hoje: boa parte já tinha entrado. Só o que abaixo mudou ou ficou aberto.

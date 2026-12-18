@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import test from "node:test";
 
-import { peerKey } from "../server/bot-link/protocol.ts";
 import { isPlaceKey } from "../shared/place-ids.ts";
 import { ownPlaceKey, parseSeen, PLACES_EVERY_MS, placesSeenFile, RECONNECTING_MS } from "./own-places.mjs";
 import { createPlacesTogether, installPlacesTogether, PREVIEW_MAX } from "./places-together.mjs";
 
+const peerKey = (id) => createHash("sha256").update(id).digest("hex").slice(0, 8);
 const CLOUD = "https://mine.cloud.test";
 const SELF = "00000000-0000-4000-8000-000000000000";
 const ID_A = "a3f1c2d4-0000-4000-8000-000000000001", ID_B = "a3f1c2d4-0000-4000-8000-000000000002", ID_C = "a3f1c2d4-0000-4000-8000-000000000003";

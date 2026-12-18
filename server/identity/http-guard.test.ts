@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { json } from "../harness/http.ts";
 import { createPageFiles } from "../page-files.ts";
-import { servedFileHeaders } from "../places/place-proxy.ts";
 import { createChatAppRoutes } from "../routes/chat-apps.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import { createTeamFilesRoutes } from "../routes/team-files.ts";
@@ -60,8 +59,6 @@ beforeAll(async () => {
     if (path.startsWith("/api/threads/")) return void route(chatApps, req, res, url);
     if (path.startsWith("/api/theme-assets/")) return void route(themes, req, res, url);
     if (pageFiles.serve(req, res, path, req.method!)) return;
-    // place-proxy writes these headers on what it relays (place-proxy.ts).
-    if (path === "/place") return void res.writeHead(200, servedFileHeaders({ headers: new Headers({ "content-type": "text/html" }) })).end();
     if (path === "/api/identity/own") return void res.writeHead(200, { "cache-control": "public", "x-content-type-options": "none" }).end();
     if (path === "/api/plain") return json(res, 200, {});
     if (!serveStatic(res, path, dir, req)) res.writeHead(404).end();
@@ -85,7 +82,6 @@ describe("the headers of server mode", () => {
   it.each([
     ["team-files", "/api/team-files/file?path=page.html", "sandbox; default-src 'none'"],
     ["chat-apps", "/api/threads/t/messages/m/app/download", "sandbox"],
-    ["place-proxy", "/place", "sandbox; default-src 'none'"],
     ["themes", "/api/theme-assets/mine/logo.svg", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox"],
     ["page-files", "/api/page-files/unknown/index.html", "sandbox allow-scripts; default-src 'none'"],
   ])("leave the sandbox of %s as it is", async (_name, path, policy) => {

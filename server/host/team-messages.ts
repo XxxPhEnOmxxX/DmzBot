@@ -324,7 +324,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
         const body = placeBodySchema.safeParse(await ctx.readBody());
         if (!body.success) return ctx.json(ctx.res, 400, { error: `message_person needs message (up to ${MESSAGE_PERSON_MAX} characters).` });
         const to = body.data.to ?? "";
-        const target = to ? messagePersonTarget({ bots: () => store.bots, personNames: deps.named?.personNames ?? (() => []), ...(deps.named?.elsewhere ? { elsewhere: deps.named.elsewhere } : {}) }, ctx.botId, ctx.threadId, to) : "person";
+        const target = to ? messagePersonTarget({ bots: () => store.bots, personNames: deps.named?.personNames ?? (() => []) }, ctx.botId, ctx.threadId, to) : "person";
         if (target !== "person" && target) return ctx.json(ctx.res, 409, { error: target.refusal });
         const sent = deps.place.message(ctx.botId, ctx.threadId, body.data.message);
         // There is one person here: a name that is no bot's still reaches them, and the bot is told so, never left waiting on "Bob".
