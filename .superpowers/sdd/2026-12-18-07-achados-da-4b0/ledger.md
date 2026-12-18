@@ -1,0 +1,33 @@
+# Ledger: achados da migração dos testes do modo local (2026-12-18-07)
+
+Aprovações: desenho da etapa 1 aceito pela Chefe (18/12); resposta "Sim" do usuário ao item 2 em [`#registro-do-bot-apagado-para-quem-criou`](../../../docs/changes/decisions.md#registro-do-bot-apagado-para-quem-criou). Critério: [`#retirada-nao-perde-funcionalidade`](../../../docs/changes/decisions.md#retirada-nao-perde-funcionalidade) e ADR 0011.
+
+## Veredito por item
+
+| Item | Veredito | Prova (arquivo:linha na `origin/main`) | Saída |
+| --- | --- | --- | --- |
+| 1 app-settings, chave da xAI | defeito | `server/app-settings/host.ts:187` recusava o cartão secreto a todos no servidor; `needs()` e `permissions.ts:13-17` já mapeiam `keys.*` para `providers.manage` | corrigido: `asker(turn)` em `server-turn.ts`; e2e Ana (com `providers.manage`) recebe, Beto (membro) e Ana em sala, não |
+| 2 auditoria do bot apagado | perda decidida pelo usuário | `private-records.ts:62`, `deleted-owners.ts:68-73`, `audience.ts:125-143` | "Sim" do usuário; `threadGone` guarda a pessoa também com o bot inteiro apagado; Rui lê, Ana (admin) vê "private" |
+| 3 `holdIncludedServices` | desenho, já decidido | `included-services.ts:69-72` zerava o relé antes do `ed66706f15` (o commit só trocou `CLOUD_ENV` por `process.env`, `index.ts:658`); `hostingCredential()` é sempre `null` (`:100`) | sem código. Âncoras: retirada dos serviços do OpenMausBot (2026-12-09-10, [decisão de 2026-12-10](../../../docs/changes/decisions.md) "Retirar as conexões com os serviços do OpenMausBot na mudança 10"), [`#achados-da-15-07`](../../../docs/changes/decisions.md#achados-da-15-07) e a retirada do Cloud (2026-12-13-06). Limpar o código morto e o e2e do relé é tarefa à parte |
+| 4 `bulk-delete-tasks` | sem perda | o 404 da requisição inteira foi corrigido no `d436e80d74` (`bot-visibility.ts:493`); `routes/tasks.ts:255-274` devolve `refused` por id; o 404 que resta é a catraca `team-private.ts:33`, igual para id alheio e inexistente de propósito | travado por `deleted-conversations.e2e.test.ts:192-215` (Ana e Bia; `refused.body` igual a `unknown.body`; tombstone dá `not-found` por id) |
+| 5 aviso de gasto do tidy | sem perda | `index.ts:1164` manda `threadId` nulo por pessoa; `notify.ts:25-34`; id fantasma do tidy em `side-jobs.ts:174-190`; o cliente trata em `notification-click.ts:31` | `notify.test.ts:218-224`; o membro sem `usage.manage` não recebe o aviso (spend-cap-api) |
+| 6 "No department" | defeito (texto, nos dois modos) | `TeamDialog.tsx:35` usava `team.noDepartment`; o botão do canvas diz "General" (`TeamCanvas.tsx:514`) | corrigido: título "Move bots to General"; `NewBotDialog` fica |
+| 7 Chief numa sala e thread privada | desenho (ADR 0011 §2.1 e §2.2), com defeito de texto | `index.ts:12622` respondia 404 "no such thread" | 403 com o motivo, sem título nem dono (`server/host/retry-refusal.ts`); a recusa de reenviar continua |
+| 8 atribuição de uso à segunda pessoa | defeito | `quota-switch.ts:208,362` e `host/quota-switch.ts:41` reenviavam sem `trigger`; `index.ts:7077` só grava `turnTriggers` com `trigger`; o gasto lia o último (`index.ts:4832,6228,6289`) | corrigido: `noteTrigger` guarda o `trigger` por mensagem; fallback do remetente, nunca o de outra pessoa. O sign-in resume já guarda o `trigger` por espera (`sign-in-resume.ts:30`), sem mudança |
+| 9 rota `guarded` | desenho, já decidido | ADR 0012:49 e spec `autoridade-dos-agentes` :127 e :246 deixam `guarded`/`requests`/`interrupt` desligadas; nada no repositório chama `/messages/guarded` (`request-auth.ts:77-83`: só o worker de Slack da Cloud) | sem código. O vínculo `requestMessageId` e a idempotência por `sendId` seguem no caminho comum (`index.ts:6376,7095-7114`, `bot-messages.ts`). Perdem-se só `guarded_permissions`, `guarded_branch`, os recibos `requests/<id>`, `interrupt` e `onBehalfOf`. Âncoras: retirada do Cloud e dos serviços (2026-12-09-10, 2026-12-13-06). Os blocos locais de `full-access-workflows`, `live-call` e `main-thread` que citam esta mudança saem com o 4b |
+
+## Commits
+
+| Passo | Commit |
+| --- | --- |
+| Item 6 | no `git log` da branch |
+| Decisão e ADR do item 2 | idem |
+| Item 1 | idem |
+| Item 2 | idem |
+| Item 7 | idem |
+| Item 8 | idem |
+
+## Lacunas
+- Item 2: o teste é de módulo (`createPrivateRecords` com `VisibleSet`); falta um e2e de servidor do D5, que confirmaria que o store emite `thread.deleted` por conversa ao apagar o bot inteiro (`store.ts:1408`).
+- Item 8: o teste é unitário no host (duas pessoas); não há e2e com dois usuários reais, e os e2e de cota existentes passam.
+- Tela do item 6: o e2e `team-canvas-ui` já esperava "General" nesta base; não rodou (sem Chrome na VM).
