@@ -210,4 +210,31 @@ describe("a card several people read", () => {
     const answer = await respond(manager, hall.threadId, card);
     expect([answer.status, answer.body.error]).toEqual([200, undefined]);
   }, 90_000);
+
+  const decisions = async () => (await server.answer("GET", "/api/decisions", owner)).body.decisions as { requestId: string; decision: string; actor: unknown }[];
+  const settled = async (threadId: string, requestId: string, reader = owner) => (await lines(threadId, reader)).find((line) => line.card?.requestId === requestId && line.card.answeredBy)?.card?.answeredBy;
+
+  it("records who answered, in the decision log and on the settled card, for the sender and for the owner", async () => {
+    for (const [who, behavior, verdict] of [[ana, "allow", "user-approved"], [owner, "deny", "user-denied"]] as const) {
+      // A room of its own each time: a second request in one room would only queue behind the running turn.
+      const hall = await roomOf(`Recorded ${verdict}`, owner, [await freshBot(`Recorder ${verdict}`)]);
+      const card = (await cardFrom(await launchedBy(() => post(ana, hall, "run it")), hall.threadId)).card!.requestId!;
+      expect((await respond(who, hall.threadId, card, behavior)).status).toBe(200);
+      // A session's email is not written in server mode: the person's account id and name are.
+      await expect.poll(async () => (await decisions()).find((row) => row.requestId === card && row.decision === verdict)?.actor)
+        .toEqual({ kind: "session", sessionId: expect.any(String), label: expect.any(String), userId: expect.any(String) });
+      await expect.poll(() => settled(hall.threadId, card)).toEqual({ kind: "session", name: expect.any(String), person: expect.stringMatching(/^p_/u) });
+    }
+  }, 120_000);
+
+  it("never shows who started a conversation in a task, a room's task or the bot list", async () => {
+    const bot = await freshBot("Hidden");
+    const rita = server.cookieFor(["rooms.create"]);
+    const task = await server.answer("POST", `/api/bots/${bot}/tasks`, ana, {}, { title: "Ana's thread" });
+    expect(task.status, JSON.stringify(task.body)).toBe(201);
+    const hall = await roomOf("Hidden room", rita, [bot]);
+    const roomTask = await server.answer("POST", `/api/groups/${hall.id}/tasks`, rita, {}, { title: "Rita's thread" });
+    expect(roomTask.status, JSON.stringify(roomTask.body)).toBe(201);
+    for (const seen of [task.body, roomTask.body, (await server.answer("GET", "/api/bots?messages=0", ana)).body, (await server.answer("GET", "/api/bots?messages=0", owner)).body]) expect(JSON.stringify(seen)).not.toContain("startedBy");
+  }, 90_000);
 });
