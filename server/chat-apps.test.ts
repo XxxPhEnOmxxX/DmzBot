@@ -9,9 +9,10 @@ import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
 import { APP_HELPER_SOURCE, APP_ROOM_HELPER_SOURCE } from "../shared/app-frame/helper.ts";
 import { AppDocs } from "./app-docs.ts";
 import {
-  appContextBlock, appDocument, AppMessageRate, createAppCard, createChatApps, pageVersion, prepareAppMessage, publishablePage, rowRate, setAppContext,
-  showPublishedPage, withAppContext, type ChatApps,
+  appContextBlock, appDocument, AppMessageRate, openAppDocument, createAppCard, createChatApps, pageVersion, prepareAppMessage, publishablePage, rowRate, setAppContext,
+  showPublishedPage, withAppContext, type AppViewer, type ChatApps,
 } from "./chat-apps.ts";
+import { appBlockedText } from "../shared/app.ts";
 import { folderPageCsp } from "../shared/app-frame/csp.ts";
 import { PageBundleError, readPageBundle } from "./pages/bundle.ts";
 import { createAgentCard, type AgentCardStore } from "./chat-widgets.ts";
@@ -546,6 +547,44 @@ describe("appDocument", () => {
     const live = appDocument({ store, docs, threadId: THREAD, messageId: "m1", mcpAccess: () => ({ can: { serverTools: true, serverResources: true, message: true, openLinks: true, modelContext: true } }) })!;
     expect(live.can.serverTools).toBe(true);
     expect(live).not.toHaveProperty("blocked");
+  });
+
+  it("asks the MCP side with who is looking, and shows the reason it answers with for someone else's own server", () => {
+    const { store, docs } = setup();
+    const stored = docs.put({ source: "mcp", html: "<p>view</p>", data: { tool: { name: "list-files" }, network: { connect: [], resources: [] } } });
+    if (!stored.ok) throw new Error("not stored");
+    store.appendMessage(THREAD, { role: "bot", kind: "app", text: "Drive · Files", app: { v: 1, source: "mcp", title: "Files", doc: stored.doc, rev: 0, bytes: 11, border: true, network: { connect: [], resources: [] }, mcp: { server: "drive", serverTitle: "Drive", tool: "list-files", resourceUri: "ui://drive/view" } } });
+    const closed = { serverTools: false, serverResources: false, message: true, openLinks: true, modelContext: true };
+    const mcpAccess = vi.fn((_row: unknown, _thread: string, viewer: AppViewer) => viewer.person === "ada"
+      ? { can: { ...closed, serverTools: true, serverResources: true } }
+      : { can: closed, blocked: { reason: "not-yours" as const, text: appBlockedText("not-yours", "Drive") } });
+    const ada = appDocument({ store, docs, threadId: THREAD, messageId: "m1", mcpAccess, viewer: { person: "ada" } })!;
+    expect(ada.can.serverTools).toBe(true);
+    expect(ada).not.toHaveProperty("blocked");
+    const ben = appDocument({ store, docs, threadId: THREAD, messageId: "m1", mcpAccess, viewer: { person: "ben" } })!;
+    expect(ben.can).toMatchObject({ serverTools: false, serverResources: false });
+    expect(ben.blocked).toEqual({ reason: "not-yours", text: "This screen uses someone else's own account on Drive" });
+    // No viewer named (this computer's own window): the person is null, never the bot's owner.
+    appDocument({ store, docs, threadId: THREAD, messageId: "m1", mcpAccess });
+    expect(mcpAccess).toHaveBeenLastCalledWith(expect.anything(), THREAD, { person: null });
+  });
+
+  it("opens a document with an access that is worked out later, for a server each person connects", async () => {
+    const { store, docs } = setup();
+    const stored = docs.put({ source: "mcp", html: "<p>view</p>", data: { tool: { name: "list-files" }, network: { connect: [], resources: [] } } });
+    if (!stored.ok) throw new Error("not stored");
+    store.appendMessage(THREAD, { role: "bot", kind: "app", text: "Notes · List", app: { v: 1, source: "mcp", title: "List", doc: stored.doc, rev: 0, bytes: 11, border: true, network: { connect: [], resources: [] }, mcp: { server: "notes", tool: "list-files" } } as never });
+    const closed = { serverTools: false, serverResources: false, message: true, openLinks: true, modelContext: true };
+    const later = vi.fn(async (_row: unknown, _thread: string, viewer: AppViewer) => viewer.person === "ada"
+      ? { can: { ...closed, serverTools: true, serverResources: true } }
+      : { can: closed, blocked: { reason: "not-yours" as const, text: appBlockedText("not-yours", "Notes") } });
+    const ada = await openAppDocument({ store, docs, threadId: THREAD, messageId: "m1", later, viewer: { person: "ada" } });
+    expect(ada?.can.serverTools).toBe(true);
+    const ben = await openAppDocument({ store, docs, threadId: THREAD, messageId: "m1", later, viewer: { person: "ben" } });
+    expect(ben?.blocked?.reason).toBe("not-yours");
+    expect(ben?.can.serverTools).toBe(false);
+    // What it cannot decide stays closed: no later access at all is the read-only answer.
+    expect((await openAppDocument({ store, docs, threadId: THREAD, messageId: "m1" }))?.blocked?.reason).toBe("server-removed");
   });
 });
 

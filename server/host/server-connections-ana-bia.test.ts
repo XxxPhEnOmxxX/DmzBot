@@ -61,7 +61,7 @@ async function setup() {
   const host = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
     server: {
-      available: () => true, manages: () => false, active: (person) => !disabled.has(person), canChat: () => true,
+      available: () => true, manages: () => false, active: (person) => !disabled.has(person), mayConnect: () => true, canChat: () => true,
       botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [],
     },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",

@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { APP_LIMITS, APP_MIME, type AppPayload } from "../shared/app.ts";
 import { createChatApps, type ChatApps } from "./chat-apps.ts";
-import { APP_WRITE_DECLINED, createChatAppsMcp, type ChatAppsMcp, type ChatAppsMcpOAuth, type ChatAppsMcpStore } from "./chat-apps-mcp.ts";
+import { APP_WRITE_DECLINED, createChatAppsMcp, type ChatAppsMcp, type ChatAppsMcpDeps, type ChatAppsMcpOAuth, type ChatAppsMcpStore } from "./chat-apps-mcp.ts";
 import { createAgentCard } from "./chat-widgets.ts";
 import { createConnectorGate, type ConnectorCaller } from "./connector-gate.ts";
 import type { McpServerSpec } from "./contracts.ts";
+import type { HeldMcp } from "./host/person-mcp-view.ts";
 import { McpOAuthManager, withMcpSignIn } from "./mcp-oauth.ts";
 import { probeMcpServer, SIGN_IN_CHECK_TOOL } from "./mcp-probe.ts";
 import type { McpRpcRequest } from "./routes/chat-apps.ts";
@@ -36,7 +37,7 @@ const REPORT = {
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const step of cleanup.splice(0).reverse()) await step(); });
 
-function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]; servers?: Record<string, Record<string, unknown>>; scope?: BotRecord["toolScope"]; approval?: "ask" | "full"; needsSignIn?: string[]; probe?: typeof probeMcpServer; oauth?: ChatAppsMcpOAuth; startupProbes?: boolean; probeAs?: (server: { bot?: string }) => { id?: string; cwd?: string } } = {}) {
+function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]; servers?: Record<string, Record<string, unknown>>; scope?: BotRecord["toolScope"]; approval?: "ask" | "full"; needsSignIn?: string[]; probe?: typeof probeMcpServer; oauth?: ChatAppsMcpOAuth; startupProbes?: boolean; probeAs?: (server: { bot?: string }) => { id?: string; cwd?: string }; personMcp?: ChatAppsMcpDeps["personMcp"]; personal?: string[] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-chat-apps-mcp-"));
   cleanup.push(() => removeTempDir(dataDir));
   const threads = new Map<string, Message[]>();
@@ -68,7 +69,7 @@ function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]
   const mcp: ChatAppsMcp = createChatAppsMcp({
     store, apps,
     storedServers: () => servers,
-    mountedServers: () => Object.fromEntries(Object.entries(servers).filter(([, server]) => server.enabled !== false).map(([name, server]) => {
+    mountedServers: () => Object.fromEntries(Object.entries(servers).filter(([name, server]) => server.enabled !== false && !options.personal?.includes(name)).map(([name, server]) => {
       const { enabled: _enabled, apps: _apps, ...spec } = server;
       return [name, ("url" in spec ? { headers: {}, ...spec } : { args: [], env: {}, ...spec }) as McpServerSpec];
     })),
@@ -76,6 +77,7 @@ function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]
     startupProbes: options.startupProbes ?? false,
     ...(options.probe ? { probe: options.probe } : {}),
     ...(options.probeAs ? { probeAs: options.probeAs } : {}),
+    ...(options.personMcp ? { personMcp: options.personMcp } : {}),
     ...(options.keys ? { keys: options.keys } : {}),
     log: (line) => lines.push(line),
   });
@@ -84,7 +86,7 @@ function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]
     mcp.recordMcpAppCall({ bot, threadId, input, ...(authored ? { authored } : {}) });
   const row = (id: string, threadId = THREAD) => rows(threadId).find((message) => message.id === id) as Message & { app: AppPayload };
   const rpc = (messageId: string, method: McpRpcRequest["method"], params: Record<string, unknown> = {}) =>
-    mcp.rpc({ auth: { kind: "loopback" } as never, bot, threadId: THREAD, row: row(messageId), method, params });
+    mcp.rpc({ auth: { kind: "loopback" } as never, viewer: { person: null }, bot, threadId: THREAD, row: row(messageId), method, params });
   return { store, apps, mcp, bot, servers, rows, row, record, rpc, lines };
 }
 
@@ -270,7 +272,7 @@ describe("rpc", () => {
     delete servers.board;
     expect((await rpc("m1", "tools/list")).body).toMatchObject({ blocked: { reason: "server-removed" } });
     const page = store.appendMessage(THREAD, { role: "bot", kind: "app", text: "x", app: { v: 1, source: "html", title: "p", doc: "", rev: 0, bytes: 0, border: true, network: { connect: [], resources: [] } } });
-    expect((await mcp.rpc({ auth: {} as never, bot, threadId: THREAD, row: row(page.id), method: "tools/list", params: {} })).status).toBe(404);
+    expect((await mcp.rpc({ auth: {} as never, viewer: { person: null }, bot, threadId: THREAD, row: row(page.id), method: "tools/list", params: {} })).status).toBe(404);
   }, 30_000);
 
   it("answers 401 with the server to sign in to, when sign-in is due or the server refuses the credentials", async () => {
@@ -480,6 +482,135 @@ describe("a server that lists tools before anyone signs in", () => {
     expect(oauth.authState("open", fake.url)).toBe("none");
   });
 });
+
+describe("a server each person connects, for the screen of an app", () => {
+  const SHOWN = { ...REPORT, server: "notes" };
+  type Refusal = "not-yours" | "disconnected" | "no-access";
+
+  async function personal(options: { holds?: () => boolean; oauthCalls?: string[] } = {}) {
+    const fake = await startFakeHttpMcp({
+      tools: [{ name: "show_board", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: BOARD_URI } } }],
+      resources: [{ uri: BOARD_URI, mimeType: APP_MIME, text: "<h1>hers</h1>" }],
+    });
+    cleanup.push(() => fake.close());
+    const state: { refusal: Refusal | null; holds: () => boolean } = { refusal: null, holds: options.holds ?? (() => true) };
+    const held = (person: string): HeldMcp => ({ spec: { type: "http", url: fake.url, headers: { "x-key": `${person}-key` } }, person, holds: () => state.holds() });
+    const personMcp = {
+      isOwn: (name: string) => name === "notes",
+      forTurn: vi.fn(async (_bot: unknown, _thread: string, generation: string, name: string) => (name === "notes" && generation.startsWith("g-") ? held(generation.slice(2)) : null)),
+      forViewer: vi.fn(async (_bot: unknown, _thread: string, person: string | null, name: string): Promise<HeldMcp | { refused: Refusal }> =>
+        (name !== "notes" ? { refused: "no-access" } : person !== "ada" ? { refused: "not-yours" } : state.refusal ? { refused: state.refusal } : held("ada"))),
+    };
+    const oauth: ChatAppsMcpOAuth = {
+      authState: (name) => { options.oauthCalls?.push(`authState:${name}`); return "none"; },
+      accessToken: async (name) => { options.oauthCalls?.push(`accessToken:${name}`); return "company-token"; },
+      requireSignIn: () => {},
+    };
+    const ctx = setup({ servers: { notes: { type: "http", url: fake.url, enabled: true } }, personal: ["notes"], personMcp: personMcp as never, oauth });
+    const shown = (generation = "g-ada") => ctx.mcp.recordMcpAppCall({ bot: ctx.bot, threadId: THREAD, input: SHOWN, generation });
+    const asViewer = (messageId: string, method: McpRpcRequest["method"], params: Record<string, unknown> = {}, person: string | null = "ada") =>
+      ctx.mcp.rpc({ auth: { kind: "loopback" } as never, viewer: { person }, bot: ctx.bot, threadId: THREAD, row: ctx.row(messageId), method, params });
+    return { ...ctx, fake, state, personMcp, shown, asViewer };
+  }
+
+  it("writes a row from the turn of the person it was connected for, reading the page with her own key", async () => {
+    const { shown, fake, row, personMcp, record } = await personal();
+    expect(await shown()).toEqual({ ok: true, messageId: "m1" });
+    expect(row("m1").app).toMatchObject({ mcp: { server: "notes" }, doc: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(fake.seenHeaders.some((headers) => headers["x-key"] === "ada-key")).toBe(true);
+    expect(fake.seenHeaders.every((headers) => headers["x-key"] === "ada-key")).toBe(true);
+    expect(personMcp.forTurn).toHaveBeenCalledWith(expect.objectContaining({ id: "bot-scout" }), THREAD, "g-ada", "notes");
+    // no generation, or a turn that holds no such server: no row
+    const before = fake.seenHeaders.length;
+    expect(await record(SHOWN)).toMatchObject({ ok: false, status: 404 });
+    expect(await shown("elsewhere")).toMatchObject({ ok: false, status: 404 });
+    expect(fake.seenHeaders.length).toBe(before);
+  }, 30_000);
+
+  it("does not share a page read for Ada with Ben, even for the same server and uri", async () => {
+    const { shown, fake } = await personal();
+    await shown("g-ada");
+    await shown("g-ben");
+    expect(fake.reads).toEqual([BOARD_URI, BOARD_URI]);
+    expect(fake.seenHeaders.filter((headers) => headers["x-key"] === "ben-key").length).toBeGreaterThan(0);
+    await shown("g-ada");
+    expect(fake.reads).toHaveLength(2);
+  }, 30_000);
+
+  it("refuses Ben opening Ada's screen as not-yours, with no request to the server", async () => {
+    const { shown, asViewer, mcp, row, fake } = await personal();
+    await shown();
+    const seen = fake.seenHeaders.length;
+    const answer = await asViewer("m1", "tools/list", {}, "ben");
+    expect(answer).toMatchObject({ status: 410, body: { blocked: { reason: "not-yours" } } });
+    expect(answer.body).not.toHaveProperty("signIn");
+    expect(await asViewer("m1", "tools/list", {}, null)).toMatchObject({ status: 410, body: { blocked: { reason: "not-yours" } } });
+    expect(await mcp.viewerAccess(row("m1"), THREAD, { person: "ben" })).toMatchObject({ can: { serverTools: false }, blocked: { reason: "not-yours" } });
+    expect(fake.seenHeaders.length).toBe(seen);
+  }, 30_000);
+
+  it("tells Ada her connection is gone, never offering the company's sign-in", async () => {
+    const oauthCalls: string[] = [];
+    const { shown, asViewer, state, mcp, row, fake } = await personal({ oauthCalls });
+    await shown();
+    oauthCalls.length = 0;
+    const seen = fake.seenHeaders.length;
+    state.refusal = "disconnected";
+    const answer = await asViewer("m1", "tools/call", { name: "show_board", arguments: {} });
+    expect(answer).toMatchObject({ status: 410, body: { blocked: { reason: "disconnected" } } });
+    expect(answer.body).not.toHaveProperty("signIn");
+    expect(await mcp.viewerAccess(row("m1"), THREAD, { person: "ada" })).toMatchObject({ blocked: { reason: "disconnected" } });
+    state.refusal = "no-access";
+    expect(await asViewer("m1", "tools/list")).toMatchObject({ status: 410, body: { blocked: { reason: "server-removed" } } });
+    expect(oauthCalls).toEqual([]);
+    expect(fake.seenHeaders.length).toBe(seen);
+  }, 30_000);
+
+  it("serves Ada her own tools, then stops a call when her connection ends between the list and the call", async () => {
+    let live = true;
+    const { shown, asViewer, fake, state } = await personal();
+    state.holds = () => live;
+    await shown();
+    expect(await asViewer("m1", "tools/call", { name: "show_board", arguments: {} })).toMatchObject({ status: 200 });
+    const ran = fake.calls.length;
+    // holds() answers true for the list and false at the call
+    let asked = 0;
+    state.holds = () => (asked += 1) <= 1;
+    expect(await asViewer("m1", "tools/call", { name: "show_board", arguments: {} })).toMatchObject({ status: 410, body: { blocked: { reason: "disconnected" } } });
+    expect(fake.calls).toHaveLength(ran);
+    live = false;
+    state.holds = () => live;
+    expect(await asViewer("m1", "resources/read", { uri: BOARD_URI })).toMatchObject({ status: 410, body: { blocked: { reason: "disconnected" } } });
+  }, 30_000);
+
+  it("keeps a company server of the same kind as it was: no person's check, the company's sign-in", async () => {
+    const { shown, record, personMcp, row, rpc, mcp } = await personal();
+    await shown();
+    personMcp.forTurn.mockClear();
+    personMcp.forViewer.mockClear();
+    const plain = setup({ personMcp: personMcp as never });
+    await plain.record();
+    expect(await plain.rpc("m1", "tools/call", { name: "show_board", arguments: { cards: 5 } })).toMatchObject({ status: 200 });
+    expect(personMcp.forTurn).not.toHaveBeenCalled();
+    expect(personMcp.forViewer).not.toHaveBeenCalled();
+    expect(plain.mcp.access(plain.row("m1"), THREAD)).toEqual({ can: { serverTools: true, serverResources: true, message: true, openLinks: true, modelContext: true } });
+    void record; void row; void rpc; void mcp;
+  }, 30_000);
+
+  it("probes the server of a person with her own spec, only from a turn that holds it", async () => {
+    const { mcp, bot, fake, personMcp } = await personal();
+    const spec: McpServerSpec = { type: "http", url: fake.url, headers: { "x-key": "ada-key" } };
+    expect(mcp.turnMounts({ notes: spec })).toEqual({});
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.seenHeaders).toEqual([]);
+    mcp.turnMounts({ notes: spec }, undefined, { bot, threadId: THREAD, generation: "g-ada" });
+    await vi.waitFor(() => expect(mcp.catalog.get("notes", spec)?.apps).toBe(true), { timeout: 20_000 });
+    expect(personMcp.forTurn).toHaveBeenCalledWith(bot, THREAD, "g-ada", "notes");
+    expect(fake.seenHeaders.every((headers) => headers["x-key"] === "ada-key")).toBe(true);
+    expect(mcp.turnMounts({ notes: spec })).toEqual({ mcpApps: { notes: { extension: true } } });
+  }, 30_000);
+});
+
 
 describe("a bot page's call to one of its bot's MCP servers, through the connector gate", () => {
   const gateFor = (mcp: ChatAppsMcp, bot: BotRecord, full = false) => {

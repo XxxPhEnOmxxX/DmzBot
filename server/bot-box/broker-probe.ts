@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { Agent } from "undici";
 
+import { mcpConnector } from "../postiz/release.ts";
 import type { BoxBroker } from "./box.ts";
 import { brokerUrl } from "./broker.ts";
 import { mcpGrantName } from "./broker-mcp.ts";
@@ -26,7 +27,7 @@ export function brokerPath(box: { broker(): BrokerPath["broker"] | null; brokerS
 export function brokeredServer(path: BrokerPath, name: string, server: { url: string; headers: Record<string, string> }): { url: string; fetch: typeof fetch; done(): Promise<void> } {
   const threadId = `mcp-test-${randomUUID()}`;
   const grant = mcpGrantName(name);
-  const { token } = path.broker.mintForThread({ threadId, grants: { [grant]: { upstream: server.url, headers: { ...server.headers } } }, ttlMs: PROBE_GRANT_TTL_MS });
+  const { token } = path.broker.mintForThread({ threadId, grants: { [grant]: { upstream: server.url, headers: { ...server.headers }, connector: mcpConnector(name) } }, ttlMs: PROBE_GRANT_TTL_MS });
   let agent: Agent | undefined;
   const brokered: typeof fetch = async (input, init) => {
     const { Agent: UndiciAgent, fetch: fetchVia } = (await import("undici")).default;

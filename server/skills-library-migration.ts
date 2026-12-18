@@ -17,15 +17,9 @@ import {
   type LibraryBot,
   type SkillLibraryEntry,
 } from "./skill-library.ts";
-import {
-  listMigratableSkills,
-  readManifest,
-  removeManifestEntry,
-  skillManifestEntrySchema,
-  syncSkillLinks,
-  writeManifest,
-  type SkillManifestEntry,
-} from "./skills.ts";
+import { readManifest, removeManifestEntry, skillManifestEntrySchema, syncSkillLinks, writeManifest, type SkillManifestEntry } from "./skills.ts";
+import { ownedSkillRefusal } from "./skills-owner-view.ts";
+import { listMigratableSkills } from "./skills-migratable.ts";
 import { skillRenameRecoveryPending } from "./skill-rename-recovery.ts";
 import { directoryEntryState, entryExistsWithoutFollowing } from "./skill-storage.ts";
 import { workspaceDir } from "./workspace.ts";
@@ -95,6 +89,10 @@ export function migrateBotSkillsToLibrary(botId: string, root: string = skillsLi
   const outcomes: SkillMigrationOutcome[] = [];
   const assigned: string[] = [];
   for (const copy of listMigratableSkills(botId)) {
+    if (copy.owner !== undefined) {
+      outcomes.push({ botId, name: copy.name, outcome: "skipped", detail: ownedSkillRefusal(copy.name) });
+      continue;
+    }
     if (!copy.intact || !copy.directory) {
       outcomes.push({ botId, name: copy.name, outcome: "skipped", detail: "stored SKILL.md is missing or changed after review" });
       continue;

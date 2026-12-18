@@ -164,7 +164,7 @@ export interface AppPointedRef {
 
 /** Why an app's server calls are off, or why its document is missing. `unavailable`: the UI resource
  * could not be read when the row was written (offline, wrong mime type). */
-export type AppBlockedReason = "signed-out" | "server-removed" | "server-disabled" | "apps-off" | "too-large" | "unavailable";
+export type AppBlockedReason = "signed-out" | "server-removed" | "server-disabled" | "apps-off" | "too-large" | "unavailable" | "not-yours" | "disconnected";
 
 /** What the frame may do right now; hostCapabilities is built from this. */
 export interface AppCan {
@@ -568,5 +568,7 @@ export function appBlockedText(reason: AppBlockedReason, server?: string): strin
     case "apps-off": return `Apps from ${name} are switched off in Settings`;
     case "too-large": return "This app is too large to store";
     case "unavailable": return `${name} did not send this app's page`;
+    case "not-yours": return `This screen uses someone else's own account on ${name}`;
+    case "disconnected": return `Connect your own ${name} again, in My connections`;
   }
 }

@@ -1,10 +1,11 @@
 import { APP_LIMITS, ROOM_VIEW_ONLY, type AppPayload } from "../../shared/app.ts";
 import { APP_RPC_METHODS, PAGE_RPC_METHODS, pageMethodUse, pageUseRefusal, RPC_HOST_REFUSED, type AppRpcMethod, type PageRpcMethod } from "../../shared/app-frame/bridge.ts";
 import { webOrigin } from "../../shared/app-frame/csp.ts";
-import { appRow, createChatApps, rowRate, type ChatApps } from "../chat-apps.ts";
+import { appRow, createChatApps, rowRate, type AppViewer, type ChatApps } from "../chat-apps.ts";
 import type { ConnectorGate } from "../connector-gate.ts";
 import type { DataEngine } from "../data/types.ts";
 import { messageFileDisposition } from "../message-file.ts";
+import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { refusalBody, userError } from "../user-errors.ts";
@@ -18,6 +19,8 @@ export { createConnectorGateApps } from "../host/connector-gate-host.ts";
 
 export interface McpRpcRequest {
   auth: RequestAuth;
+  /** The person of the session that clicked, never the bot's owner; null without one. */
+  viewer: AppViewer;
   bot: BotRecord;
   threadId: string;
   row: Message & { app: AppPayload };
@@ -55,6 +58,8 @@ export interface ChatAppRouteDeps {
     confined?(threadId: string): boolean;
   };
 }
+
+const appViewer = (auth: RequestAuth): AppViewer => ({ person: auth.kind === "session" ? personKey(auth.session) : null });
 
 const DOCUMENT = /^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/app(\/download)?$/;
 const APP_ACTION = /^\/api\/bots\/([\w-]+)\/apps\/([\w-]+)\/(rpc|context)$/;
@@ -99,7 +104,7 @@ export function createChatAppRoutes(deps: ChatAppRouteDeps): RouteHandler {
       // A folder page's files load from wherever this client reaches the app; it names that origin itself.
       const origin = webOrigin(url.searchParams.get("origin")) ?? webOrigin(url.origin) ?? undefined;
       const viewer = { key: auth.kind === "session" ? `session:${auth.session.id}` : auth.kind, allowed: () => !visible || visible(auth, threadId) };
-      const doc = apps.appDocument(threadId, m[2]!, asked === null ? undefined : Number(asked), origin, viewer);
+      const doc = await apps.openDocument(threadId, m[2]!, asked === null ? undefined : Number(asked), origin, viewer, appViewer(auth));
       if (!doc) return json(res, 404, userError(asked === null ? "serverError.page.notStored" : "serverError.page.versionGone"));
       // `can` and `blocked` change with sign-in and settings: never cached.
       res.setHeader("cache-control", "private, no-store");
@@ -162,7 +167,7 @@ export function createChatAppRoutes(deps: ChatAppRouteDeps): RouteHandler {
     if (body.params !== undefined && !isRecord(body.params)) return json(res, 400, { error: "params must be an object" });
     if (!deps.mcpRpc) return json(res, 404, { error: "This app cannot reach its server on this computer yet." });
     const answer = await deps.mcpRpc({
-      auth, bot, threadId, row,
+      auth, viewer: appViewer(auth), bot, threadId, row,
       method: body.method as McpRpcRequest["method"],
       params: isRecord(body.params) ? body.params : {},
     });

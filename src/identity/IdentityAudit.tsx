@@ -47,7 +47,7 @@ const query = (filter: AuditFilter, before: number | null) => new URLSearchParam
 }).toString();
 
 const isPermission = (value: string): value is (typeof PERMISSIONS)[number] => (PERMISSIONS as readonly string[]).includes(value);
-const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified"];
+const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified", "address", "previous", "list"];
 
 function detailValue(key: string, value: string | number | boolean): string {
   if (typeof value === "boolean") return value ? t("audit.value.yes") : t("audit.value.no");
@@ -56,6 +56,7 @@ function detailValue(key: string, value: string | number | boolean): string {
   }
   if (key === "profile" && (value === "owner" || value === "admin" || value === "member")) return t(`identity.role.${value}` as LocaleKey);
   if (key === "state" && (value === "active" || value === "invited" || value === "disabled")) return t(`identity.people.${value}` as LocaleKey);
+  if (key === "list" && (value === "apps" || value === "browser")) return t(`settings.addresses.${value}`);
   return String(value);
 }
 

@@ -197,3 +197,105 @@ describe("createMcpSkills", () => {
     expect(await mcp.fetch(bot, "mcp:local:skill://pdf/SKILL.md", signal())).toEqual({ error: expect.stringContaining("runs on this computer") });
   });
 });
+
+describe("createMcpSkills with a server each person connects", () => {
+  const company: McpServerSpec = { type: "http", url: "https://docs.example/mcp", headers: {} };
+  const personal: McpServerSpec = { type: "http", url: "https://notes.example/mcp", headers: { "x-key": "ada-key" } };
+  const bot = { id: "bot-1", toolScope: {} } as unknown as BotRecord;
+  const turn = (threadId: string, generation = "g1") => ({ threadId, generation });
+
+  /** `who` maps a thread to the person whose private chat it is; `onlyHers` says which person alone uses the bot. */
+  function setup(options: { who?: Record<string, string>; onlyHers?: string | null; holds?: () => boolean; hasOwn?: boolean } = {}) {
+    const who = options.who ?? { "ada-chat": "p_ada", "ben-chat": "p_ben" };
+    const fake = fakeServer([[entry("pdf", PDF)]]);
+    const seen: Array<{ name: string; spec: McpServerSpec; method: string }> = [];
+    const forTurnCalls: string[] = [];
+    const personMcp = {
+      isOwn: (name: string) => name === "notes",
+      forTurn: async (_bot: unknown, threadId: string, _generation: string, name: string) => {
+        forTurnCalls.push(`${threadId}:${name}`);
+        const person = who[threadId];
+        return person ? { spec: personal, person, holds: options.holds ?? (() => true) } : null;
+      },
+      forViewer: async () => ({ refused: "not-yours" as const }),
+      onlyHers: (person: string) => options.onlyHers === person,
+    };
+    const mcp = createMcpSkills({
+      mountedServers: () => ({ docs: company, notes: personal }),
+      signedInServer: async (_name, server) => server,
+      connections: {
+        capabilities: async (name, spec) => { seen.push({ name, spec, method: "capabilities" }); return { extensions: await fake.server.extensions(signal()) }; },
+        request: async (name, spec, method, params) => { seen.push({ name, spec, method }); return fake.server.request(method, params, signal()); },
+      },
+      ...(options.hasOwn === false ? {} : { personMcp }),
+    });
+    return { mcp, seen, forTurnCalls };
+  }
+
+  it("offers her own server's skills only in her private chat, and never to another person's turn", async () => {
+    const { mcp, seen } = setup();
+    const ada = await mcp.offered(bot, new Set(), signal(), turn("ada-chat"));
+    expect(ada.map((offer) => offer.server)).toEqual(["docs", "notes"]);
+    seen.length = 0;
+    const room = await mcp.offered(bot, new Set(), signal(), turn("room"));
+    expect(room.map((offer) => offer.server)).toEqual(["docs"]);
+    expect(await mcp.offered(bot, new Set(), signal())).toSatisfy((offers: Array<{ server: string }>) => offers.every((offer) => offer.server === "docs"));
+  });
+
+  it("asks nothing of her server once her access no longer holds", async () => {
+    let held = true;
+    const { mcp, seen } = setup({ holds: () => held, onlyHers: "p_ada" });
+    held = false;
+    expect(await mcp.offered(bot, new Set(), signal(), turn("ada-chat"))).toEqual(expect.not.arrayContaining([expect.objectContaining({ server: "notes" })]));
+    expect(seen.filter((call) => call.name === "notes")).toEqual([]);
+    expect(await mcp.fetch(bot, "mcp:notes:skill://pdf/SKILL.md", signal(), turn("ada-chat"))).toEqual({ error: expect.stringMatching(/no longer/) });
+    expect(seen.filter((call) => call.name === "notes")).toEqual([]);
+  });
+
+  it("imports her server's skill only into a bot only she uses, and records whose it is", async () => {
+    const { mcp } = setup({ onlyHers: "p_ada" });
+    expect(await mcp.fetch(bot, "mcp:notes:skill://pdf/SKILL.md", signal(), turn("ada-chat"))).toMatchObject({ skills: [{ source: "mcp:notes:skill://pdf/SKILL.md", owner: "p_ada" }] });
+  });
+
+  it("refuses to import once the bot is shared, or from another person's turn, or with no turn named", async () => {
+    const shared = setup({ onlyHers: null });
+    expect(await shared.mcp.fetch(bot, "mcp:notes:skill://pdf/SKILL.md", signal(), turn("ada-chat"))).toEqual({ error: expect.stringMatching(/only that person uses/) });
+    expect(shared.seen).toEqual([]);
+    const own = setup({ onlyHers: "p_ada" });
+    expect(await own.mcp.fetch(bot, "mcp:notes:skill://pdf/SKILL.md", signal(), turn("ben-chat"))).toEqual({ error: expect.stringMatching(/only that person uses/) });
+    expect(await own.mcp.fetch(bot, "mcp:notes:skill://pdf/SKILL.md", signal(), turn("room"))).toEqual({ error: expect.any(String) });
+    expect(await own.mcp.fetch(bot, "mcp:notes:skill://pdf/SKILL.md", signal())).toEqual({ error: expect.any(String) });
+    expect(own.seen).toEqual([]);
+  });
+
+  it("imports from the company's server as before, with no owner and no question about the person", async () => {
+    const { mcp, forTurnCalls } = setup({ onlyHers: null });
+    const fetched = await mcp.fetch(bot, "mcp:docs:skill://pdf/SKILL.md", signal());
+    expect(fetched).toMatchObject({ skills: [{ source: "mcp:docs:skill://pdf/SKILL.md" }] });
+    expect("skills" in fetched && "owner" in fetched.skills[0]!).toBe(false);
+    expect(forTurnCalls).toEqual([]);
+  });
+
+  describe("readable", () => {
+    const owned = { source: "mcp:notes:skill://pdf/SKILL.md", owner: "p_ada" };
+
+    it("gives her skill to her in her private chat, and to no one else while the bot is shared", async () => {
+      const { mcp } = setup({ onlyHers: null });
+      expect(await mcp.readable(bot, owned, turn("ada-chat"))).toBe(true);
+      expect(await mcp.readable(bot, owned, turn("ben-chat"))).toBe(false);
+      expect(await mcp.readable(bot, owned, turn("room"))).toBe(false);
+      expect(await mcp.readable(bot, owned)).toBe(false);
+    });
+
+    it("gives it to whoever is in the bot while only she uses it", async () => {
+      const { mcp } = setup({ onlyHers: "p_ada" });
+      expect(await mcp.readable(bot, owned)).toBe(true);
+    });
+
+    it("hides it when the server's own check is not available, and leaves a skill with no owner alone", async () => {
+      expect(await setup({ hasOwn: false }).mcp.readable(bot, owned, turn("ada-chat"))).toBe(false);
+      expect(await setup({ hasOwn: false }).mcp.readable(bot, { source: "mcp:docs:skill://pdf/SKILL.md" })).toBe(true);
+      expect(await setup().mcp.readable(bot, { source: "org:x" })).toBe(true);
+    });
+  });
+});

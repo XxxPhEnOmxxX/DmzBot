@@ -2706,7 +2706,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 ## 2026-12-17 — Endereços internos liberados por um administrador, e a prévia do bot desenhada à parte
 
 - **Pergunta:** "Posso seguir com os três: liberar o Postiz da empresa, liberar sites internos no navegador dos bots e desenhar a prévia à parte?"
-- **Citação:** "Oide" (lido como "Pode")
+- **Citação:** "Oide" (lido como "Pode"); confirmado depois, à pergunta "você confirma que quem cuida da rede dos agentes pode liberar endereços internos exatos, o do Postiz da empresa e uma lista de sites para o navegador dos bots?": "Prossiga"
 - **Escopo:** 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54.
 - **Validade:** permanente no modo servidor; as três vêm antes do passo 4b da 2026-12-14-26.
 - **Efeito:**
@@ -2717,6 +2717,22 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a ADR 0012 (§5.1, "Nenhuma política abre um bloqueio fixo") é emendada antes do código;
   - a chave sem efeito (`ServerSitesRow`) sai da tela;
   - a prévia do site que o bot está montando só tem o desenho aprovado: cada bot vê só a própria, sem administrador, e o desenho volta ao usuário antes do código.
+  - em 2026-12-18, à pergunta "o Postiz da empresa tem https, ou aceitar sem https?": "Sim" (tem https). Fica a regra: http só em loopback; na rede privada, só https, mesmo com o endereço liberado.
+
+<a id="previa-do-bot"></a>
+
+## 2026-12-17 — O navegador do bot vê a prévia do site que o próprio bot monta
+
+- **Pergunta:** "Posso seguir com a prévia do site que o bot está montando? Ela aparece só no painel do DmzBot, fica ligada por até 30 minutos enquanto alguém olha e ainda não funciona em bots que dividem o mesmo navegador, nem em bots com OpenCode usados por várias pessoas."
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-54.
+- **Validade:** permanente no modo servidor; antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - `localhost:porta` no navegador do bot chega à caixa da conversa dele por um canal interno (`server/bot-box/relay.ts`), nunca ao servidor nem à internet; só portas 1024 a 65535 da própria caixa, menos as que a caixa já usa;
+  - a prévia aparece só no painel do navegador do DmzBot; o link aberto no navegador da própria pessoa deixa de existir no modo servidor;
+  - enquanto o painel mostra a prévia, o bot conta como em uso por até 30 minutos, cedendo quando faltar memória;
+  - em sala, os participantes veem a prévia; navegador dividido entre bots e OpenCode usado por várias pessoas ficam sem prévia nesta entrega;
+  - antes do código, medir a memória do canal já compilado; se passar muito de 70 MB por bot ligado, usar a alternativa mais leve do desenho (`orquestracao/desenho-17-54.md`).
 
 <a id="duas-orquestradoras"></a>
 
@@ -2729,6 +2745,27 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - as duas orquestradoras combinam a ordem entre si e abrem executoras, no máximo três rodando testes;
   - não aprova desenho que ainda volta ao usuário (2026-12-17-42, 2026-12-17-44 e 2026-12-17-49) nem dispensa requisito de merge.
+
+<a id="mcp-proprio-completo"></a>
+
+## 2026-12-17 — O servidor MCP de cada pessoa com o que o da empresa tem
+
+- **Pergunta:** "Posso registrar e fazer essa correção, para o servidor MCP de cada pessoa ter telas de app, skills, "sempre permitir" por pessoa e entrada na prévia?"
+- **Citação:** "Sim"
+- **Escopo:** 2026-12-17-55.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26, depois do PR 3 da 2026-12-17-21.
+- **Efeito:**
+  - as telas de MCP App e as skills de um servidor "de cada pessoa" usam a conta dela, só na conversa privada dela e com a conferência a cada chamada que as ferramentas já têm; outra pessoa que abrir a tela recebe recusa;
+  - "sempre permitir" de um servidor "de cada pessoa" vale só para quem o deu;
+  - a prévia do prompt lista o servidor como de cada pessoa;
+  - o servidor da empresa não muda.
+- **Complemento (mesmo dia):** pergunta "Aprova as cinco recomendações, A, B, C, 1 e 2…?", citação "Aprovo" (A a C em `#rotinas-com-a-conta-da-pessoa`):
+  - **1:** listar e ler as skills de um servidor "de cada pessoa" vale na conversa privada dela; importar só em bot que só ela usa;
+  - **2:** por ora, "sempre permitir" de um servidor "de cada pessoa" só se desfaz desconectando o servidor em Minhas conexões; a lista por ferramenta fica para depois.
+- **Complemento (2026-12-18):** pergunta "Aprova que uma skill importada do servidor de uma pessoa fique escondida dos outros enquanto o bot for compartilhado?", citação "Aprovo":
+  - **3:** a skill que a pessoa importou do servidor dela, num bot que só ela usava, fica escondida de todos os outros enquanto o bot for compartilhado (com outra pessoa, numa sala ou num setor); volta a aparecer só para ela se o bot voltar a ser só dela. Ela continua vendo e usando a skill nas conversas privadas dela.
+- **Complemento (2026-12-18):** pergunta "Aprova que, ao perder a permissão de conectar contas próprias, a pessoa pare na hora de usar todas as contas dela, que ficam guardadas até ela desconectar, e que essa correção entre na 2026-12-17-55?", citação "Aprovo":
+  - **4:** sem `connections.own`, nenhum turno, tela, skill, rotina ou relé usa conta própria da pessoa (MCP, apps, GitHub, rascunho e caixa de e-mail), conferido a cada uso; o que ela guardou fica guardado e volta a valer se a permissão voltar; ela pode desconectar a qualquer momento. Defeito da main corrigido na 2026-12-17-55.
 
 <a id="sem-desktop-e-celular"></a>
 
