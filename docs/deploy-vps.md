@@ -1,7 +1,5 @@
 # Install for a company on a VM
 
-<!-- PENDENTE 12-09: rascunho da Tarefa 9. Cada marcador "PENDENTE 12-09" diz a tarefa de que depende; nenhum pode sobrar no fechamento da mudança. -->
-
 Each company gets its own VM, and DmzBot runs there in **server mode**:
 
 - people sign in with their email address and password;
@@ -12,10 +10,10 @@ There is no pairing and no other way in, and you never install by piping a scrip
 
 > **What protects the install**
 >
-> - A Caddy edge built for DmzBot: a web application firewall (Coraza with the OWASP Core Rule Set), a limit on attempts per address, HSTS, and an optional list of allowed addresses. <!-- PENDENTE 12-09 (Tarefas 2 e 3): a imagem do Caddy está pronta (Tarefa 2); o Caddyfile que a usa, com WAF, limite, HSTS e lista, é da Tarefa 3. -->
-> - Images published by this project and signed, and checked on the VM before they run. <!-- PENDENTE 12-09 (Tarefa 5): a conferência no install.sh e no update.sh; a assinatura no publish é da Tarefa 4. -->
+> - A Caddy edge built for DmzBot: a web application firewall (Coraza with the OWASP Core Rule Set), a limit on attempts per address, HSTS, and an optional list of allowed addresses.
+> - Images published by this project and signed, and checked on the VM before they run.
 > - The bots, each in its box.
-> - An encrypted backup every day. <!-- PENDENTE 12-09 (Tarefa 7, ligação no install.sh): o timer diário que roda o backup.sh. -->
+> - An encrypted backup every day.
 
 ## What you need
 
@@ -35,8 +33,6 @@ There is no pairing and no other way in, and you never install by piping a scrip
 - **Optional:** the company's list of allowed addresses, and its mail server (SMTP) for sign-in codes and invitations.
 
 ## Download and check the package
-
-<!-- PENDENTE 12-09 (Tarefa 5): a conferência das imagens pelo install.sh e pelo update.sh; o pacote e a assinatura dele já saem do release.yml (Tarefa 4). -->
 
 The installer comes as a package attached to each release, `dmzbot-deploy-<version>.tar.gz`. Its signature comes with it, `dmzbot-deploy-<version>.tar.gz.sigstore.json`, and the release's `SHA256SUMS.txt` lists both.
 
@@ -62,11 +58,9 @@ The installer comes as a package attached to each release, `dmzbot-deploy-<versi
 
    cosign must answer `Verified OK`: DmzBot's own release workflow, run from its `main` branch, signed this package. If either check fails, do not run the package.
 
-The installer checks each image's signature in the same way before it starts the image. It refuses an image without the right signature, and there is no way around that.
+The installer installs cosign 3.1.6 itself, after checking its checksum, and uses it on each image, `dmz` and `caddy`, before it starts them. The image is used only by the digest cosign checked, and only when this project's `docker.yml` workflow, at the release's tag, signed it (`https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/tags/v<version>`, issued by `https://token.actions.githubusercontent.com`). It refuses any other image, and no setting turns the check off.
 
 ## Install
-
-<!-- PENDENTE 12-09 (Tarefas 3, 5 e 6): as opções --acme-email, --ghcr-token-file, --age-recipient, --owner-email, --allowed-ips, --smtp-url-file, --smtp-from e --backup-copy-command entram nessas tarefas; os nomes abaixo são os da spec. -->
 
 Unpack the package and run the installer as root:
 
@@ -80,40 +74,43 @@ sudo ./install.sh \
   --owner-email owner@acme.example
 ```
 
-Optional flags:
+The first install needs all five, plus `--domain`. A later run reads them from `install.env`, so it needs only what you want to change. Optional flags:
 
-- `--allowed-ips "203.0.113.0/24 198.51.100.7"`
-- `--smtp-url-file ./smtp-url --smtp-from "DmzBot <dmz@acme.example>"`
-- `--backup-copy-command "…"`, explained in [Back up](#back-up)
+- `--allowed-ips "203.0.113.0/24 198.51.100.7"`: only these addresses reach DmzBot. `--allowed-ips ""` lets everyone in again.
+- `--smtp-url-file ./smtp-url --smtp-from "DmzBot <dmz@acme.example>"`: they go together. The file holds one line, like `smtps://user:PASSWORD@smtp.example.com:465`. Write a `'` in the password as `%27` and a `\` as `%5C`.
+- `--backup-copy-command-file ./copy-command`, explained in [Back up](#back-up). `--backup-copy-command-file ""` stops copying.
+- `--install-docker` installs Docker when it is missing, without asking.
+- `--dir /opt/dmzbot` is where the install lives, and `/opt/dmzbot` is what this guide uses.
 
 Secrets never go on the command line, where any user of the VM can read them:
 
-- The installer reads the token and the SMTP address (which holds its password) from files. You can delete those files afterwards.
-- It keeps the token in `/etc/dmzbot/ghcr-token`, readable only by root.
+- The installer reads the token from a file (`--ghcr-token-file -` reads it from standard input), and the SMTP address and the copy command from files. It refuses a file that others on the VM can read: run `chmod 600` on it first. You can delete those files afterwards.
+- It keeps the token in `/etc/dmzbot/ghcr-token`, readable only by root, and signs in to `ghcr.io` with it through standard input.
+- It refuses an `age` private key (`AGE-SECRET-KEY-…`) without repeating it: only the public key, `age1…`, goes on the VM.
 
 The installer does this, in order:
 
-1. checks the VM;
-2. writes the installation's settings to `/opt/dmzbot/install.env`, readable only by root;
+1. checks the VM, and changes nothing when a check fails;
+2. writes the installation's settings. `/opt/dmzbot/install.env` holds the domain, the certificate email, the list of allowed addresses, the edge's limits, the `age` public key and the name of the copy script. `/opt/dmzbot/.env` holds the images, the server's memory and CPU limits, the data's size and the SMTP address. Both are readable only by root;
 3. signs in to the image registry, then checks and pulls the images;
-4. prepares the bots' box;
-5. starts the server and its edge;
-6. waits for the server to answer, and checks the HTTPS address.
+4. prepares the host for the bots' box and writes the edge's `Caddyfile`;
+5. gives the data folder its own file system;
+6. sets up the record of the operator's access and the daily backup;
+7. starts the server and its edge;
+8. waits for the server to answer `{"ok":true}`, waits for the HTTPS address, and prints the owner's link.
 
-To repair an install, run the installer again. To only check the VM, add `--check`.
+To repair an install, run the installer again with `--domain`. To only check the VM, add `--check`. To stop the server and keep the data, the settings and the backups, run `sudo ./install.sh --uninstall`.
 
 ### The data's own disk space
 
 The data folder is a file system of its own, of a fixed size, so a company that fills it cannot fill the VM. Whoever manages the server gets a warning at 80 %, and new uploads are refused at 95 %.
-
-<!-- PENDENTE 12-09 (Tarefa 3): até a Tarefa 3, DATA_QUOTA_GB e DATA_DISK ficam no .env da instalação; depois, no install.env. -->
 
 | Setting | What it does |
 | --- | --- |
 | `DATA_QUOTA_GB` | The size of the data's file system, in GB: an ext4 image at `/var/lib/dmzbot/data.img`, mounted by systemd. When it is not set: the smaller of 50 and a third of the free disk after 5 GB, rounded down. Never below 10. |
 | `DATA_DISK` | A whole disk for the data instead, such as `/dev/sdb`. The installer formats **only an empty disk**, with no file system and no partitions. It refuses any other disk and says why. With `DATA_DISK`, the data's size is the disk's size, and `DATA_QUOTA_GB` is not used. |
 
-Set them in the installer's environment, for example `sudo DATA_QUOTA_GB=80 ./install.sh …`. The installer keeps the size, and later runs use it.
+Set them in the installer's environment, for example `sudo DATA_QUOTA_GB=80 ./install.sh …`. The installer writes the one it used to `/opt/dmzbot/.env`, and later runs use it.
 
 The installer refuses when the VM cannot hold the data:
 
@@ -122,30 +119,33 @@ The installer refuses when the VM cannot hold the data:
 
 ## The owner
 
-<!-- PENDENTE 12-09 (Tarefa 6): o install.sh ainda não roda owner create; até lá, rode o comando abaixo à mão. -->
+At the end, the installer runs `dmzbot owner create --email` with the address you gave in `--owner-email`, and prints the owner's set-up link. The link appears **only in the terminal**, never in a log, and it works once, for one hour. The owner opens it, chooses a password, and is in.
 
-At the end, the installer prints the owner's set-up link. The link appears **only in the terminal**, never in a log, and it works once, for one hour. The owner opens it, chooses a password, and is in.
+When the installer's output goes to a file or a pipe, it does not make the link, because a log must not hold a link that signs in as the owner. It prints the command below and says why.
 
-If the link expires or is lost, make another one on the VM:
+If the link expires or is lost before the owner signs in, make another one on the VM:
 
 ```sh
 cd /opt/dmzbot && sudo docker compose exec dmz dmzbot owner create --email owner@acme.example
 ```
 
-After the owner has signed in once, `dmzbot owner recover` gives them a one-hour link to set a new password.
+After the owner has signed in once, `owner create` refuses. Use `owner recover` instead, which gives the owner a one-hour link to set a new password:
+
+```sh
+cd /opt/dmzbot && sudo docker compose exec dmz dmzbot owner recover
+```
 
 ## Email
 
-People get a code by email when they sign in, and invitations go by email too. Either give the installer the company's SMTP address (`--smtp-url-file`), or let the owner set it up on the set-up page. The server sends mail only over TLS, except to a mail server on its own machine.
+People get a code by email when they sign in, and invitations go by email too. Either give the installer the company's SMTP address (`--smtp-url-file` with `--smtp-from`), or let the owner set it up at `https://<domain>/configurar`. The installer keeps the address in `/opt/dmzbot/.env` and nowhere else, because it holds a password. The server sends mail only over TLS, except to a mail server on its own machine.
 
 ### A local mailbox for tests
 
 A test install can use a local mailbox instead of a real mail server. A local mailbox is a program, such as [Mailpit](https://mailpit.axllent.org/), that accepts every message, delivers none, and shows them on a page. You read the codes and invitation links there and pass them on by hand.
 
-<!-- PENDENTE 12-09 (Tarefa 8): como o contêiner alcança a caixa local (loopback do host x do contêiner) sai do e2e da Tarefa 8, que a usa; até lá, o exemplo é o da instalação de teste. -->
-
-- Have it listen on loopback only (`127.0.0.1`): port `1025` for mail and `8025` for its page. Point the server at `smtp://127.0.0.1:1025`. The server accepts plain `smtp://`, with no TLS and no account, only for a loopback address.
-- Read the page through an SSH tunnel, and never open its port: run `ssh -L 8025:127.0.0.1:8025 <vm>`, then open `http://localhost:8025`.
+- The server accepts plain `smtp://`, with no TLS and no account, only for a loopback address.
+- The server runs in a container, where `127.0.0.1` is the container's own loopback and not the VM's. A mailbox listening on the VM's `127.0.0.1` is therefore not at `smtp://127.0.0.1:1025` for the server, and this guide gives no recipe that reaches it until the check on a real VM proves one. The [check by hand](verification/company-install.md#not-proven-outside-the-real-vm) lists it.
+- If you run a mailbox, read its page through an SSH tunnel, such as `ssh -L 8025:127.0.0.1:8025 <vm>`, and never open its port.
 - Never use it for a company's real install: no one would receive their codes.
 
 ## Invite the team
@@ -154,14 +154,24 @@ The owner invites people from **Settings → People** and chooses what each pers
 
 ## The edge
 
-<!-- PENDENTE 12-09 (Tarefa 3): o modelo deploy/caddy/Caddyfile.template, os nomes e os padrões do limite por IP e a lista de IPs no install.env. -->
+Caddy holds the HTTPS certificate and runs in its own container. It is the only thing that listens on the internet; the server itself listens only inside its container, and Caddy reaches it over two sockets that the two containers share.
 
-Caddy holds the HTTPS certificate and runs in its own container. It is the only thing that listens on the internet; the server itself listens only inside its container.
+The installer writes `/opt/dmzbot/Caddyfile` from this project's one template, `/opt/dmzbot/Caddyfile.template`, and `install.env`. `update.sh` writes it the same way, so the domain and the list of addresses survive an update.
 
 This project builds the Caddy image, with two modules at fixed versions:
 
-- **A web application firewall** (Coraza with the OWASP Core Rule Set). It blocks on sign-in and on the other public routes, only records on the signed-in API, and stays off for the event stream, the static files and the health check.
-- **A limit on attempts per address**, on sign-in, on webhooks and on the public pages.
+- **A web application firewall** (Coraza with the OWASP Core Rule Set). It blocks on sign-in, on webhooks (`/hooks/*`), on the public routes and on the pages, only records on the signed-in API, and stays off for the event stream, the app's files and the health check.
+- **A limit on requests per address**, with two levels. Sign-in, its code, recovery, unlock, accepting an invitation and the set-up links get the tight one. Everything else, except the app's files, gets a wide one against floods.
+
+The limits are lines of `/opt/dmzbot/install.env`. Change a line and run the installer again with `--domain`: it writes the `Caddyfile` again and restarts Caddy.
+
+| Line in `install.env` | Default | What it limits |
+| --- | --- | --- |
+| `EDGE_AUTH_RATE_EVENTS` and `EDGE_AUTH_RATE_WINDOW` | `30` per `1m` | The tight level, per address. |
+| `EDGE_PAGE_RATE_EVENTS` and `EDGE_PAGE_RATE_WINDOW` | `1200` per `1m` | The wide level, per address. |
+| `ALLOWED_IPS` | none | The list of allowed addresses, in quotes and separated by spaces. Set it with `--allowed-ips`. |
+
+A company behind one shared address is one address to the edge, so size the limits for the whole company.
 
 The edge also:
 
@@ -184,15 +194,15 @@ sudo npm install --global --prefix /usr/local/lib/dmzbot-engines @anthropic-ai/c
 
 ## Back up
 
-<!-- PENDENTE 12-09 (Tarefa 7, ligação no install.sh): a unidade e o timer diário do systemd, a instalação dos scripts e do pacote age. -->
+The installer puts `backup.sh` and `restore.sh` in `/opt/dmzbot`, installs `age` when it is missing, and turns on `dmzbot-backup.timer`. The timer runs `dmzbot-backup.service` as root once a day, at a random time within an hour, and a day the VM was off is made up at boot. See it with `systemctl list-timers dmzbot-backup.timer`.
 
 Every day, `backup.sh` copies the company's data to `/var/backups/dmzbot`, readable only by root, encrypted to the `age` public key you gave at install:
 
 - **SQLite databases:** it copies each one with `sqlite3 .backup` from the running server, so the copy is whole even while people use it. It copies the other files as they are.
 - **Encryption:** it encrypts the archive with `age` before the archive touches the disk. The VM cannot read its own backups.
 - **What it keeps:** **7 daily** copies and, for each of the last **4 weeks**, the last copy of that week.
-- **Disk space:** before writing, it checks that the backups' partition has free space for at least what the data uses, plus 5 GB. If not, it writes nothing, keeps the copies it has, and fails with a message in the journal (`journalctl -u <unit>`).
-- **A copy off the VM:** with `--backup-copy-command`, it then runs that command with the new file's path as its last argument, for example an `rclone copy` to the company's storage. If the copy fails, the local file stays, and the run fails so you see it.
+- **Disk space:** before writing, it checks that the backups' partition has free space for at least what the data uses, plus 5 GB. If not, it writes nothing, keeps the copies it has, and fails with a message in the journal (`journalctl -u dmzbot-backup.service`).
+- **A copy off the VM:** with `--backup-copy-command-file FILE`, the installer keeps what the file says, byte for byte, as a script of root's alone, `/opt/dmzbot/backup-copy.sh`. After each backup, `backup.sh` runs it with the new file's path as `$1`, for example an `rclone copy "$1"` to the company's storage. A credential goes in a file the commands name, such as rclone's `--config`, never on their command line, where `ps` would show it. If the copy fails, the local file stays, and the run fails so you see it.
 
 To run a backup by hand at any time:
 
@@ -202,13 +212,13 @@ sudo /opt/dmzbot/backup.sh
 
 ## Restore
 
-<!-- PENDENTE 12-09 (Tarefa 7, ligação no install.sh): onde o install.sh deixa restore.sh e backup.sh; /opt/dmzbot é o esperado. -->
-
 Bring the private key to the VM only for the restore. Pass it through standard input, so it never lands on the disk:
 
 ```sh
 sudo /opt/dmzbot/restore.sh /var/backups/dmzbot/daily/dmzbot-2026-12-14.tar.age --identity-file - < dmzbot-acme.key
 ```
+
+`--identity-file KEY` takes the key as a file instead. With `-`, the key is read from standard input and held only in memory.
 
 The restore does this, in order:
 
@@ -227,35 +237,38 @@ The workspace export in **Settings** is a different thing: it moves one workspac
 
 ## Update
 
-<!-- PENDENTE 12-09 (Tarefas 3, 5 e 8, e Tarefa 1 da trilha B): o update.sh no modo servidor, a conferência da assinatura antes de parar a versão atual e a leitura do install.env; e a volta que hoje falha com os dados acima de cerca de metade da cota (NC-1 da revisão da Tarefa 1 da trilha B, em correção pelo #9). -->
-
 ```sh
 sudo /opt/dmzbot/update.sh
 ```
 
+The installer puts `update.sh` there. It takes the stable version, or one you name:
+
+- `--version X.Y.Z` updates to that released version;
+- `--check` says what would change and changes nothing;
+- `--rollback` puts back the version and the data from before the last update. It asks first; `--yes` answers for you. What people wrote after that update is lost.
+
 An update:
 
-- checks the new image's signature before it stops the running version;
-- copies the data aside first;
-- keeps the installation's settings in `install.env` as they are;
+- checks the new image's signature, as the installer does, before it stops the running version;
+- copies the data aside first, and checks the copy file by file;
+- reads `install.env` and writes the `Caddyfile` again from it, and never changes `install.env`;
+- starts the new version and waits until it answers and can still start bots;
 - goes back to the previous version and data when the new version does not answer.
+
+An update needs free disk for that copy of the data: see [The data's own disk space](#the-datas-own-disk-space). The **Update server** button under **Updates** in Settings runs this same script.
 
 ## Operator access
 
-<!-- PENDENTE 12-09 (Tarefa 7, trilha B): a regra do auditd e a retenção do log do sshd, ligadas pelo install.sh. -->
+Mega Dmz operates the VM, so it has technical access to the VM and therefore to the company's data. The installer sets up the record of that access before it starts the server, and `--uninstall` leaves it in place, because it is the VM's record and not DmzBot's:
 
-Mega Dmz operates the VM, so it has technical access to the VM and therefore to the company's data. The VM records that access:
-
-- every SSH sign-in, in the SSH server's log, kept for a set period;
-- every `docker exec` into DmzBot's containers, by an `auditd` rule.
+- **Every SSH sign-in**, in the SSH server's log. The installer keeps the journal on disk (`/etc/systemd/journald.conf.d/dmzbot.conf`: `Storage=persistent`), for 180 days and at most 1 GB. Read it with `journalctl -u ssh`.
+- **Every `docker exec`**, and every `docker compose exec`, by an `auditd` rule under the key `dmzbot-docker` (`/etc/audit/rules.d/dmzbot.rules`, which the installer loads and which watches each run of the `docker` client). Read it with `sudo ausearch -k dmzbot-docker -i`.
 
 Use `docker exec` only to run DmzBot's own commands, such as `dmzbot owner create`.
 
 ## Troubleshooting
 
 **The page never loads, or shows a certificate error.** Caddy could not get a certificate. Check that the name resolves to the VM, that the record is **DNS only**, and that ports 80 and 443 are open. For the reason, run `cd /opt/dmzbot && sudo docker compose logs caddy`.
-
-<!-- PENDENTE 12-09 (Tarefa 3): a lista de endereços e o install.env que a guarda nascem na Tarefa 3. -->
 
 **Everyone gets `403`.** The list of allowed addresses does not include the addresses people come from. Check the list in `/opt/dmzbot/install.env`.
 
@@ -265,9 +278,9 @@ Use `docker exec` only to run DmzBot's own commands, such as `dmzbot owner creat
 
 ### Ubuntu 24.04 browser sandbox
 
-<!-- PENDENTE 12-09 (E14, Tarefas 6 ou 8): o navegador dos bots dentro da caixa, num 24.04 com kernel.apparmor_restrict_unprivileged_userns=1, e o que deploy/box/prepare-host.sh faz por isso. -->
+In the installation this guide describes, the bots and their browser run inside the server's container, in the bots' box. The installer prepares the host for it with `deploy/box/prepare-host.sh`: it installs two profiles, a seccomp one (`/etc/dmzbot/seccomp-dmz-home.json`) and an AppArmor one (`dmz-home-narrow`, in `/etc/apparmor.d`), which let the container build the box's sandbox and nothing more. It changes no kernel setting and no Docker setting.
 
-If Chrome reports `No usable sandbox!` and `sudo journalctl -k --since -10m` shows an AppArmor `DENIED` for `userns`, Ubuntu is blocking the browser's sandbox. [Chromium documents this restriction](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md).
+If Chrome reports `No usable sandbox!` and `sudo journalctl -k --since -10m` shows an AppArmor `DENIED` for `userns`, Ubuntu is blocking the browser's sandbox. [Chromium documents this restriction](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md). Run `sudo sh /opt/dmzbot/box/prepare-host.sh` again and keep the `DENIED` line: the browser inside the box on Ubuntu 24.04 with `kernel.apparmor_restrict_unprivileged_userns=1` is [not yet proven on a real VM](verification/company-install.md#not-proven-outside-the-real-vm).
 
 Do not add `--no-sandbox`, and do not turn `kernel.apparmor_restrict_unprivileged_userns` off for the whole VM.
 

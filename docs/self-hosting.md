@@ -21,8 +21,6 @@ For server feature switches, defaults and configuration-file instructions, see
 
 ## For a company, on a VM
 
-<!-- PENDENTE 12-09: rascunho da Tarefa 9; o resto desta página (modo local, pareamento, Tailscale) sai com a 2026-12-14-26. -->
-
 A company's DmzBot runs in server mode on a VM of its own, installed from the
 release's signed package, behind its own HTTPS edge, with a daily encrypted
 backup: see [Install for a company on a VM](deploy-vps.md). That is the only way to run
@@ -1870,10 +1868,9 @@ A server installed with the [installer](deploy-vps.md#update)
 updates with `sudo /opt/dmzbot/update.sh`, which the installer puts there.
 Its admins can also press **Update server** under **Updates** on the server's own page in Settings (the first one, named after the server), which runs
 that same script on the server; a Docker checkout gets the button with
-`sudo deploy/update-runner.sh --install`. Until the bots' sandbox is on for
-self-hosted servers, a bot can ask for the same update, so the runner allows only
-the standard forward update, once per stable release, and never removes your own
-copy of the data. <!-- PENDENTE 12-09 (Tarefas 3 e 8): o botão Update server no modo servidor, depois do update.sh da Tarefa 3. -->
+`sudo deploy/update-runner.sh --install`. Anything that runs as the server's user
+can ask for the same update, so the runner allows only the standard forward
+update, once per stable release, and never removes your own copy of the data.
 
 ```sh
 cd deploy && git pull && ./update.sh                                    # Docker: copy the data, update, roll back on failure

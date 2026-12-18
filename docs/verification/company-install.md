@@ -1,7 +1,5 @@
 # Company install on a real VM
 
-<!-- PENDENTE 12-09: rascunho da Tarefa 9 (roteiro da Tarefa 10). Os passos marcados dependem das Tarefas 3, 4, 5, 6 e 8; nenhum marcador "PENDENTE 12-09" pode sobrar no fechamento. -->
-
 This is the check by hand of [Install for a company on a VM](../deploy-vps.md). Run it on a real VM with a real domain before the first client, and again for each change that this recipe covers.
 
 The e2e in Actions proves the same install on a runner with an `.internal` name and Caddy's own CA. This recipe proves what the e2e cannot:
@@ -31,16 +29,18 @@ The person running this recipe does not do these; the user does:
 
 ## Install
 
-<!-- PENDENTE 12-09 (Tarefas 5 e 6): a conferência das imagens e as opções do install.sh. -->
-
 1. On the VM, download the release's `dmzbot-deploy-<version>.tar.gz`, its signature `dmzbot-deploy-<version>.tar.gz.sigstore.json` and `SHA256SUMS.txt`.
 2. Check them as the guide's "Download and check the package" says: `sha256sum --check --ignore-missing SHA256SUMS.txt` passes, and `cosign verify-blob`, with `release.yml@refs/heads/main` as the identity, answers `Verified OK`.
 3. Unpack the package and run, with the token and the SMTP address in files:
 
 ```sh
+chmod 600 ./ghcr-token ./smtp-url ./copy-command
 sudo ./install.sh --domain <domain> --acme-email <address> --ghcr-token-file ./ghcr-token \
-  --age-recipient <age1…> --owner-email <owner> [--allowed-ips "<list>"] [--smtp-url-file ./smtp-url --smtp-from "<from>"]
+  --age-recipient <age1…> --owner-email <owner> [--allowed-ips "<list>"] \
+  [--smtp-url-file ./smtp-url --smtp-from "<from>"] [--backup-copy-command-file ./copy-command]
 ```
+
+The installer refuses a token, SMTP or copy-command file that others on the VM can read. Run it from a terminal, so it prints the owner's link.
 
 Keep the terminal's output for the report, **without the owner's link**.
 
@@ -53,16 +53,16 @@ Each check names the spec's acceptance criterion it proves. Record each result a
 1. The installer ends with the owner's link. Search the VM for the link's token; it must not appear anywhere: `sudo grep -r "<token>" /opt/dmzbot /var/log /var/lib/docker/containers 2>/dev/null` finds nothing. Search for the token itself, not the whole link.
 2. Open the link in a browser: the certificate is valid for the domain, the owner sets a password and signs in.
 3. `curl -s https://<domain>/api/health` answers `{"ok":true}`. `curl -sI https://<domain>/api/health` answers `401`: only `GET` is public.
-4. `curl -s https://<domain>/.well-known/dmzbot/environment` shows `shellApi` and no version. <!-- PENDENTE 12-09 (Tarefa 6): shellApi no descritor. -->
+4. `curl -s https://<domain>/.well-known/dmzbot/environment` shows the server's `environmentId` and `label`, and no version.
 5. `curl -s -o /dev/null -w '%{http_code}' https://<domain>/api/bots` answers `401` or `403` with no session.
 
 ### 2. The edge
 
-<!-- PENDENTE 12-09 (Tarefa 3): o modelo do Caddyfile; os limites e a lista vêm do install.env. -->
+The limits and the list are the lines `EDGE_AUTH_RATE_EVENTS`, `EDGE_AUTH_RATE_WINDOW`, `EDGE_PAGE_RATE_EVENTS`, `EDGE_PAGE_RATE_WINDOW` and `ALLOWED_IPS` of `/opt/dmzbot/install.env`; the installer writes `/opt/dmzbot/Caddyfile` from them.
 
 1. **HSTS:** `curl -sI https://<domain>/` shows `Strict-Transport-Security: max-age=31536000`.
 2. **List of addresses:** from an address outside the list, any page answers `403`; from one inside, it loads.
-3. **Limit:** many sign-in attempts in a row from one address reach `429` before the application's own lock.
+3. **Limit:** more than `EDGE_AUTH_RATE_EVENTS` (30) sign-in attempts in `EDGE_AUTH_RATE_WINDOW` (1 minute) from one address reach `429` before the application's own lock.
 4. **WAF:**
    - A Core Rule Set test payload on the sign-in route, `/api/identity/sign-in`, is blocked.
    - The same payload on the signed-in API is let through and recorded in Caddy's log.
@@ -71,19 +71,18 @@ Each check names the spec's acceptance criterion it proves. Record each result a
 
 ### 3. No image without the right signature runs
 
-<!-- PENDENTE 12-09 (Tarefas 5 e 8): a recusa no install.sh e no update.sh; o e2e prova a recusa, aqui só se confere a release real. -->
+This is the check on the real release. The e2e in Actions proves the refusal itself, with a wrong signature.
 
 1. `cosign verify` of the running images' digests passes with `--certificate-identity https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/tags/v<version>` and `--certificate-oidc-issuer https://token.actions.githubusercontent.com`.
-2. The installer's output shows the check for both images (`dmz` and `caddy`).
-3. `ps -ef` during the install never shows the token.
+2. The installer's output shows the check for both images (`dmz` and `caddy`), and `/opt/dmzbot/.env` names each by digest (`@sha256:…`), never by tag.
+3. `ps -ef` during the install never shows the token, and `/etc/dmzbot/ghcr-token` is mode `600`, owned by root.
+4. `sudo /opt/dmzbot/update.sh` to the second test release shows the signature check before it stops the server.
 
 ### 4. The daily backup is encrypted, rotated and restorable, and the restore ends the sessions
 
-<!-- PENDENTE 12-09 (Tarefa 7, ligação no install.sh): a unidade e o timer diário. -->
-
-1. `systemctl list-timers` shows the backup's daily timer.
+1. `systemctl list-timers dmzbot-backup.timer` shows the backup's daily timer.
 2. Run `sudo /opt/dmzbot/backup.sh`. A file appears in `/var/backups/dmzbot/daily/` (folder `700`, file `600`), and `head -c 30` of the file shows the `age` header, not a tar.
-3. With `--backup-copy-command`, the copy arrives where the command puts it.
+3. With `--backup-copy-command-file`, the copy arrives where the command puts it, and `ps -ef` during the copy does not show its credential.
 4. Sign in from a second browser. On your own computer, copy the backup over and restore it:
 
    ```sh
@@ -112,7 +111,24 @@ The user reads this report, checks it on the VM, and says so. Only then does the
 ### Disk space and operator access
 
 1. **Data file system.** `findmnt /opt/dmzbot/data` shows the data on its own file system of the quota's size. Fill it in a test install past 80 %: the server warns whoever manages it. Past 95 %, an upload is refused with a translated message.
-2. **Operator access.** A `docker exec` into the `dmz` container appears in `ausearch -k <key>`. <!-- PENDENTE 12-09 (Tarefa 7, trilha B): a chave da regra do auditd e a retenção do log do sshd. -->
+2. **Operator access.**
+   - A `docker exec` into the `dmz` container appears in `sudo ausearch -k dmzbot-docker -i`.
+   - `journalctl -u ssh` shows your own SSH sign-in, and `/etc/systemd/journald.conf.d/dmzbot.conf` keeps the journal on disk for 180 days, at most 1 GB.
+
+## Not proven outside the real VM
+
+The e2e in Actions and the tests on the development machine cannot prove these. Each one says what to check on the real VM, with the real domain and a test release. If one fails, record it in the report and do not publish the install to a client.
+
+1. **Signed images from the real registry.** The installer installs cosign 3.1.6 and checks each image, by digest, against `docker.yml` at the release's tag. The e2e proves the refusal with a wrong signature; only the real GHCR proves that a real release's images pass, with the VM's own token. Check: the install ends with both images by digest, `cosign verify` as in section 3 passes, and an update to a second test release passes the check too.
+2. **The package's signature.** Check `cosign verify-blob` of the real `dmzbot-deploy-<version>.tar.gz` with `release.yml@refs/heads/main`, as the guide says, and that the installer's files come from the unpacked package.
+3. **The data's own file system after a reboot.** Reboot the VM. `findmnt /opt/dmzbot/data` still shows the data's file system, the server is `healthy` and the owner can sign in. The mount unit has to come before Docker.
+4. **The client's real address at the edge.** From the client's own address, over IPv4 and over IPv6, the audit shows that address and not Docker's. If Docker hides it, the edge cannot limit by address: Caddy must use the host's network, and this install must not go to a client before that.
+5. **The browser inside the box on Ubuntu 24.04.** With `kernel.apparmor_restrict_unprivileged_userns=1` as Ubuntu ships it, open a page in a bot's browser. It must work with no `No usable sandbox!` and no AppArmor `DENIED` for `userns` in `sudo journalctl -k --since -10m`. If it fails, keep the `DENIED` line; `deploy/box/prepare-host.sh` is where the fix goes. The development machine has a different kernel (26.04) and runs a system container, so it cannot prove this.
+6. **A mailbox the server can reach.** The server runs in a container, so the VM's `127.0.0.1` is not its own. With a real SMTP address, a sign-in code and an invitation reach a real mailbox. A local mailbox is not documented until a way for the container to reach it is proven.
+7. **The record of the operator's access.** The development machine has no `auditctl`, so only the VM proves the rule. After the install, `sudo auditctl -l` lists the `dmzbot-docker` rule, and `sudo ausearch -k dmzbot-docker -i` shows a `docker compose exec`.
+8. **The daily backup on its own.** The day after the install, `/var/backups/dmzbot/daily/` has a new file the timer made and `journalctl -u dmzbot-backup.service` shows no failure. Restore it as section 4 says.
+9. **The Update server button.** In Settings, as an admin, **Update server** under **Updates** updates to the second test release, and a bad release rolls back.
+10. **Full disk.** The check "Disk space and operator access" fills the data file system to 80 % and 95 %; the backups' partition must still have room for `backup.sh`'s own check.
 
 ## Report
 
