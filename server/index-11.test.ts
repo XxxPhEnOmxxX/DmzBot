@@ -1,6 +1,5 @@
 // Part 11 of the server's HTTP API suite; the fixture (one server per file) is server/testing/index-fixture.ts.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +9,7 @@ import { z } from "zod";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { computerPrompt, SIGN_IN_PROMPT } from "./system-prompt.ts";
-import { api, asPairedPerson, BASE, boatPromptBodies, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { api, BASE, boatPromptBodies, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
@@ -369,14 +368,6 @@ describe("harness HTTP API", () => {
       await api("POST", `/api/bots/${bot.id}/interrupt`, {});
       await idle(bot.id);
 
-      // The CI fleet has no VM runtime, so a real VM turn cannot be dispatched; the preview uses the same wiring.
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "vm" })).status).toBe(200);
-      expect((await computerSection(bot.id)).text).toBe(computerPrompt("vm-shared"));
-      expect((await api("PATCH", "/api/config", { localVm: { mode: "per-bot", maxInstances: 1 } })).status).toBe(200);
-      expect((await computerSection(bot.id)).text).toBe(computerPrompt("vm-private"));
-      expect((await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } })).status).toBe(200);
-      expect((await computerSection(bot.id)).text).toBe(computerPrompt("vm-shared"));
-
       // Direct only: the room leg mounts through the identical attachBotBoat seam.
       if (target === "direct") {
         expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
@@ -406,7 +397,6 @@ describe("harness HTTP API", () => {
       }
       fx.managedBoatRows = [];
       boatPromptBodies.length = 0;
-      await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } }).catch(() => undefined);
       await api("PUT", "/api/config", { box: { token: "" } }).catch(() => undefined);
       if (room) await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
       await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
@@ -599,104 +589,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("hands out a Local VM's viewer only to the lease holding the computer, once the VM is ready", async () => {
-    const previous = (await api("GET", "/api/config")).body.localVm;
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const lease = "phone-lease-0123456789";
-    const join = (controlLeaseId = lease) =>
-      api("POST", `/api/bots/${bot.id}/local-computer/join?controlLeaseId=${controlLeaseId}`, {});
-    try {
-      expect((await api("PATCH", "/api/config", { localVm: { ...previous, mode: "per-bot" } })).status).toBe(200);
-      expect((await api("POST", `/api/bots/${bot.id}/local-computer/join`, {})).status).toBe(400);
-      const unheld = await join();
-      expect(unheld.status).toBe(409);
-      expect(unheld.body.error).toMatch(/take control/i);
-
-      expect((await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "take" })).status).toBe(200);
-      expect((await join()).status).toBe(409);
-      expect((await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "check", controlLeaseId: lease })).body)
-        .toMatchObject({ held: true, owned: false });
-      expect((await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" })).status).toBe(200);
-
-      expect((await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).body)
-        .toMatchObject({ held: true, owned: true });
-      expect((await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "check", controlLeaseId: lease })).body)
-        .toMatchObject({ held: true, owned: true });
-      // This suite's container runtime is unavailable, so the VM is never ready.
-      const notReady = await join();
-      expect(notReady.status).toBe(409);
-      expect(notReady.body.joinUrl).toBeUndefined();
-
-      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release", controlLeaseId: lease });
-      expect((await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "check", controlLeaseId: lease })).body)
-        .toMatchObject({ held: false, owned: false });
-      expect((await api("POST", "/api/bots/no-such-bot/local-computer/join", {})).status).toBe(404);
-    } finally {
-      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" }).catch(() => undefined);
-      await api("PATCH", "/api/config", { localVm: previous }).catch(() => undefined);
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
-    }
-  });
-
-  it("keeps shared Local VM mode by default and resolves isolated targets per bot when enabled", async () => {
-    const first = (await api("POST", "/api/bots")).body.bot;
-    const second = (await api("POST", "/api/bots")).body.bot;
-    const before = await api("GET", "/api/config");
-    expect(before.body.localVm).toEqual({ mode: "shared", maxInstances: 2, idleTimeoutMinutes: 480, preserveInstalledApps: false });
-
-    const shared = await api("GET", `/api/bots/${first.id}/local-computer`);
-    expect(shared.status).toBe(200);
-    expect(shared.body).toMatchObject({ mode: "shared", target_key: "shared" });
-
-    const saved = await api("PATCH", "/api/config", {
-      localVm: { mode: "per-bot", maxInstances: 5 },
-    });
-    expect(saved.status).toBe(200);
-    expect(saved.body.localVm).toEqual({ mode: "per-bot", maxInstances: 5, idleTimeoutMinutes: 480, preserveInstalledApps: false });
-
-    const [firstStatus, secondStatus] = await Promise.all([
-      api("GET", `/api/bots/${first.id}/local-computer`),
-      api("GET", `/api/bots/${second.id}/local-computer`),
-    ]);
-    expect(firstStatus.body).toMatchObject({ mode: "per-bot", max_instances: 5 });
-    expect(secondStatus.body).toMatchObject({ mode: "per-bot", max_instances: 5 });
-    expect(firstStatus.body.target_key).not.toBe(secondStatus.body.target_key);
-    expect(firstStatus.body.container_name).not.toBe(secondStatus.body.container_name);
-    expect(firstStatus.body.workspace_path).not.toBe(secondStatus.body.workspace_path);
-
-    const inventory = await serverFetch(`/api/local-computer/instances`);
-    expect(inventory.status).toBe(200);
-    expect(inventory.headers.get("cache-control")).toBe("private, no-store");
-    const inventoryBody = await inventory.json() as any;
-    expect(inventoryBody).toMatchObject({
-      maxInstances: 5,
-      instances: expect.any(Array),
-      available: expect.any(Boolean),
-    });
-    for (const instance of inventoryBody.instances) {
-      expect(Object.keys(instance).sort()).toEqual([
-        "botId",
-        "container",
-        "destination",
-        "inUse",
-        "managed",
-        "name",
-        "problem",
-        "ready",
-      ]);
-    }
-    expect(JSON.stringify(inventoryBody)).not.toMatch(/viewer_url|workspace_path|container_name|target_key/);
-
-    const invalid = await api("PATCH", "/api/config", { localVm: { maxInstances: 9 } });
-    expect(invalid.status).toBe(400);
-    expect(invalid.body.error).toContain("localVm.maxInstances");
-
-    const disk = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
-    expect(disk.localVm).toEqual({ mode: "per-bot", maxInstances: 5, idleTimeoutMinutes: 480, preserveInstalledApps: false });
-    await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } });
-  });
-
-  it("keeps the config-file VPS desktop idle timeout apart from the private desktop's and out of the app's settings", async () => {
+  it("keeps the config-file VPS desktop idle timeout out of the app's settings", async () => {
     const get = async () => (await api("GET", "/api/config")).body;
     expect((await get()).vpsIdle).toBeUndefined();
     try {
@@ -705,46 +598,13 @@ describe("harness HTTP API", () => {
       }
       const saved = await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: 5 } });
       expect(saved.status).toBe(200);
-      expect(saved.body).toMatchObject({ localVm: { idleTimeoutMinutes: 480 } });
       expect(saved.body.vpsIdle).toBeUndefined();
-      await api("PATCH", "/api/config", { localVm: { idleTimeoutMinutes: 30 } });
-      expect(await get()).toMatchObject({ localVm: { idleTimeoutMinutes: 30 } });
       expect(JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8")).vpsIdle).toEqual({ timeoutMinutes: 5 });
     } finally {
-      await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: 480 }, localVm: { idleTimeoutMinutes: 480 } });
+      await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: 480 } });
     }
   });
 
-  it("validates, persists and applies the Local VM idle timeout in shared and per-bot modes", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    try {
-      const shared = await api("GET", `/api/bots/${bot.id}/local-computer`);
-      expect(shared.status).toBe(200);
-      expect(shared.body).toMatchObject({ mode: "shared", idle_timeout_ms: 480 * 60_000 });
-
-      for (const idleTimeoutMinutes of [0, 4, 1.5, 1441, "30", null]) {
-        const invalid = await api("PATCH", "/api/config", { localVm: { idleTimeoutMinutes } });
-        expect(invalid.status).toBe(400);
-        expect(invalid.body.error).toContain("localVm.idleTimeoutMinutes");
-      }
-
-      const saved = await api("PATCH", "/api/config", { localVm: { idleTimeoutMinutes: 30 } });
-      expect(saved.status).toBe(200);
-      expect(saved.body.localVm).toEqual({ mode: "shared", maxInstances: 2, idleTimeoutMinutes: 30, preserveInstalledApps: false });
-      expect((await api("GET", "/api/config")).body.localVm.idleTimeoutMinutes).toBe(30);
-      expect((await api("GET", "/api/local-computer")).body.idle_timeout_ms).toBe(30 * 60_000);
-
-      const disk = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
-      expect(disk.localVm).toMatchObject({ idleTimeoutMinutes: 30 });
-
-      expect((await api("PATCH", "/api/config", { localVm: { mode: "per-bot" } })).status).toBe(200);
-      const perBot = await api("GET", `/api/bots/${bot.id}/local-computer`);
-      expect(perBot.body).toMatchObject({ mode: "per-bot", idle_timeout_ms: 30 * 60_000 });
-    } finally {
-      await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2, idleTimeoutMinutes: 480 } }).catch(() => undefined);
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
-    }
-  });
 });
 
 // Local mode until step 4 of 2026-12-14-26 takes it out: a phone's pairing (M1 §4.3, §4.5) and the Local VM (M1 §4.2) are not in server mode.
@@ -752,91 +612,6 @@ describe("harness HTTP API in local mode", () => {
   useIndexServer({ serverMode: false });
   afterEach(drainSharedServer);
 
-  it("lets a phone paired directly with Full access ask for the Local VM desktop under its lease, and nobody else", async () => {
-    const previous = (await api("GET", "/api/config")).body.localVm;
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const lease = "phone-lease-0123456789";
-    const owner = await asPairedPerson("Owner's phone");
-    const chatOnlyWindow = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-    const chatOnlyPaired = await serverFetch(`/api/auth/pair`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: chatOnlyWindow.body.code }),
-    });
-    const chatOnlyToken = ((await chatOnlyPaired.json()) as any).token as string;
-    const asChatOnly = async (method: string, path: string, payload?: unknown) => {
-      const res = await serverFetch(`${path}`, {
-        method, headers: { authorization: `Bearer ${chatOnlyToken}`, ...(payload ? { "content-type": "application/json" } : {}) },
-        body: payload ? JSON.stringify(payload) : undefined,
-      });
-      return { status: res.status, body: await res.json() as any };
-    };
-    const join = `/api/bots/${bot.id}/local-computer/join?controlLeaseId=${lease}`;
-    const target = `local/bot-${createHash("sha256").update(bot.id).digest("hex")}`;
-    const proxy = `/api/desktop-viewer/${target}?botId=${bot.id}&controlLeaseId=${lease}`;
-    try {
-      expect((await api("PATCH", "/api/config", { localVm: { ...previous, mode: "per-bot" } })).status).toBe(200);
-      expect((await asChatOnly("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).status).toBe(403);
-      expect((await asChatOnly("POST", join, {})).status).toBe(403);
-      expect((await asChatOnly("GET", proxy)).status).toBe(403);
-      expect((await asChatOnly("POST", `/api/bots/${bot.id}/computer/viewer-close`, {})).status).toBe(403);
-
-      const unheld = await owner.call("POST", join, {});
-      expect(unheld.status).toBe(409);
-      expect(unheld.body.error).toMatch(/take control/i);
-      const unheldProxy = await owner.call("GET", proxy);
-      expect(unheldProxy.status).toBe(409);
-      expect(unheldProxy.body.error).toMatch(/take control/i);
-
-      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).body)
-        .toMatchObject({ held: true, owned: true });
-      const notReady = await owner.call("POST", join, {});
-      expect(notReady.status).toBe(409);
-      expect(notReady.body.error).not.toMatch(/take control/i);
-      expect(notReady.body.joinUrl).toBeUndefined();
-      expect(notReady.body.socketPath).toBeUndefined();
-      const boundProxy = await owner.call("GET", proxy);
-      expect(boundProxy.status).toBe(409);
-      expect(boundProxy.body.error).not.toMatch(/take control/i);
-      expect((await owner.call("GET", `/api/desktop-viewer/${target}?botId=${bot.id}&controlLeaseId=phone-lease-9876543210`)).status).toBe(409);
-
-      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/viewer-close`, {})).body).toEqual({ closed: false });
-      await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "release", controlLeaseId: lease });
-      expect((await owner.call("GET", proxy)).status).toBe(409);
-    } finally {
-      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" }).catch(() => undefined);
-      await api("PATCH", "/api/config", { localVm: previous }).catch(() => undefined);
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
-    }
-  });
-
-  it.each([
-    { testedMode: "shared", refusal: expect.not.stringMatching(/take control|pool mode|per-bot Local VM/i) },
-    { testedMode: "pool", refusal: "Phone control is not available in pool mode. Select shared or per-bot mode in Settings → Desktops & browser." },
-  ])("answers Local VM phone joins in $testedMode mode for direct and companion callers past the mode check only when it is not pool", async ({ testedMode, refusal }) => {
-    const { mode, maxInstances } = (await api("GET", "/api/config")).body.localVm;
-    const previous = { mode, maxInstances };
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const owner = await asPairedPerson("Pool viewer phone");
-    const lease = "phone-pool-lease-0123456789";
-    try {
-      expect((await api("PATCH", "/api/config", { localVm: { ...previous, mode: testedMode } })).status).toBe(200);
-      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).body.owned).toBe(true);
-      const join = `/api/bots/${bot.id}/local-computer/join?controlLeaseId=${lease}`;
-      // This suite's container runtime is unavailable, so a join past the mode and lease checks stops at readiness.
-      for (const response of [await owner.call("POST", join, {}), await api("POST", join, {})]) {
-        expect(response.status).toBe(409);
-        expect(response.body.error).toEqual(refusal);
-        expect(response.body.joinUrl).toBeUndefined();
-        expect(response.body.socketPath).toBeUndefined();
-        expect(response.body.password).toBeUndefined();
-      }
-    } finally {
-      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release", controlLeaseId: lease });
-      await api("PATCH", "/api/config", { localVm: previous });
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  // agent-browser is off in server mode (server/browser/config.ts, agentBrowserOff): local until step 4.
   it("releases a room bot when preparing its saved browser fails, then allows retry", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     const failureMarker = join(home, "browser-clear-fails");

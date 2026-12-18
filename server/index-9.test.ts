@@ -133,18 +133,16 @@ describe("harness HTTP API", () => {
       expect(boatRouteCalls).toEqual([]);
       await api("POST", `/api/bots/${bot.id}/interrupt`, {}); await idle();
 
-      // The fixture has no ready Local VM: fail there, never click the host or Box.
+      // A conversation pinned to the Local VM, which no longer exists: the turn runs without a computer and says so, never on the host or Box.
       await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
       await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { surface: "vm" });
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "Open Chrome on the Local VM" })).status).toBe(202);
-      await idle();
-      expect(existsSync(fakeClaudeDump)).toBe(false);
+      const retired = await readJsonFileWhenReady<Dump>(fakeClaudeDump, 10_000);
+      expect(retired.mcpConfig.mcpServers.computer).toBeUndefined();
+      expect(retired.systemPrompt).toContain("bots can't use this computer on this system");
       expect(boatPromptBodies).toHaveLength(0);
-      const saved = (await api("GET", "/api/bots?messages=0")).body.bots.find((b: { id: string }) => b.id === bot.id);
-      expect(saved.tasks.find((task: { threadId: string }) => task.threadId === bot.threadId).surface).toBe("vm");
-      expect((await api("GET", `/api/bots/${bot.id}/computer?threadId=${bot.threadId}`)).body.surface).toBe("vm");
-      expect((await api("POST", `/api/bots/${bot.id}/computer/join?threadId=${bot.threadId}`, {})).status).toBe(409);
+      await api("POST", `/api/bots/${bot.id}/interrupt`, {}); await idle();
 
       await api("PATCH", `/api/bots/${bot.id}`, { computer: "vm" });
       await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { surface: "cloud" });

@@ -9,19 +9,13 @@ export const E2E = /\.e2e\.test\.[cm]?[jt]s$/;
 export const HOST_E2E: Readonly<Record<string, string>> = {
   "server/acp-shutdown.e2e.test.ts": "Windows ends an engine on SIGTERM at once, without its exit handlers",
   "server/browser/egress/hostile-pages.e2e.test.ts": "a real Chrome behind the egress gate on each OS",
-  "server/desktop-computer.e2e.test.ts": "the desktop app's own server still using this computer, which Linux validates per runtime",
-  "server/group-local-vm.e2e.test.ts": "This computer behind the control gate and the macOS permission failure, which Linux has not",
   "server/headless-cli.e2e.test.ts": "the dmz command line as a real process on each OS",
-  "server/host-lazy-claim.e2e.test.ts": "Auto on the person's own desktop, which only macOS and Windows have",
-  "server/long-running-chief.e2e.test.ts": "a teammate's screen call on the person's own desktop, macOS and Windows only",
   "server/portable-hermes.e2e.test.ts": "a portable Hermes install's launcher shims, which only Windows has",
   "server/room-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
   "server/runtime-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
   "server/saved-login.e2e.test.ts": "a sign-in started on the person's own desktop screen, which only macOS and Windows have",
   "server/session-credentials.e2e.test.ts": "Auto on this computer, macOS and Windows only",
-  "server/shared-computers.e2e.test.ts": "PowerShell commands and Windows process trees on a shared computer",
   "server/speech-generation.e2e.test.ts": "a voiceover in the Mac's own system voice, measured from the file",
-  "server/surface-pins.e2e.test.ts": "the desktop's own computer connection, validated per OS and absent on Linux",
   "server/voice-notes.e2e.test.ts": "the built-in Mac voices",
 };
 

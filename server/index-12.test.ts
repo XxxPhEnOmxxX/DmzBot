@@ -1,85 +1,14 @@
 // Part 12 of the server's HTTP API suite; the fixture (one server per file) is server/testing/index-fixture.ts.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { openSse } from "./testing/sse.ts";
-import { api, BASE, drainSharedServer, events, fakeClaudeDump, fakeDockerFixture, fakeDockerLog, fakeSshLog, fakeSshUnavailable, fakeVpsFixture, home, managedVpsNameForFixture, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, storedMessageCount, useIndexServer } from "./testing/index-fixture.ts";
+import { api, BASE, drainSharedServer, events, fakeClaudeDump, fakeDockerLog, fakeSshLog, fakeSshUnavailable, fakeVpsFixture, home, managedVpsNameForFixture, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, storedMessageCount, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
-
-  it("never removes an unmanaged container that squats on a bot's exact Local VM name", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    try {
-      expect((await api("PATCH", "/api/config", {
-        localVm: { mode: "per-bot", maxInstances: 2 },
-      })).status).toBe(200);
-      const status = await api("GET", `/api/bots/${bot.id}/local-computer`);
-      expect(status.status).toBe(200);
-      writeFileSync(fakeDockerFixture, status.body.container_name);
-      rmSync(fakeDockerLog, { force: true });
-
-      const inventory = await api("GET", "/api/local-computer/instances");
-      expect(inventory.status).toBe(200);
-      expect(inventory.body.instances).toContainEqual(expect.objectContaining({
-        botId: bot.id,
-        managed: false,
-      }));
-
-      const removed = await api("POST", `/api/bots/${bot.id}/local-computer/remove`, {});
-      expect(removed.status).toBe(409);
-      expect(removed.body.error).toMatch(/not created by DmzBot.*remove it manually/i);
-      expect(readFileSync(fakeDockerLog, "utf8").split("\n")).not.toContain(
-        `rm -f ${status.body.container_name}`,
-      );
-    } finally {
-      rmSync(fakeDockerFixture, { force: true });
-      rmSync(fakeDockerLog, { force: true });
-      await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } }).catch(() => undefined);
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
-    }
-  });
-
-  it("removes a managed per-bot Local VM and its private files with the bot", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    let workspacePath = "";
-    try {
-      expect((await api("PATCH", "/api/config", {
-        localVm: { mode: "per-bot", maxInstances: 2 },
-      })).status).toBe(200);
-      const status = await api("GET", `/api/bots/${bot.id}/local-computer`);
-      expect(status.status).toBe(200);
-      workspacePath = status.body.workspace_path;
-      mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(workspacePath, "private-session.txt"), "delete me");
-      writeFileSync(fakeDockerFixture, JSON.stringify({
-        name: status.body.container_name,
-        workspace: workspacePath,
-        targetLabel: String(status.body.target_key).replace(/^bot:/, ""),
-        managed: true,
-      }));
-      rmSync(fakeDockerLog, { force: true });
-
-      const deleted = await api("DELETE", `/api/bots/${bot.id}`);
-
-      expect(deleted).toMatchObject({ status: 200, body: { ok: true } });
-      expect(readFileSync(fakeDockerLog, "utf8").split("\n")).toContain(
-        `rm -f ${status.body.container_name}`,
-      );
-      expect(existsSync(workspacePath)).toBe(false);
-      expect((await api("GET", "/api/bots?messages=0")).body.bots.some(
-        (candidate: { id: string }) => candidate.id === bot.id,
-      )).toBe(false);
-    } finally {
-      rmSync(fakeDockerFixture, { force: true });
-      rmSync(fakeDockerLog, { force: true });
-      if (workspacePath) rmSync(workspacePath, { recursive: true, force: true });
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
-      await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } }).catch(() => undefined);
-    }
-  });
 
   it("removes the exact managed VPS computer with its bot", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;

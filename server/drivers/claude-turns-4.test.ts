@@ -72,37 +72,6 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await vi.waitFor(() => expect(existsSync(dirname(configPath))).toBe(false));
   });
 
-  it("mounts local CUA without pre-allowing its computer namespace", async () => {
-    await fx.create();
-    const dump = join(fx.scratch, "local-dump.json");
-    process.env.FAKE_CLAUDE_DUMP = dump;
-    await fx.instance.adapter.sendTurn({
-      threadId: "t-local",
-      text: "inspect the desktop",
-      integrations: {
-        localComputer: {
-          command: "/opt/cua driver/cua-driver",
-          args: ["mcp", "--embedded", "--socket", "/run/user/1000/driver.sock"],
-          env: { CUA_DRIVER_EMBEDDED: "1" },
-          platform: "linux",
-          generation: "generation-1",
-          scope: "local-computer",
-        },
-      },
-    });
-    await fx.recorder.until((event) => event.type === "turn.completed");
-
-    const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.mcpConfig.mcpServers.computer).toEqual({
-      command: "/opt/cua driver/cua-driver",
-      args: ["mcp", "--embedded", "--socket", "/run/user/1000/driver.sock"],
-      env: { CUA_DRIVER_EMBEDDED: "1" },
-    });
-    const allowed = seen.argv[seen.argv.indexOf("--allowedTools") + 1];
-    expect(allowed).not.toContain("mcp__computer");
-    expect(fx.instance.adapter.capabilities.localComputerMcp).toBe(true);
-  });
-
   it("mounts a cloud computer without pre-allowing its tools", async () => {
     await fx.create();
     const dump = join(fx.scratch, "cloud-dump.json");
@@ -149,7 +118,6 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const opened = await fx.recorder.until((e) => e.type === "request.opened") as { requestId: string };
     expect(opened).toMatchObject({ requestType: "permission", tool: "mcp__computer__click" });
     expect(opened).toHaveProperty("allowSession", true);
-    expect(opened).toHaveProperty("approvalScope", undefined);
     await fx.instance.adapter.respondToRequest("t-cloud-ask", opened.requestId, { behavior: "deny" });
 
     await fx.instance.adapter.interruptTurn("t-cloud-ask");

@@ -63,11 +63,8 @@ const ENTRY_POINTS = [
   "server-launcher.ts",
   // Imported directly by the packaged smoke probes.
   "proxy-paths.ts",
-  "local-computer.ts",
-  "local-computer-proxy.ts",
   // the hook helper Claude Code runs at PostToolUse/PreCompact/SessionStart/Stop
   "hooks/dmz-hook.ts",
-  "container-mcp.ts",
   "vps-container-mcp.ts",
   "connector-proxy.ts",
   "mcp-gate.ts",

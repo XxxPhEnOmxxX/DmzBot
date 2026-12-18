@@ -105,7 +105,7 @@ describe("the bearer of the engine's hooks",  () => {
   it("grants none of a person's permissions while its turn runs, though the turn's other bearers do", async () => {
     const live = { botId: "diegos", threadId: "t", kind: "hooks", actor: ANA }, agents = { ...live, kind: "agents" };
     // skills/stage (2026-12-17-27) and the two Skill Burger edits (2026-12-17-32) left this list: their body decides.
-    expect(asking.length).toBeGreaterThan(17);
+    expect(asking.length).toBeGreaterThan(15);
     for (const route of asking) {
       expect([route, await ask(turns, route, turnRecordOf(agents), {})]).toEqual([route, null]);
       expect([route, await ask(turns, route, turnRecordOf(live))]).toEqual([route, expect.objectContaining({ code: "agent_permission" })]);

@@ -1,6 +1,6 @@
 // Which of a Claude turn's MCP mounts answer the CLI from their last answers while the real server starts
 // (mcp-list-front.ts), and where those answers are kept: per bot, per server, per configuration. The slow ones only:
-// connected apps, the host computer's driver and the bot's own (the person's) servers, each behind one of DmzBot's
+// connected apps and the bot's own (the person's) servers, each behind one of DmzBot's
 // stdio proxies. A team member's own apps are left out: they are that member's, and the file is the bot's. DmzBot's own servers answer in a few hundred ms, and some list only during a turn, so they always
 // answer themselves. A server the CLI reaches by URL, or one mounted without a proxy (a result budget of 0), has no proxy
 // to answer for it and is not covered.
@@ -13,7 +13,7 @@ import type { SendTurnInput } from "./contracts.ts";
 import { LIST_CACHE_ENV } from "./mcp-list-front.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 
-const PROXIES: readonly string[] = [SPAWNED_PROXIES.mcpGate, SPAWNED_PROXIES.connectors, SPAWNED_PROXIES.localComputer];
+const PROXIES: readonly string[] = [SPAWNED_PROXIES.mcpGate, SPAWNED_PROXIES.connectors];
 const SECRET_NAME = /key|token|secret|pass|auth|cookie|credential|session|bearer|header/i;
 const SECRET_VALUE = /\b[a-f0-9]{32,}\b|\bsk-[A-Za-z0-9_-]{16,}|\bBearer\s+\S{8,}/i;
 const BOT_ID = /^[\w-]{1,64}$/;
@@ -50,11 +50,11 @@ function proxied(server: unknown): server is { command: string; args: string[]; 
   return typeof spec?.command === "string" && Array.isArray(spec.args) && spec.args.slice(0, 2).some((arg) => PROXIES.includes(arg as string));
 }
 
-/** The names of a turn's slow mounts: its connected apps, the host computer, and the bot's own servers (`owned`). Not a
+/** The names of a turn's slow mounts: its connected apps and the bot's own servers (`owned`). Not a
  * team member's own apps (OWN_APPS_SERVER): its file would be the bot's, and one member's apps are not another's to see. */
 export function slowMounts(turn: Pick<SendTurnInput, "integrations">, owned: Iterable<string>): Set<string> {
   const integrations = turn.integrations;
-  return new Set([...owned, ...(integrations?.composio ? ["composio"] : []), ...(integrations?.localComputer?.scope === "local-computer" ? ["computer"] : [])]
+  return new Set([...owned, ...(integrations?.composio ? ["composio"] : [])]
     .filter((name) => name !== OWN_APPS_SERVER));
 }
 

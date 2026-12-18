@@ -67,7 +67,7 @@ async function startHangingBrowser() {
 }
 
 describe("pi-direct-mcp in-process built-in transport", () => {
-  it("matches built-in agents and harnessMcp proxies and skips custom/local-computer/unknown servers", () => {
+  it("matches built-in agents and harnessMcp proxies and skips custom/unknown servers", () => {
     const env = { DMZ_HARNESS_URL: "http://127.0.0.1:8799", DMZ_MCP_TOKEN_DATA: "tok" };
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.agents], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: ["/dist-server/drivers/agents-proxy.js"], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
@@ -75,7 +75,6 @@ describe("pi-direct-mcp in-process built-in transport", () => {
       expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, kind], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
     }
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "data"], env, scope: "custom" }, (s) => s)).toBeNull();
-    expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "computer"], env, scope: "local-computer" }, (s) => s)).toBeNull();
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "nope"], env }, (s) => s)).toBeNull();
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.agents], env: {} }, (s) => s)).toBeNull();
   });

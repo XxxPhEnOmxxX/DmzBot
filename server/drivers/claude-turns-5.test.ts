@@ -524,29 +524,23 @@ describe("ClaudeDriver turns (fake CLI)", () => {
           args: ["mcp"],
           env: {},
           platform: "linux",
-          scope: "local-computer",
         },
       },
     });
 
     const opened = await fx.recorder.until((e) => e.type === "request.opened") as { requestId: string };
     expect(opened).toMatchObject({ requestType: "permission", tool: "Bash", summary: "rm -rf scratch" });
-    expect(opened).toHaveProperty("approvalScope", undefined);
     expect(opened).toHaveProperty("allowSession", true);
     await expect(fx.instance.adapter.respondToRequest("t-perm-abc", opened.requestId, { behavior: "allow", always: true })).resolves.toBe("allowed-once");
     const resolved = await fx.recorder.until((e) => e.type === "request.resolved");
     expect(resolved).toMatchObject({ behavior: "allow", source: "user" });
-    expect(resolved).toHaveProperty("approvalScope", undefined);
     await expect.poll(() => askAnswers(log)[0]?.answer).toMatchObject({ behavior: "allow", updatedInput: { command: "rm -rf scratch" }, updatedPermissions: suggestions });
 
     const opened2 = await fx.recorder.until((e) => e.type === "request.opened" && e.requestId !== opened.requestId) as { requestId: string };
-    expect(opened2).toHaveProperty("approvalScope", "local-computer");
-    expect(opened2).toHaveProperty("allowSession", undefined);
+    expect(opened2).toHaveProperty("allowSession", true);
     await expect(fx.instance.adapter.respondToRequest("t-perm-abc", opened2.requestId, { behavior: "allow" })).resolves.toBe("allowed-once");
     await expect.poll(() => askAnswers(log)[1]?.answer).toMatchObject({ behavior: "allow" });
     expect(askAnswers(log)[1]!.answer).not.toHaveProperty("updatedPermissions");
-    const resolved2 = await fx.recorder.until((e) => e.requestId === opened2.requestId && e.type === "request.resolved");
-    expect(resolved2).toHaveProperty("approvalScope", "local-computer");
 
     await fx.instance.adapter.interruptTurn("t-perm-abc");
     await fx.recorder.until((e) => e.type === "turn.completed");

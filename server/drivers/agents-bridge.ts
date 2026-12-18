@@ -57,6 +57,9 @@ export const FIND_MATCHES_MAX = 3;
 /** Under the proxy's 24,000-character result cut, so no schema is cut in half; the first match is always whole. */
 const FIND_CHARS_MAX = 20_000;
 const QUERY_CHARS = 1_000;
+/** Extra words find_tool's ranking reads for a hidden tool, so a request in a person's words finds it. Not in any tool text. */
+const SEARCH_ALSO: Readonly<Record<string, string>> = { session_search: "message old past earlier conversation history" };
+
 /** Room for the hidden tools' names in find_tool's own description. */
 export const BRIDGE_NAMES_MAX_CHARS = 1_200;
 /** Room kept to say how many names were left out. */
@@ -188,7 +191,9 @@ export function createToolBridge(tools: readonly BridgeTool[]): ToolBridge {
     if (!query || query.length > QUERY_CHARS) return { text: FIND_USAGE, isError: true };
     const named = Object.hasOwn(AGENTS_TOOL_ALIASES, query) ? AGENTS_TOOL_ALIASES[query]!.tools[0]! : query;
     if (listedNames.has(named)) return { text: `${named} is in your tool list: call it directly.` };
-    const ranked = await bm25Ranker(named, hidden, FIND_MATCHES_MAX);
+    // Words a person uses that the tool's own text does not: ranking only, never sent to the model.
+    const searchable = hidden.map((tool) => (SEARCH_ALSO[tool.name] ? { ...tool, title: SEARCH_ALSO[tool.name] } : tool));
+    const ranked = await bm25Ranker(named, searchable, FIND_MATCHES_MAX);
     const matches: Array<Pick<BridgeTool, "name" | "description" | "inputSchema">> = [];
     let chars = 0;
     for (const candidate of ranked.slice(0, FIND_MATCHES_MAX)) {

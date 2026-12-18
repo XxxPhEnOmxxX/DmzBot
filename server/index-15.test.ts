@@ -91,7 +91,7 @@ describe("bot memory API", () => {
         body: JSON.stringify({ command: "ls" }),
       });
       expect(exec.status).toBe(409);
-      expect(await exec.json()).toMatchObject({ code: "no_vm_for_turn", error: expect.stringContaining("no Local VM or Self-hosted VPS desktop") });
+      expect(await exec.json()).toMatchObject({ code: "no_vm_for_turn", error: expect.stringContaining("no Self-hosted VPS desktop") });
 
       for (let count = 2; count < 10; count += 1) expect((await attach({ path: "song.mp3" })).status).toBe(200);
       const flooded = await attach({ path: "song.mp3" });
@@ -905,8 +905,11 @@ describe("bot memory API", () => {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
       const withComputer = await api("GET", `/api/bots/${bot.id}/system-prompt`);
-      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).toContain("Local VM is an isolated desktop");
-      const computerSection = withComputer.body.sections.find((section: { id: string }) => section.id === "computer");
+      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).toContain("bots can't use this computer on this system");
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" })).status).toBe(200);
+      const onCloud = await api("GET", `/api/bots/${bot.id}/system-prompt`);
+      expect(onCloud.body.sections.find((section: { id: string }) => section.id === "plan").text).not.toContain("bots can't use this computer");
+      const computerSection = onCloud.body.sections.find((section: { id: string }) => section.id === "computer");
       expect(computerSection.text).toContain(SIGN_IN_PROMPT);
       expect(computerSection.text).not.toMatch(/never type their (?:credentials|password)/i);
       expect(computerSection.text).not.toContain("At a sign-in, password, MFA, CAPTCHA");

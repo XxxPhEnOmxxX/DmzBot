@@ -1,4 +1,4 @@
-// Every export of the provider, VPS and Local VM modules, and every way to start a process, is a counting stand-in here:
+// Every export of the provider and VPS modules, and every way to start a process, is a counting stand-in here:
 // the only calls this route may make are the reads of what the server already holds.
 import { mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -10,7 +10,6 @@ import * as boat from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
 import type { TeamRole } from "../cloud-team.ts";
 import { createComputerFrames } from "../computer-frames.ts";
-import * as container from "../container-computer.ts";
 import { requiredScope, resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
 import { SessionRegistry, type Scope } from "../sessions.ts";
 import { resolveSurface } from "../surface.ts";
@@ -26,7 +25,7 @@ const teamRoleScopes = (role: TeamRole): Scope[] => (role === "member" ? ["clien
 
 const seams = vi.hoisted(() => {
   const calls: string[] = [];
-  const reads = new Set(["boat.boatIdOf", "boat.deadBoatOf", "vps.lastVpsStatus", "vps.vpsContainerName", "container.lastLocalVmStatus"]);
+  const reads = new Set(["boat.boatIdOf", "boat.deadBoatOf", "vps.lastVpsStatus", "vps.vpsContainerName"]);
   const isClass = (fn: unknown) => typeof fn === "function" && /^class\b/.test(Function.prototype.toString.call(fn));
   const counted = (name: string, mod: Record<string, unknown>, allowed: (key: string) => boolean) => Object.fromEntries(Object.entries(mod).map(([key, value]) => {
     if (typeof value !== "function" || isClass(value)) return [key, value];
@@ -41,7 +40,6 @@ const seams = vi.hoisted(() => {
 
 vi.mock("../boat.ts", async (actual) => seams.counted("boat", await actual(), (key) => seams.reads.has(key)));
 vi.mock("../vps-computer.ts", async (actual) => seams.counted("vps", await actual(), (key) => seams.reads.has(key)));
-vi.mock("../container-computer.ts", async (actual) => seams.counted("container", await actual(), (key) => seams.reads.has(key)));
 vi.mock("node:child_process", async (actual) => {
   const real = await actual<typeof import("node:child_process")>();
   const names = ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"] as const;
@@ -51,10 +49,9 @@ vi.mock("node:child_process", async (actual) => {
 
 const fetchCalls = vi.fn(async () => { throw new Error("fetch looks at a computer"); });
 beforeEach(() => { seams.calls.length = 0; fetchCalls.mockClear(); vi.stubGlobal("fetch", fetchCalls); });
-afterEach(() => { vi.unstubAllGlobals(); boatHealth.clear(); vi.mocked(boat.boatIdOf).mockReset(); vi.mocked(vps.lastVpsStatus).mockReset(); vi.mocked(container.lastLocalVmStatus).mockReset(); });
+afterEach(() => { vi.unstubAllGlobals(); boatHealth.clear(); vi.mocked(boat.boatIdOf).mockReset(); vi.mocked(vps.lastVpsStatus).mockReset(); });
 
 const TEAM = { id: "11111111-1111-4111-8111-111111111111", name: "Design desktop", section: "Design" };
-const SEEN_VM = "bot:seen";
 
 const bot = (id: string, fields: Partial<BotRecord> = {}, tasks: Partial<TaskRecord>[] = []): BotRecord =>
   ({ id, name: id, threadId: `${id}-main`, tasks: tasks.map((task, i) => ({ threadId: `${id}-t${i}`, ...task })), ...fields }) as unknown as BotRecord;
@@ -69,7 +66,7 @@ const surfacePlan: BotComputersHost["surfacePlan"] = (b, threadId) => {
 function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
   const host: BotComputersHost = {
     surfacePlan, visibleFor: () => ({ bot: () => true, thread: () => true }),
-    engineCapabilities: () => ({ computerMcp: true, localComputerMcp: true }), thisComputerConnected: () => true, ...over,
+    ...over,
   };
   const frames = createComputerFrames({
     listMachines: vi.fn(async () => { throw new Error("listing looks at the provider"); }),
@@ -80,9 +77,8 @@ function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
     cfg: { vps: { sshAlias: "hetz" }, vpsServers: [{ name: "Big box", sshAlias: "hetz" }], computerName: "Studio Mac" } as BotComputersRouteDeps["cfg"],
     store: { bots, tasks: (id: string) => bots.find((b) => b.id === id)?.tasks ?? [] },
     teamComputers: { forBot: (b) => (b.section === "Design" && b.computer === undefined && b.cloudBackend !== "vps" ? { ...TEAM, createdAt: 0, requestId: "r" } as never : undefined) },
-    frames, localVmSeen: new Set([SEEN_VM]), localVmActiveThreads: new Map(),
-    localVmTargetForStatus: (botId, threadId) => ({ key: threadId === "pool-t0" ? "pool:2" : botId === "seen" ? SEEN_VM : "shared", containerName: "c", workspaceDir: "/w", viewerPort: null, label: "l" }),
-    botComputers: host, now: () => 1_000, platform: "darwin",
+    frames,
+    botComputers: host, now: () => 1_000,
   };
   return { deps, frames };
 }
@@ -107,7 +103,6 @@ const everyKind = () => [
   bot("web", { computer: "browser" }),
   bot("nil", { computer: "off" }),
   bot("auto"),
-  bot("seen"),
   bot("gone", { computer: "cloud", hidden: true }),
 ];
 
@@ -126,7 +121,7 @@ describe("GET /api/computers/bots", () => {
     const { out, sent } = await call(handler);
     expect(out).not.toBe(PASS);
     expect(sent[0]!.status).toBe(200);
-    expect(sent[0]!.body.rows.length).toBeGreaterThan(8);
+    expect(sent[0]!.body.rows.length).toBeGreaterThan(7);
     expect(seams.calls.filter((name) => !seams.reads.has(name))).toEqual([]);
     expect(fetchCalls).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
@@ -146,25 +141,23 @@ describe("GET /api/computers/bots", () => {
     expect(by("ted", "ted-t0")).toBeUndefined();
     expect(by("vee")).toEqual({ botId: "vee", kind: "vps", computerId: `vps:hetz/${vps.vpsContainerName("vee")}`, name: "Big box", state: "asleep", stateAt: 700,
       vps: { serverId: "vps:hetz", alias: "hetz", container: vps.vpsContainerName("vee") } });
-    expect(by("vm")).toMatchObject({ kind: "vm", computerId: "vm:shared", state: "unknown" });
-    expect(by("vm", "vm-t0")).toMatchObject({ kind: "local", computerId: "local", name: "Studio Mac", state: "ready", stateAt: 1_000 });
+    expect(by("vm")).toMatchObject({ kind: "vm", computerId: null, state: "none" });
+    expect(by("vm", "vm-t0")).toMatchObject({ kind: "local", computerId: null, state: "none" });
     expect(by("vm", "vm-t1")).toBeUndefined();
-    expect(by("loc")).toMatchObject({ kind: "local", computerId: "local" });
+    expect(by("loc")).toMatchObject({ kind: "local", computerId: null, state: "none" });
     expect(by("web")).toMatchObject({ kind: "browser", computerId: null, state: "unknown" });
     expect(by("nil")).toMatchObject({ kind: "off", computerId: null, state: "none" });
-    expect(by("auto")).toMatchObject({ kind: "auto", autoKind: "local", computerId: "local" });
-    expect(by("seen")).toEqual({ botId: "seen", kind: "auto", computerId: null, name: null, state: "unknown", stateAt: null });
+    expect(by("auto")).toMatchObject({ kind: "auto", autoKind: "browser", computerId: null });
     expect(by("gone")).toBeUndefined();
   });
 
-  it("resolves Auto to the VPS or the browser when nothing else could be picked, and keeps a pool seat per chat", async () => {
-    const bots = [bot("vee", { cloudBackend: "vps" }), bot("web"), bot("pool", { computer: "vm" }, [{ threadId: "pool-t0" } as Partial<TaskRecord>])];
-    const { deps } = fixture(bots, { thisComputerConnected: () => false });
-    vi.mocked(container.lastLocalVmStatus).mockImplementation((target) => (target.key === "pool:2" ? { status: { daemonUp: true, container: "running", desktopReady: true, ready: true } as never, at: 900 } : null));
+  it("resolves Auto to the VPS or the browser when nothing else could be picked, and reads a pinned chat on its own", async () => {
+    const bots = [bot("vee", { cloudBackend: "vps" }), bot("web"), bot("pinned", {}, [{ surface: "cloud" }])];
+    const { deps } = fixture(bots);
     const rows = botComputerRows(deps, { bot: () => true, thread: () => true });
     expect(rows.find((row) => row.botId === "vee")).toMatchObject({ kind: "auto", autoKind: "vps", vps: { alias: "hetz" }, state: "unknown" });
     expect(rows.find((row) => row.botId === "web")).toMatchObject({ kind: "auto", autoKind: "browser" });
-    expect(rows.find((row) => row.threadId === "pool-t0")).toMatchObject({ kind: "vm", computerId: "vm:pool:2", state: "ready", stateAt: 900 });
+    expect(rows.find((row) => row.threadId === "pinned-t0")).toMatchObject({ kind: "cloud", computerId: "cloud:pinned" });
   });
 
   it("reads a cloud desktop from the map's last listing, and one that stopped answering as unreachable", async () => {

@@ -140,7 +140,7 @@ describe("ClaudeDriver.decodeConfig", () => {
     expect(() => ClaudeDriver.decodeConfig({ [field]: value })).toThrow(new RegExp(field));
   });
 
-  it("advertises per-bot local CUA but rejects legacy bypass turns without a mode", async () => {
+  it("advertises its computer capability and offers sign-in and sign-out", async () => {
     const bypass = await ClaudeDriver.create({
       instanceId: "claude-bypass",
       displayName: "Claude Bypass",
@@ -149,21 +149,6 @@ describe("ClaudeDriver.decodeConfig", () => {
       config: { cli: FAKE_CLI, permissionMode: "bypassPermissions" },
     });
     expect(bypass.adapter.capabilities.localComputerMcp).toBe(true);
-    await expect(
-      bypass.adapter.sendTurn({
-        threadId: "t-bypass-local",
-        text: "click",
-        integrations: {
-          localComputer: {
-            command: "/cua-driver",
-            args: ["mcp"],
-            env: {},
-            platform: "linux",
-            scope: "local-computer",
-          },
-        },
-      }),
-    ).rejects.toThrow(/interactive approval broker/);
     expect(bypass.startAuthentication).toBeTypeOf("function");
     expect(bypass.signOut).toBeTypeOf("function");
     await bypass.dispose();

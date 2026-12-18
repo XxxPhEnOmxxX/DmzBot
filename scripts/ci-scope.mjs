@@ -56,6 +56,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/drafts.test.ts",
   "server/email/email-people.e2e.test.ts",
   "server/email/email-prestart.e2e.test.ts",
+  "server/own-apps-prestart.e2e.test.ts",
   "server/host/session-bearer.e2e.test.ts",
   "server/turn-auth-internal.e2e.test.ts",
   "server/forgotten-per-person.e2e.test.ts",
@@ -151,8 +152,6 @@ export const VITEST_SUBSETS = {
       "scripts/testing/upstream-ref-ratchet.test.ts",
       "server/host/brief-words.test.ts",
       "server/parked-cards.e2e.test.ts",
-      "server/shared-computers.e2e.test.ts",
-      "server/shared-computers.gate.test.ts",
       "scripts/server-locale-plugin.test.ts",
       "server/server-lines.test.ts",
       "server/host/devs-reports.test.ts",
@@ -538,12 +537,10 @@ export function vitestMatrix(oses, { lane = "main", skip = [] } = {}) {
  * slow files that caught a real break on a pull request in December 2026 stay on every one (docs/ci.md):
  * delta-context.e2e, direct-coordination.e2e and context-compaction.e2e. */
 export const PR_DEFERRED_E2E = {
-  "server/group-local-vm.e2e.test.ts": ["server/container-", "server/local-vm"],
   "server/parallel-threads.e2e.test.ts": ["server/auto-vm-claims.ts", "server/host/browser-seats.ts"],
   "server/room-coordination.e2e.test.ts": ["server/runtime/", "server/coordinator.ts", "server/team-coordination-rules.ts"],
   "server/incidents.e2e.test.ts": ["server/routine-recovery.ts"],
-  "server/surface-pins.e2e.test.ts": ["server/surface.ts", "server/local-computer"],
-  "server/phone-shared-vm.e2e.test.ts": ["server/host/shared-vm-control.ts", "server/container-"],
+  "server/surface-pins.e2e.test.ts": ["server/surface.ts"],
 };
 
 /** What every e2e fixture loads to start servers and drive them, and every test's setup: a change there reaches every
