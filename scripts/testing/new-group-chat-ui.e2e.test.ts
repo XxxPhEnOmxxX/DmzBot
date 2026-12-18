@@ -7,10 +7,12 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { FIXTURE_PUBLIC_URL } from "../../server/testing/fixture-fetch.ts";
 import { launchVerificationServer } from "../control-dmz.ts";
-import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { devProxy } from "../dev-proxy.ts";
+import { ensureUiBrowser, UI_TOOLS_DIR, uiApi } from "./control-dmz-ui.ts";
 import type { HeadlessPage } from "./headless-chrome.ts";
-import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
+import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
@@ -24,18 +26,20 @@ const clickByText = (selector: string, text: string) =>
   const { chrome } = await ensureUiBrowser();
   if (chrome && !process.env.DMZ_CDP_CHROME) process.env.DMZ_CDP_CHROME = chrome;
   const { openHeadlessChrome } = await import("./headless-chrome.ts");
-  const fixture = await launchVerificationServer(process.env);
+  // Server mode: the page and every call go as the fixture's owner, so the room's first message has its author.
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const profile = mkdtempSync(join(tmpdir(), "dmz-new-group-chrome-"));
   let preview: MountedPreview | undefined, page: HeadlessPage | undefined;
   try {
-    const api = fixtureApi(fixture.info.url);
+    const api = uiApi(fixture.info.url, fixture.auth!.cookie);
     await api("PATCH", "/api/config", { language: "en" });
     for (const bot of ((await api("GET", "/api/bots")).bots as Array<{ id: string; defaultBot?: object }>).filter((one) => one.defaultBot)) {
       await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
     }
     const otto = (await api("POST", "/api/bots", { name: "Otto", color: "teal" })).bot as { id: string };
     await api("POST", "/api/bots", { name: "Juniper", color: "purple" });
-    preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "New group chat", logLevel: "warn" });
+    preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "New group chat", logLevel: "warn",
+      proxy: devProxy(fixture.info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: fixture.auth!.cookie }) });
     page = await openHeadlessChrome(profile);
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send("Page.navigate", { url: preview.previewUrl });

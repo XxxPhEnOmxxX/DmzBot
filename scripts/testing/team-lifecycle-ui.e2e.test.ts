@@ -1,14 +1,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { request } from "../mcp-server.ts";
+import { FIXTURE_PUBLIC_URL, fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
+import { devProxy } from "../dev-proxy.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -24,7 +25,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
   try {
     let stdout = "", stderr = "";
     let info: { ui: string; url: string; botId: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -70,11 +71,17 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
         { timeout: 10_000 }).toBe(true);
       await ui("eval", "--js", `(() => { const summary = document.querySelector(${JSON.stringify(selector)}); if (!summary.parentElement.open) summary.click(); return summary.parentElement.open; })()`);
     };
-    const api = (path: string, method = "GET", body?: unknown) => request(path, { method,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
-    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url]);
-    const a = (await control("new-bot", "--name", "Researcher", "--section", "Research") as any).bot;
-    const b = (await control("new-bot", "--name", "Engineer", "--section", "Engineering") as any).bot;
+    // Server mode: the page and every direct call go as the fixture's owner (cookie), the verbs by the owner's token.
+    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
+    const owner = uiApi(info.url, handle.cookie);
+    const ownerRaw = sessionApi(info.url, { cookie: handle.cookie! });
+    const api = (path: string, method = "GET", body?: unknown) => owner(method, path, body);
+    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } });
+    // The extra pages the test mounts reach the fixture as the owner too, as the first one does.
+    const asOwner = { proxy: devProxy(info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: handle.cookie! }) };
+    // Placing a bot in a department is an admin's: the owner's session, not the script token.
+    const a = (await api("/api/bots", "POST", { name: "Researcher", section: "Research" })).bot;
+    const b = (await api("/api/bots", "POST", { name: "Engineer", section: "Engineering" })).bot;
 
     await click("New or share");
     await click("Add department");
@@ -220,7 +227,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await click("Delete department");
     await expect.poll(async () => (await api("/api/sidebar-sections")).sections.includes("Sidebar empty")).toBe(false);
     await expect.poll(() => evaluate('Boolean(document.querySelector("[data-sidebar-section-id=\\"section:Sidebar empty\\"]"))')).toBe(false);
-    expect((await fetch(`${info.url}/api/section-context?section=Sidebar%20empty`)).status).toBe(404);
+    expect((await ownerRaw("GET", "/api/section-context?section=Sidebar%20empty")).status).toBe(404);
 
     // The visible delete button shares the established keep-members behavior:
     // active, pinned and archived bots move to General with their chats intact.
@@ -285,7 +292,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     // Room confirmations also sit over the mobile drawer. Escape must cancel
     // just that confirmation, leaving the drawer and its room intact.
     preview = await mountPreview({ info: { url: info!.url } }, {
-      entry: "/__slow-sidebar-entry.js", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent",
+      entry: "/__slow-sidebar-entry.js", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent", ...asOwner,
       extraRoutes: [{ path: "/__slow-sidebar-entry.js", handler: async (_req, res) => {
         // Hold the actual sidebar import beyond expect.poll's default window,
         // reproducing a cold preview without replacing its UI or server.
@@ -320,7 +327,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     expect((await api("/api/bots?messages=0")).bots.map((bot: any) => bot.id)).toEqual(expect.arrayContaining([a.id, b.id]));
     await preview.close();
     preview = await mountPreview({ info: { url: info!.url } }, {
-      entry: "/scripts/testing/confirm-dialog-preview.tsx", route: "/__confirm-focus.html", title: "Confirmation focus regression", logLevel: "silent",
+      entry: "/scripts/testing/confirm-dialog-preview.tsx", route: "/__confirm-focus.html", title: "Confirmation focus regression", logLevel: "silent", ...asOwner,
     });
     await ui("eval", "--js", `location.href = ${JSON.stringify(preview.previewUrl)}; true`);
     for (const action of ["Cancel", "Escape", "Confirm"]) {

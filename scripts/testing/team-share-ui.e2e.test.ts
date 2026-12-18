@@ -1,12 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { request } from "../mcp-server.ts";
-import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -23,7 +23,7 @@ describe("Share a department in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: { ui: string; url: string; botId: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -37,11 +37,14 @@ describe("Share a department in the real renderer", () => {
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const click = (name: string) => ui("click", "--name", name);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    const api = (path: string, method = "GET", body?: unknown) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
-    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url]) as Promise<Record<string, any>>;
+    // Server mode: direct calls go as the fixture's owner (cookie), the verbs by the owner's token.
+    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
+    const owner = uiApi(info.url, handle.cookie);
+    const api = (path: string, method = "GET", body?: unknown) => owner(method, path, body);
 
     await api(`/api/bots/${info!.botId}`, "PATCH", { section: "Sales desk", chiefOfStaff: true, soul: "Lead the desk. The admin key is sk-ant-api03-UIFIXTURESECRET0000000000000.\n" });
-    await control("new-bot", "--name", "Scout", "--section", "Sales desk");
+    // Placing a bot in a department is an admin's: the owner's session, not the script token.
+    await api("/api/bots", "POST", { name: "Scout", section: "Sales desk" });
     await api(`/api/section-context?section=${encodeURIComponent("Sales desk")}`, "PUT", { text: "Quote list prices only." });
     await api(`/api/bots/${info!.botId}/memory/file`, "PUT", { path: "MEMORY.md", text: "- UI_FIXTURE_MEMORY prefers short summaries.\n" });
     // Capture the saved folder instead of letting the headless browser download it.

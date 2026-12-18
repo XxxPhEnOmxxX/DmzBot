@@ -1,13 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
-import { fixtureApi } from "./preview-fixture.ts";
+import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -26,7 +25,7 @@ type BotRecord = {
   const receipts: Record<string, unknown> = { pointerInput: "synthetic DOM events; native pointer capture is not proven" };
   try {
     let stdout = "", stderr = "";
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -37,7 +36,9 @@ type BotRecord = {
       try { info = JSON.parse(stdout); return Boolean(info?.ui); } catch { return false; }
     }, { timeout: binary ? 180_000 : 600_000, interval: 250 }).toBe(true);
     const fixture = info!;
-    const api = fixtureApi(fixture.url);
+    // Server mode: the page and every direct call go as the fixture's owner (cookie), the verbs by the owner's token.
+    const handle = JSON.parse(readFileSync(fixture.ui, "utf8")) as UiHandle;
+    const api = uiApi(fixture.url, handle.cookie);
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", fixture.ui, ...args]) as Promise<Record<string, any>>;
     await ui("eval", "--js", ENABLE_ADVANCED_UI);
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
@@ -59,7 +60,7 @@ type BotRecord = {
       }, { timeout: 10_000, message: `one ${role ?? "button/menuitem"} named ${name}` }).toBe(1);
       await ui("click", "--ref", `@${matches[0][0]}`);
     };
-    const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.url]) as Promise<any>;
+    const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.url], { env: { DMZBOT_URL: fixture.url, DMZBOT_TOKEN: handle.token! } }) as Promise<any>;
     const bots = async (): Promise<BotRecord[]> => (await api("GET", "/api/bots?messages=0")).bots;
     const savedBot = async (id: string) => (await bots()).find(bot => bot.id === id)!;
     const identity = (bot: BotRecord) => ({ id: bot.id, name: bot.name, title: bot.title, threadId: bot.threadId,
@@ -233,7 +234,9 @@ type BotRecord = {
     await ui("press", "--keys", "Enter");
     await tabTo("Move bots to General");
     await ui("press", "--keys", "Enter");
-    await expect.poll(snapshot).toContain('dialog "Move bots to General"');
+    // The dialog names the empty section key "No department" (TeamDialog), as it already did in the local mode: the
+    // menu entry that opens it is still "Move bots to General".
+    await expect.poll(snapshot).toContain('dialog "Move bots to No department"');
     await tabTo("Dana");
     await ui("press", "--keys", "Space");
     await tabTo("Move 1 bot");

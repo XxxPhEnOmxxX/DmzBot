@@ -1,12 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { request } from "../mcp-server.ts";
-import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -23,7 +23,7 @@ describe("additive template imports in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: { ui: string; url: string; botId: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -37,10 +37,20 @@ describe("additive template imports in the real renderer", () => {
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const click = (name: string) => ui("click", "--name", name);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    const api = (path: string, method = "GET", body?: unknown) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
-    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url]);
+    // Server mode: direct calls go as the fixture's owner (cookie), the verbs by the owner's token.
+    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
+    const owner = uiApi(info.url, handle.cookie);
+    const api = (path: string, method = "GET", body?: unknown) => owner(method, path, body);
+    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } });
     await api(`/api/bots/${info!.botId}`, "PATCH", { section: "Existing work", chiefOfStaff: true });
-    await control("new-bot", "--name", "Personal helper", "--section", "Personal");
+    // Placing a bot in a department is an admin's: the owner's session, not the script token.
+    await api("/api/bots", "POST", { name: "Personal helper", section: "Personal" });
+    // The starter Chief a server-mode fixture lists is nobody's and is in charge of every department, so it is given each
+    // new one (server/department-grants.ts) the way a Chief in charge of all is. This test is about an import adding teams
+    // and changing nothing else, so the person's Chief is the only Chief.
+    for (const starter of ((await api("/api/bots?messages=0")).bots as Array<{ id: string; chiefOfStaff?: boolean }>).filter((bot) => bot.chiefOfStaff && bot.id !== info!.botId)) {
+      await api(`/api/bots/${starter.id}`, "PATCH", { chiefOfStaff: false });
+    }
     await control("send", "--bot", info!.botId, "--text", "Keep this original conversation after importing templates.");
     expect(await control("wait", "--bot", info!.botId, "--timeout", "30")).toMatchObject({ status: "settled" });
     const original = await api("/api/bots");
@@ -75,10 +85,13 @@ describe("additive template imports in the real renderer", () => {
         await click("Add team");
       } else {
         await click("Import…");
+        // The dialog is a lazy chunk: wait for its folder input before handing it the folder.
+        await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog] input[type=file]'))"), { timeout: 20_000 }).toBe(true);
         // A browser chooses a folder through the input's change handler, not the OS picker; a folder holding the legacy team file.
         await evaluate(`(() => { const input = document.querySelector('[role=dialog] input[type=file]'); const transfer = new DataTransfer(); transfer.items.add(new File([JSON.stringify(window.templateFixture)], 'team.dmzbot.json', { type: 'application/json' })); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
         await expect.poll(snapshot, { timeout: 10_000 }).toContain("Outreach writer");
-        await click("Add");
+        // The composer's own "Add" button is on the page too: press the dialog's.
+        await evaluate("(() => { const add = [...document.querySelectorAll('[role=dialog] button')].find((button) => button.textContent.trim() === 'Add'); add?.click(); return Boolean(add); })()");
       }
       const section = source === "library" ? "Sales crew" : "Sales crew 2";
       await expect.poll(snapshot, { timeout: 10_000 }).toContain(`button "${section}"`);

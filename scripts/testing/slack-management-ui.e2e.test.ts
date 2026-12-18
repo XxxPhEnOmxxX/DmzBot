@@ -1,14 +1,18 @@
 // Real settings in the disposable browser harness; synthetic Admin responses
 // remain in this page. No Slack or Admin service is contacted.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
+import { FIXTURE_PUBLIC_URL, fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
+import { seedFixturePerson } from "../../server/testing/server-fixture.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { devProxy } from "../dev-proxy.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -25,7 +29,7 @@ describe("Slack management in agent settings", () => {
     let output = "";
     let errors = "";
     let info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } | undefined;
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { output += String(chunk); });
@@ -60,14 +64,21 @@ describe("Slack management in agent settings", () => {
       await expect.poll(() => evaluate("window.slackFixture.requests.length"), { timeout: 10_000 }).toBeGreaterThan(before);
     };
 
-    // The real API on this local fixture answers { available: false }: no Slack row at all.
+    // Server mode: the page and these calls go as the fixture's owner; a second person is a seeded member.
+    const handle = JSON.parse(readFileSync(fixture.ui, "utf8")) as UiHandle;
+    const owner = uiApi(fixture.url, handle.cookie);
+    const member = seedFixturePerson(fixture.dataDir, fixture.url, { profile: "member", email: "member@acme.test" });
+
+    // The server offers no Slack management of its own: whoever asks, signed in, is told there is no such route, and
+    // nobody signed in is refused. With nothing from Admin the page shows no Slack row at all.
     await openProfile();
-    const real = await fetch(`${fixture.url}/api/bots/${fixture.botId}/slack-management`);
-    expect(real.status).toBe(200);
-    expect(await real.json()).toEqual({ available: false });
+    expect((await sessionApi(fixture.url, { cookie: handle.cookie! })("GET", `/api/bots/${fixture.botId}/slack-management`)).status).toBe(404);
+    expect((await member.api("GET", `/api/bots/${fixture.botId}/slack-management`)).status).toBe(404);
+    expect((await sessionApi(fixture.url, null)("GET", `/api/bots/${fixture.botId}/slack-management`)).status).toBe(401);
     expect(await row()).toBe(false);
 
-    await evaluate(`(() => {
+    // Admin's answers, as the page gets them: installed again on every page this test opens.
+    const adminStub = `(() => {
       const realFetch = window.fetch.bind(window);
       window.slackFixture = { mode: 'ready', requests: [], pending: [] };
       window.fetch = (input, init) => {
@@ -85,7 +96,8 @@ describe("Slack management in agent settings", () => {
         return Promise.resolve(reply());
       };
       return true;
-    })()`);
+    })()`;
+    await evaluate(adminStub);
     await reopen("ready");
     await expect.poll(row, { timeout: 10_000 }).toBe(true);
     await click("Slack");
@@ -111,8 +123,8 @@ describe("Slack management in agent settings", () => {
     await expect.poll(() => evaluate("window.slackFixture.pending.length"), { timeout: 10_000 }).toBe(1);
     expect(await row()).toBe(false);
     await click("Close settings");
-    await runControlDmz(["new-bot", "--name", "Slack Juniper", "--url", fixture.url]);
-    const saved = await fetch(`${fixture.url}/api/bots?messages=0`).then((response) => response.json()) as { bots: Array<{ id: string; name: string }> };
+    await runControlDmz(["new-bot", "--name", "Slack Juniper", "--url", fixture.url], { env: { DMZBOT_URL: fixture.url, DMZBOT_TOKEN: handle.token! } });
+    const saved = await owner("GET", "/api/bots?messages=0") as { bots: Array<{ id: string; name: string }> };
     const second = saved.bots.find((bot) => bot.name === "Slack Juniper")!;
     expect(second).toBeDefined();
     // Select the known fixture bot through the actual sidebar's accessible row.
@@ -133,6 +145,32 @@ describe("Slack management in agent settings", () => {
     expect(await link()).toBe(expected);
     await ui("screenshot", "--out", `${fixture.logPath}.slack-settings.png`);
     console.info(JSON.stringify({ logPath: fixture.logPath, screenshotPath: `${fixture.logPath}.slack-settings.png`, managementUrl: expected }));
+
+    // The same server for a member, in the member's own page: the person is really someone else (their list holds their
+    // own bot and not the owner's), and Admin, which authorizes its own visitor, is the one that decides the row: its
+    // refusal for this visitor leaves no row, and its yes for the same visitor brings it back.
+    let memberPage: MountedPreview | undefined;
+    try {
+      const mine = (await member.api("POST", "/api/bots", { name: "Member helper" })).body.bot as { id: string };
+      memberPage = await mountPreview({ info: { url: fixture.url } }, {
+        entry: "/scripts/testing/threads-preview.tsx", route: "/__slack-member.html", title: "Slack settings as a member", logLevel: "silent",
+        proxy: devProxy(fixture.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: member.cookie }),
+      });
+      await ui("eval", "--js", `location.href = ${JSON.stringify(memberPage.previewUrl)}; true`);
+      await expect.poll(snapshot, { timeout: 60_000 }).toContain("Member helper");
+      expect(await snapshot()).not.toContain("Slack Juniper");
+      await ui("eval", "--js", ENABLE_ADVANCED_UI);
+      await evaluate(adminStub);
+      await evaluate("window.slackFixture.mode = 'denied'; true");
+      await openProfile();
+      await expect.poll(() => evaluate("window.slackFixture.requests.length"), { timeout: 10_000 }).toBeGreaterThan(0);
+      expect(await evaluate("window.slackFixture.requests")).toEqual([expect.any(String)]);
+      expect(await row(), "Admin refuses this visitor").toBe(false);
+      await reopen("ready");
+      await expect.poll(row, { timeout: 10_000 }).toBe(true);
+      expect(mine.id).toBeTruthy();
+      expect(await evaluate("window.slackFixture.requests.at(-1) === " + JSON.stringify(mine.id))).toBe(true);
+    } finally { await memberPage?.close(); }
     await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 });
     expect(child.exitCode).toBe(0);
     expect(existsSync(fixture.dataDir)).toBe(false);
