@@ -26,7 +26,6 @@ const line = (turn: TurnRule, methods: readonly Method[], path: string, extra: {
 const get = (turn: TurnRule, ...paths: readonly string[]) => paths.map((path) => line(turn, ["GET"], path));
 const post = (turn: TurnRule, ...paths: readonly string[]) => paths.map((path) => line(turn, ["POST"], path));
 const byBody = (turn: TurnRule, why: string, ...paths: readonly string[]) => paths.map((path) => line(turn, ["POST"], path, { body: true, why }));
-const off = (why: string, methods: readonly Method[], ...paths: readonly string[]) => paths.map((path) => line("off", methods, path, { why }));
 
 export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   // ── The turn's own work, in its conversation ─────────────────────────────────────────────────────────────────────────
@@ -73,7 +72,6 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...byBody("chat", "the asker's own notes are theirs; the bot's common ones and a room's reach everyone", "memory", "memory/log"),
 
   // ── Not in server mode (Q201, Q202) ──────────────────────────────────────────────────────────────────────────────────
-  ...off("a paired phone, going away with Cloud", ["POST"], "device/mcp", "phone/claim"),
 ];
 
 const TABLE = createRouteTable(INTERNAL_ROUTES);

@@ -7,7 +7,7 @@ import { isSettingsCardId, SETTINGS_CARD_IDS, type AppSettingRequest, type Setti
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
-import type { TurnOwnerRefusal } from "../host/phones.ts";
+import type { TurnOwnerRefusal } from "../host/desktop-owner.ts";
 import type { ServerTurn, ServerTurnRefusal } from "../host/server-turn.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";

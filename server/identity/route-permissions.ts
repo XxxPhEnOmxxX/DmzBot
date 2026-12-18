@@ -418,7 +418,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/boat/*", "cloud desktops: signing in to the person's own Boat account (boat-sign-in-host.ts)"),
   off("/api/box/*", "cloud desktops: the included desktops' relay (boat-relay.ts)"),
   off("/api/fleet/*", "no route here: the client still names it (WorkspacesSection), and the line goes with it"),
-  off("/api/phones/*", "phones of a Team Cloud"),
+  off("/api/phones/*", "the phone app is retired; the interface still names it until the web cleanup, 2026-12-14-26"),
   off("/api/usb-phones/*", "phones of a Team Cloud"),
   // Each person brings their own AI apps' folders into their own bots (2026-12-17-17); the handler decides the rest.
   base(["POST"], "/api/setup-import/preview"),

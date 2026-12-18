@@ -10,7 +10,7 @@ interactive shell, or change to the user's environment is required.
 ### Offline verification
 
 ```sh
-pnpm exec vitest run companion/test/tailscale-cli.test.ts companion/test/listener.test.ts companion/test/endpoints.test.ts companion/test/control.test.ts server/tailscale.test.ts server/tailnet-listener.test.ts server/tailnet-listener.e2e.test.ts electron/tailnet.test.mjs
+pnpm exec vitest run server/tailscale.test.ts server/tailnet-listener.test.ts server/tailnet-listener.e2e.test.ts electron/tailnet.test.mjs
 node --test electron/tailnet-share.node-test.mjs electron/phone-link-routes.node-test.mjs electron/server-probe.node-test.mjs electron/server-address.node-test.mjs
 ```
 

@@ -51,7 +51,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
   const cards = createSecretCards({
     store: store as never, cfg: {} as never, vaultStore, vaultReader: (threadId) => ({ person: keeper(threadId), team: true }), vaultKeeper: keeper,
     botLogins: { credentialConfig: (config: Record<string, unknown>) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null } as never,
-    phoneSecrets: { provide: async () => {}, open: () => {} } as never, phoneSecretSubmissions: { has: () => false } as never,
+   
     connectorThread: () => ({ bot: bot as never, group: undefined }), answerCardNode: (_thread, _id, text) => { resumed.push(text); return true; }, followCard: () => {}, dataDir,
     layerFolder: () => dataDir,
   });

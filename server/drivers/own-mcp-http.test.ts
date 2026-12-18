@@ -114,7 +114,7 @@ describe("an ACP engine", () => {
     const servers: AcpMcpServer[] = [
       { name: "agents", command: agents.command, args: agents.args, env: pairs(agents.env) },
       { name: "browser", command: browser.command, args: browser.args, env: pairs(browser.env) },
-      ...["computer", "data", "email", "device"].map(harnessServer),
+      ...["computer", "data", "email"].map(harnessServer),
       { name: "phone", command: phone.command, args: phone.args, env: pairs(phone.env) },
       { name: "ogb", command: ogb.command, args: ogb.args, env: [] },
       { name: "notes", command: "npx", args: ["notes"], env: [] },
@@ -137,10 +137,10 @@ describe("an ACP engine", () => {
     expect(acpSessionMcpServers(windows, "advertised", { agentCapabilities: {} }, () => true).map((server) => "type" in server ? server.url : server.command))
       .toEqual([`${HARNESS}/api/internal/mcp-http/agents`, `${HARNESS}/api/internal/mcp-http/data`]);
     expect(sent.map((server) => "type" in server ? `${server.name}:${server.url}` : server.name)).toEqual([
-      ...["agents", "browser", "computer", "data", "email", "device"].map((name) => `${name}:${HARNESS}/api/internal/mcp-http/${name}`),
+      ...["agents", "browser", "computer", "data", "email"].map((name) => `${name}:${HARNESS}/api/internal/mcp-http/${name}`),
       "phone", "ogb", "notes"]);
     expect(sent.slice(6)).toEqual(servers.slice(6));
-    for (const kind of ["computer", "data", "email", "device"]) {
+    for (const kind of ["computer", "data", "email"]) {
       expect((sent.find((server) => server.name === kind) as Extract<AcpMcpServer, { type: "http" }>).headers).toEqual([{ name: "authorization", value: `Bearer ${kind}-capability` }]);
     }
     const own = sent[1] as Extract<AcpMcpServer, { type: "http" }>;
