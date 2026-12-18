@@ -1099,6 +1099,39 @@ describe("a secret on a server", () => {
   });
 });
 
+describe("a person's own profile on a server", () => {
+  const ASKED = "p_aaaaaaaaaaaaaaaaaaaaaa";
+  it("is changed by the person who asked in their own conversation, with no server.manage", async () => {
+    const { set, saved } = fixture({ server: { refusal: "server-permission", asker: ASKED } });
+    for (const [id, value] of [["profile.name", "Ana"], ["profile.aboutMe", "Finance"]] as const) expect([id, (await set(id, value)).status]).toEqual([id, 200]);
+    expect(saved).toEqual([{ profile: { name: "Ana" } }, { profile: { aboutMe: "Finance" } }]);
+  });
+
+  it.each<[string, { refusal: string | null; asker: string | null }]>([
+    ["a room or a conversation others read", { refusal: "server-conversation", asker: null }],
+    ["a routine, a webhook or another person's line", { refusal: "server-request", asker: null }],
+  ])("is refused in %s", async (_name, server) => {
+    const { set, saved } = fixture({ server });
+    for (const [id, value] of [["profile.name", "Ana"], ["profile.aboutMe", "Finance"], ["profile.photo", { path: "" }]] as const) expect([id, (await set(id, value)).status]).toEqual([id, 403]);
+    expect(saved).toEqual([]);
+  });
+
+  it("is refused to a guest-driven turn, even for the person who asked", async () => {
+    const { set, saved } = fixture({ guest: true, server: { refusal: null, asker: ASKED } });
+    expect((await set("profile.name", "Ana")).status).toBe(403);
+    expect(saved).toEqual([]);
+  });
+
+  it("takes no permission from the person who asked, and the server's from anyone else", () => {
+    const asked = fixture({ server: { refusal: "server-permission", asker: ASKED } });
+    const other = fixture({ server: { refusal: "server-conversation", asker: null } });
+    for (const id of ["profile.name", "profile.aboutMe", "profile.photo", "profile.email"]) {
+      expect([id, asked.host.needs({ action: "set", id, value: "x" }, asked.turn)]).toEqual([id, []]);
+      expect([id, other.host.needs({ action: "set", id, value: "x" }, other.turn)]).toEqual([id, ["server.manage"]]);
+    }
+  });
+});
+
 describe("what a call takes on a server", () => {
   it("is nothing for finding one's way, the setting's area for one setting, and the server's for the rest", () => {
     const { host } = fixture();
