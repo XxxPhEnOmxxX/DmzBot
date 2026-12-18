@@ -2716,6 +2716,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a ADR 0012 (§5.1, "Nenhuma política abre um bloqueio fixo") é emendada antes do código;
   - a chave sem efeito (`ServerSitesRow`) sai da tela;
   - a prévia do site que o bot está montando só tem o desenho aprovado: cada bot vê só a própria, sem administrador, e o desenho volta ao usuário antes do código.
+  - em 2026-12-18, à pergunta "o Postiz da empresa tem https, ou aceitar sem https?": "Sim" (tem https). Fica a regra: http só em loopback; na rede privada, só https, mesmo com o endereço liberado.
 
 <a id="previa-do-bot"></a>
 
