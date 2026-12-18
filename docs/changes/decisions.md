@@ -2801,6 +2801,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Complemento (2026-12-18):** pergunta "Aprova que o DmzBot da pessoa continue podendo passar trabalho a um bot de outro setor com que ela já pode conversar?", citação "Aprovo":
   - **E:** o DmzBot da pessoa, que não é de setor, pode passar trabalho a um bot de qualquer setor com que ela pode conversar, como um pedido dela; o muro entre setores vale só entre bots que têm setor. Comportamento que já está na main, sem correção.
 
+<a id="registro-do-bot-apagado-para-quem-criou"></a>
+
+## 2026-12-18 — Registro do bot apagado, lido por quem o criou
+
+- **Pergunta:** "Quer que quem criou um bot continue lendo o registro do que ele fez depois de apagá-lo, com os outros continuando sem ler?"
+- **Citação:** "Sim" (dada na sessão da Chefe, depois de pedir a recomendação dela, que era sim).
+- **Escopo:** 2026-12-18-07 (achado D5 da migração dos testes do modo local, item 2).
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - apagar um bot inteiro passa a gravar a pessoa de cada conversa dele, como já acontecia quando o bot continua; hoje (`server/host/deleted-owners.ts`, `threadGone`) a pessoa não é guardada e a auditoria do bot apagado fica mascarada para todos, o dono incluído;
+  - quem criou lê a auditoria inteira (ferramenta, regra, resumo); o administrador e os demais continuam vendo a linha mascarada ("Private bot"), sem resumo nem regra;
+  - nenhuma outra pessoa passa a ler; a ADR 0011 §2.1 ganha a frase correspondente.
+
 <a id="team-no-servidor"></a>
 
 ## 2026-12-18 — `team apply` e `team export` no modo servidor: só no contêiner, em nome de uma pessoa
