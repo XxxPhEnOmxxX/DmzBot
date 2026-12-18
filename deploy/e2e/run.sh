@@ -677,12 +677,32 @@ sudo rm -f "$DIR/data/e2e-update-marker"
 api GET /api/auth/session
 expect 200 "the owner's session after the update and its way back"
 
+# What the host's audit says, printed when docker exec left no line in its log: the runner's kernel may not hand events to auditd
+# (another process holds the channel, or auditd could not take it), which is not the rule's fault. Nothing here changes the check.
+audit_diagnosis() {
+  local pid
+  echo "--- auditd, as the host has it"
+  sudo systemctl status auditd --no-pager 2>&1 | tail -n 15 || true
+  sudo journalctl -u auditd --no-pager 2>&1 | tail -n 15 || true
+  echo "--- the rules, loaded again (augenrules --load) and as the kernel has them"
+  sudo augenrules --load 2>&1 | tail -n 15 || true
+  sudo auditctl -s 2>&1 || true
+  sudo auditctl -l 2>&1 || true
+  pid=$(sudo auditctl -s 2>/dev/null | sed -n 's/^pid \([0-9][0-9]*\)$/\1/p')
+  echo "--- the process that holds the audit channel: ${pid:-none}"
+  if [ -n "$pid" ] && [ "$pid" != 0 ]; then sudo ps -o pid,comm,args -p "$pid" 2>&1 || true; fi
+  echo "--- the audit log's end, and the kernel's lines about audit"
+  sudo tail -n 15 /var/log/audit/audit.log 2>&1 || true
+  sudo journalctl -k --no-pager 2>&1 | grep -i audit | tail -n 10 || true
+}
+
 step "the host keeps a record of docker exec, and of how long sign-ins are kept"
 compose_exec true
 sleep 2
 audit_rules=$(sudo auditctl -l)
 grep -q dmzbot-docker <<<"$audit_rules" || fail "the audit rule for docker is not loaded"
 audit_log=$(sudo ausearch -k dmzbot-docker -i -ts recent 2>&1 || true)
+grep -q 'docker' <<<"$audit_log" || audit_diagnosis
 grep -q 'docker' <<<"$audit_log" || fail "docker exec left no line in the audit log: $(tail -n 5 <<<"$audit_log")"
 sudo grep -qx "MaxRetentionSec=180day" /etc/systemd/journald.conf.d/dmzbot.conf || fail "the journal's retention is not 180 days"
 echo "docker exec is in the audit log (key dmzbot-docker)"
