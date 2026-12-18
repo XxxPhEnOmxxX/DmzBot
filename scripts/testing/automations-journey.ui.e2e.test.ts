@@ -358,7 +358,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await screenshot("edit");
     await clickIn("[role=dialog]", "Save");
     await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog]'))")).toBe(false);
-    await expect.poll(() => rowText(EDITED)).toMatch(/First run (today|tomorrow) 10:30 AM/);
+    await expect.poll(() => rowText(EDITED)).toMatch(/next: (today|tomorrow) 10:30 AM/);
     expect(await panel()).toContain(EDITED);
     await screenshot("edited");
     await click("Close");
