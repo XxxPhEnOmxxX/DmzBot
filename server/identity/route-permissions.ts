@@ -325,6 +325,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/config/*"),
   need("server.manage", "/api/workspace/*"),
   need("server.manage", "/api/updates/*"),
+  need("server.manage", "/api/server/disk", ["GET"]),
   need("server.manage", "/api/diagnostics/*"),
   need("server.manage", "/api/attachment-storage/*"),
   need("server.manage", "/api/caches/*"),

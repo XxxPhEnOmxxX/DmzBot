@@ -244,6 +244,12 @@ describe("live frames for a member", () => {
     expect(frameForMember(withConversation, context(bob), seen())).toBeUndefined();
   });
 
+  it("lets a disk warning, which names no bot or conversation, through: only server.manage is sent it", () => {
+    const bob = new VisibleSet(bots, groups, BOB);
+    const frame = { kind: "notify", notification: { kind: "disk", botId: "", botName: "", threadId: "", title: "Disk", body: "82%" } };
+    expect(frameForMember(frame, context(bob), seen())).toEqual(frame);
+  });
+
   it("passes visible frames through untouched and narrows the lists", () => {
     const bob = new VisibleSet(bots, groups, BOB);
     const ctx = context(bob);
