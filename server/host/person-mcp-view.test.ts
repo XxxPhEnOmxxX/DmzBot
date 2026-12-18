@@ -20,6 +20,8 @@ function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-person-mcp-"));
   const cfg = { mcpServers: { notes: { type: "http", url: URL_NOTES, headers: { Authorization: "" }, enabled: true } } as Record<string, unknown> } as unknown as AppConfig;
   const active = new Set([ADA, BEN]);
+  const owners = new Set([ADA, BEN]);
+  const onBot: Record<string, unknown> = { notes: { type: "http", url: URL_NOTES } };
   const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN };
   const connections = createTeamConnectionsHost({
     team: { id: "team-acme-1", name: "Acme" }, dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
@@ -35,8 +37,8 @@ function setup() {
     connections.people.putKey(person, email, "notes", { url: URL_NOTES, header: "Authorization", value: `Bearer ${email}-key` });
     connections.people.setBot(person, "shared", ADA, true);
   }
-  const view = createPersonMcp({ connections, audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", stored: (name) => cfg.mcpServers?.[name], onlyHers: () => true });
-  return { connections, view, cfg, active };
+  const view = createPersonMcp({ connections, audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", stored: (name) => cfg.mcpServers?.[name], onlyHers: () => true, mounted: () => onBot, mayConnect: (person) => owners.has(person) });
+  return { connections, view, cfg, active, owners, onBot };
 }
 
 const held = (answer: HeldMcp | { refused: string }): HeldMcp => { if ("refused" in answer) throw new Error(`refused: ${answer.refused}`); return answer; };
@@ -72,6 +74,8 @@ describe("a server each person connects, from where no turn of theirs is running
   it.each([
     ["she is deactivated", ({ active }: ReturnType<typeof setup>) => active.delete(ADA)],
     ["the server is the company's again", ({ connections }: ReturnType<typeof setup>) => connections.scopes.set("mcp", "notes", "team")],
+    ["she lost the permission to have connections of her own", ({ owners }: ReturnType<typeof setup>) => owners.delete(ADA)],
+    ["the bot's owner took the server off the bot", ({ onBot }: ReturnType<typeof setup>) => delete onBot.notes],
     ["she took the bot away from her connections", ({ connections }: ReturnType<typeof setup>) => connections.people.setBot(ADA, "shared", ADA, false)],
   ])("closes once %s", async (_why, change) => {
     const everything = setup();
@@ -79,6 +83,11 @@ describe("a server each person connects, from where no turn of theirs is running
     change(everything);
     expect(adas.holds()).toBe(false);
     expect(await everything.view.forViewer(BOT, "ada-chat", ADA, "notes")).toEqual({ refused: "no-access" });
+  });
+
+  it("has no row for a server that was never on the bot", async () => {
+    const { view } = setup();
+    expect(await view.forViewer(BOT, "ada-chat", ADA, "crm")).toEqual({ refused: "no-access" });
   });
 
   it("does not send her key to an address it was not saved for", async () => {

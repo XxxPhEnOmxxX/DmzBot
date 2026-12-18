@@ -26,6 +26,10 @@ export interface PersonMcpDeps {
   stored(name: string): unknown;
   /** Her own bot or DmzBot, and no one else may use it: not another person, a department or a room. */
   onlyHers(person: string, botId: string): boolean;
+  /** The servers this bot has now (the company's list for it, as a turn would mount it). */
+  mounted(bot: Bot): Record<string, unknown>;
+  /** Whether the person still holds the permission to have connections of their own. */
+  mayConnect(person: string): boolean;
 }
 
 export function createPersonMcp(deps: PersonMcpDeps) {
@@ -58,7 +62,7 @@ export function createPersonMcp(deps: PersonMcpDeps) {
     async forViewer(bot: Bot, threadId: string, person: string | null, name: string): Promise<HeldMcp | { refused: PersonMcpRefusal }> {
       const owner = audienceMember(deps.audienceOf(threadId));
       if (!person || !owner || owner !== person) return { refused: "not-yours" };
-      const hers = () => own(name) && connections.scopes.scope("mcp", name) === "person" && connections.serves(person, bot.id);
+      const hers = () => own(name) && Object.hasOwn(deps.mounted(bot), name) && deps.mayConnect(person) && connections.scopes.scope("mcp", name) === "person" && connections.serves(person, bot.id);
       if (!hers()) return { refused: "no-access" };
       const held = credential(person, name);
       if (!held || !(held.signedIn || held.key)) return { refused: "disconnected" };
