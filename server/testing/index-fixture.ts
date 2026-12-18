@@ -11,7 +11,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { Aes256Gcm, CipherSuite, DhkemP256HkdfSha256, HkdfSha256 } from "@hpke/core";
 import { afterAll, beforeAll, expect,  } from "vitest";
 import { z } from "zod";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
@@ -19,7 +18,6 @@ import { fixtureFetch, proxyHeaders, serverModeEnvironment, type FixtureCaller }
 import { ownerAt, seedFixturePerson, seedIdentity, type FixtureOwner, type FixturePerson, type SeedPerson } from "./server-fixture.ts";
 import { personKeyOf } from "../person-key.ts";
 import { openSse, type SseRecorder } from "./sse.ts";
-import { PHONE_SECRET_INFO, phoneSecretAAD, type PhoneSecretContext } from "../phone-secret.ts";
 import { workerPort } from "./worker-port.ts";
 
 /** The stubs' state the tests set: one object, since a test file cannot assign another module's `let`. */
@@ -82,45 +80,6 @@ export async function mintTestCapability(
   });
   expect(response.status).toBe(201);
   return ((await response.json()) as { token: string }).token;
-}
-
-export const PHONE_SECRET_TEST_IDENTITY = {
-  type: "dmzbot:phone-secret-key",
-  version: 1,
-  keyId: "taWSR_nZ7ojlH_0Z3tar6Q",
-  privateKey: {
-    kty: "EC",
-    crv: "P-256",
-    x: "g8FDXb91acXUNkuxNk7dWDQ0aN2zn6On2HeOGOvZOjs",
-    y: "bJelczS0LM82rfXV68PmSJhz2ePosj3fL974XckCpDU",
-    d: "5B-SwYLGXc04u4v7YLpzFrwj2JjysBFaJevOPl3h3Zg",
-  },
-} as const;
-export const phoneSecretTestSuite = new CipherSuite({
-  kem: new DhkemP256HkdfSha256(),
-  kdf: new HkdfSha256(),
-  aead: new Aes256Gcm(),
-});
-
-export async function sealPhoneSecretForTest(
-  context: Omit<PhoneSecretContext, "encapsulatedKey" | "ciphertext">,
-  value: string,
-): Promise<PhoneSecretContext> {
-  const publicKey = await phoneSecretTestSuite.kem.deserializePublicKey(Buffer.concat([
-    Buffer.from([4]),
-    Buffer.from(PHONE_SECRET_TEST_IDENTITY.privateKey.x, "base64url"),
-    Buffer.from(PHONE_SECRET_TEST_IDENTITY.privateKey.y, "base64url"),
-  ]));
-  const sender = await phoneSecretTestSuite.createSenderContext({
-    recipientPublicKey: publicKey,
-    info: new TextEncoder().encode(PHONE_SECRET_INFO),
-  });
-  const ciphertext = await sender.seal(new TextEncoder().encode(value), phoneSecretAAD(context));
-  return {
-    ...context,
-    encapsulatedKey: Buffer.from(sender.enc).toString("base64url"),
-    ciphertext: Buffer.from(ciphertext).toString("base64url"),
-  };
 }
 
 export let child: ChildProcess;

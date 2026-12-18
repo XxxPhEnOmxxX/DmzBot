@@ -29,7 +29,7 @@ async function serve(store: Store): Promise<string> {
     viewerFor: () => ({}),
     visibleTo: () => ({ bot: () => true, group: () => true }),
     desktopMutationToken: () => undefined,
-    companionMutationToken: () => undefined,
+   
     cliOwnerToken: () => undefined,
   } as unknown as ThreadRouteDeps;
   const routes = [createThreadRoutes(deps)];

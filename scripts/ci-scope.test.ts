@@ -183,7 +183,7 @@ describe("CI path scope", () => {
   });
 
   it.each([
-    ["server/index.ts"], ["shared/types.ts"], ["companion/src/index.ts"], ["evals/runners/run-evals.ts"],
+    ["server/index.ts"], ["shared/types.ts"], ["evals/runners/run-evals.ts"],
     ["skills/pdf/SKILL.md"], ["Dockerfile"], ["deploy/podman/run.sh"],
     ...SRC_OUTSIDE_RENDERER.map((file) => [file]),
   ])("runs every check that runs the server for %j", (file) => {
@@ -206,9 +206,6 @@ describe("CI path scope", () => {
     expect(selectCiScope(["announcements/announcements.json", "docs/announcements.md"])).toEqual({ areas: ["announcements", "docs"], checks: ["docs-tests"] });
   });
 
-  it("runs the server's checks for the shared E2E vectors, like any other companion file", () => {
-    expect(selectCiScope(["companion/src/e2e/vectors/v1.json"])).toEqual({ areas: ["server"], checks: checks("server") });
-  });
 
   it("selects every area's checks for a change across areas, and the Linux shards for the renderer's and the locale tests together", () => {
     expect(selectCiScope(["src/App.tsx", "src/locales/pt-br.json", "server/index.ts"]))
@@ -440,7 +437,7 @@ describe("Windows on a pull request", () => {
     "scripts/testing/rail-preview.tsx", "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
     // The desktop app's other code, a workflow the Windows jobs do not run, the macOS smokes and a package.json alone.
     "electron/main.mjs", "electron/chrome-rail.d.mts", ".github/workflows/package-win.yml", "scripts/smoke-approval-modes.cjs",
-    "scripts/prepare-android-tools.mjs", "scripts/ci-import-graph.mjs", "package.json",
+    "scripts/ci-import-graph.mjs", "package.json",
   ])("waits for main for %s alone", (file) => {
     expect(reason([file])).toBeNull();
   });
@@ -537,11 +534,11 @@ function importClosure(entries: string[]) {
 }
 
 describe("the repository's import graph", () => {
-  it("lists every renderer file the server, Electron, the companion, evals, the workers or the macOS frame smoke load", () => {
+  it("lists every renderer file the server, Electron, evals, the workers or the macOS frame smoke load", () => {
     const frameSmoke = readFileSync(join(ROOT, "scripts/smoke-app-frames.mjs"), "utf8");
     expect(frameSmoke).toContain('resolveDir: join(ROOT, "src/components/app")');
     expect(frameSmoke).toContain("from \\\"./app-frame-host.ts\\\"");
-    const runtime = ["server", "shared", "packages", "electron", "companion", "evals"]
+    const runtime = ["server", "shared", "packages", "electron", "evals"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .filter((file) => !TEST_FILE.test(relative(ROOT, file).split("\\").join("/")));
     expect(runtime.length).toBeGreaterThan(500);
@@ -552,7 +549,7 @@ describe("the repository's import graph", () => {
   });
 
   it("runs every test outside the renderer that reads a translation other than English with the locale tests", () => {
-    const files = ["server", "shared", "packages", "electron", "companion", "evals", "scripts"]
+    const files = ["server", "shared", "packages", "electron", "evals", "scripts"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       // The selection names the catalogs without reading them.
       .filter((file) => !/[/\\]ci-scope\.(?:mjs|test\.ts)$/.test(file));
@@ -578,7 +575,7 @@ describe("the repository's import graph", () => {
     expect(inStatic).toContain("scripts/testing/verification-docs.test.ts");
     // A docs path a test reads from the repository root: join(ROOT, "docs", ...), new URL("docs/...", ROOT) or read("docs/...").
     const DOCS_READ = /(?:(?:join|resolve)\(\s*ROOT\s*,\s*|new URL\(\s*|\bread\w*\(\s*)["'`]((?:apps\/docs|docs)\b[^"'`]*|[A-Z][A-Z_]+\.md)["'`]/g;
-    const readers = ["server", "shared", "packages", "electron", "companion", "evals", "scripts", "src"]
+    const readers = ["server", "shared", "packages", "electron", "evals", "scripts", "src"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .filter((file) => /\.(?:test|node-test)\.[cm]?[jt]sx?$/.test(file) && !file.endsWith("ci-scope.test.ts"))
       .filter((file) => [...readFileSync(file, "utf8").replace(/(["'`])\s*,\s*(["'`])/g, "/").matchAll(DOCS_READ)]
@@ -589,7 +586,7 @@ describe("the repository's import graph", () => {
   });
 
   it("never loads a test file from other code, so a test under scripts/ affects only the jobs that run it", () => {
-    const code = ["server", "shared", "packages", "electron", "companion", "evals", "scripts", "src"]
+    const code = ["server", "shared", "packages", "electron", "evals", "scripts", "src"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)));
     const loaders = code.filter((file) => imports(file).some((target) => /\.test\.[cm]?[jt]sx?$/.test(target)));
     expect(loaders.map((file) => relative(ROOT, file))).toEqual([]);
@@ -622,7 +619,7 @@ describe("jobs that load only part of the server", () => {
 
   it("builds the Linux package for the desktop app, its packaging and full-ci, not for a server change alone", () => {
     const packages = (...files: string[]) => selectCiScope(files, { reach }).checks.includes("package-linux");
-    for (const file of ["server/index.ts", "shared/activity.ts", "companion/README.txt", "deploy/install.sh", "Dockerfile", "src/App.tsx"]) expect(packages(file), file).toBe(false);
+    for (const file of ["server/index.ts", "shared/activity.ts", "deploy/install.sh", "Dockerfile", "src/App.tsx"]) expect(packages(file), file).toBe(false);
     for (const file of ["electron/main.cjs", "electron/cua.cjs", "build/icon.png", "electron-builder.yml", "pnpm-lock.yaml", "scripts/bundle-server.mjs", "scripts/verify-linux-package.mjs", ".github/workflows/ci.yml"]) expect(packages(file), file).toBe(true);
     expect(packages("server/index.ts", "electron/main.cjs")).toBe(true);
     expect(FULL_SCOPE.checks).toContain("package-linux");
@@ -701,13 +698,13 @@ describe("the renderer's tests on a renderer change", () => {
         return renderer(target) && existsSync(join(ROOT, target));
       }) || /(?:join|resolve)\(\s*ROOT\s*,\s*["'`](?:src|public)["'`]/.test(text) || /\[[^\]\n]*["'`]server["'`][^\]\n]*["'`]src["'`]/.test(text);
     };
-    const tests = ["server", "shared", "packages", "companion", "evals"]
+    const tests = ["server", "shared", "packages", "evals"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .map((file) => relative(ROOT, file).split("\\").join("/"))
       .filter((file) => /\.(?:test|node-test)\.[cm]?[jt]sx?$/.test(file));
     // Every file that loads, at any depth, a renderer file or a file that reads one: one walk back from those.
     const { imports } = importGraph(ROOT);
-    const code = ["server", "shared", "packages", "companion", "evals", "src", "scripts", "electron"]
+    const code = ["server", "shared", "packages", "evals", "src", "scripts", "electron"]
       .flatMap((directory) => codeFiles(join(ROOT, directory))).map((file) => relative(ROOT, file).split("\\").join("/"));
     const loadedBy = new Map<string, string[]>();
     for (const file of code) for (const target of imports(file)) loadedBy.set(target, [...loadedBy.get(target) ?? [], file]);

@@ -9,7 +9,7 @@ export interface RecoveryEngineLike {
   capabilities?: Record<string, unknown>;
 }
 
-const RECOVERY_TOOLS = ["agentsMcp", "computerMcp", "composioMcp", "dataMcp", "emailMcp", "deviceMcp",
+const RECOVERY_TOOLS = ["agentsMcp", "computerMcp", "composioMcp", "dataMcp", "emailMcp",
   "browserMcp", "localComputerMcp", "customMcp", "images"] as const;
 
 export type RecoveryCapabilityProblem = "workspace" | "tools";

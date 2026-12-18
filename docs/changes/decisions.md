@@ -2839,3 +2839,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Q2:** `--as` é obrigatório sempre, mesmo com um só Owner (substitui a recomendação "opcional" do desenho). Sem `--as`, o comando recusa com uma mensagem que mostra o formato.
   - **Q3:** quem automatiza de fora entra por `ssh servidor docker compose exec -T dmz dmzbot team apply - --check --as EMAIL`, com o arquivo pela entrada padrão (`-`). `apply` e `export` aceitam `-`, e `docs/headless-cli.md` traz o exemplo. Não há tela de envio.
   - **Ajustes do plano (Chefe, 18/12):** a credencial nunca passa por argv nem por variável de ambiente: o comando a grava no `identity.db` e a usa no mesmo processo, só em memória, no cabeçalho. Vale apenas no canal que o CLI usa dentro do contêiner, identificado pela origem real da conexão, nunca no que o Caddy encaminha. Os eventos levam a pessoa e as contagens, nunca o conteúdo nem a credencial.
+
+<a id="sem-controle-de-android-por-usb"></a>
+
+## 2026-12-18 — Sem controle de Android por USB
+
+- **Pergunta:** "Aprova manter o controle de um Android por USB pelo bot no servidor, tirando no lote D só o app de celular pareado?"
+- **Citação:** "Não quero controle de android por USB"
+- **Escopo:** 2026-12-14-26, Tarefa 4a.6 (lote D).
+- **Validade:** permanente; complementa [sem desktop e celular](#sem-desktop-e-celular).
+- **Efeito:**
+  - o Phone Harness sai inteiro: `phone-proxy`, `phone-screen`, `phone-gate`, a habilidade `phone-harness`, o servidor MCP `phone`, o `adb` com `build:android-tools`, `usbPhoneTakeover` e o painel de tela do celular;
+  - o bot deixa de controlar um Android, por USB ou por app pareado;
+  - um bot que tinha a habilidade ligada continua carregando: a habilidade some, sem migração.

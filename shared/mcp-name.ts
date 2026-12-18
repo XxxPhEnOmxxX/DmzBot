@@ -7,11 +7,8 @@ export const RESERVED_MCP_NAMES: ReadonlySet<string> = new Set([
   "data",
   "browser",
   "email",
-  "device",
-  "phone",
   "dweb",
   "dmzbot_connectors",
-  "dmzbot_phone",
 ]);
 
 /** A server name from any text: lowercase letters, numbers, `_` and `-`, starting with a letter, at most 32. */
