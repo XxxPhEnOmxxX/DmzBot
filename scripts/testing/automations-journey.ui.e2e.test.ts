@@ -287,7 +287,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     expect(await panel()).toMatch(/^Paused$/m);
     await clickIn('aside[aria-label="Automation"]', "Resume");
     await expect.poll(panel).toMatch(/^On$/m);
-    await expect.poll(() => rowText(SCHEDULE)).toMatch(/next: (today|tomorrow) 9:00 AM/);
+    await expect.poll(() => rowText(SCHEDULE)).toMatch(/First run (today|tomorrow) 9:00 AM/);
     await click("Close");
 
     await openChat("Scout", MAIN);
@@ -298,7 +298,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await openChat("Scout", MAIN);
     await expect.poll(() => cardText(SCHEDULE)).toMatch(/\nPaused\nResume/);
     expect(await clickCard(SCHEDULE, "Resume")).toBe(true);
-    await expect.poll(() => cardText(SCHEDULE)).toMatch(/\nNext: (today|tomorrow) 9:00 AM\nPause/);
+    await expect.poll(() => cardText(SCHEDULE)).toMatch(/\nFirst run (today|tomorrow) 9:00 AM\nPause/);
     expect(await clickCard(FORM, "Pause")).toBe(true);
     await expect.poll(() => cardText(FORM)).toMatch(/\nPaused\nResume/);
     expect(await clickCard(FORM, "Resume")).toBe(true);
@@ -318,7 +318,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await screenshot("edit");
     await clickIn("[role=dialog]", "Save");
     await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog]'))")).toBe(false);
-    await expect.poll(() => rowText(EDITED)).toMatch(/next: (today|tomorrow) 10:30 AM/);
+    await expect.poll(() => rowText(EDITED)).toMatch(/First run (today|tomorrow) 10:30 AM/);
     expect(await panel()).toContain(EDITED);
     await screenshot("edited");
     await click("Close");
@@ -336,7 +336,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // 6. A run that fails because the bot is signed out puts it first under Needs you, with the one button that fixes it,
     // and its future days on the calendar say so too.
     await say("Scout", "every day at 5pm, check the sales inbox", MAIN);
-    await expect.poll(() => cardText(FAILING), { timeout: 30_000 }).toContain("Next:");
+    await expect.poll(() => cardText(FAILING), { timeout: 30_000 }).toMatch(/First run|Next:/);
     await openAutomations();
     await openRow(FAILING);
     await clickIn('aside[aria-label="Automation"]', "Run now");
@@ -372,7 +372,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
 
     // 8. Deleting a bot takes its automations with it: off the list, off the calendar, and nothing of it runs.
     await say("Ledger", "every morning, summarize my inbox");
-    await expect.poll(() => cardText("Every day at 9 AM, Ledger sends you a summary of your inbox"), { timeout: 30_000 }).toContain("Next:");
+    await expect.poll(() => cardText("Every day at 9 AM, Ledger sends you a summary of your inbox"), { timeout: 30_000 }).toMatch(/First run|Next:/);
     await say("Ledger", "whenever our form sends a lead, draft a follow-up");
     await expect.poll(() => cardText("When your sales form sends something, Ledger drafts a follow-up for the lead"), { timeout: 30_000 }).toContain("Hasn't run yet");
     await openAutomations();
