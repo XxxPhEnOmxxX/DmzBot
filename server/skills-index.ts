@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { libraryDescriptionsAt, librarySkillFilePath, type LibraryBot } from "./skill-library.ts";
 import { holdsPersonRules } from "./skill-patch.ts";
-import { INDEX_MAX_BYTES, INDEX_MAX_SKILLS, listSkills, readManifest, readSkillFile, resolveBotSkills, skillTarget, syncSkillLinks, type SkillListing } from "./skills.ts";
+import { INDEX_MAX_BYTES, INDEX_MAX_SKILLS, listSkills, readManifest, readSkillFile, resolveBotSkills, skillTarget, syncSkillLinks, type SkillListing, type SkillViewContext } from "./skills.ts";
 import { workspaceDir } from "./workspace.ts";
 
 const MAX_LOGGED_INDEX_OMISSIONS = 512, loggedIndexOmissions = new Map<string, string>();
@@ -24,10 +24,10 @@ export function isLearnedSkill(skill: Pick<SkillListing, "editable" | "allBots">
 
 const section = (intro: string, rule: string, lines: readonly string[]) => (lines.length ? `${intro}${lines.join("\n")}\n${rule}` : "");
 
-export function skillsSystemPrompt(bot: LibraryBot, assignedLibrary?: readonly string[], startedAt?: number): string {
+export function skillsSystemPrompt(bot: LibraryBot, assignedLibrary?: readonly string[], startedAt?: number, view: SkillViewContext = {}): string {
   const botId = bot.id;
   syncSkillLinks(botId);
-  const enabled = resolveBotSkills(bot, assignedLibrary).filter((skill) => skill.enabled);
+  const enabled = resolveBotSkills(bot, assignedLibrary, view).filter((skill) => skill.enabled);
   if (!enabled.length) {
     loggedIndexOmissions.delete(botId);
     return "";

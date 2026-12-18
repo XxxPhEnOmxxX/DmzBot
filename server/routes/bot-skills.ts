@@ -12,7 +12,7 @@ import { installLibrarySkill, libraryGrantFor, listLibrarySkills, readLibrarySki
 import {
   formatSkillScanWarning, installSkill, listBotSkillsWithOrigin, listSkills, listStagedSkillWrites, parseSkillMd, removeSkill,
   scanSkillText, setSkillEnabled,
-  type SkillListing, type StagedSkillWrite,
+  type SkillListing, type SkillViewContext, type StagedSkillWrite,
 } from "../skills.ts";
 import { fromPairedDevice } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -34,14 +34,17 @@ const localFolderUpload = z.strictObject({
 export interface BotSkillsRouteDeps {
   store: Store;
   cfg: AppConfig;
-  listBotSkills(bot: BotRecord, threadId?: string): SkillListing[];
-  readBotSkillFile(bot: BotRecord, name: string): string | null;
+  listBotSkills(bot: BotRecord, threadId?: string, includeVm?: boolean, person?: string | null): SkillListing[];
+  readBotSkillFile(bot: BotRecord, name: string, view?: SkillViewContext): string | null;
+  /** The person's key for the session asking, when it is a person's; skills of a person's own MCP server are decided by it. */
+  person?(auth: Parameters<RouteHandler>[0]["auth"]): string | null;
   stagedSkillListing(staged: StagedSkillWrite): Omit<StagedSkillWrite, "files" | "baseSha256" | "baseAppliedStageId">;
   team: boolean;
 }
 
 export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
   const { store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing, team } = deps;
+  const personOf = (auth: Parameters<RouteHandler>[0]["auth"]) => deps.person?.(auth) ?? null;
   return async ({ req, res, url, path, method, json, readBody, auth }) => {
     let m: RegExpMatchArray | null = null;
     // Imports land DISABLED: a person enables one after reading SKILL.md and its scan warnings.
@@ -69,17 +72,17 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       const asked = url.searchParams.get("threadId");
       const threadId = asked && store.taskByThread(bot.id, asked) ? asked : bot.threadId;
       if (skillsLibraryEnabled(cfg)) {
-        const { skills, library } = listBotSkillsWithOrigin(bot, bot.assignedSkills);
+        const { skills, library } = listBotSkillsWithOrigin(bot, bot.assignedSkills, { threadId, person: personOf(auth) });
         const names = new Set(skills.map((skill) => skill.name));
         return json(res, 200, {
-          skills: withAllBotsOffer(bot, auth, [...skills, ...listBotSkills(bot, threadId).filter((skill) => !names.has(skill.name))]),
+          skills: withAllBotsOffer(bot, auth, [...skills, ...listBotSkills(bot, threadId, true, personOf(auth)).filter((skill) => !names.has(skill.name))]),
           library,
           assignedSkills: store.bot(m[1])!.assignedSkills,
           staged: listStagedSkillWrites(m[1]).map(stagedSkillListing),
         });
       }
       return json(res, 200, {
-        skills: withAllBotsOffer(bot, auth, listBotSkills(bot, threadId)),
+        skills: withAllBotsOffer(bot, auth, listBotSkills(bot, threadId, true, personOf(auth))),
         staged: listStagedSkillWrites(m[1]).map(stagedSkillListing),
       });
     }
@@ -120,7 +123,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
     m = path.match(/^\/api\/bots\/([\w-]+)\/skills\/([a-z0-9-]+)$/);
     if (m && method === "GET") {
       const bot = store.bot(m[1]);
-      const text = bot ? readBotSkillFile(bot, m[2]!) : null;
+      const text = bot ? readBotSkillFile(bot, m[2]!, { threadId: bot.threadId, person: personOf(auth) }) : null;
       if (text === null) return json(res, 404, { error: "no such skill" });
       return json(res, 200, { text });
     }

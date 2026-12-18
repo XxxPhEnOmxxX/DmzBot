@@ -63,6 +63,8 @@ export interface SkillManifestEntry {
   storageRevision?: string;
   package?: SkillPackageStamp;
   /** This bot's copy of a skill on all of the person's bots (skills-for-all-bots.ts); `adopted`: it had the same one before. */ allBots?: SharedSkillMark;
+  /** The person (p_… key) whose own MCP server this skill came from; only that person's turns get it (setSkillOwnerView). */
+  owner?: string;
 }
 export interface SharedSkillMark { store: string; sha256: string; adopted?: true }
 
@@ -97,6 +99,7 @@ export const skillManifestEntrySchema = z.object({
   package: z.object({ installId: z.string().regex(/^[a-f0-9]{32}$/), key: z.string().min(1).max(64), release: z.string().min(1).max(40),
     r: z.string().regex(/^[a-f0-9]{64}$/), w: z.string().regex(/^[a-f0-9]{64}$/), via: z.literal("preset").optional() }).optional(),
   allBots: z.object({ store: z.string().max(64), sha256: z.string().max(200), adopted: z.literal(true).optional() }).optional(),
+  owner: z.string().optional(),
 });
 const skillManifestSchema = z.record(z.string(), skillManifestEntrySchema);
 
@@ -380,8 +383,9 @@ export function syncSkillLinks(
     return;
   }
   const manifest = readManifest(botId);
+  const view: SkillViewContext = threadId === undefined ? {} : { threadId };
   const enabled = Object.entries(manifest).filter(
-    ([name, entry]) => entry.enabled && skillContentMatches(botId, name, entry),
+    ([name, entry]) => entry.enabled && skillVisible(botId, entry, view) && skillContentMatches(botId, name, entry),
   );
   const desired = new Map(enabled.map(([name, entry]) => [name, skillTarget(root, name, entry)]));
   const managed = new Set<string>();
@@ -475,7 +479,7 @@ function skillContentMatches(botId: string, name: string, entry: SkillManifestEn
 }
 
 function skillListing(botId: string, name: string, entry: SkillManifestEntry): SkillListing {
-  const { appliedStageId, storageRevision: _storageRevision, package: _package, allBots: mark, ...visible } = entry;
+  const { appliedStageId, storageRevision: _storageRevision, package: _package, allBots: mark, owner: _owner, ...visible } = entry;
   const intact = skillContentMatches(botId, name, entry);
   return {
     name,
@@ -489,6 +493,21 @@ function skillListing(botId: string, name: string, entry: SkillManifestEntry): S
   };
 }
 
+/** Who a turn or a screen is for: the conversation it runs in, and the person looking when there is one. */
+export interface SkillViewContext { threadId?: string; person?: string | null }
+export type SkillOwnerView = (input: { botId: string; owner: string; threadId?: string; person?: string | null }) => boolean;
+let skillOwnerView: SkillOwnerView | null = null;
+/** Decides whether a skill imported from a person's own MCP server reaches a turn or screen. With no hook installed it is hidden. */
+export function setSkillOwnerView(hook: SkillOwnerView | null): void { skillOwnerView = hook; }
+function skillVisible(botId: string, entry: { owner?: string }, view: SkillViewContext): boolean {
+  if (entry.owner === undefined) return true;
+  try {
+    return skillOwnerView?.({ botId, owner: entry.owner, ...(view.threadId !== undefined ? { threadId: view.threadId } : {}), ...(view.person !== undefined ? { person: view.person } : {}) }) === true;
+  } catch {
+    return false;
+  }
+}
+
 let sharedSkills: { list(botId: string): void; current(botId: string, mark: SharedSkillMark): boolean } | null = null;
 /** skills-for-all-bots.ts brings a bot's copies of the person's all-bots skills up to date as its skills are listed. */
 export function setSharedSkills(hooks: typeof sharedSkills): void { sharedSkills = hooks; }
@@ -496,18 +515,20 @@ export function setSharedSkillMark(botId: string, name: string, mark: SharedSkil
   const manifest = readManifest(botId), entry = manifest[name]; if (!entry) return; if (mark) entry.allBots = mark; else delete entry.allBots; writeManifest(botId, manifest);
 }
 
-export function listSkills(botId: string): SkillListing[] {
+/** Without `view` every skill is listed (managing the bot's own files); with it, only those the view may see. */
+export function listSkills(botId: string, view?: SkillViewContext): SkillListing[] {
   sharedSkills?.list(botId);
   const manifest = readManifest(botId);
   return Object.entries(manifest)
+    .filter(([, entry]) => !view || skillVisible(botId, entry, view))
     .map(([name, entry]) => skillListing(botId, name, entry))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function readSkillFile(botId: string, name: string): string | null {
+export function readSkillFile(botId: string, name: string, view?: SkillViewContext): string | null {
   if (!isSkillName(name)) return null;
   const entry = readManifest(botId)[name];
-  if (!entry) return null;
+  if (!entry || (view && !skillVisible(botId, entry, view))) return null;
   const directory = skillDirectory(botId, name, entry);
   if (!directory) return null;
   let descriptor: number | null = null;
@@ -672,6 +693,7 @@ export interface StagedSkillWrite {
   /** Updates fail closed if the live skill changed after the proposal was staged. */
   baseSha256?: string;
   baseAppliedStageId?: string;
+  owner?: string;
 }
 
 interface StagedStore {
@@ -692,6 +714,7 @@ const stagedSkillWriteSchema = z.object({
   createdAt: z.string(),
   baseSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   baseAppliedStageId: z.string().optional(),
+  owner: z.string().optional(),
 }).superRefine((entry, ctx) => {
   if (entry.action === "update" && (!entry.baseSha256 || !entry.baseAppliedStageId)) {
     ctx.addIssue({ code: "custom", message: "updated skills require their reviewed base revision" });
@@ -831,7 +854,7 @@ function installPreparedSkill(
   botId: string,
   source: string,
   prepared: PreparedSkillFiles,
-  options: { enabled: boolean; appliedStageId?: string; package?: SkillPackageStamp; github?: GitHubSkillOrigin },
+  options: { enabled: boolean; appliedStageId?: string; package?: SkillPackageStamp; github?: GitHubSkillOrigin; owner?: string },
 ): SkillListing | { error: string } {
   const name = prepared.parsed.name;
   const manifest = readManifest(botId);
@@ -867,6 +890,7 @@ function installPreparedSkill(
     appliedStageId: options.appliedStageId,
     ...(options.package ? { package: options.package } : {}),
     ...(options.github ? { github: options.github } : {}),
+    ...(options.owner ? { owner: options.owner } : {}),
   };
   const root = ensureSkillsRoot(botId);
   if (!root) return { error: "the workspace skills path must be a real directory, not a symlink or file" };
@@ -987,6 +1011,8 @@ export function stageSkillWrite(
     source?: string;
     /** False replaces the whole reference set; by default an update keeps references it does not mention. */
     keepReferences?: boolean;
+    /** The person whose own MCP server the skill came from (create only). */
+    owner?: string;
   },
 ): StagedSkillWrite | { error: string } {
   if (input.action !== "create" && input.action !== "update") {
@@ -1088,6 +1114,7 @@ export function stageSkillWrite(
     warnings: prepared.warnings,
     skippedFiles: prepared.skippedFiles,
     createdAt: new Date().toISOString(),
+    ...(input.action === "create" && input.owner ? { owner: input.owner } : {}),
     ...(input.action === "update"
       ? { baseSha256: existing!.sha256, baseAppliedStageId: existing!.appliedStageId! }
       : {}),
@@ -1178,6 +1205,7 @@ export function applyStagedSkillWrite(
     ? installPreparedSkill(botId, staged.source, prepared, {
         enabled: true,
         appliedStageId: id,
+        ...(staged.owner ? { owner: staged.owner } : {}),
       })
     : updatePreparedSkill(botId, staged.source, prepared, {
         appliedStageId: id,
@@ -1251,19 +1279,20 @@ export function undoSkillWrite(
   return { undone: true };
 }
 
-export function enabledSkillFile(bot: LibraryBot, name: string, assignedLibrary?: readonly string[]): string | null {
-  return enabledSkillFiles(bot, [name], assignedLibrary).get(name) ?? null;
+export function enabledSkillFile(bot: LibraryBot, name: string, assignedLibrary?: readonly string[], view: SkillViewContext = {}): string | null {
+  return enabledSkillFiles(bot, [name], assignedLibrary, view).get(name) ?? null;
 }
 
 /** SKILL.md of each named skill that is on for the bot. */
-export function enabledSkillFiles(bot: LibraryBot, names: readonly string[], assignedLibrary?: readonly string[]): Map<string, string> {
+export function enabledSkillFiles(bot: LibraryBot, names: readonly string[], assignedLibrary?: readonly string[], view: SkillViewContext = {}): Map<string, string> {
   if (!names.length) return new Map();
-  const on = new Set(resolveBotSkills(bot, assignedLibrary).filter((skill) => skill.enabled).map((skill) => skill.name)), manifest = readManifest(bot.id);
+  const on = new Set(resolveBotSkills(bot, assignedLibrary, view).filter((skill) => skill.enabled).map((skill) => skill.name)), manifest = readManifest(bot.id);
   return new Map(names.filter((name) => on.has(name)).map((name) => [name, manifest[name] ? join(skillTarget(workspaceDir(bot.id), name, manifest[name]), "SKILL.md") : librarySkillFilePath(name)] as const));
 }
 
-export function resolveBotSkills(bot: LibraryBot, assignedLibrary: readonly string[] | undefined): Array<SkillListing & { via?: LibraryGrant }> {
-  const own = listSkills(bot.id);
+/** Skills from a person's own MCP server are left out unless the owner view lets this `view` see them. */
+export function resolveBotSkills(bot: LibraryBot, assignedLibrary: readonly string[] | undefined, view: SkillViewContext = {}): Array<SkillListing & { via?: LibraryGrant }> {
+  const own = listSkills(bot.id, view);
   if (assignedLibrary === undefined) return own; // the library is off: no library skill reaches the bot by any route
   const ownNames = new Set(own.map((skill) => skill.name));
   return [...own, ...librarySkillsForBot(bot, assignedLibrary, ownNames)];
@@ -1271,8 +1300,8 @@ export function resolveBotSkills(bot: LibraryBot, assignedLibrary: readonly stri
 
 export interface BotSkillWithOrigin extends SkillListing { origin: "private" | "library"; via?: LibraryGrant }
 
-export function listBotSkillsWithOrigin(bot: LibraryBot, assignedLibrary: readonly string[] | undefined): { skills: BotSkillWithOrigin[]; library: LibrarySkillListing[] } {
-  const own = listSkills(bot.id);
+export function listBotSkillsWithOrigin(bot: LibraryBot, assignedLibrary: readonly string[] | undefined, view: SkillViewContext = {}): { skills: BotSkillWithOrigin[]; library: LibrarySkillListing[] } {
+  const own = listSkills(bot.id, view);
   const ownNames = new Set(own.map((skill) => skill.name));
   const grant = libraryGrantFor(bot, assignedLibrary ?? []);
   const skills: BotSkillWithOrigin[] = own.map((skill) => ({ ...skill, origin: "private" as const }));
@@ -1299,6 +1328,8 @@ export interface MigratableSkillCopy {
   files?: string[];
   filesSha256?: string;
   github?: GitHubSkillOrigin;
+  /** From a person's own MCP server: it must not move to a place others read. */
+  owner?: string;
   intact: boolean;
 }
 
@@ -1316,6 +1347,7 @@ export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
       ...(entry.package ? { package: { ...entry.package } } : {}),
       ...(entry.filesSha256 ? { files: [...entry.files ?? []], filesSha256: entry.filesSha256 } : {}),
       ...(entry.github ? { github: { ...entry.github } } : {}),
+      ...(entry.owner ? { owner: entry.owner } : {}),
       intact: skillContentMatches(botId, name, entry),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
