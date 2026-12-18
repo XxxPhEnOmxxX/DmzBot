@@ -1274,3 +1274,12 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
+
+## CI dos testes de tela (18/12, exec-ci-telas)
+
+Achado: 27 dos 43 testes que citam `DMZ_UI_E2E` (ou se chamam `*.ui.e2e.test.ts`) não rodavam em nenhum job; sem binário do agent-browser eles pulam em silêncio nos shards. Só `ui-smoke` (14) e `browser-identity` (2) os rodavam.
+
+- Catraca `scripts/testing/ui-e2e-ratchet.test.ts`: todo teste de tela rastreado precisa casar com um filtro de `JOB_TESTS["ui-smoke"]` ou `["browser-identity"]`, ou constar em `EXEMPT` com o motivo; isenção que sobra também falha. Nasceu vermelha com os 27. Única isenção: `server/themes.ui.e2e.test.ts` (usa `DMZ_UI_CHROMIUM` + playwright-core + build do vite, não o agent-browser do CI).
+- Correção (decisão do Chefe, opções b+a): os 27 entram em `JOB_TESTS["ui-smoke"]` e num segundo passo do mesmo job `ui-smoke` ("…(the other screen tests)"); `timeout-minutes` de 15 para 30. O `ci-scope.test.ts` agora compara os dois passos juntos com `JOB_TESTS["ui-smoke"]`.
+- Verificado na VM: catraca e `ci-scope.test` verdes (221 testes), `pnpm lint` limpo. Os 27 nunca rodaram no CI; os que nascerem vermelhos se corrigem no PR (só teste) ou voltam ao Chefe com o log (produto).
+- Pendente: o PR só sai depois do #109 (3d) e do #143 (4b.0). Aí juntar a `main` e ajustar as listas: o #143 apaga `org-library-ui` e `workspace-backup-ui` e tira o primeiro da lista; o #109 liga os testes de tela por dois commits temporários e corrige vários dos 27.

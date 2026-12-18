@@ -12,11 +12,12 @@ const EXEMPT: Record<string, string> = {
   "server/themes.ui.e2e.test.ts": "needs DMZ_UI_CHROMIUM, DMZ_UI_PLAYWRIGHT_CORE and a vite build (DMZ_UI_DIST), not the agent-browser the CI jobs install",
 };
 
+const SELF = "scripts/testing/ui-e2e-ratchet.test.ts";
 const RUNNING_JOBS = ["ui-smoke", "browser-identity"] as const;
 
 function screenTests(): string[] {
   const files = execFileSync("git", ["ls-files", "--", "*.test.ts"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
-  return files.filter((file) => file.includes(".ui.e2e.test.") || /DMZ_UI_E2E/.test(readFileSync(new URL(file, ROOT), "utf8"))).sort();
+  return files.filter((file) => file !== SELF && (file.includes(".ui.e2e.test.") || /DMZ_UI_E2E/.test(readFileSync(new URL(file, ROOT), "utf8")))).sort();
 }
 
 const runs = (file: string) => RUNNING_JOBS.some((job) => JOB_TESTS[job].some((filter) => file.includes(filter)));
