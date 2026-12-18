@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudHomeLendingRefusal, cloudLendingRefusalText, createCloudRoutineAuthors, handedOnForOwner, ownerOnlyConversation, routineFingerprint, type CloudLendingTurn } from "./cloud-lending.ts";
+import { cloudHomeLendingRefusal, createCloudRoutineAuthors, handedOnForOwner, ownerOnlyConversation, routineFingerprint, type CloudLendingTurn } from "./cloud-lending.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 
 const OWNER = "p_owner", GUEST = "p_guest";
@@ -17,7 +17,7 @@ const turn = (overrides: Partial<CloudLendingTurn>): CloudLendingTurn => ({
 const run = (overrides: Partial<ReturnType<CloudLendingTurn["routineRun"]> & object> = {}) => () => ({ triggerSource: "schedule" as const, ownerStarted: false, ownerAuthored: true, ...overrides });
 const mayLend = (lending: CloudLendingTurn) => cloudHomeLendingRefusal(lending) === null;
 
-describe("who may use a Mac lent to a Cloud home (review: guests, webhooks)", () => {
+describe("whether a turn is provably the owner's (review: guests, webhooks)", () => {
   it("the owner's own conversation from one of their devices may", () => {
     expect(mayLend(turn({}))).toBe(true);
   });
@@ -119,7 +119,7 @@ describe("who may use a Mac lent to a Cloud home (review: guests, webhooks)", ()
   });
 });
 
-describe("work handed on inherits the lent computer only from an owner-started root (review: hand-offs)", () => {
+describe("work handed on counts as the owner's only from an owner-started root (review: hand-offs)", () => {
   const generations = new Set(["g1"]);
   const origin = (extra: Record<string, unknown> = {}) => ({ kind: "user" as const, request: "Tidy Downloads", person: OWNER, lends: true as const, ...extra });
   const handed = (overrides: Partial<CloudLendingTurn> & { origin?: ReturnType<typeof origin> | { kind: "outside" }; automation?: "schedule" } = {}): CloudLendingTurn => {
@@ -196,34 +196,5 @@ describe("the owner's routines", () => {
     symlinkSync(join(dir, "real.json"), join(dir, "linked.json"));
     expect(createCloudRoutineAuthors(join(dir, "linked.json")).authored("r1", routine)).toBe(false);
     expect(createCloudRoutineAuthors(join(dir, "real.json")).authored("r1", routine)).toBe(true);
-  });
-});
-
-describe("cloudLendingRefusalText", () => {
-  const mac = { room: false, fromBefore: false, device: "Mac" as const };
-  const room = { ...mac, room: true };
-  it("names the reason the person can act on, and never offers Use my Mac", () => {
-    expect(cloudLendingRefusalText("someone-else", { ...mac, fromBefore: true })).toBe("This conversation has messages from before My Cloud, so it can't use your Mac. Start a new conversation with this bot to use it.");
-    expect(cloudLendingRefusalText("someone-else", mac)).toBe("Someone else wrote in this conversation, so it can't use your Mac. Start a new conversation to use it.");
-    expect(cloudLendingRefusalText("not-owner", mac)).toBe("Only conversations you start with a bot, and routines you wrote, can use your Mac. Start a new conversation with this bot to use it.");
-    expect(cloudLendingRefusalText("memory-changed", room)).toBe("This bot's memory was changed in a conversation you didn't write, so it can't use your Mac. In this bot's settings, open Memory, check what changed and tap Mark reviewed, then ask again here.");
-    for (const why of ["unproven", "not-owner", "someone-else", "memory-changed"] as const) {
-      for (const where of [mac, room, { ...room, fromBefore: true }]) expect(cloudLendingRefusalText(why, where)).not.toMatch(/Use my Mac/u);
-    }
-  });
-  it("says when a bot opened the conversation, or a webhook posted in it, and names both steps when the bot's memory is locked too", () => {
-    expect(cloudLendingRefusalText("someone-else", { ...mac, botOpened: true })).toBe("A bot opened this conversation, so it can't use your Mac. Start a new conversation with this bot to use it.");
-    expect(cloudLendingRefusalText("someone-else", { ...mac, outside: true })).toBe("A webhook or a routine you didn't write posted in this conversation, so it can't use your Mac. Start a new conversation with this bot to use it.");
-    expect(cloudLendingRefusalText("someone-else", { ...mac, botOpened: true, memoryChanged: true })).toBe("This bot's memory was changed in a conversation you didn't write, so it can't use your Mac. In this bot's settings, open Memory, check what changed and tap Mark reviewed, then start a new conversation with this bot and ask there.");
-    expect(cloudLendingRefusalText("unproven", { ...room, memoryChanged: true })).toContain("tap Mark reviewed, then ask here yourself.");
-  });
-  it("in a group chat, points to a new thread there or to asking there", () => {
-    expect(cloudLendingRefusalText("someone-else", { ...room, fromBefore: true })).toBe("This conversation has messages from before My Cloud, so it can't use your Mac. Start a new thread in this group chat to use it.");
-    expect(cloudLendingRefusalText("someone-else", room)).toBe("Someone else wrote in this conversation, so it can't use your Mac. Start a new thread in this group chat to use it.");
-    expect(cloudLendingRefusalText("unproven", room)).toBe("Only your own messages in a group chat, and the bots that answer them there, can use your Mac. Ask here yourself to use it.");
-  });
-  it("calls the computer what it is", () => {
-    expect(cloudLendingRefusalText("unproven", { ...room, device: "PC" })).toContain("your PC");
-    expect(cloudLendingRefusalText("unproven", { ...mac, device: "computer" })).not.toMatch(/\bMac\b/u);
   });
 });

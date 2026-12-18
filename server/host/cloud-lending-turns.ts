@@ -1,7 +1,6 @@
-// Which turns on a Cloud home may use the Mac lent to it, read from the harness's own records (server/cloud-lending.ts
-// decides), and the plain words a turn that can't is told. A room member turn acts for the person's line that started
-// its run, for that turn generation alone, while the run lasts.
-import { cloudHomeLendingRefusal, type CloudLendingRefusal, type CloudLendingTurn } from "../cloud-lending.ts";
+// The record of each room member turn: it acts for the person's line that started its run, for that turn generation alone,
+// while the run lasts. And what the harness's own records say about a turn, for the owner test (server/cloud-lending.ts).
+import type { CloudLendingTurn } from "../cloud-lending.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { Message, Store } from "../store.ts";
 import type { RoomRun } from "./acting-person.ts";
@@ -9,7 +8,7 @@ import type { RoomRun } from "./acting-person.ts";
 type Turn = { botId: string; threadId: string; generation: string };
 
 export interface CloudLendingTurnsDeps {
-  store: Pick<Store, "botByThread" | "groupByThread" | "messagesFor" | "taskByThread" | "setTaskOpenedBy">;
+  store: Pick<Store, "botByThread" | "groupByThread" | "messagesFor" | "taskByThread">;
   /** The one-on-one request a conversation's turns answer (index.ts directRequestOwners). */
   directRequest(threadId: string): CloudLendingTurn["request"];
   threadStarter(threadId: string): string | undefined;
@@ -54,35 +53,16 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
     };
   }
 
-  /** Whether this conversation may reach the lent computer, as the judge reads it. */
-  function conversationGate(capability: Turn): CloudLendingRefusal | null {
-    return cloudHomeLendingRefusal(cloudLendingTurn(capability));
-  }
-
-  function cloudLendingRefusal(capability: Turn): CloudLendingRefusal | "memory-changed" | "memory-changed-here" | null {
-    return conversationGate(capability);
-  }
-
   /** A bot opened this conversation (a hand-off's work thread, one a bot started itself, a Chief's notices). */
   function cloudBotOpened(threadId: string): boolean {
     const bot = store.botByThread(threadId);
     return Boolean(bot && store.taskByThread(bot.id, threadId)?.openedBy);
   }
 
-  /** Opened by a turn that could itself use the lent computer, with nothing handed in since but work from turns like it. */
+  /** Opened by a turn that was itself the owner's, with nothing handed in since but work from turns like it. */
   function openedForOwner(threadId: string): boolean {
     const bot = store.botByThread(threadId);
     return Boolean(bot && store.taskByThread(bot.id, threadId)?.openedBy?.forOwner);
-  }
-
-  /** Work handed into this conversation by a turn that could not hand on the lent computer: it no longer counts as the
-   * owner's, whatever is handed in later. */
-  function handedInUnproven(threadId: string): void {
-    const bot = store.botByThread(threadId);
-    const task = bot && store.taskByThread(bot.id, threadId);
-    if (!bot || !task?.openedBy?.forOwner) return;
-    const { forOwner: _cleared, ...openedBy } = task.openedBy;
-    store.setTaskOpenedBy(bot.id, threadId, openedBy);
   }
 
   function cloudThreadStarters(threadId: string): (string | undefined)[] {
@@ -96,7 +76,7 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
   }
 
   return {
-    cloudLendingTurn, cloudLendingRefusal, handedInUnproven,
+    cloudLendingTurn,
     /** A room member turn of this run started: its generation acts for the line the run answers. */
     roomTurnStarted(generation: string, run: RoomRun): void { roomTurnOperations.set(generation, run); },
     /** The run ended: none of its turn generations act for anyone any more. */
