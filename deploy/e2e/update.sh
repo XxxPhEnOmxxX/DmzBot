@@ -86,7 +86,7 @@ prepare_like_a_server
 
 # This proves update.sh, not the edge: Caddy only has to start (the VM's Caddyfile, deploy/caddy/Caddyfile.template,
 # needs the WAF's Caddy and is proved by docker.yml's tenant stack and the installer's e2e).
-edge_stand_in() { printf '%s\n' '{$DOMAIN} {' '	respond "update e2e"' '}' >"$DIR/Caddyfile"; }
+edge_stand_in() { printf '%s\n' 'update-e2e.invalid {' '	respond "update e2e"' '}' >"$DIR/Caddyfile"; }
 
 step "a $LAYOUT install on $FROM"
 for old in /opt/dmzbot /srv/dmzbot-e2e/deploy; do

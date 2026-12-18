@@ -82,4 +82,14 @@ describe("the update e2e", () => {
     for (const file of ["deploy/lib/verify.sh", "deploy/e2e/update.sh", "deploy/e2e/signing.sh", "deploy/e2e/test-cosign.sh"]) expect(shellcheck, file).toContain(file);
     expect(shellcheck).toMatch(/^shellcheck -x /);
   });
+
+  // The checkout layout runs deploy/docker-compose.yml, whose caddy service has no DOMAIN (the Caddyfile is written from the
+  // template with the values in it); a stand-in that asked for {$DOMAIN} got an empty site address there and Caddy never ran.
+  it("gives its stand-in Caddyfile a literal domain, because the checkout compose passes none to Caddy", () => {
+    const compose = parse(readFileSync(join(ROOT, "deploy", "docker-compose.yml"), "utf8")) as { services: { caddy: { environment?: unknown } } };
+    expect(compose.services.caddy.environment).toBeUndefined();
+    const standIn = e2e.split("\n").find((line) => line.startsWith("edge_stand_in()")) ?? "";
+    expect(standIn).toContain("respond");
+    expect(standIn).not.toContain("{$");
+  });
 });
