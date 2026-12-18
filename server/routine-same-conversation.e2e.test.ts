@@ -3,19 +3,15 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { Routine, RoutineInput, RoutineRun } from "./routines.ts";
 
-// Local mode: `threads delete` uses the bulk route, which in server mode answers 404 to everyone (2026-12-16-13, A2).
+// Server mode, as the seeded owner.
 it("keeps a routine conversation across real HTTP runs until the setting is turned off", async () => {
-  const fixture = await launchVerificationServer();
-  const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const api = async <T>(method: string, path: string, status: number, body?: unknown): Promise<T> => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method,
-      headers: { "content-type": "application/json", origin: fixture.info.url },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const result = await response.json() as T;
-    if (method !== "GET") console.info(JSON.stringify({ method, path, request: body, status: response.status, result }));
-    expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(status);
+    const answer = await fixture.api!(method, path, body);
+    const result = answer.body as T;
+    if (method !== "GET") console.info(JSON.stringify({ method, path, request: body, status: answer.status, result }));
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(status);
     return result;
   };
   try {

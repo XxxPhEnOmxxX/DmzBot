@@ -17,19 +17,16 @@ function installedPython(): string | null {
 const python = installedPython();
 
 it.skipIf(!python)("saves a portable Hermes CLI and probes version and ACP models in an isolated server", async () => {
-  const fixture = await launchVerificationServer({});
+  // In server mode, as the seeded owner. Windows only, so it is migrated by reading and not run in this repository's Linux CI.
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const root = join(dataDir, "portable Hermes & 测试");
   const home = join(dataDir, ".hermes");
   const shim = join(root, "hermes.bat");
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
-      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30_000),
-    });
-    const result = await response.json() as any;
-    expect(response.ok, JSON.stringify(result)).toBe(true);
-    return result;
+    const answer = await fixture.api!(method, path, body, { signal: AbortSignal.timeout(30_000) });
+    expect(answer.status >= 200 && answer.status < 300, JSON.stringify(answer.body)).toBe(true);
+    return answer.body as any;
   };
   try {
     mkdirSync(join(root, "hermes_cli"), { recursive: true });
@@ -79,7 +76,7 @@ for line in sys.stdin:
     const hermes = catalog.instances.find((instance: any) => instance.instanceId === "hermes");
     expect(hermes.cli).toBe(shim);
     expect(hermes.snapshot).toMatchObject({ state: "available", version: "Hermes 1.4.17" });
-    const models = await runControlDmz(["models", "--url", url]);
+    const models = await runControlDmz(["models"], { env: fixture.auth!.env });
     expect(JSON.stringify(models)).toContain("fixture/model");
     const launches = readFileSync(join(home, "launches.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(launches.some((launch) => launch.args[0] === "--version")).toBe(true);
@@ -91,7 +88,7 @@ for line in sys.stdin:
     writeFileSync(evidencePath, JSON.stringify({ url, logPath, commands: [
       { method: "PATCH", path: "/api/instances/hermes", body: { cli: shim } },
       { method: "GET", path: "/api/instances" },
-      { command: ["models", "--url", url] },
+      { command: ["models"] },
     ], hermes: hermes.snapshot, models, launches }, null, 2));
     console.log(JSON.stringify({ logPath, evidencePath }));
   } finally {

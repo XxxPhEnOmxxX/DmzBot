@@ -1,92 +1,60 @@
-// Stays in local mode: in server mode the bulk delete route answers 404 to everyone (finding A2, 2026-12-14-26).
+// Bulk delete of conversations, in server mode, as the seeded owner on its own bot. The slow engine is a second instance
+// in the fixture's config; its turns end when the gate file appears.
 // POSIX only: the fake engines are shebang scripts.
-import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
-const PORT = workerPort(18800, 10_000);
-const BASE = `http://127.0.0.1:${PORT}`;
 const posixOnly = describe.skipIf(process.platform === "win32");
 
 posixOnly("bulk delete tasks e2e", () => {
-  let child: ChildProcess;
-  let home: string;
-  let stderr = "";
+  let fixture: VerificationServer;
   let finishGate: string;
 
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${BASE}${path}`, {
-      method,
-      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-    return { status: res.status, body: await res.json() };
+    const answer = await fixture.api!(method, path, body);
+    return { status: answer.status, body: answer.body };
   };
   const getBot = async (id: string) => (await api("GET", "/api/bots")).body.bots.find((b: any) => b.id === id);
   const taskIds = async (botId: string): Promise<string[]> => (await getBot(botId)).tasks.map((t: any) => t.threadId);
   const newBot = async (name: string, selection?: unknown) => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    await api("PATCH", `/api/bots/${bot.id}`, { name, ...(selection ? { modelSelection: selection } : {}) });
-    return bot;
+    const made = await api("POST", "/api/bots", { name, ...(selection ? { modelSelection: selection } : {}) });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    return made.body.bot;
   };
   const newTask = async (botId: string): Promise<string> => (await api("POST", `/api/bots/${botId}/tasks`, {})).body.task.threadId;
   const waitUntil = async (predicate: () => Promise<boolean>, timeout: number, what: string): Promise<void> => {
     const deadline = Date.now() + timeout;
     for (;;) {
       if (await predicate()) return;
-      if (Date.now() > deadline) throw new Error(`${what}. stderr: ${stderr.slice(-2000)}`);
+      if (Date.now() > deadline) throw new Error(`${what}. log: ${fixture.info.logPath}`);
       await new Promise((r) => setTimeout(r, 200));
     }
   };
 
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
-    home = mkdtempSync(join(tmpdir(), "dmz-bulk-delete-"));
-    mkdirSync(join(home, ".dmzbot"), { recursive: true });
-    finishGate = join(home, "finish-turn.gate");
-    writeFileSync(
-      join(home, ".dmzbot", "config.json"),
-      JSON.stringify({
-        instances: {
-          claudeSlow: {
-            driver: "claudeAgent",
-            environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: finishGate },
-            config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
-          },
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, (config, dataDir) => {
+      finishGate = join(dataDir, "finish-turn.gate");
+      config.instances = {
+        ...config.instances,
+        claudeSlow: {
+          driver: "claudeAgent",
+          environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: finishGate },
+          config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
         },
-      }),
-    );
-    child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
-      cwd: join(SERVER_DIR, ".."),
-      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, DMZ_PORT: String(PORT) },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    child.stderr!.on("data", (c) => (stderr += c));
-    const deadline = Date.now() + 20_000;
-    for (;;) {
-      try {
-        if ((await fetch(`${BASE}/api/health`)).ok) break;
-      } catch {
-        /* not up yet */
-      }
-      if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
-      if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }, 30_000);
+      };
+    }, { serverMode: true });
+  }, 120_000);
 
   afterAll(async () => {
-    writeFileSync(finishGate, "go");
-    await waitForExit(child, { signal: "SIGTERM" });
-    await removeTempDir(home);
+    if (finishGate) writeFileSync(finishGate, "go");
+    await fixture?.close();
   });
 
   it("deletes the listed tasks, reports unknown ids per thread, and leaves the rest", async () => {
@@ -96,11 +64,17 @@ posixOnly("bulk delete tasks e2e", () => {
     const third = await newTask(bot.id);
     const fourth = await newTask(bot.id);
 
-    const res = await api("POST", `/api/bots/${bot.id}/tasks/delete`, { threadIds: [second, third, "never-existed"] });
+    // In server mode a conversation the person cannot see is "no such conversation" before the route runs, so an unknown
+    // id refuses the whole request (it cannot be told from a hidden one) instead of being reported per id, and nothing goes.
+    const unknown = await api("POST", `/api/bots/${bot.id}/tasks/delete`, { threadIds: [second, third, "never-existed"] });
+    expect(unknown.status, JSON.stringify(unknown.body)).toBe(404);
+    expect((await taskIds(bot.id)).sort()).toEqual([first, second, third, fourth].sort());
+
+    const res = await api("POST", `/api/bots/${bot.id}/tasks/delete`, { threadIds: [second, third] });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.deleted.sort()).toEqual([second, third].sort());
-    expect(res.body.refused).toEqual([{ threadId: "never-existed", reason: "not-found" }]);
+    expect(res.body.refused).toEqual([]);
     expect(res.body.bot.id).toBe(bot.id);
     expect((await taskIds(bot.id)).sort()).toEqual([first, fourth].sort());
     expect((await getBot(bot.id)).threadId).toBe(fourth);
@@ -156,10 +130,13 @@ posixOnly("bulk delete tasks e2e", () => {
   it("rejects malformed bodies and unknown bots", async () => {
     const bot = await newBot("Bulk D");
     const url = `/api/bots/${bot.id}/tasks/delete`;
-    for (const body of [{}, { threadIds: "x" }, { threadIds: [] }, { threadIds: [1] }, { threadIds: [""] }, [], { threadIds: Array.from({ length: 501 }, (_, i) => `t${i}`) }]) {
+    // The cap is proved with 501 copies of an id the person can see: 501 unknown ids are "no such conversation" first.
+    for (const body of [{}, { threadIds: "x" }, { threadIds: [] }, { threadIds: [1] }, [], { threadIds: Array.from({ length: 501 }, () => bot.threadId) }]) {
       const res = await api("POST", url, body);
       expect(res.status, JSON.stringify(body).slice(0, 60)).toBe(400);
     }
+    // An empty id names no conversation the person can see: 404, where the local mode said 400.
+    expect((await api("POST", url, { threadIds: [""] })).status).toBe(404);
     expect((await api("POST", "/api/bots/no-such-bot/tasks/delete", { threadIds: ["a"] })).status).toBe(404);
     expect(await taskIds(bot.id)).toEqual([bot.threadId]);
   });
@@ -177,11 +154,15 @@ posixOnly("bulk delete tasks e2e", () => {
     const second = (await api("POST", `/api/groups/${room.id}/tasks`, {})).body.task.threadId;
     const third = (await api("POST", `/api/groups/${room.id}/tasks`, {})).body.task.threadId;
 
-    const res = await api("POST", `/api/groups/${room.id}/tasks/delete`, { threadIds: [third, second, "never-existed"] });
+    const unknown = await api("POST", `/api/groups/${room.id}/tasks/delete`, { threadIds: [third, second, "never-existed"] });
+    expect(unknown.status, JSON.stringify(unknown.body)).toBe(404);
+    expect((await roomTaskIds(room.id)).sort()).toEqual([first, second, third].sort());
+
+    const res = await api("POST", `/api/groups/${room.id}/tasks/delete`, { threadIds: [third, second] });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.deleted.sort()).toEqual([second, third].sort());
-    expect(res.body.refused).toEqual([{ threadId: "never-existed", reason: "not-found" }]);
+    expect(res.body.refused).toEqual([]);
     expect(res.body.group.id).toBe(room.id);
     expect(res.body.group.threadId).toBe(first);
     expect(await roomTaskIds(room.id)).toEqual([first]);
@@ -234,7 +215,7 @@ posixOnly("bulk delete tasks e2e", () => {
   it("rejects malformed channel bodies, unknown channels and bot-to-bot channels", async () => {
     const bot = await newBot("Bulk H");
     const room = await newRoom("Bulk room 3", bot);
-    for (const body of [{}, { threadIds: "x" }, { threadIds: [] }, { threadIds: [1] }, [], { threadIds: Array.from({ length: 501 }, (_, i) => `t${i}`) }]) {
+    for (const body of [{}, { threadIds: "x" }, { threadIds: [] }, { threadIds: [1] }, [], { threadIds: Array.from({ length: 501 }, () => room.threadId) }]) {
       expect((await api("POST", `/api/groups/${room.id}/tasks/delete`, body)).status, JSON.stringify(body).slice(0, 60)).toBe(400);
     }
     expect((await api("POST", "/api/groups/no-such-room/tasks/delete", { threadIds: ["a"] })).status).toBe(404);
