@@ -250,6 +250,7 @@ The installer puts `update.sh` there. It takes the stable version, or one you na
 An update:
 
 - checks the new image's signature, as the installer does, before it stops the running version;
+- changes only the server's image. The edge's image (`caddy`) changes when you run the installer again with `--version X.Y.Z`, which checks its signature too;
 - copies the data aside first, and checks the copy file by file;
 - reads `install.env` and writes the `Caddyfile` again from it, and never changes `install.env`;
 - starts the new version and waits until it answers and can still start bots;
