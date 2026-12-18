@@ -1,6 +1,6 @@
-# Builds the server image and proves it. It is published only when a person
-# publishes a GitHub release, and only while the repository is private
-# (ADR 0009): a push, a manual run or release.yml's call only builds and tests.
+# Builds the server image and the VM's edge (deploy/caddy) and proves them. They are published only when a person
+# publishes a GitHub release (ADR 0009), signed, into GHCR packages that must be private (2026-12-12-09, E13): a push, a
+# manual run or release.yml's call only builds and tests.
 name: Docker image
 
 on:
@@ -42,17 +42,30 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - name: Build image
         run: docker build -t dmzbot:ci .
+      - name: Build the edge image, which refuses a Caddy without the WAF or the rate limit
+        run: docker build -t dmzbot-caddy:ci deploy/caddy
       - name: Boot the container and prove the server + UI answer
+        # In server mode, as a VM runs it (2026-12-12-09, Task 6): the edge's socket in a tmpfs, as deploy/docker-compose.yml's
+        # edge volume. The image's own health check asks that socket; what the server answers a stranger there is the proof
+        # of the mode (Q235, E7), never its start line.
         run: |
           set -euo pipefail
-          docker run -d --name dmz dmzbot:ci
-          for i in $(seq 1 40); do
-            if docker exec dmz curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot; then break; fi
+          docker run -d --name dmz -e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test \
+            -e DMZ_TUNNEL_SOCKET=/run/dmzbot/http.sock --tmpfs /run/dmzbot:mode=1777,size=1m dmzbot:ci
+          # The check runs every 30 s, the first 30 s after the start.
+          for i in $(seq 1 60); do
+            health=$(docker inspect -f '{{.State.Health.Status}}' dmz)
+            if [ "$health" = healthy ]; then break; fi
             sleep 2
-            if [ "$i" = "40" ]; then docker logs dmz; echo "server never became healthy"; exit 1; fi
+            if [ "$i" = "60" ]; then docker logs dmz; echo "the image's health check never passed: $health"; exit 1; fi
           done
+          edge() { docker exec dmz curl -s --max-time 10 --unix-socket /run/dmzbot/http.sock "$@"; }
+          test "$(edge http://localhost/api/health)" = '{"ok":true}'              # through the edge, that and nothing else
+          grep -q '"app":"dmzbot"' <<<"$(docker exec dmz curl -sf http://127.0.0.1:8799/api/health)"   # the machine's own tools read more
+          bots=$(edge -o /dev/null -w '%{http_code}' http://localhost/api/bots)
+          [ "$bots" = 401 ] || [ "$bots" = 403 ] || { echo "a stranger got $bots from /api/bots"; exit 1; }
           # the renderer is served by the server itself (DMZ_STATIC_DIR)
-          docker exec dmz curl -sf http://127.0.0.1:8799/ | grep -qi "<html" || { docker logs dmz; echo "UI not served"; exit 1; }
+          grep -qi "<html" <<<"$(docker exec dmz curl -sf http://127.0.0.1:8799/)" || { docker logs dmz; echo "UI not served"; exit 1; }
           docker logs dmz | tail -5
       - name: Prove the non-root user can browse with the baked-in Chrome
         run: |
@@ -92,16 +105,20 @@ jobs:
             echo "server answered on $ip — it must only bind 127.0.0.1"; exit 1
           fi
           echo "unreachable on $ip: loopback-only holds"
-      - name: Run the tenant stack (server + Caddy) and pair like a browser would
-        # deploy/docker-compose.yml is the product here: through TLS, prove that
-        # nothing but the descriptor and the UI shell is served before pairing,
-        # that a code minted inside the container turns into a Secure cookie
-        # session, that the cookie is same-origin only, that the event stream is
-        # unbuffered, and that hooks stay reachable without a session.
+      - name: Run the tenant stack (server + Caddy) in server mode, as a stranger sees it
+        # deploy/docker-compose.yml is the product here, in server mode (DMZ_MODE=server), where pairing is off. Through
+        # TLS, prove what someone without a session gets: the descriptor, a health probe that says only ok, the owner's
+        # setup page, 401 or 403 from the API, HTTP redirected to HTTPS, and hooks reachable. A real session (password
+        # after the owner's link), authenticated SSE and the __Host- cookie are the VM e2e's (2026-12-12-09, E6, Q319).
         run: |
           set -euo pipefail
           docker rm -f dmz >/dev/null
-          printf 'DOMAIN=localhost\nENGINES=\nDMZ_IMAGE=dmzbot:ci\n' > deploy/.env
+          # The VM's own Caddy, with the WAF and the per-IP limit, on the Caddyfile the installer writes from the one
+          # template (2026-12-12-09, Task 3). The wide limit is raised here: this step asks the same pages many times.
+          docker build -q -t dmzbot-caddy:ci deploy/caddy
+          printf 'DOMAIN=localhost\nACME_EMAIL=ci@example.com\nEDGE_PAGE_RATE_EVENTS=100000\n' > deploy/install.env
+          . deploy/lib/caddyfile.sh && caddyfile_write deploy/caddy/Caddyfile.template deploy/install.env deploy/Caddyfile
+          printf 'DOMAIN=localhost\nENGINES=\nDMZ_IMAGE=dmzbot:ci\nCADDY_IMAGE=dmzbot-caddy:ci\n' > deploy/.env
           docker compose -f deploy/docker-compose.yml up -d --no-build
           for i in $(seq 1 45); do
             curl -sk -o /dev/null --max-time 2 https://localhost/.well-known/dmzbot/environment && break
@@ -110,42 +127,22 @@ jobs:
           done
           code() { curl -sk -o /dev/null -w '%{http_code}' --max-time 5 "$@"; }
           body() { curl -sk --max-time 10 "$@"; }
+          closed() { case "$(code $H/api/bots)" in 401 | 403) return 0 ;; esac; return 1; }
           H=https://localhost
           grep -q '"environmentId"' <<<"$(body $H/.well-known/dmzbot/environment)"   # descriptor is public
-          grep -q '^{"app":"dmzbot"}$' <<<"$(body $H/api/health)"             # the probe is public, and says only the app name
-          test "$(code $H/api/bots)" = 403                                        # nothing else before pairing
-          grep -q 'pair this device' <<<"$(body $H/api/bots)"
-          grep -qi '<html' <<<"$(body $H/pair)"                                    # the UI shell is served so /pair can load
+          curl -skI --max-time 10 $H/api/health | grep -qi '^strict-transport-security: max-age=31536000'   # HSTS (Q26)
+          grep -q '^{"ok":true}$' <<<"$(body $H/api/health)"                  # through Caddy a request is remote: the probe says only ok
+          case "$(code $H/api/bots)" in 401 | 403) ;; *) echo "the API answered without a session"; exit 1 ;; esac
+          grep -qi '<html' <<<"$(body $H/configurar)"                              # the owner's setup page is served
           test "$(code http://localhost/)" = 308                                   # HTTP redirects to HTTPS
-          pairing=$(docker compose -f deploy/docker-compose.yml exec -T dmz node dist-server/pair-cli.js --label ci)
-          echo "$pairing"
-          pcode=$(grep -o 'code=[A-Z2-9-]*' <<<"$pairing" | head -1 | cut -d= -f2)
-          test -n "$pcode"
-          jar=$(mktemp)
-          paired=$(curl -sk --max-time 10 -c "$jar" -D - -X POST $H/api/auth/pair -H 'content-type: application/json' -d "{\"code\":\"$pcode\",\"cookie\":true}")
-          grep -qi 'set-cookie: dmz_session_' <<<"$paired"                        # cookie session
-          grep -qi 'Secure' <<<"$paired"                                          # over TLS the cookie is Secure
-          grep -qi 'HttpOnly' <<<"$paired"
-          test "$(code -b "$jar" $H/api/health)" = 200                              # paired: the API answers
-          grep -q dmzbot <<<"$(body -b "$jar" $H/api/health)"
-          test "$(code -b "$jar" -H 'Origin: https://evil.example' -X POST -d '{}' $H/api/bots)" = 403   # cookie is same-origin only
-          test "$(code -b "$jar" -H 'Origin: https://localhost' $H/api/auth/session)" = 200
-          grep -q '"via":"cookie"' <<<"$(body -b "$jar" $H/api/auth/session)"
-          grep -q '"label":"ci"' <<<"$(body -b "$jar" $H/api/auth/sessions)"        # listed for revocation
           grep -q error <<<"$(body -X POST $H/hooks/wh_nope)"                      # hook path reaches the receiver without a session
-          # The event stream never ends, so curl's own --max-time exit (28) is expected;
-          # the proof is that bytes arrived within the window (a buffering proxy sends none).
-          sse=$( (curl -sk -b "$jar" -N --max-time 4 $H/api/events || true) | head -c 64 )
-          test -n "$sse"                                                           # SSE streams, not buffered
-          grep -q '"baseUrl":"https://localhost"' <<<"$(body -b "$jar" $H/api/webhooks)"   # DMZ_WEBHOOK_PUBLIC_URL is advertised
-          test "$(code $H/api/bots)" = 403                                        # and without the cookie it is still closed
           # Caddy has its own container and reaches the server over a Unix socket, so HTTPS comes back by itself
           # whenever the server does. When Caddy shared the server's network, each of these left it in the old,
           # dead network: 443 refused while both containers said healthy.
           C="docker compose -f deploy/docker-compose.yml"
           back() { # $1: what happened; HTTPS through Caddy answers again within two minutes, and is still remote
             for i in $(seq 1 60); do
-              if grep -q '^{"app":"dmzbot"}$' <<<"$(body $H/api/health || true)" && [ "$(code $H/api/bots)" = 403 ]; then echo "HTTPS back after: $1"; return 0; fi
+              if grep -q '^{"ok":true}$' <<<"$(body $H/api/health || true)" && closed; then echo "HTTPS back after: $1"; return 0; fi
               sleep 2
             done
             $C ps; $C logs --tail 30; echo "HTTPS did not come back after: $1"; return 1
@@ -300,27 +297,29 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # cosign's keyless signature: the certificate names this workflow at the release's tag.
+      id-token: write
     steps:
-      - id: visibility
-        # The repository is public only while it is developed; its image never is. Read now, not from the event, so making
-        # the repository private and re-running this job is enough. A read that fails publishes nothing.
-        name: Refuse to publish from a repository that is not private
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse a package that is not private, before signing in to GHCR
         env:
           GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ghcr-private.sh "ghcr.io/${GITHUB_REPOSITORY,,}" "ghcr.io/${GITHUB_REPOSITORY,,}-caddy"
+      - id: names
         run: |
-          visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility) || {
-            echo "::error::could not read the visibility of $GITHUB_REPOSITORY, so the image was not published"; exit 1; }
-          if [ "$visibility" != private ]; then
-            echo "::error::$GITHUB_REPOSITORY is '$visibility', and the image is published only from a private repository. Make it private, then re-run this job (docs/releasing.md)."
-            exit 1
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          echo "dmz=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "caddy=ghcr.io/${GITHUB_REPOSITORY,,}-caddy" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
       - id: data-format
         # Image config labels, not a Dockerfile LABEL: the layers and their cache stay as they are.
         run: |
@@ -331,6 +330,14 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           labels: ${{ steps.data-format.outputs.labels }}
           # type=ref,event=tag adds latest by itself unless told not to.
+          flavor: latest=false
+          tags: |
+            type=sha,format=long
+            type=ref,event=tag
+      - id: meta-caddy
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}-caddy
           flavor: latest=false
           tags: |
             type=sha,format=long
@@ -347,7 +354,8 @@ jobs:
           chrome=$(curl -fsSL --max-time 30 https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json | jq -er .channels.Stable.version) || chrome=""
           [[ "$chrome" =~ ^[0-9]+(\.[0-9]+)+$ ]] || chrome=$today
           echo "chrome=$chrome" | tee -a "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+      - id: dmz
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
           context: .
           platforms: linux/amd64
@@ -358,3 +366,58 @@ jobs:
             CHROME_CACHE_TAG=${{ steps.keys.outputs.chrome }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - id: caddy
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: deploy/caddy
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta-caddy.outputs.tags }}
+          labels: ${{ steps.meta-caddy.outputs.labels }}
+          cache-from: type=gha,scope=caddy
+          cache-to: type=gha,scope=caddy,mode=max
+      # The push may have created a package: nothing is signed unless both are still private.
+      - name: Refuse a package that is not private, before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ghcr-private.sh "ghcr.io/${GITHUB_REPOSITORY,,}" "ghcr.io/${GITHUB_REPOSITORY,,}-caddy"
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.names.outputs.dmz }}@${{ steps.dmz.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ github.token }}
+          format: spdx-json
+          output-file: dmz.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.names.outputs.caddy }}@${{ steps.caddy.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ github.token }}
+          format: spdx-json
+          output-file: caddy.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      # An image that fails here stays unsigned, and a VM never starts an unsigned image (deploy/install.sh, update.sh).
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: dmz.spdx.json
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: caddy.spdx.json
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+      - name: Sign each digest, and attach its SBOM
+        run: |
+          set -euo pipefail
+          cosign sign --yes "${{ steps.names.outputs.dmz }}@${{ steps.dmz.outputs.digest }}"
+          cosign attest --yes --type spdxjson --predicate dmz.spdx.json "${{ steps.names.outputs.dmz }}@${{ steps.dmz.outputs.digest }}"
+          cosign sign --yes "${{ steps.names.outputs.caddy }}@${{ steps.caddy.outputs.digest }}"
+          cosign attest --yes --type spdxjson --predicate caddy.spdx.json "${{ steps.names.outputs.caddy }}@${{ steps.caddy.outputs.digest }}"

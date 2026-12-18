@@ -28,6 +28,7 @@ import { cdpSink } from "./cookies/sinks.ts";
 import type { Download } from "./cdp/downloads.ts";
 import { isScriptCall, runBrowserScript, withScriptTool } from "./script-tool.ts";
 import { BrowserService, type BrowserTarget } from "./service.ts";
+import type { ServerSteps } from "./steps.ts";
 import { LiveV1 } from "./viewers/live-v1.ts";
 import { StreamV2, type StreamRequest } from "./viewers/stream-v2.ts";
 
@@ -60,6 +61,8 @@ export interface ChromeEngineOptions {
   idleMs(): number;
   held?(session: string): boolean;
   egressNotice(key: string): string | null;
+  /** Where a recording bot's steps go. */
+  steps?: ServerSteps;
   language?(): string | undefined;
   /** The desktop app's panes, used for a browser that starts while they are wanted and the app shows them. */
   pane?: { backend: PaneBackend; wanted(): boolean };
@@ -145,6 +148,7 @@ export class ChromeEngine {
       idleMs: options.idleMs,
       held: options.held,
       egressNotice: (key) => options.egressNotice(this.sessionOf(key)),
+      ...(options.steps ? { steps: options.steps } : {}),
       ...(options.releaseEgress ? { releaseEgress: (key, how) => options.releaseEgress!(this.sessionOf(key), how) } : {}),
       ...(options.log ? { log: options.log } : {}),
     });
@@ -346,7 +350,7 @@ export class RuntimeRouter {
     } : beforeDispatch;
     let result: unknown;
     try {
-      result = await (target ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx?.botId) : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
+      result = await (target ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx?.botId, ctx) : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
     } catch (error) {
       if (error instanceof ClaimRefused) return refuse(error.message);
       const reason = botReason(error instanceof Error ? error.message : "");
@@ -365,7 +369,7 @@ export class RuntimeRouter {
 
   withSecretInput<T extends { ok: boolean; text: string; held?: { url: string; ms: number } }>(session: string, spec: Spec, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {
     const target = chromeTarget(session, spec);
-    return target ? this.#chrome.service.withSecretInput(target, fn) : this.#old.withSecretInput(session, spec, fn, ctx);
+    return target ? this.#chrome.service.withSecretInput(target, fn, ctx) : this.#old.withSecretInput(session, spec, fn, ctx);
   }
 
   heldBy(session: string): string | null {

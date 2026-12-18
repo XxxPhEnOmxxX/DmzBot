@@ -63,6 +63,7 @@ export const USER_ERROR = {
   "serverError.pair.tooMany": "Too many wrong codes. Try again at {time}.",
   ...PAIRING_INPUT_PROBLEM_TEXT,
   "serverError.pair.linkExpired": "this sign-in link has expired or was already used",
+  "serverError.disk.full": "This server's disk is almost full, so it takes no new files now. An admin can make room by deleting files or chats.",
   "serverError.email.invalid": "enter a valid email address",
   "serverError.email.codeFormat": "enter the 8-digit code from the email",
   "serverError.email.tooMany": "too many attempts; wait a minute and request a new code",

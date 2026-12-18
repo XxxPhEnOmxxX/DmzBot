@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 2;
+export const IDENTITY_SCHEMA_VERSION = 3;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -170,6 +170,20 @@ ALTER TABLE script_tokens ADD COLUMN permissions TEXT NOT NULL DEFAULT '';
   db.exec("UPDATE people SET profile_id = role");
 }
 
+/** Version 2 to 3 (2026-12-17-42): the operator credential of `dmzbot team apply|export`, short-lived and kept as a hash. Additive. */
+function migrateToV3(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE operator_credentials (
+  id TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES people (id),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  ended_at INTEGER
+);
+`);
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -225,6 +239,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 2 (${file}); it stays at schema 1: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 2");
+        at = 2;
+      }
+      if (at === 2) {
+        try {
+          migrateToV3(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 3 (${file}); it stays at schema 2: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 3");
       }
     });
     guardWrites(db);

@@ -79,6 +79,7 @@ A 08 decide, na spec dela, se essas unidades são absorvidas ou retiradas.
 - **Persistência:** banco SQLite próprio, `identity.db`, versionado por `PRAGMA user_version`. Vale a regra de dados do projeto: o que a versão N grava, a versão N-1 lê. A primeira versão importa, de forma aditiva e idempotente, a lista de login do `config.json`, o `team-people.json` e o arquivo de sessões, e mantém os arquivos originais intactos.
 - **Eventos.** O contexto não cria barramento.
   - *Produtor:* cada mudança de identidade (pessoa convidada, ativada, desativada; perfil alterado; sessão aberta ou revogada; MFA; recuperação; política alterada) grava uma linha na auditoria na mesma operação que a causa.
+  - Emenda (2026-12-17-42, [decisão](../../changes/decisions.md#team-no-servidor)): `team.applied` e `team.exported` entram na auditoria quando `team apply` e `team export` rodam no contêiner, com a pessoa, "via contêiner" e as contagens de criados, alterados e apagados; nunca o conteúdo, as chaves nem a credencial de operador.
   - *Consumidores:* os clientes conectados recebem o aviso pelo `broadcast` que já existe, só com o necessário para recarregar.
   - *Garantias:* a auditoria é só de acréscimo, em cadeia de hash. A repetição da mesma operação não duplica o efeito (convite e recuperação usam tokens de uso único). A ordem que vale é a da gravação no `identity.db`.
 

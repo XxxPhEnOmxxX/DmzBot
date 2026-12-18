@@ -33,6 +33,17 @@ export function buildSpendNotification(
   return { kind: "spend", botId: bot.id, botName: bot.name, threadId: threadId ?? "", title: text.title, body: summarize(text.body, 200) };
 }
 
+/** The data disk's warning (server/data-quota.ts), in the place's language: it names no bot and no conversation, and is
+ * sent only to who holds server.manage. */
+export function buildDiskNotification(status: { level: "warn" | "full" | "ok"; usedPercent: number }, language: string | undefined): Notification {
+  const full = status.level === "full";
+  return {
+    kind: "disk", botId: "", botName: "", threadId: "",
+    title: serverLine(language, full ? "server.disk.fullTitle" : "server.disk.warnTitle", { percent: status.usedPercent }),
+    body: serverLine(language, full ? "server.disk.fullBody" : "server.disk.warnBody"),
+  };
+}
+
 /** Something DmzBot did on its own about `bot` that the person hears once, in one plain line. */
 export function buildNoticeNotification(bot: Pick<NotifyBot, "id" | "name">, threadId: string, text: string): Notification {
   return { kind: "notice", botId: bot.id, botName: bot.name, threadId, title: bot.name, body: summarize(text, 240) };
