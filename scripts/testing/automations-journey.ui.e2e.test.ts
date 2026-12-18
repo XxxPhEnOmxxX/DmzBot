@@ -156,7 +156,8 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await expect.poll(async () => {
       if ((await text("main h1")) === "Automations") return "Automations";
       await dismissOffer();
-      await evaluate(openFromSidebar("Automations"));
+      // On a narrow window the entry is behind the menu button, which the reload closed again: open the list, then press it.
+      if (!(await evaluate(openFromSidebar("Automations")))) await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
       return text("main h1");
     }, { timeout: 30_000, interval: 500 }).toBe("Automations");
   };
