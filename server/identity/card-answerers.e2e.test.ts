@@ -35,11 +35,11 @@ const room = async (name: string) => {
 const post = (who: string, at: Room, text: string) => server.answer("POST", `/api/groups/${at.id}/messages`, who, {}, { text, threadId: at.threadId, sendId: randomUUID() });
 const lines = async (threadId: string, who = owner) => (await server.answer("GET", `/api/threads/${threadId}/messages`, who)).body.messages as Line[];
 /** Has the running turn ask permission for a command, and answers the card that shows in `threadId`. */
-async function cardFrom(launched: Launch, threadId: string): Promise<Line> {
+async function cardFrom(launched: Launch, threadId: string, reader = owner): Promise<Line> {
   const socket = connect(launched.askSocket, () => socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "Bash", input: { command: "echo hi" } })}\n`));
   socket.on("error", () => {});
   let card: Line | undefined;
-  await expect.poll(async () => Boolean(card = (await lines(threadId)).find((line) => line.card?.requestId && !line.card.answered)), { timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => Boolean(card = (await lines(threadId, reader)).find((line) => line.card?.requestId && !line.card.answered)), { timeout: 30_000 }).toBe(true);
   return card!;
 }
 const respond = (who: string, threadId: string, requestId: string, behavior: "allow" | "deny" = "allow") =>
@@ -131,5 +131,83 @@ describe("a card several people read", () => {
       }
     }
     expect((await respond(writer, at, copy!.card!.requestId!)).status).toBe(200);
+  }, 90_000);
+
+  /** A bot of its own: the turns the tests above leave running hold the shared one. */
+  const freshBot = async (name: string, by = owner) => {
+    const made = await server.answer("POST", "/api/bots", by, {}, { name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = (made.body.bot as { id: string }).id;
+    expect((await server.answer("PATCH", `/api/bots/${id}`, by, {}, { approvalMode: "ask" })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${id}/access`, by, {}, { everyone: "chat", people: {} })).status).toBe(200);
+    return id;
+  };
+  const roomOf = async (name: string, who: string, memberIds: string[]) => {
+    const made = await server.answer("POST", "/api/groups", who, {}, { name, memberIds });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    return made.body.group as Room;
+  };
+
+  it("is a member's own chat, which no one else can send into or answer in", async () => {
+    const bot = await freshBot("Starter");
+    const task = await server.answer("POST", `/api/bots/${bot}/tasks`, ana, {}, { title: "Ana's thread" });
+    expect(task.status, JSON.stringify(task.body)).toBe(201);
+    const threadId = (task.body.task as { threadId: string }).threadId;
+    // Nobody else reads it, so no other member can send the request: the starter is the sender.
+    const intruder = await server.answer("POST", `/api/bots/${bot}/messages`, owner, {}, { text: "run it", threadId });
+    expect([intruder.status, intruder.body.error]).toEqual([404, "no such conversation"]);
+    const sent = await launchedBy(() => server.answer("POST", `/api/bots/${bot}/messages`, ana, {}, { text: "run it", threadId }));
+    const card = (await cardFrom(sent, threadId, ana)).card!.requestId!;
+    for (const other of [owner, bia, manager]) expect((await respond(other, threadId, card)).status).toBe(404);
+    expect((await respond(ana, threadId, card)).status).toBe(200);
+  }, 90_000);
+
+  it("is answered by who started a room's conversation, though another member sent the request", async () => {
+    const bot = await freshBot("Roomer");
+    const rita = server.cookieFor(["rooms.create"]);
+    const hall = await roomOf("Rita's room", rita, [bot]);
+    const task = await server.answer("POST", `/api/groups/${hall.id}/tasks`, rita, {}, { title: "Rita's room thread" });
+    expect(task.status, JSON.stringify(task.body)).toBe(201);
+    const at = { id: hall.id, threadId: (task.body.task as { threadId: string }).threadId };
+    const sent = await launchedBy(() => post(owner, at, "run it"));
+    const card = (await cardFrom(sent, at.threadId)).card!.requestId!;
+    await refused(bia, at.threadId, card);
+    const answered = await respond(rita, at.threadId, card);
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+  }, 90_000);
+
+  it("follows a conversation a bot opened for a member back to that member alone", async () => {
+    const opener = await freshBot("Opener"), helper = await freshBot("Helper");
+    const task = await server.answer("POST", `/api/bots/${opener}/tasks`, ana, {}, { title: "Ana's thread" });
+    const at = (task.body.task as { threadId: string }).threadId;
+    const first = await launchedBy(() => server.answer("POST", `/api/bots/${opener}/messages`, ana, {}, { text: "hand it over", threadId: at }));
+    // The opener, mid-way through Ana's request, hands work to a teammate in a fresh thread (coordinate_bots, thread "new").
+    let helperThread = "";
+    const second = await launchedBy(async () => {
+      const opened = await server.answer("POST", "/api/internal/threads", undefined, { authorization: `Bearer ${first.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}` },
+        { toBotId: helper, title: "Helper job", message: "run it" });
+      helperThread = String((opened.body.receipts as { threadId: string }[] | undefined)?.[0]?.threadId ?? "");
+      return opened;
+    });
+    expect(helperThread).not.toBe("");
+    const card = (await cardFrom(second, helperThread, ana)).card!.requestId!;
+    // It is Ana's private chat: no one else reads it.
+    for (const other of [owner, bia, manager]) expect((await respond(other, helperThread, card)).status).toBe(404);
+    expect((await respond(ana, helperThread, card)).status).toBe(200);
+  }, 90_000);
+
+  it("is answered by whoever manages bots and reads the conversation, when no active person owns the bot", async () => {
+    const maker = server.cookieFor(["rooms.create"]);
+    const { email } = (await server.answer("GET", "/api/identity/me", maker)).body.person as { email: string };
+    const key = ((await server.answer("GET", "/api/team/people", owner)).body.people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
+    const bot = await freshBot("Orphan");
+    expect((await server.answer("PUT", `/api/bots/${bot}/reports-to`, owner, {}, { person: key })).status).toBe(200);
+    const hall = await roomOf("Nobody's", maker, [bot]);
+    const people = (await server.answer("GET", "/api/identity/people", owner)).body.people as { id: string; email: string }[];
+    expect((await server.answer("PATCH", `/api/identity/people/${people.find((one) => one.email === email)!.id}`, owner, {}, { state: "disabled" })).status).toBe(200);
+    const card = (await cardFrom(await launchedBy(() => post(bia, hall, "run it")), hall.threadId, bia)).card!.requestId!;
+    await refused(ana, hall.threadId, card);
+    const answer = await respond(manager, hall.threadId, card);
+    expect([answer.status, answer.body.error]).toEqual([200, undefined]);
   }, 90_000);
 });
