@@ -176,8 +176,6 @@ export interface WaitRouteContext {
   /** A Cloud guest's turn: its follow-up would run later as the owner's, so a guest's wait only tells. */
   guest: () => boolean;
   peer: (nameOrId: string) => { id: string; name: string } | "self" | null;
-  /** Why no bot here has that name: where it lives among the person's other places, or that bots work as one place. */
-  elsewhere?: (name: string) => { where: string } | { hint: string } | null;
 }
 
 /**
@@ -226,8 +224,7 @@ export function createWaitRoutes(deps: { waits: Pick<WaitManager, "create" | "li
       const peer = ctx.peer(request.bot!);
       if (peer === "self") return void json(res, 400, { error: WAIT_MESSAGES.self });
       if (!peer) {
-        const away = ctx.elsewhere?.(request.bot!) ?? null;
-        return void json(res, 400, { error: !away ? WAIT_MESSAGES.noPeer : "where" in away ? away.where : `${WAIT_MESSAGES.noPeer} ${away.hint}` });
+        return void json(res, 400, { error: WAIT_MESSAGES.noPeer });
       }
       condition = { kind: "bot_idle", botId: peer.id, botName: peer.name };
     } else if (request.kind === "url_contains" || request.kind === "url_missing") {

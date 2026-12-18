@@ -141,11 +141,8 @@ export const VITEST_SUBSETS = {
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
-      "server/bot-link-servers.e2e.test.ts",
       "server/host/brief-words.test.ts",
       "server/parked-cards.e2e.test.ts",
-      "server/places/place-new-bot.e2e.test.ts",
-      "server/places/place-servers.e2e.test.ts",
       "server/shared-computers.e2e.test.ts",
       "server/shared-computers.gate.test.ts",
       "scripts/server-locale-plugin.test.ts",
@@ -171,7 +168,6 @@ export const VITEST_SUBSETS = {
       "server/routine-requests.test.ts",
       "server/routine-request-script.test.ts",
       "shared/identity/permissions.test.ts",
-      "server/places-elsewhere.e2e.test.ts",
       "scripts/ci-workflow.test.ts",
       "scripts/pre-push-check.test.ts",
       "server/host/wait-words.test.ts",
@@ -544,7 +540,7 @@ export const PR_DEFERRED_E2E = {
 
 /** What every e2e fixture loads to start servers and drive them, and every test's setup: a change there reaches every
  * e2e file alike, and the lighter ones a pull request still runs test it. */
-const E2E_HARNESS = ["scripts/control-dmz.ts", "scripts/testing/own-home-fixture.ts", ...TEST_SETUP];
+const E2E_HARNESS = ["scripts/control-dmz.ts", ...TEST_SETUP];
 
 /** The deferred e2e files a pull request leaves to main: each one whose own code `files` does not change. Its own code
  * is the test file itself; any file whose name starts with the test's (server/limit-reset.e2e.test.ts: server/limit-resets.ts); the paths listed with it; and what it loads

@@ -22,7 +22,6 @@
     "server/boat-recovery.test.ts": 44,
     "server/bot-api-host.test.ts": 8,
     "server/bot-box/broker-mcp-refusal.test.ts": 18,
-    "server/bot-link/link.test.ts": 38,
     "server/browser-engine.test.ts": 5,
     "server/browser-processes.test.ts": 8,
     "server/browser-runtime.test.ts": 18,

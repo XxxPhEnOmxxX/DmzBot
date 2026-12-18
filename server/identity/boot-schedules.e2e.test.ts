@@ -63,4 +63,22 @@ describe("a server in server mode, with nobody pressing anything", () => {
       expect(rows.map((row) => row.tool?.name)).toContain("Resumed with Mira results, reviewing");
     }, { timeout: 60_000, interval: 250 });
   }, 90_000);
+
+  it("answers a name no bot here has without pointing anywhere else", async () => {
+    const from = await newBot("Iris");
+    writeFileSync(calls, JSON.stringify({ LOOKUP: [
+      { server: "agents", name: "coordinate_bots", input: { bot_ids: ["Ledger"], message: "Count the open invoices." } },
+      { server: "agents", name: "wait_until", input: { kind: "bot_idle", bot: "Ledger", label: "Ledger is done" } },
+    ] }));
+    await say(from, "LOOKUP");
+    let outputs: string[] = [];
+    await vi.waitFor(async () => {
+      outputs = ((await lines(from.threadId)) as (Line & { tool?: { name: string; output?: string } })[])
+        .flatMap((row) => (row.tool?.output && ["coordinate_bots", "wait_until"].includes(row.tool.name) ? [row.tool.output] : []));
+      expect(outputs).toHaveLength(2);
+    }, { timeout: 60_000, interval: 250 });
+    expect(outputs[0]).toContain("No bot with id or name");
+    expect(outputs[1]).toContain("No bot you can reach goes by that name.");
+    for (const output of outputs) expect(output).not.toContain("only within one place");
+  }, 90_000);
 });

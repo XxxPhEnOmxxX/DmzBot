@@ -16,7 +16,6 @@ const EXEMPT: Record<string, string> = {
   "server/fleet-agent.ts": "the fleet agent's own process and key",
   "server/harness/http.ts": "readBody itself",
   "server/routes/bot-holds.ts": "a swallowed refusal answers 400",
-  "server/routes/bot-link.ts": "the route is off in server mode",
   "server/routes/caches.ts": "a swallowed refusal leaves dryRun, which removes nothing",
   "server/routes/cli-login.ts": "the route is off in server mode",
   "server/routes/github-sign-in.ts": "a swallowed refusal answers 400",
