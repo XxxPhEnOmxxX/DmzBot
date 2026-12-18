@@ -203,7 +203,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await select("Who should do it?", "Scout");
     await screenshot("new-box");
     await click("Set it up");
-    await expect.poll(() => cardText(SCHEDULE), { timeout: 30_000 }).toContain("Next: today 9:00 AM");
+    await expect.poll(() => cardText(SCHEDULE), { timeout: 30_000 }).toMatch(/Next: (today|tomorrow) 9:00 AM/);
     expect(await cardText(SCHEDULE)).toMatch(/^Set up: Every day at 9 AM, Scout sends you a summary of your inbox\nNext: (today|tomorrow) 9:00 AM/);
     await screenshot("chat-card");
     await openAutomations();
