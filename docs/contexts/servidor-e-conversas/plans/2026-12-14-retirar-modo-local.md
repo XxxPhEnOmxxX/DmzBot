@@ -307,6 +307,8 @@ Arquivos: M1 §4.7. Um commit por item, compilando, nesta ordem:
 
 ## Passo 6a — desktop sem servidor (PR 6a)
 
+> **Revisto em 2026-12-18 ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)):** não haverá desktop por enquanto. Os passos 6a e 6b viram um passo só, "6 — retirar o desktop" (sai `electron/` inteiro, com empacotamento, lançamento para Windows, testes, catracas, a skill `windows-release` e a ponte do desktop em `src/`), depois do 4b. O passo 6 é replanejado a partir desta nota; o texto abaixo fica como registro do que o 6a e o 6b previam.
+
 Pré-condições, conferidas na primeira tarefa: a catraca de imports de `electron/` só com a lista permitida; a 13-06 fora; o 4b na `main`. A ordem é a de M2 §2.8, um commit por item:
 1. **6a.1:** o início do app.
    - Mudam `start-place.mjs` e `app.whenReady` em `main.mjs`; “Adicionar pelo link” navega para a origem, e `ownEnvironmentId` passa a `null` (M2 §0 A7).
@@ -351,6 +353,8 @@ Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5.
 4. **5.4:** catracas e `vitest-shard-weights.json`.
 
 ## Passo 6b — desktop cliente (PR 6b)
+
+> **Revisto em 2026-12-18 ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)):** não haverá desktop por enquanto. Os passos 6a e 6b viram um passo só, "6 — retirar o desktop" (sai `electron/` inteiro, com empacotamento, lançamento para Windows, testes, catracas, a skill `windows-release` e a ponte do desktop em `src/`), depois do 4b. O passo 6 é replanejado a partir desta nota; o texto abaixo fica como registro do que o 6a e o 6b previam.
 
 Depois da Tarefa 6 da 2026-12-12-09 (`shellApi`). Arquivos e testes: M2 §3.1 a §3.3, um commit por item.
 

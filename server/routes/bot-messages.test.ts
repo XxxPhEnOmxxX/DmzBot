@@ -60,7 +60,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     prompts: string[];
     started: Array<{ text: string; opts: StartOpts }>;
     relayed: Array<Parameters<BotMessageRouteDeps["relayedReaction"]>>;
-    serverPresses: Array<{ threadId: string; messageId: string; type: string }>; serverAnswer: "handled" | "refused" | null; records: string | null;
+    serverPresses: Array<{ threadId: string; messageId: string; type: string }>; serverAnswer: "handled" | "refused" | "someone-elses" | null; records: string | null;
     fromPhone: boolean; phoneSends: string[]; setupSaw: boolean[];
   } = { accepted: [], hold: null, refuse: null, busy: false, prompts: [], started: [], relayed: [], serverPresses: [], serverAnswer: null, records: null, fromPhone: false, phoneSends: [], setupSaw: [] };
   const startTurn: BotMessageRouteDeps["startTurn"] = async (botId, text, opts = {}) => {
@@ -540,7 +540,11 @@ describe("POST /api/bots/:id/messages with widgetAction", () => {
     expect(state.accepted).toEqual([]);
     expect(sent()).toEqual([]);
     state.serverAnswer = "refused";
-    expect((await post(press)).status).toBe(403);
+    const refused = await post(press);
+    expect(refused).toMatchObject({ status: 403, body: { errorKey: "serverError.chat.ownerOrAdmin" } });
+    // A card that is another person's says so, in place of naming the owner or an admin, who may not press it either.
+    state.serverAnswer = "someone-elses";
+    expect(await post(press)).toMatchObject({ status: 403, body: { errorKey: "serverError.chat.someoneElsesCard" } });
     const other = store.createBot({ name: "Other" });
     const theirs = show("routineForm", other.threadId);
     state.serverPresses.length = 0;

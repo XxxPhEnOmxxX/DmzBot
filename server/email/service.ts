@@ -22,6 +22,8 @@ export interface EmailServiceDeps {
   dataDir: string;
   /** Why mailboxes can't be connected here; none where they can. */
   refusal?: string | null;
+  /** Asked again right before a password is saved, which may be long after connecting began. */
+  mayKeep?(): boolean;
   /** Test seams. */
   discover?: DiscoverDeps;
   guard?: EmailGuard;
@@ -30,11 +32,12 @@ export interface EmailServiceDeps {
 }
 
 /** Server mode's rule for where mail goes: never this machine, a private network or a reserved address, and connected to
- * the address checked, so a name that changes its answer afterwards does not get there. */
+ * the address checked, so a name that changes its answer afterwards does not get there. A name that leads nowhere is
+ * refused in the same words: otherwise the answer would say which internal names exist. */
+const NOT_PUBLIC = "This server connects only to mail servers on the public internet, and that name doesn't lead to one.";
 const fixedBlockGuard: EmailGuard = async ({ host }) => {
   const addresses = await resolveTarget(host);
-  if (!addresses.length) throw new EmailError("network", "The mail server's name could not be found.");
-  if (addresses.some(({ address }) => isFixedBlock(address))) throw new EmailError("refused", "This server never connects to a mail server on its own machine or a private network.");
+  if (!addresses.length || addresses.some(({ address }) => isFixedBlock(address))) throw new EmailError("refused", NOT_PUBLIC);
   return pinned(host, addresses[0]!.address);
 };
 
@@ -97,10 +100,13 @@ function sendingHint(hint: EmailSignInHint | undefined): string {
 type Login = { username: string; password: string };
 type Sending = { smtp: EmailServer; login: Login } | { problem: string; tried?: EmailServer };
 
+export const maskForms = (text: string, forms: readonly string[]) =>
+  forms.reduce((safe, form) => (safe.includes(form) ? safe.split(form).join(HELD_SECRET_MASK) : safe), text);
+
 export function createEmailService(deps: EmailServiceDeps) {
   const store = new EmailStore(deps.dataDir);
   /** Masks every saved password, in every form it might be written, in whatever a bot or a transcript can read. */
-  const scrub = (text: string) => store.secretValues().flatMap(secretForms).reduce((safe, form) => (safe.includes(form) ? safe.split(form).join(HELD_SECRET_MASK) : safe), text);
+  const scrub = (text: string) => maskForms(text, store.secretValues().flatMap(secretForms));
   const guard = deps.guard ?? (readServerMode(process.env) ? fixedBlockGuard : openGuard);
   const live = { mailbox: testMailbox, sending: testSending, send: sendMessage, ...deps.test };
   const discover = deps.discover ?? liveDiscoverDeps();
@@ -224,7 +230,7 @@ export function createEmailService(deps: EmailServiceDeps) {
         return { ok: false, error: passwordHelp(found.provider), ...(found.provider ? { signIn: found.provider.hint } : {}) };
       }
       if (signedIn instanceof EmailError) {
-        if (signedIn.code === "refused") return { ok: false, needsServer: true, error: signedIn.message };
+        if (signedIn.code === "refused" && imapHost) return { ok: false, needsServer: true, error: signedIn.message };
         return { ok: false, needsServer: true, error: imapHost ? "That mail server did not answer over a secure connection. Check its name and port." : "We couldn't find your mail server. Type its name, which your mail provider's help pages list." };
       }
       reading?.(signedIn.imap.host);
@@ -238,6 +244,7 @@ export function createEmailService(deps: EmailServiceDeps) {
           ? { smtp: sending.smtp, ...ownLogin(sending.login, { username: signedIn.username, password }) }
           : { ...ownLogin({ username: request.smtpUsername?.trim() || signedIn.username, password: smtpPassword }, { username: signedIn.username, password }), sendingProblem: sending.problem, ...(sending.tried ? { smtpTried: sending.tried } : {}) }),
       };
+      if (deps.mayKeep && !deps.mayKeep()) return { ok: false, error: "This mailbox can't be saved here any more." };
       store.put(account);
       const hint = "smtp" in sending ? undefined : found.provider?.hint;
       return { ok: true, account: view(account), inbox: signedIn.inbox, sending: "smtp" in sending ? { ok: true } : { ok: false, problem: sending.problem, ...(hint ? { signIn: hint } : {}) } };

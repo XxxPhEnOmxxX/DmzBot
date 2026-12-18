@@ -9,12 +9,14 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string> } = {}) {
+function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string> } = {}) {
   return createTurnActors({
     enabled: true,
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
     handedFor: (workId) => records.handed?.[workId],
+    routineOfWork: (workId) => records.routines?.[workId],
+    routineAuthor: (routineId) => records.authors?.[routineId],
   });
 }
 const request = (generation: string, more: { messageId?: string; generations?: string[]; automation?: string; automationRunId?: string; origin?: WorkOrigin } = {}) =>
@@ -161,6 +163,29 @@ describe("work handed between bots", () => {
     turns.directTurn("third", "g3", request("g3", { messageId: "m9" }), { workId: "grandchild" });
     expect(turns.turnActorOf("second", "g2")).toBe(ANA);
     expect(turns.turnActorOf("third", "g3")).toBeNull();
+  });
+});
+
+describe("work a routine handed on, after a restart (2026-12-17-30)", () => {
+  const nodes = { child: { id: "child", rootId: "gr", root: "routine-chat" } };
+  const fromRoutine: WorkOrigin = { kind: "outside", routine: "r1" };
+
+  it("is still the routine's, acting for its author, and never a person's request", () => {
+    const turns = world({ nodes, handed: { child: ANA }, routines: { child: "r1" }, authors: { r1: ANA } });
+    turns.directTurn("second", "g2", request("g2", { messageId: "m9" }), { workId: "child" });
+    turns.roomTurn("room", "g3", undefined, "child");
+    turns.directTurn("opened", "g4", request("g4", { origin: fromRoutine }), {});
+    for (const [threadId, generation] of [["second", "g2"], ["room", "g3"], ["opened", "g4"]] as const) {
+      expect(turns.byAutomation(threadId, generation), threadId).toBe(true);
+      expect(turns.turnActorOf(threadId, generation), threadId).toBe(ANA);
+    }
+  });
+
+  it("stays the routine's when the routine has no author now: nobody's, not a person's", () => {
+    const turns = world({ nodes, handed: { child: ANA }, routines: { child: "r1" } });
+    turns.directTurn("second", "g2", request("g2"), { workId: "child" });
+    expect(turns.byAutomation("second", "g2")).toBe(true);
+    expect(turns.turnActorOf("second", "g2")).toBeNull();
   });
 });
 

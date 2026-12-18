@@ -52,12 +52,17 @@ function withoutReadOnlyProblem(account: EmailAccount): EmailAccount {
   return rest;
 }
 
+/** Counts what was written or removed in any mailbox store of this process: what was read before one is read again. */
+let changes = 0;
+export const emailStoreChanges = () => changes;
+export const emailStoreChanged = () => { changes++; };
+
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export class EmailStore {
   private readonly file: string;
   private readonly keyFile: string;
-  private cache: StoreFile | null = null;
+  private cache: { of: number; data: StoreFile } | null = null;
   private unreadableWarned = false;
 
   constructor(dataDir: string) {
@@ -78,7 +83,8 @@ export class EmailStore {
   }
 
   private read(): StoreFile {
-    if (this.cache) return this.cache;
+    if (this.cache?.of === changes) return this.cache.data;
+    const of = changes;
     let data = EMPTY;
     if (existsSync(this.file)) {
       const key = this.key(false);
@@ -92,7 +98,7 @@ export class EmailStore {
         this.unreadableWarned = true;
       }
     }
-    this.cache = data;
+    this.cache = { of, data };
     return data;
   }
 
@@ -101,7 +107,8 @@ export class EmailStore {
     const key = this.key(true)!;
     mkdirSync(join(this.file, ".."), { recursive: true });
     writeFileAtomic(this.file, encryptBrowserState(JSON.stringify(parsed), key), { mode: 0o600 });
-    this.cache = parsed;
+    emailStoreChanged();
+    this.cache = { of: changes, data: parsed };
   }
 
   list(): readonly EmailAccount[] {
@@ -121,7 +128,7 @@ export class EmailStore {
     const kept = this.list().filter((account) => !same(account.address, address));
     if (kept.length === this.list().length) return false;
     if (kept.length) this.write(kept);
-    else { this.cache = EMPTY; rmSync(this.file, { force: true }); }
+    else { rmSync(this.file, { force: true }); emailStoreChanged(); }
     return true;
   }
 

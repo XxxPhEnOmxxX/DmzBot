@@ -17,6 +17,12 @@ const CALL_ROUTE = "/api/live/session";
  * checked as a route reads it: one that names such a chat, or leaves out the conversation on a route that then acts on a
  * selected conversation that is someone else's, fails the read with 404. Nothing at all in local mode.
  * `now` is the viewer's set once the body is here: what they manage may have changed while it arrived. */
+/** A plain message that names no conversation: the route opens or picks the sender's own (host/own-conversation.ts), so
+ * it never acts on the selected one. A tap in a widget or an app's words answer a line there, and stay refused. */
+const OWN_CONVERSATION_ROUTE = /^\/api\/bots\/[\w-]+\/messages$/;
+const plainMessage = (path: string, body: unknown): boolean =>
+  OWN_CONVERSATION_ROUTE.test(path) && (body as { widgetAction?: unknown } | null)?.widgetAction == null && (body as { appMessage?: unknown } | null)?.appMessage == null;
+
 export function hiddenThreadRefusal(req: IncomingMessage, path: string, query: URLSearchParams, visible: VisibleSet,
   selectedThread: (botId: string) => string | undefined, now: () => VisibleSet = () => visible): string | null {
   if (!visible.filtersThreads) return null;
@@ -27,7 +33,7 @@ export function hiddenThreadRefusal(req: IncomingMessage, path: string, query: U
     if (bodyThreadIds(body).some((id) => visible.hides(id))) return { status: 404, error: NO_SUCH_CONVERSATION };
     const { threadId, botId } = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as { threadId?: unknown; botId?: unknown };
     const bot = selectedRoute ? selectedRoute[1]! : path === CALL_ROUTE && typeof botId === "string" ? botId : undefined;
-    const selected = bot !== undefined && threadId === undefined ? selectedThread(bot) : undefined;
+    const selected = bot !== undefined && threadId === undefined && !plainMessage(path, body) ? selectedThread(bot) : undefined;
     return selected && visible.hides(selected) ? { status: 404, error: NO_SUCH_CONVERSATION } : null;
   });
   return null;

@@ -83,6 +83,12 @@ export interface EmailStatus {
   accounts: EmailAccountView[];
   /** Why it is unavailable here. */
   reason?: string;
+  /** Server mode: the mailboxes are the signed-in person's own. */
+  own?: true;
+  /** Why it is unavailable, as a line to translate. */
+  reasonKey?: "serverError.connections.unavailable" | "serverError.connections.checking";
+  /** Server mode, to who manages connectors: a mailbox saved before is still there and nobody uses it. */
+  legacy?: true;
 }
 
 /** What POST /api/email/accounts answers: read a real header, or why not. `needsServer`: nothing was found, so the person

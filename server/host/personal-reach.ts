@@ -11,6 +11,7 @@
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import type { HandoffView } from "../coordinator.ts";
+import type { WorkOrigin } from "../peer-provenance.ts";
 import { canReach, peerName, reachablePeers, type RosterMember } from "../peer-roster.ts";
 
 export interface PersonalReachDeps {
@@ -23,6 +24,16 @@ export interface PersonalReachDeps {
   personBehind(botId: string, threadId: string): boolean;
   /** The person key this turn acts for (acting-person.ts), or null. */
   actingFor(threadId: string, generation: string): string | null;
+  /** This turn is a routine of the person's own, run as them (host/own-routine.ts, asked again each time). Only that
+   * stands in for their own request; a webhook, an event, another person's Run now and a room never do. */
+  routineBehind?(threadId: string, generation?: string): boolean;
+  /** The author of the run, while that run is still theirs to lend their reach with; null otherwise (a run of another
+   * person's Run now, a webhook, a deactivated author). Asked at every send, start and return, so work it placed stops
+   * being carried the moment the run is no longer theirs. */
+  ownRun?(runId: string): string | null;
+  /** The origin of placed work with the run that was recorded for it (acting-person.ts handedOrigin), which the stored one
+   * lacks until the work has been handed on. */
+  originOf?(node: Placed): WorkOrigin | undefined;
   /** Optional explicit inter-department coordination bridge between non-personal bots in linked departments. */
   crossDepartment?(from: RosterMember, target: RosterMember): boolean;
   /** What a conversation nobody's private chat started is opened for on a Team Cloud; undefined elsewhere. */
@@ -63,7 +74,7 @@ export function createPersonalReach(deps: PersonalReachDeps) {
   const notBehind = (target: RosterMember) =>
     `Only this person's own request, asked in this chat, can hand work to ${peerName(target.name)}; a routine, an event or a line another app passed on cannot, so nothing was sent.`;
   const listed = (from: RosterMember, target: RosterMember, threadId: string): boolean =>
-    (reaches(from, target, threadId) && deps.personBehind(from.id, threadId)) || crossDepartment(from, target);
+    (reaches(from, target, threadId) && (deps.personBehind(from.id, threadId) || deps.routineBehind?.(threadId) === true)) || crossDepartment(from, target);
 
   /** May this hand-off answer a question waiting in `answerThreadId`: only one in the same person's own chats. */
   const mayAnswerIn = (fromThreadId: string, answerThreadId: string | undefined): boolean => {
@@ -83,7 +94,7 @@ export function createPersonalReach(deps: PersonalReachDeps) {
     /** Before anything is sent: only the person's own request may hand work on this way. */
     handOnProblem(from: RosterMember, target: RosterMember, threadId: string, generation: string): string | undefined {
       if (bridgeOnly(from, target) && deps.privateTo(threadId) !== null) return privateAcross(target);
-      if (canReach(from, target) || crossDepartment(from, target) || !reaches(from, target, threadId) || deps.actingFor(threadId, generation) === deps.privateTo(threadId)) return undefined;
+      if (canReach(from, target) || crossDepartment(from, target) || !reaches(from, target, threadId) || deps.actingFor(threadId, generation) === deps.privateTo(threadId) || deps.routineBehind?.(threadId, generation) === true) return undefined;
       return notBehind(target);
     },
     /** Checked whenever the work is sent, starts or reports back. Once placed, the work must run in a thread private to
@@ -91,7 +102,13 @@ export function createPersonalReach(deps: PersonalReachDeps) {
     carries(from: RosterMember, target: RosterMember, fromThreadId: string, node: Placed): boolean {
       if (crossDepartment(from, target)) return !bridgeOnly(from, target) || node.id === undefined || deps.privateTo(node.threadId) === null;
       if (node.id === undefined) return listed(from, target, fromThreadId);
-      return reaches(from, target, fromThreadId) && deps.privateTo(node.threadId) === deps.privateTo(fromThreadId) && node.origin?.kind === "user";
+      if (!reaches(from, target, fromThreadId) || deps.privateTo(node.threadId) !== deps.privateTo(fromThreadId)) return false;
+      const origin = deps.originOf?.(node) ?? node.origin;
+      if (origin?.kind === "user") return true;
+      // Their own routine's work, and no event beneath it: while its turn is the one sending, or by the run recorded
+      // for it, which must still be theirs.
+      if (origin?.kind !== "outside" || !origin.routine || origin.event) return false;
+      return origin.run === undefined ? deps.routineBehind?.(fromThreadId) === true : deps.ownRun?.(origin.run) === deps.privateTo(node.threadId);
     },
     /** Why this DmzBot cannot reach the bot, when its person decides it; null leaves the usual refusal. */
     refusal(from: RosterMember, target: RosterMember, threadId: string): string | null {

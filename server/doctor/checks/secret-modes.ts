@@ -2,10 +2,11 @@
 // from an archive, copied by hand) is made owner-only again; its old mode is written down in the backup, and its
 // contents are not copied there: a second copy of a secret is what this check is against. Not on Windows, whose files
 // have no such bits.
-import { chmodSync, lstatSync } from "node:fs";
+import { chmodSync, lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { EMAIL_FILE, EMAIL_KEY_FILE } from "../../email/store.ts";
+import { EMAIL_PEOPLE_DIR, PEOPLE_CONNECTIONS_DIR } from "../../team-connections.ts";
 import type { DoctorCheck } from "../types.ts";
 
 export const SECRET_FILES = [
@@ -22,6 +23,12 @@ export const SECRET_FILES = [
 
 type Loose = { name: string; path: string; mode: number };
 
+/** Each person's own mailbox files on a server (email/people.ts). */
+function personMailFiles(dataDir: string): string[] {
+  const root = join(PEOPLE_CONNECTIONS_DIR, EMAIL_PEOPLE_DIR);
+  try { return readdirSync(join(dataDir, root)).flatMap((person) => [join(root, person, EMAIL_KEY_FILE), join(root, person, EMAIL_FILE)]); } catch { return []; }
+}
+
 export function secretModesCheck(platform: NodeJS.Platform = process.platform): DoctorCheck {
   return {
     id: "secret-modes",
@@ -30,7 +37,7 @@ export function secretModesCheck(platform: NodeJS.Platform = process.platform): 
     check(ctx) {
       if (platform === "win32") return { status: "ok", summary: "Not checked on Windows." };
       const loose: Loose[] = [];
-      for (const name of SECRET_FILES) {
+      for (const name of [...SECRET_FILES, ...personMailFiles(ctx.dataDir)]) {
         const path = join(ctx.dataDir, name);
         try {
           const stat = lstatSync(path);
