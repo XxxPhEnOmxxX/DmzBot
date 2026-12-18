@@ -342,6 +342,7 @@ export const USER_ERROR = {
   "serverError.secret.emailAndPassword": "Enter your email address and its password.",
   "serverError.secret.emailUnavailable": "Email can't be connected here.",
   "serverError.mailbox.adminOnly": "Only the owner or an admin can manage the mailboxes.",
+  "serverError.mailbox.ownOnly": "Sign in with your own account to use your mailbox.",
   "serverError.mailbox.addressAndPassword": "Enter your email address and password.",
   "serverError.mailbox.outgoingFields": "Check the outgoing server: a name like mail.example.com, a port from 1 to 65535, and SSL/TLS or STARTTLS.",
   "serverError.voice.deepseekKeyRequired": "Add a DeepSeek API key in Settings → AI → Other services to talk to your bots with DeepSeek voice.",
