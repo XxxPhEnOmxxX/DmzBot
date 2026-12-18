@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -107,6 +108,35 @@ it("stamps askedAt where a person writes, never for a routine, a webhook, start_
     expect(JSON.stringify(after)).not.toContain("askedAt");
   } finally {
     await fixture.close();
+  }
+}, 120_000);
+
+// rota guarded off no servidor; sem prova (b) fora dela; mudança 2026-12-18-07.
+// Local block: the guarded route is off in server mode (server/identity/route-permissions.ts), so its stamp is only
+// shown on the local server until the route leaves with local mode.
+it("never stamps askedAt for a Slack relay through the guarded route", async () => {
+  const server = await launchRestartableServer({ serverMode: false });
+  const api = async (method: string, path: string, body?: unknown, status = 200) => {
+    const response = await fetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json", origin: server.url },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const value = await response.json() as any;
+    expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
+    return value;
+  };
+  try {
+    const { bot } = await api("POST", "/api/bots", { name: "Asker" }, 201);
+    const { task: relayed } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "From Slack", approvalMode: "ask" }, 201);
+    await api("POST", `/api/bots/${bot.id}/messages/guarded`, {
+      threadId: relayed.threadId, sendId: randomUUID(), text: "Sent from Slack.", expectedActiveLeafId: null,
+    }, 202);
+    await expect.poll(async () => ((await api("GET", `/api/threads/${relayed.threadId}/messages?limit=50`)).messages as any[])
+      .some((message) => message.relayed && message.text === "Sent from Slack."), { timeout: 20_000 }).toBe(true);
+    const stamped = (readRegistry(server.dataDir).bots as any[]).find((row) => row.id === bot.id).tasks.find((task: any) => task.threadId === relayed.threadId);
+    expect(stamped.askedAt).toBeUndefined();
+  } finally {
+    await server.close();
   }
 }, 120_000);
 

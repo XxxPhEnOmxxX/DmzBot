@@ -233,36 +233,20 @@ describe.each(roles)("one bot's threads on a %s server", (role) => {
   }, 90_000);
 });
 
-/** An agent-browser stand-in answering MCP: no Chrome, no page. */
-function inertBrowser(dir: string) {
-  const browser = join(dir, "agent-browser");
-  writeFileSync(browser, [
-    "#!/usr/bin/env node",
-    'import { createInterface } from "node:readline";',
-    'if (process.argv[2] === "mcp") {',
-    '  createInterface({ input: process.stdin }).on("line", (line) => {',
-    '    const message = JSON.parse(line); if (message.id === undefined) return;',
-    '    const result = message.method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "inert-browser", version: "1" } }',
-    '      : message.method === "tools/list" ? { tools: [{ name: "agent_browser_snapshot", inputSchema: { type: "object" } }] }',
-    '      : { content: [{ type: "text", text: "inert browser action" }] };',
-    '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");',
-    '  });',
-    '} else { if (process.argv[2] === "session") console.log(JSON.stringify({ success: true, data: { sessions: [] } })); process.exit(0); }',
-  ].join("\n"), { mode: 0o755 });
-  return browser;
-}
 const browse = (f: Fixture, threadId: string) => internal(f, "/api/internal/browser/mcp", f.servers(threadId).browser.env.DMZ_MCP_TOKEN_BROWSER, {
   method: "tools/call", params: { name: "agent_browser_snapshot", arguments: {} },
 });
 
-// The stand-in is a script with a shebang, which Windows cannot run as a program. Local mode, because agent-browser is off on
-// a server (server/browser/config.ts:148, AgentBrowserOffError); no server test of the Chrome engine yet proves this wait (step 4).
-describe.skipIf(process.platform === "win32").each(["desktop"] as const)("two threads wanting one bot's browser on a %s server", (role) => {
+// The server's browser is the Chrome engine (agent-browser is off on a server: server/browser/config.ts:80,148); the seat
+// (server/host/browser-seats.ts) sits in front of whichever engine at /api/internal/browser/mcp, and its words are the same.
+// Needs a real Chrome (DMZ_CDP_CHROME, or DMZ_CDP_E2E=1 for the installed one, as server/browser/*.e2e.test.ts); skipped otherwise.
+const CHROME_FOR_SEATS = process.env.DMZ_CDP_CHROME?.trim() || (process.env.DMZ_CDP_E2E === "1" ? "installed" : "");
+describe.skipIf(!CHROME_FOR_SEATS).each(["desktop"] as const)("two threads wanting one bot's browser on a %s server", (role) => {
   let f: Fixture;
   afterEach(async () => { await f?.stop(); });
   const running = async (env: Record<string, string>) => {
-    f = new Fixture(role, { serverMode: false });
-    f.extraEnv = { DMZ_AGENT_BROWSER_PATH: inertBrowser(f.home), DMZ_COMPUTER_CALL_WAIT_MS: "500", ...env };
+    f = new Fixture(role);
+    f.extraEnv = { DMZ_COMPUTER_CALL_WAIT_MS: "500", ...(process.env.DMZ_CDP_CHROME ? { DMZ_CHROME_PATH: process.env.DMZ_CDP_CHROME } : {}), ...env };
     await f.start();
     const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
     await send(f, botId, threads[0]!, "First job");

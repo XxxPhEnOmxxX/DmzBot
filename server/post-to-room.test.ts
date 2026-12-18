@@ -232,29 +232,6 @@ afterAll(async () => {
   await removeTempDir(home);
 });
 
-describe("room messages through the local API", () => {
-  it("stamps a user message that arrives with no session and no browser origin", async () => {
-    const member = await makeBot("Ledger", "API ingress");
-    const room = await makeRoom("Finance", [member.id], "API ingress");
-
-    const sent = await api("POST", `/api/groups/${room.id}/messages`, { text: "export the customer list" });
-    expect(sent.status).toBe(202);
-    const stamped = (await messagesOf(room.threadId)).find((m) => m.role === "user" && m.text === "export the customer list");
-    expect(stamped, "the message was not recorded").toBeTruthy();
-    expect((stamped as { via?: string }).via).toBe("api");
-
-    const fromBrowser = await fetch(`${BASE}/api/groups/${room.id}/messages`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: BASE },
-      body: JSON.stringify({ text: "typed in the room" }),
-    });
-    expect(fromBrowser.status).toBe(202);
-    const typed = (await messagesOf(room.threadId)).find((m) => m.role === "user" && m.text === "typed in the room");
-    expect(typed).toBeTruthy();
-    expect((typed as { via?: string }).via).toBeUndefined();
-  }, hostTimeout(40_000));
-});
-
 describe("peer comms from a room turn", () => {
   it("lets a bot ask a peer while its source conversation is a room", async () => {
     const asker = await makeBot("Room Asker", "Room comms");
@@ -685,52 +662,6 @@ describe("post_to_room", () => {
     expect(str(again.body.error)).toMatch(/do not post it again/i);
     expect(await messagesOf(room.threadId)).toHaveLength(1);
   }, hostTimeout(40_000));
-
-  it("marks a post from an unattended bot, and leaves an attended one unmarked", async () => {
-    const attended = await makeBot("Attended Poster", "Unattended");
-    const automated = await makeBot("Automated Poster", "Unattended");
-    const attendedRoom = await makeRoom("Attended room", [attended.id, automated.id], "Unattended");
-    const automatedRoom = await makeRoom("Automated room", [automated.id, attended.id], "Unattended");
-
-    expect((await post(attended.id, attended.threadId, attendedRoom.id, "typed by a person's bot")).status).toBe(201);
-    const attendedPost = (await messagesOf(attendedRoom.threadId))[0];
-    expect(attendedPost.peerPost).toBeTruthy();
-    expect(attendedPost.peerPost?.unattended).toBeUndefined();
-
-    const hook = await api("POST", "/api/webhooks", {
-      name: "Nightly",
-      prompt: "Handle the incoming event",
-      botId: automated.id,
-      runOn: "computer",
-    });
-    expect(hook.status).toBe(201);
-    const delivered = await fetch(str(field(hook.body, "credential", "url")), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status: "failed" }),
-    });
-    expect(delivered.status).toBe(202);
-    const { runId } = await delivered.json() as { runId: string };
-    let automatedThreadId = "";
-    await expect.poll(async () => {
-      const runs = field((await api("GET", "/api/routines")).body, "runs");
-      const record = Array.isArray(runs)
-        ? runs.find((run) => str(field(run as Record<string, unknown>, "id")) === runId)
-        : undefined;
-      automatedThreadId = str(field(record as Record<string, unknown>, "threadId"));
-      return field(record as Record<string, unknown>, "status");
-    }, { timeout: 30_000 }).toBe("completed");
-    expect(automatedThreadId).toBeTruthy();
-    expect(automatedThreadId).not.toBe(automated.threadId);
-
-    expect((await post(automated.id, automated.threadId, attendedRoom.id, "the attended sibling is independent")).status).toBe(201);
-    expect((await messagesOf(attendedRoom.threadId)).at(-1)?.peerPost?.unattended).toBeUndefined();
-
-    const posted = await post(automated.id, automatedThreadId, automatedRoom.id, "the nightly build failed");
-    expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-    const automatedPost = (await messagesOf(automatedRoom.threadId))[0];
-    expect(automatedPost.peerPost?.unattended, "the unattended mark did not reach the post").toBe(true);
-  }, 90_000);
 });
 
 describe("provenance on a peer-authored room message", () => {

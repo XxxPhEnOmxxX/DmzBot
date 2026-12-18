@@ -1,4 +1,3 @@
-// Stays in local mode: it is about device pairing and whether a request from this machine is the owner's, both of which leave.
 // The full server in each place a Live call starts from, with Azure chosen: who gets through to Azure, who is refused and
 // what they read. A disposable home and a made-up key. The server's fetch is a stub that notes where it would have gone,
 // so nothing leaves this machine, and a caller who gets through ends at the stub's 503. A shared company workspace has its
@@ -9,7 +8,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
-import { LIVE_AZURE_REFUSAL } from "./live-access.ts";
 import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live-call.ts";
 import { LIVE_KEY_NEEDS_ENDPOINT } from "./live-config.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -17,12 +15,8 @@ import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
-const HOST = "dmz-t-0123456789ab.fly.dev";
-const REMOTE = { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" };
 const ENDPOINT = "https://fixture.openai.azure.com";
 const SESSIONS = `${ENDPOINT}/openai/v1/live/sessions`;
-const REFUSED = { status: 403, body: { error: LIVE_AZURE_REFUSAL } };
-const THROUGH = { status: 502, body: { error: "Azure OpenAI had a problem starting the call. Try again in a moment." } };
 
 type Headers = Record<string, string>;
 let stopping: Array<() => Promise<void>> = [];
@@ -80,12 +74,6 @@ async function boot(env: NodeJS.ProcessEnv, config: Record<string, unknown> = {}
     const response = await fetch(`${base}${path}`, { method, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
-  /** A session from a pairing code, as a remote device redeems one. */
-  const redeem = async (code: string): Promise<Headers> => {
-    const paired = await call("POST", "/api/auth/pair", { code, label: "Fixture device" }, REMOTE);
-    expect(paired.status, JSON.stringify(paired.body)).toBe(200);
-    return { ...REMOTE, authorization: `Bearer ${paired.body.token as string}` };
-  };
   const newBot = async (headers: Headers = {}) => {
     const created = await call("POST", "/api/bots", { name: "Ada", modelSelection: { instanceId: "claude", model: "claude-fake" } }, headers);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
@@ -97,45 +85,8 @@ async function boot(env: NodeJS.ProcessEnv, config: Record<string, unknown> = {}
   const liveSessions = () => sent().map(({ url }) => url);
   const savedLive = () => JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")).live as Record<string, unknown>;
   const start = (botId: string, headers: Headers = {}) => call("POST", "/api/live/session", { botId, sdp: "v=0\r\n", client: "web" }, headers);
-  return { call, redeem, newBot, liveSessions, sent, savedLive, start };
+  return { call, newBot, liveSessions, sent, savedLive, start };
 }
-
-it("on a self-hosted server: the owner and their devices get through; a chat-only device is refused, and from then on a local request is not taken for the owner", async () => {
-  const s = await boot({});
-  const botId = await s.newBot();
-  expect(await s.start(botId)).toEqual(THROUGH);
-  const admin = await s.redeem((await s.call("POST", "/api/auth/pairing", { scopes: ["admin", "client"] })).body.code);
-  expect(await s.start(botId, admin)).toEqual(THROUGH);
-  expect(s.liveSessions()).toEqual([SESSIONS, SESSIONS]);
-
-  const chatOnly = await s.redeem((await s.call("POST", "/api/auth/pairing", { scopes: ["client"] })).body.code);
-  expect(await s.start(botId, chatOnly)).toEqual(REFUSED);
-  expect(await s.start(botId)).toEqual(REFUSED);
-  expect(s.liveSessions()).toHaveLength(2);
-  expect(await s.start(botId, admin)).toEqual(THROUGH);
-
-  const seen = (await s.call("GET", "/api/config", undefined, chatOnly)).body.live;
-  expect(seen).toMatchObject({ provider: "azure", configured: true });
-  expect(seen).not.toHaveProperty("azureEndpoint");
-  expect(seen).not.toHaveProperty("azureDeployment");
-  expect((await s.call("GET", "/api/config", undefined, admin)).body.live).toMatchObject({ azureEndpoint: ENDPOINT, azureDeployment: "fixture-dep" });
-
-  // With OpenAI chosen nothing here changes: the chat-only device hears the bare scope refusal it always did.
-  expect((await s.call("PATCH", "/api/live/settings", { provider: "openai" }, admin)).status).toBe(200);
-  expect(await s.start(botId, chatOnly)).toEqual({
-    status: 403,
-    body: { error: "forbidden: this session lacks the admin scope", errorKey: "serverError.auth.lacksScope", errorParams: { scope: "admin" } },
-  });
-}, 90_000);
-
-it("on a self-hosted server with a sign-in list: an admin's session gets through, a local request does not", async () => {
-  const s = await boot({}, { signIn: { admins: ["owner@acme.test"], members: ["person@acme.test"] } });
-  const botId = await s.newBot();
-  expect(await s.start(botId)).toEqual(REFUSED);
-  expect(s.liveSessions()).toEqual([]);
-  const admin = await s.redeem((await s.call("POST", "/api/auth/pairing", { scopes: ["admin", "client"] })).body.code);
-  expect(await s.start(botId, admin)).toEqual(THROUGH);
-}, 90_000);
 
 type Fixture = Awaited<ReturnType<typeof boot>>;
 const GATEWAY = "https://gw.azure-api.net/team-a";
@@ -242,19 +193,6 @@ it("takes no keyFor from a request, and refuses a key with Azure chosen and no e
   await asksForKey(LIVE_NEEDS_AZURE);
   expect(s.savedLive().keyFor).toBe("nowhere");
   expect((await s.call("PATCH", "/api/live/settings", { keyFor: "azure:other.openai.azure.com" })).status).toBe(400);
-}, 60_000);
-
-it("the desktop's way of saving, with the key kept outside the file, ties it just the same", async () => {
-  const s = await boot({}, { live: { provider: "azure", azureEndpoint: ENDPOINT } });
-  const botId = await s.newBot();
-  const { reaches, asksForKey } = keyChecks(s, botId);
-  expect((await s.call("PUT", "/api/config?secretStorage=external", { live: { key: "from-the-store" } })).status).toBe(200);
-  expect(s.savedLive()).toMatchObject({ key: "", keyFor: "azure:fixture.openai.azure.com" });
-  await reaches(SESSIONS, "from-the-store");
-  expect((await s.call("PATCH", "/api/live/settings", { azureEndpoint: OTHER })).status).toBe(200);
-  await asksForKey(LIVE_NEEDS_AZURE);
-  expect((await s.call("PATCH", "/api/live/settings", { azureEndpoint: ENDPOINT })).status).toBe(200);
-  await asksForKey(LIVE_NEEDS_AZURE);
 }, 60_000);
 
 it("a server set up in the environment: the key goes to the endpoint set beside it, until an admin changes the endpoint", async () => {

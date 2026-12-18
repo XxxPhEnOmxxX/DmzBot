@@ -490,25 +490,36 @@ function liveCalls({ serverMode }: { serverMode: boolean }) {
     }
   }, 40_000);
 
-  // The old local case also relayed a Slack worker's line through messages/guarded and asserted it is never read back
-  // as the caller's own. Server mode turns that route off (server/identity/route-permissions.ts:428-430, 404 asserted in
-  // identity/server-mode.e2e), and nothing else sets `relayed`; what a person still sees is a line typed in the call's chat.
-  server("reads a line typed into the call's chat out to the call, and stores it as the person's own", async () => {
+  // rota guarded off no servidor; sem prova (b) fora dela; mudança 2026-12-18-07.
+  // Local only: the relay sends through messages/guarded, which server mode turns off by design (server/identity/route-permissions.ts).
+  local("never reads back a line a worker relayed into the call's chat as the caller's own", async () => {
     const bot = await createBot();
     const { call, session } = await startCall(bot.id);
-    type Line = { id: string; role: string; text?: string; relayed?: boolean };
+    type Line = { id: string; role: string; text?: string; relayed?: boolean; requestMessageId?: string; turnTerminal?: boolean };
     const lines = async () => ((await (await web(`${base}/api/threads/${bot.threadId}/messages`)).json()) as { messages: Line[] }).messages;
     try {
       await live.waitForAttach(session.id);
+      const page = (await (await web(`${base}/api/threads/${bot.threadId}/messages?limit=0`)).json()) as { activeLeafId?: string | null };
+      const relayed = await post(`/api/bots/${bot.id}/messages/guarded`, {
+        threadId: bot.threadId, sendId: "slackjob_live_call_relay_1", text: "relayed from Slack",
+        expectedActiveLeafId: page.activeLeafId ?? null, onBehalfOf: { email: "ada@example.test", name: "Ada" },
+      });
+      expect(relayed.status, JSON.stringify(relayed.body)).toBe(202);
+      const relayedId = (relayed.body as { message: { id: string } }).message.id;
+      await expect.poll(async () => (await lines()).some((m) => m.requestMessageId === relayedId && m.turnTerminal), { timeout: 20_000 }).toBe(true);
+      await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(false);
+
       expect((await post(`/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text: "typed on the desktop", sendId: "typed-live-call-e2e-0001" })).status).toBe(202);
       await live.waitForCommand(session.id, (c) => c.type === "session.commentary.append" && String(c.content).includes("typed on the desktop"), 20_000);
       const said = session.commands.filter((c) => c.type === "session.commentary.append").map((c) => String(c.content));
       expect(said).toHaveLength(1);
-      expect((await lines()).find((m) => m.text === "typed on the desktop")).toMatchObject({ role: "user" });
-      expect((await lines()).find((m) => m.text === "typed on the desktop")?.relayed).toBeUndefined();
+      expect(said[0]).not.toContain("relayed from Slack");
+
+      const stored = await lines();
+      expect(stored.find((m) => m.id === relayedId)).toMatchObject({ role: "user", relayed: true });
+      expect(stored.find((m) => m.text === "typed on the desktop")?.relayed).toBeUndefined();
     } finally {
       await post("/api/live/call/end", { callId: call.callId });
-      await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(false);
     }
   }, 60_000);
 
