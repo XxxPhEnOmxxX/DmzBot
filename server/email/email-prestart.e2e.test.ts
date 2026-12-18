@@ -1,6 +1,6 @@
 // An engine started ahead of a person's message (2026-12-16-20) with their own mailbox mounted (2026-12-17-35): their
 // message still runs in it, and nobody else's conversation starts from it.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -40,7 +40,7 @@ beforeAll(async () => {
   server = await startIdentityServer({
     NODE_OPTIONS: `--import=${new URL("../testing/fake-mail-hooks.mjs", import.meta.url).href}`, DMZ_TEST_MAIL_LOG: join(dir, "mail.jsonl"),
     DMZ_TEST_BOT_BOX_KEY: "TestOnly_mail-prestart_0123456789abcdefAB", DMZ_TEST_PERSONAL_BOX: "1",
-    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"),
+    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "800",
   });
   const owner = server.ownerCookie();
   ana = server.cookieFor(["connections.own"]);
@@ -70,6 +70,9 @@ describe("an engine started ahead with their own mailbox", () => {
     const prestarted = launches().at(-1)!.pid;
     await pause();
     await say(ana, fresh, "ANA_2");
+    const perf = (await server.answer("GET", "/api/diagnostics/performance", server.ownerCookie())).body as { text?: string } | string;
+    const lines = String(typeof perf === "string" ? perf : perf.text ?? JSON.stringify(perf)).split("\n").filter((line) => line.includes(fresh));
+    if (process.env.PRESTART_MEASURE_FILE) appendFileSync(process.env.PRESTART_MEASURE_FILE, `${JSON.stringify({ lines, body: lines.length ? undefined : JSON.stringify(perf).slice(0, 600) })}\n`);
     expect(launches(), "her message ran in it").toHaveLength(before + 1);
     expect(dumpPid(), "her message ran in the engine started ahead for her").toBe(prestarted);
     expect(mounted()).toContain("email");
