@@ -7,7 +7,7 @@
 // a spawn that would hold a credential is refused too (brokered-spawn.ts, CredentialRefusedError).
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { engineInstallRoots } from "../engine-roots.ts";
@@ -29,7 +29,8 @@ import { distrustHomePrograms } from "./program-trust.ts";
 import { procHidepid } from "./hidepid.ts";
 import { DENIED_SYSCALLS, seccompBytes, seccompSupported } from "./seccomp.ts";
 import { RELAY_SOCKET_NAME, TEAM_FOLDER_KEPT, boxUploadsConversation, boxUploadsDir, teamFolderOf, under, bwrapArgs, inBoxSocket, planBox, taskWorkspaceIds, type BoxAudience, type BoxBridge, type BoxPlan, type BoxRequest, type BoxSetup } from "./plan.ts";
-import { openBoxRelay, type BoxRelay } from "./relay.ts";
+import { listenBoxRelay, openBoxRelay, type BoxRelay } from "./relay.ts";
+import { previewBoxes } from "./preview.ts";
 import { signInMasks } from "./sign-in-masks.ts";
 import { CACHE_ROOT_SWITCH, ensureToolCacheRoot, toolCacheEnvironment, toolCacheRoot, toolCachesOn } from "./tool-caches.ts";
 
@@ -183,7 +184,8 @@ export class BoxRunner {
     if (team && under(resolve(given.cwd!), team) && existsSync(team)) {
       for (const name of TEAM_FOLDER_KEPT) if (name !== "MEMORY.md") try { mkdirSync(join(team, name), { recursive: true, mode: 0o700 }); } catch {}
     }
-    const request: BoxRequest = { ...given, ...(lent.length ? { rw: [...(given.rw ?? []), ...lent] } : {}), ...(audience ? { audience } : {}) };
+    const preview = this.previewRelay(given, threadId);
+    const request: BoxRequest = { ...given, ...(lent.length ? { rw: [...(given.rw ?? []), ...lent] } : {}), ...(audience ? { audience } : {}), ...(preview ? { relay: preview.socketPath } : {}) };
     const extraFds: number[] = [];
     const seccomp = this.options.seccompFile && !this.options.setup.mutate?.has("no-seccomp") ? this.options.seccompFile : null;
     const signIns = request.home ? undefined : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine, serverMode: this.options.serverMode });
@@ -228,12 +230,32 @@ export class BoxRunner {
       const vouched = (request.allowEnv ?? []).filter((name) => /(?:KEY|TOKEN|SECRET)$/.test(name) && brokered.env[name] !== undefined && brokered.env[name] === request.env[name]);
       const unbrokered = [...new Set([...brokered.unbrokered, ...vouched])];
       if (seccomp) extraFds.push(openSync(seccomp, "r"));
-      return { command: this.options.bwrap, args: [...bwrapArgs(plan), "--", inner.command, ...inner.args], env: brokered.env, plan, token: brokered.token, release: brokered.release, unbrokered, extraFds };
+      const release = preview ? this.previewed(preview, given, botId, threadId, brokered.release) : brokered.release;
+      return { command: this.options.bwrap, args: [...bwrapArgs(plan), "--", inner.command, ...inner.args], env: brokered.env, plan, token: brokered.token, release, unbrokered, extraFds };
     } catch (error) {
       for (const fd of extraFds) { try { closeSync(fd); } catch {} }
       brokered.release();
+      preview?.close();
       throw error;
     }
+  }
+
+  /** Server mode: the relay an engine's box dials, for its conversation's preview (preview.ts). Only where one
+   * conversation, or one person's shared process, runs it: the other boxes have no dev server to show. */
+  private previewRelay(request: BoxRequest, threadId: string | null): BoxRelay | null {
+    const mine = request.botThreads ? basename(request.home ?? "").startsWith("member-") : threadId !== null;
+    if (!this.options.serverMode || !request.engine || request.relay || (request.net ?? "isolated") !== "isolated" || !mine) return null;
+    return listenBoxRelay(join(this.options.setup.dataDir, "box", `preview-${randomBytes(6).toString("hex")}.sock`));
+  }
+
+  /** Registers the box for previews until it ends. */
+  private previewed(relay: BoxRelay, request: BoxRequest, botId: string | null, threadId: string | null, release: () => void): () => void {
+    if (!botId) { relay.close(); return release; }
+    const remove = previewBoxes.add({
+      botId, threadId: request.botThreads ? null : threadId, home: request.botThreads ? basename(request.home!) : null,
+      reserved: new Set(this.options.setup.bridges.map((bridge) => bridge.port)),
+    }, relay);
+    return () => { remove(); release(); };
   }
 
   /** Keys become a per-process token when the broker is on and the box has its own network (the bridge to the broker).
