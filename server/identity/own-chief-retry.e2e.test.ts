@@ -1,6 +1,6 @@
 // The one automatic retry of a failed turn, when the owner has a Chief of Staff, acts for whoever asked: with their
 // permissions and what they say about themselves (the vault and apps read the same person of the turn) (2026-12-17-47).
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,6 +10,12 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-own-chief-retry-"));
 const dump = join(folder, "spawn.json");
+// One dump per process: a later launch (the DmzBot's report, a Chief's turn) never overwrites the one a test looks for.
+const dumps = () => readdirSync(folder).filter((name) => name.startsWith("spawn.json.")).map((name) => join(folder, name))
+  .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).map((file) => readFileSync(file, "utf8"));
+const clearDumps = () => { for (const name of readdirSync(folder)) if (name.startsWith("spawn.json.")) rmSync(join(folder, name), { force: true }); };
+const latest = () => dumps().at(-1) ?? "";
+const withText = (...words: string[]) => dumps().findLast((raw) => words.every((word) => raw.includes(word))) ?? "";
 const failNext = join(folder, "fail-next");
 const MODEL = { instanceId: "claude", model: "claude-sonnet-5-5" };
 type Row = { role: string; text?: string };
@@ -28,7 +34,7 @@ beforeAll(async () => {
     'import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";',
     `const left = ${JSON.stringify(failNext)}, turn = process.argv.includes(${JSON.stringify(MODEL.model)}), fails = turn && existsSync(left);`,
     'if (fails) { const more = Number(readFileSync(left, "utf8")) - 1; if (more > 0) writeFileSync(left, String(more)); else rmSync(left); }',
-    `Object.assign(process.env, { FAKE_CLAUDE_DUMP: ${JSON.stringify(dump)}, FAKE_CLAUDE_MODE: fails ? "api-error" : "hang", FAKE_CLAUDE_EXIT_AFTER_TURN: fails ? "1" : "", FAKE_CLAUDE_API_ERROR: "the ledger tool crashed" });`,
+    `Object.assign(process.env, { FAKE_CLAUDE_DUMP: ${JSON.stringify(dump)} + "." + process.pid, FAKE_CLAUDE_MODE: fails ? "api-error" : "hang", FAKE_CLAUDE_EXIT_AFTER_TURN: fails ? "1" : "", FAKE_CLAUDE_API_ERROR: "the ledger tool crashed" });`,
     `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
   ].join("\n"), { mode: 0o700 });
   server = await startIdentityServer();
@@ -47,12 +53,12 @@ afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, f
 
 describe("the automatic retry under a person's own Chief of Staff", () => {
   it("acts for the person who asked", async () => {
-    rmSync(dump, { force: true });
+    clearDumps();
     writeFileSync(failNext, "1");
     ok(await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text: "OWNER-ASK ledger question", threadId: bot.threadId }));
     let raw = "";
     await vi.waitFor(() => {
-      raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+      raw = withText("DmzBot · retry", "DMZ_COMMS_TOKEN");
       expect(raw).toContain("DmzBot · retry");
       expect(raw).toContain("DMZ_COMMS_TOKEN");
     }, { timeout: 60_000, interval: 300 });
@@ -69,15 +75,15 @@ describe("the automatic retry under a person's own Chief of Staff", () => {
 
   it("acts for them too when their Chief, woken by the notice, runs it again", async () => {
     const task = ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, owner)).body.task as { threadId: string }).threadId;
-    const read = () => (existsSync(dump) ? readFileSync(dump, "utf8") : "");
+    const read = latest;
     const tokenOf = (raw: string) => (JSON.parse(raw) as { mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } }).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
     const asBot = (token: string, path: string, body: object) => server.answer("POST", path, undefined, { authorization: `Bearer ${token}` }, body);
-    rmSync(dump, { force: true });
+    clearDumps();
     writeFileSync(failNext, "99");
     ok(await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text: "OWNER-AGAIN ledger question", threadId: task }));
     let chiefs = "";
     await vi.waitFor(() => {
-      chiefs = read();
+      chiefs = withText("already retried this run once", "DMZ_COMMS_TOKEN");
       expect(chiefs).toContain("already retried this run once");
       expect(chiefs).toContain("DMZ_COMMS_TOKEN");
     }, { timeout: 60_000, interval: 300 });
@@ -85,7 +91,7 @@ describe("the automatic retry under a person's own Chief of Staff", () => {
     let notices = "";
     for (const one of boss.tasks) if (JSON.stringify(await rows(owner, one.threadId)).includes("OWNER-AGAIN")) notices = one.threadId;
     rmSync(failNext, { force: true });
-    rmSync(dump, { force: true });
+    clearDumps();
     const sent = await asBot(tokenOf(chiefs), "/api/internal/retry-thread", { fromBotId: boss.id, fromThreadId: notices, toBotId: bot.id, toThreadId: task, note: "NOTE-FROM-CHIEF" });
     expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
     let again = "";
@@ -104,13 +110,13 @@ describe("the automatic retry under a person's own Chief of Staff", () => {
 
   it("never acts for the owner when someone else asked", async () => {
     const threadId = ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, bia)).body.task as { threadId: string }).threadId;
-    rmSync(dump, { force: true });
+    clearDumps();
     writeFileSync(failNext, "1");
     ok(await server.answer("POST", `/api/bots/${bot.id}/messages`, bia, {}, { text: "BIA-ASK ledger question", threadId }));
     await vi.waitFor(async () => expect((await server.answer("GET", "/api/notifications", bia)).body.notifications).not.toEqual([]), { timeout: 40_000 });
     await new Promise((done) => setTimeout(done, 2_000));
     expect(retried(await rows(bia, threadId))).toEqual([]);
-    const raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+    const raw = dumps().join("\n");
     for (const hers of ["ABOUT-OWNER"]) expect(raw).not.toContain(hers);
   }, 120_000);
 });
