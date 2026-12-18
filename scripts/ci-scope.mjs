@@ -61,6 +61,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/forgotten-per-person.e2e.test.ts",
   "server/memory-history.e2e.test.ts",
   "server/identity/automation-chat.e2e.test.ts",
+  "server/identity/boot-schedules.e2e.test.ts",
   "server/identity/automation-others-list.e2e.test.ts",
   "server/identity/automation-others-notices.e2e.test.ts",
   "server/identity/automation-others-webhooks.e2e.test.ts",
@@ -70,6 +71,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/own-dmzbot-incidents.e2e.test.ts",
   "server/identity/routine-author-list.e2e.test.ts",
   "server/identity/browser-view-control.e2e.test.ts",
+  "server/identity/internal-addresses.e2e.test.ts",
   "server/memory-room-member.e2e.test.ts",
   "server/identity/automation-authorship.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",
@@ -83,7 +85,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/admin-activity.e2e.test.ts",
   "server/identity/card-answerers.e2e.test.ts",
   "server/identity/limit-resume.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
-  "server/identity/limit-resume.e2e.test.ts", "server/identity/personal-mcp.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
+  "server/identity/limit-resume.e2e.test.ts", "server/identity/personal-mcp.e2e.test.ts", "server/identity/personal-always-allow.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/visibility-filters.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
   "server/identity/learned-facts.e2e.test.ts",
@@ -147,12 +149,8 @@ export const VITEST_SUBSETS = {
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
-      "server/bot-link-servers.e2e.test.ts",
-      "server/bot-move-places.e2e.test.ts",
       "server/host/brief-words.test.ts",
       "server/parked-cards.e2e.test.ts",
-      "server/places/place-new-bot.e2e.test.ts",
-      "server/places/place-servers.e2e.test.ts",
       "server/shared-computers.e2e.test.ts",
       "server/shared-computers.gate.test.ts",
       "scripts/server-locale-plugin.test.ts",
@@ -177,13 +175,7 @@ export const VITEST_SUBSETS = {
       "server/routine-cron-text-zh.test.ts",
       "server/routine-requests.test.ts",
       "server/routine-request-script.test.ts",
-      "server/cloud-send-arrived.test.ts",
-      "server/own-home.e2e.test.ts",
-      "server/place-move.e2e.test.ts",
-      "server/place-move-back.e2e.test.ts",
       "shared/identity/permissions.test.ts",
-      "server/places-elsewhere.e2e.test.ts",
-      "server/two-places.e2e.test.ts",
       "scripts/ci-workflow.test.ts",
       "scripts/pre-push-check.test.ts",
       "server/host/wait-words.test.ts",
@@ -551,7 +543,6 @@ export const PR_DEFERRED_E2E = {
   "server/group-local-vm.e2e.test.ts": ["server/container-", "server/local-vm"],
   "server/parallel-threads.e2e.test.ts": ["server/auto-vm-claims.ts", "server/host/browser-seats.ts"],
   "server/room-coordination.e2e.test.ts": ["server/runtime/", "server/coordinator.ts", "server/team-coordination-rules.ts"],
-  "server/own-home.e2e.test.ts": ["electron/own-home", "server/own-home", "scripts/testing/own-home-fixture.ts", "server/move-"],
   "server/incidents.e2e.test.ts": ["server/routine-recovery.ts"],
   "server/surface-pins.e2e.test.ts": ["server/surface.ts", "server/local-computer"],
   "server/phone-shared-vm.e2e.test.ts": ["server/host/shared-vm-control.ts", "server/container-"],
@@ -559,11 +550,10 @@ export const PR_DEFERRED_E2E = {
 
 /** What every e2e fixture loads to start servers and drive them, and every test's setup: a change there reaches every
  * e2e file alike, and the lighter ones a pull request still runs test it. */
-const E2E_HARNESS = ["scripts/control-dmz.ts", "scripts/testing/own-home-fixture.ts", ...TEST_SETUP];
+const E2E_HARNESS = ["scripts/control-dmz.ts", ...TEST_SETUP];
 
 /** The deferred e2e files a pull request leaves to main: each one whose own code `files` does not change. Its own code
- * is the test file itself; any file whose name starts with the test's (server/own-home.e2e.test.ts: electron/own-home-
- * main.mjs, server/limit-reset.e2e.test.ts: server/limit-resets.ts); the paths listed with it; and what it loads
+ * is the test file itself; any file whose name starts with the test's (server/limit-reset.e2e.test.ts: server/limit-resets.ts); the paths listed with it; and what it loads
  * (`graph`, ci-import-graph.mjs), the server it starts not followed (server/index.ts loads nearly all of the server),
  * less what the shared harness loads, with anything but code beside that. */
 export function prDeferredE2e(files, graph, deferred = PR_DEFERRED_E2E) {

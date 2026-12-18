@@ -119,6 +119,9 @@ export interface EgressRules {
   /** Server mode (DMZ_MODE=server): every address outside the public internet is refused, whatever `localNetwork`,
    * `allowed` and `botPort` say (server/safe-fetch.ts isFixedBlock). */
   fixedBlocks?: boolean;
+  /** Server mode: whether an administrator released exactly this host and port with every one of these addresses
+   * (server/internal-addresses.ts), the one thing that opens a fixed block. */
+  released?(target: { host: string; port: number }, addresses: readonly string[]): boolean;
 }
 
 /**
@@ -132,6 +135,7 @@ export async function refusalFor(
   own: BlockList = ownAddresses(),
 ): Promise<Refusal | null> {
   const { host, port } = target;
+  if (rules.fixedBlocks && rules.released?.(target, addresses.map(({ address }) => address))) return null;
   for (const { address } of addresses) {
     let kind = addressClass(address, own);
     if (kind === "reserved" && rules.host !== "desktop" && isIP(address) === 6 && listed(FAKE_IP, embeddedIPv4(address) ?? address)) return "fakeIp";

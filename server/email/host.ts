@@ -197,7 +197,7 @@ export function createEmailHost(deps: EmailHostDeps) {
       (mounts(bot, turn) && emailAccess(bot, "EMAIL_READ_MESSAGE").ok ? reach(bot.id, turn)!.service.store.list() : []),
 
     /** The JSON-RPC entry the harness proxy reaches: tools/list (what this bot may run) and tools/call (validate, verdict, run). */
-    /** `readOnly`: only the reading tools, and what any other answers (work from the person's other place, server/bot-link/far-side.ts). */
+    /** `readOnly`: only the reading tools, and what any other answers. */
     /** `openFile`: reads the bot's own files for `attachments`; without it no file can be attached. */
     async handle(body: unknown, capability: { botId: string; threadId: string; generation?: string }, assertActive: () => void, readOnly?: string, openFile?: EmailFileReader): Promise<{ tools: EmailTool[]; instructions: string } | EmailToolResult> {
       const request = (body ?? {}) as { method?: unknown; params?: unknown };

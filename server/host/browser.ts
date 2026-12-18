@@ -1,6 +1,7 @@
 // The bots' browser as the server hosts it: the engine's runtime and live view, which session a bot's browser is, and
 // the integration a turn mounts. browserEngine.engine picks agent-browser (the default) or the new Chrome engine; a
 // person's own Chrome (My Chrome) stays on agent-browser either way.
+import { previewBoxes } from "../bot-box/preview.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -276,9 +277,16 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const browserAudience = (threadId: string | undefined): Audience => (threadId && deps.audienceOf ? deps.audienceOf(threadId) : "team");
   const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
   // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
-  const sitesSwitch = egressHost === "server";
   const network = deps.agentNetwork;
-  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)) } : {}) });
+  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)),
+    preview: async (session: string, port: number) => {
+      const who = network.who(session, browserRuntime.driver(session));
+      if (!who?.threadId) return null;
+      const socket = await previewBoxes.connect(who.bot, who.threadId, null, port);
+      // The engine of that conversation stays while a person looks at the page (half an hour at most).
+      if (socket) previewBoxes.hold(who.threadId, () => browserRuntime.watched(session));
+      return socket;
+    } } : {}) });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)
@@ -784,8 +792,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, profile, await browserEgress.open(session)).env, encryptionKey: browserEngineEncryptionKey() };
   }
   /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
-  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number; agentBrowserRefused?: { asked: AgentBrowserAsked[]; key: string } } {
-    const serverSites = sitesSwitch ? { serverSites: cfg.browserEngine?.egress?.localNetwork === true } : {};
+  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number; agentBrowserRefused?: { asked: AgentBrowserAsked[]; key: string } } {
     const engine = browserEngineKind(cfg);
     const proxyValue = cfg.browserEngine?.egress?.proxy;
     const proxySaved = typeof proxyValue === "string" && proxyValue.trim().length > 0;
@@ -796,7 +803,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       ...(paneLink?.available && browserPaneWanted(cfg) ? { pane: true as const } : {}),
       ...(paneLink?.available && engine === "chrome" ? { cookieImport: true as const } : {}),
       ...(engine !== "chrome" && agentBrowser.kind === "engine" && chromeLauncher.runsShellForWantOfChrome() ? { noChrome: true as const } : {}),
-      ...serverSites,
       ...(proxyConfigured ? { proxyConfigured: true } : {}),
       ...(proxySaved ? { proxySaved: true } : {}),
       ...(idleTimeoutMinutes !== undefined ? { idleTimeoutMinutes } : {}), ...agentBrowserRefusedField(cfg),

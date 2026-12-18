@@ -139,10 +139,8 @@ describe("slow e2e files on a pull request", () => {
     // On this repository a change to a file's own module keeps it, and a change only server/index.ts makes does not.
     const real = importGraph(ROOT);
     expect(prDeferredE2e(["server/index.ts"], real)).toEqual(listed);
-    // The code each one exercises through its fixture or the server, not its imports: the move's main-process side, the
-    // retries an incident reports, the coordination store.
-    for (const [changed, test] of [["electron/own-home-main.mjs", "server/own-home.e2e.test.ts"], ["server/move-freeze.ts", "server/own-home.e2e.test.ts"],
-      ["server/incidents.ts", "server/incidents.e2e.test.ts"], ["server/routine-recovery.ts", "server/incidents.e2e.test.ts"],
+    // The code each one exercises through its fixture or the server, not its imports: the retries an incident reports, the coordination store.
+    for (const [changed, test] of [["server/incidents.ts", "server/incidents.e2e.test.ts"], ["server/routine-recovery.ts", "server/incidents.e2e.test.ts"],
       ["server/runtime/store.ts", "server/room-coordination.e2e.test.ts"]])
       expect(prDeferredE2e([changed], real), changed).not.toContain(test);
   });
@@ -269,12 +267,8 @@ describe("CI outputs", () => {
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
-      "server/bot-link-servers.e2e.test.ts",
-      "server/bot-move-places.e2e.test.ts",
       "server/host/brief-words.test.ts",
       "server/parked-cards.e2e.test.ts",
-      "server/places/place-new-bot.e2e.test.ts",
-      "server/places/place-servers.e2e.test.ts",
       "server/shared-computers.e2e.test.ts",
       "server/shared-computers.gate.test.ts",
       "scripts/server-locale-plugin.test.ts",
@@ -299,13 +293,7 @@ describe("CI outputs", () => {
       "server/routine-cron-text-zh.test.ts",
       "server/routine-requests.test.ts",
       "server/routine-request-script.test.ts",
-      "server/cloud-send-arrived.test.ts",
-      "server/own-home.e2e.test.ts",
-      "server/place-move.e2e.test.ts",
-      "server/place-move-back.e2e.test.ts",
       "shared/identity/permissions.test.ts",
-      "server/places-elsewhere.e2e.test.ts",
-      "server/two-places.e2e.test.ts",
       "scripts/ci-workflow.test.ts",
       "scripts/pre-push-check.test.ts",
       "server/host/wait-words.test.ts",

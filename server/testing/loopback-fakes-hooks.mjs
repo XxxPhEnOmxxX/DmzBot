@@ -26,6 +26,8 @@ registerHooks({
         const at = new URL(input instanceof Request ? input.url : String(input));
         return at.hostname === "127.0.0.1" && ports().includes(at.port) ? globalThis.fetch(input, init) : real.safeFetch(input, init);
       };
+      // A connector's own fetch (the managed Postiz) is the real one; any other name goes through the hole above.
+      export const connectorFetch = (connector) => connector ? real.connectorFetch(connector) : serverFetch();
     ` };
   },
 });

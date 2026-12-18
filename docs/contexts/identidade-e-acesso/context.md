@@ -32,7 +32,7 @@ Destino dos módulos deixados pela [ADR 0005](../../architecture/decisions/0005-
 | `server/team-people.ts` | Retirado; as pessoas vêm do `identity.db`, por `server/identity/people-directory.ts` | 2026-12-13-04 |
 | `server/workspace-people.ts` | Absorvido em `server/identity/workspace-requester.ts`, com a pessoa pela chave | 2026-12-13-04 |
 | `server/cli-pairing.ts` | Fica em Distribuição e operação, só no modo local; sai com ele pela 2026-12-14-26 (passos 4a e 5) | — |
-| `server/workspace-backup*` | Fica só no modo local, e sai com ele pela 2026-12-14-26 (passo 4a.3); no modo servidor a rota é `off` para todos, porque o arquivo leva as conversas de cada pessoa | 2026-12-13-04 |
+| `server/workspace-backup*` | Retirado com o modo local pela 2026-12-14-26 (passo 4a.3). Não há backup dentro do app; `deploy/update.sh` copia a pasta de dados inteira | 2026-12-13-04 |
 | `server/workspace-banner.ts` | Fica; exige `server.manage` | 2026-12-12-08 |
 | `server/team-backup*`, `team-library*`, `team-manifest`, `team-templates` | Ficam; exigem a permissão da tabela | 2026-12-12-08 |
 | `server/team-memory*`, `team-mentions`, `team-presence`, `team-setup-requests` | Ficam em Servidor e conversas, que lhes entrega a pessoa do `identity.db` pela chave | 2026-12-13-04 |

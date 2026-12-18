@@ -25,7 +25,7 @@ const KEY = "ada-own-key-000000";
 
 describe.skipIf(process.platform === "win32")("a call to a person's own server", () => {
   let dir = "", own: FakeHttpMcp, company: FakeHttpMcp, credentials: CredentialBroker, bridge: Server, broker: BoxBroker;
-  const state = { available: true, active: true, canChat: true, requester: ADA as string | null, throws: false };
+  const state = { available: true, active: true, canChat: true, mayConnect: true, requester: ADA as string | null, throws: false };
   let host: ReturnType<typeof createTeamConnectionsHost>;
   let cfg: AppConfig;
   let mounted: Record<string, McpServerSpec>;
@@ -57,7 +57,7 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
   afterEach(() => { vi.restoreAllMocks(); });
   beforeEach(async () => {
     forgetBrokeredMcp();
-    Object.assign(state, { available: true, active: true, canChat: true, requester: ADA, throws: false });
+    Object.assign(state, { available: true, active: true, canChat: true, mayConnect: true, requester: ADA, throws: false });
     const data = mkdtempSync(join(dir, "data-"));
     cfg = { mcpServers: {
       notes: { type: "http", url: own.url, headers: {}, enabled: true },
@@ -67,7 +67,7 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
       team: { id: "in_0123", name: "this server" },
       server: {
         available: () => state.available, manages: () => false, active: () => { if (state.throws) throw new Error("identity.db is busy"); return state.active; },
-        canChat: () => state.canChat, botOwner: () => BIA, bots: () => [],
+        canChat: () => state.canChat, mayConnect: () => state.mayConnect, botOwner: () => BIA, bots: () => [],
       },
       dataDir: data, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
       audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: () => state.requester,
@@ -115,9 +115,21 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
     expect(await call("notes", "read_notes")).toEqual({ ran: true, reached: true });
   });
 
+  it("is left unmounted while they have no permission for connections of their own, and comes back with it, nothing connected again", async () => {
+    state.mayConnect = false;
+    expect(host.serves(ADA, "bias")).toBe(false);
+    expect(host.turnPerson("ada-chat", "gen", "bias")).toBeNull();
+    expect(await host.turnMcp({ id: "bias", name: "Scout" }, "ada-chat", "gen2")).not.toHaveProperty("notes");
+    state.mayConnect = true;
+    expect(host.serves(ADA, "bias")).toBe(true);
+    expect(await host.turnMcp({ id: "bias", name: "Scout" }, "ada-chat", "gen3")).toHaveProperty("notes");
+    expect(await call("notes", "read_notes")).toEqual({ ran: true, reached: true });
+  });
+
   it.each([
     ["the person was deactivated", () => { state.active = false; }],
     ["they lost the bot", () => { state.canChat = false; }],
+    ["they lost the permission to have connections of their own", () => { state.mayConnect = false; }],
     ["they took their connections from the bot", () => { host.people.setBot(ADA, "bias", BIA, false); }],
     ["someone else wrote into the turn", () => { state.requester = null; }],
     ["the server may hold no connections any more", () => { state.available = false; }],

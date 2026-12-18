@@ -165,11 +165,10 @@ Accepted bot and channel follow-ups are committed to the transcript database
 before acknowledgement. A normal restart restores only work whose dispatch has
 not begun. A claimed dispatch has an uncertain outcome: retain the user's words
 and a visible review notice instead of automatically repeating the action.
-Cancellation receipts survive restart. Importing a workspace backup pauses all
-of its queued work for review, even when restoring to the original directory.
+Cancellation receipts survive restart.
 
 ```sh
-pnpm exec vitest run server/chat-followups.test.ts server/chat-followups-restart.test.ts server/workspace-backup.test.ts
+pnpm exec vitest run server/chat-followups.test.ts server/chat-followups-restart.test.ts
 ```
 
 The restart test launches an isolated real server with the fake engine, accepts

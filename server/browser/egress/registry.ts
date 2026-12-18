@@ -1,6 +1,6 @@
 // DmzBot's own listening ports, which no bot's browser may reach, and one egress gate per running browser.
 import { subscribe } from "node:diagnostics_channel";
-import type { Server } from "node:net";
+import type { Server, Socket } from "node:net";
 
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
 import { sanitizePageText } from "../../browser-page-health.ts";
@@ -9,6 +9,7 @@ import { readServerMode } from "../../identity/server-mode.ts";
 import { desktopParent } from "../../parent-port.ts";
 import { botEngineSessions } from "../../procs.ts";
 import { checkAgentConnection, type AgentNetworkSource } from "../../agent-network/policy.ts";
+import { released } from "../../internal-addresses.ts";
 import { openGate, resolveTarget, type EgressGate, type GateTarget, type ResolvedAddress } from "./gate.ts";
 import { ListenerOwnership } from "./ownership.ts";
 import { allowList, parseSocks5Proxy, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal } from "./policy.ts";
@@ -93,14 +94,19 @@ export interface EgressSetup {
   who?(session: string): { bot: string; person: string | null } | null;
   /** Server mode: the agents' network policy, read at each new connection; null refuses every connection. */
   agentNetwork?(): AgentNetworkSource | null;
+  /** Server mode: `port` of the bot's own box, for the preview of what it builds (server/bot-box/preview.ts); null when
+   * the bot has no such port open or `session` has no conversation. */
+  preview?(session: string, port: number): Promise<Socket | null>;
 }
+
+const releasedSite = (target: GateTarget, addresses: readonly string[]) => released("browser", target, addresses);
 
 interface Blocked { target: string; reason: Refusal }
 
 /** One gate per running browser session, so a Chrome keeps the port it launched with; released once that browser has
  * ended, and opened again on the same port where it is still free. */
 export class BrowserEgress {
-  private setup: Required<Omit<EgressSetup, "who" | "agentNetwork">> & Pick<EgressSetup, "who" | "agentNetwork"> | null = null;
+  private setup: Required<Omit<EgressSetup, "who" | "agentNetwork" | "preview">> & Pick<EgressSetup, "who" | "agentNetwork" | "preview"> | null = null;
   private readonly gates = new Map<string, Promise<EgressGate>>();
   private readonly ports = new Map<string, number>();
   private readonly blocked = new Map<string, Blocked[]>();
@@ -119,7 +125,7 @@ export class BrowserEgress {
     const setup = this.setup;
     if (!setup) throw new Error("The browser's network gate is not set up.");
     if (setup.serverMode) {
-      return { host: setup.host, ownPort: (port) => setup.listeners.has(port), botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true };
+      return { host: setup.host, ownPort: (port) => setup.listeners.has(port), botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true, released: releasedSite };
     }
     const config = setup.config();
     return {
@@ -139,7 +145,8 @@ export class BrowserEgress {
     if (!gate) {
       gate = openGate({
         decide: (target, addresses) => refusalFor(target, addresses, this.rules()),
-        ...(this.setup.serverMode ? { admit: (target: GateTarget) => this.admit(session, target) } : {}),
+        ...(this.setup.serverMode ? { admit: (target: GateTarget, addresses: readonly ResolvedAddress[]) => this.admit(session, target, addresses) } : {}),
+        ...(this.setup.serverMode && this.setup.preview ? { preview: (target: GateTarget) => this.setup?.preview?.(session, target.port) ?? Promise.resolve(null) } : {}),
         onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
         resolve: this.setup.resolve,
         upstreamProxy: () => parseSocks5Proxy(this.setup?.config()?.proxy),
@@ -152,9 +159,15 @@ export class BrowserEgress {
   }
 
   /** Server mode: the agents' network policy for one of `session`'s connections, with the bot and who asked now. */
-  private admit(session: string, target: GateTarget): { refused: string } | { reached(): void } {
-    const verdict = checkAgentConnection(target, this.setup?.who?.(session) ?? null, this.setup?.agentNetwork?.() ?? null);
+  private admit(session: string, target: GateTarget, addresses: readonly ResolvedAddress[]): { refused: string } | { reached(): void } {
+    const site = releasedSite(target, addresses.map(({ address }) => address));
+    const verdict = checkAgentConnection(target, this.setup?.who?.(session) ?? null, this.setup?.agentNetwork?.() ?? null, { released: site });
     return verdict.allow ? { reached: verdict.reached } : { refused: verdict.reason };
+  }
+
+  /** Closes every gate's open connections, so a released address taken away stops being used now. */
+  dropConnections(): void {
+    for (const gate of this.gates.values()) void gate.then((opened) => opened.drop(), () => undefined);
   }
 
   /** The sessions with an open gate. */

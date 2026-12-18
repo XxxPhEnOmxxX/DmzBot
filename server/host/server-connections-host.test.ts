@@ -41,7 +41,7 @@ function setup(options: { requester?: Record<string, string>; servers?: Record<s
       checking: () => state.checking,
       manages: (person) => person === ADM,
       active: (person) => !state.disabled.has(person),
-      canChat: (person, botId) => !state.unreadable.has(`${person}:${botId}`),
+      mayConnect: () => true, canChat: (person, botId) => !state.unreadable.has(`${person}:${botId}`),
       botOwner: (botId) => OWNERS[botId] ?? null,
       bots: () => [],
     },

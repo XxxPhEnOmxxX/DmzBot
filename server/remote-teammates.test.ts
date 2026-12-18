@@ -314,7 +314,7 @@ async function realBotApi(): Promise<{ base: string; key: string; manager: BotAp
     threadBusy: () => false, canStart: () => true, canConfine: () => true, discard: () => {},
     hooksBaseUrl: () => "https://unused.example.test", manageRefusal: () => null,
   });
-  const handle = createWebhookIngressHandler({ authorize: () => false, recordUnauthorized: () => null } as unknown as WebhookManager, undefined, host.door);
+  const handle = createWebhookIngressHandler({ authorize: () => false, recordUnauthorized: () => null } as unknown as WebhookManager, host.door);
   const base = await listen((req, res) => { void handle(req, res); });
   return { base, key: manager.enable("b1").key, manager };
 }

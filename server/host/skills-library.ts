@@ -34,6 +34,7 @@ import {
   type ShareBot,
 } from "../skill-share.ts";
 import { enabledSkillFiles, listSkills, readSkillFile, resolveBotSkills, type SkillListing } from "../skills.ts";
+import { type SkillViewContext } from "../skills-owner-view.ts";
 import { skillsSystemPrompt } from "../skills-index.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { claudeUserSkillsEnabled, settingsTurnFields } from "../turn-settings.ts";
@@ -99,8 +100,8 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
   /** The department a bot is in can change while a turn holds an older record. */
   const liveBot = (bot: BotRecord): BotRecord => store.bot(bot.id) ?? bot;
   /** The bot's own skills, and its library skills while the library is on; an imported skill of the same name yields. */
-  const ownSkills = (bot: BotRecord) =>
-    skillsLibraryEnabled(cfg) ? resolveBotSkills(liveBot(bot), liveAssigned(bot)) : listSkills(bot.id);
+  const ownSkills = (bot: BotRecord, view: SkillViewContext = {}) =>
+    skillsLibraryEnabled(cfg) ? resolveBotSkills(liveBot(bot), liveAssigned(bot), view) : listSkills(bot.id, view);
   const hasLibrarySkill = (bot: BotRecord, name: string): boolean => {
     const grant = libraryGrantFor(liveBot(bot), liveAssigned(bot));
     return listLibrarySkills().some((skill) => skill.name === name && grant(skill) !== null);
@@ -111,8 +112,8 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     const live = store.bot(bot.id) ?? bot;
     return [live.name, live.description, live.soul, live.section, readSectionContext(live.section)?.text].filter(Boolean).join("\n");
   };
-  const listBotSkills = (bot: BotRecord, threadId = bot.threadId, includeVm = true): SkillListing[] => {
-    const own = ownSkills(bot);
+  const listBotSkills = (bot: BotRecord, threadId = bot.threadId, includeVm = true, person?: string | null): SkillListing[] => {
+    const own = ownSkills(bot, { threadId, ...(person !== undefined ? { person } : {}) });
     const listed = [...own, ...importedSkillListings(bot.id, new Set(own.map((skill) => skill.name)), aboutBot(bot))];
     const names = new Set(listed.map((skill) => skill.name));
     const natives = nativesFor(bot, threadId).filter((skill) => !names.has(skill.name));
@@ -123,8 +124,8 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       ...project.map(projectSkillListing),
     ];
   };
-  const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
-    const own = readSkillFile(bot.id, name);
+  const readBotSkillFile = (bot: BotRecord, name: string, view: SkillViewContext = {}): string | null => {
+    const own = readSkillFile(bot.id, name, view);
     if (own !== null) return own;
     // Private wins collisions: a private skill that no longer verifies must not fall through to a same-named shared one.
     if (listSkills(bot.id).some((skill) => skill.name === name)) return null;
@@ -136,8 +137,8 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
   };
   /** The files beside the SKILL.md readBotSkillFile reads, from the same copy: none for a skill shared from this
    * computer, null when they changed since they came in. */
-  const readBotSkillFiles = (bot: BotRecord, name: string): StoredSkillFiles => {
-    if (readSkillFile(bot.id, name) !== null) return ownSkillFiles(bot.id, name);
+  const readBotSkillFiles = (bot: BotRecord, name: string, view: SkillViewContext = {}): StoredSkillFiles => {
+    if (readSkillFile(bot.id, name, view) !== null) return ownSkillFiles(bot.id, name);
     if (listSkills(bot.id).some((skill) => skill.name === name)) return null;
     if (skillsLibraryEnabled(cfg) && hasLibrarySkill(bot, name)) return librarySkillFiles(name);
     return [];
@@ -166,8 +167,9 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     skillsLibraryEnabled(cfg) ? conversationAssignedSkills(bot.id, liveAssigned(bot), conversationStartedAt(threadId)) : undefined;
   const turnSkillFiles = (bot: BotRecord, threadId: string, instance?: TurnInstance): string[] => {
     const assigned = skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined;
-    const names = resolveBotSkills(liveBot(bot), assigned).filter((skill) => skill.enabled).map((skill) => skill.name);
-    return [...new Set([...enabledSkillFiles(liveBot(bot), names, assigned).values(),
+    const view = { threadId };
+    const names = resolveBotSkills(liveBot(bot), assigned, view).filter((skill) => skill.enabled).map((skill) => skill.name);
+    return [...new Set([...enabledSkillFiles(liveBot(bot), names, assigned, view).values(),
       ...importsFor(bot, conversationSkills(bot, threadId), instance).map((skill) => skill.file),
       ...importsFor(bot, assigned, instance).map((skill) => skill.file)])];
   };
@@ -391,13 +393,13 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       return vmWorkspace ? projectSkillsPrompt(projectFor(bot, threadId, cwd, instance, vmWorkspace), vmWorkspace) : "";
     },
 
-    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null): string {
+    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null, person?: string | null): string {
       const assigned = threadId === undefined ? (skillsLibraryEnabled(cfg) ? bot.assignedSkills ?? [] : undefined) : conversationSkills(bot, threadId);
       const available = importsFor(bot, assigned, instance);
       const listed = listedImports(bot, available);
       const thread = threadId ?? bot.threadId;
       const project = thread ? projectInUse(bot, thread, cwd, instance, assigned) : [];
-      return skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId)) +
+      return skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId), { ...(threadId !== undefined ? { threadId } : {}), ...(person !== undefined ? { person } : {}) }) +
         importedSkillsPrompt(listed, available.length - listed.length) + projectSkillsPrompt(project) +
         (skillsLibraryEnabled(cfg) || !skillBurgerEnabled(cfg) ? "" : workflowSkillsPrompt(bot.id, undefined, new Set(listSkills(bot.id).map((skill) => skill.name)))); // with the library on, saved workflows are every-bot library skills already
     },
@@ -426,7 +428,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       const mentioned = skillCalls(text, typed, ownStart);
       if (!mentioned.length) return text;
       const assigned = skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined;
-      const files = enabledSkillFiles(liveBot(bot), mentioned, assigned);
+      const files = enabledSkillFiles(liveBot(bot), mentioned, assigned, { threadId });
       const add = (skills: readonly ImportedSkillView[]) => {
         for (const skill of skills) if (mentioned.includes(skill.name) && !files.has(skill.name)) files.set(skill.name, skill.file);
       };

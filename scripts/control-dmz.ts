@@ -195,8 +195,6 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     // FAKE_CLAUDE_DUMP stays the launcher's: assertions read fixtureDumpPath.
     if ((key.startsWith("FAKE_CLAUDE_") || key.startsWith("FAKE_CODEX_TEXT_") || key.startsWith("FAKE_CODEX_COMMAND") || key.startsWith("FAKE_STREAM_") || key === "FAKE_ACP_HANG_ON") && key !== "FAKE_CLAUDE_DUMP" && value) childEnv[key] = value;
   }
-  // A server may ask a Cloud stand-in on this machine over plain http (server/routes/bot-link.ts); never set by an install.
-  if (parentEnv.DMZ_TEST_LOOPBACK_CLOUD === "1") childEnv.DMZ_TEST_LOOPBACK_CLOUD = "1";
   // Enables POST /api/testing/org-library; the route does not exist without it.
   if (parentEnv.DMZ_TEST_ORG_LIBRARY_KEY) childEnv.DMZ_TEST_ORG_LIBRARY_KEY = parentEnv.DMZ_TEST_ORG_LIBRARY_KEY;
   // Enables POST /api/testing/internal-capability (a bot's own tool routes, such as publish_page); the route refuses without it.
@@ -268,6 +266,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   if (parentEnv.DMZ_TEST_MEMORY_GATE === "1") childEnv.DMZ_TEST_MEMORY_GATE = "1";
   // Gemini's, OpenAI's and OpenRouter's image and clip addresses answered in the fixture (server/testing/fake-media-hooks.mjs).
   if (parentEnv.DMZ_TEST_FAKE_MEDIA === "1") childEnv.DMZ_TEST_FAKE_MEDIA = "1";
+  // A connected-app call's file is put to this loopback origin, not to Composio's storage (server/testing/connector-put-hooks.mjs).
+  if (/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(parentEnv.DMZ_TEST_CONNECTOR_PUT_ORIGIN ?? "")) childEnv.DMZ_TEST_CONNECTOR_PUT_ORIGIN = parentEnv.DMZ_TEST_CONNECTOR_PUT_ORIGIN;
   // A limit-reset automation starts a second after the reset, and a due routine is retried every 250 ms
   // (server/testing/limit-clock-hooks.mjs); plan usage is read from the fixture's file, not an engine's sign-in.
   if (parentEnv.DMZ_TEST_LIMIT_CLOCK === "1") childEnv.DMZ_TEST_LIMIT_CLOCK = "1";
@@ -315,6 +315,7 @@ export function verificationServerArgs(childEnv: NodeJS.ProcessEnv): string[] {
     ...(childEnv.DMZ_TEST_CHECK_BACK_CLOCK === "1" ? hook("check-back-clock-hooks.mjs") : []),
     ...(childEnv.DMZ_TEST_MEMORY_GATE === "1" ? hook("memory-gate-hooks.mjs") : []),
     ...(childEnv.DMZ_TEST_FAKE_MEDIA === "1" ? hook("fake-media-hooks.mjs") : []),
+    ...(childEnv.DMZ_TEST_CONNECTOR_PUT_ORIGIN ? hook("connector-put-hooks.mjs") : []),
     join(ROOT, "server", "index.ts"),
   ];
 }

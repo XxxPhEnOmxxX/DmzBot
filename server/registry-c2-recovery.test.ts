@@ -12,7 +12,7 @@ import { runDoctor } from "./doctor/run.ts";
 import { asideFaults } from "./registry-aside.ts";
 import { registryDbPath } from "./registry-db.ts";
 import { FlippedRegistry } from "./registry-flipped.ts";
-import { readGenerationFile, REGISTRY_GENERATION_FILE, writeGenerationFile } from "./registry-generation.ts";
+import { readGenerationFile, writeGenerationFile } from "./registry-generation.ts";
 import { applyRegistryRecovery, offeredChoices, REGISTRY_BACKUPS_DIR } from "./registry-recovery.ts";
 import { openStoreOrStop } from "./registry-start.ts";
 import { folderState, mayDiscardRows } from "./registry-state.ts";
@@ -20,7 +20,6 @@ import { readRegistryStop, REGISTRY_RETRY_EXIT_CODE, REGISTRY_STOP_EXIT_CODE, RE
 import { systemdUnit } from "./service-unit.ts";
 import type { BotRecord } from "./store.ts";
 import { plainBots, rowsOf, seedFlipped } from "./testing/flipped-folder.ts";
-import { threadRowsFile } from "./workspace-backup-policy.ts";
 
 class Exit extends Error {
   readonly code: number;
@@ -564,11 +563,4 @@ describe("\"moves aside, never deletes\" is literally true", () => {
     expect(readFileSync(new URL("./registry-stop.ts", import.meta.url), "utf8").match(/rmSync\(.*\);/g)).toEqual(["rmSync(registryStopPath(dataDir), { force: true });"]);
   });
 
-  it("no workspace backup carries what was set aside, or the stop record", () => {
-    for (const name of ["registry.db.aside-1796757995765", "registry.db.aside-1796757995765-wal", "registry.db.aside-1796757995765-shm", "registry.generation.aside-1", "bots.json.aside-1", "groups.json.aside-1", "bots.json.unaccepted-1", "registry.db.placing-1", REGISTRY_STOP_FILE, REGISTRY_GENERATION_FILE]) {
-      expect(threadRowsFile(name), name).toBe(true);
-    }
-    for (const name of ["bots.json.placing-1", "groups.json.placing-1"]) expect(threadRowsFile(name), name).toBe(true);
-    for (const name of ["bots.json", "groups.json", "bots.json.aside", "notes.aside-1"]) expect(threadRowsFile(name), name).toBe(false);
-  });
 });

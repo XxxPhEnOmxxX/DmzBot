@@ -92,6 +92,17 @@ describe("the bot-memory module through the route table", () => {
     }
   });
 
+  it("shows the last capture of the asker's own layer next to the bot's tidy-up, so server mode keeps 'noticed N things'", async () => {
+    const tidy = { at: 1, expired: 2, duplicates: 0, superseded: 0, deferred: 0, contradictionsChecked: false };
+    const capture = { at: 5, added: 2 };
+    const reports: Record<string, object> = { "bot-123": { lastTidy: tidy }, "bot-123@person": { lastCapture: capture } };
+    const base = await serve({
+      upkeep: { status: (id) => ({ modelSteps: true, ...reports[id] }), tidy: async () => { throw new Error("unexpected tidy"); } },
+      ownLayer: (_auth, botId) => `${botId}@person`,
+    });
+    expect(await (await fetch(`${base}/api/bots/bot-123/memory/upkeep`)).json()).toEqual({ enabled: true, modelSteps: true, lastTidy: tidy, lastCapture: capture });
+  });
+
   it("uses the upkeep service and refuses tidying when the bot has switched it off", async () => {
     let enabled = true;
     const tidied: string[] = [];

@@ -11,7 +11,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { excludedWorkspaceAuthPath } from "./workspace-backup-policy.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CODEX = join(ROOT, "server/testing/fake-codex-app-server.ts");
@@ -174,7 +173,6 @@ describe("ChatGPT plan sign-in on a local server", () => {
       expect(JSON.stringify(started.body)).not.toMatch(/access_token|refresh_token|id_token|code_verifier/);
       starts.push({ id, auth: started.body.auth, authorization });
       const relativeCredentials = `providers/chatgpt-plan/${createHash("sha256").update(id).digest("hex")}/credentials.json`;
-      expect(excludedWorkspaceAuthPath(relativeCredentials)).toBe(true);
       expect(existsSync(join(home, relativeCredentials))).toBe(false);
     }
     expect(starts[0].authorization.searchParams.get("state")).not.toBe(starts[1].authorization.searchParams.get("state"));

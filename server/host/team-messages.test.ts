@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { personKeyOf } from "../person-key.ts";
 import { ADA, CARL, key, BEN, CLEO, serverSession, teamInbox } from "../testing/team-inbox-fixture.ts";
 import { ASSISTANT_HOURLY } from "./person-inbox.ts";
-import { botsElsewhere } from "./message-person-bots.ts";
 
 
 const fixtures: Array<ReturnType<typeof teamInbox>> = [];
@@ -60,14 +59,6 @@ describe("message_person naming a bot", () => {
     expect(f.lines("scout-main")).toEqual([]);
   });
 
-  it("refuses a bot of the person's other place: by its address through the link, or where it lives when the link is off", async () => {
-    const linked = solo({ personNames: () => [], elsewhere: (to) => (to === "Atlas" ? { linked: [{ id: "link-laptop-1234", name: "Atlas" }] } : null) });
-    expect(await send(linked, { to: "Atlas", message: "Hi" })).toEqual({ status: 409, body: { error: refusal("link-laptop-1234", "Atlas") } });
-    const away = solo({ personNames: () => [], elsewhere: (to) => (to === "Atlas" ? { where: "Atlas lives on Laptop, the person's computer, not here. Tell the person plainly." } : null) });
-    expect(await send(away, { to: "Atlas", message: "Hi" })).toEqual({ status: 409, body: { error: "Atlas lives on Laptop, the person's computer, not here. Tell the person plainly. Nothing was sent." } });
-    expect([...linked.lines("scout-main"), ...away.lines("scout-main")]).toEqual([]);
-  });
-
   it("off a team, says plainly that a name nobody here has went to the person's own Inbox", async () => {
     const f = solo();
     const answer = await send(f, { to: "Bob", message: "Can you send the slides?" });
@@ -76,19 +67,6 @@ describe("message_person naming a bot", () => {
   });
 
 });
-
-describe("the bots of the person's other place message_person can name", () => {
-  const link = (on: boolean) => ({ on: () => on, candidates: (raw: string) => (raw === "Atlas" ? [{ peer: "laptop", bot: { id: "b1", name: "Atlas" } }, { peer: "desk", bot: { id: "b2", name: "Atlas", paused: true } }] : []) });
-  const explain = (name: string) => (name === "Atlas" ? { where: "Atlas lives on Laptop." } : { hint: "Bots work together only within one place." });
-
-  it("asks the link first, leaving out a paused bot when another has the name, then where the person's app said it lives", () => {
-    expect(botsElsewhere(link(true), explain, "Atlas")).toEqual({ linked: [{ id: "link-laptop-b1", name: "Atlas" }] });
-    expect(botsElsewhere(link(false), explain, "Atlas")).toEqual({ where: "Atlas lives on Laptop." });
-    expect(botsElsewhere(null, explain, "Atlas")).toEqual({ where: "Atlas lives on Laptop." });
-    expect(botsElsewhere(link(true), explain, "Bob"), "a hint is no bot").toBeNull();
-  });
-});
-
 
 describe("@Ben", () => {
 

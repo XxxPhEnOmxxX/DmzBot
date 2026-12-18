@@ -13,11 +13,9 @@ const EXEMPT: Record<string, string> = {
   "server/bot-api-host.ts": "a bot's own API key, no session",
   "server/bot-box/broker-github.ts": "a bot box's own credential, no session",
   "server/bot-box/broker.ts": "a bot box's own credential, no session",
-  "server/cloud-send-files.ts": "the route is off in server mode",
   "server/fleet-agent.ts": "the fleet agent's own process and key",
   "server/harness/http.ts": "readBody itself",
   "server/routes/bot-holds.ts": "a swallowed refusal answers 400",
-  "server/routes/bot-link.ts": "the route is off in server mode",
   "server/routes/caches.ts": "a swallowed refusal leaves dryRun, which removes nothing",
   "server/routes/cli-login.ts": "the route is off in server mode",
   "server/routes/github-sign-in.ts": "a swallowed refusal answers 400",
@@ -26,7 +24,6 @@ const EXEMPT: Record<string, string> = {
   "server/routes/update-check.ts": "a swallowed refusal answers 400",
   "server/routes/usage-caps.ts": "a swallowed refusal answers 400",
   "server/webhook-ingress.ts": "a webhook's own secret, no session",
-  "server/workspace-backup-http.ts": "asks its own check() after the body, and is off in server mode",
 };
 
 const sources = (): string[] => execFileSync("git", ["ls-files", "server"], { cwd: ROOT, encoding: "utf8" })
