@@ -19,6 +19,8 @@ const NOTES = { type: "http", url: "https://notes.example/mcp", headers: {}, ena
 const TOOL = { server: "notes", tool: "read" };
 
 function setup() {
+  const active = new Set([ADA, BEN]);
+  const chatters = new Map<string, Set<string>>([[ADA, new Set(["shared"])], [BEN, new Set(["shared"])]]);
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-tool-grants-"));
   const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN, "room-chat": ADA };
   const cfg = { mcpServers: { notes: NOTES } as Record<string, unknown> } as unknown as AppConfig;
@@ -27,12 +29,20 @@ function setup() {
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team",
     requester: (threadId) => requester[threadId] ?? null,
+    server: {
+      available: () => true, manages: () => false, active: (person) => active.has(person), canChat: (person, botId) => chatters.get(person)?.has(botId) === true,
+      botOwner: () => ADA, bots: () => [],
+    },
     mint: () => "token", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),
     botMcp: () => ({}), isOwnerLive: () => true, composio: {} as never,
   });
   connections.scopes.set("mcp", "notes", "person");
+  for (const [person, email] of [[ADA, "ada@acme.test"], [BEN, "ben@acme.test"]] as const) {
+    connections.people.putKey(person, email, "notes", { url: NOTES.url, header: "Authorization", value: `Bearer ${email}-key` });
+    connections.people.setBot(person, "shared", ADA, true);
+  }
   const grants = createToolGrants({ connections, stored: (name) => cfg.mcpServers?.[name] });
-  return { connections, grants, cfg };
+  return { connections, grants, cfg, active, chatters };
 }
 
 const ask = (threadId: string, over: Partial<ToolGrantAsk> = {}): ToolGrantAsk => ({
@@ -111,6 +121,20 @@ describe("always allow for a server each person connects", () => {
     await gone(connections);
     if (connections.personMcp().includes("notes")) expect(grants.ask(ask("ada-chat")).allowed).toBe(false);
     expect(connections.people.toolGrants(ADA, "shared")).toEqual([]);
+  });
+
+  it.each([
+    ["the server is the company's for this bot", ({ connections }: ReturnType<typeof setup>) => connections.scopes.set("mcp", "notes", "team")],
+    ["she has no connection to it", ({ connections }: ReturnType<typeof setup>) => connections.people.deleteKey(ADA, "notes")],
+    ["she is deactivated", ({ active }: ReturnType<typeof setup>) => active.delete(ADA)],
+    ["she can no longer chat with the bot", ({ chatters }: ReturnType<typeof setup>) => chatters.get(ADA)!.delete("shared")],
+    ["she took the bot away from her connections", ({ connections }: ReturnType<typeof setup>) => connections.people.setBot(ADA, "shared", ADA, false)],
+  ])("saves nothing, and says no, when %s", (_why, change) => {
+    const everything = setup();
+    const { key } = everything.grants.ask(ask("ada-chat"));
+    change(everything);
+    expect(everything.grants.save(session("ada@acme.test"), "shared", key!)).toEqual({ status: 403 });
+    expect(everything.connections.people.toolGrants(ADA, "shared")).toEqual([]);
   });
 
   it("keeps only a hash of how the server is set up, in a file nobody else reads", () => {

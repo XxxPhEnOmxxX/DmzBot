@@ -1,5 +1,6 @@
 // Which tool request may be remembered, under which key, and whether it already is.
 import { storedGrantSpec } from "../mcp-grant-spec.ts";
+import { isRemoteMcpServer, parseStoredMcpServer } from "../mcp-registry.ts";
 import { personKey } from "../person-key.ts";
 import { providerResolvedToolAllowKey, providerToolConfig, savedToolGrant, type ProviderMcpTool } from "../provider-tool-allow.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -19,7 +20,7 @@ export interface ToolGrantAsk {
 }
 
 export interface ToolGrantDeps {
-  connections: Pick<TeamConnectionsHost, "personMcp" | "turnPerson" | "people">;
+  connections: Pick<TeamConnectionsHost, "personMcp" | "turnPerson" | "people" | "serves" | "ownTargets">;
   /** A server as config.json holds it. */
   stored(name: string): unknown;
 }
@@ -30,6 +31,14 @@ const OWN = /^own-tool:(p_[\w-]{22}):([a-z][a-z0-9_-]{0,31}):/;
 
 export function createToolGrants(deps: ToolGrantDeps) {
   const own = (server: string) => deps.connections.personMcp().includes(server);
+  /** Whether she holds a live key or sign-in for it, at the address it has now. */
+  const connected = (person: string, server: string): boolean => {
+    const parsed = parseStoredMcpServer(server, deps.stored(server));
+    if (!parsed.ok || !isRemoteMcpServer(parsed.server)) return false;
+    const at = deps.connections.ownTargets(server, parsed.server.url);
+    const { people } = deps.connections;
+    return people.key(person, server, at.key) !== null || (at.signIn !== null && people.oauth(person).authState(server, at.signIn) === "signed-in");
+  };
   return {
     /** The servers each person connects, so a flattened tool name is still told apart. */
     named: (): Record<string, true> => Object.fromEntries(deps.connections.personMcp().map((name) => [name, true])),
@@ -55,6 +64,8 @@ export function createToolGrants(deps: ToolGrantDeps) {
       if (!key.startsWith("own-tool:")) return null;
       const [, person, server] = OWN.exec(key) ?? [];
       if (auth.kind !== "session" || !person || !server || personKey(auth.session) !== person) return { status: 403 };
+      // Security: what she may give is what a turn of hers could use now, as `ask` reads it.
+      if (!own(server) || !deps.connections.serves(person, botId) || !connected(person, server)) return { status: 403 };
       return { status: deps.connections.people.addToolGrant(person, botId, server, key) ? 200 : 400 };
     },
   };
