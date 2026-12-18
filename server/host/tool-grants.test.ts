@@ -30,7 +30,7 @@ function setup() {
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team",
     requester: (threadId) => requester[threadId] ?? null,
     server: {
-      available: () => true, manages: () => false, active: (person) => active.has(person), canChat: (person, botId) => chatters.get(person)?.has(botId) === true,
+      available: () => true, manages: () => false, active: (person) => active.has(person), mayConnect: () => true, canChat: (person, botId) => chatters.get(person)?.has(botId) === true,
       botOwner: () => ADA, bots: () => [],
     },
     mint: () => "token", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),

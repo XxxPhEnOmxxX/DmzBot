@@ -29,10 +29,10 @@ async function setup(run: EmailHostDeps["run"] = {}) {
   dirs.push(dataDir);
   /** Who is acting in each conversation; a routine or a webhook acts for nobody. */
   const requester: Record<string, string> = { "ana-chat": ANA, "bia-chat": BIA, room: ANA };
-  const state = { available: true };
+  const state = { available: true, mayConnect: true };
   const connections = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => state.available, manages: () => false, active: () => true, canChat: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [] },
+    server: { available: () => state.available, manages: () => false, active: () => true, mayConnect: () => state.mayConnect, canChat: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [] },
     dataDir, cfg: () => ({}) as AppConfig, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: (threadId) => requester[threadId] ?? null,
     mint: () => "tok", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }), botMcp: () => ({}), isOwnerLive: () => true,
@@ -71,6 +71,17 @@ describe("a person's mailbox in a turn", () => {
     expect(mounted("anas", "ana-chat")).toBe(true);
     expect(text(await call("anas", "ana-chat"))).toContain("INBOX-of-ana@shop.example");
     expect(host.prompt(bot("anas"), turn("ana-chat"))).toContain("ana@shop.example");
+  });
+
+  it("is closed to a person who lost the permission for connections of their own, in a call already under way too, and open again with it", async () => {
+    const { mounted, call, state, host, bot, turn } = await setup(MAILBOXES);
+    expect(mounted("anas", "ana-chat")).toBe(true);
+    state.mayConnect = false;
+    expect(mounted("anas", "ana-chat")).toBe(false);
+    expect(await call("anas", "ana-chat")).toMatchObject({ isError: true });
+    expect(host.prompt(bot("anas"), turn("ana-chat"))).not.toContain("ana@shop.example");
+    state.mayConnect = true;
+    expect(text(await call("anas", "ana-chat"))).toContain("INBOX-of-ana@shop.example");
   });
 
   it("is never another person's: not mounted, not named, not run", async () => {

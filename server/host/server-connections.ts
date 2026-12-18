@@ -47,6 +47,7 @@ export function serverConnections(deps: ServerConnectionsDeps | null): { team: {
       checking: () => test !== "fake-box" && personalConnectionsChecking(),
       manages: (person) => manages(person, "connectors.manage"),
       active: (person) => deps.people.isActive(person),
+      mayConnect: (person) => deps.people.permissionsOf(person)?.has("connections.own") === true,
       canChat,
       botOwner: (botId) => { const one = bot(botId); return one ? botOwner(one) : null; },
       bots: (person) => deps.bots().filter((one) => !one.hidden && canChat(person, one.id))

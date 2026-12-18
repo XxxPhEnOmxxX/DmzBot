@@ -20,7 +20,7 @@ const ADA = personKeyOf("ada"), BEN = personKeyOf("ben"), ADM = personKeyOf("adm
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-rules-"));
   const active = new Set([ADA, BEN, ADM]);
-  const permissions = new Map<string, Permission[]>([[ADA, ["bots.create"]], [BEN, ["bots.create"]], [ADM, ["connectors.manage", "bots.manage"]]]);
+  const permissions = new Map<string, Permission[]>([[ADA, ["bots.create", "connections.own"]], [BEN, ["bots.create", "connections.own"]], [ADM, ["connectors.manage", "bots.manage"]]]);
   const bots = [
     { id: "adas", name: "Ada's", createdBy: ADA },
     { id: "bens", name: "Ben's", createdBy: BEN, cwd: "/work/bens" },
@@ -42,7 +42,7 @@ function setup() {
       permissionsOf: (key) => (active.has(key) ? new Set(permissions.get(key)) : null),
     },
   });
-  return { ...made, rules: made.server!, active, dataDir, seen };
+  return { ...made, rules: made.server!, active, permissions, dataDir, seen };
 }
 
 describe("server mode's answers about personal connections", () => {
@@ -128,6 +128,23 @@ describe("sending or saving an e-mail draft from a card", () => {
     const calls = [{ slug: "GMAIL_CREATE_EMAIL_DRAFT", arguments: {} }] as never;
     expect(await connection(() => false)(session("ada"), "bens", calls)).toMatchObject({ ok: false, refusal: { errorKey: "serverError.emailDraft.ownGmail" } });
     expect((await connection(() => true)(session("ada"), "bens", calls)).ok).toBe(true);
+  });
+});
+
+describe("who may have connections of their own", () => {
+  it("is whoever holds connections.own now, asked at each call", () => {
+    const { rules, dataDir } = setup();
+    expect(rules.mayConnect(ADA)).toBe(true);
+    expect(rules.mayConnect(personKeyOf("stranger"))).toBe(false);
+    expect(dataDir).toBeTruthy();
+  });
+  it("is not whoever lost it, and is the others' still", () => {
+    const made = setup();
+    made.permissions.set(ADA, ["bots.create"]);
+    expect(made.rules.mayConnect(ADA)).toBe(false);
+    expect(made.rules.mayConnect(BEN)).toBe(true);
+    made.permissions.set(ADA, ["bots.create", "connections.own"]);
+    expect(made.rules.mayConnect(ADA)).toBe(true);
   });
 });
 
