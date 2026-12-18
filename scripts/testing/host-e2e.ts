@@ -13,7 +13,6 @@ export const HOST_E2E: Readonly<Record<string, string>> = {
   "server/portable-hermes.e2e.test.ts": "a portable Hermes install's launcher shims, which only Windows has",
   "server/room-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
   "server/runtime-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
-  "server/saved-login.e2e.test.ts": "a sign-in started on the person's own desktop screen, which only macOS and Windows have",
   "server/session-credentials.e2e.test.ts": "Auto on this computer, macOS and Windows only",
   "server/speech-generation.e2e.test.ts": "a voiceover in the Mac's own system voice, measured from the file",
   "server/voice-notes.e2e.test.ts": "the built-in Mac voices",

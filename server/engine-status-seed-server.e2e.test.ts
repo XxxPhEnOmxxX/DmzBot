@@ -12,7 +12,7 @@ import { freePortBlock } from "./testing/ports.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-// The same start as engine-status-seed.e2e.test.ts on a server, where the list also holds engines no run has read yet
+// The start the retired local-mode engine-status-seed test checked, on a server, where the list also holds engines no run has read yet
 // (the ChatGPT plan account shares the Codex CLI that is stuck): they answer as still being checked.
 it("answers the engine list on a server while a CLI's start-up probe is stuck, and completes it when the probe ends", async () => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });

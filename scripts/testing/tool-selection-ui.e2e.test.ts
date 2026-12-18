@@ -38,7 +38,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     const bots = async (): Promise<SavedBot[]> => (await fixtureFetch(`${info.url}/api/bots?messages=0`, {}, asOwner(info)).then(response => response.json())).bots;
     const initial = await bots();
     const first = initial.find(bot => bot.name === "Pepper")!;
-    const second = initial.find(bot => bot.id !== first.id)!;
+    // The other bot the owner can change: their own DmzBot (the list also holds a starter they can only chat with).
+    const second = initial.find(bot => bot.id !== first.id && (bot as SavedBot & { defaultBot?: object }).defaultBot)!;
     const selectBot = (name: string) => evaluate(`(() => {
       const button = [...document.querySelectorAll('main > div button')].find(button => button.textContent.trim().endsWith(': ' + ${JSON.stringify(name)}));
       if (!button) throw new Error('Missing fixture bot'); button.click(); return true;

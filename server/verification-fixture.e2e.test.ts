@@ -3,25 +3,26 @@ import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { FIXTURE_STARTER_BOT_NAME, launchVerificationServer } from "../scripts/control-dmz.ts";
 
-// The whole file stays in local mode: it pins the local fixture; in server mode the owner gets a second starter bot.
+const launchFixture = () => launchVerificationServer({});
+
+// As the seeded owner: the owner's own DmzBot (ADR 0011) is beside the starter, so the starter is the one that is no person's.
 it("pins the fixture starter bot's name deterministically (#1257)", async () => {
   // The first-run seed draws a random name from server/names.ts, which includes "Quill": both launches must see the pinned name.
   for (let launch = 0; launch < 2; launch++) {
-    const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+    const fixture = await launchFixture();
     try {
-      const response = await fetch(fixture.info.url + "/api/bots", {
-        headers: { origin: fixture.info.url },
-        signal: AbortSignal.timeout(10_000),
-      });
-      expect(response.ok).toBe(true);
-      const bots = ((await response.json()) as { bots: Array<{ name: string }> }).bots;
-      expect(bots).toHaveLength(1);
-      expect(bots[0].name).toBe(FIXTURE_STARTER_BOT_NAME);
+      const answer = await fixture.api!("GET", "/api/bots", undefined, { signal: AbortSignal.timeout(10_000) });
+      expect(answer.status).toBe(200);
+      const bots = (answer.body as { bots: Array<{ name: string; defaultBot?: { person?: string } }> }).bots;
+      // The owner's own DmzBot is the second bot; the starter is the one no person owns.
+      expect(bots).toHaveLength(2);
+      expect(bots.filter((bot) => !bot.defaultBot?.person).map((bot) => bot.name)).toEqual([FIXTURE_STARTER_BOT_NAME]);
+      expect(bots.filter((bot) => bot.defaultBot?.person)).toHaveLength(1);
     } finally {
       await fixture.close();
     }
   }
-});
+}, 120_000);
 
 /** Installed outside anything the fixture is granted (node's own directory is its whole PATH). */
 function machineInstalledCli(): string | undefined {
@@ -41,15 +42,12 @@ function machineInstalledCli(): string | undefined {
 
 it("keeps the fixture blind to this machine's installed CLIs (#2035)", async () => {
   const cli = machineInstalledCli();
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+  const fixture = await launchFixture();
   try {
     const get = async (path: string) => {
-      const response = await fetch(fixture.info.url + path, {
-        headers: { origin: fixture.info.url },
-        signal: AbortSignal.timeout(10_000),
-      });
-      expect(response.ok).toBe(true);
-      return response.json() as Promise<Record<string, any>>;
+      const answer = await fixture.api!("GET", path, undefined, { signal: AbortSignal.timeout(10_000) });
+      expect(answer.status).toBe(200);
+      return answer.body as Record<string, any>;
     };
     const { instances } = await get("/api/instances") as { instances: Array<{ instanceId: string; snapshot: { state: string } }> };
     expect(instances.find((instance) => instance.instanceId === "chatgpt")?.snapshot.state).toBe("unavailable");

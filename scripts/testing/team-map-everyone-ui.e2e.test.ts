@@ -87,6 +87,8 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
 
     // No Chief: everyone gets the line, as before.
     await call("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
+    // The starter Chief a server-mode fixture lists is nobody's and stays a Chief of the team map: "no Chief" is both gone.
+    for (const starter of ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => bot.chiefOfStaff)) await call("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     await say("@everyone hello all");
     await expect.poll(pageText).not.toContain("who passes it on");
     await send();

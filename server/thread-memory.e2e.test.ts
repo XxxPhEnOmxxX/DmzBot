@@ -1,6 +1,6 @@
 // Per-conversation notes through a real server and the fake engine calling the real agents tools: which file a save
 // lands in, which conversation's prompt carries it, compaction, the quiet line, upkeep, cross-reading and lifecycle.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -11,7 +11,8 @@ import { TIDY_MARKER } from "./memory-tidy.ts";
 
 type Step = { tool: string; arguments: Record<string, unknown> };
 
-// The whole file stays in local mode: in server mode no conversation has its own notes, each person has a layer instead (finding C5 of PR 3c).
+// Server mode (2026-12-17-02): a person's private conversation keeps its own notes inside that person's layer of the bot
+// (workspaces/<bot>--member-<key>/memory/threads); their main conversation, rooms and routines keep the layer's MEMORY.md.
 it("keeps each conversation's matter in its own notes, and the person's facts everywhere", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-thread-memory-"));
   const routes = join(scratch, "routes.json");
@@ -21,20 +22,21 @@ it("keeps each conversation's matter in its own notes, and the person's facts ev
     [TIDY_MARKER]: '{"pairs": []}',
   }));
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: learnerLog },
-    undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
+    undefined, undefined, undefined, { scripted: true });
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   const evidence = () => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
     : [];
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    expect(response.status, `${method} ${path}`).toBe(status);
-    return response.json() as Promise<T>;
+    const response = await fixture.api!(method, path, body);
+    expect(response.status, `${method} ${path}: ${JSON.stringify(response.body)}`).toBe(status);
+    return response.body as T;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
+  const newBot = async (name: string) => {
+    const made = await api<any>("/api/bots", "POST", { name }, 201);
+    return { id: String(made.bot.id), main: String(made.bot.threadId) };
+  };
   const turn = async (botId: string, threadId: string, text: string, steps: Step[] = [], reply = "Noted.") => {
     const before = evidence().length;
     writeFileSync(planPath, JSON.stringify({ [botId]: { steps, reply } }));
@@ -51,13 +53,15 @@ it("keeps each conversation's matter in its own notes, and the person's facts ev
     const created = await api<any>(`/api/bots/${botId}/tasks`, "POST", { title }, 201);
     return String(created.task?.threadId ?? created.threadId);
   };
-  const everywhere = async (botId: string) => (await api<{ text: string }>(`/api/bots/${botId}/memory/file?path=MEMORY.md`)).text;
+  // "Everywhere" is the person's own layer of the bot; the bot's shared folder must stay untouched by every save here.
+  const everywhere = async (botId: string) => (await api<{ text: string }>(`/api/bots/${botId}/memory/mine/file?path=MEMORY.md`)).text;
+  const shared = async (botId: string) => (await api<{ text: string }>(`/api/bots/${botId}/memory/file?path=MEMORY.md`)).text;
   const notes = (botId: string, threadId: string) => api<{ text: string; scoped: boolean; exists: boolean }>(`/api/bots/${botId}/memory/thread/${threadId}`);
   const learnerPrompts = () => existsSync(learnerLog) ? readFileSync(learnerLog, "utf8").trim().split("\n").filter(Boolean).map((line) => String(JSON.parse(line).prompt)) : [];
   try {
     await api("/api/config", "PUT", { memory: { captureQuietMs: 1_000 } });
-    const { bot } = await cli("new-bot", "--name", "Counsel");
-    const main = String(bot.activeTaskId);
+    const bot = await newBot("Counsel");
+    const main = bot.main;
     const acme = await newThread(bot.id, "Acme NDA");
     const supermouse = await newThread(bot.id, "Supermouse lease");
     expect(await notes(bot.id, main)).toMatchObject({ scoped: false });
@@ -96,6 +100,8 @@ it("keeps each conversation's matter in its own notes, and the person's facts ev
       { tool: "memory_update", arguments: { action: "append", text: "The person bills in INR", scope: "everywhere" } },
     ]);
     expect(await everywhere(bot.id)).toContain("The person bills in INR");
+    // Server mode: the person's layer takes it, and the bot's shared folder stays clean of the matter and of the person.
+    expect(await shared(bot.id)).not.toMatch(/Acme|INR|short replies/);
     expect((await notes(bot.id, supermouse)).text).toBe("");
     expect((await turn(bot.id, acme, "Draft the cover note.")).context).toContain("The person bills in INR");
 
@@ -108,7 +114,7 @@ it("keeps each conversation's matter in its own notes, and the person's facts ev
     expect(crossed.results[1]).toContain("Acme NDA term: two years");
     expect(crossed.results[1]).toContain("The Acme NDA term is two years.");
     expect((await notes(bot.id, supermouse)).text).toBe("");
-    const { bot: stranger } = await cli("new-bot", "--name", "Stranger");
+    const stranger = await newBot("Stranger");
     const strangerThread = await newThread(stranger.id, "Elsewhere");
     const refused = await turn(stranger.id, strangerThread, "What did we agree for Acme?", [
       { tool: "session_search", arguments: { query: "Acme", scope: "threads" } },
@@ -138,7 +144,11 @@ it("keeps each conversation's matter in its own notes, and the person's facts ev
     // Archive keeps the notes; delete removes them.
     await api(`/api/bots/${bot.id}/tasks/${acme}`, "PATCH", { archivedAt: Date.now() });
     expect((await notes(bot.id, acme)).text).toContain("Acme NDA term: two years");
-    const file = join(fixture.info.dataDir, "workspaces", bot.id, "memory", "threads", `${acme}.md`);
+    // The notes sit in the person's layer of the bot, never in the bot's own (shared) folder.
+    const workspaces = join(fixture.info.dataDir, "workspaces");
+    const holders = () => readdirSync(workspaces).filter((name) => existsSync(join(workspaces, name, "memory", "threads", `${acme}.md`)));
+    expect(holders()).toEqual([expect.stringMatching(new RegExp(`^${bot.id}--member-`))]);
+    const file = join(workspaces, holders()[0]!, "memory", "threads", `${acme}.md`);
     expect(existsSync(file)).toBe(true);
     await api(`/api/bots/${bot.id}/tasks/${acme}`, "DELETE");
     await expect.poll(() => existsSync(file), { timeout: 10_000 }).toBe(false);

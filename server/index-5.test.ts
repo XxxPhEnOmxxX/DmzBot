@@ -3,8 +3,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:f
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
-import { openSse } from "./testing/sse.ts";
-import { api, BASE, departmentBots, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
+import { api, departmentBots, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer({ serverMode: true });
@@ -854,14 +853,7 @@ describe("harness HTTP API", () => {
       await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
-});
 
-// Local mode until the step of 2026-12-14-26 each case names.
-describe("harness HTTP API in local mode", () => {
-  useIndexServer({ serverMode: false });
-  afterEach(drainSharedServer);
-
-  // Finding D3 (2026-12-14-26): in server mode the owner lists an empty department but cannot reorder it (server/routes/sidebar-sections.ts:154).
   it("stores the department order: a partial, stable reorder every client reads back and is sent live", async () => {
     const made = ["Order fixture A", "Order fixture B", "Order fixture C"];
     const mine = (names: string[]) => names.filter((name) => made.includes(name));
@@ -870,7 +862,7 @@ describe("harness HTTP API in local mode", () => {
       for (const name of made) expect((await api("POST", "/api/sidebar-sections", { name, botIds: [] })).status).toBe(200);
       expect(await listed()).toEqual(made);
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await events();
       try {
         await stream.until((frame) => frame.kind === "hello");
         const moved = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture C", "Order fixture A"] });

@@ -7,21 +7,18 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { waitForExit } from "./testing/cleanup.ts";
 
 it("puts a skill on every bot of the person's with one tool call, and takes it off them all with one more", async () => {
-  // Local mode until 2026-12-17-27: in server mode "all my bots" is refused even with one person on the server.
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: false });
-  const { url, dataDir } = fixture.info;
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const { dataDir } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const plans: Record<string, { turns: unknown[] }> = {};
   const providerTurns = (): Array<{ botId: string; evidence: Array<{ step?: unknown; response: any }> }> => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
-    const result = await response.json() as any;
-    expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
-    return result;
+    const answer = await fixture.api!(method, path, body);
+    expect(answer.status < 300, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBe(true);
+    return answer.body as any;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const shared = async (bot: { id: string }) => ((await api("GET", `/api/bots/${bot.id}/skills`)).skills as any[]).filter((skill) => skill.name === "client-onboarding");
   const run = async (bot: { id: string; activeTaskId: string }, text: string, steps: unknown[]) => {
     const before = providerTurns().length;
@@ -33,8 +30,14 @@ it("puts a skill on every bot of the person's with one tool call, and takes it o
     return providerTurns().slice(before)[0]!.evidence.filter((entry) => entry.step).map((entry) => entry.response.result.content[0].text as string);
   };
   try {
-    const chief = (await cli("new-bot", "--name", "Clive", "--section", "Operations")).bot;
-    const writer = (await cli("new-bot", "--name", "Wren", "--section", "Writing")).bot;
+    // The script token cannot set a department (an admin's to set); the owner's session does, after the bot is made.
+    const inSection = async (name: string, section: string) => {
+      const made = (await cli("new-bot", "--name", name)).bot;
+      await api("PATCH", `/api/bots/${made.id}`, { section });
+      return made;
+    };
+    const chief = await inSection("Clive", "Operations");
+    const writer = await inSection("Wren", "Writing");
     await api("PATCH", "/api/config", { features: { skillAuthoring: true } });
     const skillMd = "---\nname: client-onboarding\ndescription: Sets up a new client the way this person does.\n---\n\n# Client onboarding\n\nMake the folder, then the intake sheet.\n";
 

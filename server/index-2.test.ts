@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { api, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, fakeClaudeDump, fakeClaudeRelease, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, readJsonFileWhenReady, releaseTurn, serverFetch, storedTitle, useIndexServer } from "./testing/index-fixture.ts";
+import { api, asPerson, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, fakeClaudeDump, fakeClaudeRelease, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, readJsonFileWhenReady, releaseTurn, serverFetch, storedTitle, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer({ serverMode: true });
@@ -900,35 +900,31 @@ describe("harness HTTP API", () => {
       displayName: "Fixture Claude",
     }));
   });
-});
 
-// Local mode until step 4: in server mode the bot-name clash reads no person (server/index.ts passes people: () => [] and the per-person profile is not cfg.profile), so this warning is only reachable here. Reported to the orchestrator.
-describe("harness HTTP API in local mode", () => {
-  useIndexServer({ serverMode: false });
-  afterEach(drainSharedServer);
-
+  // Finding D6 (2026-12-14-26) is closed: server mode reads the people of the server (identity.people.activeByChosenName), so the
+  // warning names the person who has an account, not a Settings profile of this machine.
   it("tells the Chief, and the bot in its own chat, when a bot it adds takes the person's own name", async () => {
     const chief = (await api("POST", "/api/bots")).body.bot;
-    const profile = (await api("GET", "/api/config")).body.profile as { name?: string } | undefined;
+    const own = "Dana Reyes";
+    asPerson({ name: own });
     let createdId: string | undefined;
     try {
-      expect((await api("PUT", "/api/config", { profile: { name: "Dana Reyes" } })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const response = await serverFetch(`/api/internal/create-bot`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ fromBotId: chief.id, fromThreadId: chief.threadId, name: "dana reyes", role: "Ops", instructions: "Work." }),
+        body: JSON.stringify({ fromBotId: chief.id, fromThreadId: chief.threadId, name: own.toLowerCase(), role: "Ops", instructions: "Work." }),
       });
       const body = await response.json() as { id?: string; warning?: string };
       expect(response.status, JSON.stringify(body)).toBe(201);
       createdId = body.id;
-      expect(body.warning).toBe('Dana Reyes is also a person here, so "@dana reyes" reaches Dana Reyes, not this bot. Rename the bot to keep them apart.');
+      expect(body.warning).toBe(`${own} is also a person here, so "@${own.toLowerCase()}" reaches ${own}, not this bot. Rename the bot to keep them apart.`);
       const made = ((await api("GET", "/api/bots?messages=20")).body.bots as Array<{ id: string; messages: Array<{ tool?: { name?: string } }> }>)
         .find((bot) => bot.id === createdId)!;
-      expect(made.messages.filter((message) => message.tool?.name?.startsWith("notice: Dana Reyes is also a person here"))).toHaveLength(1);
+      expect(made.messages.filter((message) => message.tool?.name?.startsWith(`notice: ${own} is also a person here`))).toHaveLength(1);
     } finally {
-      await api("PUT", "/api/config", { profile: { name: profile?.name ?? "" } });
       if (createdId) await api("DELETE", `/api/bots/${createdId}`);
       await api("DELETE", `/api/bots/${chief.id}`);
     }

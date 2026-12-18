@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STARTER_COLORS } from "./bot-look.ts";
 import { DEFAULT_MASCOT_BODY } from "../shared/bot-body.ts";
-import { openSse } from "./testing/sse.ts";
-import { api, BASE, boatRouteCalls, drainSharedServer, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, serverFetch, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
+import { api, boatRouteCalls, drainSharedServer, events, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, serverFetch, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer({ serverMode: true });
@@ -498,9 +497,10 @@ describe("harness HTTP API", () => {
       expect(seen.prompt).toContain("Bot name: Bookkeeper");
       expect(seen.prompt).not.toContain("Marina");
       const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-      // Which conversation it was for is asserted in local mode below (finding D8).
       const usage = await (await serverFetch(`/api/usage.csv?from=${day(-1)}&to=${day(1)}`)).text();
       expect(usage.split("\n").some((line) => line.includes("Bookkeeper") && line.includes(",claude-haiku-5-5,"))).toBe(true);
+      // Which conversation it was for (finding D8): the bot's owner reads the setup's cost under its own conversation.
+      expect(usage.split("\n").some((line) => line.includes("Bookkeeper") && line.includes(",setup-suggestions-"))).toBe(true);
 
       rmSync(setupAnswersFile, { force: true });
       const other = await create("Gardener");
@@ -892,18 +892,12 @@ describe("harness HTTP API", () => {
       await api("PUT", "/api/config", { box: { token: "" } }).catch(() => undefined);
     }
   });
-});
 
-// Local mode until the step of 2026-12-14-26 each case names.
-describe("harness HTTP API in local mode", () => {
-  useIndexServer({ serverMode: false });
-  afterEach(drainSharedServer);
-
-  // Finding D4 (2026-12-14-26): in server mode the greeting names nobody (server/index.ts:2571 reads cfg.profile, which server mode never writes).
+  // Finding D4 (2026-12-14-26): the person's name is the one on their account (POST /api/identity/me/name), not a Settings profile.
   it("a new bot greets its person by first name and is announced in its chosen look, or a fresh one, from the first frame", async () => {
-    const before = (await api("GET", "/api/config")).body.profile?.name ?? "";
-    expect((await api("PUT", "/api/config", { profile: { name: "Marina Reis" } })).status).toBe(200);
-    const stream = await openSse(`${BASE}/api/events`);
+    const before = (await api("GET", "/api/identity/me")).body.person?.name ?? "";
+    expect((await api("POST", "/api/identity/me/name", { name: "Marina Reis" })).status).toBe(200);
+    const stream = await events();
     let id = "";
     try {
       await stream.until((frame) => frame.kind === "hello");
@@ -920,50 +914,7 @@ describe("harness HTTP API in local mode", () => {
     } finally {
       stream.close();
       if (id) await api("DELETE", `/api/bots/${id}`);
-      await api("PUT", "/api/config", { profile: { name: before } });
-    }
-  });
-
-  // Finding D8 (2026-12-14-26): in server mode the cost of a bot's setup answers loses its conversation even for the bot's owner (server/host/private-records.ts, usageRow).
-  it("writes a new bot's setup answers with its own engine on Haiku 5.5 without thinking, and keeps the fixed ones when that fails", async () => {
-    const before = (await api("GET", "/api/config")).body.profile?.name ?? "";
-    const answers = ["Sort my receipts", "Check my unpaid invoices", "Draft a payment reminder", "Find a missing expense", "Remind me of tax deadlines"];
-    const ids: string[] = [];
-    const greeting = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=50`)).body.messages[0];
-    const create = async (name: string) => {
-      const created = await api("POST", "/api/bots", { name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true });
-      expect(created.status).toBe(201);
-      ids.push(created.body.bot.id);
-      return created.body.bot;
-    };
-    expect((await api("PUT", "/api/config", { profile: { name: "Marina Reis" }, features: { smartSetupChoices: true } })).status).toBe(200);
-    try {
-      writeFileSync(setupAnswersFile, `${JSON.stringify(answers)}\n`);
-      rmSync(setupAnswersDump, { force: true });
-      const bot = await create("Bookkeeper");
-      expect(bot.messages[0]).toMatchObject({ setupOffer: true, setupChoicesPending: true });
-      await expect.poll(async () => (await greeting(bot.threadId)).setupChoicesPending ?? null, { timeout: 10_000 }).toBeNull();
-      expect((await greeting(bot.threadId)).setupChoices).toEqual(answers);
-      const seen = await readJsonFileWhenReady<{ argv: string[]; env: Record<string, string | undefined>; prompt: string }>(setupAnswersDump);
-      expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-5-5");
-      expect(JSON.parse(seen.argv[seen.argv.indexOf("--settings") + 1]!)).toEqual({ alwaysThinkingEnabled: false, disableAllHooks: true });
-      expect(seen.argv).not.toContain("--effort");
-      expect(seen.env.MAX_THINKING_TOKENS).toBeUndefined();
-      expect(seen.prompt).toContain("Bot name: Bookkeeper");
-      expect(seen.prompt).not.toContain("Marina");
-      const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-      const usage = await (await fetch(`${BASE}/api/usage.csv?from=${day(-1)}&to=${day(1)}`)).text();
-      expect(usage.split("\n").some((line) => line.includes("Bookkeeper") && line.includes(",setup-suggestions-"))).toBe(true);
-
-      rmSync(setupAnswersFile, { force: true });
-      const other = await create("Gardener");
-      expect(other.messages[0].setupChoicesPending).toBe(true);
-      await expect.poll(async () => (await greeting(other.threadId)).setupChoicesPending ?? null, { timeout: 10_000 }).toBeNull();
-      expect((await greeting(other.threadId)).setupChoices).toEqual(other.messages[0].setupChoices);
-    } finally {
-      rmSync(setupAnswersFile, { force: true });
-      for (const id of ids) await api("DELETE", `/api/bots/${id}`);
-      await api("PUT", "/api/config", { profile: { name: before }, features: { smartSetupChoices: false } });
+      if (before) await api("POST", "/api/identity/me/name", { name: before });
     }
   });
 });
