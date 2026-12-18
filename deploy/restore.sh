@@ -59,7 +59,15 @@ forget_key
 if [ "$(head -n 1 "$WORK/dmzbot-backup" 2>/dev/null)" != "dmzbot-backup 1" ] || [ ! -d "$WORK/data" ]; then
   fail "$FILE is not a backup made by backup.sh. Nothing was changed. $key_note"
 fi
-if [ -d "$WORK/databases" ]; then cp -a "$WORK/databases/." "$WORK/data/"; fi
+# Only the files go over the data: the folders that hold them in databases/ are the backup's staging, with its own mode and owner,
+# and must not give them to the data's folders (the server could not enter /data/.dmzbot, and found no identity database).
+if [ -d "$WORK/databases" ]; then
+  while IFS= read -r -d '' found; do
+    rel=${found#"$WORK/databases/"}
+    mkdir -p "$WORK/data/$(dirname "$rel")"
+    mv -f "$found" "$WORK/data/$rel"
+  done < <(find "$WORK/databases" -type f -print0)
+fi
 
 docker compose stop "$SERVICE" || fail "Could not stop the server (docker compose stop $SERVICE). Nothing was changed. $key_note"
 # The data folder is a filesystem of its own (the disk quota): what is in it moves, the folder and its lost+found stay.

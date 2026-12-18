@@ -303,6 +303,23 @@ describe.skipIf(!posix)("deploy/restore.sh", () => {
     expect(readdirSync(machine.install).filter((name) => name.startsWith(".restore"))).toEqual([]);
   });
 
+  // The databases travel in a staging folder the backup makes with its own mode (0700, root), and laying them back with cp -a
+  // gave that mode and owner to the folders that hold them: the server's user could no longer enter /data/.dmzbot, and
+  // `identity sessions revoke` found no identity database there.
+  it("leaves the folders that hold the databases with the mode and owner they had", () => {
+    const machine = vm();
+    chmodSync(join(machine.data, ".dmzbot"), 0o755);
+    chmodSync(join(machine.data, "my bot"), 0o750);
+    const modes = () => [".dmzbot", "my bot", "workspace"].map((name) => statSync(join(machine.data, name)).mode & 0o777);
+    const before = modes();
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
+    machine.writeKey();
+    const result = machine.restore([join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"), "--identity-file", machine.key]);
+    expect(result.code, result.out).toBe(0);
+    expect(modes()).toEqual(before);
+    expect(statSync(join(machine.data, ".dmzbot", "identity.db")).mode & 0o777).toBe(statSync(join(machine.data, ".dmzbot", "server.db")).mode & 0o777);
+  });
+
   it("takes the backup and the key by paths relative to where it was run", () => {
     const { machine } = backedUp();
     machine.writeKey();
