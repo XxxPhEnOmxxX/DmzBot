@@ -125,7 +125,7 @@ beforeEach(async () => {
         touch: target => touched.push(target.key),
       });
     },
-    live: auth => auth.kind === "loopback" || sessions.isLive(auth.session.id),
+    live: auth => auth.kind !== "session" || sessions.isLive(auth.session.id),
     authorize: (id, auth) => auth.kind === "session" && Boolean(auth.session.email) && authorizedTargets.has(id),
     targetBotId: id => id === viewerTargetId(perBotLocalVmTarget("test-bot")) ? "test-bot" : undefined,
     lease: (id, botId, lease, threadId) => {

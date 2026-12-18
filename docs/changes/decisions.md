@@ -2672,3 +2672,59 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o Chief acordado pelo aviso do servidor sobre aquela conversa conta como agindo por ela, uma vez por falha, repetindo só o pedido original, sem a nota do Chief, e nunca depois de parada pedida, recusa, limite ou travamento;
   - quem é a pessoa vem do registro do servidor, nunca do Chief nem do modelo.
 - **Efeito (2026-12-17-51):** o servidor abre a conversa privada da pessoa com o bot, se ela puder usá-lo, e entrega a mensagem nela; se o envio falhar, a tela diz que falhou.
+
+<a id="dmzbot-contido"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa não gasta um turno quando a tela já diz o que fazer
+
+- **Pergunta:** "Posso seguir com a opção A, em que o DmzBot não gasta um turno quando a tela já diz o que fazer e não repete pedido que já usou ferramenta?"
+- **Citação:** "Prossiga"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - sem Chief, limite de uso, falta de crédito, login, instalação, recusa e execução que não iniciou geram só a notificação, sem turno do DmzBot; o Chief próprio não muda;
+  - o turno que já tinha feito ou respondido algo não é repetido (a mesma régua da recuperação, `nothingRan`);
+  - com a recuperação automática desligada, a tentativa única continua;
+  - a falha da repetição não conta para a oferta de trocar de modelo.
+
+<a id="controle-do-navegador"></a>
+
+## 2026-12-17 — Só quem conversa com o bot ou o edita controla o navegador dele
+
+- **Pergunta:** "Posso abrir a correção para que só quem pode conversar com o bot ou editá-lo consiga controlar o navegador dele?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-52.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - nos dois visores ao vivo e no visor desktop, tomar o controle, clicar, digitar, navegar, abrir aba, enviar arquivo e responder a login pedem acesso `chat` ou `edit` ao bot, conferido na hora do uso, pela mesma regra do portão de rede da 2026-12-17-50;
+  - quem só pode ver assiste, e a tela não oferece o controle e diz o motivo;
+  - quem é rebaixado perde o controle e continua assistindo; quem perde o acesso tem o visor fechado.
+
+<a id="enderecos-internos-liberados"></a>
+
+## 2026-12-17 — Endereços internos liberados por um administrador, e a prévia do bot desenhada à parte
+
+- **Pergunta:** "Posso seguir com os três: liberar o Postiz da empresa, liberar sites internos no navegador dos bots e desenhar a prévia à parte?"
+- **Citação:** "Oide" (lido como "Pode")
+- **Escopo:** 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54.
+- **Validade:** permanente no modo servidor; as três vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - quem tem `agents.network` libera um endereço exato, nunca faixa nem curinga, e cada liberação fica na Auditoria;
+  - duas listas, vazias no começo: a dos aplicativos (o Postiz da empresa, que não vale para o navegador nem para outros apps) e a dos sites para o navegador dos bots;
+  - metadados da nuvem, Docker, portas do próprio DmzBot e portas comuns de banco nunca são liberados; o endereço é conferido a cada conexão e a cada redirecionamento;
+  - o usuário aceitou o risco de uma página maliciosa da internet tentar agir num site interno liberado no navegador;
+  - a ADR 0012 (§5.1, "Nenhuma política abre um bloqueio fixo") é emendada antes do código;
+  - a chave sem efeito (`ServerSitesRow`) sai da tela;
+  - a prévia do site que o bot está montando só tem o desenho aprovado: cada bot vê só a própria, sem administrador, e o desenho volta ao usuário antes do código.
+
+<a id="duas-orquestradoras"></a>
+
+## 2026-12-17 — Duas orquestradoras, com as demandas em paralelo
+
+- **Pergunta:** abrir uma sessão executora para a caixa de e-mail por pessoa (2026-12-17-35) na próxima vaga e outra para as rotinas e o resumo do dia (2026-12-17-21, PR 3) depois do PR #116, sem passar de três?
+- **Citação:** "Se organizando com o outro chefe pode orquestrar as outras demandas em paralelo"
+- **Escopo:** 2026-12-17-35, 2026-12-17-21 (PR 3) e as demandas já aprovadas que vêm antes do passo 4b da 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - as duas orquestradoras combinam a ordem entre si e abrem executoras, no máximo três rodando testes;
+  - não aprova desenho que ainda volta ao usuário (2026-12-17-42, 2026-12-17-44 e 2026-12-17-49) nem dispensa requisito de merge.

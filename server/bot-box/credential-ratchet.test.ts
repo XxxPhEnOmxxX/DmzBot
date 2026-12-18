@@ -78,7 +78,7 @@ const bridge = { socat: null, bridgeScript: "/app/box-bridge.js", node: "/usr/lo
 function server(name: string, except: readonly string[] = []) {
   const home = join(root, name), dataDir = join(home, ".dmzbot");
   const files: string[] = [];
-  for (const file of [...PROTECTED_SERVER_FILES, "config.json.bak.20261214-000000", "identity.db-wal", "sessions.json.tmp", join("doctor-backups", "20261214", "config.json"), join(".backups", "company.tar")]) {
+  for (const file of [...PROTECTED_SERVER_FILES, "config.json.bak.20261214-000000", "identity.db-wal", "sessions.json.tmp", join("doctor-backups", "20261214", "config.json"), join(".backups", "company.tar"), join("people-connections", "github", `p_${"a".repeat(22)}`, "token.json")]) {
     put(join(dataDir, file), secret(`data ${file}`));
     files.push(join(dataDir, file));
   }
@@ -277,6 +277,7 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
       ["the data folder", mounted([{ kind: "bind", source: fixture.dataDir, target: fixture.dataDir }])],
       ["HOME's parent", mounted([{ kind: "ro", source: dirname(fixture.home), target: dirname(fixture.home) }])],
       ["the data folder elsewhere", mounted([{ kind: "ro", source: fixture.dataDir, target: "/team-files" }])],
+      ["a person's GitHub sign-in", mounted([{ kind: "ro", source: join(fixture.dataDir, "people-connections"), target: "/apps" }])],
       ["doctor-backups", mounted([{ kind: "ro", source: join(fixture.dataDir, "doctor-backups"), target: "/backups" }])],
     ];
     for (const [what, mutated] of mutations) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consentLine, findMeetingLink, parseMeetingLink, ZOOM_NOT_SUPPORTED } from "./meetings.ts";
+import { findMeetingLink, parseMeetingLink, ZOOM_NOT_SUPPORTED } from "./meetings.ts";
 
 describe("meeting links", () => {
   it("knows Google Meet, Microsoft Teams and Jitsi links", () => {
@@ -24,8 +24,4 @@ describe("meeting links", () => {
     expect(findMeetingLink("lunch at noon")).toBeNull();
   });
 
-  it("names the bot and the person it takes notes for", () => {
-    expect(consentLine("Ada", "Marina")).toBe("Hi, I'm Ada (notes) from DmzBot, taking notes for Marina. Ask me with @notes. Type \"@notes stop\" and I'll leave.");
-    expect(consentLine("Ada", undefined)).toContain("taking notes for the person who invited me");
-  });
 });

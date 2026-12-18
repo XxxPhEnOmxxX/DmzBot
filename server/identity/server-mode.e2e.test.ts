@@ -79,7 +79,6 @@ describe("a server in server mode", () => {
     ["POST", "/api/auth/email/start"],
     ["POST", "/api/auth/email/verify"],
     ["POST", "/api/auth/email/app-verify"],
-    ["GET", "/pair/extension"],
     ["POST", "/api/auth/member-code"],
     ["POST", "/api/auth/cli-login"],
   ])("has no %s %s", async (method, path) => {

@@ -298,7 +298,7 @@ it.each([
   { name: "prompt already accepted", method: "session/prompt" },
   { name: "partial output", method: "session/prompt", afterOutput: true },
   { name: "authentication failure", error: { code: -32603, message: "Authentication required: invalid API key" } },
-])("does not automatically replay when $name", async ({ name: _name, ownBackups = true, ...options }) => {
+])("does not automatically replay when $name", async ({ name, ownBackups = true, ...options }) => {
   await withRecoveryFixture(options, async ({ api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "No replay");
     const threadId = bot.activeTaskId;
@@ -307,8 +307,11 @@ it.each([
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "DO_NOT_REPLAY_THIS_9S");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status)
       .toBe(options.afterOutput ? "settled" : "failed");
-    expect(backupPrompts()).toHaveLength(0);
-    expect(calls().filter((call) => call.method.endsWith(".error"))).toHaveLength(1);
+    // decisions.md#dmzbot-contido: with Automatic recovery off DmzBot still tries the turn once more, on the same engine.
+    // What the screen does not explain is also told to DmzBot, whose report runs on the engine that serves as backup here.
+    await expect.poll(() => calls().filter((call) => call.method.endsWith(".error")).length, { timeout: 15_000 })
+      .toBe(name.startsWith("disabled") ? 2 : 1);
+    expect(backupPrompts().filter((prompt) => !JSON.stringify(prompt).includes("incident report"))).toHaveLength(0);
     const state = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
     expect(state.tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ modelSelection: primary, busy: false });
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");

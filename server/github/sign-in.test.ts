@@ -379,7 +379,7 @@ describe("a pasted token, sign out, and whose sign-in is whose", () => {
   it("on a Team Cloud each member has their own, and no one falls back to another's or the team's", async () => {
     const fake = setup({ team: true });
     const child = await showCode(fake, MEMBER);
-    expect(child.env.GH_CONFIG_DIR).toBe(githubFolders(dataDir, MEMBER).config);
+    expect(child.env.GH_CONFIG_DIR).toBe(githubFolders(dataDir, MEMBER, true).config);
     child.approve("member-login");
     await settle();
     expect(await fake.signIn.token(MEMBER)).toBe(TOKEN);
@@ -390,7 +390,7 @@ describe("a pasted token, sign out, and whose sign-in is whose", () => {
     await expect(fake.signIn.status("owner")).rejects.toMatchObject({ status: 403 });
     await expect(fake.signIn.start("../owner")).rejects.toMatchObject({ status: 403 });
     fake.signIn.forgetPerson(MEMBER);
-    expect(existsSync(githubFolders(dataDir, MEMBER).root)).toBe(false);
+    expect(existsSync(githubFolders(dataDir, MEMBER, true).root)).toBe(false);
     expect(await fake.signIn.token(MEMBER)).toBeNull();
   });
 

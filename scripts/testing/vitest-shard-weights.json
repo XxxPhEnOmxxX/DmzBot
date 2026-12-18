@@ -87,7 +87,6 @@
     "server/mcp-probe.test.ts": 8,
     "server/mcp-remote-proxy.test.ts": 9,
     "server/mcp-strict-handshake.test.ts": 7,
-    "server/meetings/meetbot.test.ts": 6,
     "server/notification-wiring.test.ts": 18,
     "server/org-library.test.ts": 12,
     "server/phone-screen/hub.test.ts": 13,

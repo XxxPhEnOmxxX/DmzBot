@@ -10,7 +10,7 @@ const phone: RequestAuth = { kind: "loopback", scopes: ["client"] };
 describe("window preferences on the server", () => {
   it("keeps what an owner's window reports, drops what the schema refuses, and pushes a change as a frame", async () => {
     const frames: Record<string, unknown>[] = [];
-    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), ownerOrAdmin: (auth) => auth.scopes.includes("admin"), windowOpen: () => true });
+    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), ownerOrAdmin: (auth) => (auth.kind !== "turn" && auth.scopes.includes("admin")), windowOpen: () => true });
     expect(await callRoute(prefs.routes, { method: "PUT", path: "/api/window-prefs", body: { values: { "appearance.skin": "daylight" } }, auth: phone })).toMatchObject({ status: 403 });
     expect(await callRoute(prefs.routes, { method: "PUT", path: "/api/window-prefs", body: { values: { "appearance.skin": "daylight", "appearance.font": "comic", "nope": 1 } }, auth: owner })).toMatchObject({ status: 200 });
     expect(prefs.read("appearance.skin")).toBe("daylight");

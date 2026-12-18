@@ -75,7 +75,7 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 
 Riscos abertos no modo servidor:
 
-- o shell de um bot não tem mais a confiança de loopback nem `service` no modo servidor (a 2026-12-13-05, Tarefa 4: `resolveLoopbackTrust` devolve `none`); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. Segue aberto o achado [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service): o auth do turno ainda sai marcado `trust: "service"` em `server/request-auth.ts`. Falha fechado (o turno nunca é dono), e a 2026-12-14-26 dá a ele representação própria no passo 4a.1;
+- o shell de um bot não tem mais a confiança de loopback nem `service` no modo servidor (a 2026-12-13-05, Tarefa 4: `resolveLoopbackTrust` devolve `none`); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. O auth do turno é próprio (`{ kind: "turn" }`, 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)): não é pessoa nem serviço local, não tem poder de dono nem de administrador, e o portão o recusa fora de `/api/internal/`;
 - `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
 - as tabelas de dados de um bot (`server/data/`, um banco por bot) são comuns a quem o usa: uma planilha carregada numa conversa privada é lida por quem mais tem o bot (2026-12-14-13).
 

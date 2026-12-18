@@ -19,7 +19,7 @@ export function taskCreationKey(
 ): string | undefined {
   const sendId = parseSendId(value);
   if (!sendId) return undefined;
-  const caller = auth.kind === "session" ? ["session", actorKey(auth)] : ["loopback", auth.trust, auth.companionDevice];
+  const caller = auth.kind === "session" ? ["session", actorKey(auth)] : auth.kind === "turn" ? ["turn"] : ["loopback", auth.trust, auth.companionDevice];
   return createHash("sha256").update(JSON.stringify([ownerId, caller, sendId])).digest("base64url");
 }
 
