@@ -2767,6 +2767,21 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Complemento (2026-12-18):** pergunta "Aprova que, ao perder a permissão de conectar contas próprias, a pessoa pare na hora de usar todas as contas dela, que ficam guardadas até ela desconectar, e que essa correção entre na 2026-12-17-55?", citação "Aprovo":
   - **4:** sem `connections.own`, nenhum turno, tela, skill, rotina ou relé usa conta própria da pessoa (MCP, apps, GitHub, rascunho e caixa de e-mail), conferido a cada uso; o que ela guardou fica guardado e volta a valer se a permissão voltar; ela pode desconectar a qualquer momento. Defeito da main corrigido na 2026-12-17-55.
 
+<a id="ditado-no-navegador"></a>
+
+## 2026-12-18 — Ditado e conversa por turnos no navegador
+
+- **Contexto:** a exec-passo-6, só lendo o código, viu que o ditado na caixa de texto e a conversa por turnos só aparecem no aplicativo de desktop (`src/lib/desktop.ts:10-14` e `:38-43`). O desktop sai no passo 6 da 2026-12-14-26 (`#sem-desktop-e-celular`). O navegador já grava pelo microfone (`src/lib/fish-speech.ts:200`), e o servidor já transcreve com a chave da pessoa (`POST /api/tts/transcribe`, `server/routes/tts.ts:91`).
+- **Pergunta:** "Aprova ligar o ditado e a conversa por turnos no navegador, numa mudança própria depois do passo 6?"
+- **Citação:** "Aprovo" (na sessão da Chefe)
+- **Escopo:** 2026-12-18-08.
+- **Validade:** permanente; o código vem depois do passo 6c da 2026-12-14-26.
+- **Efeito:**
+  - o ditado e a conversa por turnos passam a funcionar na interface web;
+  - o botão só aparece quando há microfone e uma chave de transcrição no servidor;
+  - o atalho global de fala, que era do desktop, não volta;
+  - nada muda para quem não tem chave.
+
 <a id="sem-desktop-e-celular"></a>
 
 ## 2026-12-18 — Sem aplicativo de desktop nem de celular, por enquanto
