@@ -912,7 +912,7 @@ function cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: strin
   if (auth.kind !== "session") {
     return (auth.kind === "turn" || auth.trust === "service") && behavior !== "deny" ? "A local service can only decline this request. Approve or answer it in DmzBot while signed in." : null;
   }
-  if (PER_PERSON) return allBotsSkills.cardRefusal(threadId, requestId, personKey(auth.session)) ?? personCardRefusal(auth, store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card, [threadStarters.get(threadId), cardRequesterKey(threadId, requestId)], { threadId, privateTo: teamHost.privateTo(threadId), asked: cardAskedPerson(threadId, requestId), visible: visibleTo(viewerFor(auth)), skillOwner: skillCardOwner(threadId, requestId) });
+  if (PER_PERSON) return allBotsSkills.cardRefusal(threadId, requestId, personKey(auth.session)) ?? personCardRefusal(auth, store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card, [threadStarters.get(threadId), cardRequesterKey(threadId, requestId), roomJobs.laneAsker(threadId)], { threadId, privateTo: teamHost.privateTo(threadId), asked: cardAskedPerson(threadId, requestId), visible: visibleTo(viewerFor(auth)), skillOwner: skillCardOwner(threadId, requestId) });
   const reviewed = may(auth, "bots.manage") ? undefined : store.messagesFor(threadId).find(message => message.card?.requestId === requestId && (message.card.teamMemoryRequest || message.card.outsideWrite))?.card;
   if (reviewed) return reviewed.outsideWrite ? "Only a workspace admin can save what came in from outside." : "Only a workspace admin can review shared team memory.";
   if (may(auth, "bots.manage") || !sharedMembership()) return null; const setupRefused = null; if (setupRefused) return setupRefused;
@@ -13168,7 +13168,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               senderNode: coordinator.node(internalCapability.roomHandoffId ?? generation), target: recipient, message: call.message, ...(call.answers ? { answers: call.answers } : {}), ...(standing ? { threadId: (continued ?? standing).threadId, ...(steersOwn ? { selected: true } : {}) } : {}),
               ...(internalCapability.delegatedThisTurn ? { sentThisTurn: internalCapability.delegatedThisTurn } : {}) });
             if (relayed) { if (relayed.outcome === "failed") refused.push(relayed.detail); receipts.push(relayed); continue; } if (post && !post.wake && standing) { receipts.push(leaveThreadPost(store, { from: internalSender, fromThreadId: address.threadId, deliveryId: post.deliveryId, text: call.message, to: recipient, task: standing, label: serverLine(threadLanguage(standing.threadId), "server.threads.posted", { bot: internalSender.name }) })); continue; } // no turn starts: its next run reads it
-            const lane = room && lanes ? roomJobs.openLane(room, target.threadId, target.botId, internalSender, call.message) : undefined;
+            const lane = room && lanes ? roomJobs.openLane(room, target.threadId, target.botId, internalSender, call.message, turnActors.turnActorOf(address.threadId, internalCapability.generation) ?? undefined) : undefined;
             const via = lane ? "lane" : room ? "room" : "direct";
             if (lane?.created) createdThread = lane.threadId;
             if (lane) delegatedLevel.apply(internalSender, internalCapability.threadId, internalCapability.roomHandoffId ?? generation, recipient, lane.threadId);

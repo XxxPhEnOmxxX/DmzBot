@@ -196,6 +196,46 @@ describe("a card several people read", () => {
     expect((await respond(ana, helperThread, card)).status).toBe(200);
   }, 90_000);
 
+  /** Ana asks in a room; its bot hands two jobs to teammates, which run in threads beside the room (lanes); a card opens in one. */
+  const laneCard = async (name: string) => {
+    const [lead, one, two] = [await freshBot(`${name} lead`), await freshBot(`${name} one`), await freshBot(`${name} two`)];
+    const hall = await roomOf(name, owner, [lead, one, two]);
+    const first = await launchedBy(() => post(ana, hall, `@${name} lead split the work`));
+    let receipts: { threadId?: string }[] = [];
+    const second = await launchedBy(async () => {
+      const handed = await server.answer("POST", "/api/internal/coordinate-bots", undefined, { authorization: `Bearer ${first.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}` },
+        { botIds: [one, two], message: "cut your part" });
+      receipts = (handed.body.receipts as { threadId?: string }[] | undefined) ?? [];
+      return handed;
+    });
+    const lanes = receipts.map((receipt) => String(receipt.threadId ?? "")).filter(Boolean);
+    expect(lanes.length, JSON.stringify(receipts)).toBe(2);
+    let at = "", card = "";
+    const socket = connect(second.askSocket, () => socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "Bash", input: { command: "echo hi" } })}\n`));
+    socket.on("error", () => {});
+    await expect.poll(async () => {
+      for (const threadId of lanes) {
+        const open = (await lines(threadId, ana)).find((line) => line.card?.requestId && !line.card.answered);
+        if (open) { at = threadId; card = open.card!.requestId!; return true; }
+      }
+      return false;
+    }, { timeout: 30_000 }).toBe(true);
+    return { at, card, hall };
+  };
+
+  it("follows a job a bot opened beside a room back to who asked in the room, and to no other member", async () => {
+    const { at, card } = await laneCard("Lanes");
+    await refused(bia, at, card);
+    const answered = await respond(ana, at, card);
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+  }, 90_000);
+
+  it("leaves the job's thread read by the whole room, whoever asked", async () => {
+    const { at } = await laneCard("Seen");
+    for (const who of [ana, bia, owner]) expect((await server.answer("GET", `/api/threads/${at}/messages`, who)).status).toBe(200);
+    expect(JSON.stringify((await server.answer("GET", "/api/bots?messages=0", bia)).body)).not.toContain("laneAskedBy");
+  }, 90_000);
+
   it("is answered by whoever manages bots and reads the conversation, when no active person owns the bot", async () => {
     const maker = server.cookieFor(["rooms.create"]);
     const { email } = (await server.answer("GET", "/api/identity/me", maker)).body.person as { email: string };
@@ -237,4 +277,12 @@ describe("a card several people read", () => {
     expect(roomTask.status, JSON.stringify(roomTask.body)).toBe(201);
     for (const seen of [task.body, roomTask.body, (await server.answer("GET", "/api/bots?messages=0", ana)).body, (await server.answer("GET", "/api/bots?messages=0", owner)).body]) expect(JSON.stringify(seen)).not.toContain("startedBy");
   }, 90_000);
+
+  it("keeps who asked for a room job after the server restarts", async () => {
+    const { at, card } = await laneCard("Kept");
+    await server.restart();
+    // The restart ends the turn that asked, so the card is settled; who may answer it is not.
+    for (const behavior of ["allow", "deny"] as const) expect((await respond(bia, at, card, behavior)).status).toBe(403);
+    expect((await respond(ana, at, card)).status).not.toBe(403);
+  }, 120_000);
 });

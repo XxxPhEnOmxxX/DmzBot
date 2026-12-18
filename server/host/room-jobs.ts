@@ -79,13 +79,14 @@ export function createRoomJobs({ store, coordinator, cfg, operations, speakerOf,
     return room && bulletin ? `Room bulletin of "${room.name}" (shared instructions for everyone):\n${bulletin}` : "";
   }
 
-  function openLane(room: GroupRecord, roomThreadId: string, botId: string, sender: { id: string; name: string }, brief: string) {
+  function openLane(room: GroupRecord, roomThreadId: string, botId: string, sender: { id: string; name: string }, brief: string, askedBy?: string) {
     const existing = store.workThread(botId, sender.id, roomThreadId, true);
     const snippet = brief.replace(/\s+/g, " ").trim().slice(0, 48);
     const task = existing ?? store.createTask(botId, `${room.name} · ${snippet || "room job"}`, false, undefined,
       { botId: sender.id, name: sender.name, threadId: roomThreadId, kind: "work", roomLane: true, at: Date.now() },
       undefined, undefined, store.pinGroupCwd(room.id, roomThreadId) ?? undefined);
     if (!task) throw new Error("The recipient no longer exists");
+    if (!existing && askedBy) store.setTaskLaneAskedBy(botId, task.threadId, askedBy);
     return { threadId: task.threadId, title: task.title, created: !existing };
   }
 
@@ -106,5 +107,8 @@ export function createRoomJobs({ store, coordinator, cfg, operations, speakerOf,
     return [parallel, sequential].filter(Boolean).join(" ");
   }
 
-  return { roomLineOf, advanceRound, useLanes, laneBulletin, openLane, describeRoomJobs };
+  /** Who asked in the room for the job this thread runs: they answer its cards, though it is read by the whole room. */
+  const laneAsker = (threadId: string): string | undefined => { const bot = store.botByThread(threadId); return bot ? store.taskByThread(bot.id, threadId)?.laneAskedBy : undefined; };
+
+  return { roomLineOf, advanceRound, useLanes, laneBulletin, openLane, laneAsker, describeRoomJobs };
 }
