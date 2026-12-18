@@ -85,7 +85,9 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const gate = createIdentityGate(db);
   const live = (id: string) => isSessionLive(db, id) || Boolean(db.prepare(
     `SELECT 1 FROM script_tokens t JOIN people p ON p.id = t.person_id
-    WHERE t.id = ? AND t.revoked_at IS NULL AND t.expires_at > ? AND p.state = 'active'`).get(id, Date.now()));
+    WHERE t.id = ? AND t.revoked_at IS NULL AND t.expires_at > ? AND p.state = 'active'`).get(id, Date.now()) ?? db.prepare(
+    `SELECT 1 FROM operator_credentials o JOIN people p ON p.id = o.person_id
+    WHERE o.id = ? AND o.ended_at IS NULL AND o.expires_at > ? AND p.state = 'active'`).get(id, Date.now()));
   const watch = <T>(id: string | undefined, value: T): T => {
     if (id) watched.add(id);
     return value;
@@ -108,6 +110,10 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     },
     scriptToken(token) {
       const found = gate.scriptToken(token);
+      return watch(found?.id, found);
+    },
+    operatorCredential(token) {
+      const found = gate.operatorCredential(token);
       return watch(found?.id, found);
     },
     ticket(ticket) {

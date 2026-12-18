@@ -4,7 +4,7 @@ import { PERMISSIONS, TOKEN_PERMISSIONS, type Permission } from "../../shared/id
 import { judgeRoute, findRoute, routeIsAdministrative, type Caller } from "./route-gate.ts";
 import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
 
-const person = (permissions: readonly Permission[], credential: "browser" | "token" = "browser"): Caller => ({ kind: "person", permissions: new Set(permissions), credential });
+const person = (permissions: readonly Permission[], credential: "browser" | "token" | "operator" = "browser"): Caller => ({ kind: "person", permissions: new Set(permissions), credential });
 const OWNER = person(PERMISSIONS);
 const MEMBER = person(["bots.create", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
 const AUDITOR = person(["audit.view"]);
@@ -23,6 +23,17 @@ describe("each rule against each caller", () => {
     expect(status("GET", "/api/bots", MEMBER)).toBe("allow");
     expect(status("GET", "/api/bots", NOBODY)).toBe("allow");
     expect(status("GET", "/api/threads/x/messages", STRANGER)).toBe(401);
+  });
+
+  it("never lets an operator credential through account, token creation or the table's browser-only lines", () => {
+    const operator = person(PERMISSIONS, "operator");
+    expect(status("GET", "/api/identity/me", operator)).toBe(403);
+    expect(status("POST", "/api/identity/me/tokens", operator)).toBe(403);
+    expect(status("POST", "/api/identity/reauth/password", operator)).toBe(403);
+    expect(status("POST", "/api/auth/logout", operator)).toBe(403);
+    expect(status("GET", "/api/auth/sessions", operator)).toBe("allow");
+    expect(status("POST", "/api/bots", operator)).toBe("allow");
+    expect(status("GET", "/api/bots", person([], "operator"))).toBe("allow");
   });
 
   it("keeps `account` to a browser or the app, never a script token", () => {
