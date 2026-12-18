@@ -2,7 +2,7 @@
 // message still runs in it, and nobody else's conversation starts from it.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -15,6 +15,11 @@ const launches = (): Launch[] => (existsSync(launchesFile) ? readFileSync(launch
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const closed = async () => { for (const end = Date.now() + 40_000; launches().some((launch) => alive(launch.pid)); ) { if (Date.now() > end) throw new Error("an engine stayed up"); await new Promise((resolve) => setTimeout(resolve, 250)); } };
 const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
+// A made-up password for Ana's mailbox: nothing the server writes to disk or hands to Bia's engine may carry it.
+const MARKER = "ANA_GIT_MARKER_7391";
+const dumpText = () => readFileSync(server.dumpPath, "utf8");
+const dumpPid = () => (JSON.parse(dumpText()) as { pid: number }).pid;
+const keptLaunches = () => join(dirname(server.dumpPath), "engine-launches.json");
 const mounted = () => Object.keys((JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig: { mcpServers: Record<string, unknown> } }).mcpConfig.mcpServers);
 
 let server: IdentityServer;
@@ -43,7 +48,7 @@ beforeAll(async () => {
   const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
   botId = (made.body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
-  expect((await server.answer("POST", "/api/email/accounts", ana, {}, { address: "ana@shop.example", password: "ana-mail-secret-7391", imapHost: "8.8.8.8", smtpHost: "8.8.4.4", smtpPort: 465 })).body).toMatchObject({ ok: true });
+  expect((await server.answer("POST", "/api/email/accounts", ana, {}, { address: "ana@shop.example", password: MARKER, imapHost: "8.8.8.8", smtpHost: "8.8.4.4", smtpPort: 465 })).body).toMatchObject({ ok: true });
   expect((await server.answer("PUT", `/api/team/my-connections/bots/${botId}`, ana, {}, { allowed: true })).status).toBe(200);
   await say(ana, await newThread(ana), "ANA_1");
   expect(mounted()).toContain("email");
@@ -52,22 +57,45 @@ beforeAll(async () => {
 afterAll(async () => { await server?.stop(); rmSync(dir, { recursive: true, force: true }); });
 
 describe("an engine started ahead with their own mailbox", () => {
-  it("runs their next message, and another person's conversation gets neither it nor the mailbox", async () => {
+  it("is kept per person: Bia's turn never replaces Ana's launch, and her engine is never Bia's", async () => {
+    // Bia speaks last on the bot before Ana opens a new conversation: the bot's last turn is hers, without a mailbox.
+    const biasFirst = await newThread(bia);
+    await say(bia, biasFirst, "BIA_1");
+    expect(mounted()).not.toContain("email");
+    await closed();
+
     const before = launches().length;
     const fresh = await newThread(ana);
     await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(before + 1);
+    const prestarted = launches().at(-1)!.pid;
     await pause();
     await say(ana, fresh, "ANA_2");
-    expect(launches(), "their message ran in it").toHaveLength(before + 1);
+    expect(launches(), "her message ran in it").toHaveLength(before + 1);
+    expect(dumpPid(), "her message ran in the engine started ahead for her").toBe(prestarted);
     expect(mounted()).toContain("email");
+    expect(existsSync(keptLaunches())).toBe(true);
+    expect(readFileSync(keptLaunches(), "utf8"), "no secret in the kept launches").not.toContain(MARKER);
 
-    // Whatever this server still launches for Ana's own turn has settled by now.
+    await closed();
+    const another = launches().length;
+    const second = await newThread(ana);
+    await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(another + 1);
+    const anasEngines = new Set(launches().slice(before).map((launch) => launch.pid));
     await pause();
+
+    // Bia's new conversation has no mailbox to start from, and Ana's waiting engine is not hers to take.
     const settled = launches().length;
     const theirs = await newThread(bia);
     await pause();
-    expect(launches(), "nothing starts ahead for Bia from Ana's").toHaveLength(settled);
-    await say(bia, theirs, "BIA_1");
+    expect(launches().length, "at most one for Bia, from her own launch and never from Ana's").toBeLessThanOrEqual(settled + 1);
+    await say(bia, theirs, "BIA_2");
     expect(mounted()).not.toContain("email");
-  }, 120_000);
+    expect(anasEngines.has(dumpPid()), "Bia's turn ran in an engine started for Ana").toBe(false);
+    expect(dumpText(), "nothing of Ana's secret in Bia's engine").not.toContain(MARKER);
+    expect(readFileSync(keptLaunches(), "utf8")).not.toContain(MARKER);
+
+    // Ana's waiting engine was left alone.
+    await say(ana, second, "ANA_3");
+    expect(mounted()).toContain("email");
+  }, 180_000);
 });
