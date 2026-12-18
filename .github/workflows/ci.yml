@@ -542,15 +542,9 @@ jobs:
     # docs/verification/chat-ui.md run by a machine. It downloads the pinned
     # agent-browser release (digest verified) and its Chrome, drives the real
     # <App/> against the isolated fake-engine fixture, and keeps the screenshot.
-    # TEMPORÁRIO (3d), reverter antes do merge: 36 arquivos numa máquina só a derrubaram.
-    name: renderer smoke (control-dmz ui, Ubuntu 24.04, ${{ matrix.shard }} of 2-6)
-    strategy:
-      fail-fast: false
-      matrix:
-        # Shard 1 of 6 stays empty: the repo's sequencer keeps it light for the node:test suites.
-        shard: [2, 3, 4, 5, 6]
+    name: renderer smoke (control-dmz ui, Ubuntu 24.04)
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -573,27 +567,13 @@ jobs:
         env:
           DMZ_UI_E2E: "1"
           DMZ_UI_EVIDENCE_DIR: .dmz-scratch/verify-evidence
-        # A trace of memory and Chrome processes (counts only, never arguments), a limit inside the job's, and a
-        # floor on free memory: the tests stop while the runner can still keep the log and upload the trace.
-        shell: bash
-        run: |
-          trace="$DMZ_UI_EVIDENCE_DIR/trace-${{ matrix.shard }}.log"
-          mkdir -p "$DMZ_UI_EVIDENCE_DIR"
-          ( while sleep 15; do {
-              free_mb=$(awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
-              echo "watch $(date -u +%T) free=${free_mb}MB load=$(cut -d' ' -f1 /proc/loadavg) chrome=$(pgrep -c chrome || true) node=$(pgrep -c -f '(^|/)node( |$)' || true)"
-              if [ "$free_mb" -lt 700 ]; then echo "watch: free memory under 700MB, stopping Chrome"; pkill -9 chrome || true; fi
-            } 2>&1 | tee -a "$trace"; done ) &
-          watcher=$!
-          trap 'kill "$watcher" 2>/dev/null || true' EXIT
-          timeout --signal=INT --kill-after=60 40m pnpm exec vitest run --shard=${{ matrix.shard }}/6 --maxWorkers=1 --reporter=verbose scripts/testing/control-dmz-ui.e2e.test.ts scripts/testing/bot-tools-ui.e2e.test.ts scripts/testing/thinking-timer-ui.e2e.test.ts scripts/testing/team-share-ui.e2e.test.ts scripts/testing/browser-evidence.e2e.test.ts scripts/testing/browser-fill.e2e.test.ts scripts/testing/browser-input.e2e.test.ts scripts/testing/rich-table-composer-ui.e2e.test.ts scripts/testing/computer-panel-focus-ui.e2e.test.ts scripts/testing/mobile-code-blocks-ui.e2e.test.ts scripts/testing/inline-page-height-ui.e2e.test.ts scripts/testing/room-pages-ui.e2e.test.ts scripts/testing/room-feed-ui.e2e.test.ts scripts/testing/automations-journey.ui.e2e.test.ts scripts/testing/bot-draft-visibility-ui.e2e.test.ts scripts/testing/cline-ui.e2e.test.ts scripts/testing/cloud-preview.e2e.test.ts scripts/testing/cron-routines-ui.e2e.test.ts scripts/testing/direct-coordination-ui.e2e.test.ts scripts/testing/new-group-chat-ui.e2e.test.ts scripts/testing/page-point-highlight-ui.e2e.test.ts scripts/testing/published-apps-ui.e2e.test.ts scripts/testing/reply-focus-ui.e2e.test.ts scripts/testing/routine-run-feedback-ui.e2e.test.ts scripts/testing/slack-management-ui.e2e.test.ts scripts/testing/team-access-ui.e2e.test.ts scripts/testing/team-canvas-ui.e2e.test.ts scripts/testing/team-lifecycle-ui.e2e.test.ts scripts/testing/team-map-everyone-ui.e2e.test.ts scripts/testing/team-template-ui.e2e.test.ts scripts/testing/tool-selection-ui.e2e.test.ts scripts/testing/trust-controls-ui.e2e.test.ts scripts/testing/usage-details-ui.e2e.test.ts scripts/testing/web-app-ui.e2e.test.ts 2>&1 | tee -a "$trace"
+        run: pnpm exec vitest run scripts/testing/control-dmz-ui.e2e.test.ts scripts/testing/bot-tools-ui.e2e.test.ts scripts/testing/thinking-timer-ui.e2e.test.ts scripts/testing/team-share-ui.e2e.test.ts scripts/testing/org-library-ui.e2e.test.ts scripts/testing/browser-evidence.e2e.test.ts scripts/testing/browser-fill.e2e.test.ts scripts/testing/browser-input.e2e.test.ts scripts/testing/rich-table-composer-ui.e2e.test.ts scripts/testing/computer-panel-focus-ui.e2e.test.ts scripts/testing/mobile-code-blocks-ui.e2e.test.ts scripts/testing/inline-page-height-ui.e2e.test.ts scripts/testing/room-pages-ui.e2e.test.ts scripts/testing/room-feed-ui.e2e.test.ts scripts/testing/automations-journey.ui.e2e.test.ts scripts/testing/bot-draft-visibility-ui.e2e.test.ts scripts/testing/cline-ui.e2e.test.ts scripts/testing/cloud-preview.e2e.test.ts scripts/testing/cron-routines-ui.e2e.test.ts scripts/testing/direct-coordination-ui.e2e.test.ts scripts/testing/included-hosting-ui.e2e.test.ts scripts/testing/new-group-chat-ui.e2e.test.ts scripts/testing/page-point-highlight-ui.e2e.test.ts scripts/testing/published-apps-ui.e2e.test.ts scripts/testing/reply-focus-ui.e2e.test.ts scripts/testing/routine-run-feedback-ui.e2e.test.ts scripts/testing/slack-management-ui.e2e.test.ts scripts/testing/team-access-ui.e2e.test.ts scripts/testing/team-canvas-ui.e2e.test.ts scripts/testing/team-lifecycle-ui.e2e.test.ts scripts/testing/team-map-everyone-ui.e2e.test.ts scripts/testing/team-template-ui.e2e.test.ts scripts/testing/tool-selection-ui.e2e.test.ts scripts/testing/trust-controls-ui.e2e.test.ts scripts/testing/usage-details-ui.e2e.test.ts scripts/testing/web-app-ui.e2e.test.ts
       - name: Upload the renderer screenshot
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: control-dmz-ui-chat-screenshot-${{ matrix.shard }}
+          name: control-dmz-ui-chat-screenshot
           path: |
-            .dmz-scratch/verify-evidence/trace-*.log
             .dmz-scratch/verify-evidence/chat-ui.png
             .dmz-scratch/verify-evidence/thinking-timer-anchored.png
             .dmz-scratch/verify-evidence/share-team-dialog.png
