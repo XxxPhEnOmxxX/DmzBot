@@ -1305,12 +1305,10 @@ describe("the installer's limits", () => {
 });
 
 describe("the installer's e2e", () => {
-  it("updates from an image without the sandbox that the workflow builds, never from a published one", () => {
+  it("is held to the installer's contract in scripts/testing/deploy-e2e.test.ts, and never installs an image of its own naming", () => {
     const e2e = readFileSync(join(ROOT, "deploy", "e2e", "run.sh"), "utf8");
-    const workflow = readFileSync(join(ROOT, ".github", "workflows", "server-installer.yml"), "utf8");
-    expect(e2e).not.toMatch(/OLD_IMAGE:-[^}]/);
-    expect(e2e).toContain('if [ -n "${DMZ_INSTALL_IMAGE:-}" ] && [ -z "${OLD_IMAGE:-}" ]; then');
-    expect(workflow).toContain("ENV DMZ_SERVER_IMAGE=0");
-    expect(workflow).toContain("OLD_IMAGE: ${{ steps.image.outputs.old_image }}");
+    expect(e2e).not.toContain("DMZ_INSTALL_IMAGE");
+    expect(e2e).not.toContain("OLD_IMAGE");
+    expect(script).not.toContain("DMZ_INSTALL_IMAGE");
   });
 });
