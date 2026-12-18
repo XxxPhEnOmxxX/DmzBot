@@ -2,20 +2,20 @@
 
 Mudança 2026-12-14-26 (remoção). [Spec](../specs/2026-12-14-retirar-modo-local.md) aprovada em 2026-12-14 ([decisions.md#spec-da-14-26-aprovada](../../../changes/decisions.md#spec-da-14-26-aprovada)); [ADR 0016](../../../architecture/decisions/0016-somente-modo-servidor.md) aceita; [grilling](../../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md) Q295 a Q336.
 
-**Objetivo:** um modo só, o servidor da empresa; o desktop vira cliente; testes, desenvolvimento e CI no modo servidor.
+**Objetivo:** um modo só, o servidor da empresa; o desktop sai (decisão de 2026-12-18, passo 6); testes, desenvolvimento e CI no modo servidor.
 
 **Arquitetura aprovada:** a da spec, sem decisão nova aqui. Um desvio volta à spec antes de continuar.
 
 **Insumos com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra no checkout principal, `.superpowers/sdd/2026-12-14-26-retirar-modo-local/`) (base `a21b1ae96b`; as linhas deslocam depois da 05 e da 13-06, então servem para achar, não para editar às cegas):
 - mapa dos passos 2 a 5 (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-2-a-5.md`) (citado como **M1 §n**);
-- mapa dos passos 6a, 6b e 7 (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-6a-6b-7.md`) (**M2 §n**);
+- mapa dos passos 6a, 6b e 7, que o passo 6 novo usa como insumo (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-6a-6b-7.md`) (**M2 §n**);
 - experimento da Q313 (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/experimento-q313.md`) (**EXP**);
 - os inventários na mesma pasta.
 
 ## Restrições globais
 
 - **Ordem:** começa depois do merge da 2026-12-13-05 e da 2026-12-13-06 (Q329), salvo o passo 2, que começa logo depois do merge da 05, em paralelo com a 13-06 (Q337). Na divisão com a 13-06, a fixture, `scripts/control-dmz*` (inclusive `control-dmz.ts:225-234`) e `scripts/testing/preview-fixture.ts` são do passo 2; o mapa de conflitos fica no scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`. Antes da primeira tarefa de cada passo, `git ls-files` confere o que a 13-06 já levou, e a lista “fica (modo local, 14-26)” do ledger dela entra no ledger desta mudança.
-- **Git:** um PR por passo, na ordem 1, 2, 3, 4a, 4b, 6a, 5, 6b, 7; o passo 3 tem quatro PRs.
+- **Git:** um PR por passo, na ordem 1, 2, 3, 4a, 4b, 6, 5, 7; o passo 3 tem quatro PRs.
   - Branch `dev/2026-12-14-26-p<passo>-<slug>`, saída da `main` depois do merge do passo anterior. O passo 1 pode correr junto com o 2, porque os arquivos são outros.
   - Commits `tipo(contexto): resumo (2026-12-14-26)`, autoria Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria.
   - `gh` sempre com `--repo XxxPhEnOmxxX/DmzBot`.
@@ -42,7 +42,7 @@ Mudança 2026-12-14-26 (remoção). [Spec](../specs/2026-12-14-retirar-modo-loca
 
 ### Tarefa 1.2: charters
 - **Arquivos:** `docs/contexts/*/context.md` de Servidor e conversas, Identidade e acesso, Interface e desktop, Distribuição e operação, Integrações e serviços auxiliares e Provedores e ferramentas; o `ROADMAP` só se citar o modo local.
-- **Mudança:** um modo só, o desktop como cliente e o que saiu. Não muda a descrição do shell (ponte e capabilities): isso é do 6a e do 6b.
+- **Mudança:** um modo só, o desktop como cliente e o que saiu. Não muda a descrição do shell (ponte e capabilities): isso saiu com o desktop (passo 6).
 - **Conferência:** `git grep -niE "modo local|servidor local|loopback|pareamento|embutid" docs/contexts/*/context.md` só com menções históricas ou do que o passo 6 ainda trata.
 - **Commit:** `docs(plataforma): charters com um modo só (2026-12-14-26)`.
 
@@ -178,7 +178,7 @@ A, B e C correm em paralelo. Ficam em comum, na junção: `routes/computers.ts` 
 - **Arquivos:**
   - os quatro módulos de M2 §0 A1 vão para `server/` ou `shared/`, com os testes;
   - os auxiliares de A2 (`server-address.mjs`) e `QUIET_MS` (M2 §2.1, RD3);
-  - novo `scripts/testing/electron-import-ratchet.test.ts`, com a lista fechada dos imports `../electron/` vindos de `server/`, `shared/`, `src/` e `scripts/`. A lista inclui `launch-probes.mjs` (usado por `server/perf/launch-probe.ts`, que fica) e `browser-pane-wire.mjs` (usado por `server/browser/pane/` e `server/browser/cookies/requests.ts`; é o painel nativo, perda aceita em C-17, e sai com o 6a).
+  - novo `scripts/testing/electron-import-ratchet.test.ts`, com a lista fechada dos imports `../electron/` vindos de `server/`, `shared/`, `src/` e `scripts/`. A lista inclui `launch-probes.mjs` (usado por `server/perf/launch-probe.ts`, que fica) e `browser-pane-wire.mjs` (usado por `server/browser/pane/` e `server/browser/cookies/requests.ts`; é o painel nativo, perda aceita em C-17, e sai com o 6).
 - **Teste vermelho:** a catraca nova com a lista-alvo falha antes da mudança.
 - **Commit:** `refactor(plataforma): módulos usados pelo servidor saem de electron/ (2026-12-14-26)`.
 
@@ -186,7 +186,7 @@ A, B e C correm em paralelo. Ficam em comum, na junção: `routes/computers.ts` 
 Uma tarefa e um commit por folha, `refactor(<contexto>): retirar <folha> (2026-12-14-26)`, cada um com as rotas, as linhas `off`, os testes, os usos no `index.ts` e as catracas que baixam. A ordem de execução é a dos lotes acima.
 
 Para todas as folhas:
-- a interface (`src/`) que chama as rotas retiradas fica até o 6a ou o 7;
+- a interface (`src/`) que chama as rotas retiradas fica até o 6 ou o 7;
 - testes de `src/` que quebrarem por import saem com o que cobrem;
 - **prova de que nada se perde:** cada lote roda, antes e depois, os testes nomeados nele. Onde nenhum teste cobre a ligação, o executor escreve primeiro um teste do modo servidor, verde antes da retirada. Um e2e novo com `startIdentityServer` entra em `RENDERER_TESTS_ELSEWHERE` de `scripts/ci-scope.mjs`.
 
@@ -305,36 +305,77 @@ Arquivos: M1 §4.7. Um commit por item, compilando, nesta ordem:
 
 **Gate do 4b:** o de 4a, mais os critérios de aceite da spec que dependem só do servidor.
 
-## Passo 6a — desktop sem servidor (PR 6a)
+## Passo 6 — retirar o desktop (PR 6)
 
-> **Revisto em 2026-12-18 ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)):** não haverá desktop por enquanto. Os passos 6a e 6b viram um passo só, "6 — retirar o desktop" (sai `electron/` inteiro, com empacotamento, lançamento para Windows, testes, catracas, a skill `windows-release` e a ponte do desktop em `src/`), depois do 4b. O passo 6 é replanejado a partir desta nota; o texto abaixo fica como registro do que o 6a e o 6b previam.
+> **Decisão de 2026-12-18 ([decisions.md#sem-desktop-e-celular](../../../changes/decisions.md#sem-desktop-e-celular)):** não há desktop nem celular por enquanto. Este passo substitui o 6a e o 6b. O código fica no histórico do git; voltar a ter cliente nativo é outra mudança, com ADR própria.
 
-Pré-condições, conferidas na primeira tarefa: a catraca de imports de `electron/` só com a lista permitida; a 13-06 fora; o 4b na `main`. A ordem é a de M2 §2.8, um commit por item:
-1. **6a.1:** o início do app.
-   - Mudam `start-place.mjs` e `app.whenReady` em `main.mjs`; “Adicionar pelo link” navega para a origem, e `ownEnvironmentId` passa a `null` (M2 §0 A7).
-   - Teste vermelho: em `start-place.node-test.mjs`, sem servidor salvo abre a página estática, e com um servidor `https:` salvo abre esse servidor.
-   - Teste vermelho: `main-navigation` garante que nada navega para `127.0.0.1`.
-2. **6a.2 a 6a.6:** saem os grupos S1 e S9, S2, S3 e S5, S4 e S6, e S7 com o `src/` de M2 §2.3. Saem também, vindos da 13-06: o handler `workspaces:tailscale-peers` (`cloud-rail.mjs`), `tailscalePeers` no `preload.cjs`, `src/components/devices/use-tailscale-peers.ts` e a lista de pares do `PlaceAddSheet.tsx` (Q346), e os ramos de `cloudAccount` em `main.mjs` que a 13-06 deixou (Q347). Junto saem `ogb.d.ts`, a entrada `rail` do `vite.config.ts`, as prévias, os smokes e os `verify-*` de M2 §2.6, e os testes de M2 §2.5.
-3. **6a.7:** encolhem `preload.cjs`, `menu.mjs`, `environments.cjs`, `server-address.mjs`, `server-probe.mjs`, `launch-probes.mjs`, `diagnostics.mjs`, `save-file.mjs`, `desktop-prefs.mjs`, `capabilities.cjs`, `updater.mjs` e `error-pages.mjs` (M2 §2.1).
-4. **6a.8:** catálogo.
-   - Saem as `native.*` órfãs e as chaves das telas retiradas, com `node scripts/generate-locale.mjs --record-hashes`.
-   - Passam `native-keys.test.ts` e `sent-keys.test.ts`.
-5. **6a.9:** empacotamento (M2 §2.2).
-   - Mudam `electron-builder.yml` (só o NSIS), `package.json`, `package-win.yml` e `release.yml`.
-   - Saem `after-pack.mjs`, `build/`, `package-linux.yml` e os jobs `windows-cua` e `package-linux`.
-   - O job `electron-smokes` perde o servidor empacotado e passa a rodar em Linux com `xvfb-run`.
-6. **6a.10:** catracas (`file-size-ratchet` do `main.mjs`, `upstream-ref-ratchet`), o charter de Interface e desktop no que descreve o shell, o de Distribuição e operação, e a skill `windows-release`.
+**Objetivo:** não restar `electron/`, empacotamento, lançamento de instalador, job de CI, skill, ponte `window.ogb` (produtora e tipos importados de `electron/`) nem chave `native.*`. O produto é o servidor com a interface web; a release é o rascunho com as notas e a imagem do servidor.
 
-**Verificação do 6a:**
-- `pnpm test:electron` e `pnpm check:electron` no Windows;
-- `pnpm package:win` sem `resources/server` nem `resources/ui`;
-- o instalador abre a página estática;
-- “Adicionar pelo link” com uma URL `https:` abre o login, com a VM da 12-09 quando existir; antes dela, o executor registra o que não pôde ver;
-- o Code Review confere a lista “sai” contra `git ls-files`.
+**Pré-condições (primeira tarefa, registradas no ledger):**
+1. 4b na `main`; lotes B, C, D e E do 4a na `main`.
+2. A catraca `electron-import-ratchet`: `server/` só com `browser-pane-wire`, `launch-probes` e `server-address` (tabela A.2); `shared/` só em teste; qualquer outro módulo é falha do lote responsável, e o passo para e pergunta.
+3. `git grep -nE "DMZ_DESKTOP_PARENT|DESKTOP_MANAGED|desktop-entry" -- server shared` vazio (4b.1/4b.2/4b.8) e `bundle-server.mjs` sem `desktop-entry.mjs`.
+4. O que o 4b já tirou do ledger não se repete aqui: testes de `electron/` que sobem servidor embutido (`local-computer-grant`, `server-child-launch`, `server-install-plan`, `server-supervisor`, `system-proxy`), `smoke-approval-modes`, `smoke-login-handoff`, `smoke-phone-relay-auth` e o ramo `electron-smokes` do servidor empacotado. O executor lista no ledger o que faltar.
+5. Lista "sai" do ledger: `git ls-files electron electron-builder.yml build rail.html .github/workflows/package-*.yml` e as tabelas A.2 a A.4, conferidas por `git ls-files` na hora (o Code Review confere a mesma lista).
+
+**Ordem dos commits** (`tipo(contexto): resumo (2026-12-14-26)`, um por item, cada um compilando e com a suíte focada verde; a catraca `electron-import-ratchet` é a que encolhe a cada commit, nunca cresce):
+
+1. **6.1** `refactor(plataforma): o que o servidor e a web ainda usam de electron/ muda de lugar`
+   - `launch-probes.mjs` (+ teste) para `server/perf/`; `app-link.mjs` e `onboarding-record.mjs` (+ testes) para `shared/`; `color-dot` conforme A.2; `server/headless/connect.ts` passa a `shared/server-origin.mjs`.
+   - Teste vermelho: `electron-import-ratchet` com `server`, `shared` e `packages` vazios (falha antes, verde depois).
+   - Prova: `perf/launch-probe`, `ThreadRefs`, `lib/onboarding`, `server/themes.ui.e2e` e `shared/local-apps.test` verdes; os testes movidos mantêm as mesmas afirmações (o invariante do id de `app-link` vai com o teste de igualdade com `LOCAL_APP_ID`).
+2. **6.2** `refactor(navegador): sai o painel nativo do navegador do desktop`
+   - Saem `server/browser/pane/` (`backend`, `endpoint`, `link`, `testing/`, `pane.test`), `cookies/requests.ts` e os testes que leem `main.mjs`/`PANE_PARTITION` (`cookies.test`, `import-flow.test`); `host/browser.ts` perde `paneLink`, `PaneBackend` e `cookieRequests`; `engines.ts` perde `pane`. Perda aceita em C-17.
+   - Prova de que nada que fica quebrou: `host/browser.test.ts`, `browser/engines`, `browser/egress/*`, `browser-live.e2e` e o `server/perf/disk-categories` (que cita `pane/backend.ts marksDir`) verdes; o executor nomeia no ledger o equivalente de cada invariante dos testes do painel que saem (Q318).
+3. **6.3** `refactor(interface): saem trilho, lugares e servidores salvos` (grupo M2 §2.3)
+   - `rail.tsx`, `rail.html`, entrada `rail` do `vite.config.ts`, `ChromeRail*`, `PlacesRail`, `PlaceAddSheet`, `ServerList`, `lib/{places,place-look,other-server,places-together,chrome-rail}`, `PlaceLookCard`, `SwatchRadios` (se só o trilho o usa), `use-tailscale-peers`, prévias e `.html` (`places-`, `one-home-`, `together-`, `devices-`, `lives-on-`), `scripts/testing/rail-preview.tsx`, os testes de `src/` que importam esses módulos; chaves de catálogo das telas, com `node scripts/generate-locale.mjs --record-hashes`.
+   - Prova: `Sidebar`, `HomeScreen`, `Settings` e `onboarding` (chamadores) com seus testes; `pnpm build` e `i18n:check`.
+4. **6.4** `refactor(interface): saem empréstimo, organização, backups e instalação de servidores`
+   - `LendComputerSwitch`, `use-lend-computer`, `ComputerSharingSettings`, `RemoteComputerSection`, `LendingActivity`, `OrganizationSettings`, `CompanyBackupSettings`, `OrganizationIdentity`, `use-organization-branding`, `lib/org-library`, `OrganisationRow`, `devices/ServerSetup`, `SshHostCombobox`, `UpdateAll`, `lib/update-all`, `ServerPairingCard`, `lib/server-setup-request`, `TalkShortcutRow`, partes de `AddDevicePanel`/`DevicesPage`, prévias (`lend-`, `phone-relay-`...) e chaves. `OrganisationRow`, `use-organization-branding` e `org-library`: se a marca da empresa vem do servidor (identidade), **ficam** e perdem só o import de `managed-desktop`; decidir pelo uso e registrar.
+   - Prova: onboarding, Configurações e `DevicesPage` (o que sobrar dele) com testes; a faixa do `docs/organization-branding.md`.
+5. **6.5** `refactor(interface): src/ deixa de importar electron/`
+   - Os módulos restantes da tabela A.2 (`home-window`, `desktop-prefs`, `cloud-operation`, `desktop-notifications`...). `ogb.d.ts` perde todo `import` de `electron/` (tipos inline ou saem com o leitor) e as chaves das telas retiradas; **as leituras `window.ogb?.x` das telas que ficam permanecem até o passo 7** (A.6).
+   - Teste vermelho: a catraca com `src`, `scripts` e `packages` esperados vazios, exceto `scripts` (lista do 6.7).
+6. **6.6** `chore(distribuicao): CI e workflows sem desktop`
+   - `ci.yml`, `ci-scope.mjs`, `docs/ci.md`, `package-win.yml`, `package-linux.yml`, `windows-defender-check.yml`, `browser-vendor-windows.yml`, `shared-terminal-smoke.yml`: itens e jobs da A.4. Vem **antes** de `electron/` sair para o CI nunca apontar para arquivo apagado.
+   - Testes vermelhos (a expectativa muda primeiro): `scripts/ci-workflow.test.ts` (`requiredRuntimeJobs` sem `windows-cua` e `electron-smokes`; o job de macOS e o gate; `buildRuns` sem `check:electron`; o teste de paridade de `package-win` e do defender; o do `shared-terminal-smoke`) e `scripts/ci-scope.test.ts` (as linhas de `electron/`, `build/`, `electron-builder.yml`, `rail.html`).
+   - O que o CI deixa de provar: instalador e empacotamento (sem desktop não há o que empacotar), ver riscos.
+7. **6.7** `chore(distribuicao): release sem instalador`
+   - `release.yml` perde o job `windows` e tudo que o `assemble` faz com o instalador; o rascunho passa a ter as notas (`docs/releases/<versão>.md`) e a referência à imagem. `docs/releasing.md` reescrito sem Windows, SmartScreen e `SHA256SUMS`; skill `windows-release` apagada.
+   - Teste vermelho: `ci-workflow.test.ts` (jobs de `release.yml` = `assemble`, `ci`, `image`, `prepare`; `assemble.needs` sem `windows`; sem `upload` do `.exe`); `release-ci.test.ts` fica verde sem mudar.
+8. **6.8** `refactor(plataforma): scripts e testes que dependiam de electron/ saem`
+   - Scripts e testes de A.4 que importam `electron/` ou o empacotamento (`smoke-*`, `verify-*`, `bench-*`, `cua-*`, `prepare-*` conferidos, `check-electron.mjs`, `deploy/e2e/ssh-install*.mjs`, `own-server-link-ssh.mjs`, `scripts/testing/{dictation-preview,own-home-fixture,...}`), e as linhas de `package.json` que os chamam (`test:electron` já sem `electron/*.node-test.mjs`: se `shared/` ainda tiver `*.node-test.mjs` o script vira `test:node` com só `shared/`).
+9. **6.9** `refactor(plataforma): sai electron/ inteiro`
+   - `git rm -r electron/ electron-builder.yml build/`, `scripts/{after-pack,...}` restantes, o catálogo `native.*` inteiro (461 chaves, `--record-hashes`) e `src/locales/native-keys.test.ts`, no **mesmo commit**: a catraca exige chave usada por `electron/`, então chaves e código não saem em commits separados. `sent-keys.test.ts` (que lê `native-text.cjs`), `pt-br-voice.test.ts` e `vocabulary.test.ts` perdem as referências a `native.*`.
+   - `package.json`: sem `main`, `desktopName`, scripts `dev:desktop`, `test:electron`, `check:electron`, `bench:desktop`, `build:{speech,cua,cua:win,cua:linux,cua:linux:offline,android-tools,cloudflared,browser,updater}`, `smoke:{browser,cua-win,cua-win-lend,deb-command,linux-update,linux-package,cua-x11-input}`, `package*`, `test:cua*`; `test` fica `vitest run && pnpm test:packaged-server` (conferir o 4b.8); `typecheck` e `build` já sem companion/electron. `pnpm-workspace.yaml` perde `electron` de `allowBuilds`/`onlyBuiltDependencies`. Dependências que saem: `electron`, `electron-builder`, `electron-updater`, `@trycua/cua-driver` (cada uma conferida com `git grep` e `pnpm why`; **nenhuma dependência nova**). `pnpm-lock.yaml` regenerado com `pnpm install --lockfile-only` e o diff do lockfile só remove.
+   - `.gitignore`, `.dockerignore`, `.oxlintrc.json`, `scripts/clean.mjs`, `vite.config.ts`, `.github/ISSUE_TEMPLATE/*`, `.oss-scanner/*` sem as linhas de `electron/`.
+   - Prova de que nada que fica quebrou: `pnpm typecheck`, `pnpm build`, `pnpm build:server`, `pnpm test:packaged-server`, `docker build` focado se o `Dockerfile` ou `bundle-server.mjs` mudaram, e `scripts/docker-image.test.ts`.
+10. **6.10** `test(plataforma): catracas sem desktop`
+    - `electron-import-ratchet.test.ts` vira `no-desktop-ratchet.test.ts` (ver "Catracas"). `check-layer-imports.mjs` perde a camada `electron`; `file-size-ratchet` perde `electron/main.mjs` e `data-dir-lease.node-test.mjs`; `upstream-ref-ratchet` perde `electron` e `electron-builder.yml` de `ROOTS`; `comment-history`, `analytics-docs` e `grok-bot-retired` deixam de ler `electron/`; `pre-push-check.test.ts` troca o exemplo.
+11. **6.11** `docs(servidor): ADRs, charters e guias descrevem o servidor sem desktop`
+    - ADRs 0009, 0016, 0005, 0012, 0002 (e notas em 0001, 0007, 0008) e o README das ADRs; charters de Interface e desktop, Distribuição e operação, Identidade e Provedores (A.5); `README.md`, `CONTRIBUTING.md`, `pull-requests.md`, `docs/ci.md`, `docs/releasing.md`, `SECURITY.md`, `ROADMAP.md`. O restante de `docs/` e `apps/docs` fica no 7.6 e 7.7. `AGENTS.md` só depois da aprovação do usuário (dúvida 1).
+
+**Catracas.**
+- **Nova, no 6.10:** `scripts/testing/no-desktop-ratchet.test.ts`, que substitui `electron-import-ratchet`: (a) `git ls-files electron electron-builder.yml build rail.html` vazio; (b) nenhum arquivo rastreado fora de `docs/` e `.superpowers/` importa `electron/` nem `electron`, e `package.json` não tem `electron*`, `main`, `package:*` nem `@trycua/cua-driver`; (c) nenhum workflow cita `electron-builder`, `package-win`, `NSIS`, `windows-cua` ou `electron-smokes`; (d) `en.json` e `pt-br.json` sem chave `native.*`; (e) `window.ogb` só nas leituras que o 7 ainda não varreu: lista fechada, que só diminui (o 7 a zera). É retirada, mas a catraca impede o retorno em silêncio, e o teste de (e) é o contrato com o passo 7.
+- **Ajustadas:** `check-layer-imports` (sem camada), `file-size-ratchet`, `upstream-ref-ratchet`, `store-read-ratchet` (só se um arquivo mudar), `fixture-mode-ratchet` (já saiu no 4b.7).
+- **Apagadas:** `electron-import-ratchet` (vira a nova), `native-keys.test.ts`; do `ci-workflow.test.ts` os blocos de `package-win`, defender, `shared-terminal-smoke` e do job `windows` do release.
+
+**Gate e verificação do passo 6:**
+- `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check`, `pnpm check:layers`, `pnpm build`, `pnpm build:server`, `pnpm test:packaged-server`, as catracas, os testes focados de cada commit com `--maxWorkers=2`; `full-ci` e CI verde.
+- Prova da web: `scripts/ui-smoke`/`ui-smoke` do CI (renderer sem `window.ogb`); `verify-dmz` com a fixture do modo servidor: abrir o login, entrar como dono e como uma pessoa, uma conversa, Configurações, Computadores, a barra lateral, em Marinho e Marfim, larga e estreita (as telas que o passo toca).
+- O instalador não existe mais: não há verificação no Windows para o produto. O desenvolvimento no Windows segue por `windows-fora-do-ci`.
+- Code Review (#8) confere a lista "sai" contra `git ls-files` e a lista "fica" (A.3) contra `git grep`.
+
+**Riscos.**
+- O CI deixa de provar o empacotamento, o instalador e a ponte (`window.ogb`), por não existirem mais. Não há perda de função do servidor: as provas que o desktop dava ao servidor (`packaged-server`, `bundle-server`) ficam, no modo servidor, do 4b.8.
+- A release passa a ter só notas e imagem (rascunho sem arquivos). O `docker.yml` ainda só publica com o repositório privado (ADR 0009 item 5).
+- `src/` ainda tem 231 arquivos de produto e ~499 de teste que citam `ogb`. Tirar tudo neste PR dobraria uma revisão de 570+ arquivos removidos; a web já roda com `window.ogb` indefinido, então os ramos são inertes. O 6 corta o produtor, os tipos importados e as telas; o 7 varre as leituras. **Desvio de leitura da decisão** (que cita "a ponte do desktop em `src/`" no passo 6): a catraca (e) torna a divisão explícita.
+- Deixar um módulo de `electron/` que o servidor ainda use (surpresa tipo A1 do M2): pré-condição 2 e a catraca pegam antes do `git rm`.
+- Perda aceita (já registrada): painel nativo, cookies importados do painel, atalho de fala, backup da empresa no desktop, instalação de servidor por SSH do desktop.
 
 ## Passo 5 — CLI e `deploy/` (PR 5)
 
-Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5.
+Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5. Depois do passo 6: `server/headless/connect.ts` já usa `shared/server-origin.mjs` e some com `connect --code`; `deploy/e2e/ssh-install*.mjs` e `own-server-link-ssh.mjs` saíram no 6.8 (não no 5); `scripts/doctor.mjs` perde Tailscale ou sai com o lote E; o 5.4 soma os testes que o 6 apagou.
 
 1. **5.1:** CLI.
    - Saem `dmzbot`/`start`/`setup`, `service`, `login` e `connect --code` do headless, `cli-usage`, `caddy*`, `custom-domain*` e `cli-reach`.
@@ -352,41 +393,12 @@ Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5.
 3. **5.3:** pacote npm. Saem `npm-package.yml`, `scripts/build-npm-package.mjs` e `deploy/update-npm.sh`.
 4. **5.4:** catracas e `vitest-shard-weights.json`.
 
-## Passo 6b — desktop cliente (PR 6b)
-
-> **Revisto em 2026-12-18 ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)):** não haverá desktop por enquanto. Os passos 6a e 6b viram um passo só, "6 — retirar o desktop" (sai `electron/` inteiro, com empacotamento, lançamento para Windows, testes, catracas, a skill `windows-release` e a ponte do desktop em `src/`), depois do 4b. O passo 6 é replanejado a partir desta nota; o texto abaixo fica como registro do que o 6a e o 6b previam.
-
-Depois da Tarefa 6 da 2026-12-12-09 (`shellApi`). Arquivos e testes: M2 §3.1 a §3.3, um commit por item.
-
-1. **6b.1:** constante da shell e leitura do `shellApi`.
-   - Teste vermelho nos três casos: `min`, `minSecure` e sem `shellApi`.
-2. **6b.2:** só `https:`, com `http://localhost` e `http://127.0.0.1` fora do empacotado.
-   - Teste vermelho em `server-address.node-test.mjs` e `server-probe.node-test.mjs`.
-3. **6b.3:** partição por servidor; esquecer o servidor limpa só a partição dele.
-   - Teste vermelho em `main-navigation`.
-4. **6b.4:** preload com as 11 chaves, contrato novo e catraca de canais. Saem `local-origin.cjs` e `capabilities.cjs`.
-   - Testes vermelhos em `preload.node-test.mjs`, `preload-contract.node-test.mjs` e na catraca nova.
-5. **6b.5:** as quatro páginas estáticas e a revisão da tela de partida.
-   - Antes do código: mockup de cada página em Marinho e Marfim, larga e estreita, levado ao usuário para aprovação, e Impeccable no que for aprovado.
-   - Teste vermelho em `error-pages.node-test.mjs`: CSP fechada, sem script remoto e textos do catálogo.
-6. **6b.6:** menu nativo com servidores e preferências.
-   - Teste vermelho em `menu.test.mjs`.
-7. **6b.7:** downloads, deep links e `openExternal`.
-   - Testes vermelhos nos testes de cada módulo.
-8. **6b.8:** smoke do cliente com Electron real sobre a fixture no modo servidor, no CI em Linux e no Windows pela verificação local.
-9. **6b.9:** catálogo das páginas novas e o charter de Interface e desktop (ponte de 11 chaves, sem capabilities).
-
-**Verificação do 6b:**
-- conferência na tela das páginas, em Marinho e Marfim, larga e estreita;
-- o instalador conecta à VM da 2026-12-12-09 (Q327);
-- o usuário testa o desktop cliente contra a VM.
-
 ## Passo 7 — interface e documentação (PR 7)
 
 Arquivos: M2 §4, na ordem de §4.7.
 
-1. **7.1:** `ogb.d.ts` e `src/lib/desktop.ts` ficam com as 11 chaves; `remoteClient` e `localDesktopPage` são resolvidos. Um commit por pasta, compilando.
-2. **7.2:** as leituras de chaves fora do conjunto perdem o ramo da ponte.
+1. **7.1:** todas as leituras de `window.ogb`, `remoteClient` e `localDesktopPage` saem; `ogb.d.ts`, `src/lib/desktop.ts`, `remote-desktop.ts` e `askResetBridge` somem; `windowChrome` e `dictation` deixam de vir de `platform`. Um commit por pasta, compilando.
+2. **7.2:** as leituras de `window.ogb` que restarem perdem o ramo; a lista fechada da catraca (e) do `no-desktop-ratchet` (passo 6) chega a zero e a linha sai.
 3. **7.3:** o campo `scopes` sai do fio (`/api/auth/session`, `identity-me`, `shared/`) e do cliente (`SessionState`, `isOwnerOrAdmin`, `useOwnerOrAdmin` e seus leitores passam a permissões), no mesmo commit. Saem as telas que sobraram: CUA e Android do desktop, celular, pareamento (inclusive a chamada a `/api/auth/cli-login`), aba App, extensão, meetbot, frota, bot-link e backup.
 4. **7.4:** prévias e testes.
 5. **7.5:** catálogo.
@@ -399,10 +411,10 @@ Arquivos: M2 §4, na ordem de §4.7.
 
 ## Efeitos e segurança
 
-- **Dados:** nenhum dado é lido, gravado ou apagado fora das pastas temporárias de teste. A limpeza da máquina do usuário é o tempo 2, só a pedido, com alvo nomeado e backup conferido.
-- **Dependências:** nenhuma nova. Pacote sem uso sai do `package.json` e do lockfile no passo que o deixar sem uso (por exemplo, os do celular no 4a e os do empacotamento de macOS e Linux no 6a).
+- **Dados:** nenhum dado é lido, gravado ou apagado fora das pastas temporárias de teste. A limpeza da máquina do usuário é o tempo 2, só a pedido, com alvo nomeado e backup conferido; isso inclui a pasta `userData` do desktop (estado de janela, `environments.json`), que fica na máquina da pessoa.
+- **Dependências:** nenhuma nova. Pacote sem uso sai do `package.json` e do lockfile no passo que o deixar sem uso (por exemplo, os do celular no 4a e os do desktop e do empacotamento no 6: `electron`, `electron-builder`, `electron-updater` e `@trycua/cua-driver`).
 - **Serviços:** nenhum serviço real. O SMTP aponta para uma porta fechada, e o motor é o falso.
-- **Segredos:** nenhum em teste, log, commit ou argumento de processo. Os testes de catraca de credenciais seguem verdes em todo passo.
+- **Segredos:** nenhum em teste, log, commit ou argumento de processo. Os testes de catraca de credenciais seguem verdes em todo passo. O app empacotado deixa de guardar chaves (`SECURITY.md` muda no 6.11).
 - **Git:** sem push na `main`, sem force push, sem apagar branch ou worktree sem pedido e sem rodar workflow de novo sem pedido, salvo a re-execução única da ADR 0006, item 7.
 - **Subagentes:** nenhum.
 
@@ -421,4 +433,4 @@ Arquivos: M2 §4, na ordem de §4.7.
   - os critérios de aceite da spec, conferidos e colados no relatório;
   - o relatório final (`docs/contexts/_templates/report.md`);
   - a linha da 2026-12-14-26 vira `entregue`.
-- A saída é o teste do usuário na VM da 2026-12-12-09: web e app do Windows.
+- A saída é o teste do usuário na VM da 2026-12-12-09: pela web.
