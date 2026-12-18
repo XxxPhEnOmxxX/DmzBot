@@ -36,7 +36,7 @@ artwork/avatars
 # (keep workspace manifests needed by `pnpm install --frozen-lockfile`)
 apps/docs/**
 !apps/docs/package.json
-# electron/ and companion/ stay: the server and the web app import many of their modules.
+# electron/ stays: the server and the web app import many of their modules.
 electron/resources/cloudflared*
 ios
 android

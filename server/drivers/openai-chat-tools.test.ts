@@ -1708,7 +1708,7 @@ describe("a turn with the person's Windows computer, the built-in browser and th
     const warn = console.warn;
     console.warn = () => {};
     try {
-      await f.start({ integrations: integrations(51, { composio: catalog(syntheticToolNames("router", 14)), device: catalog(syntheticToolNames("phone", 23)) }) });
+      await f.start({ integrations: integrations(51, { composio: catalog(syntheticToolNames("router", 14)), email: catalog(syntheticToolNames("mail", 23)) }) });
       expect(await f.completed()).toMatchObject({ ok: true });
     } finally { console.warn = warn; }
     const names = f.requests[0].tools!.map((tool) => tool.function.name);
@@ -1719,29 +1719,29 @@ describe("a turn with the person's Windows computer, the built-in browser and th
 
   it("says which tools the search holds only when the model calls one of them directly, once per turn", async () => {
     const f = await fixture((_body, response, round) => {
-      if (round === 1 || round === 2) sse(response, [chunk({ tool_calls: [toolCall("device_phone_1", "{}", `call-${round}`)] }, "tool_calls")]);
+      if (round === 1 || round === 2) sse(response, [chunk({ tool_calls: [toolCall("email_mail_1", "{}", `call-${round}`)] }, "tool_calls")]);
       else answer(response);
     });
     const warn = console.warn;
     console.warn = () => {};
     try {
-      await f.start({ integrations: integrations(51, { composio: catalog(syntheticToolNames("router", 14)), device: catalog(syntheticToolNames("phone", 23)) }) });
+      await f.start({ integrations: integrations(51, { composio: catalog(syntheticToolNames("router", 14)), email: catalog(syntheticToolNames("mail", 23)) }) });
       await f.completed();
     } finally { console.warn = warn; }
-    expect(f.requests[0].tools!.map((tool) => tool.function.name)).not.toContain("device_phone_1");
+    expect(f.requests[0].tools!.map((tool) => tool.function.name)).not.toContain("email_mail_1");
     expect(f.recorder.events.filter((event) => event.type === "runtime.notice").map((event) => (event as { message: string }).message))
-      .toEqual([`"composio" listed 13 of 14 tools, "data" listed 0 of 5 tools, "device" listed 0 of 23 tools up front this turn; the rest are reached through the tool search.`]);
+      .toEqual([`"composio" listed 13 of 14 tools, "data" listed 0 of 5 tools, "email" listed 0 of 23 tools up front this turn; the rest are reached through the tool search.`]);
   });
 
   it("says which tools the search holds when the model calls one of them directly with malformed arguments", async () => {
     const f = await fixture((_body, response, round) => {
-      if (round === 1) sse(response, [chunk({ tool_calls: [toolCall("device_phone_1", "{")] }, "tool_calls")]);
+      if (round === 1) sse(response, [chunk({ tool_calls: [toolCall("email_mail_1", "{")] }, "tool_calls")]);
       else answer(response);
     });
     const warn = console.warn;
     console.warn = () => {};
     try {
-      await f.start({ integrations: integrations(51, { composio: catalog(syntheticToolNames("router", 14)), device: catalog(syntheticToolNames("phone", 23)) }) });
+      await f.start({ integrations: integrations(51, { composio: catalog(syntheticToolNames("router", 14)), email: catalog(syntheticToolNames("mail", 23)) }) });
       await f.completed();
     } finally { console.warn = warn; }
     expect(f.recorder.events.filter((event) => event.type === "runtime.notice")).toHaveLength(1);

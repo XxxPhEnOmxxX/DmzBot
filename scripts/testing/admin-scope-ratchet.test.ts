@@ -20,7 +20,7 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/headless/token.ts", 1, "loopback or paired-device branch of local mode; a server-mode person never takes it"],
   ["server/host/brief.ts", 1, "who dismisses a line of the morning brief, a routine of the place: 2026-12-13-10"],
   ["server/host/person-names.ts", 1, "the label of a paired device, which only local mode seeds: server mode closes pairing and names people by their account"],
-  ["server/host/phones.ts", 5, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
+  ["server/host/desktop-owner.ts", 4, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/app-settings.ts", 2, "the owner's own window (desktop), not a server-mode route"],
   ["server/routes/bot-messages.ts", 2, "who reviews a card as the owner: 2026-12-13-05 (1); whose connections the DmzBot follow-up offers: 2026-12-13-12 (1)"],
   ["server/routes/bot-patch.ts", 1, "paired device (companion) branch of local mode"],

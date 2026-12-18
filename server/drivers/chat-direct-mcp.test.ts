@@ -79,7 +79,7 @@ async function startHangingBrowser() {
 describe("in-process direct MCP transport for built-in proxies", () => {
   it("matches only DmzBot's own agents and harnessMcp proxies", () => {
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.agents], env: {} }, {})).toBeInstanceOf(InProcessMcpClient);
-    for (const kind of ["browser", "computer", "data", "email", "device"]) {
+    for (const kind of ["browser", "computer", "data", "email"]) {
       expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, kind], env: {} }, {})).toBeInstanceOf(InProcessMcpClient);
     }
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "unknown"], env: {} }, {})).toBeNull();

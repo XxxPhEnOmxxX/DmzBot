@@ -10,7 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const TREES = ["server", "companion"];
+const TREES = ["server"];
 const resourcesArgument = process.argv[2];
 if (!resourcesArgument) {
   console.error("usage: node scripts/check-module-scopes.mjs <Resources dir>");
