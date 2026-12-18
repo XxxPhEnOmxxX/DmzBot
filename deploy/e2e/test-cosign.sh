@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "$identity" ] && [ -n "$issuer" ] && [ -n "$image" ] || { echo "e2e cosign: identity, issuer and image are all required" >&2; exit 2; }
+if [ -z "$identity" ] || [ -z "$issuer" ] || [ -z "$image" ]; then echo "e2e cosign: identity, issuer and image are all required" >&2; exit 2; fi
 case $image in
   *@sha256:*) digest=sha256:${image##*@sha256:} ;;
   *)

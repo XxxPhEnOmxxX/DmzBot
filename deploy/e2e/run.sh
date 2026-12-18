@@ -275,7 +275,7 @@ for refused in "$V4:server image" "$V5:edge image"; do
   [ "$status" != 0 ] || fail "an install of $version, which is not signed, went through"
   contains "$OUT/refused-$version.txt" "is not signed by this repository's docker.yml at v$version" "the install did not say the signature is missing for $version"
   contains "$OUT/refused-$version.txt" "so nothing was started" "the install did not say nothing was started ($version)"
-  [ ! -e "$DIR/.env" ] && [ ! -e "$DIR/compose.yaml" ] || fail "the refusal of $version left settings behind"
+  if [ -e "$DIR/.env" ] || [ -e "$DIR/compose.yaml" ]; then fail "the refusal of $version left settings behind"; fi
   [ "$(sudo docker ps -aq | sort)" = "$containers_before" ] || fail "the refusal of $version started a container"
 done
 
@@ -667,7 +667,7 @@ echo "docker exec is in the audit log (key dmzbot-docker)"
 step "the data's file system: its ceiling holds, the owner is warned at 80 %, and an upload is refused at 95 %"
 read -r bsize blocks <<<"$(stat -f -c '%S %b' "$DIR/data")"
 total=$((bsize * blocks))
-[ "$total" -le $((10 * 1073741824)) ] && [ "$total" -gt $((9 * 1073741824)) ] || fail "the data's file system is $total bytes, not the 10 GB it was asked for"
+if [ "$total" -gt $((10 * 1073741824)) ] || [ "$total" -le $((9 * 1073741824)) ]; then fail "the data's file system is $total bytes, not the 10 GB it was asked for"; fi
 used_bytes() { local b f a; read -r b f a <<<"$(stat -f -c '%S %b %a' "$DIR/data")"; echo $(((f - a) * b)); }
 fill_to() { # percent
   local add=$((total * $1 / 100 - $(used_bytes)))

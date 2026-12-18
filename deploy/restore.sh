@@ -28,7 +28,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "$FILE" ] && [ -n "$KEY" ] || usage
+if [ -z "$FILE" ] || [ -z "$KEY" ]; then usage; fi
 FILE=$(realpath -m -- "$FILE")
 INSTALL_DIR=$(realpath -m -- "$INSTALL_DIR")
 [ "$KEY" = - ] || KEY=$(realpath -m -- "$KEY")
@@ -56,8 +56,9 @@ WORK=$(mktemp -d "$INSTALL_DIR/.restore.XXXXXX")
 age -d -i "$KEY_FILE" "$FILE" | tar -C "$WORK" --numeric-owner -xpf - \
   || fail "Could not open $FILE with that key. Nothing was changed. $key_note"
 forget_key
-[ "$(head -n 1 "$WORK/dmzbot-backup" 2>/dev/null)" = "dmzbot-backup 1" ] && [ -d "$WORK/data" ] \
-  || fail "$FILE is not a backup made by backup.sh. Nothing was changed. $key_note"
+if [ "$(head -n 1 "$WORK/dmzbot-backup" 2>/dev/null)" != "dmzbot-backup 1" ] || [ ! -d "$WORK/data" ]; then
+  fail "$FILE is not a backup made by backup.sh. Nothing was changed. $key_note"
+fi
 if [ -d "$WORK/databases" ]; then cp -a "$WORK/databases/." "$WORK/data/"; fi
 
 docker compose stop "$SERVICE" || fail "Could not stop the server (docker compose stop $SERVICE). Nothing was changed. $key_note"
