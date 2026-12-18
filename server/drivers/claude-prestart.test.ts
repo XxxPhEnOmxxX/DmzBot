@@ -56,7 +56,7 @@ describe("asking a started process to list its tools again", () => {
     expect(await failing.relist(["data"])).toBe(false);
     expect(engine.usable).toBe(true);
     const hanging = engine.forProcess(fakeQuery(() => new Promise(() => {})).query, Promise.resolve(true));
-    const closed = hanging.relist(["device"]);
+    const closed = hanging.relist(["email"]);
     hanging.close();
     expect(await closed).toBe(false);
     expect(hanging.ready).toBe(false);

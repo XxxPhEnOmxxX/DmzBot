@@ -67,12 +67,12 @@ describe("how a turn's engine got to its first token", () => {
 describe("the tool servers' start clock", () => {
   it("notes each server's first listing once and reads it back after the process's start", () => {
     const dir = join(tempDir(), "clock");
-    noteToolsListed("phone", { [MCP_CLOCK_ENV]: dir }, () => 1_250);
-    noteToolsListed("phone", { [MCP_CLOCK_ENV]: dir }, () => 9_999);
+    noteToolsListed("data", { [MCP_CLOCK_ENV]: dir }, () => 1_250);
+    noteToolsListed("data", { [MCP_CLOCK_ENV]: dir }, () => 9_999);
     noteToolsListed("../evil", { [MCP_CLOCK_ENV]: dir }, () => 1_000);
     noteToolsListed("agents", {}, () => 1_000);
     writeFileSync(join(dir, "junk.json"), "{");
-    expect(readMcpClock(dir, 1_000)).toEqual([{ server: "phone", ms: 250 }]);
+    expect(readMcpClock(dir, 1_000)).toEqual([{ server: "data", ms: 250 }]);
     expect(readMcpClock(join(dir, "missing"), 0)).toEqual([]);
   });
 

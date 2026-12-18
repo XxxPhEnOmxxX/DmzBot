@@ -8,7 +8,6 @@ import type { SessionEndCode } from "../shared/session-end.ts";
 
 import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
-import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, userErrorFields, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
@@ -376,10 +375,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // The phones those codes opened: a member lists and removes their own only (routes/team-phone.ts visiblePhones).
   { methods: ["GET"], path: /^\/api\/team\/phones$/ },
   { methods: ["DELETE"], path: /^\/api\/team\/phones\/[\w-]+$/ },
-  // This phone's own apps, keyed by its session (routes/phones.ts): register, poll, lease, answer.
-  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/phones\/self$/ },
-  { methods: ["GET"], path: /^\/api\/phones\/self\/jobs$/ },
-  { methods: ["POST"], path: /^\/api\/phones\/self\/jobs\/[\w-]+\/(?:lease|result)$/ },
   { methods: ["GET"], path: /^\/api\/health$/ },
   { methods: ["GET"], path: /^\/api\/brand$/ },
   { methods: ["GET"], path: /^\/api\/events$/ },
@@ -610,7 +605,7 @@ export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: Re
 /** A chat device's routes DmzBot never reaches: each makes a code, a sign-in or a link of its own (its member code is only
  * ever for its own copy: routes/member-code.ts). */
 export const DMZBOT_NEVER: readonly RegExp[] = [
-  /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/, /^\/api\/phones\/self(?:\/|$)/,
+  /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/,
   // A bot's API key: a credential of its own that would outlive removing DmzBot.
   /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/,
 ];
@@ -751,7 +746,6 @@ export interface ResolveOptions {
   url: URL;
   /** Desktop capability over Electron's private child port: with it, every public loopback mutation must come through the desktop's web session. */
   loopbackMutationToken?: string;
-  companionMutationToken?: string;
   features?: { sharedComputers?: boolean; perBotLocalVm?: boolean };
   /** Absent is `owner`; ignored while loopbackMutationToken is in force. */
   loopbackTrust?: LoopbackTrust;
@@ -791,8 +785,6 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   if (path === "/api/updates/hold") return true;
   // Drives a bot's browser: a WebSocket upgrade is a GET, but what it carries is input.
   if (/^\/api\/bots\/[\w-]+\/browser\/(?:stream|desktop)$/.test(path)) return true;
-  // Shows the bots' USB phone: a WebSocket upgrade is a GET that a local process could send without an Origin.
-  if (/^\/api\/usb-phones\/[^/]+\/stream$/.test(path)) return true;
   if (["GET", "HEAD", "OPTIONS"].includes(upper)) return false;
   // Internal routes carry their own per-boot authorization; pairing-code exchange is public (the one-time code is its authorization).
   return !path.startsWith("/api/internal/") &&
@@ -937,16 +929,6 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   const proxied = isProxied(req);
   const loopback = !proxied && isLoopbackHost(headerValue(req.headers.host)) && isAllowedOrigin(headerValue(req.headers.origin));
   if (loopback) {
-    const companionToken = headerValue(req.headers["x-dmzbot-companion-auth"]);
-    if (companionToken && options.loopbackMutationToken !== undefined) {
-      if (
-        !secureTokenMatch(companionToken, options.companionMutationToken ?? "") ||
-        req.headers["x-dmzbot-companion"] !== "1" ||
-        !/^[\w-]{1,128}$/.test(headerValue(req.headers["x-dmzbot-companion-device"]) ?? "") ||
-        (companionDenial({ path, method, authenticated: true }) && !isCompanionNotice(method, path))
-      ) return deny(403, userError("serverError.auth.invalidCompanion"));
-      return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES, companionDevice: headerValue(req.headers["x-dmzbot-companion-device"]) }, status: 401, error: "" };
-    }
     const desktopOwner = options.loopbackMutationToken !== undefined &&
       secureTokenMatch(headerValue(req.headers[DESKTOP_OWNER_HEADER]), options.loopbackMutationToken) && fromOwnPage(req);
     if (fromBrowser(req) && !desktopOwner && !options.trustLocalBrowser) return deny(401, userError("serverError.auth.browserNotSignedIn"));

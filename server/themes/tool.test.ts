@@ -7,7 +7,7 @@ import { createAppSettings } from "../app-settings/host.ts";
 import { themeGuide } from "../../shared/theme.ts";
 import { pictureKind } from "./store.ts";
 import type { BotRecord } from "../store.ts";
-import type { TurnOwnerRefusal } from "../host/phones.ts";
+import type { TurnOwnerRefusal } from "../host/desktop-owner.ts";
 import { createThemeStore } from "./store.ts";
 import { createThemeTool } from "./tool.ts";
 import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";

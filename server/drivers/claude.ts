@@ -756,10 +756,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         mcpServers.agents = claudeAgentsMount(turn.integrations.agents, toolSearch);
         allowed.push("mcp__agents");
       }
-      if (turn.integrations?.phone) {
-        mcpServers.phone = { ...turn.integrations.phone };
-        allowed.push("mcp__phone");
-      }
       if (turn.integrations?.browser) {
         // Behind tool search, the first browser action costs a ToolSearch model step.
         mcpServers.browser = turn.preloadBrowserTools
@@ -767,7 +763,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           : { ...turn.integrations.browser };
         allowed.push("mcp__browser");
       }
-      for (const name of ["data", "device"] as const) {
+      for (const name of ["data"] as const) {
         if (turn.integrations?.[name]) { mcpServers[name] = { ...turn.integrations[name] }; allowed.push(`mcp__${name}`); }
       }
       if (turn.integrations?.email) { mcpServers.email = { ...turn.integrations.email }; allowed.push(...EMAIL_READ_TOOL_NAMES.map((tool) => `mcp__email__${tool}`)); } // Only its reads: a send or move asks as any tool of a person's own server does.
@@ -1693,9 +1689,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         customMcp: true,
           computerMcp: true,
           composioMcp: true, mcpToolsFoundByName: true,
-          phoneMcp: true,
           browserMcp: true,
-          dataMcp: true, emailMcp: true, deviceMcp: true,
+          dataMcp: true, emailMcp: true,
           images: true,
           nativeImageInput: true,
           effortLevels: ["low", "medium", "high", "xhigh", "max"],

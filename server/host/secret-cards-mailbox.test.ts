@@ -52,7 +52,7 @@ function setup() {
   const cards = createSecretCards({
     store: store as never, cfg: {} as AppConfig, botLogins: { credentialConfig: (config) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null },
     vaultStore: new VaultStore({ dataDir }), vaultReader: () => TEAM_READER, vaultKeeper: (threadId) => THREADS[threadId] ?? null,
-    phoneSecrets: {} as never, phoneSecretSubmissions: { has: () => false } as never,
+   
     connectorThread: () => ({ bot, group: undefined }), answerCardNode: () => true, followCard: () => {}, dataDir, layerFolder: () => dataDir,
     email: cardMailbox({
       service, people, keeper: (threadId) => THREADS[threadId] ?? null,
@@ -61,7 +61,7 @@ function setup() {
     }),
   });
   const routes = createSecretCardRoutes({
-    cards, phoneSecretSubmissions: { has: () => false }, threadVisible: () => true, answerContext: () => ({ shared: false }) as never,
+    cards, threadVisible: () => true, answerContext: () => ({ shared: false }) as never,
     mailboxSaver: (auth, threadId) => auth.kind === "session" && personKeyOf((auth.session as { userId: string }).userId) === THREADS[threadId],
   });
   const save = async (auth: RequestAuth, messageId: string, threadId = "ana-chat") => {

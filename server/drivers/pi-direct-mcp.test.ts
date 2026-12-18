@@ -71,7 +71,7 @@ describe("pi-direct-mcp in-process built-in transport", () => {
     const env = { DMZ_HARNESS_URL: "http://127.0.0.1:8799", DMZ_MCP_TOKEN_DATA: "tok" };
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.agents], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: ["/dist-server/drivers/agents-proxy.js"], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
-    for (const kind of ["browser", "computer", "data", "email", "device"]) {
+    for (const kind of ["browser", "computer", "data", "email"]) {
       expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, kind], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
     }
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "data"], env, scope: "custom" }, (s) => s)).toBeNull();
