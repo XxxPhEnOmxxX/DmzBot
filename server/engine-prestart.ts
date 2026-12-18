@@ -10,6 +10,9 @@
 // launch, for this conversation, resuming the engine session its next turn would resume. Its bearers are its own and stay
 // when that engine goes unused, since its next turn launches with them.
 //
+// On a server each bot keeps one launch per owner (the conversation's audience), so one person's turn never replaces or
+// feeds another's. A launch that mounts a person's own apps is made for that person's private conversations only.
+//
 // The launches are kept across restarts (engine-prestart-saved.ts, never a bearer), so the first conversation after the
 // app starts is started ahead too.
 //
@@ -18,8 +21,7 @@
 // harness list again when the turn takes the engine (claude-prestart.ts).
 //
 // Not started ahead: a bot's very first conversation (no launch to go by), a launch that mounts another computer (a
-// cloud or team computer's bearer is the turn's own), a team member's own apps, the person's own Claude Code setup or
-// dweb, a guest's or tool-scoped turn, and any host where engines wait for memory or memory is short.
+// cloud or team computer's bearer is the turn's own), the person's own Claude Code setup or dweb, a guest's or tool-scoped turn, and any host where engines wait for memory or memory is short.
 import { randomBytes } from "node:crypto";
 
 import type { ProviderAdapter, SendTurnInput } from "./contracts.ts";
@@ -68,6 +70,8 @@ export interface EnginePrestartDeps {
    * mode. Each bot keeps one last launch per owner, so what one person's turn left behind is never what another's
    * conversation is started from, and never takes the other's away. */
   owner(botId: string, threadId: string): string;
+  /** The person a conversation is private to on a server; null for a room, a shared conversation, and in local mode. */
+  person(threadId: string): string | null;
   /** The bot whose conversation this is; null for anything else (a room). */
   botOf(threadId: string): string | null;
   /** The engine session this conversation's next turn on `instanceId` would resume, if it would resume one. */
@@ -82,10 +86,24 @@ export interface EnginePrestartDeps {
 
 
 /** What a launch started ahead may mount: DmzBot's own servers (the browser's lists through the harness and opens no
- * browser until a turn calls it), connected apps, the bot's own MCP servers, and this computer, whose driver acts only
- * on a call the turn's control check lets through. Not a team member's own apps, which only that member's turns mount. */
+ * browser until a turn calls it), connected apps, the person's own apps (their private conversations only: launchBelongsTo), the bot's own MCP servers, and this
+ * computer, whose driver acts only on a call the turn's control check lets through. */
 const STARTS_AHEAD = new Set(["agents", "phone", "data", "device", "email", "hooks", "custom", "customResultBudgets", "mcpApps", "browser",
-  "composio", "localComputer"]);
+  "composio", "composioOwn", "localComputer"]);
+
+/** The people a launch's bearers were made for (`connectorsFor`): the one whose own apps its connector bridge reaches. */
+function bearerPeople(bearers: ReadonlyArray<{ grants: string }>): Array<string | undefined> {
+  return bearers.map((bearer) => { try { const person = (JSON.parse(bearer.grants) as { connectorsFor?: unknown }).connectorsFor; return typeof person === "string" ? person : undefined; } catch { return ""; } });
+}
+
+/** Security invariant: a launch goes only to a conversation private to the person whose accounts it carries. Its bearers
+ * name nobody else, and one that mounts a person's own apps names that person on a bearer and is kept only for their
+ * private conversation. */
+function launchBelongsTo(person: string | null, mountsOwn: boolean, bearers: ReadonlyArray<{ grants: string }>): boolean {
+  const named = bearerPeople(bearers);
+  if (named.some((one) => one !== undefined && one !== person)) return false;
+  return !mountsOwn || (person !== null && named.includes(person));
+}
 
 export function startsAhead(input: SendTurnInput): boolean {
   const mounted = input.integrations ?? {};
@@ -174,6 +192,8 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
     const adapter = from && deps.adapter(from.instanceId)?.prestart;
     if (!from || !adapter || reserved.has(threadId) || adapter.running(threadId) || !deps.allowed() || deps.busy(botId, threadId)
       || deps.shape(botId, threadId) !== from.shape || deps.refused(botId, threadId)) return;
+    const wasOwn = Boolean((JSON.parse(from.input) as SendTurnInput).integrations?.composioOwn);
+    if (!launchBelongsTo(deps.person(threadId), wasOwn, from.bearers)) return;
     let input = from.input.replaceAll(from.threadId, threadId);
     const cwd = (JSON.parse(input) as SendTurnInput).cwd;
     if (!cwd || deps.folder(botId, threadId) !== cwd) {
@@ -212,6 +232,7 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
         if (person && !input.integrations?.composioOwn && launches.delete(keyOf(botId, input.threadId))) kept.save(() => launches);
         return input;
       }
+      if (!launchBelongsTo(deps.person(input.threadId), Boolean(input.integrations?.composioOwn), [...(deps.credentials.get(input.threadId)?.values() ?? [])])) return input;
       const { text: _text, images: _images, transcript: _transcript, recalled: _recalled, recoveryText: _recovery, resumeCursor: _cursor, sessionReset: _reset,
         startupRecovery: _startup, mentionTurn: _mention, ...launch } = input;
       const key = keyOf(botId, input.threadId);

@@ -31,7 +31,7 @@ function host(overrides: Partial<EnginePrestartDeps> = {}) {
       drop: (threadId) => { dropped.push(threadId); held.delete(threadId); },
     } } : undefined),
     credentials,
-    owner: () => "", allowed: () => state.allowed, blank: () => state.blank, busy: () => state.busy, refused: () => state.refused,
+    owner: () => "", person: () => null, allowed: () => state.allowed, blank: () => state.blank, busy: () => state.busy, refused: () => state.refused,
     shape: () => state.shape, approval: () => "full", folder: () => { state.folders += 1; return state.folder; },
     desktop: () => state.desktop, botOf: () => state.bot, cursor: (_bot, threadId, instanceId) => (instanceId === "claude" ? state.cursors[threadId] : undefined), now: () => state.clock,
     ...overrides,
@@ -69,22 +69,6 @@ describe("starting a new conversation's engine from the bot's last launch", () =
     expect(new Set([bearers.get("bot agents")!.token, bearers.get("bot data")!.token, "a".repeat(48), "d".repeat(48)]).size).toBe(4);
     expect(JSON.stringify(launch)).not.toContain(FIRST);
     expect(credentials.get(FIRST)!.get("bot agents")!.token).toBe("a".repeat(48));
-  });
-
-  it("keeps the bot's saved launch when a person's turn mounts apps of their own, which are never started ahead", () => {
-    const { prestart, started } = host();
-    prestart.note("claude", firstTurn(), true);
-    const theirs = "33333333-cccc-4ccc-8ccc-333333333333";
-    const own = { command: "node", args: ["proxy.js", "composio"], env: {} };
-    // On its own it is nothing to go by.
-    const alone = host();
-    alone.prestart.note("claude", firstTurn({ integrations: { composioOwn: own } }), true);
-    alone.prestart.threadMade("bot", NEXT);
-    expect(alone.started).toHaveLength(0);
-    prestart.note("claude", firstTurn({ threadId: theirs, integrations: { ...firstTurn().integrations, composioOwn: own } }), true);
-    prestart.threadMade("bot", NEXT);
-    expect(started).toHaveLength(1);
-    expect(JSON.stringify(started[0])).not.toContain("composioOwn");
   });
 
   it("keeps a bearer the conversation already holds for the same grants", () => {
@@ -626,5 +610,67 @@ describe("on a server, each person's own last launch of a bot", () => {
     prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}`, mcpFromUserConfig: true }), true);
     prestart.threadMade("bot", NEXT);
     expect(started).toHaveLength(1);
+  });
+});
+
+describe("a launch that mounts a person's own apps", () => {
+  const ANA = "p_ana", BIA = "p_bia", ROOM = "66666666-ffff-4fff-8fff-666666666666", BIAS = "44444444-dddd-4ddd-8ddd-444444444444";
+  const audience: Record<string, string> = { [FIRST]: `member:${ANA}`, [NEXT]: `member:${ANA}`, [BIAS]: `member:${BIA}`, [ROOM]: "team" };
+  const people: Record<string, string | null> = { [FIRST]: ANA, [NEXT]: ANA, [BIAS]: BIA, [ROOM]: null };
+  const own = { command: "node", args: ["proxy.js", "composio-own"], env: { DMZ_CONNECTOR_TOKEN: "c".repeat(48), DMZ_THREAD_ID: FIRST, DMZ_CONNECTOR_SERVICE_SLUGS: "gmail" } };
+  const connectorGrants = (threadId: string, person: string) => JSON.stringify({ botId: "bot", threadId, kind: "connectors", connectorsFor: person, approval: "full" });
+  const withOwn = (): SendTurnInput => ({ ...firstTurn(), integrations: { ...firstTurn().integrations, composioOwn: own } });
+  const perPerson = (grants = connectorGrants(FIRST, ANA), overrides: Partial<EnginePrestartDeps> = {}) => {
+    const h = host({ owner: (_bot, threadId) => audience[threadId] ?? "", person: (threadId) => people[threadId] ?? null, shape: (_bot, threadId) => `sonnet/full/${audience[threadId]}`, ...overrides });
+    h.credentials.get(FIRST)!.set(`bot connectors ${ANA}`, { grants, token: "c".repeat(48) });
+    return h;
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("starts Ana's next conversation with her own apps mounted for it, under a bearer made for that conversation", () => {
+    const { prestart, started, credentials } = perPerson();
+    prestart.note("claude", withOwn(), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    const mounted = started[0]!.integrations!.composioOwn!;
+    const bearer = credentials.get(NEXT)!.get(`bot connectors ${ANA}`)!;
+    expect(bearer.grants).toBe(connectorGrants(NEXT, ANA));
+    expect(mounted.env).toMatchObject({ DMZ_CONNECTOR_TOKEN: bearer.token, DMZ_THREAD_ID: NEXT, DMZ_CONNECTOR_SERVICE_SLUGS: "gmail" });
+    expect(bearer.token).not.toBe("c".repeat(48));
+  });
+
+  it("starts nothing for Bia from Ana's launch, nor in a room, even where the launch was kept for her place", () => {
+    const { prestart, started } = perPerson(undefined, { owner: () => "everyone" });
+    prestart.note("claude", withOwn(), true);
+    prestart.threadMade("bot", BIAS);
+    prestart.threadMade("bot", ROOM);
+    expect(started).toEqual([]);
+  });
+
+  it("keeps no launch whose bearers name someone other than the conversation's person", () => {
+    const { prestart, started } = perPerson(connectorGrants(FIRST, BIA));
+    prestart.note("claude", withOwn(), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toEqual([]);
+  });
+
+  it("keeps no launch of a conversation that is nobody's own, whatever it mounts", () => {
+    const { prestart, started } = perPerson();
+    people[FIRST] = null;
+    try { prestart.note("claude", withOwn(), true); prestart.threadMade("bot", NEXT); } finally { people[FIRST] = ANA; }
+    expect(started).toEqual([]);
+  });
+
+  it("is not made by a person's routine, a webhook or any turn no person sent, and such a turn takes nothing away", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", withOwn(), true);
+    prestart.note("claude", withOwn(), false);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    const alone = perPerson();
+    alone.prestart.note("claude", withOwn(), false);
+    alone.prestart.threadMade("bot", NEXT);
+    expect(alone.started).toEqual([]);
   });
 });
