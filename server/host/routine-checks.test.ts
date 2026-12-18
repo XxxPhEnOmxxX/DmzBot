@@ -554,4 +554,14 @@ describe("a server's dismissals", () => {
     const prompt = (await place.checks.check(place.routine(), { manual: false })).run!.prompt;
     expect(prompt).toContain("ana-dismissed@x.test");
   });
+
+  it("words a meeting's time in its author's own time zone, not the place's", async () => {
+    const own = setup();
+    own.meeting("planning", 120);
+    const place = setup({ sourceFor: () => ({ owner: "ana", reads: own.reads, mayRead: () => true, timeZone: () => "Asia/Tokyo" }) });
+    const result = await place.checks.check(place.routine({ deliver: undefined, checks: ["calendar"] }), { manual: false });
+    const start = new Date(place.now() + 120 * MINUTE);
+    const tokyo = start.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Tokyo" }).replace(/\s+/g, " ");
+    expect(result.run?.prompt).toContain(`when ${tokyo}`);
+  });
 });

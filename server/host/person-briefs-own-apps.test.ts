@@ -150,6 +150,31 @@ describe("what a person's brief reads", () => {
     await vi.waitFor(() => expect(s.cards(ANA)).toContain("Weekly report"));
   });
 
+  it("keeps the place's own brief and watch from reading or showing anyone's mail, with a Chief and both people here", async () => {
+    const s = start();
+    const clive = s.store.createBot({ name: "Clive" });
+    s.store.setChiefOfStaff(clive.id);
+    await s.arrive(ANA);
+    await s.arrive(BIA);
+    await s.watch(ANA);
+    await s.watch(BIA);
+    expect(s.proactive.ensureWatch(), "a server makes no watch of the place's").toBeNull();
+    await s.proactive.brief.active("desktop", "UTC", "en");
+    s.proactive.brief.tick();
+    expect(s.server.asked.filter((one) => one.who === "place"), "the place's own apps").toEqual([]);
+    const shown = (threadId: string) => JSON.stringify(s.store.messagesFor(threadId).map((row) => row.widget?.root));
+    expect(shown(clive.threadId), "the Chief's chat").not.toContain("Secret of");
+    expect(s.cards(ANA)).not.toContain("bia-mail");
+    expect(s.cards(BIA)).not.toContain("ana-mail");
+  });
+
+  it("keeps each person's own time zone for their meetings", async () => {
+    const s = start();
+    await s.proactive.people!.arrive(ANA, "desktop", "Asia/Tokyo", "en");
+    await s.proactive.people!.arrive(BIA, "desktop", "America/Sao_Paulo", "en");
+    expect([s.proactive.people!.timeZone(ANA), s.proactive.people!.timeZone(BIA)]).toEqual(["Asia/Tokyo", "America/Sao_Paulo"]);
+  });
+
   it("is not internal with their apps connected, and reads them alone", async () => {
     const s = start();
     await s.arrive(ANA);

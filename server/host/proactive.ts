@@ -182,7 +182,7 @@ export function createProactive(deps: ProactiveDeps) {
     const person = whose();
     const at = () => (person && composio.configured(cfg) && whose() === person ? deps.own!.apps(person, routine.botId) : null);
     return { owner: person, reads: readsOver(at), accounts: accountsOver(at), mayRead: (botId, app) => at() !== null && botAllows(botId, app),
-      dismissedFrom: () => (person ? people?.dismissedFrom(person) ?? [] : []) };
+      dismissedFrom: () => (person ? people?.dismissedFrom(person) ?? [] : []), ...(person ? { timeZone: () => people?.timeZone(person) } : {}) };
   };
   const fenced = (routine: Routine): boolean => {
     const bot = store.bot(routine.botId);

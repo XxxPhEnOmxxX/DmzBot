@@ -220,6 +220,8 @@ export function createPersonBriefs(deps: PersonBriefsDeps) {
     },
     /** The addresses whose mail this person dismissed from their own card. */
     dismissedFrom: (person: string): string[] => briefOf(person).dismissedFrom(),
+    /** The time zone their last visit named, or the server's. */
+    timeZone: (person: string): string | undefined => briefOf(person).timeZone(),
     /** A press on a person's card is answered by that card's brief. */
     serverPress(bot: Pick<BotRecord, "id">, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | "someone-elses" | null {
       const person = personOf(bot.id);

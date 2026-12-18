@@ -121,6 +121,8 @@ export interface CheckSource {
   reads: ConnectedReads;
   accounts?: RoutineChecksDeps["accounts"];
   mayRead: RoutineChecksDeps["mayRead"];
+  /** The time zone this owner's meetings are worded in; absent, the place's. */
+  timeZone?(): string | undefined;
   /** The owner's own recent dismissals, in place of the place's. */
   dismissedFrom?(): string[];
 }
@@ -374,7 +376,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
         }
         if (brief) {
           report.meetings = meetings;
-          report.clashes = clashes(meetings, { now: at, timeZone: deps.timeZone() });
+          report.clashes = clashes(meetings, { now: at, timeZone: (source.timeZone ?? deps.timeZone)() });
           report.remind = jobs.filter((job) => job.kind === "remind").map((job) => job.event);
           for (const event of report.remind) record(event).remindedAt = at;
         }
@@ -496,8 +498,8 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
       run = {
         key,
         prompt: brief
-          ? watchPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), dismissedFrom: dismissedFrom(), accounts: runAccounts })
-          : checkedPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), accounts: runAccounts }),
+          ? watchPrompt({ instructions: routine.prompt, items, timeZone: (source.timeZone ?? deps.timeZone)(), dismissedFrom: dismissedFrom(), accounts: runAccounts })
+          : checkedPrompt({ instructions: routine.prompt, items, timeZone: (source.timeZone ?? deps.timeZone)(), accounts: runAccounts }),
       };
     }
     save();
