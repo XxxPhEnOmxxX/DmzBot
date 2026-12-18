@@ -2767,3 +2767,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - nos lotes do 4a e no 4b, o que o plano guardava "até o 6a" ou "até o 6b" só por causa do desktop pode sair no próprio lote; o que a interface web usa fica até o 7;
   - a 2026-12-12-09 não põe `shellApi` no descritor; o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`;
   - o celular já saía inteiro no lote D do 4a; fica `packages/phone-protocol` só enquanto algo do servidor o importar.
+
+<a id="rotinas-com-a-conta-da-pessoa"></a>
+
+## 2026-12-17 — Rotinas e resumo do dia com a conta da própria pessoa
+
+- **Pergunta:** "Aprova as cinco recomendações, A, B, C, 1 e 2, incluindo puxar a correção da 2026-12-17-30 para dentro das rotinas?" (A, B e C sobre o PR 3 da 2026-12-17-21; 1 e 2 sobre a 2026-12-17-55, registradas em `#mcp-proprio-completo`).
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-17-21 (PR 3) e 2026-12-17-30.
+- **Validade:** permanente no modo servidor; as duas vêm antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - **A:** a rotina criada pela tela, que roda na conversa privada de quem a criou (2026-12-17-39), usa as conexões dessa pessoa como a criada na conversa; rotina nascida em sala ou em conversa com outras pessoas não usa;
+  - **B:** o trabalho que a rotina própria repassa a outro bot usa as conexões da autora, como no modo local; a 2026-12-17-30 é corrigida no mesmo PR, para que, depois de um reinício, esse trabalho continue marcado como vindo da rotina e nunca vire pedido de pessoa;
+  - **C:** "Executar agora" disparado por outra pessoa não usa as contas da autora; só o horário marcado e a própria autora usam, e a execução guarda quem a disparou.
+- **Complemento (2026-12-18):** pergunta "Aprova liberar que a rotina da própria pessoa, no DmzBot dela, passe trabalho a outros bots com que ela pode conversar, com estes limites: só a rotina dela, disparada pelo horário marcado ou por ela mesma; o trabalho rodando numa conversa privada dela; e nunca para uma sala?", citação "Aprovo":
+  - **D:** a rotina própria (a regra de A e C) no DmzBot da pessoa pode passar trabalho a outro bot com que ela pode conversar, como um pedido dela; o trabalho roda numa conversa privada dela e nunca vai para uma sala; webhook, gatilho de app, rotina de outra pessoa e "Executar agora" de outra pessoa continuam barrados.

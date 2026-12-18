@@ -79,3 +79,27 @@ Os commits até 44709b953d são de outra sessão; a ordem vermelho e verde deles
 | Junção da `main` com os PRs 1 e 2, 17-38 e 17-39 | 68c358a1a8 | não é tarefa; quatro conflitos, unidos |
 | Releitura do `also` noutra linha | 95cdb68bd2 | `request-auth-also.test.ts`, que usava a linha do GitHub |
 | Cartão do GitHub na tela do membro sem `bots.manage` | 18dafe7f14 | `AppsScreen.dom.test.ts` (vermelho antes) |
+
+## PR 3: rotinas e resumo do dia com a conta da pessoa (branch `dev/2026-12-17-21-rotinas-da-pessoa`)
+
+Feito pela exec-rotinas; o c5 e o teste do resumo foram a um subagente, que não commitou. "Vermelho" é o que esta sessão viu falhar antes do código.
+
+| Tarefa | Commit | Teste que falhou primeiro |
+|---|---|---|
+| 2026-12-17-30: o trabalho repassado por uma rotina continua dela depois de um reinício | c317e886b0 | `turn-actor.test.ts`, `peer-provenance.test.ts`, `runtime-coordinator.test.ts` (5 falharam) |
+| c1: regra da rotina própria (`own-routine.ts`), `connectionPerson`, `openedOrigin`, `firedBy` | c428e908a5 | `own-routine.test.ts`, `acting-person.test.ts` (4 falharam) |
+| c3: a rotina lê e-mail e agenda só com a conta do autor, nunca a da empresa | c06f5ffdee | `routine-checks.test.ts` (3), `proactive-own-accounts.test.ts` (2) |
+| c2 e c4: o turno da rotina monta `own_apps`; a cerca guarda só as conexões da pessoa | 5f0108a7c0 | `read-and-draft.test.ts` (2), `read-and-draft-fence.e2e.test.ts` (reescrito; vermelho no ponto certo) |
+| c5: resumo do dia da pessoa com e-mail e agenda; só ela aperta Redigir e Dispensar; dispensas e triagem dela | d2d3223a4d | `person-briefs-own-apps.test.ts` (12 falharam, subagente); o cartão de dia só com rotinas concluídas, vermelho aqui |
+| c5, ensure e upgrade da rotina do resumo (pausada, texto, apagada, intervalo) | d2d3223a4d | `person-briefs-ensure.test.ts`: nenhum falhou, já estavam certos; só caracterizam |
+| c6: duas pessoas, reinício real, Executar agora de outra pessoa | 9d7bd18ed3 | `identity/own-routine-accounts.e2e.test.ts`; sem o c317 os dois repasses falham |
+| Texto da recusa: "Esse cartão é de outra pessoa" | a0a1f3cb1c | `routes/bot-messages.test.ts` |
+| Fuso da pessoa nas leituras | 6215c16605 | `routine-checks.test.ts` |
+| D: a rotina própria no DmzBot passa trabalho a bots que ela conversa; `personal-reach` passa a valer com a chave `p_` | cc526738e7 | `personal-reach.test.ts` (2), e2e do repasse a partir do DmzBot |
+| Os casos de alcance da rotina própria, em arquivo próprio (o lote B da Chefe mexe no `personal-reach.test.ts`) | 8d7f6fca3c | movidos, 14 passam |
+| O DmzBot de cada pessoa alcança só os bots que ela conversa (Ana e Bia, servidor real) | a35f8e2bd7 | `own-dmzbot-reach.e2e.test.ts`; vermelho ao desfazer a correção do `index.ts` |
+| Junção com a `main` (#120, #122, #123, #124); a `main` tirou o `meetingsHost`, mantido assim | 5d9340ca8d | não é tarefa; dois conflitos (`decisions.md`, `index.ts`) |
+| A caixa de e-mail da rotina é a da autora (Ana e Bia) | 8f8a432753 | `own-routine-mailbox.e2e.test.ts`; vermelho ao desfazer `connectionPerson` no `turnPerson`; sem código novo |
+| Docs, registro, relatório e rascunho do PR | este | não é código |
+
+Ficou vermelho de propósito até o c2: `read-and-draft-fence.e2e.test.ts` (o c3 tirou a leitura da conta da empresa). Os e2e `personal-connections-use` e `own-brief` descreviam o comportamento antigo e foram reescritos.
