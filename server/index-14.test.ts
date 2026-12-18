@@ -1,5 +1,4 @@
 // Part 14 of the server's HTTP API suite; the fixture (one server per file) is server/testing/index-fixture.ts.
-import { EMAIL_TOOLS } from "./email/tools.ts";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -279,8 +278,8 @@ describe("harness HTTP API", () => {
           { name: "GMAIL_SEND_EMAIL", description: "Send an email" },
         ],
         slack: [{ name: "SLACK_POST_MESSAGE", description: "a".repeat(240) }],
-        // Email's tools are listed wherever a mailbox can be connected here, so grants can be set before connecting.
-        email: EMAIL_TOOLS.map(({ name, description }) => ({ name, description })),
+        // No Email here: in server mode each person connects their own mailbox, and this fixture has no bot box, so nobody
+        // can (2026-12-17-35; listed with the box in host/server-mail-turns.test.ts).
       },
     });
   });
