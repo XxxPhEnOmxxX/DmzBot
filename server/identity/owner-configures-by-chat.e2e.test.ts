@@ -34,11 +34,14 @@ describe("an owner configuring their own bot, on a server", () => {
   /** One turn in which the bot calls one tool once; the tool's answer. */
   const ask = async (cookie: string, bot: Bot, threadId: string, text: string, call: { tool: string; args: object }) => {
     const before = answers().length;
-    // The scripted engine picks a turn by how many this bot has had, the ones that title a conversation included.
-    const had = turns().filter((turn) => turn.botId === bot.id).length;
-    const plain = { steps: [], reply: "Done." };
-    writeFileSync(plan, JSON.stringify({ [bot.id]: { turns: [...Array.from({ length: had }, () => plain), { steps: [{ tool: call.tool, arguments: call.args }], reply: "Done." }, plain, plain, plain] } }));
-    const sent = await server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() });
+    // The step goes to the turn that carries this request's own mark, once. Any other turn of the bot (a title, the
+    // person's DmzBot trying a failed turn again) runs no step, however many turns came before it. Queued, so a turn
+    // still running in the conversation never takes the request in as its own.
+    const mark = `[${randomUUID().slice(0, 8)}]`;
+    writeFileSync(plan, JSON.stringify({ [bot.id]: { script: [
+      { key: mark, match: [mark], steps: [{ tool: call.tool, arguments: call.args }], reply: "Done." },
+      { key: "plain", repeat: true, match: [], steps: [], reply: "Done." }] } }));
+    const sent = await server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { text: `${text} ${mark}`, threadId, sendId: randomUUID(), followUp: "queue" });
     expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
     await expect.poll(() => answers().length, { timeout: 60_000 }).toBe(before + 1);
     return answers()[before]!;
