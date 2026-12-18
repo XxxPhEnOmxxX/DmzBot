@@ -86,10 +86,9 @@ export interface EnginePrestartDeps {
 
 
 /** What a launch started ahead may mount: DmzBot's own servers (the browser's lists through the harness and opens no
- * browser until a turn calls it), connected apps, the person's own apps (their private conversations only: launchBelongsTo), the bot's own MCP servers, and this
- * computer, whose driver acts only on a call the turn's control check lets through. */
+ * browser until a turn calls it), connected apps, the person's own apps (their private conversations only: launchBelongsTo), and the bot's own MCP servers. Not a computer. */
 const STARTS_AHEAD = new Set(["agents", "phone", "data", "device", "email", "hooks", "custom", "customResultBudgets", "mcpApps", "browser",
-  "composio", "composioOwn", "localComputer"]);
+  "composio", "composioOwn"]);
 
 /** The people a launch's bearers were made for (`connectorsFor`): the one whose own apps its connector bridge reaches. */
 function bearerPeople(bearers: ReadonlyArray<{ grants: string }>): Array<string | undefined> {
@@ -107,7 +106,7 @@ function launchBelongsTo(person: string | null, mountsOwn: boolean, bearers: Rea
 
 export function startsAhead(input: SendTurnInput): boolean {
   const mounted = input.integrations ?? {};
-  return Object.keys(mounted).every((name) => STARTS_AHEAD.has(name)) && (!mounted.localComputer || mounted.localComputer.scope === "local-computer")
+  return Object.keys(mounted).every((name) => STARTS_AHEAD.has(name))
     && !input.guestConfined && !input.linkLimited && !input.mcpFromUserConfig && input.toolScope === undefined;
 }
 

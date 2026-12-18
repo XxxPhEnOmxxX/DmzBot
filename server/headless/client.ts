@@ -19,6 +19,9 @@ export interface ClientDeps {
   request?: Requester;
   /** What `dmzbot login` saved; absent in a bot's shell, which never uses the person's sign-in. */
   saved?: SavedServers;
+  /** `team apply|export --as`: the operator credential, held in memory by this process and sent only to this container's own
+   * port. It never comes from argv, the environment or a file, and it is taken out of every error message. */
+  operatorCredential?: string;
 }
 
 const DISCOVERY_PORTS = [8799, 18799, 28799];
@@ -36,7 +39,7 @@ export async function loadMcp(): Promise<McpModule> {
 }
 
 /** Who the requests go as: a token given for this command, a saved sign-in, or none (this computer, unsigned). */
-export type ClientIdentity = { kind: "token" } | { kind: "saved"; name: string; label: string; scopes: string[]; expiresAt: number } | { kind: "none" };
+export type ClientIdentity = { kind: "token" } | { kind: "operator" } | { kind: "saved"; name: string; label: string; scopes: string[]; expiresAt: number } | { kind: "none" };
 
 export interface HeadlessClient {
   baseUrl: string;
@@ -73,8 +76,44 @@ export function namedServer(flags: Flags, env: NodeJS.ProcessEnv): { url: string
   return env.DMZ_PORT?.trim() ? { port: env.DMZ_PORT.trim() } : undefined;
 }
 
+/** The port the server listens on inside its container: DMZ_PORT, else the compose default. */
+export function containerPort(env: NodeJS.ProcessEnv): number {
+  const port = Number(env.DMZ_PORT?.trim() || "8799");
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw usageError("DMZ_PORT must be 1-65535");
+  return port;
+}
+
+/** Never lets the credential out in a message. */
+const scrubbed = (credential: string) => (error: unknown): never => {
+  if (error instanceof Error && error.message.includes(credential)) error.message = error.message.split(credential).join("«credential»");
+  throw error;
+};
+
 export async function openClient(flags: Flags, deps: ClientDeps, mutating: boolean): Promise<HeadlessClient> {
   const mcp = await loadMcp();
+  if (deps.operatorCredential) {
+    const credential = deps.operatorCredential;
+    const baseUrl = `http://127.0.0.1:${containerPort(deps.env)}`;
+    const request = deps.request ?? mcp.request;
+    const withCredential = (init: RequestInit = {}): RequestInit => {
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${credential}`);
+      return { ...init, headers };
+    };
+    const fetcher = (path: string, init: RequestInit = {}) => Promise.resolve(request(path, withCredential(init), baseUrl)).catch(scrubbed(credential));
+    const callTool = deps.callTool ?? mcp.handleToolCall;
+    return {
+      baseUrl, explicit: true, identity: { kind: "operator" },
+      json: (path, init) => fetcher(path, init),
+      async raw(path, init = {}) {
+        const { stream, ...rest } = init;
+        const timeout = stream ? undefined : AbortSignal.timeout(60_000);
+        const signal = rest.signal && timeout ? AbortSignal.any([rest.signal, timeout]) : rest.signal ?? timeout;
+        return fetch(`${baseUrl}${path}`, { ...withCredential(rest), ...(signal ? { signal } : {}) }).catch(scrubbed(credential));
+      },
+      tool: (name, args, hooks, signal) => Promise.resolve(callTool(name, args, fetcher, signal, hooks)).catch(scrubbed(credential)),
+    };
+  }
   let token = readToken(flags, deps.env);
   let identity: ClientIdentity = token ? { kind: "token" } : { kind: "none" };
   const named = namedServer(flags, deps.env);
@@ -163,7 +202,7 @@ export interface RefusalContext {
 
 function signInHint(context: RefusalContext): string {
   if (context.botShell) return BOT_SHELL_HINT;
-  if (context.identity?.kind === "token") return "the token given was not accepted, or lacks the scope: make a new one with dmzbot token create";
+  if (context.identity?.kind === "token") return "the token given was not accepted, or lacks the scope";
   if (context.identity?.kind === "saved" && !context.identity.scopes.includes("admin")) {
     return "this sign-in is chat only: run dmzbot login again without --scope chat";
   }
@@ -177,6 +216,12 @@ export async function explain(error: unknown, baseUrl?: string, context: Refusal
   const message = serverWords(raw);
   if (mcp && error instanceof mcp.ToolInputError) return usageError(message);
   const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : undefined;
+  if (status === 401 && context.identity?.kind === "operator") {
+    return new HeadlessError("this server did not accept this command's credential", EXIT.needsLogin, "run the command again inside the server container: the credential lasts 10 minutes and works once");
+  }
+  if (status === 403 && context.identity?.kind === "operator") {
+    return new HeadlessError(`the server refused this person's request: ${message.replace(/^forbidden: /, "")}`, EXIT.notAllowed);
+  }
   if (status === 401) {
     const said = context.identity?.kind === "saved" ? "your sign-in to this server ended" : context.identity?.kind === "token" ? "this server did not accept the token given" : "this server needs you signed in";
     return new HeadlessError(said, EXIT.needsLogin,

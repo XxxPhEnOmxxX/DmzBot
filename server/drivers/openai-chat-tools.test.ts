@@ -1627,7 +1627,7 @@ describe("a turn with the person's Windows computer, the built-in browser and th
     return server;
   }
   const integrations = (agents: number, more: SendTurnInput["integrations"] = {}): SendTurnInput["integrations"] => {
-    const others = { localComputer: { ...catalog(CUA_DRIVER_WINDOWS_TOOLS), scope: "local-computer" as const }, browser: catalog(syntheticToolNames("agent_browser", 32)),
+    const others = { localComputer: catalog(CUA_DRIVER_WINDOWS_TOOLS), browser: catalog(syntheticToolNames("agent_browser", 32)),
       composio: catalog(syntheticToolNames("router", 7)), data: catalog(syntheticToolNames("table", 5)), ...more };
     const names = Object.entries(others).flatMap(([key, server]) => key === "localComputer" ? ["computer"] : key === "custom" ? Object.keys(server as object) : [key]);
     // Started once the turn's tool session has every other server in hand, so the ones that start in the background are listed from the first request.

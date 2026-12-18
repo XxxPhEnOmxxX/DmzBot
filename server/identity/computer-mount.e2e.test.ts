@@ -79,6 +79,7 @@ let server: IdentityServer;
 let boat: Server;
 let folder: string;
 let owner: string;
+const rows: { id: string; state: string; name: string }[] = [];
 
 // The fake programs are POSIX shell scripts, like the other process fixtures.
 describe.skipIf(process.platform === "win32")("the computer tool of a turn in server mode", () => {
@@ -91,7 +92,25 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
     chmodSync(join(folder, "ssh"), 0o755);
     writeFileSync(join(folder, "image.json"), JSON.stringify(IMAGE));
     writeFileSync(join(folder, "container.json"), JSON.stringify(CONTAINER));
-    boat = createServer((_req, res) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ sandboxes: [], data: [] })));
+    boat = createServer((req, res) => {
+      let raw = "";
+      req.on("data", (chunk) => (raw += chunk));
+      req.on("end", () => {
+        const send = (status: number, payload: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(payload));
+        const [, id, verb] = /\/sandboxes(?:\/([^/?]+))?(?:\/([^/?]+))?/.exec(req.url ?? "") ?? [];
+        if (!id && req.method === "GET") return send(200, { ok: true, sandboxes: rows, pageInfo: { nextCursor: null } });
+        if (!id && req.method === "POST") {
+          const row = { id: `bx_${"23456789"[rows.length]}3456789`, state: "ready", name: "" };
+          rows.push(row);
+          return send(201, { ok: true, sandbox: row });
+        }
+        const row = rows.find((candidate) => candidate.id === id);
+        if (!row) return send(404, { ok: false, code: "not_found", message: "Not found" });
+        if (!verb && req.method === "PATCH") row.name = (JSON.parse(raw) as { name: string }).name;
+        if (!verb) return send(200, { ok: true, sandbox: row });
+        send(200, verb === "desktop" ? { desktopUrl: `https://desktop.invalid/${row.id}` } : { exitCode: 0, stdout: "", stderr: "" });
+      });
+    });
     await new Promise<void>((resolve) => boat.listen(0, "127.0.0.1", resolve));
     server = await startIdentityServer({
       DMZ_EXTRA_PATH: folder,
@@ -111,11 +130,21 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
 
   /** The tools of the engine's turn for a new bot set up with `computer`. */
   async function mountedFor(name: string, computer: Record<string, string>): Promise<Record<string, Mount>> {
+    const bot = await newBot(name, computer);
+    return (await turn(`/api/bots/${bot.id}/messages`, bot.threadId)).mcpServers;
+  }
+
+  async function newBot(name: string, settings: Record<string, string>): Promise<{ id: string; threadId: string }> {
     const bot = (await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string; threadId: string };
-    const patched = await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, computer);
+    const patched = await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, settings);
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
+    return bot;
+  }
+
+  /** Sends a new line to `path` and reads what the engine got for it. */
+  async function turn(path: string, threadId: string): Promise<{ prompt: string; mcpServers: Record<string, Mount> }> {
     const text = `open the report ${randomUUID()}`;
-    const sent = await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text, sendId: randomUUID() });
+    const sent = await server.answer("POST", path, owner, {}, { text, sendId: randomUUID() });
     expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
     let dump: { prompt: unknown; mcpConfig: { mcpServers: Record<string, Mount> } } | undefined;
     try {
@@ -125,10 +154,10 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
       }, { timeout: 45_000, interval: 100 });
     } catch (error) {
       // The turn stopped before the engine: what the conversation and the server said is the reason.
-      const thread = (await server.answer("GET", `/api/threads/${bot.threadId}/messages`, owner)).body;
+      const thread = (await server.answer("GET", `/api/threads/${threadId}/messages`, owner)).body;
       throw new Error(`the engine never got the turn.\nconversation: ${JSON.stringify(thread).slice(-2000)}\nserver: ${server.output().slice(-3000)}`, { cause: error });
     }
-    return dump!.mcpConfig.mcpServers;
+    return { prompt: JSON.stringify(dump), mcpServers: dump!.mcpConfig.mcpServers };
   }
 
   it("is the VPS computer's for a bot that works on the VPS", async () => {
@@ -145,5 +174,51 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
     const tools = await mountedFor("Sofia", { computer: "off" });
     expect(Object.keys(tools)).toContain("agents");
     expect(tools).not.toHaveProperty("computer");
+  }, 90_000);
+
+  it("is the VPS computer's for a VPS bot's turn in a room", async () => {
+    const bot = await newBot("Rita", { computer: "cloud", cloudBackend: "vps" });
+    const room = (await server.answer("POST", "/api/groups", owner, {}, { name: "Reports", memberIds: [bot.id] })).body.group as { id: string; threadId: string };
+    const { mcpServers } = await turn(`/api/groups/${room.id}/messages`, room.threadId);
+    expect(mcpServers.computer?.args.join(" "), server.output().slice(-3000)).toMatch(/vps-container-mcp/);
+  }, 90_000);
+
+  it("is the team computer's for a bot of that team, and a take pauses the whole team", async () => {
+    const requestId = randomUUID();
+    const created = await server.answer("POST", "/api/team-computers", owner, {}, { requestId, name: "Ops desktop", acknowledgeCost: true });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const ada = await newBot("Ada", { section: "Ops" });
+    const bia = await newBot("Bia", { section: "Ops" });
+    const assigned = await server.answer("PATCH", `/api/team-computers/${requestId}`, owner, {}, { section: "Ops", acknowledgeSharedAccess: true });
+    expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
+
+    const { mcpServers } = await turn(`/api/bots/${ada.id}/messages`, ada.threadId);
+    expect(mcpServers.computer?.args.join(" "), server.output().slice(-3000)).toMatch(/harness-mcp-proxy\.(ts|js) computer$/);
+
+    const held = async () => (await server.answer("GET", `/api/bots/${bia.id}/computer/control`, owner)).body.held;
+    const took = await server.answer("POST", `/api/bots/${ada.id}/computer/control`, owner, {}, { action: "take" });
+    expect(took.status, JSON.stringify(took.body)).toBe(200);
+    expect(await held()).toBe(true);
+    await server.answer("POST", `/api/bots/${ada.id}/computer/control`, owner, {}, { action: "release" });
+    expect(await held()).toBe(false);
+  }, 90_000);
+
+  it("leaves the VPS desktop viewer answering for a VPS bot", async () => {
+    const bot = await newBot("Vasco", { computer: "cloud", cloudBackend: "vps" });
+    const viewer = await server.answer("GET", `/api/desktop-viewer/vps/${bot.id}`, owner);
+    // Not opened yet: a route or a target that had gone would say 404.
+    expect(viewer.status, JSON.stringify(viewer.body)).toBe(409);
+  }, 90_000);
+
+  it("signs a provider in through the page's own two steps", async () => {
+    const instances = await server.answer("GET", "/api/instances", owner);
+    expect(instances.body.claudeSignIn).toBe("in-app");
+  });
+
+  it.each(["local", "vm"])("runs without the tool, and says so, for a bot set to the %s computer", async (computer) => {
+    const bot = await newBot(`Lia ${computer}`, { computer });
+    const { prompt, mcpServers } = await turn(`/api/bots/${bot.id}/messages`, bot.threadId);
+    expect(mcpServers).not.toHaveProperty("computer");
+    expect(prompt).toContain("bots can't use this computer on this system");
   }, 90_000);
 });

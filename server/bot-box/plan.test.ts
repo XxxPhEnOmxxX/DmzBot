@@ -24,6 +24,17 @@ const turn = (mutate?: BoxMutation[]) => planBox(setup(mutate), {
 // over POSIX paths, which Windows' path module would write with drive letters and backslashes.
 const linuxBox = describe.skipIf(process.platform === "win32");
 
+// The server's two sockets for Caddy (DMZ_TUNNEL_SOCKET, DMZ_WEBHOOK_SOCKET) are open to every user, so Caddy's own user
+// reaches them (2026-12-12-09). A bot never does: the box has its own /run, whatever the plan's settings.
+linuxBox("the edge sockets", () => {
+  it("are never in a bot's box", () => {
+    for (const plan of [turn(), turn([...BOX_MUTATIONS])]) {
+      for (const path of ["/run/dmzbot", "/run/dmzbot/http.sock", "/run/dmzbot/hooks.sock"]) expect(visibleInBox(plan, path), path).toBe("none");
+      expect(bwrapArgs(plan).join(" ")).not.toContain("/run/dmzbot");
+    }
+  });
+});
+
 describe("explicit read-only grants", () => {
   it("overrides a writable engine profile for its staged skills", () => {
     const home = join(process.cwd(), "box-fixture-home");

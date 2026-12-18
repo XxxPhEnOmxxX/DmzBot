@@ -20,19 +20,19 @@ O levantamento de impacto da 2026-12-14-26 sobre este plano (scratch: `impacto-n
 - **E4:** o Podman sai deste plano: o ramo Podman do `update.sh` fica intocado e fora da verificação até o passo 5.2 da 14-26; `podman.sh`, `podman-service.yml` e o marco da 2026-12-11-06 saem (Q304, Q336; D1, opção A).
 - **E5:** os testes não estendem os laços do compose da raiz, do Podman e de `deploy/local`; o compose da raiz e `deploy/local/` saem no passo 5.2 e este plano não os toca (Q333).
 - **E6:** o dono do job Compose do `docker.yml` é esta mudança, no formato da Q319; o que ele deixa de provar passa ao e2e da Tarefa 8 (Q319, Q340).
-- **E7:** o smoke não confere o modo pela linha de partida; o teste do descritor não afirma o objeto inteiro; `shellApi` lido pelo passo 6b.1 (Q230, passo 4b.6).
+- **E7:** o smoke não confere o modo pela linha de partida, e sim por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`; sem `shellApi` (decisão de 2026-12-18).
 - **E8:** o comando de revogar sessões não existe na identidade e é criado na Tarefa 7; o backup descobre os bancos (ADR 0016 §1.3, passos 4a.8 e 5.1).
-- **E9:** nova Tarefa 10, "VM de teste", com os atos do usuário (Q327, Q338). O destino de "Baixar o app" não é daqui (Q339).
-- **E10:** a documentação sem Path C, sem Podman, sem Compose local e sem descrever o app cliente (Q301, Q304, Q333, Q339).
+- **E9:** nova Tarefa 10, "VM de teste", com os atos do usuário (Q327, Q338).
+- **E10:** a documentação sem Path C, sem Podman, sem Compose local e sem descrever app cliente (Q301, Q304, Q333).
 - **E11:** o teste do `release.yml` não congela a lista de assets (Q326, passo 6a.9).
 - **E12:** o fechamento não marca a 2026-12-11-06 como absorvida; ela está descartada (Q304, Q321).
 
 ## Restrições globais
 
-- **Escopo:** só o da spec. O desktop cliente é do passo 6b da 2026-12-14-26 (a 2026-12-14-22 foi absorvida, Q321). O Podman não muda aqui e sai no passo 5.2 da 14-26 (E4; Q304); a 2026-12-11-06 foi descartada.
+- **Escopo:** só o da spec. Não há desktop nem celular ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)). O Podman não muda aqui e sai no passo 5.2 da 14-26 (E4; Q304); a 2026-12-11-06 foi descartada.
 - **Conflito com a 2026-12-13-06:** ela retira o estágio `cloud-home`, o `deploy/fly/`, o `fly-api-hidden` e testes do `Dockerfile` e do `docker.yml`, que esta mudança também toca. Quem fizer merge depois traz a `main` e resolve; o Code Review revisa esse delta.
 - **Ordem com a 14-26 (Q336, Q340):**
-  - O passo 5 e o 6b da 14-26 esperam o merge desta mudança; o 4a.8 (lista de e-mails e `access add`) também. Se esta atrasar, o 4a.8 passa ao 4b, para a `main` ficar verde.
+  - O passo 5 da 14-26 espera o merge desta mudança; o 4a.8 (lista de e-mails e `access add`) também. Se esta atrasar, o 4a.8 passa ao 4b, para a `main` ficar verde.
   - Os passos 3, 4a (sem o 4a.8), 4b e 6a não dependem desta mudança, e esta não depende deles. Quem fizer merge depois traz a `main` e resolve; o Code Review revisa esse delta.
   - Arquivos que as duas mudanças tocam: `deploy/docker-compose.yml`, `install.sh`, `update.sh`, `deploy/e2e/*`, `docker.yml`, `server-installer.yml`, `release.yml`, `server/identity/service.ts` e os testes `scripts/docker-image.test.ts`, `scripts/server-installer.test.ts` e `scripts/testing/deploy-update*.test.ts`. A Tarefa 0 lista no ledger o que a 14-26 já mudou neles.
 - **Comandos do `dmzbot` (E8; passos 4a.8 e 5.1 da 14-26):** os scripts e os e2e usam só `owner create`, `owner recover`, `identity audit verify`, `token create`, `doctor`, `config backups/restore` e `browser install/status`. Não usam `pair`, `login`, `connect --code`, `access`, `devices`, `sessions`, `service`, `setup` nem `start`, que saem da 14-26.
@@ -59,7 +59,7 @@ O levantamento de impacto da 2026-12-14-26 sobre este plano (scratch: `impacto-n
 
 - [ ] **Testes vermelhos:** compose com `DMZ_MODE=server` e `DMZ_PUBLIC_URL` `https:` (a linha do modo escrita num só lugar do gerador do compose e afirmada num só teste, com o comentário "sai no passo 5.2 da 14-26: variável morta depois do 4b.1", E3); `compose.box.yaml` sempre; `--no-sandbox` e `DMZ_BOT_BOX=0` recusados; limites de memória, CPU e pids nos dois serviços; porta 8800 não publicada; paridade entre o compose do `install.sh` e o do `update.sh`; nenhum compose escrito com `DMZ_SIGNIN_EMAILS` nem `DMZ_SIGNIN_MEMBER_EMAILS` (só `DMZ_SIGNIN_SMTP_URL` e `DMZ_SIGNIN_SMTP_FROM`; o `scripts/server-installer.test.ts` que afirma hoje os quatro nomes muda, E2).
 - [ ] **E2:** tirar os dois nomes de lista do compose do `install.sh`, do `update.sh`, do `docker-compose.yml` e do `.env.example` (que ainda ensina `pair-cli.js`). Por quê: a lista sai com o pareamento (ADR 0016 §1.3, passo 4a.8) e, hoje, `server/identity/service.ts:77` importa a lista na partida como contas convidadas, o que criaria um segundo caminho para o primeiro admin ao lado do `owner create`.
-- [ ] **E6:** reescrever o job `tenant stack` do `docker.yml` no formato da Q319, no mesmo commit em que o compose ganha `DMZ_MODE=server`, porque o job de hoje pareia (`pair-cli.js`, `/api/auth/pair`) e quebra: descritor com `shellApi`, `{"ok":true}`, 401 ou 403 em `/api/bots` sem sessão, a página de `/configurar` servida, HTTP redirecionado para HTTPS (308) e `/hooks/*` alcançável sem sessão; sem pareamento, cookie, SSE nem webhooks com sessão. O passo 4b.8 da 14-26 só confere.
+- [ ] **E6:** reescrever o job `tenant stack` do `docker.yml` no formato da Q319, no mesmo commit em que o compose ganha `DMZ_MODE=server`, porque o job de hoje pareia (`pair-cli.js`, `/api/auth/pair`) e quebra: `{"ok":true}`, 401 ou 403 em `/api/bots` sem sessão, a página de `/configurar` servida, HTTP redirecionado para HTTPS (308) e `/hooks/*` alcançável sem sessão; sem pareamento, cookie, SSE nem webhooks com sessão. O passo 4b.8 da 14-26 só confere.
 - [ ] **E5:** os testes novos não estendem o laço de `scripts/docker-image.test.ts` que itera `compose.yaml` da raiz e `deploy/podman/compose.yaml` (`:382`); só `deploy/docker-compose.yml`.
 - [ ] **Cota de disco:** `DATA_QUOTA_GB`, sistema de arquivos próprio (disco dedicado ou imagem ext4 montada pelo systemd), conferência de espaço no `install.sh`; no servidor, `statfs` da pasta de dados com aviso em 80 % a `server.manage` e recusa de upload em 95 %, com testes vermelhos.
 - [ ] **Código novo da cota:** um módulo próprio (`statfs`, aviso, recusa de upload) com ganchos mínimos no `server/index.ts`, porque os passos 4a e 4b da 14-26 editam as mesmas linhas; o aviso vai a quem tem `server.manage` por `may`, e os testes de servidor usam `serverMode: true`.
@@ -98,16 +98,15 @@ O levantamento de impacto da 2026-12-14-26 sobre este plano (scratch: `impacto-n
 - [ ] **E4:** o `update.sh` tem um ramo Podman (`podman.unit`, `STORE=Podman`, `podman_compose`) sem `install.env`, sem GHCR e sem Caddy. Ele fica intocado e fora da verificação do cosign, com o comentário "sai no passo 5.2 da 14-26"; a regra "sem fallback" vale para a instalação Docker. Os testes `scripts/testing/deploy-update-podman.test.ts` e `scripts/testing/podman-installer.test.ts` seguem verdes sem edição (Q304, Q336; spec: "Podman sem mudança de comportamento").
 - [ ] Implementar. Commit `feat(distribuicao): assinatura e credencial do GHCR conferidas na VM (2026-12-12-09)`.
 
-### Tarefa 6: provisionamento, primeiro dono, saúde e `shellApi`
+### Tarefa 6: provisionamento, primeiro dono e saúde
 
 > **Revisto em 2026-12-18 ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)):** sem desktop, não há leitor do `shellApi`: ele não entra no descritor, e o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`.
 
-**Arquivos:** `deploy/install.sh`, `Dockerfile` (healthcheck), `deploy/docker-compose.yml` (healthcheck), `.github/workflows/docker.yml` (smoke), `server/identity/service.ts` e `shared/` (`shellApi`), testes.
+**Arquivos:** `deploy/install.sh`, `Dockerfile` (healthcheck), `deploy/docker-compose.yml` (healthcheck), `.github/workflows/docker.yml` (smoke), testes.
 
-- [ ] **Testes vermelhos:** parâmetros de provisionamento da spec, com `--owner-email` (E2); `dmzbot owner create --email` pelo `docker compose exec` com o link só no terminal (nunca no log do script) e validade de 1 hora; SMTP opcional lido de arquivo; healthcheck, conferência HTTPS e smoke com `{"ok":true}`; o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e pelo `shellApi` no descritor, não pela linha de partida (hoje ela é `dmzbot server on http://127.0.0.1:PORT`, sem o modo, e depois do passo 4b só existe um modo; E7); descritor público com `shellApi: { min: 1, minSecure: 1 }` e sem versão, afirmado campo a campo e não pelo objeto inteiro, porque o passo 4b.6 da 14-26 tira `remoteSessions` da mesma linha (`server/identity/service.ts`, E7).
+- [ ] **Testes vermelhos:** parâmetros de provisionamento da spec, com `--owner-email` (E2); `dmzbot owner create --email` pelo `docker compose exec` com o link só no terminal (nunca no log do script) e validade de 1 hora; SMTP opcional lido de arquivo; healthcheck, conferência HTTPS e smoke com `{"ok":true}`; o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`, não pela linha de partida (hoje ela é `dmzbot server on http://127.0.0.1:PORT`, sem o modo, e depois do passo 4b só existe um modo; E7); o descritor público não ganha `shellApi` e o smoke nem o lê.
 - [ ] **E2:** sem `--email`, sem `access add`, sem `dmzbot pair` e sem a mensagem "Or open https://…/pair" no `install.sh`; o `owner create` os substitui. O teste "o modo local sem mudança no descritor completo" não existe mais: o modo local sai da 14-26.
-- [ ] **E6:** o job `tenant stack` do `docker.yml` já foi reescrito na Tarefa 1; aqui o smoke confere `{"ok":true}` e o `shellApi`.
-- [ ] A leitura do `shellApi` pelo desktop é do passo 6b.1 da 14-26, que só começa depois desta tarefa (Q336). O smoke do 6b usa a fixture, então o `shellApi` não depende da VM.
+- [ ] **E6:** o job `tenant stack` do `docker.yml` já foi reescrito na Tarefa 1; aqui o smoke confere `{"ok":true}` e o 401 ou 403.
 - [ ] Implementar. Commit `feat(distribuicao): provisionamento com o primeiro dono e saúde do modo servidor (2026-12-12-09)`.
 
 ### Tarefa 7: backup, restore e acesso do operador
@@ -142,7 +141,7 @@ O levantamento de impacto da 2026-12-14-26 sobre este plano (scratch: `impacto-n
 
 ### Tarefa 10: VM de teste (E9; Q327, Q338)
 
-É a VM que o usuário usa para verificar esta mudança e, depois, o desktop cliente (passo 6b da 14-26) e as mudanças seguintes (ADR 0016 §3.5). Ela só roda imagem assinada de release, então **cada verificação usa uma release de teste, publicada pelo fluxo de rascunho da ADR 0009**, sem canal novo (Q338). O desktop empacotado só aceita `https:` (Q325), então a VM tem **domínio real com certificado válido**, nunca o `.internal` do e2e.
+É a VM que o usuário usa para verificar esta mudança e as seguintes (ADR 0016 §3.5). Ela só roda imagem assinada de release, então **cada verificação usa uma release de teste, publicada pelo fluxo de rascunho da ADR 0009**, sem canal novo (Q338). O cookie `__Host-` só vale por HTTPS, então a VM tem **domínio real com certificado válido**, nunca o `.internal` do e2e.
 
 - [ ] **O executor:** deixa o roteiro da Tarefa 9 pronto para esta VM, com os comandos do `install.sh` e a conferência de cada critério de aceite da spec; confere na VM o que o e2e não prova (domínio real, certificado, IP real do cliente) e registra o resultado no relatório.
 - [ ] **Atos do usuário** (listados no roteiro e no relatório; o executor não os faz):
@@ -153,19 +152,19 @@ O levantamento de impacto da 2026-12-14-26 sobre este plano (scratch: `impacto-n
   - um token clássico do GHCR com `read:packages`, da conta do usuário, um por VM e com expiração (decisão do token clássico);
   - o par de chaves `age`, com a chave pública no provisionamento e a privada fora da VM;
   - o e-mail do ACME e, se quiser, a lista de IPs e o SMTP.
-- [ ] **Verificada:** a linha da 2026-12-12-09 só vira `verificada` depois desta conferência feita pelo usuário. O passo 6b da 14-26 espera a Tarefa 6 e esta VM; o 6a registra o que não pôde ver enquanto ela não existe.
-- [ ] **Fora daqui:** o destino de "Baixar o app" (6b.5 da 14-26, Q339) e os provedores por assinatura (2026-12-14-27).
+- [ ] **Verificada:** a linha da 2026-12-12-09 só vira `verificada` depois desta conferência feita pelo usuário. O 6a da 14-26 registra o que não pôde ver enquanto ela não existe.
+- [ ] **Fora daqui:** os provedores por assinatura (2026-12-14-27).
 
 ### Tarefa 11: fechamento
 
 - [ ] Ledger e relatório, com o resultado da Tarefa 10 quando feita; linha `entregue` com o link do PR. A 2026-12-11-06 já está `descartada` (Q304) e não é marcada aqui.
-- [ ] Corrigir a descrição da linha da 12-09 em `docs/changes/README.md`: a 2026-12-11-06 foi descartada e o desktop cliente é do passo 6b da 2026-12-14-26, não da 2026-12-14-22 (E12; Q304, Q321).
+- [ ] Corrigir a descrição da linha da 12-09 em `docs/changes/README.md`: a 2026-12-11-06 foi descartada e não há desktop cliente (E12; Q304, Q321).
 - [ ] `pnpm lint`, `pnpm typecheck`, `shellcheck` e os testes de scripts; push; PR em rascunho com `full-ci`; pronto uma vez; CI verde.
-- [ ] Code Review do agente #8; correções até APROVADO; merge pela ADR 0006. O merge libera o passo 5, o 6b e o 4a.8 da 14-26 (Q336, Q340).
+- [ ] Code Review do agente #8; correções até APROVADO; merge pela ADR 0006. O merge libera o passo 5 e o 4a.8 da 14-26 (Q336, Q340).
 
 ## Verificação e entrega
 
-- Cada critério de aceite da spec tem prova nas Tarefas 1 a 8; a VM real é a Tarefa 10 e fica como portão antes do primeiro cliente (Q238) e antes da verificação do desktop cliente (Q327, Q338), registrada no relatório quando feita.
+- Cada critério de aceite da spec tem prova nas Tarefas 1 a 8; a VM real é a Tarefa 10 e fica como portão antes do primeiro cliente (Q238) (Q327, Q338), registrada no relatório quando feita.
 - O `podman-service.yml` está desligado desde a 2026-12-11-06 e não conta para o "CI verde em todos os workflows" (E4).
 - O que só roda em Linux ou com Docker é provado pelo CI.
 - O merge segue a ADR 0006.

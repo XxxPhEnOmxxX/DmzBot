@@ -11,7 +11,9 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { runIdentityCli } from "./cli.ts";
 import { openIdentityDb } from "./db.ts";
 import { checkLink, consumeLink } from "./links.ts";
-import { findPerson } from "./people.ts";
+import { findOwner, findPerson } from "./people.ts";
+import { createSession, endSession, isSessionLive } from "./sessions.ts";
+import { activePerson } from "./test-fixtures.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const URL_BASE = "https://dmz.example.test";
@@ -35,7 +37,7 @@ const create = () => run(["owner", "create", "--email", "owner@example.test"]);
 const activate = () => withDb((db) => db.prepare("UPDATE people SET state = 'active' WHERE role = 'owner'").run());
 
 describe("owner and audit commands", () => {
-  it.each([["owner", "create", "--email", "o@example.test"], ["owner", "recover"], ["identity", "audit", "verify"]])(
+  it.each([["owner", "create", "--email", "o@example.test"], ["owner", "recover"], ["identity", "audit", "verify"], ["identity", "sessions", "revoke", "--all"]])(
     "%s %s refuses outside server mode, and creates no database", (...argv) => {
       const result = run(argv, {});
       expect(result.code).toBe(1);
@@ -111,6 +113,36 @@ describe("owner and audit commands", () => {
     });
   });
 
+  it("ends every live session after a restore, and says so in the audit once per person", () => {
+    expect(run(["identity", "sessions", "revoke", "--all"]).code).toBe(1);
+    expect(existsSync(join(dir, "identity.db"))).toBe(false);
+    create();
+    activate();
+    const sessions = withDb((db) => {
+      const ana = activePerson(db, "ana@example.test", "member");
+      const owner = findOwner(db)!;
+      const ended = createSession(db, { person: ana, deviceId: null, verified: true });
+      endSession(db, ended.id, "session_expired");
+      return { ana, owner, live: [createSession(db, { person: owner, deviceId: null, verified: true }), createSession(db, { person: ana, deviceId: null, verified: true }), createSession(db, { person: ana, deviceId: null, verified: false })], ended };
+    });
+
+    const result = run(["identity", "sessions", "revoke", "--all"]);
+
+    expect(result).toMatchObject({ code: 0, err: "" });
+    expect(result.out).toContain("Ended 3 sessions of 2 people");
+    withDb((db) => {
+      for (const session of sessions.live) expect(isSessionLive(db, session.id)).toBe(false);
+      const ended = db.prepare("SELECT id, end_reason AS reason FROM sessions ORDER BY id").all() as { id: string; reason: string }[];
+      expect(ended.find((row) => row.id === sessions.ended.id)?.reason, "one already ended keeps its reason").toBe("session_expired");
+      expect(ended.filter((row) => row.reason === "session_revoked")).toHaveLength(3);
+      const lines = db.prepare("SELECT actor, target FROM audit WHERE event = 'sessions.ended' ORDER BY seq").all() as { actor: string; target: string }[];
+      expect(lines.map((line) => line.actor)).toEqual(["cli", "cli"]);
+      expect(lines.map((line) => line.target).sort()).toEqual([sessions.owner.id, sessions.ana.id].sort());
+    });
+    expect(run(["identity", "audit", "verify"]).code).toBe(0);
+    expect(run(["identity", "sessions", "revoke", "--all"]).out).toContain("Ended 0 sessions");
+  });
+
   it("verifies the audit chain, and fails on a tampered one", () => {
     expect(run(["identity", "audit", "verify"]).code).toBe(1);
     expect(existsSync(join(dir, "identity.db"))).toBe(false);
@@ -122,7 +154,8 @@ describe("owner and audit commands", () => {
     expect(result.err).toContain("line 1");
   });
 
-  it.each([["owner"], ["owner", "create"], ["owner", "create", "--email", "nonsense"], ["identity", "audit"], ["owner", "recover", "--what"]])(
+  it.each([["owner"], ["owner", "create"], ["owner", "create", "--email", "nonsense"], ["identity", "audit"], ["owner", "recover", "--what"],
+    ["identity", "sessions", "revoke"], ["identity", "sessions", "revoke", "--all", "--email", "o@example.test"], ["owner", "recover", "--all"]])(
     "explains a wrong command %s %s", (...argv) => {
       expect(run(argv).code).toBe(2);
     });

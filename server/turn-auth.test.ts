@@ -4,7 +4,6 @@ import type { IncomingMessage } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import { codexLiveCallRefusal, azureLiveCallRefusal } from "./live-access.ts";
-import { claudeSignInFor } from "./claude-sign-in-viewer.ts";
 import { mayManageDepartment, mayOpenDepartmentGroup } from "./department-access.ts";
 import { createLimitResumeAccess } from "./host/limit-resume-access.ts";
 import { memberDeleteRefusal } from "./host/member-bots.ts";
@@ -56,7 +55,6 @@ describe("a live turn's auth", () => {
     expect([may(turn, "bots.manage"), may(turn, "server.manage"), mayOrAdminScope(turn, "bots.manage"), ownerOrAdmin(turn)]).toEqual([false, false, false, false]);
     expect([mayOpenDepartmentGroup(turn, "Ops"), mayManageDepartment(turn, "Ops")]).toEqual([false, false]);
     expect(desktopMainMover(turn, { desktopManaged: true, managed: false })).toBe(false);
-    expect(claudeSignInFor(turn, {}, false)).toBe("in-app");
     expect(githubAudience(turn, false)).toBeNull();
     expect(codexLiveCallRefusal(turn, true)).not.toBeNull();
     expect(azureLiveCallRefusal(turn, { othersOnLoopback: false })).not.toBeNull();

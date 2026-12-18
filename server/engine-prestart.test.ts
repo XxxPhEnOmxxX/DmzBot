@@ -110,7 +110,7 @@ describe("starting a new conversation's engine from the bot's last launch", () =
 
   it.each([
     ["a turn no person sent", {}, false],
-    ["a computer other than this one (a cloud or team computer)", { integrations: { localComputer: { command: "node", args: [], env: {} } } }, true],
+    ["a computer (a cloud or team computer)", { integrations: { localComputer: { command: "node", args: [], env: {} } } }, true],
     ["dweb", { integrations: { dweb: { url: "http://127.0.0.1:1" } } }, true],
     ["a guest's confinement", { guestConfined: true }, true],
     ["a tool selection", { toolScope: { servers: [] } }, true],
@@ -126,7 +126,6 @@ describe("starting a new conversation's engine from the bot's last launch", () =
   it.each([
     ["the bot's own MCP server", { custom: { mine: { command: "x", args: [], env: {} } } }],
     ["connected apps", { composio: { command: "node", args: ["connector-proxy.js"], env: {} } }],
-    ["this computer", { localComputer: { command: "node", args: ["local-computer-proxy.js"], env: {}, scope: "local-computer" as const } }],
   ])("goes by a launch that mounts %s, which answers from its last listing while it starts", (_what, mounted) => {
     const { prestart, started } = host();
     prestart.note("claude", firstTurn({ integrations: { ...firstTurn().integrations, ...mounted } }), true);
@@ -525,14 +524,14 @@ describe("a bot's last launch, kept across a restart", () => {
     expect(after.started).toEqual([]);
   });
 
-  it("keeps a launch with connected apps and this computer, whose bearers are placeholders, but not one whose own server holds a key", () => {
+  it("keeps a launch with connected apps and a gated mount, whose bearers are placeholders, but not one whose own server holds a key", () => {
     const connectors = "c".repeat(48), control = "e".repeat(48);
     const input = { integrations: {
       composio: { command: "node", args: ["connector-proxy.js"], env: { DMZ_CONNECTOR_UPSTREAM_HEADERS: JSON.stringify({ authorization: `Bearer ${connectors}` }), DMZ_CONNECTOR_TOKEN: connectors, DMZ_THREAD_ID: FIRST } },
-      localComputer: { command: "node", args: ["local-computer-proxy.js"], env: { DMZ_CONTROL_TOKEN: control, DMZ_CONTROL_URL: "http://127.0.0.1:1/api/internal/computer-control?botId=bot" }, scope: "local-computer" },
+      browser: { command: "node", args: ["proxy.js", "browser"], env: { DMZ_CONTROL_TOKEN: control, DMZ_CONTROL_URL: "http://127.0.0.1:1/api/internal/computer-control?botId=bot" } },
     } };
     const launch = { instanceId: "claude", threadId: FIRST, shape: "s", input: JSON.stringify(input),
-      bearers: [{ slot: "bot connectors", grants: "{}", token: connectors }, { slot: "bot computer", grants: "{}", token: control }] };
+      bearers: [{ slot: "bot connectors", grants: "{}", token: connectors }, { slot: "bot browser", grants: "{}", token: control }] };
     const kept = redactLaunch(launch);
     expect(kept).not.toBeNull();
     expect(kept!.input).not.toContain(connectors);

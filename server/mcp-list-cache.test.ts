@@ -49,7 +49,7 @@ describe("where a slow mount's answers are kept", () => {
 describe("which of a Claude turn's mounts answer from their last answers", () => {
   const turn = { botId: "bot", threadId: T1, integrations: {
     composio: connectors(T1, "a".repeat(48)), composioOwn: connectors(T1, "a".repeat(48)),
-    localComputer: { command: "/node", args: ["--experimental-strip-types", SPAWNED_PROXIES.localComputer], env: {}, scope: "local-computer" as const },
+    localComputer: { command: "/node", args: [SPAWNED_PROXIES.harnessMcp, "computer"], env: {} },
   } };
   const mounts = () => ({
     composio: turn.integrations.composio, [OWN_APPS_SERVER]: turn.integrations.composioOwn, computer: turn.integrations.localComputer,
@@ -62,13 +62,13 @@ describe("which of a Claude turn's mounts answer from their last answers", () =>
     withListCaches(servers, turn, ["mine", "raw", "remote"], "/data");
     const cached = Object.keys(servers).filter((name) => servers[name].env?.[LIST_CACHE_ENV]);
     // A team member's own apps are that member's: never kept in the bot's file.
-    expect(cached.sort()).toEqual(["composio", "computer", "mine"]);
+    expect(cached.sort()).toEqual(["composio", "mine"]);
     expect(servers.composio.env[LIST_CACHE_ENV]).toBe(listCacheFile("/data", "bot", "composio", turn.integrations.composio, T1));
   });
 
-  it("not another computer, whose bearer is the turn's own, and nothing without a bot", () => {
+  it("not the computer, whose bearer is the turn's own, and nothing without a bot", () => {
     const servers: Record<string, any> = mounts();
-    withListCaches(servers, { ...turn, integrations: { localComputer: { ...turn.integrations.localComputer, scope: undefined } } }, [], "/data");
+    withListCaches(servers, turn, [], "/data");
     expect(servers.computer.env[LIST_CACHE_ENV]).toBeUndefined();
     const roomless: Record<string, any> = mounts();
     withListCaches(roomless, { ...turn, botId: undefined }, ["mine"], "/data");

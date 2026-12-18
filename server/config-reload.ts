@@ -17,7 +17,7 @@ export type ConfigReloadResult =
 export const RESTART_SECTIONS: ReadonlySet<string> = new Set([
   "instances", "opencodeGo", // engines are started with them
   "browserEngine", "browserProfiles", // a running browser is closed or moved
-  "localVm", "vpsIdle", "vps", "vpsServers", "box", // computers and their idle timers
+  "vpsIdle", "vps", "vpsServers", "box", // computers and their idle timers
   "signIn", // signed-in people are checked again
   "cacheKeepWarm", "threads", "postiz", // their own timers and queues
   "customDomain", "cliStartup", // read when the server starts

@@ -197,7 +197,6 @@ async function saveKey(key: string, options: { current?: AppConfig["composio"]; 
     sharedComputerControl: { close: () => undefined },
     cloudHome: false,
     composioProjectShared: () => options.shared === true,
-    lendingEnabled: () => true,
     providerConfigs: () => ({}),
     localVmIdleMs: () => 480 * 60_000,
     localVmIdles: new Map(),

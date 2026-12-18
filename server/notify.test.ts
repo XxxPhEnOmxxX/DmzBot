@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { buildNotification, buildSpendNotification, summarize, unaskedBotThread } from "./notify.ts";
+import { buildDiskNotification, buildNotification, buildSpendNotification, summarize, unaskedBotThread } from "./notify.ts";
 import { conversationLanguage, setConversationLanguage } from "./server-lines.ts";
 import "./server-line-packs.ts";
 
@@ -139,6 +139,20 @@ describe("summarize", () => {
       .toBe("Facture reçue — consulter le document");
     expect(summarize("I added the **cover card** to the deck.")).toBe("I added the cover card to the deck.");
     expect(summarize("Run `pnpm test` and *ship* it.")).toBe("Run pnpm test and ship it.");
+  });
+});
+
+describe("buildDiskNotification", () => {
+  it("names no bot and no conversation, and says the level in the place's language", () => {
+    const warn = buildDiskNotification({ level: "warn", usedPercent: 82 }, "en");
+    expect(warn).toEqual({
+      kind: "disk", botId: "", botName: "", threadId: "",
+      title: "This server's disk is 82% full",
+      body: "New files are refused from 95%. An admin can make room by deleting files or chats.",
+    });
+    const full = buildDiskNotification({ level: "full", usedPercent: 96 }, undefined);
+    expect(full).toMatchObject({ kind: "disk", threadId: "", title: "This server's disk is full (96%)" });
+    expect(full.body).toBe("It takes no new files until an admin makes room by deleting files or chats.");
   });
 });
 

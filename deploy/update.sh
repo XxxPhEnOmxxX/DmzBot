@@ -43,6 +43,8 @@ REPO="" PINNED=""
 STABLE_URL=${DMZ_STABLE_URL:-}
 NEWEST_URL=${DMZ_NEWEST_URL:-}
 SERVICE=${DMZ_UPDATE_SERVICE:-dmz}
+# The token that signs Docker in to ghcr.io, kept for root alone by the installer (deploy/lib/verify.sh).
+GHCR_TOKEN_FILE=${DMZ_GHCR_TOKEN_FILE:-/etc/dmzbot/ghcr-token}
 # A healthy server answers within seconds of starting; two minutes leaves room for a slow first start after an update,
 # and is how long the server is down before a version that never answers is rolled back. DMZ_UPDATE_WAIT_S for more.
 WAIT_S=${DMZ_UPDATE_WAIT_S:-120}
@@ -146,6 +148,11 @@ image_has_sandbox() {
 install_has_sandbox() {
   case ":${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -n 1)}:" in *:compose.box.yaml:*) return 0 ;; esac
   return 1
+}
+# An install that took its bots out of the sandbox: the installer's --no-sandbox (compose.nobox.yaml), or DMZ_BOT_BOX=0.
+install_opted_out() {
+  case ":${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -n 1)}:" in *:compose.nobox.yaml:*) return 0 ;; esac
+  grep -Eq '^DMZ_BOT_BOX=["'"'"']?0["'"'"']?$' .env 2>/dev/null
 }
 image_version() { docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null | sed -n 's/^v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p'; }
 if [ -n "$UNIT" ]; then
@@ -332,7 +339,8 @@ helper() { # image, then `-v` mounts as source:target[:ro], then `--` and the sh
   docker run --rm --network none --user 0:0 --label com.dmzbot.role=update-helper "${mounts[@]}" --entrypoint sh "$image" -c "$1"
 }
 # `same A B` succeeds when the two folders hold the same entries and every file has the same checksum.
-VERIFY='manifest() { (cd "$1" && find . -print | LC_ALL=C sort && find . -type f -exec sha256sum {} + | LC_ALL=C sort); }
+# lost+found belongs to the data's file system (DATA_QUOTA_GB), never to the server's data: a restore leaves it in place.
+VERIFY='manifest() { (cd "$1" && find . -path ./lost+found -prune -o -print | LC_ALL=C sort && find . -path ./lost+found -prune -o -type f -exec sha256sum {} + | LC_ALL=C sort); }
 same() {
   a=$(manifest "$1" | sha256sum) && b=$(manifest "$2" | sha256sum) || return 1
   if [ "$a" != "$b" ]; then echo "the copy differs from the original"; return 1; fi
@@ -372,19 +380,20 @@ drop_older_copies() {
     [ "$volume" = "$J_backup" ] || docker volume rm -f "$volume" >>"$LOG" 2>&1
   done
 }
-# Puts the copy back. The copy goes into a new folder in the data first and is checked there; only then are the data's
-# entries swapped for it, by renames on one filesystem. A restore that fails before the swap leaves the data as it was.
+# Puts the copy back over the data, with the server stopped. The data folder is a file system of DATA_QUOTA_GB
+# (2026-12-12-09), with no room for the copy beside the data, so the copy is not staged in it: the copy, which lives
+# outside the quota, is read whole first; then the data's entries are deleted (the file system's lost+found stays), the
+# copy goes in, and the result is checked against it. What the newer version wrote since the update is dropped: that is
+# the rollback, the data and the version from before. Once the data has been touched the helper exits PARTLY_PUT_BACK:
+# the copy is still whole, and a rollback run again puts all of it back. Any other failure leaves the data as it was.
+PARTLY_PUT_BACK=7
 put_back() { # backup data image
   helper "$3" "$1:/from:ro" "$2:/to" -- "$VERIFY"'set -u
-stage=/to/.dmz-restore
-old=/to/.dmz-replaced
-rm -rf "$stage" "$old"
-mkdir "$stage" || exit 1
-if ! cp -a /from/. "$stage"/ || ! same /from "$stage"; then rm -rf "$stage"; exit 1; fi
-mkdir "$old" || exit 1
-find /to -mindepth 1 -maxdepth 1 ! -name .dmz-restore ! -name .dmz-replaced -exec mv {} "$old"/ \; || exit 1
-find "$stage" -mindepth 1 -maxdepth 1 -exec mv {} /to/ \; || exit 1
-rmdir "$stage" && rm -rf "$old"'
+[ -n "$(ls -A /from/)" ] || { echo "the copy of the data is empty"; exit 1; }
+find /from -type f -exec cat {} + >/dev/null || { echo "the copy of the data cannot be read whole"; exit 1; }
+find /to -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} + || exit 7
+cp -a /from/. /to/ || exit 7
+same /from /to || exit 7'
 }
 room_for_copy() { # data backup image → 0 when there is room where the copy goes, or when it cannot be measured
   local sizes used free
@@ -418,17 +427,14 @@ pin_image() { # writes DMZ_IMAGE=<ref> into .env, keeping every other line and t
   printf 'DMZ_IMAGE=%s\n' "$1" >>"$tmp" && mv "$tmp" .env
 }
 # SECURITY: a version without the bots' sandbox, put back by a rollback, ignores compose.box.yaml's DMZ_BOT_BOX=required
-# and would run every bot unconfined under its profiles (made for the sandbox, so looser than Docker's own). The rollback
-# takes compose.box.yaml out of .env's COMPOSE_FILE then, and says so; the installer run again puts it back.
-drop_sandbox_settings() {
-  local files kept tmp="$DIR/.env.update.tmp"
+# and would run every bot unconfined under its profiles (made for the sandbox, so looser than Docker's own). The bots
+# always run in the sandbox (2026-12-12-09, Q62): the rollback puts that version back and leaves the server stopped.
+stop_unsandboxed_rollback() {
   install_has_sandbox && ! image_has_sandbox "$J_previous_id" || return 0
-  files=$(sed -n 's/^COMPOSE_FILE=//p' .env | tail -n 1)
-  kept=$(printf '%s\n' "$files" | tr ':' '\n' | { grep -vx 'compose.box.yaml' || true; } | paste -sd: -)
-  cp -p .env "$tmp" && { grep -v '^COMPOSE_FILE=' .env || true; } >"$tmp" || return 1
-  if [ -n "$kept" ]; then printf 'COMPOSE_FILE=%s\n' "$kept" >>"$tmp"; fi
-  mv "$tmp" .env
-  say "$(old_name) has no bots' sandbox, so its settings (compose.box.yaml) were taken out of .env: its bots run beside the server, as they did before. Run the install command again once you update to a version with the sandbox."
+  pin_previous
+  rm -f "$JOURNAL" "$LAST"
+  say "$(old_name) has no bots' sandbox, so it was not started: it would run them without it. The server stays stopped. Run the install command again, which installs a version with the sandbox."
+  exit 2
 }
 keep_env() {
   rm -f "$STATE/env.before" "$STATE/env.absent" "$STATE/compose.yaml.before" "$STATE/Caddyfile.before"
@@ -444,115 +450,18 @@ restore_env() {
   done
 }
 
-# An install the installer (deploy/install.sh) made before Caddy got its own container. Caddy shared the server's
-# network then, and stayed in the old, dead one whenever the server restarted without it: HTTPS refused while both
-# containers looked healthy. The installer rewrites its own two files at every run; an update does the same, with the
-# copies below, which are the installer's own (scripts/server-installer.test.ts keeps them equal).
+# An install the installer made (deploy/install.sh): its Caddyfile is written again at each update from the install's
+# parameters (install.env, which only the installer writes), with the installer's own template and function beside it
+# (Caddyfile.template, lib/caddyfile.sh), so the domain and the list of addresses survive the update (2026-12-12-09, Q225).
 INSTALLER_MARK="# Written by DmzBot's installer (deploy/install.sh)"
-old_installer_layout() { [ -f compose.yaml ] && grep -qF "$INSTALLER_MARK" compose.yaml && grep -q '^ *network_mode: "service:dmz"' compose.yaml; }
+installer_install() { [ -f compose.yaml ] && grep -qF "$INSTALLER_MARK" compose.yaml; }
 # A Compose file of this repository's (path B) with Caddy in the server's network: `git pull` brings the current one.
 old_repository_layout() { [ -f docker-compose.yml ] && grep -q '^ *network_mode: "service:dmz"' docker-compose.yml; }
-move_installer_layout() {
-  cp -p compose.yaml "$STATE/compose.yaml.before" && cp -p Caddyfile "$STATE/Caddyfile.before" || return 1
-  installer_compose >compose.yaml.update.tmp && mv compose.yaml.update.tmp compose.yaml &&
-    installer_caddyfile >Caddyfile.update.tmp && mv Caddyfile.update.tmp Caddyfile
-}
-installer_compose() {
-  cat <<'COMPOSE'
-# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs: put your own settings in
-# .env beside this file, which the installer keeps. The server only listens on loopback inside its container, and on
-# two Unix sockets in the `edge` volume, which Caddy, in its own container, reaches it through. A request on a socket is
-# always a remote one to the server. Caddy does not share the server's network: a server that restarted on its own came
-# back in a new one, and left Caddy refusing HTTPS in the old one.
-name: dmzbot
-services:
-  dmz:
-    image: ${DMZ_IMAGE:?run the installer again}
-    restart: unless-stopped
-    init: true
-    shm_size: 512m
-    volumes:
-      - ./data:/data
-      - edge:/run/dmzbot
-      # The Update server button (update-runner.sh, root's folder): the server leaves a request in the first, reads the
-      # outcome in the second.
-      - /var/lib/dmzbot-update/request:/run/dmz-update/request
-      - /var/lib/dmzbot-update/status:/run/dmz-update/status:ro
-    environment:
-      DMZ_PORT: "8799"
-      DMZ_WEBHOOK_PORT: "8800"
-      DMZ_TUNNEL_SOCKET: /run/dmzbot/http.sock
-      DMZ_WEBHOOK_SOCKET: /run/dmzbot/hooks.sock
-      DMZ_WEBHOOK_PUBLIC_URL: https://${DOMAIN}
-      DMZ_PUBLIC_URL: https://${DOMAIN}
-      DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
-      # Passed only when .env sets them: an empty one would still be set, and Settings' own lists are used when not.
-      DMZ_SIGNIN_EMAILS:
-      DMZ_SIGNIN_MEMBER_EMAILS:
-      DMZ_SIGNIN_SMTP_URL:
-      DMZ_SIGNIN_SMTP_FROM:
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    # Started with the server, not after it is healthy: Caddy reaches it over the socket
-    # whenever it answers, so `up` never waits on the server's health.
-    depends_on:
-      dmz:
-        condition: service_started
-    environment:
-      DOMAIN: ${DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - edge:/run/dmzbot
-      - ./caddy/data:/data
-      - ./caddy/config:/config
-
-volumes:
-  # The two sockets: in memory, made afresh by the server at each start. Not under /data, which every bot's sandbox
-  # sees; the sandbox has its own /run.
-  edge:
-    driver_opts:
-      type: tmpfs
-      device: tmpfs
-      o: mode=1777,size=1m
-COMPOSE
-}
-installer_caddyfile() {
-  cat <<'CADDY'
-{$DOMAIN} {
-	encode zstd gzip
-
-	# Webhook ingress is designed to be reachable by third parties (it has its
-	# own per-hook secrets), so it sits outside any login. The path is passed
-	# through unchanged: the receiver routes on /hooks/<id>.
-	handle /hooks/* {
-		reverse_proxy unix//run/dmzbot/hooks.sock
-	}
-
-	handle {
-		# No password here: pairing is the login. A basic_auth block would need
-		# variables neither Compose file passes to Caddy, the installer rewrites
-		# this file on every run, and it would refuse clients that send their own
-		# Authorization header. For a second wall, use a tailnet or a firewall.
-		reverse_proxy unix//run/dmzbot/http.sock {
-			# SSE: stream events as they arrive
-			flush_interval -1
-			# Compression is `encode`'s job above; the server would gzip its
-			# JSON on its socket otherwise, as for the phone tunnel.
-			header_up -Accept-Encoding
-		}
-	}
-}
-CADDY
+# EDGE_TEXT: the Caddyfile, written before anything is stopped, so a parameter it cannot take changes nothing.
+EDGE_TEXT=""
+write_edge() {
+  cp -p Caddyfile "$STATE/Caddyfile.before" || return 1
+  printf '%s\n' "$EDGE_TEXT" >Caddyfile.update.tmp && chmod 644 Caddyfile.update.tmp && mv Caddyfile.update.tmp Caddyfile
 }
 
 # Stops the whole project and checks that the server's container is no longer running: no copy is taken of live data.
@@ -563,7 +472,14 @@ stop_server() {
   [ -z "$cid" ] || [ "$(inspect '{{.State.Running}}' "$cid")" = false ]
 }
 
-answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/api/health"' 2>/dev/null | grep -q dmzbot; }
+# The server's health as Caddy reaches it: through the edge socket (DMZ_TUNNEL_SOCKET), where the server in server mode
+# answers {"ok":true} and nothing else (2026-12-12-09, Q235), so an answer proves that way in as well. A rootless Podman
+# install has no edge socket, and keeps its question until it leaves (E4).
+if [ -n "$UNIT" ]; then
+  answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/api/health"' 2>/dev/null | grep -q dmzbot; }
+else
+  answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 --unix-socket "${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}" "http://localhost/api/health"' 2>/dev/null | grep -qxF '{"ok":true}'; }
+fi
 reported_version() {
   compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/.well-known/dmzbot/environment"' 2>/dev/null | json_top version
 }
@@ -695,7 +611,7 @@ roll_back() { # why, exit code when the old version is back
   fi
   if ! docker volume inspect "$J_backup" >/dev/null 2>&1; then
     restore_env
-    drop_sandbox_settings
+    stop_unsandboxed_rollback
     pin_previous
     compose up -d --no-build >>"$LOG" 2>&1
     rm -f "$JOURNAL" "$LAST"
@@ -703,13 +619,22 @@ roll_back() { # why, exit code when the old version is back
     exit 2
   fi
   # The settings go back with the data, never before it: an old version is not started on data a newer one left.
-  if ! put_back "$J_backup" "$J_data" "$helper_image" >>"$LOG" 2>&1; then
-    say "The data could not be put back from the $STORE volume $J_backup (see $LOG). Neither was changed: the data is as $(new_name) left it, and the volume still holds the copy. The server is stopped."
-    say "Once the cause is fixed (often disk space), ./update.sh --rollback tries again. To run the server on the data as it is instead: $START_HINT (that starts $(new_name) again)."
-    exit 2
-  fi
+  put_back "$J_backup" "$J_data" "$helper_image" >>"$LOG" 2>&1
+  case $? in
+    0) ;;
+    "$PARTLY_PUT_BACK")
+      say "Putting the data back from the $STORE volume $J_backup stopped partway (see $LOG). The volume still holds the whole copy, unchanged; the data folder holds only part of it, so the server is stopped."
+      say "Once the cause is fixed, ./update.sh --rollback puts the whole copy back again."
+      exit 2
+      ;;
+    *)
+      say "The data could not be put back from the $STORE volume $J_backup (see $LOG). Neither was changed: the data is as $(new_name) left it, and the volume still holds the copy. The server is stopped."
+      say "Once the cause is fixed, ./update.sh --rollback tries again. To run the server on the data as it is instead: $START_HINT (that starts $(new_name) again)."
+      exit 2
+      ;;
+  esac
   restore_env
-  drop_sandbox_settings
+  stop_unsandboxed_rollback
   pin_previous
   compose up -d --no-build >>"$LOG" 2>&1
   if [ "$(inspect '{{.Image}}' "$(container)")" != "$J_previous_id" ]; then
@@ -833,6 +758,38 @@ resolve_target() {
   fi
 }
 
+# SECURITY (2026-12-12-09, Task 5): the image an update moves to is used only by the digest its signature was verified at,
+# against this repository's docker.yml at the tag of its release (deploy/lib/verify.sh, which the installer places). Prints
+# that image; when it cannot, says why on standard error and returns 1. There is no way around it, and no other image to
+# try instead. The Podman branch is out of this check: sai no passo 5.2 da 14-26.
+verify_target() {
+  local version=${J_version:-$WANT_VERSION} tag
+  if [ -z "$version" ]; then
+    case "$J_target" in
+      *@sha256:*)
+        echo "An image named by digest needs the version it was released as: ./update.sh --image <image> --version X.Y.Z." >&2
+        return 1
+        ;;
+      *)
+        tag=${J_target##*/}
+        tag=${tag#*:}
+        version=${tag#v}
+        ;;
+    esac
+  fi
+  if ! is_version "$version"; then
+    echo "This cannot tell which release $J_target is, so it cannot tell whose signature to look for. Name it: ./update.sh --version X.Y.Z" >&2
+    return 1
+  fi
+  if [ ! -f lib/verify.sh ]; then
+    echo "This install has no lib/verify.sh, which checks the signature of the image it moves to. Run the install command again, which places it, then run this again." >&2
+    return 1
+  fi
+  # shellcheck source=lib/verify.sh
+  . ./lib/verify.sh
+  ghcr_login "$GHCR_TOKEN_FILE" && cosign_install ./bin/cosign && image_verify ./bin/cosign "$J_target" "$version"
+}
+
 usage() {
   sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
@@ -880,6 +837,22 @@ if [ -n "$UNIT" ]; then
   fi
 else
 docker compose version >/dev/null 2>&1 || refuse "This needs Docker with the Compose plugin (docker compose version)."
+# The bots always run in the sandbox (2026-12-12-09, Q62): an install that took them out of it is put back by the
+# installer before any update.
+if install_opted_out; then refuse "This install runs its bots without the sandbox. Run the install command again, which puts them in it, then run this again. Nothing was changed."; fi
+if installer_install; then
+  [ -f install.env ] && [ -f lib/caddyfile.sh ] && [ -f Caddyfile.template ] ||
+    refuse "This install has no install.env, lib/caddyfile.sh or Caddyfile.template beside it. Run the install command again, which writes them, then run this again. Nothing was changed."
+  # shellcheck source=lib/caddyfile.sh
+  . ./lib/caddyfile.sh
+  edge_file=$(mktemp) || refuse "A temporary file could not be made for the Caddyfile. Nothing was changed."
+  if ! edge_why=$(caddyfile_write Caddyfile.template install.env "$edge_file" 2>&1); then
+    rm -f "$edge_file"
+    refuse "$edge_why Fix that line of install.env, then run this again. Nothing was changed."
+  fi
+  EDGE_TEXT=$(cat "$edge_file")
+  rm -f "$edge_file"
+fi
 [ -f docker-compose.yml ] || [ -f compose.yaml ] || [ -n "${COMPOSE_FILE:-}" ] || refuse "There is no docker-compose.yml or compose.yaml in $DIR. Name the install's folder: ./update.sh --dir PATH"
 fi
 
@@ -949,8 +922,7 @@ if [ "$MODE" = check ]; then
   if [ -n "$J_previous" ] && [ "$J_previous" = "$J_target" ]; then printf '%s\n' "That is the version asked for. Nothing to do."
   elif [ "$ALLOW_OLDER" != yes ] && [ -n "$(older_reason)" ]; then printf '%s\n' "$(older_reason)" "./update.sh would change nothing without --allow-older."
   else printf '%s\n' "./update.sh would update it to $(new_name)."; fi
-  if old_installer_layout; then printf '%s\n' "It would also move Caddy to its own container: in the server's network, HTTPS goes down whenever the server restarts without it."
-  elif old_repository_layout; then printf '%s\n' "This docker-compose.yml runs Caddy in the server's network, where HTTPS goes down whenever the server restarts without it: git pull brings the current one."; fi
+  if old_repository_layout; then printf '%s\n' "This docker-compose.yml runs Caddy in the server's network, where HTTPS goes down whenever the server restarts without it: git pull brings the current one."; fi
   exit 0
 fi
 
@@ -968,6 +940,18 @@ abandon() {
 THIS_RUN=yes
 phase pull
 [ "$CHANNEL" = newest ] && say "No version has been made stable yet, so this takes the newest release, $J_version."
+if [ -z "$UNIT" ]; then
+  say "Checking the signature of $(new_name)…"
+  verify_why=$(mktemp) || { abandon; refuse "A temporary file could not be made. Nothing was changed."; }
+  if ! verified=$(verify_target 2>"$verify_why"); then
+    reason=$(cat "$verify_why")
+    rm -f "$verify_why"
+    abandon
+    refuse "$reason Nothing was changed."
+  fi
+  rm -f "$verify_why"
+  J_target=$verified
+fi
 say "Downloading $(new_name)…"
 if ! docker pull -q "$J_target" >>"$LOG" 2>&1 && [ -z "$(image_id "$J_target")" ]; then
   abandon
@@ -989,7 +973,7 @@ fi
 # sandbox, so looser than Docker's own) it would run every bot unconfined. --allow-older does not lift this.
 if install_has_sandbox && ! image_has_sandbox "$J_target_id"; then
   abandon
-  refuse "This install runs its bots in the sandbox, and $(new_name) has none, so it would run them without it. Nothing was changed. To move to it anyway, first take the sandbox away: run the install command again with --no-sandbox (only on a server you alone sign in to), then run this again."
+  refuse "This install runs its bots in the sandbox, and $(new_name) has none, so it would run them without it. Nothing was changed."
 fi
 if [ "$ALLOW_OLDER" != yes ] && [ -n "$(older_reason)" ]; then
   abandon
@@ -1041,9 +1025,9 @@ phase swap
 rm -f "$LAST"
 drop_older_copies
 say "Starting $(new_name)…"
-if old_installer_layout; then
-  if move_installer_layout; then say "Caddy moves to its own container, so HTTPS stays up whenever the server restarts on its own."
-  else roll_back "The installer's compose.yaml and Caddyfile could not be rewritten (see $LOG)." 1; fi
+# Caddy is stopped with the server (stop_server), and `up` starts it on this file: its admin API is off.
+if [ -n "$EDGE_TEXT" ]; then
+  write_edge || roll_back "The Caddyfile could not be written again from install.env (see $LOG)." 1
 fi
 pin_image "$J_target"
 # Where Caddy waits for a healthy server (a Compose file from before Caddy had its own container), `up` itself waits,

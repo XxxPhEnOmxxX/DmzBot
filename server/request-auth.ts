@@ -376,11 +376,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // The phones those codes opened: a member lists and removes their own only (routes/team-phone.ts visiblePhones).
   { methods: ["GET"], path: /^\/api\/team\/phones$/ },
   { methods: ["DELETE"], path: /^\/api\/team\/phones\/[\w-]+$/ },
-  // Own desktop connector, bound to a private secret; listed only while features.sharedComputers is on.
-  { methods: ["POST"], path: /^\/api\/shared-computers\/(?:connect|[\w-]+\/(?:poll|lease|result|disconnect))$/, feature: "sharedComputers" },
-  { methods: ["GET"], path: /^\/api\/shared-computers$/, feature: "sharedComputers" },
-  // The same desktop's device link: a WebSocket bound to that secret too.
-  { methods: ["GET"], path: /^\/api\/shared-computers\/[\w-]+\/link$/, feature: "sharedComputers" },
   // This phone's own apps, keyed by its session (routes/phones.ts): register, poll, lease, answer.
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/phones\/self$/ },
   { methods: ["GET"], path: /^\/api\/phones\/self\/jobs$/ },
@@ -585,13 +580,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // answers with a token (routes/github-sign-in.ts)
   { methods: ["GET"], path: /^\/api\/github\/sign-in$/ },
   { methods: ["POST"], path: /^\/api\/github\/sign-in\/(?:start|cancel|token|sign-out)$/ },
-  // Signed-in members on a self-hosted server in per-bot Local VM mode may view, wake, and take over their accessible
-  // bot's isolated container desktop; shared/pool/VPS/cloud computers and anonymous chat-only pairings stay admin-only.
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/local-computer$/, feature: "perBotLocalVm", memberOnly: true },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/local-computer\/(?:start|screenshot|join)$/, feature: "perBotLocalVm", memberOnly: true },
-  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/computer\/control$/, feature: "perBotLocalVm", memberOnly: true },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/computer\/viewer-close$/, feature: "perBotLocalVm", memberOnly: true },
-  { methods: ["GET"], path: /^\/api\/desktop-viewer\/local\/bot-[a-f0-9]{64}(?:\/websockify)?$/, feature: "perBotLocalVm", memberOnly: true },
 ];
 
 export function requiredScope(
@@ -727,6 +715,7 @@ export function clientGroupPatchViolation(body: unknown): string | null {
 export interface IdentityGate {
   session(token: string): { record: SessionRecord; mustChangePassword: boolean; principal?: Principal } | null;
   scriptToken(token: string): (SessionRecord & { principal?: Principal }) | null;
+  /** Security (2026-12-17-42): good only on the server's own TCP listener, from a loopback peer (see resolveRequestAuth). */ operatorCredential?(token: string): (SessionRecord & { principal?: Principal }) | null;
   sessionEnd(token: string): SessionEndCode;
   renew(sessionId: string): void;
   /** Redeems a stream ticket. */
@@ -867,8 +856,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   let via: "bearer" | "cookie" | "ticket" | null = null;
   let changePasswordFirst = false;
   if (serverMode) {
-    if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_")) {
-      session = identity?.scriptToken(bearer) ?? null;
+    if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_") || bearer?.startsWith("dmzo_")) {
+      session = (bearer.startsWith("dmzo_") ? (isProxied(req) ? null : identity?.operatorCredential?.(bearer)) : identity?.scriptToken(bearer)) ?? null;
       principal = session?.principal;
       via = "bearer";
     } else if (ticket) {
