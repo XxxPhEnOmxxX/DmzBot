@@ -31,7 +31,7 @@ function host(overrides: Partial<EnginePrestartDeps> = {}) {
       drop: (threadId) => { dropped.push(threadId); held.delete(threadId); },
     } } : undefined),
     credentials,
-    allowed: () => state.allowed, blank: () => state.blank, busy: () => state.busy, refused: () => state.refused,
+    owner: () => "", allowed: () => state.allowed, blank: () => state.blank, busy: () => state.busy, refused: () => state.refused,
     shape: () => state.shape, approval: () => "full", folder: () => { state.folders += 1; return state.folder; },
     desktop: () => state.desktop, botOf: () => state.bot, cursor: (_bot, threadId, instanceId) => (instanceId === "claude" ? state.cursors[threadId] : undefined), now: () => state.clock,
     ...overrides,
@@ -565,11 +565,11 @@ describe("a bot's last launch, kept across a restart", () => {
       const placeholder = "dmz-bearer-0123456789abcdef-0";
       const plain = { instanceId: "claude", threadId: FIRST, shape: "s", input: JSON.stringify({ integrations: { agents: { env: { DMZ_COMMS_TOKEN: placeholder } } } }), bearers: [{ slot: "bot agents", grants: "{}", token: placeholder }] };
       const keyed = { ...plain, threadId: NEXT, input: JSON.stringify({ integrations: { custom: { mine: { command: "npx", args: [], env: { NOTION_KEY: "ntn_secret_value_123" } } } } }) };
-      writeFileSync(file, JSON.stringify({ plain, keyed }));
+      writeFileSync(file, JSON.stringify({ "plain|": plain, "keyed|": keyed, "old-format": plain }));
       const loaded = savedLaunches(file).load();
-      expect([...loaded.keys()]).toEqual(["plain"]);
+      expect([...loaded.keys()]).toEqual(["plain|"]);
       expect(readFileSync(file, "utf8")).not.toContain("ntn_secret_value_123");
-      expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["plain"]);
+      expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["plain|"]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -590,5 +590,41 @@ describe("a bot's last launch, kept across a restart", () => {
     const launch = { instanceId: "claude", threadId: FIRST, shape: "s", input: JSON.stringify({ integrations: { agents: { env: { DMZ_COMMS_TOKEN: "a".repeat(48), ...env } } } }), bearers: [{ slot: "bot agents", grants: "{}", token: "a".repeat(48) }] };
     expect(redactLaunch(launch)).toBeNull();
     expect(redactLaunch({ ...launch, input: JSON.stringify({ integrations: { agents: { env: { DMZ_COMMS_TOKEN: "a".repeat(48), DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_HOOK_TOKEN_FILE: "/tmp/x" } } } }) })).not.toBeNull();
+  });
+});
+
+describe("on a server, each person's own last launch of a bot", () => {
+  const ANA = "member:p_ana", BIA = "member:p_bia";
+  const BIAS = "44444444-dddd-4ddd-8ddd-444444444444";
+  const owners: Record<string, string> = { [FIRST]: ANA, [NEXT]: ANA, [BIAS]: BIA };
+  const perPerson = () => host({ owner: (_bot, threadId) => owners[threadId] ?? "", shape: (_bot, threadId) => `sonnet/full/${owners[threadId]}` });
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("survives another person's turn on the same bot: Bia speaking does not take Ana's launch away", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", firstTurn(), true);
+    prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}` }), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({ threadId: NEXT, cwd: `/work/bot/${NEXT}` });
+  });
+
+  it("starts nothing for a person whose own launch is not there, whoever else's is", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", firstTurn(), true);
+    const bia2 = "55555555-eeee-4eee-8eee-555555555555";
+    owners[bia2] = BIA;
+    prestart.threadMade("bot", bia2);
+    expect(started).toEqual([]);
+  });
+
+  it("forgets only the speaker's launch when their turn cannot be started ahead", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", firstTurn(), true);
+    prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}` }), true);
+    prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}`, mcpFromUserConfig: true }), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
   });
 });

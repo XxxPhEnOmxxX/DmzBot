@@ -45,7 +45,7 @@ describe.skipIf(process.platform === "win32")("a person's own MCP server between
       adapter: () => ({ prestart: {
         start: async (input) => { started.push(input); return true; }, held: () => true, ready: () => true, running: () => false, drop: () => {},
       } }),
-      credentials: new Map(), file, allowed: () => true, blank: () => true, busy: () => false, refused: () => false,
+      credentials: new Map(), file, owner: () => "", allowed: () => true, blank: () => true, busy: () => false, refused: () => false,
       shape: (botId, threadId) => JSON.stringify(person(botId, threadId)), approval: () => "full", folder: () => `/work/bot/${next}`,
       desktop: () => true, botOf: () => "bot", cursor: () => undefined,
     });

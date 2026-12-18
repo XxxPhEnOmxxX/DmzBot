@@ -24,7 +24,7 @@ import { randomBytes } from "node:crypto";
 
 import type { ProviderAdapter, SendTurnInput } from "./contracts.ts";
 import { OPENED_PRESTART_IDLE_MS, PRESTART_IDLE_MS, PRESTART_MOST } from "./drivers/session-idle.ts";
-import { savedLaunches, type SavedLaunch } from "./engine-prestart-saved.ts";
+import { launchKey, savedLaunches, type SavedLaunch } from "./engine-prestart-saved.ts";
 
 /** Each conversation's bearers: per slot, what the bearer grants and the bearer. */
 export type SessionCredentials = Map<string, Map<string, { grants: string; token: string }>>;
@@ -64,6 +64,10 @@ export interface EnginePrestartDeps {
   /** Opening a conversation starts its engine here: under the desktop app, for the person at that computer, and on a
    * server, where `shape` keeps each person's launch their own. */
   desktop(): boolean;
+  /** Whose launches the conversation goes by: its audience on a server (one person's, a room's, the team's), "" in local
+   * mode. Each bot keeps one last launch per owner, so what one person's turn left behind is never what another's
+   * conversation is started from, and never takes the other's away. */
+  owner(botId: string, threadId: string): string;
   /** The bot whose conversation this is; null for anything else (a room). */
   botOf(threadId: string): string | null;
   /** The engine session this conversation's next turn on `instanceId` would resume, if it would resume one. */
@@ -103,13 +107,14 @@ export const OPENED_SETTLE_MS = 1_000;
 /** An opened conversation whose engine went unused is not started again this soon on the person's activity alone; typing
  * in its composer starts it again. */
 export const OPENED_AGAIN_AFTER_MS = 15 * 60_000;
-/** One launch per bot, for the bots a person wrote to most recently. */
-const LAUNCHES_KEPT = 32;
+/** One launch per bot and owner, for those a person wrote to most recently. */
+const LAUNCHES_KEPT = 256;
 
 export function createEnginePrestart(deps: EnginePrestartDeps) {
   const now = deps.now ?? Date.now;
   const kept = savedLaunches(deps.file);
   const launches: Map<string, SavedLaunch> = kept.load();
+  const keyOf = (botId: string, threadId: string) => launchKey(botId, deps.owner(botId, threadId));
   /** Conversations given an engine ahead of any turn, until a turn uses it or it is retired. `opened`: one that had
    * messages already, whose bearers are its own. */
   const reserved = new Map<string, { botId: string; shape: string; instanceId: string; timer: ReturnType<typeof setTimeout>; opened: boolean; at: number; waitMs: number }>();
@@ -165,7 +170,7 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
 
   /** Starts `threadId`'s engine from the bot's last launch; `opened`: the conversation has messages already. */
   const start = (botId: string, threadId: string, opened: boolean): void => {
-    const from = launches.get(botId);
+    const from = launches.get(keyOf(botId, threadId));
     const adapter = from && deps.adapter(from.instanceId)?.prestart;
     if (!from || !adapter || reserved.has(threadId) || adapter.running(threadId) || !deps.allowed() || deps.busy(botId, threadId)
       || deps.shape(botId, threadId) !== from.shape || deps.refused(botId, threadId)) return;
@@ -204,14 +209,15 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
       const shape = person && startsAhead(input) ? deps.shape(botId, input.threadId) : null;
       if (shape === null) {
         // A turn with its person's own apps says nothing about how others' conversations launch.
-        if (person && !input.integrations?.composioOwn && launches.delete(botId)) kept.save(() => launches);
+        if (person && !input.integrations?.composioOwn && launches.delete(keyOf(botId, input.threadId))) kept.save(() => launches);
         return input;
       }
       const { text: _text, images: _images, transcript: _transcript, recalled: _recalled, recoveryText: _recovery, resumeCursor: _cursor, sessionReset: _reset,
         startupRecovery: _startup, mentionTurn: _mention, ...launch } = input;
-      launches.delete(botId);
+      const key = keyOf(botId, input.threadId);
+      launches.delete(key);
       if (launches.size >= LAUNCHES_KEPT) launches.delete(launches.keys().next().value!);
-      launches.set(botId, {
+      launches.set(key, {
         instanceId, threadId: input.threadId, shape, input: JSON.stringify(launch),
         bearers: [...(deps.credentials.get(input.threadId) ?? [])].map(([slot, held]) => ({ slot, ...held })),
       });
@@ -221,7 +227,7 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
 
     /** A person made a conversation: its engine starts now when the bot's last launch says how. */
     threadMade(botId: string, threadId: string): void {
-      if (launches.get(botId)?.threadId === threadId || !deps.blank(threadId)) return;
+      if (launches.get(keyOf(botId, threadId))?.threadId === threadId || !deps.blank(threadId)) return;
       start(botId, threadId, false);
     },
 
