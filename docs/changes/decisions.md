@@ -2800,3 +2800,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **D:** a rotina própria (a regra de A e C) no DmzBot da pessoa pode passar trabalho a outro bot com que ela pode conversar, como um pedido dela; o trabalho roda numa conversa privada dela e nunca vai para uma sala; webhook, gatilho de app, rotina de outra pessoa e "Executar agora" de outra pessoa continuam barrados.
 - **Complemento (2026-12-18):** pergunta "Aprova que o DmzBot da pessoa continue podendo passar trabalho a um bot de outro setor com que ela já pode conversar?", citação "Aprovo":
   - **E:** o DmzBot da pessoa, que não é de setor, pode passar trabalho a um bot de qualquer setor com que ela pode conversar, como um pedido dela; o muro entre setores vale só entre bots que têm setor. Comportamento que já está na main, sem correção.
+
+<a id="team-no-servidor"></a>
+
+## 2026-12-18 — `team apply` e `team export` no modo servidor: só no contêiner, em nome de uma pessoa
+
+- **Pergunta:** Q1 (desenho da 2026-12-17-42): "Posso seguir com a opção E (rodar só no contêiner, em nome de uma pessoa, auditado) e descartar A, B, D e F?"; Q2: "`--as` deve ser obrigatório?"; Q3: "Quem automatizava de fora (CI, notebook) aceita entrar por `ssh` + `docker compose exec`, lendo o arquivo da entrada padrão (`-`)?"
+- **Citação:** "Aprovo" (nas três).
+- **Escopo:** 2026-12-17-42, com emendas às ADRs 0010 e 0005.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - **Q1, opção E:** os comandos rodam só dentro do contêiner (`docker compose exec dmz dmzbot team apply FILE --as EMAIL`), em nome de uma pessoa da organização. Há uma credencial de operador de 10 minutos, de uma execução (encerrada no fim do comando, que faz várias requisições), guardada só como hash numa tabela nova do `identity.db`, e eventos de auditoria `team.applied` e `team.exported`. As ADRs 0010 e 0005 ganham emendas. As opções A, B, D e F ficam descartadas; a tela de exportar e aplicar (C) é mudança separada, se vier.
+  - **Q2:** `--as` é obrigatório sempre, mesmo com um só Owner (substitui a recomendação "opcional" do desenho). Sem `--as`, o comando recusa com uma mensagem que mostra o formato.
+  - **Q3:** quem automatiza de fora entra por `ssh servidor docker compose exec -T dmz dmzbot team apply - --check --as EMAIL`, com o arquivo pela entrada padrão (`-`). `apply` e `export` aceitam `-`, e `docs/headless-cli.md` traz o exemplo. Não há tela de envio.
+  - **Ajustes do plano (Chefe, 18/12):** a credencial nunca passa por argv nem por variável de ambiente: o comando a grava no `identity.db` e a usa no mesmo processo, só em memória, no cabeçalho. Vale apenas no canal que o CLI usa dentro do contêiner, identificado pela origem real da conexão, nunca no que o Caddy encaminha. Os eventos levam a pessoa e as contagens, nunca o conteúdo nem a credencial.

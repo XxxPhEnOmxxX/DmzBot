@@ -30,7 +30,7 @@ export interface Principal {
   personId: string;
   profile: { id: string; kind: ProfileKind };
   permissions: ReadonlySet<Permission>;
-  credential: "browser" | "token";
+  credential: "browser" | "token" | "operator";
 }
 
 function principalOf(db: DatabaseSync, personId: string, profileId: string | null, credential: Principal["credential"], carried?: readonly Permission[]): Principal {
@@ -143,6 +143,16 @@ export function createIdentityGate(db: DatabaseSync, now: () => number = Date.no
         .run(now(), String(row.id), now() - RENEW_EVERY_MS);
       // Security: a script token never holds admin, whatever its owner's profile.
       return { ...record(row, token, ["client"]), token: true, principal: principalOf(db, String(row.personId), row.profileId as string | null, "token", parseTokenPermissions(row.carried)) };
+    },
+
+    /** The credential of `dmzbot team apply|export`: live for minutes, renews nothing, and holds what its person holds now. */
+    operatorCredential(token) {
+      const row = db.prepare(`SELECT o.id, o.created_at AS createdAt, o.created_at AS lastSeenAt, o.expires_at AS expiresAt, ${PERSON}
+        FROM operator_credentials o JOIN people p ON p.id = o.person_id
+        WHERE o.token_hash = ? AND o.ended_at IS NULL AND o.expires_at > ? AND p.state = 'active'`).get(hashOf(token), now());
+      if (!row) return null;
+      const profileId = row.profileId as string | null;
+      return { ...record(row, token, scopesOf(db, profileId)), principal: principalOf(db, String(row.personId), profileId, "operator") };
     },
 
     sessionEnd(token): SessionEndCode {

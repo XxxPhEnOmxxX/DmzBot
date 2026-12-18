@@ -9,7 +9,9 @@ things went.
 
 DmzBot is not published on npm. In the commands below, `dmzbot` is `pnpm dmz` run
 in a checkout of the repository (`pnpm install --frozen-lockfile` first), or
-`docker compose exec dmz dmzbot` in the server image.
+`docker compose exec dmz dmzbot` in the server image. On a server, `team apply`
+and `team export` run only there, in the container, for a person you name
+(see [The team file](#the-team-file)).
 
 ```sh
 dmzbot serve --no-pair &         # a workspace with no screen (or use your desktop app)
@@ -156,10 +158,10 @@ one of its conversations.
 | `interrupt TARGET [--tree]` | Presses Stop. `--tree` also stops every teammate still working on its job, in that teammate's own conversation. |
 | `export TARGET --out DIR` | Writes a conversation's job to a folder (below). |
 | `events` | The server's live events as JSON lines (below). |
-| `team apply FILE`, `team export --out FILE` | Makes the workspace match a team file, or writes one (below). |
+| `team apply FILE --as EMAIL`, `team export --out FILE --as EMAIL` | Makes the workspace match a team file, or writes one (below). On a server, only inside the container. |
 | `engine set KIND`, `engine list` | Gives the workspace an engine key without a screen (below). |
 | `connect [URL]` | Gets a token for a workspace elsewhere. |
-| `token create NAME`, `token list`, `token revoke ID` | Access tokens for CI that end on their date (above). |
+| `token create NAME`, `token list`, `token revoke ID` | Access tokens for CI that end on their date (above). A script token never has administrative permissions. |
 | `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. |
 | `mcp` | The DmzBot MCP server on stdin and stdout ([docs/mcp-server.md](mcp-server.md)). |
 
@@ -370,6 +372,32 @@ dmzbot team apply launch-room.yaml             # plan, then apply
 dmzbot team apply launch-room.yaml --dry-run   # only the plan
 dmzbot team apply launch-room.yaml --check     # exit 6 if anything would change (CI)
 dmzbot team export --team "Launch Room" --out exported.yaml
+```
+
+On a server (`--server-mode`) these two commands run only inside the
+container, on behalf of a person, and `--as EMAIL` is required:
+
+```sh
+docker compose exec dmz dmzbot team apply launch-room.yaml --as ana@example.com
+docker compose exec dmz dmzbot team export --out exported.yaml --as ana@example.com
+```
+
+The person must be active and hold `bots.manage` (and `providers.manage` when
+the file writes engines). The command takes an internal credential for that
+person that lasts 10 minutes and serves one run; it never appears in the
+command line, the environment, a log or the output. Each run leaves
+`team.applied` or `team.exported` in the server's activity and audit. The file
+must be visible inside the container, or come from stdin with `-`. Outside the
+container the command exits 5 (not allowed) with `team apply runs only inside the server
+container, on behalf of a person who manages bots: docker compose exec dmz
+dmzbot team apply FILE --as EMAIL`. A script token cannot stand in for this: it
+has no administrative permission.
+
+From outside (CI, a laptop), go in over `ssh`:
+
+```sh
+ssh server docker compose exec -T dmz dmzbot team apply - --check --as ana@example.com < team.yaml
+ssh server docker compose exec -T dmz dmzbot team export --out - --as ana@example.com > team.yaml
 ```
 
 Apply prints its plan, then makes the changes:
