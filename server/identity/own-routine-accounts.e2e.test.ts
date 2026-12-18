@@ -118,4 +118,37 @@ describe("a routine's connections", () => {
     await vi.waitFor(() => expect(mounted()?.own_apps, "after the restart").toBeDefined(), { timeout: 60_000 });
     writeFileSync(gate, "");
   }, 240_000);
+
+  it("hands work from her DmzBot's routine to a bot she may chat with, in a chat private to her, and not to one she only views", async () => {
+    const owner = server.ownerCookie();
+    const shared = async (name: string, level: "chat" | "view") => {
+      const bot = ((await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })) as { bot: Bot }).bot;
+      expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: level, people: {} })).status).toBe(200);
+      return bot;
+    };
+    const desk = await shared("Front desk", "chat"), archive = await shared("Archive", "view");
+    // A bot that is not hers serves her accounts only once she has said so.
+    await ok(ana, "PUT", `/api/team/my-connections/bots/${desk.id}`, { allowed: true });
+    const id = await make(ana, (await dmzBot(ana)).id, "Hand it on");
+    rmSync(gate, { force: true });
+    rmSync(server.dumpPath, { force: true });
+    await runNow(ana, id);
+    await vi.waitFor(() => {
+      const dump = (() => { try { return JSON.parse(readFileSync(server.dumpPath, "utf8")) as { prompt?: unknown }; } catch { return {}; } })();
+      expect(JSON.stringify(dump.prompt ?? ""), "this routine's own turn").toContain("Work on Hand it on.");
+    }, { timeout: 40_000 });
+    const { DMZ_COMMS_TOKEN: token, DMZ_HARNESS_URL: url } = mounted()!.agents!.env as Record<string, string>;
+    const hand = (bot: Bot) => fetch(`${url}/api/internal/coordinate-bots`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ botIds: [bot.id], message: "Produce the fixture report." }) });
+    expect((await hand(archive)).status, "a bot she can only view").toBeGreaterThanOrEqual(400);
+    rmSync(server.dumpPath, { force: true });
+    const handed = await hand(desk);
+    expect(handed.status, JSON.stringify(await handed.clone().json().catch(() => null))).toBeLessThan(300);
+    await vi.waitFor(() => expect(Object.keys(mounted() ?? { none: 1 }).join(), "the work runs on her accounts").toContain("own_apps"), { timeout: 40_000 });
+
+    rmSync(server.dumpPath, { force: true });
+    await server.restart();
+    await vi.waitFor(() => expect(Object.keys(mounted() ?? { none: 1 }).join(), "after the restart").toContain("own_apps"), { timeout: 60_000 });
+    writeFileSync(gate, "");
+  }, 240_000);
 });

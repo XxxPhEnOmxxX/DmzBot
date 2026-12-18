@@ -168,6 +168,9 @@ export function createActingPeople(deps: ActingPeopleDeps) {
     /** Whose own connections serve this turn: who asked for it, or the author of their own routine. Security invariant:
      * only for reaching their accounts, never for what is theirs as a person (memory, About me, asks, hand-ons). */
     connectionPerson: (threadId: string, generation?: string): string | null => requester(threadId, generation) ?? routine(threadId, generation)?.person ?? null,
+    /** This turn is the person's own routine's, itself or work it handed on (host/own-routine.ts): the one thing besides
+     * their own request that lets their DmzBot hand work on. */
+    ownRoutineBehind: (threadId: string, generation?: string): boolean => routine(threadId, generation) !== null,
     /** The origin of a thread this turn opens: it keeps the run of their own routine, and no other. */
     openedOrigin(turn: { threadId: string; generation: string }, origin: WorkOrigin): WorkOrigin {
       if (origin.kind !== "outside") return origin;
