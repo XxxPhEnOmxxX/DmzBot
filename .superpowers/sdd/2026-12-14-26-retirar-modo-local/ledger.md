@@ -1323,3 +1323,13 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
+
+## 3d: roteiro de automações e fecho dos commits temporários (18/12)
+
+- As asserções do painel de automação nunca rodaram no CI, porque o `automations-journey` estava fora das listas do ui-smoke (achado da exec-ci-telas). O painel mostra o nome quando ele existe (`src/components/AutomationPanel.tsx:57`), então a 3d afirma o horário e as instruções; a frase continua afirmada na linha da lista.
+- Uma rotina que ainda não rodou mostra "First run…"; depois de rodar, mostra "next: …".
+- A linha do bot abre primeiro a conversa marcada (resposta não lida), por desenho (`thread-navigation.ts`, `openBotRow`). O roteiro chega à conversa principal como a pessoa: um segundo clique, ou a árvore desdobrada.
+- Na janela de celular (390 px), Automations fica no menu do botão redondo "Tools" da barra inferior (`SidebarPhoneBar.tsx`), não na barra lateral. O roteiro abre por ali, com prova na VM (Chrome 159).
+- O tamanho da imagem gravada pelo navegador do servidor é a área visível do Chrome (1265x800 no CI, 1280x720 na VM). `browser-evidence` compara com o viewport que o passo registrou.
+- Commits temporários revertidos: `dc1c9cd5a7` reverte `4baf459d84` e `d3b42707f2` reverte `de65245c04`; `9612340ac1` repõe a retirada do `org-library-ui` da lista do ui-smoke. O `ci.yml` ficou igual ao da main. Os testes de tela passam a rodar sempre pelo PR do ci-telas.
+- CI com os testes de tela ligados: verde em `0c74baefcf`.
