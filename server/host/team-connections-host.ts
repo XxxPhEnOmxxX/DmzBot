@@ -378,6 +378,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     /** Server mode: whether a person's own sign-ins serve a bot now, for a connection kept elsewhere (GitHub). Whose
      * turn it is and where it is read are the caller's to check, or `turnPerson` does it all. */
     serves: (person: string, botId: string): boolean => Boolean(rules) && !blocked(person, botId),
+    /** Whether a turn of this person's on this bot would mount their own apps now: what `appsIntegrations` decides
+     * apart from whose turn it is. */
+    ownAppsServe: (person: string, botId: string): boolean => Boolean(rules) && personApps().length > 0 && !blocked(person, botId) && Boolean(people.appsAccess(person)),
     nameOf,
     via,
     ownAppsNeedKey,
