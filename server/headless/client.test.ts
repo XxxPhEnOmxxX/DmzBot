@@ -76,4 +76,30 @@ describe("explain", () => {
     const { ToolInputError } = await import("../../scripts/mcp-server.ts");
     expect(await explain(new ToolInputError("send_id must be 16-80 letters"))).toMatchObject({ exitCode: 2 });
   });
+
+  it("sends an operator credential only to the container's own port, as a bearer, and never repeats it", async () => {
+    const credential = "dmzo_secretsecretsecretsecretsecretsecretsecret1";
+    const seen: Array<{ url: string; auth: string | null }> = [];
+    const request = (async (_path: string, init: RequestInit = {}, base?: string) => {
+      seen.push({ url: String(base), auth: new Headers(init.headers).get("authorization") });
+      throw new TypeError(`fetch failed ${credential}`);
+    }) as any;
+    const client = await openClient({ url: "http://elsewhere.example.test", port: "1" }, { env: { DMZ_PORT: "8123", DMZBOT_URL: "http://other.test" }, request, operatorCredential: credential }, true);
+    expect(client.baseUrl).toBe("http://127.0.0.1:8123");
+    expect(client.identity).toEqual({ kind: "operator" });
+    const failure = await client.json("/api/bots").catch((error: Error) => error);
+    expect(seen).toEqual([{ url: "http://127.0.0.1:8123", auth: `Bearer ${credential}` }]);
+    expect(String(failure.message)).not.toContain(credential);
+    expect((await openClient({}, { env: {}, request, operatorCredential: credential }, true)).baseUrl).toBe("http://127.0.0.1:8799");
+  });
+
+  it("explains an operator's 401 and 403 without pointing at token create", async () => {
+    const status = (code: number, message: string) => Object.assign(new Error(message), { status: code });
+    const operator = { identity: { kind: "operator" } as const };
+    expect(await explain(status(401, "no"), undefined, operator)).toMatchObject({ exitCode: 4, message: expect.stringContaining("did not accept this command's credential") });
+    expect(await explain(status(403, 'DmzBot API error (403): {"error":"forbidden: bots.manage"}'), undefined, operator))
+      .toMatchObject({ exitCode: 5, message: "the server refused this person's request: bots.manage" });
+    const token = await explain(status(403, "admin scope required"), undefined, { identity: { kind: "token" } });
+    expect(token.hint).not.toContain("token create");
+  });
 });

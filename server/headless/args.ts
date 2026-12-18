@@ -134,10 +134,10 @@ const VERBS: Record<string, { options: ParseArgsOptionsConfig; positionals: numb
   },
   "team apply": {
     options: { "dry-run": { type: "boolean" }, check: { type: "boolean" }, prune: { type: "boolean" },
-      "rotate-secrets": { type: "boolean" }, "wait-idle": { type: "string" } },
+      "rotate-secrets": { type: "boolean" }, "wait-idle": { type: "string" }, as: { type: "string" } },
     positionals: 1,
   },
-  "team export": { options: { team: { type: "string", multiple: true }, out: { type: "string" } }, positionals: 0 },
+  "team export": { options: { team: { type: "string", multiple: true }, out: { type: "string" }, as: { type: "string" } }, positionals: 0 },
   "engine set": {
     options: { "key-env": { type: "string" }, "key-file": { type: "string" }, "base-url": { type: "string" },
       "only-claude-api": { type: "boolean" }, install: { type: "boolean" }, rotate: { type: "boolean" }, "dry-run": { type: "boolean" } },

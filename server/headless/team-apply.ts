@@ -178,7 +178,8 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
   }
   const teamOf = (bot: DesiredBot) => bot.team ? sectionNamed(bot.team) ?? bot.team : undefined;
 
-  const instances: Rec[] = (await client.json<Rec>("/api/instances")).instances ?? [];
+  // Read only when a bot names a model or limits tools: the route asks for providers.manage (neededForApply says so).
+  const instances: Rec[] = file.bots.some((bot) => bot.model || bot.tools) ? (await client.json<Rec>("/api/instances")).instances ?? [] : [];
   // Check every bot before any bot is written, so one run lists every bad model or effort instead of stopping partway.
   const refused: string[] = [];
   for (const desired of file.bots.filter((bot) => bot.model)) {
@@ -352,13 +353,14 @@ async function waitIdle(client: HeadlessClient, bot: Rec, waitMs: number): Promi
 
 const summary = (tally: Tally) => `${tally.created} to create, ${tally.changed} to change, ${tally.unchanged} unchanged, ${tally.deleted} to delete`;
 
-export async function teamApplyVerb(ctx: VerbContext): Promise<VerbOutcome> {
+/** `preloaded`: the file already read (the standard input, `-`) by the operator wrapper. */
+export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile): Promise<VerbOutcome> {
   const path = ctx.positionals[0];
   if (!path) throw usageError("name the team file: dmzbot team apply FILE");
   const check = ctx.flags.check === true;
   const dryRun = ctx.flags["dry-run"] === true;
   if (check && dryRun) throw usageError("choose one of --dry-run and --check");
-  const file = loadTeamFile(path);
+  const file = preloaded ?? loadTeamFile(path);
   const options = {
     prune: ctx.flags.prune === true, rotateSecrets: ctx.flags["rotate-secrets"] === true, env: ctx.env, progress: (event: Rec) => ctx.output.progress(event),
     waitIdleMs: flag(ctx.flags, "wait-idle") ? parseDuration(flag(ctx.flags, "wait-idle")!, "--wait-idle", { min: 0 }) : 120_000,
@@ -406,7 +408,8 @@ export function botSkillDirs(botNames: string[]): string[] {
 /** Keys never leave the server. */
 export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const out = flag(ctx.flags, "out")?.trim();
-  if (!out) throw usageError("--out FILE is required (the team file to write)");
+  if (!out) throw usageError("--out FILE|- is required (the team file to write; - is the standard output)");
+  const toStdout = out === "-";
   const wanted = ((ctx.flags.team as string[] | undefined) ?? []).map(key);
   const client = await ctx.client();
   const fleet = await client.json<Rec>("/api/bots?messages=0");
@@ -419,7 +422,7 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     if (names.has(key(bot.name))) throw new HeadlessError(`two bots are named "${bot.name}"; rename one before exporting`, EXIT.failed);
     names.add(key(bot.name));
   }
-  const dir = dirname(resolve(out));
+  const dir = toStdout ? "" : dirname(resolve(out));
   // A team file travels: a key written into a soul, a brief or a skill is taken out.
   const redacted: string[] = [];
   const clean = (text: string, where: string): string => {
@@ -453,8 +456,9 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     if (bot.browser === false || bot.browserProfile) entry.browser = { enabled: bot.browser !== false, ...(bot.browserProfile ? { profile: bot.browserProfile } : {}) };
     if (!everyTool(bot.toolScope)) entry.tools = bot.toolScope;
     const listing: Rec[] = (await client.json<Rec>(`/api/bots/${enc(bot.id)}/skills`)).skills ?? [];
-    if (listing.length) entry.skills = [];
-    for (const skill of listing) {
+    if (listing.length && toStdout) skills += listing.length;
+    else if (listing.length) entry.skills = [];
+    if (!toStdout) for (const skill of listing) {
       const text = clean(String((await client.json<Rec>(`/api/bots/${enc(bot.id)}/skills/${enc(skill.name)}`)).text ?? ""), `bot "${bot.name}" skill ${skill.name}`);
       const relativePath = skillFilePath(skillDirs[index]!, skill.name);
       mkdirSync(dirname(join(dir, relativePath)), { recursive: true });
@@ -485,9 +489,15 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const document = { version: 1, ...(Object.keys(engines).length ? { engines } : {}), ...(teamEntries.length ? { teams: teamEntries } : {}),
     bots: botEntries, ...(roomEntries.length ? { rooms: roomEntries } : {}) };
   if (!botEntries.length) throw new HeadlessError("no bots to export", EXIT.failed);
-  const serialized = /\.json$/i.test(out)
+  const serialized = /\.json$/i.test(out) && !toStdout
     ? `${JSON.stringify(document, null, 2)}\n`
     : `# Written by dmzbot team export on ${new Date().toISOString().slice(0, 10)}.\n# Engine keys are placeholders (SET_ME): set them before applying this elsewhere.\n${stringifyYaml(document, { lineWidth: 0 })}`;
+  if (toStdout) {
+    if (skills) ctx.io.err(`${skills} skill${skills === 1 ? " was" : "s were"} not written to the standard output: --out FILE writes them beside the file`);
+    ctx.io.out(serialized.replace(/\n$/, ""));
+    return { result: { ok: true, file: "-", teams: teamEntries.length, bots: botEntries.length, rooms: roomEntries.length, skills: 0, engines: Object.keys(engines), skipped, redacted },
+      exitCode: EXIT.done, human: [], printed: true };
+  }
   writeFileSync(resolve(out), serialized);
   return {
     result: { ok: true, file: resolve(out), teams: teamEntries.length, bots: botEntries.length, rooms: roomEntries.length, skills, engines: Object.keys(engines), skipped, redacted },
