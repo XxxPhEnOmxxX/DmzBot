@@ -24,11 +24,11 @@ const clickByText = (selector: string, text: string) =>
   const { chrome } = await ensureUiBrowser();
   if (chrome && !process.env.DMZ_CDP_CHROME) process.env.DMZ_CDP_CHROME = chrome;
   const { openHeadlessChrome } = await import("./headless-chrome.ts");
-  const fixture = await launchVerificationServer(process.env);
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const profile = mkdtempSync(join(tmpdir(), "dmz-new-group-chrome-"));
   let preview: MountedPreview | undefined, page: HeadlessPage | undefined;
   try {
-    const api = fixtureApi(fixture.info.url);
+    const api = fixtureApi(fixture);
     await api("PATCH", "/api/config", { language: "en" });
     for (const bot of ((await api("GET", "/api/bots")).bots as Array<{ id: string; defaultBot?: object }>).filter((one) => one.defaultBot)) {
       await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });

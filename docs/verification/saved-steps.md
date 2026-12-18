@@ -49,6 +49,7 @@ start the server with `server/testing/desktop-parent.mjs`, which hands it the
 record the way the app does.
 
 ```sh
+# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
 SCRATCH=$(mktemp -d)
 cat > "$SCRATCH/calls.json" <<'EOF'
 [{"server":"computer","name":"list_apps"},
@@ -67,7 +68,7 @@ DMZ_TEST_DESKTOP_CUA_CONNECTION="$SCRATCH/cua-connection.json" \
 FAKE_CLAUDE_TOOL_CALLS_FILE="$SCRATCH/calls.json" FAKE_CLAUDE_PROMPTS="$SCRATCH/prompts.jsonl" \
 FAKE_CLAUDE_REPLY_STATE="$SCRATCH/replies" \
 FAKE_CLAUDE_REPLIES='["Typed hello world into TextEdit. Nothing else changed.","Typed hello world into TextEdit again.","Typed it in the Auto thread.","Typed it with the switch off.","Typed it after the saved run failed."]' \
-  node --experimental-strip-types scripts/control-dmz.ts launch
+  node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
 ```
 
 In a second terminal set `SCRATCH` to the same folder, `URL` to the printed

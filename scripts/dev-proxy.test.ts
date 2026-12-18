@@ -10,7 +10,7 @@ import { loadConfigFromFile, type ProxyOptions } from "vite";
 import { describe, expect, it } from "vitest";
 
 import { DEV_SESSION_FILE, devProxy, readDevSession } from "./dev-proxy.ts";
-import { mountPreview } from "./testing/preview-fixture.ts";
+import { fixtureApi, mountPreview } from "./testing/preview-fixture.ts";
 
 const TARGET = "http://127.0.0.1:8799";
 const OWNER = { publicUrl: "https://dmz.example.test", cookie: "__Host-dmz_session=dmzs_owner" };
@@ -157,6 +157,31 @@ describe("a Vite page behind the dev proxy", () => {
       const headers = seen.get("/api/bots")!;
       expect(headers.host).not.toBe("dmz.example.test");
       expect(headers.cookie ?? "").not.toContain("dmzs_owner");
+    } finally {
+      await preview.close();
+      server.close();
+    }
+  }, 60_000);
+});
+
+describe("a preview and an API of a server-mode fixture", () => {
+  it("go as its seeded owner, with nothing for the script to say", async () => {
+    const seen = new Map<string, IncomingHttpHeaders>();
+    const server = createServer((req, res) => {
+      seen.set((req.url ?? "").split("?")[0]!, req.headers);
+      res.setHeader("content-type", "application/json");
+      res.end("{}");
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const fixture = { info: { url: `http://127.0.0.1:${(server.address() as { port: number }).port}` }, auth: { cookie: OWNER.cookie } };
+    const preview = await mountPreview(fixture, { entry: "/src/main.tsx", route: "/__owner.html", title: "owner", logLevel: "silent" });
+    try {
+      await fetch(new URL("/api/bots", preview.previewUrl));
+      await fixtureApi(fixture)("GET", "/api/config");
+      for (const path of ["/api/bots", "/api/config"]) {
+        expect(seen.get(path), path).toMatchObject({ host: "dmz.example.test", origin: "https://dmz.example.test", "x-forwarded-proto": "https", cookie: OWNER.cookie });
+      }
     } finally {
       await preview.close();
       server.close();

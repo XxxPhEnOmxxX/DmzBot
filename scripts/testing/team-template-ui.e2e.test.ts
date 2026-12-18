@@ -5,8 +5,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { request } from "../mcp-server.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { asOwner, ownerRequest } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -23,9 +24,10 @@ describe("additive template imports in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: { ui: string; url: string; botId: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });
     child.on("error", (error) => { stderr += error.message; });
@@ -37,10 +39,11 @@ describe("additive template imports in the real renderer", () => {
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const click = (name: string) => ui("click", "--name", name);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    const api = (path: string, method = "GET", body?: unknown) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
-    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url]);
+    const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
     await api(`/api/bots/${info!.botId}`, "PATCH", { section: "Existing work", chiefOfStaff: true });
-    await control("new-bot", "--name", "Personal helper", "--section", "Personal");
+    // A section is an admin's to set, which a script token never is: the owner's session makes this one, as the screen does.
+    await api("/api/bots", "POST", { name: "Personal helper", section: "Personal" });
     await control("send", "--bot", info!.botId, "--text", "Keep this original conversation after importing templates.");
     expect(await control("wait", "--bot", info!.botId, "--timeout", "30")).toMatchObject({ status: "settled" });
     const original = await api("/api/bots");
@@ -65,6 +68,7 @@ describe("additive template imports in the real renderer", () => {
       };
       return true;
     })()`);
+    const added: string[] = [];
     for (const source of ["library", "folder"]) {
       await click("New or share");
       if (source === "library") {
@@ -76,15 +80,23 @@ describe("additive template imports in the real renderer", () => {
       } else {
         await click("Import…");
         // A browser chooses a folder through the input's change handler, not the OS picker; a folder holding the legacy team file.
+        // The dialog loads on demand: the input exists once it has drawn.
+        await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog] input[type=file]'))"), { timeout: 10_000 }).toBe(true);
         await evaluate(`(() => { const input = document.querySelector('[role=dialog] input[type=file]'); const transfer = new DataTransfer(); transfer.items.add(new File([JSON.stringify(window.templateFixture)], 'team.dmzbot.json', { type: 'application/json' })); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
         await expect.poll(snapshot, { timeout: 10_000 }).toContain("Outreach writer");
-        await click("Add");
+        // The page behind the dialog has an "Add" of its own: the dialog's button is the one asked for.
+        expect(await evaluate("(() => { const add = document.querySelector('[role=dialog] [data-import-add]'); add?.click(); return Boolean(add); })()")).toBe(true);
       }
       const section = source === "library" ? "Sales crew" : "Sales crew 2";
       await expect.poll(snapshot, { timeout: 10_000 }).toContain(`button "${section}"`);
       const current = await api("/api/bots");
       expect(current.bots.filter((bot: { section?: string }) => bot.section === section)).toHaveLength(2);
-      for (const bot of original.bots) expect(withoutReadState(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadState(bot));
+      // A Chief in charge of every department is given each new one too; nothing else about an existing bot changes.
+      added.push(section);
+      for (const bot of original.bots) {
+        const expected = bot.chiefOfStaff && bot.managedSections ? { ...bot, managedSections: [...bot.managedSections, ...added] } : bot;
+        expect(withoutReadState(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadState(expected));
+      }
       expect(withoutReadState(await control("messages", "--bot", info!.botId, "--limit", "10"))).toEqual(withoutReadState(transcript));
       expect(await snapshot()).toContain('button "Existing work"');
       expect(await snapshot()).toContain('button "Personal"');

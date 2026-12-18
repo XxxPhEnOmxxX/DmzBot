@@ -27,11 +27,11 @@ export abstract class BaseWorld {
   /** Chats newThread steps opened, by name. */
   protected namedThreads = new Map<string, { bot: string; threadId: string }>();
 
-  protected initBase(url: string, evidencePath: string, gatesDir: string): Promise<void> {
+  protected initBase(url: string, evidencePath: string, gatesDir: string, caller?: { cookie: string }): Promise<void> {
     this.evidencePath = evidencePath;
     this.gatesDir = gatesDir;
     mkdirSync(gatesDir, { recursive: true });
-    return makeClient(url).then((client) => {
+    return makeClient(url, caller).then((client) => {
       this.api = client;
     });
   }

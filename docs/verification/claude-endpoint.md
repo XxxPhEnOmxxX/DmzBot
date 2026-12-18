@@ -9,7 +9,8 @@ calls a real provider and never reads or writes a real `~/.claude`.
 Launch the fixture and keep its printed `url`, `dataDir` and `logPath`:
 
 ```sh
-node --experimental-strip-types scripts/control-dmz.ts launch
+# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
 ```
 
 Its `config.json` has one **Verification fixture** Claude account whose CLI is
@@ -43,7 +44,7 @@ Claude card.
 
 ## HTTP and turn evidence
 
-Against the printed `url` (loopback owner trust in the fixture). Set
+Against the printed `url` (a local-mode fixture trusts this machine as its owner). Set
 `URL=<printed url>` in the same shell first:
 
 ```sh

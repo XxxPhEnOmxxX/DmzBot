@@ -48,7 +48,7 @@ describe("dmzbot login, then status, bots, stop and threads against the desktop 
     const realFetch = globalThis.fetch;
     globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
     try {
-      fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner });
+      fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -161,7 +161,7 @@ describe("dmzbot login against a server started with dmzbot serve", () => {
     const code = await runHeadless(argv, { io, env: { HOME: home }, platform: "linux", interactive: false, openBrowser: async () => false });
     return { code, out: out.join("\n"), err: err.join("\n") };
   };
-  beforeAll(async () => { fixture = await launchVerificationServer(); });
+  beforeAll(async () => { fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }); });
   afterAll(async () => {
     await fixture?.close();
     removeTempDir(home);

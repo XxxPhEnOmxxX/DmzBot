@@ -6,7 +6,7 @@ import { launchVerificationServer } from "../scripts/control-dmz.ts";
 
 describe("names people choose on a self-hosted server", () => {
   it("labels each signed-in person's lines with the name they chose, while the owner's computer keeps the profile's", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const remote = { "x-forwarded-for": "198.51.100.21", "x-forwarded-proto": "https" };
     const api = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
       const response = await fetch(`${fixture.info.url}${path}`, {
@@ -44,7 +44,7 @@ describe("names people choose on a self-hosted server", () => {
   }, 60_000);
 
   it("names a phone by the label the admin gave its code, though the app sends its own device name", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const remote = { "x-forwarded-for": "198.51.100.31", "x-forwarded-proto": "https" };
     const api = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
       const response = await fetch(`${fixture.info.url}${path}`, {

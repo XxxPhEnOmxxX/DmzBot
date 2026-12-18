@@ -2801,6 +2801,32 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Complemento (2026-12-18):** pergunta "Aprova que o DmzBot da pessoa continue podendo passar trabalho a um bot de outro setor com que ela já pode conversar?", citação "Aprovo":
   - **E:** o DmzBot da pessoa, que não é de setor, pode passar trabalho a um bot de qualquer setor com que ela pode conversar, como um pedido dela; o muro entre setores vale só entre bots que têm setor. Comportamento que já está na main, sem correção.
 
+<a id="https-first-do-navegador-do-bot"></a>
+
+## 2026-12-18 — O navegador do bot volta a abrir sites que só têm http
+
+- **Pergunta:** "Aprova desligar o "HTTPS-First" do Chrome no navegador do bot, para ele voltar a abrir sites que só têm http?"
+- **Citação:** "Aprovo" (dada na sessão do Chefe e confirmada na sessão da 2026-12-14-26, passo 3d)
+- **Escopo:** o Chrome do navegador do bot em modo servidor (`server/browser/chrome/flags.ts`); o Chrome da pessoa não muda.
+- **Validade:** permanente; vale enquanto o Chrome do bot ligar o HTTPS-First sozinho.
+- **Efeito:**
+  - o Chrome 159 liga o modo "HTTPS-First balanceado" por conta própria; para uma página só http ele tenta a porta 443, é recusado e a navegação acaba em `ERR_BLOCKED_BY_CLIENT`, sem enviar nenhum pedido;
+  - `HttpsFirstBalancedModeAutoEnable` entra no `--disable-features=` do navegador do bot e ele volta a abrir sites só http, como a prévia do site que o próprio bot monta;
+  - a saída de rede continua passando pelo portão do DmzBot e pela política de rede do agente; o que o bot pode alcançar não muda, só o aviso do Chrome deixa de bloquear antes de o pedido sair.
+
+<a id="console-da-pagina-fora-do-navegador-do-bot"></a>
+
+## 2026-12-18 — O navegador do bot não lê o console nem os erros não tratados das páginas
+
+- **Pergunta:** "Aprova manter o navegador do bot sem ler os erros do código das páginas, para ele continuar difícil de detectar, aceitando que deixa de ver esse tipo de erro que o modo local mostrava?"
+- **Citação:** "Aprovo" (dada na sessão do Chefe e confirmada na sessão da 2026-12-14-26, passo 3d)
+- **Escopo:** o Chrome do navegador do bot em modo servidor (`server/browser/cdp/policy.ts`, `server/browser/cdp/health.ts`, `server/browser/health.ts`).
+- **Validade:** permanente; vale enquanto o navegador do bot tiver de ser difícil de detectar por quem serve a página.
+- **Efeito:**
+  - a política recusa os domínios Runtime e Console do CDP, porque os sites detectam um navegador dirigido por eles;
+  - a linha "Page reported after this action" traz as requisições que falham (documentos, APIs e scripts do próprio site) e as linhas de erro do próprio Chrome (rede, CORS, requisições bloqueadas), mas não o `console.error` da página nem os erros não tratados do código dela;
+  - o agent-browser do modo local mostrava esses erros; no modo servidor o bot deixa de vê-los, e um erro só do código da página, sem requisição que falhe, não aparece para ele.
+
 <a id="registro-do-bot-apagado-para-quem-criou"></a>
 
 ## 2026-12-18 — Registro do bot apagado, lido por quem o criou

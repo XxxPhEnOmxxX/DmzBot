@@ -9,7 +9,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
 // Local mode: in server mode GET /api/bots leaves out a department with no bot in it, the owner's included (finding C4 of PR 3c).
 it("retains empty teams, moves existing bots, and keeps legacy imports additive through restart", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   let restarted: ChildProcess | undefined;

@@ -37,7 +37,7 @@ const speakerOf = async (api: ReturnType<typeof client>, headers: Record<string,
 
 describe("speaker labels on a self-hosted server without an email allow-list", () => {
   it("keys a phone paired to chat only apart from the person at this computer, whose lines stay unnamed", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const api = client(fixture);
     try {
       // A code nobody redeemed is nobody yet.
@@ -72,7 +72,7 @@ describe("speaker labels on a self-hosted server without an email allow-list", (
   }, 90_000);
 
   it("counts two admins named in Settings as two people, though neither has paired yet", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const api = client(fixture);
     try {
       expect(await speakerOf(api)).toBeUndefined();
@@ -85,7 +85,7 @@ describe("speaker labels on a self-hosted server without an email allow-list", (
   }, 90_000);
 
   it("leaves a server one person uses alone: no key at this computer, and a paired admin still reacts as \"user\"", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const api = client(fixture);
     try {
       const admin = await pair(api, ["admin", "client"], "Ada's laptop");
@@ -105,7 +105,7 @@ describe("speaker labels on a self-hosted server without an email allow-list", (
   }, 90_000);
 
   it("keeps the owner's reactions theirs when someone else pairs, so they can still take one back", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const api = client(fixture);
     try {
       const admin = await pair(api, ["admin", "client"], "Ada's laptop");

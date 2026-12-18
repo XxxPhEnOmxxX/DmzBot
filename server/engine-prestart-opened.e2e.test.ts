@@ -10,7 +10,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 it("opening a conversation whose engine has closed starts it from the bot's last launch in another conversation, resuming its own session, and the next message runs in it; an archived one starts nothing", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
   const launchesFile = join(dataDir, "launches.jsonl"), promptsFile = join(dataDir, "prompts.jsonl");
@@ -41,7 +41,7 @@ it("opening a conversation whose engine has closed starts it from the bot's last
     // runner's free memory does not decide the outcome.
     await waitForExit(fixture.child, { signal: "SIGTERM" });
     const log = openSync(logPath, "a", 0o600);
-    const env = { ...verificationServerEnvironment({ DMZ_TEST_DESKTOP_OWNER_TOKEN: owner }, dataDir, Number(new URL(url).port)), DMZ_SESSION_IDLE_MS: "10000",
+    const env = { ...verificationServerEnvironment({ DMZ_TEST_DESKTOP_OWNER_TOKEN: owner }, dataDir, Number(new URL(url).port), { serverMode: false }), DMZ_SESSION_IDLE_MS: "10000",
       DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl") };
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
     closeSync(log);

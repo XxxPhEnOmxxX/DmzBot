@@ -248,7 +248,7 @@ describe("the bot-memory family behind the gate on a real server", () => {
   };
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   });
   afterAll(async () => {
     await fixture?.close();

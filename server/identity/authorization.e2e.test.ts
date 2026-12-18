@@ -190,7 +190,7 @@ describe("the event stream follows the permissions", () => {
 
 describe("local mode keeps sending the owner every event", () => {
   let local: VerificationServer;
-  beforeAll(async () => { local = await launchVerificationServer(); }, 60_000);
+  beforeAll(async () => { local = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }); }, 60_000);
   afterAll(async () => { await local?.close(); });
 
   it("sends the theme, the settings and the spend warning to this computer's window", async () => {

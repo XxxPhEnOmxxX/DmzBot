@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.spyOn(process, "removeListener");
   vi.spyOn(console, "log").mockImplementation(() => {});
   fixture.launch.mockResolvedValue({
-    info: { dataDir: "/fixture-only", url: "http://127.0.0.1:1" }, close: fixture.close,
+    info: { dataDir: "/fixture-only", url: "http://127.0.0.1:1" }, auth: { cookie: "fixture-owner" }, close: fixture.close,
   });
   fixture.createServer.mockResolvedValue({
     middlewares: vi.fn(), close: fixture.closeUi,

@@ -58,7 +58,7 @@ const finished = async (key: string) => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
   const created = (await api("POST", "/api/bots", { name: "Setter" }, 201)).bot;
@@ -73,7 +73,7 @@ beforeAll(async () => {
   setter.approvalMode = "full"; setter.autoApprove = false;
   for (const task of setter.tasks) { task.approvalMode = "full"; task.autoApprove = false; }
   writeRegistry(dataDir, { bots: saved });
-  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
+  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: false });
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);

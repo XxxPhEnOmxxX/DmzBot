@@ -27,7 +27,8 @@ describe("Chrome's command line", () => {
     expect(headless).toContain("--screen-info={3024x1964 devicePixelRatio=2 colorDepth=30}");
     expect(headless).toContain("--headless=new");
     expect(headless).toContain("--mute-audio");
-    expect(headless.filter((arg) => arg.startsWith("--disable-features="))).toEqual(["--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIReloadButton"]);
+    // Chrome 159 turns HTTPS-First on by itself; with it a page that only speaks http never opened (ERR_BLOCKED_BY_CLIENT).
+    expect(headless.filter((arg) => arg.startsWith("--disable-features="))).toEqual(["--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIReloadButton,HttpsFirstBalancedModeAutoEnable"]);
     const window = chromeArgs({ userDataDir: "/p", mode: "window", host: "desktop", platform: "darwin", userAgent: UA });
     expect(window.some((arg) => /^--(headless|user-agent|screen-info|mute-audio|disable-features)/.test(arg))).toBe(false);
     expect(window).toContain("--window-size=1280,863");
