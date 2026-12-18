@@ -143,7 +143,11 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   const card = (sentence: string) => `[...document.querySelectorAll("[data-trigger-card]")].find((item) => item.innerText.includes(${JSON.stringify(sentence)}))`;
   const cardText = (sentence: string) => evaluate(`${card(sentence)}?.innerText ?? ""`) as Promise<string>;
   const clickCard = (sentence: string, label: string) => evaluate(`(() => { const button = [...(${card(sentence)}?.querySelectorAll("button") ?? [])].find((candidate) => candidate.textContent.trim() === ${JSON.stringify(label)}); button?.click(); return Boolean(button); })()`);
-  const reload = async () => { await evaluate("location.reload(); true"); await expect.poll(() => evaluate("Boolean(document.querySelector('nav'))"), { timeout: 30_000 }).toBe(true); };
+  const reload = async () => {
+    await evaluate("location.reload(); true");
+    // Simple mode, which this roteiro runs in, has no Tools nav: the bots' rows are what both modes draw.
+    await expect.poll(() => evaluate("Boolean(document.querySelector('[data-sidebar-bot-row]'))"), { timeout: 30_000 }).toBe(true);
+  };
   const openAutomations = async () => {
     // A narrow window keeps the sidebar behind its menu button.
     await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
