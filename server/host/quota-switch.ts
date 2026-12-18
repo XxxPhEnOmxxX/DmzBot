@@ -4,7 +4,7 @@ import type { DataContext } from "../data-context.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { createQuotaSwitch, type QuotaRequest, type QuotaSwitchDeps } from "../quota-switch.ts";
 import type { BotRecord, Message } from "../store.ts";
-import { queuedTurnTrigger, type UsageTrigger } from "../usage-ledger.ts";
+import type { UsageTrigger } from "../usage-ledger.ts";
 
 export interface QuotaSwitchHostDeps extends Pick<QuotaSwitchDeps, "store" | "coordinator" | "turnStops" | "takeover" | "signedOutNotice"> {
   registry: Pick<ProviderRegistry, "instances" | "access">;
@@ -29,14 +29,6 @@ export function createQuotaSwitchHost(deps: QuotaSwitchHostDeps) {
     checkedTaskModelSwitch, threadBusy, directRequestOwners, startOrQueueDirectMessage, takeover,
   } = deps;
 
-  /** Who each person's message was spent for, until it is resent: the thread's current trigger may be someone else's by then. */
-  const triggers = new Map<string, UsageTrigger>();
-  const noteTrigger = (messageId: string, trigger: UsageTrigger) => {
-    triggers.delete(messageId);
-    triggers.set(messageId, trigger);
-    if (triggers.size > 500) triggers.delete(triggers.keys().next().value!);
-  };
-
   const quotaSwitch = createQuotaSwitch({
     store, coordinator, registry, turnStops, takeover,
     access: instanceId => providerConfigs()[instanceId]?.access ?? registry.access(instanceId),
@@ -44,7 +36,7 @@ export function createQuotaSwitchHost(deps: QuotaSwitchHostDeps) {
     gate: (thread, selection) => checkedTaskModelSwitch(thread, selection, false, false, true),
     busy: threadBusy,
     request: threadId => directRequestOwners.get(threadId),
-    resend: (botId, threadId, message, replyTo, spoken) => startOrQueueDirectMessage(botId, threadId, message.text ?? "", replyTo, undefined, message.sender, queuedTurnTrigger({ trigger: triggers.get(message.id), sender: message.sender, peerAsk: message.peerAsk }), spoken.via, spoken.callId, message.dataContext),
+    resend: (botId, threadId, message, replyTo, spoken) => startOrQueueDirectMessage(botId, threadId, message.text ?? "", replyTo, undefined, message.sender, undefined, spoken.via, spoken.callId, message.dataContext),
     signedOutNotice: deps.signedOutNotice,
   });
 
@@ -55,5 +47,5 @@ export function createQuotaSwitchHost(deps: QuotaSwitchHostDeps) {
     return await quotaSwitch.answer(threadId, requestId, behavior, message) ?? undefined;
   }
 
-  return { quotaSwitch, harnessCardOutcome, noteTrigger };
+  return { quotaSwitch, harnessCardOutcome };
 }
