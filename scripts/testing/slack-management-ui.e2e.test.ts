@@ -9,7 +9,10 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
-import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { FIXTURE_PUBLIC_URL, fixtureApi as sessionApi, fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { seedFixturePerson } from "../../server/testing/server-fixture.ts";
+import { devProxy } from "../dev-proxy.ts";
+import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { asOwner } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 
@@ -68,9 +71,14 @@ describe("Slack management in agent settings", () => {
     await openProfile();
     const real = await fixtureFetch(`${fixture.url}/api/bots/${fixture.botId}/slack-management`, {}, asOwner(fixture));
     expect(real.status).toBe(404);
+    // Nobody else is told otherwise: a member gets the same 404, and nobody signed in is refused.
+    const member = seedFixturePerson(fixture.dataDir, fixture.url, { profile: "member", email: "member@acme.test" });
+    expect((await member.api("GET", `/api/bots/${fixture.botId}/slack-management`)).status).toBe(404);
+    expect((await sessionApi(fixture.url, null)("GET", `/api/bots/${fixture.botId}/slack-management`)).status).toBe(401);
     expect(await row()).toBe(false);
 
-    await evaluate(`(() => {
+    // Admin's answers, as the page gets them: installed again on every page this test opens.
+    const adminStub = `(() => {
       const realFetch = window.fetch.bind(window);
       window.slackFixture = { mode: 'ready', requests: [], pending: [] };
       window.fetch = (input, init) => {
@@ -88,7 +96,8 @@ describe("Slack management in agent settings", () => {
         return Promise.resolve(reply());
       };
       return true;
-    })()`);
+    })()`;
+    await evaluate(adminStub);
     await reopen("ready");
     await expect.poll(row, { timeout: 10_000 }).toBe(true);
     await click("Slack");
@@ -136,6 +145,32 @@ describe("Slack management in agent settings", () => {
     expect(await link()).toBe(expected);
     await ui("screenshot", "--out", `${fixture.logPath}.slack-settings.png`);
     console.info(JSON.stringify({ logPath: fixture.logPath, screenshotPath: `${fixture.logPath}.slack-settings.png`, managementUrl: expected }));
+
+    // The same server for a member, in the member's own page: the person is really someone else (their list holds their
+    // own bot and not the owner's), and Admin, which authorizes its own visitor, is the one that decides the row: its
+    // refusal for this visitor leaves no row, and its yes for the same visitor brings it back.
+    let memberPage: MountedPreview | undefined;
+    try {
+      const mine = (await member.api("POST", "/api/bots", { name: "Member helper" })).body.bot as { id: string };
+      memberPage = await mountPreview({ info: { url: fixture.url } }, {
+        entry: "/scripts/testing/threads-preview.tsx", route: "/__slack-member.html", title: "Slack settings as a member", logLevel: "silent",
+        proxy: devProxy(fixture.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: member.cookie }),
+      });
+      await ui("eval", "--js", `location.href = ${JSON.stringify(memberPage.previewUrl)}; true`);
+      await expect.poll(snapshot, { timeout: 60_000 }).toContain("Member helper");
+      expect(await snapshot()).not.toContain("Slack Juniper");
+      await ui("eval", "--js", ENABLE_ADVANCED_UI);
+      await evaluate(adminStub);
+      await evaluate("window.slackFixture.mode = 'denied'; true");
+      await openProfile();
+      await expect.poll(() => evaluate("window.slackFixture.requests.length"), { timeout: 10_000 }).toBeGreaterThan(0);
+      expect(await evaluate("window.slackFixture.requests")).toEqual([expect.any(String)]);
+      expect(await row(), "Admin refuses this visitor").toBe(false);
+      await reopen("ready");
+      await expect.poll(row, { timeout: 10_000 }).toBe(true);
+      expect(mine.id).toBeTruthy();
+      expect(await evaluate("window.slackFixture.requests.at(-1) === " + JSON.stringify(mine.id))).toBe(true);
+    } finally { await memberPage?.close(); }
     await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 });
     expect(child.exitCode).toBe(0);
     expect(existsSync(fixture.dataDir)).toBe(false);

@@ -2,7 +2,6 @@
 // points at part of it and asks for a change, the bot replaces it with update_html, and the person shares it from the
 // page's card. One loopback stub stands in for the Admin's token route and the pages Worker; no model is called and
 // no external service is reached.
-import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,8 +12,6 @@ import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
 import { FAKE_DESKTOP_TOKEN, fakePagesService } from "./testing/fake-pages.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-const owner = randomBytes(32).toString("base64url");
-const realFetch = globalThis.fetch;
 let stub: { server: Server; url: string; service: ReturnType<typeof fakePagesService> };
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
@@ -53,27 +50,24 @@ async function serveStub() {
 
 beforeAll(async () => {
   stub = await serveStub();
-  globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
 }, 90_000);
 afterEach(async () => { await fixture?.close(); });
 afterAll(() => {
-  globalThis.fetch = realFetch;
   stub?.server.close();
 });
 
-/** The page's whole life. Server mode stops before publishing: a page is published with the desktop app's access, and
- * server mode never runs inside it. */
-async function pageJourney(serverMode: boolean) {
-  fixture = serverMode
-    ? await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true })
-    : await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner,
-      DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
-    undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: false });
-  const cli = (...args: string[]) => runControlDmz(args, { env: serverMode ? fixture.auth!.env : { DMZBOT_URL: fixture.info.url } }) as Promise<any>;
+/** The page's whole life, in server mode. A page is published with the desktop app's access; a server holds none and
+ * answers that publishing isn't available (server/pages/client.ts:68-72, selfHosted set at server/index.ts without the
+ * desktop's parent port). Open as 2026-12-16-19 (publish_page on a server): the publish step below asserts today's
+ * refusal, and changes to the publish itself when that lands. The loopback stub still answers a Worker token route, so
+ * "nothing reached the Worker" is checked against something that would have answered. */
+async function pageJourney() {
+  fixture = await launchVerificationServer({ ...process.env,
+    DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
+  undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (path: string, init: RequestInit = {}) => {
-    const url = `${fixture.info.url}${path}`;
-    const request = { ...init, headers: { "content-type": "application/json" } };
-    const response = serverMode ? await fixtureFetch(url, request, fixture.auth!) : await fetch(url, request);
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json" } }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");
@@ -129,31 +123,13 @@ async function pageJourney(serverMode: boolean) {
   expect(earlier.body).toMatchObject({ rev: 0 });
   expect(earlier.body.srcdoc).not.toContain("data-plan={plan.name}");
 
-  if (serverMode) return;
-
   const published = await api(`/api/threads/${threadId}/messages/${appId}/app/publish`, { method: "POST", body: JSON.stringify({ rev: 1 }) });
-  expect(published).toMatchObject({ status: 200, body: { ok: true, card: { state: "live", title: "Pricing" } } });
-  const [pageId] = [...stub.service.pages.keys()];
-  const html = stub.service.pages.get(pageId!)!.files.get("index.html")!;
-  expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
-  expect(html).toContain("window.__dmzbotPage=function(require,module,exports){");
-  expect(html).toContain("_react.useState.call(void 0, \"Pro\")");
-  expect(html).not.toContain("useState(\"Pro\")");
-  expect(html).not.toContain("Content-Security-Policy");
-  expect((await transcript()).find((message) => message.id === appId).publishedPage).toMatchObject({ state: "live", pageId, url: `https://${pageId}.pages.example.test/` });
-  const again = await api(`/api/threads/${threadId}/messages/${appId}/app/publish`, { method: "POST", body: "{}" });
-  expect(again.body.card.pageId).toBe(pageId);
-  expect(stub.service.pages.size).toBe(1);
-  // Sharing gives the page's own card the link; no second card is posted.
-  const cards = (await transcript()).filter((message) => message.publishedPage);
-  expect(cards.map((message) => [message.id, message.publishedPage.state])).toEqual([[appId, "live"]]);
+  expect(published.status).toBe(503);
+  expect(JSON.stringify(published.body)).toContain("Publishing pages isn't available on self-hosted servers yet.");
+  expect(stub.service.pages.size).toBe(0);
+  expect((await transcript()).filter((message) => message.publishedPage)).toEqual([]);
 }
 
-it("shows a jsx page, takes what the person pointed at to the bot as records, and replaces the page", async () => {
-  await pageJourney(true);
-}, 120_000);
-
-// Local mode only, leaves with step 4: publishing takes the desktop app's pages access.
-it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and publishes it as static HTML, in local mode", async () => {
-  await pageJourney(false);
+it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and is told publishing isn't available on a server", async () => {
+  await pageJourney();
 }, 120_000);

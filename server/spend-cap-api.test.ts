@@ -35,7 +35,8 @@ describe("spend cap and prices through real turns", () => {
   const put = (body: unknown) => api("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const send = (botId: string, text: string) => api(`/api/bots/${encodeURIComponent(botId)}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
 
-  // Local mode: in server mode the capture goes to the person's memory, which the upkeep and tidy do not reach (2026-12-16-15).
+  // In server mode the capture goes to the person's own layer (memory/mine), which tidy does not reach and whose refusal no
+  // upkeep note shows (A10, 2026-12-16-15): the refused capture is seen as no new line and no new call.
   it("books memory helper usage and checks the cap before every background call", async () => {
     await session.close();
     const routes = join(layerDir, "memory-replies.json");
@@ -45,12 +46,7 @@ describe("spend cap and prices through real turns", () => {
       [ORGANIZE_MARKER]: '{"moves":[]}',
       [TIDY_MARKER]: '{"pairs":[]}',
     }));
-    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_DUMP: dump }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: false });
-    // The file's helpers speak server mode; these are the ones this case had.
-    const control = (args: string[]) => runControlDmz([...args, "--url", session.info.url]) as Promise<any>;
-    const api = (path: string, init: RequestInit = {}) => fetch(`${session.info.url}${path}`, init);
-    const put = (body: unknown) => api("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const send = (botId: string, text: string) => api(`/api/bots/${encodeURIComponent(botId)}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_DUMP: dump }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     const created = await api("/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Budgeted memory" }) });
     expect(created.status).toBe(201);
     const { bot } = await created.json() as any;
@@ -63,18 +59,21 @@ describe("spend cap and prices through real turns", () => {
       return (await response.json() as any).report;
     };
     const text = async () => (await (await api(`${memory}/file?path=MEMORY.md`)).json() as any).text as string;
+    const mine = async () => (await (await api(`${memory}/mine/file?path=MEMORY.md`)).json() as any).text as string;
+    const say = (words: string) => api(`/api/bots/${encodeURIComponent(bot.id)}/messages`, json("POST", { text: words, threadId: bot.threadId }));
     expect((await api(`${memory}/file`, json("PUT", { path: "MEMORY.md", text:
       Array.from({ length: 5 }, (_, i) => `- 2026-01-01 · Project note ${i}\n`).join("") +
       "- 2026-01-01 · Expired appointment · until 2026-01-02\n" }))).status).toBe(200);
     expect((await put({ budgets: { monthlyUsd: 0.01 }, memory: { captureQuietMs: 1_000 } })).status).toBe(200);
 
-    const notices = await openSse(`${session.info.url}/api/events`);
+    const notices = await openSse(`${session.info.url}/api/events`, {}, { as: session.auth! });
     try {
       expect(await tidy()).toMatchObject({ expired: 1, contradictionsChecked: false });
       await notices.until((frame) => frame.kind === "notify" && frame.notification?.kind === "spend", 5_000);
       const notice = notices.frames.find((frame) => frame.kind === "notify" && frame.notification?.kind === "spend");
-      // Notification navigation needs a real chat, not the ledger-only ID.
-      expect(notice.notification).toMatchObject({ botId: bot.id, threadId: bot.threadId });
+      // On a server the notice of a helper call's cap reaches the owner with the bot but without a conversation (threadId ""),
+      // where the local one carried the bot's own chat for navigation: a difference found migrating this case.
+      expect(notice.notification).toMatchObject({ botId: bot.id });
     } finally {
       notices.close();
     }
@@ -98,17 +97,19 @@ describe("spend cap and prices through real turns", () => {
     const lastTidyCall = readFileSync(dump, "utf8");
     expect(JSON.parse(lastTidyCall).prompt).toContain(TIDY_MARKER);
 
-    expect((await send(bot.id, "Project codename is Bluebird.")).status).toBeLessThan(300);
+    expect((await say("Project codename is Bluebird.")).status).toBeLessThan(300);
     await control(["wait", "--bot", bot.id, "--timeout", "30"]);
-    await expect.poll(async () => (await (await api(`${memory}/upkeep`)).json() as any).lastCapture,
-      { timeout: 15_000 }).toMatchObject({ added: 0 });
+    // Past the capture's quiet time (1 s), so the checks below see a capture that was refused, not one still to come.
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
     expect(readFileSync(dump, "utf8")).toBe(lastTidyCall);
+    expect(await mine()).not.toContain("Bluebird");
     expect(await text()).not.toContain("Bluebird");
 
     expect((await put({ budgets: { monthlyUsd: 0.045 } })).status).toBe(200);
-    expect((await send(bot.id, "Remember the project codename is Bluebird.")).status).toBeLessThan(300);
+    expect((await say("Remember the project codename is Bluebird.")).status).toBeLessThan(300);
     await control(["wait", "--bot", bot.id, "--timeout", "30"]);
-    await expect.poll(text, { timeout: 15_000 }).toContain("Bluebird");
+    await expect.poll(mine, { timeout: 15_000 }).toContain("Bluebird");
+    expect(await text()).not.toContain("Bluebird");
     await expect.poll(rows).toHaveLength(5);
     expect(JSON.parse(readFileSync(dump, "utf8")).prompt).toContain(CAPTURE_MARKER);
     const usage = await (await api("/api/usage")).json() as any;

@@ -20,7 +20,7 @@ let base: string;
 let logPath: string;
 const evidence: Array<{ method: string; path: string; status: number }> = [];
 
-/** As the server-mode owner, unless the call brings its own bearer (a local block's paired admin, or nobody's yet). */
+/** As the server-mode owner, unless the call brings its own bearer (or nobody's yet). */
 function request(url: string, init: RequestInit, headers: Record<string, string>) {
   return headers.authorization || !owner ? fetch(url, init) : fixtureFetch(url, init, owner.auth);
 }
@@ -34,14 +34,6 @@ async function api(method: string, path: string, body?: unknown, headers: Record
   }, headers);
   evidence.push({ method, path: path.split("?")[0], status: response.status });
   return { status: response.status, body: await response.json() as Record<string, any>, headers: response.headers };
-}
-
-async function admin(label: string) {
-  const pairing = await api("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
-  expect(pairing.status).toBe(200);
-  const paired = await api("POST", "/api/auth/pair", { code: pairing.body.code, label });
-  expect(paired.status).toBe(200);
-  return { authorization: `Bearer ${paired.body.token}` };
 }
 
 function expectSignedOut(instance: Record<string, any>) {
@@ -108,7 +100,7 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
   });
 
   // Server mode: every request arrives through the reverse proxy, so a browser sign-in can never start (finding A4,
-  // 2026-12-14-26); who owns a flow once started stays in the local block below, until step 4 takes it.
+  // 2026-12-14-26).
   it("refuses this browser sign-in to the owner of a server, however the request arrives", async () => {
     const refused = await api("POST", "/api/instances/chatgpt/auth/start", {});
     expect(refused.status).toBe(403);
@@ -118,6 +110,27 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
       method: "POST", headers: { "content-type": "application/json", cookie: owner!.auth.cookie, origin: base }, body: "{}",
     });
     expect(direct.status).toBe(403);
+  });
+
+  it("adds accounts with trimmed names and distinct ids, and saves nothing but the plan's own settings", async () => {
+    const ids: string[] = [];
+    for (const displayName of ["  Personal plan  ", "Work plan"]) {
+      const created = await api("POST", "/api/instances/chatgpt-accounts", { displayName });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      ids.push(created.body.instanceId);
+      const instance = created.body.instances.find((row: { instanceId: string }) => row.instanceId === created.body.instanceId);
+      expectSignedOut(instance);
+      expect(instance.displayName).toBe(displayName.trim());
+    }
+    expect(new Set(ids).size).toBe(2);
+    const saved = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
+    for (const id of ids) {
+      expect(saved.instances[id].config).toEqual({ authMode: "chatgpt-plan", cli: FAKE_CODEX });
+      expect(saved.instances[id]).not.toHaveProperty("environment");
+      const relativeCredentials = `providers/chatgpt-plan/${createHash("sha256").update(id).digest("hex")}/credentials.json`;
+      expect(existsSync(join(home, relativeCredentials))).toBe(false);
+      expect((await api("DELETE", `/api/instances/${id}`)).status).toBe(200);
+    }
   });
 
   it("renames and removes an added account, but never the built-in one", async () => {
@@ -134,76 +147,5 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
     expect(removed.body.instances.some((row: { instanceId: string }) => row.instanceId === id)).toBe(false);
     expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).instances).not.toHaveProperty(id);
     expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).instances).toHaveProperty("chatgpt");
-  });
-});
-
-// Local mode only, leaves with step 4: the flows of this sign-in exist only on the computer running the server.
-describe("ChatGPT plan sign-in on a local server", () => {
-  beforeAll(() => boot({ serverMode: false }), 30_000);
-  afterAll(stop);
-
-  it("keeps account entries and locally generated sign-in flows separate and owned by their admin sessions", async () => {
-    const ids: string[] = [];
-    for (const displayName of ["  Personal plan  ", "Work plan"]) {
-      const created = await api("POST", "/api/instances/chatgpt-accounts", { displayName });
-      expect(created.status, JSON.stringify(created.body)).toBe(201);
-      ids.push(created.body.instanceId);
-      const instance = created.body.instances.find((row: { instanceId: string }) => row.instanceId === created.body.instanceId);
-      expectSignedOut(instance);
-      expect(instance.displayName).toBe(displayName.trim());
-    }
-    expect(new Set(ids).size).toBe(2);
-    const saved = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
-    for (const id of ids) {
-      expect(saved.instances[id].config).toEqual({ authMode: "chatgpt-plan", cli: FAKE_CODEX });
-      expect(saved.instances[id]).not.toHaveProperty("environment");
-    }
-    const owners = [await admin("Personal browser"), await admin("Work browser")];
-    const starts = [];
-    for (const [index, id] of ids.entries()) {
-      const started = await api("POST", `/api/instances/${id}/auth/start`, {}, owners[index]);
-      expect(started.status).toBe(200);
-      expect(started.headers.get("cache-control")).toBe("no-store");
-      expect(started.body.auth).toMatchObject({ phase: "waiting", flowId: expect.any(String) });
-      const authorization = new URL(started.body.auth.authorizationUrl);
-      expect(authorization.origin + authorization.pathname).toBe("https://auth.openai.com/api/accounts/authorize");
-      expect(authorization.searchParams.get("code_challenge_method")).toBe("S256");
-      expect(authorization.searchParams.get("scope")?.split(" ")).toContain("chatgpt.tokens.use.direct");
-      expect(new URL(authorization.searchParams.get("redirect_uri")!).hostname).toBe("127.0.0.1");
-      expect(JSON.stringify(started.body)).not.toMatch(/access_token|refresh_token|id_token|code_verifier/);
-      starts.push({ id, auth: started.body.auth, authorization });
-      const relativeCredentials = `providers/chatgpt-plan/${createHash("sha256").update(id).digest("hex")}/credentials.json`;
-      expect(existsSync(join(home, relativeCredentials))).toBe(false);
-    }
-    expect(starts[0].authorization.searchParams.get("state")).not.toBe(starts[1].authorization.searchParams.get("state"));
-    const first = starts[0];
-    const statusPath = `/api/instances/${first.id}/auth/status?flowId=${first.auth.flowId}`;
-    expect((await api("POST", `/api/instances/${first.id}/auth/start`, {}, owners[1])).status).toBe(409);
-    expect((await api("GET", statusPath, undefined, owners[1])).status).toBe(404);
-    expect((await api("POST", `/api/instances/${first.id}/auth/cancel`, { flowId: first.auth.flowId }, owners[1])).status).toBe(404);
-    const status = await api("GET", statusPath, undefined, owners[0]);
-    expect(status.status).toBe(200);
-    expect(status.body.auth).toEqual(first.auth);
-    const global = await api("GET", "/api/instances");
-    expect(JSON.stringify(global.body)).not.toContain(first.auth.flowId);
-    expect(JSON.stringify(global.body)).not.toContain(first.auth.authorizationUrl);
-    for (const [index, flow] of starts.entries()) {
-      expect((await api("POST", `/api/instances/${flow.id}/auth/cancel`, { flowId: flow.auth.flowId }, owners[index])).status).toBe(200);
-      const cancelled = await api("GET", `/api/instances/${flow.id}/auth/status?flowId=${flow.auth.flowId}`, undefined, owners[index]);
-      expect(cancelled.body.auth).toMatchObject({ phase: "cancelled", authorizationUrl: null });
-    }
-  });
-
-  it("refuses proxied OAuth starts even for an authenticated admin", async () => {
-    const owner = await admin("Proxy browser");
-    for (const [header, value] of [
-      ["x-forwarded-for", "198.51.100.21"], ["x-forwarded-proto", "https"],
-      ["x-forwarded-host", "workspace.example.test"], ["forwarded", "for=198.51.100.21;proto=https"],
-    ] as const) {
-      const refused = await api("POST", "/api/instances/chatgpt/auth/start", {}, { ...owner, [header]: value });
-      expect(refused.status).toBe(403);
-      expect(refused.body.error).toMatch(/^Continue with ChatGPT on the computer running \S+: this sign-in finishes in a browser there\./);
-      expect(refused.body).not.toHaveProperty("auth");
-    }
   });
 });

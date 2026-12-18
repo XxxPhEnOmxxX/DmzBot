@@ -186,34 +186,35 @@ it("recalls, captures, suggests, forgets and tidies a bot's memory", async () =>
   }
 }, 180_000);
 
-// Finding B3a: in server mode a captured fact goes into the person's own About you, so the learned list is empty and
-// there is nothing to remove from it. The local server keeps the list and its remove until the decision on B3.
+// A captured fact about the person is listed to that person alone (/api/me/learned), with its remove, and sits in their own
+// About you; identity/learned-facts.e2e proves the same for several people and the 404s for everyone else.
 it("lists a learned fact about the owner and removes it", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-memory-learned-"));
   const routes = join(scratch, "routes.json");
   writeFileSync(routes, JSON.stringify({
     [CAPTURE_MARKER]: JSON.stringify([{ text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 }]),
   }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
+    const response = await fixtureFetch(fixture.info.url + path, {
       method,
-      headers: { origin: fixture.info.url, "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     expect(response.status, `${method} ${path}`).toBe(status);
     return response.json() as Promise<T>;
   };
   try {
     const { bot } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Memo" }, 201);
     await api("/api/config", "PUT", { memory: { captureQuietMs: 1_000 } });
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Just so you know, I'm vegetarian and I cook every day.", "--url", fixture.info.url]);
-    await expect.poll(async () => (await api("/api/profile/learned")).learned.map((f: { text: string }) => f.text), { timeout: 30_000 })
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Just so you know, I'm vegetarian and I cook every day."], { env: fixture.auth!.env });
+    await expect.poll(async () => (await api("/api/me/learned")).learned.map((f: { text: string }) => f.text), { timeout: 30_000 })
       .toEqual(["The person is vegetarian"]);
-    const { learned } = await api<{ learned: Array<{ id: string }> }>("/api/profile/learned");
-    const removed = await api<{ aboutMe: string }>(`/api/profile/learned/${learned[0]!.id}/remove`, "POST");
+    const { learned } = await api<{ learned: Array<{ id: string }> }>("/api/me/learned");
+    const removed = await api<{ aboutMe: string }>(`/api/me/learned/${learned[0]!.id}/remove`, "POST");
     expect(removed.aboutMe).not.toContain("vegetarian");
-    await api(`/api/profile/learned/${learned[0]!.id}/remove`, "POST", undefined, 404);
+    expect((await api<{ aboutMe?: string }>("/api/me")).aboutMe ?? "").not.toContain("vegetarian");
+    await api(`/api/me/learned/${learned[0]!.id}/remove`, "POST", undefined, 404);
   } finally {
     await fixture.close();
     rmSync(scratch, { recursive: true, force: true });

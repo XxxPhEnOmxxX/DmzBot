@@ -1,6 +1,6 @@
-// Stays in local mode: on a shared server bots never change settings, so what these cases prove exists only here (A6, 2026-12-14-26).
-// A real server and the real injected agents proxy; only the provider's planning is scripted (room-handoff-agent).
-// The bot is on Full access, the default: changes apply at once with Undo, and no card waits on an answer.
+// The owner asks their own bot to change settings, on a real server (2026-12-17-32: the owner configures their
+// own bot by chat; 2026-12-14-26: moved here from local mode). The real injected agents proxy; only the provider's planning
+// is scripted (room-handoff-agent). The bot is on Full access: changes apply at once with Undo, and no card waits on an answer.
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +9,9 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { openSse } from "./testing/sse.ts";
 
 const SECRET = "sk-test-123";
 const XAI_URL = "https://example.test/v1";
@@ -19,18 +21,21 @@ let url: string;
 let dataDir: string;
 let planPath: string;
 let bot: { id: string; threadId: string };
-let ownerDevice: string;
 const plans: Record<string, { script: unknown[] }> = {};
 
-const api = async (method: string, path: string, body?: unknown, status = 200, token?: string) => {
-  const response = await fetch(url + path, {
-    method, headers: { "content-type": "application/json", origin: url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+/** The owner's request, through the reverse proxy with their session. */
+const api = async (method: string, path: string, body?: unknown, status = 200) => {
+  const init = {
+    method, headers: { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15_000),
-  });
+  };
+  const response = await fixtureFetch(url + path, init, fixture.auth!);
   const result = await response.json() as any;
   expect(response.status, `${method} ${path}: ${JSON.stringify(result).slice(0, 400)}`).toBe(status);
   return result;
 };
+/** A GET of bytes (a picture, a theme's file), as the owner. */
+const bytesOf = (path: string) => fixtureFetch(url + path, {}, fixture.auth!);
 const config = () => JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
 const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[];
 const settingCards = async (threadId: string) => (await messages(threadId)).filter((message) => message.card?.appSettingRequest);
@@ -57,10 +62,14 @@ const finished = async (key: string) => {
   return turn;
 };
 
-beforeAll(async () => {
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
+const botNow = async () => (await api("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id);
+const newest = async (settingId: string) => (await settingCards(bot.threadId)).filter((one) => one.card.appSettingRequest.settingId === settingId).at(-1).card;
+
+const launch = async () => {
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
+  for (const key of Object.keys(plans)) delete plans[key];
   const created = (await api("POST", "/api/bots", { name: "Setter" }, 201)).bot;
   bot = { id: created.id, threadId: created.threadId };
   plans[bot.id] = { script: [] };
@@ -73,7 +82,7 @@ beforeAll(async () => {
   setter.approvalMode = "full"; setter.autoApprove = false;
   for (const task of setter.tasks) { task.approvalMode = "full"; task.autoApprove = false; }
   writeRegistry(dataDir, { bots: saved });
-  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: false });
+  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);
@@ -84,16 +93,14 @@ beforeAll(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   expect((await api("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id).approvalMode).toBe("full");
-
-  // The owner's paired phone: an admin session, which saves a provider key as Settings does.
-  const opened = await api("POST", "/api/auth/pairing", { label: "Owner phone", scopes: ["admin", "client"] });
-  ownerDevice = (await api("POST", "/api/auth/pair", { code: opened.code })).token;
-}, 90_000);
-
-afterAll(async () => {
+};
+const stop = async () => {
   await waitForExit(child, { signal: "SIGTERM" });
   await fixture?.close();
-});
+};
+
+beforeAll(launch, 90_000);
+afterAll(stop);
 
 it("a Full-access owner turn finds a safe setting, applies it with an applied card, and Undo restores the earlier value", async () => {
   const earlier = (await api("GET", "/api/config")).rooms?.turnTimeoutMinutes;
@@ -131,7 +138,7 @@ it("a Full-access owner turn changing a provider address applies it at once with
 
 it("a Full-access bot adds an AI engine at once with a saved key it never sees, Undo removes it, and removing one is left to the person", async () => {
   const routerKey = "sk-or-v1-e2e-0123456789";
-  await api("PUT", "/api/config", { openrouter: { key: routerKey } }, 200, ownerDevice);
+  await api("PUT", "/api/config", { openrouter: { key: routerKey } });
   const engines = () => Object.entries(config().instances ?? {}).filter(([id]) => id.startsWith("openai-compat-")) as Array<[string, any]>;
   const gateway = { kind: "openai-compat", name: "Gateway", url: "https://gw.example.test/v1", keyFrom: "openrouterApiKey" };
   await start("ENGINE-ADD", [
@@ -163,46 +170,20 @@ it("a Full-access bot adds an AI engine at once with a saved key it never sees, 
   expect(engines()).toEqual([]);
 }, 120_000);
 
-it("a key is never taken as a value: set with a value is refused, set without one posts the secure card, and the key appears nowhere", async () => {
-  const before = (await messages(bot.threadId)).length;
-  await start("SECRET", [
-    step({ action: "set", id: "keys.xaiApiKey", value: SECRET }, true),
-    step({ action: "set", id: "keys.xaiApiKey", reason: "You asked me to add your xAI key." }),
-  ]);
-  const turn = await finished("SECRET");
-  const [refused, carded] = results(turn);
-  expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Never send a key or token as a value\./) });
-  expect(carded).toMatchObject({ isError: false, text: expect.stringMatching(/^A secure card for xAI API key is ready in DmzBot\./) });
-  const added = (await messages(bot.threadId)).slice(before);
-  expect(added.filter((message) => message.kind === "secret").map((message) => message.secret), "one secure card").toEqual([expect.objectContaining({ label: "xAI API key" })]);
-  const everything = JSON.stringify({ results: results(turn).map((result: any) => result.text), messages: await messages(bot.threadId), decisions: (await api("GET", "/api/decisions")).decisions, config: config() });
-  expect(everything).not.toContain(SECRET);
-}, 60_000);
-
 it("an owner-only setting is refused with where to change it", async () => {
   await start("OWNER-ONLY", [step({ action: "set", id: "vault.logins", value: "on" }, true)]);
   expect(results(await finished("OWNER-ONLY"))).toEqual([expect.objectContaining({ isError: true,
     text: "Vault and logins is changed only by the person, in Settings → Vault. Tell them where in one line; do not try another way." })]);
 }, 60_000);
 
-const botNow = async () => (await api("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id);
-const newest = async (settingId: string) => (await settingCards(bot.threadId)).filter((one) => one.card.appSettingRequest.settingId === settingId).at(-1).card;
-
-it("a bot's own name and a server setting change at once through the real routes, and Undo puts each back", async () => {
-  await start("BOT-AND-CONFIG", [
-    step({ action: "set", id: "bots.name", value: JSON.stringify({ botId: bot.id, name: "Setter Two" }) }),
-    step({ action: "set", id: "profile.name", value: "Ada" }),
-  ], 60_000);
-  const [renamed, named] = results(await finished("BOT-AND-CONFIG"));
+it("a bot's own name changes at once through the real route, and Undo puts it back", async () => {
+  await start("BOT-NAME", [step({ action: "set", id: "bots.name", value: JSON.stringify({ botId: bot.id, name: "Setter Two" }) })], 60_000);
+  const [renamed] = results(await finished("BOT-NAME"));
   expect(renamed).toMatchObject({ isError: false, text: expect.stringMatching(/^Done: Rename Setter to "Setter Two"\./) });
-  expect(named).toMatchObject({ isError: false, text: expect.stringMatching(/^Changed Your name from not set to Ada\./) });
   expect((await botNow()).name).toBe("Setter Two");
-  expect(config().profile.name).toBe("Ada");
   expect(await newest("bots.name")).toMatchObject({ subtitle: "Rename Setter to \"Setter Two\"", options: [], autoApplied: true });
   await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("bots.name")).requestId });
-  await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.name")).requestId });
   expect((await botNow()).name).toBe("Setter");
-  expect(config().profile?.name ?? "").toBe("");
 }, 90_000);
 
 it("a bot's own look changes through bots.settings, and Undo restores the earlier mascot", async () => {
@@ -231,7 +212,7 @@ it("a Full-access bot's own approval mode changes at once on every thread, and U
   expect((await botNow()).approvalMode).toBe("full");
 }, 90_000);
 
-it("a bot gives itself and the person a picture from a file in its workspace, refuses a fake picture and a file outside, and Undo takes each back", async () => {
+it("a bot gives itself a picture from a file in its workspace, refuses a fake picture and a file outside, and Undo takes it back", async () => {
   const PNG = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from("a picture")]);
   const workspace = join(dataDir, "workspaces", bot.id);
   const elsewhere = mkdtempSync(join(tmpdir(), "dmz-picture-outside-"));
@@ -242,27 +223,21 @@ it("a bot gives itself and the person a picture from a file in its workspace, re
     writeFileSync(join(elsewhere, "outside.png"), PNG);
     await start("PICTURES", [
       step({ action: "set", id: "bots.picture", value: JSON.stringify({ botId: bot.id, path: join(workspace, "face.png") }) }),
-      step({ action: "set", id: "profile.photo", value: JSON.stringify({ path: "face.png" }) }),
       step({ action: "set", id: "bots.picture", value: JSON.stringify({ botId: bot.id, path: join(workspace, "fake.png") }) }, true),
-      step({ action: "set", id: "profile.photo", value: JSON.stringify({ path: join(elsewhere, "outside.png") }) }, true),
+      step({ action: "set", id: "bots.picture", value: JSON.stringify({ botId: bot.id, path: join(elsewhere, "outside.png") }) }, true),
     ], 60_000);
-    const [given, photo, fake, outside] = results(await finished("PICTURES"));
+    const [given, fake, outside] = results(await finished("PICTURES"));
     expect(given).toMatchObject({ isError: false, text: expect.stringMatching(/^Done: Give Setter the picture face\.png\./) });
-    expect(photo).toMatchObject({ isError: false, text: expect.stringMatching(/^Done: Make face\.png your photo\./) });
     expect(fake).toMatchObject({ isError: true, text: expect.stringContaining("fake.png is not a PNG, JPEG, GIF or WebP picture.") });
     expect(outside).toMatchObject({ isError: true, text: expect.stringContaining("is outside your workspace") });
 
     const shown = await botNow();
     expect(shown).toMatchObject({ avatarUrl: expect.stringMatching(/^\/api\/attachments\/[\w-]+\.png$/), avatarCrop: "circle" });
-    const served = await fetch(url + shown.avatarUrl, { headers: { origin: url } });
+    const served = await bytesOf(shown.avatarUrl);
     expect(Buffer.from(await served.arrayBuffer()).equals(PNG), "the stored copy is served as the bot's picture").toBe(true);
-    expect(config().profile.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
-    expect((await api("GET", "/api/config")).profile.avatarUrl).toBe(config().profile.avatarUrl);
 
     await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("bots.picture")).requestId });
-    await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.photo")).requestId });
     expect(await botNow()).toMatchObject({ avatarUrl: null, avatarCrop: "mascot" });
-    expect(config().profile.avatarUrl ?? "").toBe("");
   } finally {
     rmSync(elsewhere, { recursive: true, force: true });
   }
@@ -281,13 +256,10 @@ it("pinning a bot goes through the sidebar's own bot route, and Undo unpins it",
 
 it("a window preference changes only while the app window's stream is open: refused with none, applied once one connects, refused after it closes, applied again on reconnect", async () => {
   const openWindow = async () => {
-    const closed = new AbortController();
-    const response = await fetch(`${url}/api/events?window=1`, { headers: { origin: url }, signal: closed.signal });
-    const reader = response.body!.getReader();
-    let seen = "";
-    const pump = (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) return; seen += new TextDecoder().decode(value); } } catch {} })();
-    await expect.poll(() => seen.includes('"kind":"hello"')).toBe(true);
-    return { frames: () => seen, close: async () => { closed.abort(); await pump; } };
+    // The window's own stream, opened with the owner's session: a server asks every stream for a person.
+    const stream = await openSse(`${url}/api/events?window=1`, {}, { as: fixture.auth! });
+    await stream.until((frame) => frame.kind === "hello");
+    return { frames: () => stream.frames, close: async () => stream.close() };
   };
   await api("PUT", "/api/window-prefs", { values: { "appearance.skin": "daylight" } });
   await start("WINDOW-NONE", [step({ action: "set", id: "appearance.skin", value: "midnight" }, true)]);
@@ -296,7 +268,7 @@ it("a window preference changes only while the app window's stream is open: refu
   const window = await openWindow();
   await start("WINDOW-OPEN", [step({ action: "set", id: "appearance.skin", value: "midnight" })]);
   expect(results(await finished("WINDOW-OPEN"))).toEqual([expect.objectContaining({ isError: false, text: expect.stringMatching(/^Changed Skin from daylight to midnight\./) })]);
-  expect(window.frames()).toContain('"kind":"window-pref","id":"appearance.skin","value":"midnight"');
+  expect(window.frames()).toContainEqual(expect.objectContaining({ kind: "window-pref", id: "appearance.skin", value: "midnight" }));
   await window.close();
 
   await expect.poll(async () => {
@@ -308,17 +280,13 @@ it("a window preference changes only while the app window's stream is open: refu
   const reopened = await openWindow();
   await start("WINDOW-REOPENED", [step({ action: "set", id: "appearance.skin", value: "daylight" })]);
   expect(results(await finished("WINDOW-REOPENED"))[0]).toMatchObject({ isError: false, text: expect.stringMatching(/^Changed Skin from midnight to daylight\./) });
-  expect(reopened.frames()).toContain('"value":"daylight"');
+  expect(reopened.frames()).toContainEqual(expect.objectContaining({ kind: "window-pref", id: "appearance.skin", value: "daylight" }));
   await reopened.close();
 }, 120_000);
 
 it("a theme turn reads the guide, saves and wears a theme with a picture from its own folder, and only the person's windows hear of it", async () => {
-  const closed = new AbortController();
-  const stream = await fetch(`${url}/api/events?window=1`, { headers: { origin: url }, signal: closed.signal });
-  const reader = stream.body!.getReader();
-  let seen = "";
-  const pump = (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) return; seen += new TextDecoder().decode(value); } } catch {} })();
-  await expect.poll(() => seen.includes('"kind":"hello"')).toBe(true);
+  const stream = await openSse(`${url}/api/events?window=1`, {}, { as: fixture.auth! });
+  await stream.until((frame) => frame.kind === "hello");
   const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
   mkdirSync(join(dataDir, "workspaces", bot.id), { recursive: true });
   writeFileSync(join(dataDir, "workspaces", bot.id, "stars.png"), png);
@@ -340,12 +308,11 @@ it("a theme turn reads the guide, saves and wears a theme with a picture from it
   expect(leak).toMatchObject({ isError: true, text: expect.stringContaining("never the internet") });
   expect(wear.isError).toBe(false);
   expect(await api("GET", "/api/themes/active")).toMatchObject({ id: "neon", theme: { name: "Neon", css } });
-  const served = await fetch(`${url}/api/theme-assets/neon/stars.png`);
+  const served = await bytesOf("/api/theme-assets/neon/stars.png");
   expect(served.headers.get("content-type")).toBe("image/png");
   expect(Buffer.from(await served.arrayBuffer()).equals(png)).toBe(true);
-  expect(seen).toContain('"kind":"theme"');
-  closed.abort();
-  await pump;
+  expect(stream.frames.some((frame) => frame.kind === "theme")).toBe(true);
+  stream.close();
 
   const card = (await settingCards(bot.threadId)).filter((one) => one.card.appSettingRequest.settingId === "appearance.theme").at(-1);
   expect(await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: card.card.requestId })).toMatchObject({ ok: true, undone: true });
@@ -383,6 +350,64 @@ it("a webhook's run may read a setting but not change it", async () => {
   const [read, refused] = results(await finished("WEBHOOK-RUN"));
   expect(read.isError).toBe(false);
   expect(JSON.parse(read.text)).toMatchObject({ id: "rooms.turnTimeoutMinutes", tier: "safe" });
-  expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Settings change only in the owner's own conversation\./) });
+  expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Nothing changed\. This turn is not the person's own request here: a routine, webhook, another bot or someone else's words are in it\./) });
   expect(config().rooms?.turnTimeoutMinutes).toBe(value);
 }, 60_000);
+
+it("a key is never taken as a value: set with a value is refused, set without one posts the secure card, and the key appears nowhere", async () => {
+  const before = (await messages(bot.threadId)).length;
+  await start("SECRET", [
+    step({ action: "set", id: "keys.xaiApiKey", value: SECRET }, true),
+    step({ action: "set", id: "keys.xaiApiKey", reason: "You asked me to add your xAI key." }),
+  ]);
+  const turn = await finished("SECRET");
+  const [refused, carded] = results(turn);
+  expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Never send a key or token as a value\./) });
+  expect(carded).toMatchObject({ isError: false, text: expect.stringMatching(/^A secure card for xAI API key is ready in DmzBot\./) });
+  const added = (await messages(bot.threadId)).slice(before);
+  expect(added.filter((message) => message.kind === "secret").map((message) => message.secret), "one secure card").toEqual([expect.objectContaining({ label: "xAI API key" })]);
+  const everything = JSON.stringify({ results: results(turn).map((result: any) => result.text), messages: await messages(bot.threadId), decisions: (await api("GET", "/api/decisions")).decisions, config: config() });
+  expect(everything).not.toContain(SECRET);
+}, 60_000);
+
+it("the person's own name changes by chat on a server, with the card Undo hangs on", async () => {
+  await start("PROFILE-NAME", [step({ action: "set", id: "profile.name", value: "Ada" })], 60_000);
+  const [named] = results(await finished("PROFILE-NAME"));
+  expect(named).toMatchObject({ isError: false, text: expect.stringMatching(/^Changed Your name from .* to Ada\./) });
+  expect((await api("GET", "/api/config")).profile.name).toBe("Ada");
+  expect(await newest("profile.name")).toMatchObject({ autoApplied: true });
+}, 90_000);
+
+// FINDING (to confirm with the product): on a server the setting reads the earlier name from the server-wide config
+// (registry-config.ts `cfg().profile?.name`), not from the person's own profile, so it says "from not set" and Undo asks to put an
+// empty name back, which the person's profile refuses (409 "Your name takes 1 to 80 characters"). Expected: Undo restores the name.
+it.fails("Undo of the person's own name by chat puts the earlier name back", async () => {
+  await api("PATCH", "/api/config", { profile: { name: "Owner" } });
+  await start("PROFILE-NAME-UNDO", [step({ action: "set", id: "profile.name", value: "Ada" })], 60_000);
+  await finished("PROFILE-NAME-UNDO");
+  await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.name")).requestId });
+  expect((await api("GET", "/api/config")).profile.name).toBe("Owner");
+}, 90_000);
+
+it("the person's own photo comes from a file in the bot's workspace, a file outside is refused, and Undo takes it off", async () => {
+  const PNG = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from("a picture")]);
+  const workspace = join(dataDir, "workspaces", bot.id);
+  const elsewhere = mkdtempSync(join(tmpdir(), "dmz-picture-outside-"));
+  try {
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(workspace, "face.png"), PNG);
+    writeFileSync(join(elsewhere, "outside.png"), PNG);
+    await start("PROFILE-PHOTO", [
+      step({ action: "set", id: "profile.photo", value: JSON.stringify({ path: "face.png" }) }),
+      step({ action: "set", id: "profile.photo", value: JSON.stringify({ path: join(elsewhere, "outside.png") }) }, true),
+    ], 60_000);
+    const [photo, outside] = results(await finished("PROFILE-PHOTO"));
+    expect(photo).toMatchObject({ isError: false, text: expect.stringMatching(/^Done: Make face\.png your photo\./) });
+    expect(outside).toMatchObject({ isError: true, text: expect.stringContaining("is outside your workspace") });
+    expect((await api("GET", "/api/config")).profile.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
+    await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.photo")).requestId });
+    expect((await api("GET", "/api/config")).profile?.avatarUrl ?? "").toBe("");
+  } finally {
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
+}, 90_000);

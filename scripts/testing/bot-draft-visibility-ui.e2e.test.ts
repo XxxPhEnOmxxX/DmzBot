@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
@@ -7,6 +8,7 @@ import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { seedFixturePerson } from "../../server/testing/server-fixture.ts";
 import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -47,6 +49,10 @@ if (!enabled) console.log("skipping draft visibility UI: set DMZ_UI_E2E=1 to ins
     await expect.poll(async () => (await bots()).length, { timeout: 15_000 }).toBe(before.length + 1);
     const created = (await bots()).find(bot => !before.some(old => old.id === bot.id));
     expect(created?.visibility).toEqual({ people: [expect.any(String)] });
+    // A second person does not see it in their own list.
+    const colleague = seedFixturePerson(JSON.parse(readFileSync(info.ui, "utf8")).home, info.url, { profile: "member", email: "colleague@acme.test" });
+    const seen = (await colleague.api("GET", "/api/bots?messages=0")).body as { bots: Array<{ id: string }> };
+    expect(seen.bots.map(bot => bot.id)).not.toContain(created!.id);
     await expect.poll(snapshot).not.toContain('dialog "New bot"');
   } finally { await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }); }
 }, 720_000);

@@ -135,16 +135,6 @@ it("a bot with HighLevel read only runs HighLevel's reads, which name the resour
   }
 }, 120_000);
 
-const localApiOn = (url: string) => async (method: string, path: string, body?: unknown, expected = 200) => {
-  const response = await fetch(url + path, {
-    method, headers: { "content-type": "application/json", origin: url },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const result = await response.json() as any;
-  expect(response.status, `${method} ${path}: ${JSON.stringify(result).slice(0, 400)}`).toBe(expected);
-  return result;
-};
-
 it("a bot's Google Drive upload passes a path that is not its file as it is, and refuses a hidden file", async () => {
   const apps = await startFakeConnectedApps();
   apps.connected = { googledrive: true };
@@ -194,17 +184,17 @@ it("a bot's Google Drive upload passes a path that is not its file as it is, and
   }
 }, 120_000);
 
-// Local block: the upload goes out through the server's guarded fetch, which in server mode refuses the loopback
-// address the fake connected-apps service gives for its storage.
+// The upload's bytes go to the fake service's own storage address, which the server's guarded fetch would refuse on
+// loopback: the fixture's preload puts them there instead (server/testing/connector-put-hooks.mjs); the rest is the product's.
 it("a bot's Google Drive upload of a file in its working folder reaches Composio as an uploaded file", async () => {
   const apps = await startFakeConnectedApps();
   apps.connected = { googledrive: true };
   const scratch = mkdtempSync(join(tmpdir(), "dmz-app-tools-"));
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({
-    ...process.env, ...apps.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
-  const api = localApiOn(fixture.info.url);
+    ...process.env, ...apps.env, ...COMPANY_APPS, DMZ_TEST_CONNECTOR_PUT_ORIGIN: apps.url, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Drive" }, 201)).bot;
     await api("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { googledrive: { tools: "*" } } });
@@ -214,7 +204,7 @@ it("a bot's Google Drive upload of a file in its working folder reaches Composio
       try { dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")); } catch { return false; }
       return Boolean(dump.mcpConfig?.mcpServers?.composio);
     }, { timeout: 20_000 }).toBe(true);
-    const report = join(fixture.info.dataDir, "workspaces", bot.id, "report.pdf");
+    const report = join(dump.cwd, "report.pdf");
     writeFileSync(report, "%PDF-1.4 the report");
     const upload = (file: string) => ask(dump.mcpConfig.mcpServers.composio, {
       name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLEDRIVE_UPLOAD_FILE", arguments: { file_to_upload: file } }] },

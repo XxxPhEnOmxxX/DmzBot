@@ -17,14 +17,10 @@ let planPath: string;
 let bot: { id: string; threadId: string };
 const plans: Record<string, { script: unknown[] }> = {};
 
-const api = async (method: string, path: string, body?: unknown, status = 200, token?: string) => {
-  const response = await fetch(url + path, {
-    method, headers: { "content-type": "application/json", origin: url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15_000),
-  });
-  const result = await response.json() as any;
-  expect(response.status, `${method} ${path}: ${JSON.stringify(result).slice(0, 400)}`).toBe(status);
-  return result;
+const api = async (method: string, path: string, body?: unknown, status = 200) => {
+  const answer = await fixture.api!(method, path, body, { signal: AbortSignal.timeout(15_000) });
+  expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body).slice(0, 400)}`).toBe(status);
+  return answer.body as any;
 };
 const providerTurns = (): any[] => existsSync(`${planPath}.evidence.jsonl`)
   ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
@@ -45,7 +41,7 @@ const run = async (key: string, steps: unknown[], reply = `Done: ${key}`) => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
   const created = (await api("POST", "/api/bots", { name: "Helper" }, 201)).bot;
@@ -60,13 +56,13 @@ beforeAll(async () => {
   helper.approvalMode = "full"; helper.autoApprove = false;
   for (const task of helper.tasks) { task.approvalMode = "full"; task.autoApprove = false; }
   writeRegistry(dataDir, { bots: saved });
-  const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: false }), DMZ_APP_VERSION: serverVersion() };
+  const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_APP_VERSION: serverVersion() };
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);
   for (const deadline = Date.now() + 20_000; ;) {
     if (child.exitCode !== null) throw new Error(`restarted server exited; see ${fixture.info.logPath}`);
-    try { if ((await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1000) })).ok) break; } catch {}
+    try { if ((await fixture.api!("GET", "/api/health", undefined, { signal: AbortSignal.timeout(1000) })).status === 200) break; } catch {}
     if (Date.now() > deadline) throw new Error(`restarted server did not start; see ${fixture.info.logPath}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -77,7 +73,6 @@ afterAll(async () => {
   await fixture?.close();
 });
 
-// Local mode: in server mode no turn is "the owner's", so the check skips the server's own parts (finding C2 of PR 3c).
 it("about gives this version's docs and guide, and doctor only looks", async () => {
   const configBefore = readFileSync(join(dataDir, "config.json"), "utf8");
   const backups = () => (existsSync(join(dataDir, "doctor-backups")) ? readdirSync(join(dataDir, "doctor-backups")) : []);
