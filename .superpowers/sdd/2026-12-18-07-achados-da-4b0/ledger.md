@@ -29,4 +29,4 @@ Aprovações: desenho da etapa 1 aceito pela Chefe (18/12); resposta "Sim" do us
 
 ## Lacunas
 - Item 2: o teste é de módulo (`createPrivateRecords` com `VisibleSet`); falta um e2e de servidor do D5, que confirmaria que o store emite `thread.deleted` por conversa ao apagar o bot inteiro (`store.ts:1408`).
-- Tela do item 6: o e2e `team-canvas-ui` já esperava "General" nesta base; não rodou (sem Chrome na VM).
+- Tela do item 6: o e2e `team-canvas-ui` não rodou na VM (o Vite dev frio não dispara o `load` em 25 s, ambiente; Chrome 159 da própria pasta, mesmo erro nas duas tentativas). Ele já esperava "General" nesta base. Conferido em `.github/workflows/ci.yml`: o arquivo NÃO está nos passos que rodam com `DMZ_UI_E2E=1` (linhas ~570 e ~622); só aparece nos pesos de shard, onde sem a variável fica pulado. O que prova o item 6 é o teste de componente `TeamDialog.dom.test.ts` (vermelho "No department", verde "General").
