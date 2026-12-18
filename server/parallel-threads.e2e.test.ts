@@ -36,7 +36,7 @@ class Fixture {
   extraConfig: Record<string, unknown> = {};
   owner: ReturnType<typeof seedOwner> | null = null;
   readonly role: Role;
-  /** `serverMode: false`: on the computer, for what a server does not have (the built-in browser). */
+  /** On the computer (local mode), for what a server does not have: the built-in browser (agent-browser, off in server mode: server/browser/config.ts:148). */
   readonly local: boolean;
   constructor(role: Role, mode: { serverMode: boolean } = { serverMode: true }) {
     this.role = role;
@@ -255,8 +255,8 @@ const browse = (f: Fixture, threadId: string) => internal(f, "/api/internal/brow
   method: "tools/call", params: { name: "agent_browser_snapshot", arguments: {} },
 });
 
-// The stand-in is a script with a shebang, which Windows cannot run as a program. serverMode: false, because the
-// built-in browser is off on a server (step 4).
+// The stand-in is a script with a shebang, which Windows cannot run as a program. Local mode, because agent-browser is off on
+// a server (server/browser/config.ts:148, AgentBrowserOffError); no server test of the Chrome engine yet proves this wait (step 4).
 describe.skipIf(process.platform === "win32").each(["desktop"] as const)("two threads wanting one bot's browser on a %s server", (role) => {
   let f: Fixture;
   afterEach(async () => { await f?.stop(); });

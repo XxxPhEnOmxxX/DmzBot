@@ -11,22 +11,21 @@ import { splitLaunchNote } from "./testing/launch-note.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-// Local mode: in server mode a run whose results conversation is deleted leaves the list (2026-12-16-08).
 it("reports every run into the bot's main thread while fresh executions, approvals, deletion and unread stay reachable", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: false });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   let broker: Socket | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     if (method !== "GET") evidence.push({ method, path, body, status: response.status, result: value });
     return value;
   };
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const runState = async (id: string) => (await api("GET", "/api/routines")).runs.find((run: any) => run.id === id);
   const messages = async (id: string) => (await api("GET", `/api/threads/${id}/messages?limit=100`)).messages as any[];
   try {

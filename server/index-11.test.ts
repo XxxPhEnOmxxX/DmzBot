@@ -605,9 +605,50 @@ describe("harness HTTP API", () => {
     }
   });
 
+  // The local-mode twin also asserted the agent-browser calls a removal made (browser-calls.jsonl): agent-browser is off in server mode
+  // (server/browser-engine.ts browserEngineStatus), where the browser is Chrome in the bot's box. What stays is the reference.
+  it("clears bot references when a named browser profile is removed", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    try {
+      expect((await api("PATCH", "/api/config", {
+        browserProfiles: [{ id: "client", name: "Client" }],
+      })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { browserProfile: "client" })).body.bot.browserProfile).toBe("client");
+      expect((await api("PATCH", "/api/config", { browserProfiles: [] })).status).toBe(200);
+      const state = (await api("GET", "/api/bots")).body;
+      expect(state.bots.find((candidate: { id: string }) => candidate.id === bot.id)).not.toHaveProperty("browserProfile");
+      expect(JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8")).browserProfiles ?? []).toEqual([]);
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+      await api("PATCH", "/api/config", { browserProfiles: [] }).catch(() => undefined);
+    }
+  });
+
+  // Finding D1 (2026-12-14-26).
+  it("gives a hold back by its lease after the conversation it was taken through is deleted", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const lease = "viewer-lease-0123456789";
+    try {
+      const task = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Short-lived" })).body.task;
+      const control = `/api/bots/${bot.id}/computer/control?threadId=${task.threadId}`;
+      expect((await api("POST", control, { action: "take", controlLeaseId: lease })).body).toMatchObject({ held: true, owned: true });
+      expect((await api("DELETE", `/api/bots/${bot.id}/tasks/${task.threadId}`)).status).toBe(200);
+      expect((await api("GET", control)).status).toBe(404);
+      expect((await api("POST", control, { action: "take" })).status).toBe(404);
+      expect((await api("POST", control, { action: "release" })).status).toBe(404);
+      const released = await api("POST", control, { action: "release", controlLeaseId: lease });
+      expect(released.status).toBe(200);
+      expect(released.body).toMatchObject({ held: false, released: true });
+    } finally {
+      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" }).catch(() => undefined);
+      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+    }
+  });
 });
 
-// Local mode until step 4 of 2026-12-14-26 takes it out: a phone's pairing (M1 §4.3, §4.5) and the Local VM (M1 §4.2) are not in server mode.
+// Local mode until step 4 of 2026-12-14-26 takes it out: this case needs agent-browser (the fake in browser-calls.jsonl), which is off in
+// server mode (server/browser-engine.ts browserEngineStatus), and no server-mode test proves what a person sees when Chrome in the box
+// cannot be prepared. Left in place; reported to the orchestrator.
 describe("harness HTTP API in local mode", () => {
   useIndexServer({ serverMode: false });
   afterEach(drainSharedServer);
@@ -665,50 +706,6 @@ describe("harness HTTP API in local mode", () => {
         expect(configCleanup.status, JSON.stringify(configCleanup.body)).toBe(200);
         expect(botCleanup.status, JSON.stringify(botCleanup.body)).toBe(200);
       }
-    }
-  });
-
-  it("clears bot references when a named browser profile is removed", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    try {
-      expect((await api("PATCH", "/api/config", {
-        browserProfiles: [{ id: "client", name: "Client" }],
-      })).status).toBe(200);
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { browserProfile: "client" })).body.bot.browserProfile).toBe("client");
-      const config = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
-      const profile = config.browserProfiles.find((entry: { id: string }) => entry.id === "client");
-      rmSync(join(home, "browser-calls.jsonl"), { force: true });
-      expect((await api("PATCH", "/api/config", { browserProfiles: [] })).status).toBe(200);
-      const calls = readFileSync(join(home, "browser-calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-      expect(calls).toContainEqual({ args: ["session", "list", "--json"], session: profile.partitionId ?? profile.id });
-      expect(calls).not.toContainEqual({ args: ["close"], session: profile.partitionId ?? profile.id });
-      expect(calls.some((call: { args: string[] }) => call.args.includes("--all"))).toBe(false);
-      const state = (await api("GET", "/api/bots")).body;
-      expect(state.bots.find((candidate: { id: string }) => candidate.id === bot.id)).not.toHaveProperty("browserProfile");
-    } finally {
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
-      await api("PATCH", "/api/config", { browserProfiles: [] }).catch(() => undefined);
-    }
-  });
-
-  // Finding D1 (2026-12-14-26): in server mode a hold is not given back once its conversation is deleted (404 from server/host/team-private.ts:21).
-  it("gives a hold back by its lease after the conversation it was taken through is deleted", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const lease = "viewer-lease-0123456789";
-    try {
-      const task = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Short-lived" })).body.task;
-      const control = `/api/bots/${bot.id}/computer/control?threadId=${task.threadId}`;
-      expect((await api("POST", control, { action: "take", controlLeaseId: lease })).body).toMatchObject({ held: true, owned: true });
-      expect((await api("DELETE", `/api/bots/${bot.id}/tasks/${task.threadId}`)).status).toBe(200);
-      expect((await api("GET", control)).status).toBe(404);
-      expect((await api("POST", control, { action: "take" })).status).toBe(404);
-      expect((await api("POST", control, { action: "release" })).status).toBe(404);
-      const released = await api("POST", control, { action: "release", controlLeaseId: lease });
-      expect(released.status).toBe(200);
-      expect(released.body).toMatchObject({ held: false, released: true });
-    } finally {
-      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" }).catch(() => undefined);
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
     }
   });
 });

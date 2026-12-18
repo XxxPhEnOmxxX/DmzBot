@@ -94,8 +94,8 @@ it("imports a library file of presets and creates bots from file and organizatio
   }
 }, 120_000);
 
-// serverMode: false. The organization's library reaches the desktop's server from its main process; a self-hosted server
-// has no such relay. Step 4 of the removal plan takes this one.
+// Local mode. The organization library reaches the desktop server from its main process (a relay a self-hosted server
+// has not, and /api/testing/* is off there: identity/route-permissions.ts:426). The server case above reads org presets from the folder. Step 4.
 it("offers an organization library's presets in New bot until the publisher withdraws the release", async () => {
   const sha = (value: string) => createHash("sha256").update(value).digest("hex");
   const key = randomBytes(32).toString("hex");

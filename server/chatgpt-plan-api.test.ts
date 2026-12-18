@@ -120,6 +120,27 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
     expect(direct.status).toBe(403);
   });
 
+  it("adds accounts with trimmed names and distinct ids, and saves nothing but the plan's own settings", async () => {
+    const ids: string[] = [];
+    for (const displayName of ["  Personal plan  ", "Work plan"]) {
+      const created = await api("POST", "/api/instances/chatgpt-accounts", { displayName });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      ids.push(created.body.instanceId);
+      const instance = created.body.instances.find((row: { instanceId: string }) => row.instanceId === created.body.instanceId);
+      expectSignedOut(instance);
+      expect(instance.displayName).toBe(displayName.trim());
+    }
+    expect(new Set(ids).size).toBe(2);
+    const saved = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
+    for (const id of ids) {
+      expect(saved.instances[id].config).toEqual({ authMode: "chatgpt-plan", cli: FAKE_CODEX });
+      expect(saved.instances[id]).not.toHaveProperty("environment");
+      const relativeCredentials = `providers/chatgpt-plan/${createHash("sha256").update(id).digest("hex")}/credentials.json`;
+      expect(existsSync(join(home, relativeCredentials))).toBe(false);
+      expect((await api("DELETE", `/api/instances/${id}`)).status).toBe(200);
+    }
+  });
+
   it("renames and removes an added account, but never the built-in one", async () => {
     const created = await api("POST", "/api/instances/chatgpt-accounts", { displayName: "Side plan" });
     expect(created.status).toBe(201);
@@ -137,7 +158,7 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
   });
 });
 
-// Local mode only, leaves with step 4: the flows of this sign-in exist only on the computer running the server.
+// The flows of this sign-in exist only on the computer running the server: a server refuses to start one (routes/instances.ts, auth/start), so this block stays local.
 describe("ChatGPT plan sign-in on a local server", () => {
   beforeAll(() => boot({ serverMode: false }), 30_000);
   afterAll(stop);
@@ -191,19 +212,6 @@ describe("ChatGPT plan sign-in on a local server", () => {
       expect((await api("POST", `/api/instances/${flow.id}/auth/cancel`, { flowId: flow.auth.flowId }, owners[index])).status).toBe(200);
       const cancelled = await api("GET", `/api/instances/${flow.id}/auth/status?flowId=${flow.auth.flowId}`, undefined, owners[index]);
       expect(cancelled.body.auth).toMatchObject({ phase: "cancelled", authorizationUrl: null });
-    }
-  });
-
-  it("refuses proxied OAuth starts even for an authenticated admin", async () => {
-    const owner = await admin("Proxy browser");
-    for (const [header, value] of [
-      ["x-forwarded-for", "198.51.100.21"], ["x-forwarded-proto", "https"],
-      ["x-forwarded-host", "workspace.example.test"], ["forwarded", "for=198.51.100.21;proto=https"],
-    ] as const) {
-      const refused = await api("POST", "/api/instances/chatgpt/auth/start", {}, { ...owner, [header]: value });
-      expect(refused.status).toBe(403);
-      expect(refused.body.error).toMatch(/^Continue with ChatGPT on the computer running \S+: this sign-in finishes in a browser there\./);
-      expect(refused.body).not.toHaveProperty("auth");
     }
   });
 });

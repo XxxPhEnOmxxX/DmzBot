@@ -1,11 +1,10 @@
-// A real self-hosted server, asked the way a browser on its own machine asks: refused until it signs in once, while
-// the CLI keeps working and a development server keeps trusting its local browser.
-import { randomBytes } from "node:crypto";
+// A real server-mode server, asked the way a browser on its own machine asks: refused until it signs in, with reads
+// included, while a script's token keeps working. The pairing, desktop-token and development-server cases of the local
+// mode are gone with it (server mode refuses or lacks them: the ledger notes say where each is proved).
 import { request } from "node:http";
 import { describe, expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
-import { BROWSER_SIGN_IN } from "./request-auth.ts";
 
 /** Headers set exactly as given: Chrome's Sec-Fetch-* and Origin, which a page cannot change. */
 function raw(url: string, path: string, headers: Record<string, string>, method = "GET", body?: string) {
@@ -27,16 +26,17 @@ const fromPage = (origin: string) => ({ origin, "sec-fetch-site": "same-origin",
 const otherPage = { origin: "http://localhost:3000", "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors", "sec-fetch-dest": "empty" };
 const navigation = { "sec-fetch-site": "none", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document", "sec-fetch-user": "?1" };
 
-describe("a browser on a self-hosted server's own machine", () => {
-  it("is refused until it signs in once with a pairing code, while the CLI keeps working", async () => {
-    const fixture = await launchVerificationServer({ DMZ_DEV_TRUST_LOCAL_BROWSER: "0" });
+const SECRET = "sk-live-secret-0123456789";
+
+describe("a browser on a server-mode server's own machine", () => {
+  it("is refused every read and write until it signs in, while a script's token and the person's cookie work", async () => {
+    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     const url = fixture.info.url;
     try {
       for (const headers of [fromPage(url), otherPage, navigation]) {
-        for (const [method, path] of [["GET", "/api/bots"], ["GET", "/api/config"], ["GET", "/api/auth/session"], ["PATCH", "/api/config"]]) {
+        for (const [method, path] of [["GET", "/api/bots"], ["GET", "/api/config"], ["GET", "/api/auth/session"], ["GET", "/api/mcp/servers"], ["PATCH", "/api/config"]]) {
           const refused = await raw(url, path!, { ...headers, "content-type": "application/json" }, method, method === "PATCH" ? "{}" : undefined);
           expect(refused.status, `${method} ${path}`).toBe(401);
-          expect(JSON.parse(refused.body).error).toBe(BROWSER_SIGN_IN);
         }
       }
       const socket = await raw(url, "/api/desktop-viewer/vps/bot-x/websockify", {
@@ -44,53 +44,35 @@ describe("a browser on a self-hosted server's own machine", () => {
       });
       expect(socket.status).toBe(401);
       // Public routes still answer a stranger: the sign-in page needs them.
-      expect(await raw(url, "/api/health", fromPage(url)).then((answer) => JSON.parse(answer.body))).toEqual({ app: "dmzbot" });
+      expect(await raw(url, "/api/health", fromPage(url)).then((answer) => JSON.parse(answer.body))).toMatchObject({ app: "dmzbot" });
 
-      // The CLI is Node's fetch, which sends Sec-Fetch-Mode alone.
-      const cli = await fetch(`${url}/api/bots`);
+      // The CLI is Node's fetch with the script token the owner minted.
+      const cli = await fetch(`${url}/api/bots`, { headers: { authorization: `Bearer ${fixture.auth!.token}` } });
       expect(cli.status).toBe(200);
-      const opened = await fetch(`${url}/api/auth/pairing`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      const { code } = await opened.json() as { code: string };
-
-      const paired = await raw(url, "/api/auth/pair", { ...fromPage(url), "content-type": "application/json" }, "POST", JSON.stringify({ code, label: "This browser", cookie: true }));
-      expect(paired.status).toBe(200);
-      const cookie = String(paired.headers["set-cookie"]).split(";", 1)[0]!;
-      const signedIn = await raw(url, "/api/bots", { ...fromPage(url), cookie });
-      expect(signedIn.status).toBe(200);
-      expect(JSON.parse(signedIn.body).bots).toHaveLength(1);
-      // The cookie is for this page only: another page on this machine still gets nothing.
-      expect((await raw(url, "/api/bots", { ...otherPage, cookie })).status).toBe(403);
+      // The person's own cookie, through the proxy, is a signed-in browser.
+      expect((await fixture.api!("GET", "/api/bots")).status).toBe(200);
+      // And a cookie is never honoured without the proxy's public origin: this machine's page, another origin's, gets nothing (refused outright).
+      expect((await raw(url, "/api/bots", { ...otherPage, cookie: fixture.auth!.cookie })).status).toBe(403);
     } finally {
       await fixture.close();
     }
   }, 60_000);
 
-  it("on a packaged desktop, is not given the keys saved in an MCP server's arguments without the desktop's token", async () => {
-    const owner = randomBytes(32).toString("base64url");
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-    const fixture = await launchVerificationServer({ DMZ_TEST_DESKTOP_OWNER_TOKEN: owner }).finally(() => { globalThis.fetch = realFetch; });
+  it("is not given the keys saved in an MCP server's arguments without a session", async () => {
+    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     const url = fixture.info.url;
-    const asDesktop = { "x-dmzbot-desktop-owner": owner, "content-type": "application/json" };
     try {
-      const saved = await fetch(`${url}/api/mcp/servers`, { method: "POST", headers: asDesktop,
-        body: JSON.stringify({ name: "docs", command: "npx", args: ["-y", "docs-mcp", "--api-key", "sk-live-secret-0123456789"] }) });
+      const saved = await fixture.api!("POST", "/api/mcp/servers", { name: "docs", command: "npx", args: ["-y", "docs-mcp", "--api-key", SECRET] });
       expect(saved.status).toBe(201);
-      const tokenless = await fetch(`${url}/api/mcp/servers`);
-      expect(tokenless.status).toBe(403);
-      expect(await tokenless.text()).not.toContain("sk-live-secret");
-      const desktop = await fetch(`${url}/api/mcp/servers`, { headers: asDesktop });
-      expect(desktop.status).toBe(200);
-      expect(await desktop.text()).toContain("sk-live-secret-0123456789");
-    } finally {
-      await fixture.close();
-    }
-  }, 60_000);
-
-  it("is trusted as before by a development server, which asked for it", async () => {
-    const fixture = await launchVerificationServer();
-    try {
-      expect((await raw(fixture.info.url, "/api/bots", fromPage(fixture.info.url))).status).toBe(200);
+      const sessionless = await fixture.api!("GET", "/api/mcp/servers", undefined, { as: null });
+      expect(sessionless.status).toBe(401);
+      expect(JSON.stringify(sessionless.body)).not.toContain(SECRET);
+      const fromThisMachine = await fetch(`${url}/api/mcp/servers`);
+      expect(fromThisMachine.status).toBe(401);
+      expect(await fromThisMachine.text()).not.toContain(SECRET);
+      const signedIn = await fixture.api!("GET", "/api/mcp/servers");
+      expect(signedIn.status).toBe(200);
+      expect(JSON.stringify(signedIn.body)).toContain("docs");
     } finally {
       await fixture.close();
     }

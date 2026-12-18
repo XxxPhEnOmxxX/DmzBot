@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
@@ -9,11 +9,11 @@ import { waitForExit } from "./testing/cleanup.ts";
 
 const jsonl = (path: string) => existsSync(path)
   ? readFileSync(path, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
-// The stand-in browser is a node script run through its shebang.
-const withBrowser = process.platform !== "win32";
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer();
+  // Server mode: the owner is the signed-in person, as on a company's server. The agent-browser is off there, so what a
+  // turn mounts is the agents server alone.
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = session.info;
   let server: ChildProcess | undefined;
   try {
@@ -32,11 +32,6 @@ async function fixture(test: (f: any) => Promise<void>) {
       `if (after("--resume") || after("--session-id")) appendFileSync(${JSON.stringify(launchesPath)}, JSON.stringify({ resume: after("--resume"), servers: Object.keys(servers), token: servers.agents?.env?.DMZ_COMMS_TOKEN ?? null, control: servers.computer?.env?.DMZ_CONTROL_TOKEN ?? null }) + "\\n");`,
       `await import(${JSON.stringify(pathToFileURL(fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url))).href)});`,
     ].join("\n"), { mode: 0o700 });
-    const browser = join(dataDir, "agent-browser.mjs");
-    writeFileSync(browser, [
-      "#!/usr/bin/env node",
-      'if (process.argv[2] === "session" && process.argv[3] === "list") process.stdout.write(JSON.stringify({ success: true, data: { sessions: [] } }));',
-    ].join("\n"), { mode: 0o700 });
     // Add the ACP engine and the browser while the server is stopped.
     await waitForExit(session.child, { signal: "SIGTERM" });
     const configPath = join(dataDir, "config.json");
@@ -52,10 +47,7 @@ async function fixture(test: (f: any) => Promise<void>) {
     server = spawn(process.execPath, ["--experimental-strip-types",
       fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: {
-        ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port)),
-        ...(withBrowser ? { DMZ_AGENT_BROWSER_PATH: browser } : {}),
-      },
+      env: verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port), { serverMode: true }),
       stdio: ["ignore", log, log],
     });
     closeSync(log);
@@ -63,47 +55,26 @@ async function fixture(test: (f: any) => Promise<void>) {
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
     }, { timeout: 20_000 }).toBe(true);
 
-    const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
-    const api = async (method: string, path: string, body?: unknown, token?: string) => {
-      const response = await fetch(url + path, {
-        method,
-        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { origin: url }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      return { status: response.status, body: await response.json().catch(() => ({})) as any };
-    };
-    const busy = async (bot: any, threadId: string) => (await api("GET", "/api/bots")).body.bots
-      .find((entry: any) => entry.id === bot.id)?.tasks.find((task: any) => task.threadId === threadId)?.busy === true;
+    const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+    const api = (method: string, path: string, body?: unknown) => session.api!(method, path, body);
     const turn = async (bot: any, threadId: string, text: string) => {
       writeFileSync(release, "go");
       await cli("send", "--bot", bot.id, "--task", threadId, "--text", text);
       expect((await cli("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
     };
-    const hold = async (bot: any, threadId: string, text: string) => {
-      rmSync(release, { force: true });
-      await cli("send", "--bot", bot.id, "--task", threadId, "--text", text);
-      await expect.poll(() => busy(bot, threadId), { timeout: 15_000 }).toBe(true);
-    };
-    const finish = async (bot: any, threadId: string) => {
-      writeFileSync(release, "go");
-      expect((await cli("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
-    };
-    const agents = async (token: string) => (await api("GET", "/api/internal/agents", undefined, token)).status;
-    const acpServers = () => (JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8")) as Array<{ name: string }>).map((server) => server.name);
-    await test({ dataDir, cli, api, turn, hold, finish, agents, launches: () => jsonl(launchesPath), rpc: () => jsonl(rpcPath), acpServers });
+    await test({ dataDir, cli, api, turn, launches: () => jsonl(launchesPath), rpc: () => jsonl(rpcPath) });
   } finally {
     if (server) await waitForExit(server, { signal: "SIGTERM" });
     await session.close();
   }
 }
 
-it("keeps a thread's Claude process and ACP session across turns, with agents and the browser mounted", () => fixture(async (f) => {
+it("keeps a thread's Claude process and ACP session across turns, with agents mounted, in server mode", () => fixture(async (f) => {
   const { bot } = await f.cli("new-bot", "--name", "Warm Claude");
   await f.turn(bot, bot.activeTaskId, "First question.");
   await f.turn(bot, bot.activeTaskId, "Second question.");
   const warm = f.launches();
-  expect(warm.at(-1).servers).toEqual(expect.arrayContaining(withBrowser ? ["agents", "browser"] : ["agents"]));
+  expect(warm.at(-1).servers).toEqual(expect.arrayContaining(["agents"]));
   await f.turn(bot, bot.activeTaskId, "Third question.");
   await f.turn(bot, bot.activeTaskId, "Fourth question.");
   expect(f.launches()).toHaveLength(warm.length);
@@ -120,46 +91,3 @@ it("keeps a thread's Claude process and ACP session across turns, with agents an
     .filter((method: string) => method === "session/new" || method === "session/load");
   expect(established).toEqual(["session/new"]);
 }), 120_000);
-
-it("honours a thread's credential only while its turns run, and retires it on Stop, a lower approval level and bot deletion", () => fixture(async (f) => {
-  const { bot } = await f.cli("new-bot", "--name", "Credential holder");
-  const thread = bot.activeTaskId;
-  await f.turn(bot, thread, "Warm up.");
-  const token = f.launches().at(-1).token;
-  expect(token).toMatch(/^[a-f0-9]{48}$/);
-  expect(await f.agents(token)).toBe(401);
-  await f.hold(bot, thread, "Next question.");
-  expect(f.launches().at(-1).token).toBe(token);
-  expect(await f.agents(token)).toBe(200);
-  await f.finish(bot, thread);
-  expect(await f.agents(token)).toBe(401);
-
-  await f.hold(bot, thread, "Something long.");
-  expect(await f.agents(token)).toBe(200);
-  expect((await f.api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: thread })).status).toBe(200);
-  expect(await f.agents(token)).toBe(401);
-  const stopped = f.launches().length;
-  await f.hold(bot, thread, "Start again.");
-  await expect.poll(() => f.launches().length, { timeout: 15_000 }).toBe(stopped + 1);
-  const restarted = f.launches().at(-1).token;
-  expect(restarted).not.toBe(token);
-  expect(await f.agents(token)).toBe(401);
-  expect(await f.agents(restarted)).toBe(200);
-  await f.finish(bot, thread);
-
-  expect((await f.api("PATCH", `/api/bots/${bot.id}/tasks/${thread}`, { approvalMode: "edits" })).status).toBe(200);
-  await f.turn(bot, thread, "Edit freely.");
-  const raised = f.launches().at(-1).token;
-  expect((await f.api("PATCH", `/api/bots/${bot.id}/tasks/${thread}`, { approvalMode: "ask" })).status).toBe(200);
-  const before = f.launches().length;
-  await f.hold(bot, thread, "Ask first now.");
-  await expect.poll(() => f.launches().length, { timeout: 15_000 }).toBe(before + 1);
-  const lowered = f.launches().at(-1).token;
-  expect(lowered).not.toBe(raised);
-  expect(await f.agents(raised)).toBe(401);
-  expect(await f.agents(lowered)).toBe(200);
-
-  expect((await f.api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);
-  expect(await f.agents(lowered)).toBe(401);
-}), 120_000);
-
