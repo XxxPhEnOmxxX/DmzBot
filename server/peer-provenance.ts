@@ -15,7 +15,10 @@ const REQUEST_QUOTE_MAX = 400;
 export const workOriginSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("user"), request: z.string().min(1).max(REQUEST_QUOTE_MAX), person: z.string().regex(/^p_[\w-]{22}$/).optional(), lends: z.literal(true).optional() }),
   /** `event`: an outside event (a webhook, an app event, an outside agent, a meeting) started this work, not a person. */
-  z.object({ kind: z.literal("outside"), event: z.literal(true).optional() }),
+  /** `routine`: the routine whose run began this work, kept with it so a restart still knows it is that routine's.
+   * `run`: on work its own author's routine handed on, the run to ask host/own-routine.ts about. Neither lends anything
+   * by itself. */
+  z.object({ kind: z.literal("outside"), event: z.literal(true).optional(), routine: z.string().min(1).max(512).optional(), run: z.string().min(1).max(512).optional() }),
 ]);
 export type WorkOrigin = z.infer<typeof workOriginSchema>;
 export const OUTSIDE: WorkOrigin = { kind: "outside" };
@@ -37,8 +40,10 @@ export function workOrigin(line: RequestLine | undefined): WorkOrigin {
 }
 
 /** A routine's or webhook's run, or a Cloud guest's turn, is never the user's; a continuation passes no line, since a stored line cannot prove who wrote it. */
-export function requestWorkOrigin({ trigger, guest, event, handed, continued, line }: {
+export function requestWorkOrigin({ trigger, routine, guest, event, handed, continued, line }: {
   trigger?: RoutineRunTrigger;
+  /** The routine the run is of; a webhook's run is its webhook's, not marked. */
+  routine?: string;
   guest?: boolean;
   /** An outside event's run is what this turn works in. */
   event?: boolean;
@@ -47,6 +52,7 @@ export function requestWorkOrigin({ trigger, guest, event, handed, continued, li
   line?: RequestLine;
 }): WorkOrigin {
   if (event || eventOrigin(handed) || eventOrigin(continued)) return OUTSIDE_EVENT;
+  if (routine && trigger && trigger !== "webhook" && !guest) return { kind: "outside", routine };
   if (trigger || guest) return OUTSIDE;
   return handed ?? continued ?? workOrigin(line);
 }

@@ -12,7 +12,6 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   "server/email-draft-card.e2e.test.ts": "the draft card's save and send, on the company's Gmail",
   "server/index-13.test.ts": "connect cards and what the bot is told, on the company's Gmail",
   "server/index-14.test.ts": "per-bot connector tool grants, on the company's Gmail",
-  "server/read-and-draft-fence.e2e.test.ts": "who may make a send or a draft, on the company's Gmail",
   "server/runtime-roots.e2e.test.ts": "a turn parked on connect cards and run again",
   "server/setup-connect-card.e2e.test.ts": "the setup chat's connect card",
   "server/trust-controls.e2e.test.ts": "approvals, sending limits and account scopes on the company's Gmail",

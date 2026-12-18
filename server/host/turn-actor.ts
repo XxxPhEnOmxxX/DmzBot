@@ -4,10 +4,11 @@
 // turn: whoever asked for a turn stays the same until it ends, whoever else writes in it or answers its cards.
 import type { WorkOrigin } from "../peer-provenance.ts";
 
-/** An author is the person whose routine or webhook started the turn. */
+/** An author is the person whose routine or webhook started the turn; null when it has none now, and the turn is still
+ * the automation's, never a person's request. */
 export type TurnOrigin =
   | { kind: "person"; person: string }
-  | { kind: "author"; person: string }
+  | { kind: "author"; person: string | null }
   | { kind: "handoff"; from: TurnOrigin }
   | { kind: "none" };
 
@@ -44,6 +45,10 @@ export interface TurnRecords {
   handedFor(workId: string): string | undefined;
   /** Whoever the routine, webhook or app event behind this run belongs to now (host/automation-authority.ts). */
   runAuthor?(runId: string): string | undefined;
+  /** The routine whose run began this handed-on work, as the coordinator saved it with it. */
+  routineOfWork?(workId: string): string | undefined;
+  /** Whoever that routine belongs to now. */
+  routineAuthor?(routineId: string): string | undefined;
 }
 
 /** A one-on-one conversation's latest request (index.ts directRequestOwners). */
@@ -58,11 +63,18 @@ export function createTurnActors(records: TurnRecords) {
   const handedOn = (person: string | undefined): TurnOrigin =>
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
 
+  const ofRoutine = (routineId: string): TurnOrigin =>
+    ({ kind: "handoff", from: { kind: "author", person: actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })) } });
+
   /** Security invariant: work in a chain acts for whoever the chain's first turn acted for, whatever its own conversation says. */
   function chainOrigin(workId: string): TurnOrigin {
     const root = records.root(workId);
     const from = root && turns.get(keyOf(root.threadId, root.id));
-    if (!from) return handedOn(records.handedFor(workId));
+    if (!from) {
+      // A routine's work stays its routine's after a restart, whatever person was saved with it (2026-12-17-30).
+      const routine = records.routineOfWork?.(workId);
+      return routine ? ofRoutine(routine) : handedOn(records.handedFor(workId));
+    }
     return root.id === workId ? from : { kind: "handoff", from };
   }
 
@@ -75,6 +87,7 @@ export function createTurnActors(records: TurnRecords) {
       if (kept) return kept;
     }
     if (request.origin?.kind === "user" && request.origin.person) return handedOn(request.origin.person);
+    if (request.origin?.kind === "outside" && request.origin.routine) return ofRoutine(request.origin.routine);
     if (!request.messageId) return NOBODY;
     const lines = records.lines(threadId);
     return personOrigin([request.messageId, ...joined].map((id) => lines.find((line) => line.id === id)));

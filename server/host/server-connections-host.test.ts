@@ -19,7 +19,7 @@ const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "ben-
 /** Whose bot each is. */
 const OWNERS: Record<string, string | null> = { adas: ADA, bens: BEN, nobodys: null };
 
-function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown>; ownElsewhere?: (person: string) => string | null; actors?: Record<string, string> } = {}) {
+function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown>; ownElsewhere?: (person: string) => readonly string[]; actors?: Record<string, string> } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-connections-"));
   const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN, "room-chat": ADA, "adm-chat": ADM, ...options.requester };
   const state = { available: true, checking: false, disabled: new Set<string>(), unreadable: new Set<string>() };
@@ -163,7 +163,7 @@ describe("whether her own sign-ins serve a bot, for another kind of connection",
 });
 
 describe("a sign-in of hers kept elsewhere (GitHub)", () => {
-  const github = { ownElsewhere: (person: string) => (person === ADA ? "GitHub" : null) };
+  const github = { ownElsewhere: (person: string) => (person === ADA ? ["GitHub"] : []) };
   it("hands her room request on to her private chat, with no app or server of hers", () => {
     expect(setup(github).host.handOnFor("room-chat", "gen")).toBe(ADA);
     expect(setup().host.handOnFor("room-chat", "gen")).toBeNull();
@@ -174,6 +174,13 @@ describe("a sign-in of hers kept elsewhere (GitHub)", () => {
     expect(told).toMatch(/GitHub/);
     expect(told).toMatch(/hand that part on/);
     expect(setup().host.prompt("room-chat", "gen", {}, "adas")).not.toMatch(/GitHub|hand that part on/);
+  });
+  it("is named beside her mailbox, and both count", () => {
+    const both = setup({ ownElsewhere: (person) => (person === ADA ? ["GitHub", "Email"] : []) });
+    const told = both.host.prompt("room-chat", "gen", {}, "adas");
+    expect(told).toMatch(/GitHub/);
+    expect(told.match(/Email/g)).toHaveLength(1);
+    expect(setup({ ownElsewhere: (person) => (person === ADA ? ["Email"] : []) }).host.handOnFor("room-chat", "gen")).toBe(ADA);
   });
   it("hands nothing on while the server may not hold connections", () => {
     const { host, state } = setup(github);

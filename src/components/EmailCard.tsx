@@ -128,10 +128,11 @@ export function EmailCard({ refreshKey = 0, onConnection }: {
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
 
-  if (status?.state === "unavailable") return null;
   const accounts = status?.accounts ?? [];
   const connected = accounts.length > 0;
   const description = connected ? accounts.map((account) => account.address).join(", ") : t("email.description");
+  // A server says why it connects nothing; the person's own computer has no such state.
+  const blocked = status?.state === "unavailable" ? (status.reasonKey ? t(status.reasonKey) : status.reason) : null;
 
   return (
     <div data-app-tile="email" data-email-state={status?.state ?? "loading"} className="flex min-w-0 flex-col rounded-xl px-2 py-2 transition-colors hover:bg-raised/40">
@@ -144,7 +145,7 @@ export function EmailCard({ refreshKey = 0, onConnection }: {
           </div>
           <p className="truncate text-[13px] leading-[18px] text-ink-secondary" title={description}>{description}</p>
         </div>
-        {status === null ? (
+        {blocked ? null : status === null ? (
           loadFailed
             ? <button type="button" onClick={() => void load()} className={EMAIL_PILL}>{t("connectors.action.retry")}</button>
             : <button type="button" disabled className={EMAIL_PILL} aria-label={t("common.checking")}><Loader2 size={14} className="animate-spin" /></button>
@@ -167,6 +168,8 @@ export function EmailCard({ refreshKey = 0, onConnection }: {
         )}
       </div>
       <div className="flex flex-col gap-3 ps-[52px]">
+        {(blocked || status?.own) && <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">{blocked || t("email.yours")}</p>}
+        {status?.legacy && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("email.legacy")}</p>}
         {done && <p role="status" className="mt-1.5 text-[12px] text-ink-secondary">{done}</p>}
         {accounts.map((account) => <EmailMailbox key={`${account.address}:${account.connectedAt}`} compact account={account} onChanged={load} />)}
         {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createReadAndDraft, draftReply, READ_AND_DRAFT_REFUSAL, readAppOf, recordsAnswer, refusedConnectorCall, wrongAccountCall } from "./read-and-draft.ts";
+import { createReadAndDraft, draftReply, READ_AND_DRAFT_REFUSAL, readAndDraftTools, readAppOf, recordsAnswer, refusedConnectorCall, wrongAccountCall } from "./read-and-draft.ts";
 import type { RoutineRun } from "./routines.ts";
 
 const call = (slug: string, args: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: args }] } } });
@@ -193,5 +193,17 @@ describe("the account a checked run reads and drafts in", () => {
     expect(decided).toHaveLength(1);
     expect(gate.refusesConnectorCall(bot, "run-thread", named("GMAIL_FETCH_EMAILS", "ca_mail"))).toBe(false);
     expect(gate.refusesConnectorCall(bot, "another-thread", named("GMAIL_FETCH_EMAILS", "ca_other"))).toBe(false);
+  });
+});
+
+describe("which connected apps a read-and-draft run keeps (2026-12-17-21)", () => {
+  it("on a server, the person's own and never the company's", () => {
+    const kept = readAndDraftTools(true);
+    expect([...kept].sort()).toEqual(["agents", "composioOwn", "hooks"]);
+    expect(kept.has("email"), "the IMAP mailbox stays outside: it can send").toBe(false);
+  });
+
+  it("elsewhere, the place's, as before", () => {
+    expect([...readAndDraftTools(false)].sort()).toEqual(["agents", "composio", "hooks"]);
   });
 });
