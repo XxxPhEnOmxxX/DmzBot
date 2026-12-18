@@ -115,6 +115,8 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
       const before = deps.host.scopes.scope(kind, id);
       if (before !== scope || !deps.host.scopes.recorded(kind, id)) deps.host.scopes.set(kind, id, scope);
       if (before !== scope) {
+        // Given for each person's own account: asked anew should the server be each person's again.
+        if (kind === "mcp" && scope === "team") deps.host.people.dropToolGrants(id);
         deps.record?.(auth, { category: kind === "mcp" ? "mcp" : "config", action: `${kind}.update`, target: { kind, id },
           changed: [scope === "person" ? "each person connects their own" : "connected for the whole team"] });
       }
@@ -247,6 +249,7 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
       if (!action && method === "DELETE") {
         await deps.host.people.oauth(person).signOut(name, at.signIn ?? stored.url);
         deps.host.people.deleteKey(person, name);
+        deps.host.people.dropToolGrants(name, person);
         return json(res, 200, { ok: true });
       }
       return json(res, 405, { error: "method not allowed" });

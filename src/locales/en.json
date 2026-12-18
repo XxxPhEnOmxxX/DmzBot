@@ -10421,6 +10421,8 @@
   "app.blocked.appsOff": "Apps from {server} are switched off in Settings",
   "app.blocked.tooLarge": "This app is too large to store",
   "app.blocked.unavailable": "{server} did not send this app's page",
+  "app.blocked.notYours": "This screen uses someone else's own account on {server}",
+  "app.blocked.disconnected": "Connect your own {server} again, in My connections",
   "app.blocked.thisServer": "This app's server",
   "native.menu.server": "Server",
   "native.menu.backToMyCloud": "Back to My Cloud",

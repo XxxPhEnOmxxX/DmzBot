@@ -8,6 +8,7 @@ import { canUseMcpServer } from "../shared/tool-scope.ts";
 import type { McpServerSpec } from "./contracts.ts";
 import { AppConnections } from "./mcp-app-connections.ts";
 import { McpHttpError } from "./mcp-http.ts";
+import type { HeldMcp, PersonMcp } from "./host/person-mcp-view.ts";
 import { isRemoteMcpServer } from "./mcp-registry.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { ImportedSkill } from "./skill-request-card.ts";
@@ -211,43 +212,65 @@ export interface McpSkillOffer {
   source: string;
 }
 
+/** What a skill the person imported from her own server carries: whose it is. Absent for the company's servers. */
+export type OwnedImportedSkill = ImportedSkill & { owner?: string };
+
+/** The turn asking, which names the person (and whose private chat it is) for a server each person connects. */
+export interface McpSkillsTurn {
+  threadId: string;
+  generation: string;
+}
+
 export interface McpSkillsDeps {
   /** Its own pool by default, so listing skills never closes a connection a live MCP App is using. */
   connections?: Pick<AppConnections, "capabilities" | "request">;
   mountedServers(bot: BotRecord): Record<string, McpServerSpec>;
   signedInServer(name: string, server: McpServerSpec): Promise<McpServerSpec | null>;
+  /** The servers each person connects; without it, a skill of such a server is never offered, imported or shown. */
+  personMcp?: Pick<PersonMcp, "isOwn" | "forTurn" | "forViewer" | "onlyHers">;
   now?(): number;
 }
 
 export interface McpSkills {
-  offered(bot: BotRecord, known: ReadonlySet<string>, signal: AbortSignal): Promise<McpSkillOffer[]>;
-  fetch(bot: BotRecord, source: string, signal: AbortSignal): Promise<{ skills: ImportedSkill[] } | { error: string }>;
+  /** `turn` is the conversation asking; without it nothing of a server each person connects is offered. */
+  offered(bot: BotRecord, known: ReadonlySet<string>, signal: AbortSignal, turn?: McpSkillsTurn): Promise<McpSkillOffer[]>;
+  fetch(bot: BotRecord, source: string, signal: AbortSignal, turn?: McpSkillsTurn): Promise<{ skills: OwnedImportedSkill[] } | { error: string }>;
+  /** Whether an installed skill may be listed, put in the prompt or used in this turn. Hidden when in doubt. */
+  readable(bot: BotRecord, skill: { source: string; owner?: string }, turn?: McpSkillsTurn): Promise<boolean>;
 }
+
+const NO_LONGER = "this server is no longer yours to read, so nothing was asked of it";
 
 export function createMcpSkills(deps: McpSkillsDeps): McpSkills {
   const now = deps.now ?? Date.now;
   const connections = deps.connections ?? new AppConnections();
   const listings = new Map<string, { until: number; skills: McpSkillEntry[] }>();
 
-  const skillServer = (name: string, signed: McpServerSpec): McpSkillServer => ({
+  /** `holds` is asked before each request, so a connection or access that ended is not used again. */
+  const skillServer = (name: string, signed: McpServerSpec, holds?: () => boolean): McpSkillServer => ({
     name,
     async extensions(signal) {
+      if (holds && !holds()) throw new VerificationError(NO_LONGER);
       const declared = (await connections.capabilities(name, signed, signal, false))?.extensions;
       return isRecord(declared) ? declared : undefined;
     },
-    request: (method, params, signal) => connections.request(name, signed, method, params, signal, false),
+    request: (method, params, signal) => {
+      if (holds && !holds()) throw new VerificationError(NO_LONGER);
+      return connections.request(name, signed, method, params, signal, false);
+    },
   });
 
   // Keyed by the signed-in server, so one person's listing is never offered to another's bots.
-  const listed = async (name: string, spec: McpServerSpec, signal: AbortSignal): Promise<McpSkillEntry[]> => {
-    const signed = await deps.signedInServer(name, spec).catch(() => null);
+  const listed = async (name: string, spec: McpServerSpec, signal: AbortSignal, held?: HeldMcp): Promise<McpSkillEntry[]> => {
+    const signed = held ? held.spec : await deps.signedInServer(name, spec).catch(() => null);
     if (!signed) return [];
     const key = `${name}\u0000${createHash("sha256").update(JSON.stringify(signed)).digest("hex")}`;
     const cached = listings.get(key);
-    if (cached && now() < cached.until) return cached.skills;
+    if (cached && now() < cached.until && (!held || held.holds())) return cached.skills;
+    if (held && !held.holds()) return [];
     if (listings.size > 100) for (const [other, entry] of listings) if (now() >= entry.until) listings.delete(other);
     try {
-      const listing = await listMcpSkills(skillServer(name, signed), AbortSignal.any([signal, AbortSignal.timeout(LIST_MS)]));
+      const listing = await listMcpSkills(skillServer(name, signed, held?.holds), AbortSignal.any([signal, AbortSignal.timeout(LIST_MS)]));
       listings.set(key, { until: now() + Math.min(listing.ttlMs ?? CACHE_MS, CACHE_MS), skills: listing.skills });
       return listing.skills;
     } catch {
@@ -257,25 +280,52 @@ export function createMcpSkills(deps: McpSkillsDeps): McpSkills {
     }
   };
 
+  const isPersonal = (name: string) => deps.personMcp?.isOwn(name) === true;
+  /** The server she connected, as this turn was given it; null when the turn has none (not hers, or not private). */
+  const heldFor = async (bot: BotRecord, name: string, turn?: McpSkillsTurn): Promise<HeldMcp | null> =>
+    turn && deps.personMcp ? deps.personMcp.forTurn(bot, turn.threadId, turn.generation, name) : null;
+
   const serversSafeToList = (bot: BotRecord) => Object.entries(deps.mountedServers(bot))
     .filter(([name, spec]) => isRemoteMcpServer(spec) && canUseMcpServer(bot.toolScope, name));
 
   return {
-    async offered(bot, known, signal) {
-      const lists = await Promise.all(serversSafeToList(bot).map(([name, spec]) => listed(name, spec, signal)));
+    async offered(bot, known, signal, turn) {
+      const lists = await Promise.all(serversSafeToList(bot).map(async ([name, spec]) => {
+        if (!isPersonal(name)) return listed(name, spec, signal);
+        const held = await heldFor(bot, name, turn);
+        return held ? listed(name, spec, signal, held) : [];
+      }));
       return lists.flat().filter((entry) => !known.has(entry.name)).slice(0, OFFERS_MAX)
         .map((entry) => ({ server: entry.server, name: entry.name, description: entry.description, source: mcpSkillSource(entry.server, entry.uri) }));
     },
-    async fetch(bot, source, signal) {
+    async fetch(bot, source, signal, turn) {
       const parsed = parseMcpSkillSource(source);
       if (!parsed) return { error: "an MCP skill's source is mcp:<server>:<skill uri>, copied from skills_list" };
       const mounted = deps.mountedServers(bot);
       const spec = Object.hasOwn(mounted, parsed.server) ? mounted[parsed.server]! : undefined;
       if (!spec || !canUseMcpServer(bot.toolScope, parsed.server)) return { error: `MCP server "${parsed.server}" is not one of this bot's` };
       if (!isRemoteMcpServer(spec)) return { error: `MCP server "${parsed.server}" runs on this computer, and skills come only from remote MCP servers for now` };
+      const timeout = AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]);
+      if (isPersonal(parsed.server)) {
+        const held = await heldFor(bot, parsed.server, turn);
+        if (!held) return { error: `MCP server "${parsed.server}" is one each person connects, and its skills are read only in that person's own private chat` };
+        // Security: a skill of hers is imported only where no one else could ever read it (never by the bot's name).
+        if (!deps.personMcp!.onlyHers(held.person, bot.id)) return { error: `MCP server "${parsed.server}" is one each person connects, and its skills are imported only into a bot that only that person uses` };
+        const fetched = await fetchMcpSkill(skillServer(parsed.server, held.spec, held.holds), parsed.uri, timeout);
+        return "skills" in fetched ? { skills: fetched.skills.map((skill) => ({ ...skill, owner: held.person })) } : fetched;
+      }
       const signed = await deps.signedInServer(parsed.server, spec).catch(() => null);
       if (!signed) return { error: `sign in to MCP server "${parsed.server}" first` };
-      return fetchMcpSkill(skillServer(parsed.server, signed), parsed.uri, AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]));
+      return fetchMcpSkill(skillServer(parsed.server, signed), parsed.uri, timeout);
+    },
+    async readable(bot, skill, turn) {
+      if (skill.owner === undefined) return true;
+      // Security: hers alone, unless she is the only one who uses the bot; otherwise only in a turn of hers in her private chat.
+      if (deps.personMcp?.onlyHers(skill.owner, bot.id)) return true;
+      const server = parseMcpSkillSource(skill.source)?.server;
+      if (!server) return false;
+      const held = await heldFor(bot, server, turn);
+      return held?.person === skill.owner;
     },
   };
 }

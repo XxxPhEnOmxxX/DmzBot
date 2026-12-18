@@ -2,7 +2,7 @@ import { approvalModeFor } from "../shared/approval-mode.ts";
 import { APP_LIMITS, APP_MIME, appBlockedText, appDoneOf, mcpAppFallbackText, oneLine, type AppBlockedReason, type AppCan, type AppDocument, type AppDoneState, type AppPayload, type AppToolResult } from "../shared/app.ts";
 import { mcpAppNetwork } from "../shared/app-frame/csp.ts";
 import { allowsTool, canUseMcpServer } from "../shared/tool-scope.ts";
-import { appRow, rowRate, type ChatApps } from "./chat-apps.ts";
+import { appRow, rowRate, type AppViewer, type ChatApps } from "./chat-apps.ts";
 import { speakerIn, type AgentCardResult } from "./chat-widgets.ts";
 import type { McpServerSpec } from "./contracts.ts";
 import { McpAppCatalog, mcpServerConfigHash } from "./mcp-app-catalog.ts";
@@ -20,6 +20,7 @@ import { redactSecretsInText } from "./redact.ts";
 import type { McpRpcAnswer, McpRpcRequest } from "./routes/chat-apps.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 import type { GateServers } from "./connector-gate.ts";
+import type { HeldMcp, PersonMcp } from "./host/person-mcp-view.ts";
 
 export const APP_RESOURCE_CACHE_MS = 10 * 60_000;
 const STARTUP_PROBE_DELAY_MS = 20_000;
@@ -48,7 +49,9 @@ export interface ChatAppsMcpDeps {
   /** A server's `vault:<id>` keys, read when it is probed. */
   keys?: McpKeys;
   mountedServers(bot: BotRecord): Record<string, McpServerSpec>;
-  personMcp?(): readonly string[];
+  /** Where each person connects their own server (modo servidor): `isOwn` names those servers, `forTurn` and `forViewer` give
+   * the server as that person holds it, with its own check, `holds()`, to ask before every request made with it. */
+  personMcp?: Pick<PersonMcp, "isOwn" | "forTurn" | "forViewer">;
   /** How a command server is started outside a turn: as the turns of its bot, or of any bot (server/mcp-probe.ts `asBot`). */
   probeAs?(server: { bot?: string }): NonNullable<McpProbeOptions["asBot"]>;
   oauth: ChatAppsMcpOAuth;
@@ -65,16 +68,29 @@ export interface McpAppCallArgs {
   bot: { id: string; name: string };
   threadId: string;
   input: Record<string, unknown>;
+  /** The turn that made the call: a server each person connects is given to a turn by it, and to nothing else. */
+  generation?: string;
   authored?(messageId: string): void;
+}
+
+/** The turn a mount list is for, so a server each person connects can be probed with the spec that turn was given. */
+export interface MountTurn {
+  bot: BotRecord;
+  threadId: string;
+  generation: string;
 }
 
 export interface ChatAppsMcp {
   readonly catalog: McpAppCatalog;
   readonly connections: AppConnections;
   recordMcpAppCall(args: McpAppCallArgs): Promise<AgentCardResult>;
-  access(row: Message & { app: AppPayload }, threadId: string): { can: AppCan; blocked?: AppDocument["blocked"] };
+  /** Synchronous, so a server each person connects stays closed here (as it was, not mounted): `viewerAccess` is the one
+   * that opens it, to that person alone. */
+  access(row: Message & { app: AppPayload }, threadId: string, viewer?: AppViewer): { can: AppCan; blocked?: AppDocument["blocked"] };
+  /** `access` for whoever opens the screen: a server each person connects is open only to that person, in their own chat. */
+  viewerAccess(row: Message & { app: AppPayload }, threadId: string, viewer: AppViewer): Promise<{ can: AppCan; blocked?: AppDocument["blocked"] }>;
   rpc(request: McpRpcRequest): Promise<McpRpcAnswer>;
-  turnMounts(custom: Record<string, McpServerSpec>, toolScope?: unknown): { mcpApps?: Record<string, { extension: boolean }> };
+  turnMounts(custom: Record<string, McpServerSpec>, toolScope?: unknown, turn?: MountTurn): { mcpApps?: Record<string, { extension: boolean }> };
   hasApps(name: string): boolean | undefined;
   probeOptions(name: string, server: StoredMcpServer): McpProbeOptions;
   /** One of the bot's MCP servers for a call made outside a turn, through the same connection an app's own calls use. A
@@ -99,6 +115,9 @@ function loopbackServer(server: McpServerSpec): boolean {
     return host === "localhost" || host === "127.0.0.1" || host === "::1";
   } catch { return false; }
 }
+
+/** The person's connection ended, or her access did, after a request had begun to be made for her. */
+class PersonLost extends Error {}
 
 function clip(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
@@ -159,13 +178,20 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     return out[name] ?? null;
   };
 
-  const readResource = (name: string, server: McpServerSpec, uri: string): Promise<ResourceRead> => {
-    const key = `${name}\u0000${mcpServerConfigHash(server)}\u0000${uri}`;
+  const personal = (name: string) => deps.personMcp?.isOwn(name) === true;
+  /** Asked before each request a person's own spec makes; a company server has no such check. */
+  const stillHeld = (held?: HeldMcp) => { if (held && !held.holds()) throw new PersonLost(); };
+
+  const readResource = (name: string, server: McpServerSpec, uri: string, held?: HeldMcp): Promise<ResourceRead> => {
+    if (held && !held.holds()) return Promise.resolve({ ok: false, reason: "disconnected" });
+    // What one person's key reads is hers: the page is cached per person, never by the address alone.
+    const key = `${name}\u0000${mcpServerConfigHash(server)}\u0000${held ? held.person : ""}\u0000${uri}`;
     const cached = resources.get(key);
     if (cached && now() - cached.at < APP_RESOURCE_CACHE_MS) return cached.read;
     const read = (async (): Promise<ResourceRead> => {
       try {
         const extension = extensionFor(name, server);
+        stillHeld(held);
         const result = await connections.request(name, server, "resources/read", { uri }, AbortSignal.timeout(RPC_OTHER_MS), extension);
         const contents = isRecord(result) && Array.isArray(result.contents) ? result.contents.filter(isRecord) : [];
         const item = contents.find((content) => content.uri === uri) ?? contents[0];
@@ -177,13 +203,17 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
         let ui = uiMeta(item);
         if (!ui) {
           // The MCP Apps draft also allows `_meta.ui` on the resources/list entry.
+          stillHeld(held);
           const listed = await connections.request(name, server, "resources/list", {}, AbortSignal.timeout(RPC_OTHER_MS), extension).catch(() => undefined);
           const entry = isRecord(listed) && Array.isArray(listed.resources) ? listed.resources.find((resource) => isRecord(resource) && resource.uri === uri) : undefined;
           ui = uiMeta(entry);
         }
         return { ok: true, html, ui };
       } catch (error) {
-        return { ok: false, reason: error instanceof McpHttpError && error.status === 401 ? "signed-out" : "unavailable" };
+        if (error instanceof PersonLost) return { ok: false, reason: "disconnected" };
+        // Her own key refused is her connection to mend, not the company's sign-in.
+        if (error instanceof McpHttpError && error.status === 401) return { ok: false, reason: held ? "disconnected" : "signed-out" };
+        return { ok: false, reason: "unavailable" };
       }
     })();
     resources.set(key, { at: now(), read });
@@ -209,14 +239,17 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     }
     const resourceUri = toolUiResource(definition);
     if (!resourceUri) return { ok: false, status: 400, error: "That tool has no app." };
+    // A server each person connects is the one this turn was given, for the person it ran for; nothing else reaches it.
+    const held = personal(name) && args.generation ? await deps.personMcp!.forTurn(bot, threadId, args.generation, name) : null;
     const mounted = deps.mountedServers(bot);
-    const server = Object.hasOwn(mounted, name) ? mounted[name] : undefined;
+    const server = held ? held.spec : personal(name) ? undefined : Object.hasOwn(mounted, name) ? mounted[name] : undefined;
     if (!server || !canUseMcpServer(bot.toolScope, name)) return { ok: false, status: 404, error: "That server is not one of this bot's." };
     if (storedServer(name, deps.storedServers()[name])?.apps === false) return { ok: false, status: 409, error: "Apps are off for that server." };
 
-    const spec = await signedIn(name, server);
-    const read: ResourceRead = spec ? await readResource(name, spec, resourceUri) : { ok: false, reason: "signed-out" };
-    const info = isRecord(input.serverInfo) ? input.serverInfo : (spec ? await connections.serverInfo(name, spec) : undefined);
+    // Her spec carries her own sign-in or key: the company's is never laid over it.
+    const spec = held ? held.spec : await signedIn(name, server);
+    const read: ResourceRead = spec ? await readResource(name, spec, resourceUri, held ?? undefined) : { ok: false, reason: "signed-out" };
+    const info = isRecord(input.serverInfo) ? input.serverInfo : (spec && (!held || held.holds()) ? await connections.serverInfo(name, spec) : undefined);
     const serverTitle = oneLine(String((typeof info?.title === "string" && info.title) || (typeof info?.name === "string" && info.name) || name)).slice(0, 80);
     const toolTitle = mcpToolTitle(definition);
     const toolResult: AppToolResult = {
@@ -275,7 +308,29 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     return null;
   }
 
-  function access(row: Message & { app: AppPayload }, threadId: string): { can: AppCan; blocked?: AppDocument["blocked"] } {
+  /** A server each person connects, for whoever looks: her own held server, or why it is closed to them. */
+  async function viewerServer(name: string, threadId: string, viewer: AppViewer): Promise<{ held: HeldMcp } | { reason: AppBlockedReason }> {
+    const stored = storedServer(name, deps.storedServers()[name]);
+    if (!stored) return { reason: "server-removed" };
+    if (!stored.enabled) return { reason: "server-disabled" };
+    if (stored.apps === false) return { reason: "apps-off" };
+    const bot = store.botByThread(threadId);
+    if (!bot || !canUseMcpServer(bot.toolScope, name)) return { reason: "server-removed" };
+    const held = await deps.personMcp!.forViewer(bot, threadId, viewer.person, name);
+    // "no-access": the server is no longer hers to use, or the bot no longer serves her; to her it is as removed.
+    if ("refused" in held) return { reason: held.refused === "no-access" ? "server-removed" : held.refused };
+    return { held };
+  }
+
+  async function viewerAccess(row: Message & { app: AppPayload }, threadId: string, viewer: AppViewer): Promise<{ can: AppCan; blocked?: AppDocument["blocked"] }> {
+    const ref = row.app.mcp;
+    if (!ref || !personal(ref.server)) return access(row, threadId);
+    const viewed = await viewerServer(ref.server, threadId, viewer);
+    if ("held" in viewed) return viewed.held.holds() ? { can: { ...OPEN } } : { can: { ...CLOSED }, blocked: { reason: "disconnected", text: appBlockedText("disconnected", ref.serverTitle ?? ref.server) } };
+    return { can: { ...CLOSED }, blocked: { reason: viewed.reason, text: appBlockedText(viewed.reason, ref.serverTitle ?? ref.server) } };
+  }
+
+  function access(row: Message & { app: AppPayload }, threadId: string, _viewer?: AppViewer): { can: AppCan; blocked?: AppDocument["blocked"] } {
     const ref = row.app.mcp;
     const reason = ref ? blockedReason(ref.server, threadId) : "server-removed";
     if (!reason) return { can: { ...OPEN } };
@@ -292,20 +347,23 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     return clip(redactSecretsInText(text, botId).trim(), REMOTE_ERROR_CHARS) || "The app's server refused this.";
   };
 
-  async function answer(request: McpRpcRequest, name: string, server: McpServerSpec): Promise<McpRpcAnswer> {
+  async function answer(request: McpRpcRequest, name: string, server: McpServerSpec, held?: HeldMcp): Promise<McpRpcAnswer> {
     const { bot, method, params } = request;
     const extension = extensionFor(name, server);
     if (method === "resources/read") {
       if (typeof params.uri !== "string" || !params.uri || params.uri.length > 2_048) return rpcError(400, -32602, "resources/read needs a uri.");
+      stillHeld(held);
       const result = await connections.request(name, server, method, { uri: params.uri }, AbortSignal.timeout(RPC_OTHER_MS), extension);
       if (Buffer.byteLength(JSON.stringify(result ?? null)) > APP_LIMITS.rpcResourceBytes) return rpcError(413, -32000, "That resource is too large for this app.");
       return { status: 200, body: isRecord(result) ? result : {} };
     }
     if (method === "resources/list") {
       const cursor = typeof params.cursor === "string" ? { cursor: params.cursor } : {};
+      stillHeld(held);
       const result = await connections.request(name, server, method, cursor, AbortSignal.timeout(RPC_OTHER_MS), extension);
       return { status: 200, body: isRecord(result) ? result : {} };
     }
+    stillHeld(held);
     const tools = await connections.tools(name, server, AbortSignal.timeout(RPC_OTHER_MS), extension);
     const callable = (tool: Json) => {
       const visibility = toolVisibility(tool);
@@ -337,6 +395,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
       || (!visibility.includes("model") && annotations.destructiveHint !== true)
       || approvalOf(bot.id, request.threadId) === "full";
     if (!runs) return rpcError(403, -32000, APP_WRITE_DECLINED);
+    stillHeld(held);
     const result = await connections.request(name, server, "tools/call", { name: tool.name, arguments: callArgs }, AbortSignal.timeout(RPC_CALL_MS), extension);
     const body = isRecord(result) ? result : { content: [] };
     // A change the card made itself stays on its row, so the reopened conversation says it is done.
@@ -351,7 +410,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     const stored = storedServer(name, deps.storedServers()[name]);
     const label = name;
     if (!stored) return { ok: false, reason: "not-granted", label };
-    if (deps.personMcp?.().includes(name) || !stored.enabled) return { ok: false, reason: "not-connected", label };
+    if (personal(name) || !stored.enabled) return { ok: false, reason: "not-connected", label };
     if (isRemoteMcpServer(stored) && deps.oauth.authState(name, stored.url) === "needs-sign-in") return { ok: false, reason: "not-connected", label };
     const full = store.bot(bot.id);
     const mounted = full ? deps.mountedServers(full) : {};
@@ -378,6 +437,26 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     };
   };
 
+  /** A click on the screen of a server each person connects: hers alone, and never with the company's sign-in. */
+  async function personalRpc(request: McpRpcRequest, ref: NonNullable<AppPayload["mcp"]>): Promise<McpRpcAnswer> {
+    const { threadId, row } = request;
+    const blocked = (why: AppBlockedReason) => {
+      const text = appBlockedText(why, ref.serverTitle ?? ref.server);
+      return rpcError(410, -32000, text, { blocked: { reason: why, text } });
+    };
+    const viewed = await viewerServer(ref.server, threadId, request.viewer);
+    if ("reason" in viewed) return blocked(viewed.reason);
+    if (!rate.take(`${threadId}:${row.id}`)) return rpcError(429, -32000, "Too many calls from this app. Wait a minute.");
+    const { held } = viewed;
+    try {
+      return await answer(request, ref.server, held.spec, held);
+    } catch (error) {
+      if (error instanceof PersonLost || (error instanceof McpHttpError && error.status === 401)) return blocked("disconnected");
+      if (error instanceof McpRpcError) return rpcError(502, error.code ?? -32603, serverErrorText(error.detail, held.spec, request.bot.id));
+      return rpcError(502, -32603, "The app's server could not be reached.");
+    }
+  }
+
   async function rpc(request: McpRpcRequest): Promise<McpRpcAnswer> {
     const { bot, threadId, row, method, params } = request;
     const ref = row.app.mcp;
@@ -388,6 +467,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
       return answer;
     };
     if (!ref) return done({ status: 404, body: { error: "That app has no server to call." } });
+    if (personal(ref.server)) return done(await personalRpc(request, ref));
     const reason = blockedReason(ref.server, threadId);
     const text = (why: AppBlockedReason) => appBlockedText(why, ref.serverTitle ?? ref.server);
     const signIn = () => rpcError(401, -32000, "Sign-in needed", { signIn: { server: ref.server } });
@@ -411,11 +491,13 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
 
   const queued = new Set<string>();
   const lastAutomatic = new Map<string, number>();
-  const probeStale = (name: string) => {
+  /** For a server each person connects: the turn's own way to the server as that person holds it, asked when the probe runs. */
+  type PersonProbe = () => Promise<HeldMcp | null>;
+  const probeStale = (name: string, own?: PersonProbe) => {
     const last = lastAutomatic.get(name);
     if (last !== undefined && now() - last < AUTOMATIC_PROBE_EVERY_MS) return;
     lastAutomatic.set(name, now());
-    queueProbe(name);
+    queueProbe(name, own);
   };
   const remote = (name: string) => {
     const stored = storedServer(name, deps.storedServers()[name]);
@@ -436,12 +518,24 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     if (remote(name)) queueProbe(name);
   }
 
-  function queueProbe(name: string): void {
+  function queueProbe(name: string, own?: PersonProbe): void {
     if (closed || queued.has(name)) return;
     queued.add(name);
     probing = probing.then(async () => {
       queued.delete(name);
-      if (closed || deps.personMcp?.().includes(name)) return;
+      if (closed) return;
+      // Nothing but a turn that holds a person's server probes it, and with the spec that turn was given; her key goes
+      // to no log and no disk, and the company's sign-in is never asked for it.
+      if (personal(name)) {
+        const stored = storedServer(name, deps.storedServers()[name]);
+        if (!own || !stored?.enabled || stored.apps === false || !isRemoteMcpServer(stored)) return;
+        const held = await own();
+        if (!held || !held.holds()) return;
+        const probed = { ...held.spec, enabled: true } as StoredMcpServer;
+        const result = await probe(probed, BACKGROUND_PROBE_MS, undefined, probeOptions(name, probed));
+        log(`probed ${name}: ${result.ok ? `apps=${catalog.get(name, held.spec)?.apps === true}` : "failed"}`);
+        return;
+      }
       const stored = storedServer(name, deps.storedServers()[name]);
       if (!stored?.enabled || stored.apps === false || stored.runsOn) return;
       if (isRemoteMcpServer(stored) && deps.oauth.authState(name, stored.url) === "needs-sign-in") return;
@@ -457,13 +551,17 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     }).catch((error: unknown) => log(`probe of ${name} failed: ${String(error)}`));
   }
 
-  function turnMounts(custom: Record<string, McpServerSpec>, toolScope?: unknown): { mcpApps?: Record<string, { extension: boolean }> } {
+  function turnMounts(custom: Record<string, McpServerSpec>, toolScope?: unknown, turn?: MountTurn): { mcpApps?: Record<string, { extension: boolean }> } {
     const mcpApps: Record<string, { extension: boolean }> = {};
     const stored = deps.storedServers();
     for (const [name, server] of Object.entries(custom)) {
       if (storedServer(name, stored[name])?.apps === false) continue;
       const entry = catalog.get(name, server);
-      if (catalog.stale(name, server) && canUseMcpServer(toolScope, name)) probeStale(name);
+      if (catalog.stale(name, server) && canUseMcpServer(toolScope, name)) {
+        // Without the turn there is no way to hold her server: nothing is probed, and the ten minutes do not start.
+        if (!personal(name)) probeStale(name);
+        else if (turn) probeStale(name, () => deps.personMcp!.forTurn(turn.bot, turn.threadId, turn.generation, name));
+      }
       if (entry?.apps) mcpApps[name] = { extension: entry.uiExtension !== "refused" };
     }
     return Object.keys(mcpApps).length ? { mcpApps } : {};
@@ -480,7 +578,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
   startup?.unref?.();
 
   const service: ChatAppsMcp = {
-    catalog, connections, recordMcpAppCall, access, rpc, turnMounts, probeOptions, serverChanged, openServer, signedInServer: signedIn,
+    catalog, connections, recordMcpAppCall, access, viewerAccess, rpc, turnMounts, probeOptions, serverChanged, openServer, signedInServer: signedIn,
     hasApps(name) {
       const raw = deps.storedServers()[name];
       return raw && typeof raw === "object" ? catalog.get(name, raw as Record<string, unknown>)?.apps : undefined;
@@ -498,6 +596,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     },
   };
   apps.mcpAccess = access;
+  apps.mcpAccessLater = viewerAccess;
   apps.recordMcpAppCall = recordMcpAppCall;
   return service;
 }
