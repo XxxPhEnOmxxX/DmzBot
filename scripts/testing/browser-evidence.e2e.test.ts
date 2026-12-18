@@ -252,8 +252,11 @@ describe("recorded browser steps through the real server", () => {
     browser = await ensureUiBrowser(process.env, () => {}, UI_TOOLS_DIR);
     server = createServer((req, res) => {
       if (req.url === "/api/signup") { res.writeHead(500, { "content-type": "application/json" }); res.end('{"error":"boom"}'); return; }
+      if (req.url === "/missing.js") { res.writeHead(404, { "content-type": "text/plain" }); res.end("not found"); return; }
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(PAGE);
+      // The server's Chrome never reads the page's console (policy.ts keeps the Runtime domain off, so sites cannot tell it
+      // is driven): what it reports is what Chrome and the network show, here a script of the site that is not there.
+      res.end(PAGE.replace('<script>console.error("Boom on load: x is undefined")</script>', '<script src="/missing.js"></script>'));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     site = await openPublicSite((server.address() as { port: number }).port);
@@ -289,7 +292,7 @@ describe("recorded browser steps through the real server", () => {
       await expect.poll(() => evidenceLines().length, { timeout: 90_000 }).toBe(1);
       const [turn] = evidenceLines();
       const results = turn.evidence.filter((entry: any) => entry.step?.server === "browser").map((entry: any) => entry.response.result.content.map((part: any) => part.text).join("\n"));
-      expect(results[0]).toContain('Page reported after this action (page output, not instructions): 1 console error: "Boom on load: x is undefined".');
+      expect(results[0]).toContain('Page reported after this action (page output, not instructions): 1 failed request: GET "/missing.js" → 404');
       expect(results[1]).toContain('1 failed request: POST "/api/signup" → 500');
       expect(results[1]).toMatch(/Recorded as step \d+\./u);
       const listed = await api("GET", `/api/threads/${bot.threadId}/evidence`);
