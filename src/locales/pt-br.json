@@ -10019,6 +10019,8 @@
   "app.blocked.appsOff": "{server} está com os apps desligados em Configurações",
   "app.blocked.tooLarge": "Este app é grande demais para guardar",
   "app.blocked.unavailable": "{server} não enviou a página deste app",
+  "app.blocked.notYours": "Esta tela usa a conta de outra pessoa em {server}",
+  "app.blocked.disconnected": "Conecte de novo o seu {server}, em Minhas conexões",
   "app.blocked.thisServer": "O servidor deste app",
   "native.menu.server": "Servidor",
   "native.menu.backToMyCloud": "Voltar ao My Cloud",
