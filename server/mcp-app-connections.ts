@@ -8,6 +8,8 @@ import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "./contracts.ts"
 import { botBox } from "./bot-box/box.ts";
 import { createLineSplitter } from "./mcp-bridge.ts";
 import { UI_EXTENSION, withUiExtension } from "./mcp-app-observer.ts";
+import { mcpConnector } from "./postiz/release.ts";
+import { connectorFetch, type Connector } from "./safe-fetch.ts";
 import { MAX_REMOTE_MCP_BYTES, McpHttpError, McpRpcError, REMOTE_MCP_STARTUP_MS, RemoteMcpClient } from "./mcp-http.ts";
 import { probeEnvironment, type McpProbeOptions } from "./mcp-probe.ts";
 import { killCliTree, spawnCli } from "./procs.ts";
@@ -32,7 +34,7 @@ export interface AppClient {
 }
 
 /** Whose turns a command server is started like: its bot's (own folder in the box), or any bot's (no bot's folder). */
-export type AppServerAs = NonNullable<McpProbeOptions["asBot"]>;
+export type AppServerAs = NonNullable<McpProbeOptions["asBot"]> & { connector?: Connector };
 
 export interface AppClientHooks {
   onNotification(method: string): void;
@@ -153,8 +155,9 @@ class RemoteAppClient implements AppClient {
   capabilities: Json | undefined;
   closed = false;
 
-  constructor(server: RemoteMcpSpec, hooks: AppClientHooks) {
+  constructor(server: RemoteMcpSpec, hooks: AppClientHooks, connector?: Connector) {
     this.client = new RemoteMcpClient(server, {
+      fetch: connectorFetch(connector),
       maxBytes: MAX_REMOTE_MCP_BYTES,
       onNotification: (message) => { if (typeof message.method === "string") hooks.onNotification(message.method); },
     });
@@ -179,7 +182,7 @@ class RemoteAppClient implements AppClient {
 }
 
 export async function openAppClient(server: McpServerSpec, hooks: AppClientHooks, extension: boolean, signal: AbortSignal, as: AppServerAs = {}): Promise<AppClient> {
-  const client = "url" in server ? new RemoteAppClient(server, hooks) : new StdioAppClient(server, hooks, as);
+  const client = "url" in server ? new RemoteAppClient(server, hooks, as.connector) : new StdioAppClient(server, hooks, as);
   try {
     await client.initialize(signal, extension);
     return client;
@@ -253,7 +256,7 @@ export class AppConnections {
             if (current) delete current.tools;
           }
         },
-      }, extension, AbortSignal.timeout(REMOTE_MCP_STARTUP_MS), this.asBot?.(name) ?? {});
+      }, extension, AbortSignal.timeout(REMOTE_MCP_STARTUP_MS), { ...this.asBot?.(name), connector: mcpConnector(name) });
       const created: Slot = { name, server, client: opening, used: this.now() };
       slot = created;
       this.slots.set(key, created);

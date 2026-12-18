@@ -54,7 +54,7 @@ function setup() {
       checking: () => state.checking,
       manages: () => false,
       active: () => true,
-      canChat: (_person, botId) => botId !== "hidden",
+      mayConnect: () => true, canChat: (_person, botId) => botId !== "hidden",
       botOwner: (botId) => (botId === "adas" ? ADA : BEN),
       bots: (person) => [{ id: "adas", name: "Ada's", sharedFolder: false }, { id: "bens", name: "Ben's", sharedFolder: true }].filter(() => person !== ""),
     },

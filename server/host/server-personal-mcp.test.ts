@@ -37,7 +37,7 @@ function setup(servers: Record<string, unknown> = { notes: notes() }, extra: Par
     team: { id: "in_0123", name: "this server" },
     server: {
       available: () => state.available, manages: (person) => person === ADM, active: (person) => !state.gone.has(person),
-      canChat: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [{ id: "adas", name: "Ada's", sharedFolder: false }],
+      mayConnect: () => true, canChat: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [{ id: "adas", name: "Ada's", sharedFolder: false }],
     },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: (threadId) => requester[threadId] ?? null,

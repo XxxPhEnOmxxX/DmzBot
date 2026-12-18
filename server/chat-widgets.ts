@@ -112,6 +112,8 @@ export interface AgentCardArgs {
   authored?(messageId: string): void;
   /** The server built this card from records, not the bot. */
   serverCard?: true;
+  /** The turn that made the call: a server each person connects is given to a turn by it. */
+  generation?: string;
   apps?: Pick<ChatApps, "createAppCard" | "recordMcpAppCall">;
   /** The bot's own folders, for a page shown from a folder. */
   folders?: BotFolders;
@@ -127,7 +129,7 @@ export function createAgentCard(args: AgentCardArgs): AgentCardResult | Promise<
   if (!isRecord(input) || input.tool === undefined) return createOptionsCard(args);
   if (input.tool === "mcp_app") {
     if (!args.apps?.recordMcpAppCall) return Promise.resolve({ ok: false, status: 400, error: "MCP apps are not available on this computer." });
-    return args.apps.recordMcpAppCall({ bot, threadId, input, ...(args.authored ? { authored: args.authored } : {}) });
+    return args.apps.recordMcpAppCall({ bot, threadId, input, ...(args.generation ? { generation: args.generation } : {}), ...(args.authored ? { authored: args.authored } : {}) });
   }
   if (input.tool === "show_html" || input.tool === "update_html") {
     if (!args.apps) return { ok: false, status: 400, error: "Pages are not available on this computer." };

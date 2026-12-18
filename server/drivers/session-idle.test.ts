@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { previewBoxes, PREVIEW_HOLD_MS } from "../bot-box/preview.ts";
 import { forgetPresence, personAsks, sawThread, seenWithin } from "../thread-presence.ts";
 import {
   armedIdleCount, armIdleClose, engineIdleMs, idleEngineCap, idleEnginesAllowed, keepWarm, OPENED_PRESTART_IDLE_MS, PRESTART_ENGINE_BYTES, PRESTART_IDLE_MS, PRESTART_MOST, prestartAllowed, sessionIdlePolicy, SMALL_BOX_BYTES,
   SMALL_BOX_IDLE_ENGINES, SMALL_BOX_IDLE_MS, stopIdleClose, sweepIdleEngines,
-  UNWATCHED_IDLE_MS, warmEngineKeys, type WarmEngine, EXPENSIVE_IDLE_MS, EXPENSIVE_UNWATCHED_IDLE_MS, roomBesideIdle,
+  PREVIEW_RECHECK_MS, UNWATCHED_IDLE_MS, warmEngineKeys, type WarmEngine, EXPENSIVE_IDLE_MS, EXPENSIVE_UNWATCHED_IDLE_MS, roomBesideIdle,
 } from "./session-idle.ts";
 
 const GB = 1024 ** 3;
@@ -206,6 +207,46 @@ describe("idle engines on a small box", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps an engine whose conversation's preview someone is watching, until they stop or room runs short", () => {
+    vi.useFakeTimers();
+    const boxes = previewBoxes;
+    let watching = true;
+    try {
+      const a = engine();
+      const kept: WarmEngine = { ...a.warm, threadId: "preview-t1" };
+      boxes.hold("preview-t1", () => watching);
+      const timer = armIdleClose("preview", 150_000, kept);
+      vi.advanceTimersByTime(150_000 + 60_000);
+      expect(a.state.closed).toBe(0);
+      watching = false;
+      vi.advanceTimersByTime(PREVIEW_RECHECK_MS);
+      expect(a.state.closed).toBe(1);
+      stopIdleClose("preview", timer);
+      // A turn that took it again, or the end of the half hour, ends the wait too.
+      const b = engine();
+      watching = true;
+      boxes.hold("preview-t2", () => watching);
+      const second = armIdleClose("preview2", 150_000, { ...b.warm, threadId: "preview-t2" });
+      vi.advanceTimersByTime(PREVIEW_HOLD_MS + PREVIEW_RECHECK_MS + 150_000);
+      expect(b.state.closed).toBe(1);
+      stopIdleClose("preview2", second);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("closes a preview's engine when the room runs short, as it does any kept one", () => {
+    const a = engine();
+    const timer = armIdleClose("preview3", 600_000, { ...a.warm, threadId: "preview-t3", policy: { idleMs: 600_000, minimumMs: 10_000 } }, 1_000);
+    previewBoxes.hold("preview-t3", () => true, 1_000);
+    const roomy = { enabled: true, headroom: () => 1, roomFactor: () => 1, shortOfRoom: () => false };
+    expect(sweepIdleEngines(roomy, 600_000)).toBe(0);
+    const short = { enabled: true, headroom: () => 0.1, roomFactor: () => 0.1, shortOfRoom: () => true };
+    expect(sweepIdleEngines(short, 600_000)).toBe(1);
+    expect(a.state.closed).toBe(1);
+    stopIdleClose("preview3", timer);
   });
 
   it("leaves a later arm's entry and engine alone when an old timer still fires", () => {

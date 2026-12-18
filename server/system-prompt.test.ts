@@ -351,6 +351,14 @@ describe("shared sentences", () => {
     expect(customMcpPrompt(["notes", "linear"])).toContain('MCP servers for you: "notes", "linear".');
   });
 
+  it("customMcpPrompt lists a server each person connects as theirs, apart from the company's", () => {
+    const text = customMcpPrompt(["crm"], [], ["notes"]);
+    expect(text).toContain('an MCP server for you: "crm".');
+    expect(text).toContain('"notes" is each person\'s own');
+    expect(customMcpPrompt([], [], ["notes", "mail"])).toContain('"notes" and "mail" are each person\'s own');
+    expect(customMcpPrompt([], [], [])).toBe("");
+  });
+
   it("mentionPrompt names every tagged bot with its id, and is empty for none", () => {
     expect(mentionPrompt([])).toBe("");
     expect(mentionPrompt([{ id: "a1", name: "Ana" }, { id: "b2", name: "Bo" }])).toBe(

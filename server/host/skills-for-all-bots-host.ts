@@ -21,6 +21,8 @@ import { conversationLanguage, serverLine, type ServerLineKey } from "../server-
 import { learnSource } from "../skill-learn.ts";
 import { parseSkillManageReferences } from "../skill-request-card.ts";
 import { listSkills, preparedLearnedSkill, STAGED_GIST_MAX, STAGED_SKILL_FILE_MAX_BYTES } from "../skills.ts";
+import { ownedSkillRefusal } from "../skills-owner-view.ts";
+import { isOwnedSkill } from "../skills-owned.ts";
 import { allBotsPerPerson, allBotsScopeOfBot, allBotsScopeOfPerson, allBotsUnavailable, NOT_YOUR_BOTS, SHARED_WITHOUT_TEAM, SKILLS_FOR_ALL_BOTS_DIR } from "../skills-for-all-bots.ts";
 import { copyDigest, ownCopy, putOnAllBots, removeFromAllBots, restoreSwitches, sharedCopy, type SkillCopy } from "../skills-for-all-bots-ops.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
@@ -182,6 +184,7 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     if (allBotsPerPerson() && (!actor || !live || botOwner(live) !== actor)) return { status: 403, body: { error: NOT_YOUR_BOTS } };
     const body = claim.action === "create" ? await withImport(received) : received;
     if ("importError" in body) return { status: 422, body: { error: body.importError } };
+    if (claim.action === "create" && body.owner !== undefined) return { status: 422, body: { error: ownedSkillRefusal(claim.name || String(body.skill_name ?? "this skill")) } };
     if (!active()) return { status: 401, body: { error: "This turn has ended." } };
     let record: SkillRecord, gist: string, warnings: string[] = [], preview: string, source: string;
     if (claim.action === "delete") {
@@ -228,6 +231,7 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     if (!own) return { status: 404, body: { error: `This bot has no skill of its own named "${name}".` } };
     // A skill still off here may be an import nobody has read yet: it reaches every bot only once it is on somewhere.
     if (!own.enabled) return { status: 409, body: { error: `Turn "${name}" on for this bot first, after reading it.` } };
+    if (isOwnedSkill(bot.id, name)) return { status: 409, body: { error: ownedSkillRefusal(name) } };
     const copy = ownCopy(bot.id, name);
     if (!copy) return { status: 409, body: { error: `"${name}" changed outside DmzBot; remove it and add it again.` } };
     const existing = sharedCopy(scope, name);

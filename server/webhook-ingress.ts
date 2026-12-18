@@ -102,7 +102,7 @@ function eventName(req: IncomingMessage): string | undefined {
 /** Another public door on this receiver (a bot's API): true when it answered the request. */
 export type IngressDoor = (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>;
 
-export function createWebhookIngressHandler(manager: WebhookManager, claimRequest?: () => () => void, door?: IngressDoor) {
+export function createWebhookIngressHandler(manager: WebhookManager, door?: IngressDoor) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     let url: URL;
     try {
@@ -125,9 +125,7 @@ export function createWebhookIngressHandler(manager: WebhookManager, claimReques
       deliveryId: github ? header(req, "x-github-delivery")?.trim() : deliveryId(req),
     };
     let authenticated = false;
-    let release: (() => void) | undefined;
     try {
-      release = claimRequest?.();
       let secret = "";
       let raw: Buffer | undefined;
       let secretUnavailable = false;
@@ -168,8 +166,6 @@ export function createWebhookIngressHandler(manager: WebhookManager, claimReques
         manager.recordRejected(match[1], status, message, metadata);
       }
       return json(res, status, { error: message });
-    } finally {
-      release?.();
     }
   };
 }
@@ -205,11 +201,11 @@ function listenOn(server: Server, where: number | string, host?: string): Promis
 
 export async function listenWebhookIngress(
   manager: WebhookManager,
-  options: { host?: string; port: number; socketPath?: string; publicBaseUrl?: string; claimRequest?: () => () => void; door?: IngressDoor },
+  options: { host?: string; port: number; socketPath?: string; publicBaseUrl?: string; door?: IngressDoor },
 ): Promise<WebhookIngress> {
   const host = options.host ?? "127.0.0.1";
   const advertised = options.publicBaseUrl === undefined ? undefined : advertisedWebhookBase(options.publicBaseUrl);
-  const handle = createWebhookIngressHandler(manager, options.claimRequest, options.door);
+  const handle = createWebhookIngressHandler(manager, options.door);
   const receive = (req: IncomingMessage, res: ServerResponse) => {
     handle(req, res).catch((error: unknown) => {
       console.error("webhooks: receiver failed", error);

@@ -57,7 +57,7 @@ async function setup(options: { preRegistered?: boolean } = {}) {
   const mcpOAuth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json"), isOwnerLive, onSettled });
   const host = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => true, manages: () => false, active: () => true, canChat: () => true, botOwner: () => BIA, bots: () => [] },
+    server: { available: () => true, manages: () => false, active: () => true, mayConnect: () => true, canChat: () => true, botOwner: () => BIA, bots: () => [] },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => (threadId === "ada-chat" ? `member:${ADA}` : "team"), requester: () => ADA, mint: () => "tok",
     mcpOAuth, botMcp: () => ({ notes: { type: "http", url: mcp.url, headers: {} } as McpServerSpec }), isOwnerLive, onSettled,

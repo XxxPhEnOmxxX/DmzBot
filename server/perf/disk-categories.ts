@@ -84,17 +84,17 @@ const DATA_FOLDERS: Readonly<Record<string, StorageCategory>> = {
   "tool-results": "attachments", meetings: "attachments", evidence: "attachments",
   // cloud-sync-store.ts: what a desktop lent this Cloud.
   sync: "synced",
-  // workspace-backup.ts (backup and restore jobs, the restore's safety copy); doctor/backup.ts.
+  // Workspace backup jobs and restore safety copies left by earlier builds; doctor/backup.ts.
   ".backups": "backups", "doctor-backups": "backups",
   // cli.ts and service-unit.ts (service logs), decider/log.ts, engine-records.ts (what each server run started).
   logs: "logs", "decider-log": "logs", "engine-runs": "logs",
   // Made again on first use: phone-screen/scrcpy-server-file.ts downloads scrcpy; service-cli.ts installs the app copy;
   // tunnel.ts prepares cloudflared in dist-native again when it is missing.
   scrcpy: "engine_clis", app: "engine_clis", "dist-native": "engine_clis",
-  // excludedWorkspaceAuthPath (workspace-backup-policy.ts): login profiles of older browser engines.
+  // Login profiles of older browser engines.
   "chrome-profile": "browser_profiles", ".agent-browser": "browser_profiles",
   "duckdb-extensions": "caches", cache: "caches",
-  // cloud-send-files.ts and the MCP configs; tunnel.ts TUNNEL_RUNTIME_DIR.
+  // The MCP configs; tunnel.ts TUNNEL_RUNTIME_DIR.
   tmp: "temp", ".tmp": "temp", "tunnel-runtime": "temp",
 };
 
@@ -166,12 +166,12 @@ function dataPlacement(segments: readonly string[], directory: boolean): Placeme
   if (BOT_FOLDERS.has(first)) {
     if (second === undefined) return at("bot_files", false);
     const botId = BOT_ID.test(second) ? second : undefined;
-    // dataEngineSpillPath (workspace-backup-policy.ts): DuckDB's spill folder, emptied when the database closes.
+    // DuckDB's spill folder, emptied when the database closes.
     if (first === "bots" && third === "data-tmp") return { category: "temp", final: true, ...(botId ? { botId } : {}) };
     return { category: "bot_files", final: first !== "bots" || segments.length >= 3, ...(botId ? { botId } : {}) };
   }
   if (first === "browser") return browserPlacement(segments.slice(1));
-  // excludedWorkspaceAuthPath: a container computer's browser logins.
+  // A container computer's browser logins.
   if ((first === "vm-home" && second === ".browser-profiles") || (first === "vm-homes" && third === ".browser-profiles")) return at("browser_profiles");
   if (first === "vm-home" || first === "vm-homes") return { category: "bot_files", final: segments.length >= (first === "vm-home" ? 2 : 3) };
   // browser-engine.ts browserProfilesRoot: agent-browser's own profiles.
@@ -205,7 +205,7 @@ function dataPlacement(segments: readonly string[], directory: boolean): Placeme
   }
   if (first === "org-library") {
     if (second === undefined) return at("settings", false);
-    // redownloadedOrgLibraryPath (workspace-backup-policy.ts): the library's files come again from the Admin.
+    // The library's files come again from the Admin.
     return second === "blobs" ? at("caches") : at("settings");
   }
   const known = DATA_FOLDERS[first];

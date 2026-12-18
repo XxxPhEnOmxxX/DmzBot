@@ -10,7 +10,6 @@ import { CodexDriver, managedCodexArgs } from "./drivers/codex.ts";
 import { ClaudeDriver } from "./drivers/claude.ts";
 import { recordEvents } from "./testing/events.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { excludedWorkspaceAuthPath } from "./workspace-backup-policy.ts";
 import type { ProviderInstance } from "./contracts.ts";
 import { selectDefaultModelSelection } from "./default-model-selection.ts";
 import { Store } from "./store.ts";
@@ -80,7 +79,6 @@ it("preserves native sessions across restart and re-enrolment of the same person
   await restarted.manager.apply(value);
   expect(readFileSync(nativeFile, "utf8")).toContain("original-native-thread");
   expect(companyInstanceConfigs(value, runtimeDirectory)[id].environment?.CODEX_HOME).toBe(join(runtimeDirectory, id, "codex"));
-  expect(excludedWorkspaceAuthPath(`providers/company/${id}/codex/fixture-session.json`)).toBe(true);
   // Re-enrolment mints a new deviceId; the same person keeps the same id and home.
   const reenrolled = { ...value, deviceId: "33333333-3333-4333-8333-333333333333" };
   await restarted.manager.apply(reenrolled);

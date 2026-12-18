@@ -30,6 +30,7 @@ export function copyDigest(copy: Pick<SkillCopy, "skillMd" | "files">): string {
 /** The bot's own copy as stored, while every file still verifies. */
 export function ownCopy(botId: string, name: string): SkillCopy | null {
   const entry = readManifest(botId)[name];
+  if (entry?.owner !== undefined) return null;
   const skillMd = entry ? readSkillFile(botId, name) : null, files = entry ? ownSkillFiles(botId, name) : null;
   return entry && skillMd !== null && files !== null ? { skillMd, files, source: entry.source } : null;
 }

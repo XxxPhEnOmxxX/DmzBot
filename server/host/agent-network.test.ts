@@ -123,11 +123,11 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
 
   it("a process between turns, or a browser no turn holds now, is still its bot's, with nobody as who asked", async () => {
     const { host, resources, active } = serverWith();
-    expect(host.browser.who?.("session-a")).toEqual({ bot: "bot-a", person: ANA });
+    expect(host.browser.who?.("session-a")).toEqual({ bot: "bot-a", person: ANA, threadId: "thread-1" });
     expect(host.box.personOf("thread-1")).toBe(ANA);
     resources.release({ threadId: "thread-1", generation: "gen-1" });
     active.delete("thread-1");
-    expect(host.browser.who?.("session-a")).toEqual({ bot: "bot-a", person: null });
+    expect(host.browser.who?.("session-a")).toEqual({ bot: "bot-a", person: null, threadId: "thread-1" });
     expect(host.box.personOf("thread-1")).toBeNull();
     expect(host.browser.who?.("session-never-held")).toBeNull();
     resources.claim("browser:session-a", { threadId: "thread-unknown", generation: "gen-9" });

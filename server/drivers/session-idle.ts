@@ -15,6 +15,7 @@
 // On every host, no more per-chat engines stay idle at once than idleEngineCap allows: past it, the least recently used
 // closes as another goes idle, and its conversation's next turn resumes its session by id.
 import { availableMemory, boxMemory, SMALL_BOX_BYTES, type BoxMemory } from "../box-memory.ts";
+import { previewHeld } from "../bot-box/preview.ts";
 import { stoppedForBotMemory } from "../bot-memory-cap.ts";
 import { ENGINE_MAX_BYTES, engineMemory, memoryFloor, type EngineMemory } from "../engine-memory.ts";
 import { onThreadSeen, seenWithin } from "../thread-presence.ts";
@@ -132,7 +133,7 @@ export function keepWarm(key: string, engine: WarmEngine, box: Pick<BoxMemory, "
   cap: () => number = () => idleEngineCap(process.env, box.bytes)): void {
   warmEngines.delete(key);
   warmEngines.set(key, engine);
-  for (const [other, warm] of warmEngines) if (other !== key && (!warm.idle() || warm.held?.())) warmEngines.delete(other);
+  for (const [other, warm] of warmEngines) if (other !== key && (!warm.idle() || warm.held?.() || previewHeld(warm.threadId))) warmEngines.delete(other);
   const most = fits();
   const roomAllows = box.bytes > SMALL_BOX_BYTES && most === Infinity ? Infinity : idleEnginesAllowed(box, available(), most);
   const closable = (order: (engines: Array<[string, WarmEngine]>) => Array<[string, WarmEngine]>): Array<[string, WarmEngine]> => {
@@ -147,7 +148,7 @@ function closeKept(engines: Array<[string, WarmEngine]>): void {
   for (const [key, warm] of engines) {
     warmEngines.delete(key);
     const entry = armed.get(key);
-    if (entry) clearTimeout(entry.timer);
+    if (entry) { clearTimeout(entry.timer); clearTimeout(entry.recheck); }
     armed.delete(key);
     warm.close();
   }
@@ -171,19 +172,29 @@ function touchWarm(threadId: string): void {
 onThreadSeen(touchWarm);
 
 /** Every per-chat engine idle now, with when it went idle: what the sweep looks at again. */
-const armed = new Map<string, { engine: WarmEngine; since: number; timer: ReturnType<typeof setTimeout> }>();
+const armed = new Map<string, { engine: WarmEngine; since: number; timer: ReturnType<typeof setTimeout>; /** The wait that stands in for `timer` while a preview is watched. */ recheck?: ReturnType<typeof setTimeout> }>();
+/** How often an engine kept for a watched preview looks again whether it still is. */
+export const PREVIEW_RECHECK_MS = 30_000;
 
 /** Closes an idle per-chat engine after `ms`, sooner on a small box once another engine goes idle after it, and sooner
  * still once the room shrinks its idle time (sweepIdleEngines). */
 export function armIdleClose(key: string, ms: number, engine: WarmEngine, now: number = Date.now()): ReturnType<typeof setTimeout> {
-  const timer = setTimeout(() => {
+  const fire = () => {
     // A stale timer (`timer` not the one armed under `key` now, as in stopIdleClose) leaves a later arm's entry alone.
-    if (armed.get(key)?.timer !== timer) return;
+    const entry = armed.get(key);
+    if (entry?.timer !== timer) return;
+    // A preview someone is watching keeps the engine (half an hour at most), and the room's shortage still closes it.
+    if (engine.idle() && !engine.held?.() && previewHeld(engine.threadId)) {
+      entry.recheck = setTimeout(fire, PREVIEW_RECHECK_MS);
+      entry.recheck.unref?.();
+      return;
+    }
     armed.delete(key);
     // No longer idle (a turn took it again) or still held: its driver arms it again when it next goes idle.
     if (!engine.idle() || engine.held?.()) return;
     engine.close();
-  }, ms);
+  };
+  const timer = setTimeout(fire, ms);
   timer.unref?.();
   armed.set(key, { engine, since: now, timer });
   keepWarm(key, engine);
@@ -196,6 +207,7 @@ export function stopIdleClose(key: string, timer: ReturnType<typeof setTimeout> 
   if (timer) clearTimeout(timer);
   const entry = armed.get(key);
   if (timer && entry && entry.timer !== timer) return;
+  if (entry) clearTimeout(entry.recheck);
   warmEngines.delete(key);
   armed.delete(key);
 }
@@ -210,7 +222,7 @@ export function sweepIdleEngines(memory: Pick<EngineMemory, "enabled" | "headroo
   for (const [key, { engine, since }] of armed) {
     // No longer idle (a turn took it again, or it ended): its driver arms it again when it next goes idle.
     if (!engine.idle()) { armed.delete(key); continue; }
-    if (!engine.threadId || !engine.policy || (engine.held?.() && !short)) continue;
+    if (!engine.threadId || !engine.policy || ((engine.held?.() || previewHeld(engine.threadId, now)) && !short)) continue;
     if (!engine.spare?.() && now - since < engineIdleMs(engine.threadId, engine.policy, { enabled: true, headroom: () => factor, roomFactor: () => factor }, now, boxBytes)) continue;
     armed.delete(key);
     warmEngines.delete(key);

@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { connect, createServer as createNetServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { dialRelay, openBoxRelay, type BoxRelay } from "./relay.ts";
+import { dialRelay, listenBoxRelay, openBoxRelay, type BoxRelay } from "./relay.ts";
 
 // The box runs only on a Linux Cloud home; the relay is a unix socket at a POSIX path, which Windows does not have.
 const linuxBox = describe.skipIf(process.platform === "win32");
@@ -86,6 +86,29 @@ linuxBox("the relay into a box's own loopback", () => {
     }
     const relay = await relayAt();
     await expect(relay.connect(0)).rejects.toThrow(/Not a port/);
+  });
+
+  it("refuses a port nothing listens on inside the box, instead of handing over a dead connection", async () => {
+    const relay = await relayAt();
+    const { server, port } = await listener();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const box = dialRelay(relay.socketPath, 20);
+    cleanup.push(() => box.close());
+    await expect(relay.connect(port, 500)).rejects.toThrow(/nothing is listening/i);
+    // The box dialed again, so the next port still works.
+    const up = await listener();
+    expect(await get(relay, up.port, "/")).toEqual({ status: 200, body: "signed in" });
+  });
+
+  it("listens at once, so a box can bind the socket in the same step", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-relay-"));
+    const relay = listenBoxRelay(join(dir, "relay.sock"));
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }), () => relay.close());
+    expect(existsSync(relay.socketPath)).toBe(true);
+    const { port } = await listener();
+    const box = dialRelay(relay.socketPath, 20);
+    cleanup.push(() => box.close());
+    expect(await get(relay, port, "/")).toEqual({ status: 200, body: "signed in" });
   });
 
   it("keeps only a few connections waiting from the box", async () => {

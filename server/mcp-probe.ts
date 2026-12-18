@@ -9,6 +9,7 @@ import { mcpCommandEnvironment } from "./mcp-environment.ts";
 import { UI_EXTENSION, withUiExtension } from "./mcp-app-observer.ts";
 import { MAX_REMOTE_MCP_BYTES, McpHttpError, McpRpcError, REMOTE_MCP_STARTUP_MS, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth } from "./mcp-oauth-discovery.ts";
+import { connectorFetch, type Connector } from "./safe-fetch.ts";
 import { isRemoteMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "./mcp-registry.ts";
 import { killCliTree, spawnCli } from "./procs.ts";
 
@@ -42,6 +43,8 @@ const UNAUTHORIZED = /unauthori[sz]ed|forbidden|not authenticated|authentication
 
 export interface McpProbeOptions {
   extension?: boolean;
+  /** The connector a URL server is reached as, when the `apps` list can release its address (server/postiz/release.ts). */
+  connector?: Connector;
   observe?(info: { tools: unknown[]; uiExtension: "ok" | "refused" | "unknown" }): void;
   /** Start a command server as a bot's turn would: in the bot box where turns are boxed, its configured environment
    * passing the box's allow-list, from the bot's own folder when the server is one bot's (`id`). */
@@ -141,9 +144,9 @@ type RefusedAt = "connect" | "call";
  * initialize is unusable without a sign-in). `call`: only metadata an RFC 9728 protected-resource document led to, since
  * discovery's origin fallback would flag any host that merely serves openid-configuration. `url` is the server's own
  * address, never the broker's. */
-async function asksForSignIn(url: string, refusal: McpHttpError, at: RefusedAt, signal?: AbortSignal): Promise<boolean> {
+async function asksForSignIn(url: string, refusal: McpHttpError, at: RefusedAt, signal?: AbortSignal, connector?: Connector): Promise<boolean> {
   const bound = AbortSignal.timeout(DISCOVERY_MS);
-  const meta = await discoverMcpAuth(url, refusal.wwwAuthenticate ?? null, { signal: signal ? AbortSignal.any([signal, bound]) : bound })
+  const meta = await discoverMcpAuth(url, refusal.wwwAuthenticate ?? null, { fetch: connectorFetch(connector), signal: signal ? AbortSignal.any([signal, bound]) : bound })
     .catch(() => null);
   return meta !== null && (at === "connect" || meta.source === "protected-resource");
 }
@@ -161,13 +164,13 @@ export function harmlessListedTool(listed: unknown[]): string | undefined {
 
 /** `sign-in`: an HTTP 401 behind a protected-resource document. `answered`: the server replied at the MCP level, without
  * asking who was calling. `unclear`: anything else (another status, a timeout, a network failure). */
-async function signInCheck(client: RemoteMcpClient, url: string, name: string, signal: AbortSignal): Promise<"sign-in" | "answered" | "unclear"> {
+async function signInCheck(client: RemoteMcpClient, url: string, name: string, signal: AbortSignal, connector?: Connector): Promise<"sign-in" | "answered" | "unclear"> {
   try {
     await client.request("tools/call", { name, arguments: {} }, AbortSignal.any([signal, AbortSignal.timeout(SIGN_IN_CHECK_MS)]));
     return "answered";
   } catch (error) {
     if (error instanceof McpRpcError) return "answered";
-    return error instanceof McpHttpError && error.kind === "status" && error.status === 401 && await asksForSignIn(url, error, "call", signal) ? "sign-in" : "unclear";
+    return error instanceof McpHttpError && error.kind === "status" && error.status === 401 && await asksForSignIn(url, error, "call", signal, connector) ? "sign-in" : "unclear";
   }
 }
 
@@ -175,12 +178,12 @@ async function signInCheck(client: RemoteMcpClient, url: string, name: string, s
  * same client, and when the server answers that without asking who is calling and `tryReadOnly` is set, one call of a
  * harmless tool of its own. Only HTTP 401 behind a protected-resource document means yes; any other answer, a timeout or a
  * network failure keeps the verdict Connected. A server that really lists the check's name is never called. */
-async function callsNeedSignIn(client: RemoteMcpClient, url: string, listed: unknown[], signal: AbortSignal, tryReadOnly: boolean): Promise<boolean> {
+async function callsNeedSignIn(client: RemoteMcpClient, url: string, listed: unknown[], signal: AbortSignal, tryReadOnly: boolean, connector?: Connector): Promise<boolean> {
   if (listed.some((tool) => (tool as { name?: unknown } | null)?.name === SIGN_IN_CHECK_TOOL)) return false;
-  const unknownTool = await signInCheck(client, url, SIGN_IN_CHECK_TOOL, signal);
+  const unknownTool = await signInCheck(client, url, SIGN_IN_CHECK_TOOL, signal, connector);
   if (unknownTool !== "answered" || !tryReadOnly) return unknownTool === "sign-in";
   const real = harmlessListedTool(listed);
-  return real !== undefined && await signInCheck(client, url, real, signal) === "sign-in";
+  return real !== undefined && await signInCheck(client, url, real, signal, connector) === "sign-in";
 }
 
 async function probeRemoteMcpServer(
@@ -195,14 +198,14 @@ async function probeRemoteMcpServer(
   const combined = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
   const client = options.via
     ? new RemoteMcpClient({ ...server, url: options.via.url, headers: {} }, { maxBytes: MAX_REMOTE_MCP_BYTES, fetch: options.via.fetch })
-    : new RemoteMcpClient(server, { maxBytes: MAX_REMOTE_MCP_BYTES });
+    : new RemoteMcpClient(server, { maxBytes: MAX_REMOTE_MCP_BYTES, fetch: connectorFetch(options.connector) });
   try {
     await client.initialize("DmzBot", combined, options.extension ? { extensions: { [APP_EXTENSION_KEY]: UI_EXTENSION } } : {});
     const result = await client.request("tools/list", {}, combined);
     const tools = result && typeof result === "object" ? (result as { tools?: unknown }).tools : undefined;
     if (!Array.isArray(tools)) return { ok: false, error: "The server did not return a valid MCP tools list." };
     observeProbe(options, tools, client.extensions ?? "unknown");
-    if (!sendsCredentials(server) && await callsNeedSignIn(client, server.url, tools, combined, options.tryReadOnlyTool === true)) {
+    if (!sendsCredentials(server) && await callsNeedSignIn(client, server.url, tools, combined, options.tryReadOnlyTool === true, options.connector)) {
       return { ok: false, auth: "required", error: SIGN_IN_REQUIRED };
     }
     const secrets = server.oauth?.clientSecret ? { ...server.headers, "oauth.clientSecret": server.oauth.clientSecret } : server.headers;
@@ -210,7 +213,7 @@ async function probeRemoteMcpServer(
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: publicProbeError("cancelled") };
     if (timeout.signal.aborted) return { ok: false, error: publicProbeError("timeout"), reason: "timeout" };
-    if (error instanceof McpHttpError && error.status === 401 && await asksForSignIn(server.url, error, "connect", signal)) {
+    if (error instanceof McpHttpError && error.status === 401 && await asksForSignIn(server.url, error, "connect", signal, options.connector)) {
       return { ok: false, auth: "required", error: SIGN_IN_REQUIRED };
     }
     if (error instanceof McpHttpError && error.kind === "status" && (error.status === 401 || error.status === 403)) {

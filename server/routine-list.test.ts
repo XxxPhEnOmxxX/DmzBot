@@ -11,7 +11,6 @@ import { afterAll, describe, expect, it } from "vitest";
 import { PLACE_EN } from "../shared/place-view.ts";
 import type { VisibleSet } from "./bot-visibility.ts";
 import type { HandoffView } from "./coordinator.ts";
-import { moveItems, type MoveKindsDeps } from "./cloud-send-kinds.ts";
 import { createBotAccessHost } from "./host/bot-access-gate.ts";
 import { createTeamRoutines } from "./host/team-routines.ts";
 import type { RequestAuth } from "./request-auth.ts";
@@ -372,36 +371,6 @@ describe("places that want one routine or one run no longer ask for the whole li
     expect(was.asked).toEqual({ routines: ids.length, runs: 200 });
   });
 
-  it("what a move would carry: the runs are listed once for all the routines, with the same items", () => {
-    const deps = (routines: ReturnType<typeof countingManager>) => ({
-      dataDir: join(tmpdir(), "dmz-routine-list-no-such-data"), routines: () => routines.manager, calls: () => null, webhooks: () => null, appEvents: () => null, claudeCodeSkills: () => [],
-    }) as unknown as MoveKindsDeps;
-    // Some finished runs came from a webhook: those never count among a routine's own.
-    const mixed: Held = { routines: held.routines, runs: held.runs.map((run, at) => (at % 9 === 0 ? { ...run, triggerSource: "webhook" } as RoutineRun : run)) };
-    const now = countingManager(mixed);
-    const items = moveItems(deps(now), new Set(["bot0", "bot1", "bot2"])).filter((item) => item.kind === "routine");
-    expect(items.length).toBe(ids.length);
-    expect(now.asked).toEqual({ routines: 1, runs: 1 });
-    // No routine goes: the runs are not listed at all, as before.
-    const none = countingManager(mixed);
-    expect(moveItems(deps(none), new Set(["no-such-bot"])).filter((item) => item.kind === "routine")).toEqual([]);
-    expect(none.asked).toEqual({ routines: 1, runs: 0 });
-    // Only finished runs that no webhook started tell a routine's runs apart: with every other run taken away, each item is the same.
-    const counts = (run: RoutineRun) => ["completed", "failed", "missed", "cancelled"].includes(run.status) && run.triggerSource !== "webhook";
-    expect(mixed.runs.filter((run) => !counts(run)).length).toBeGreaterThan(400);
-    expect(mixed.runs.some((run) => run.triggerSource === "webhook" && run.status === "completed")).toBe(true);
-    expect(moveItems(deps(countingManager({ routines: mixed.routines, runs: mixed.runs.filter(counts) })), new Set(["bot0", "bot1", "bot2"])).filter((item) => item.kind === "routine")).toEqual(items);
-    // Each routine's runs as they were told apart before: its own finished runs, never a webhook's, by id.
-    const finished = (id: string) => mixed.runs.filter((run) => run.routineId === id && ["completed", "failed", "missed", "cancelled"].includes(run.status) && run.triggerSource !== "webhook");
-    const byRuns = new Map<string, string>();
-    for (const [at, item] of items.entries()) {
-      const key = JSON.stringify(finished(ids[at]!).map((run) => run.id).sort());
-      expect(byRuns.get(key) ?? item.parts.runs, `routine ${ids[at]}`).toBe(item.parts.runs);
-      byRuns.set(key, item.parts.runs!);
-    }
-    expect(new Set(byRuns.values()).size).toBe(byRuns.size);
-  });
-
   it("list_threads: a queued thread's reason is given the gate made once for the list, not one that works it out per thread", async () => {
     const lead = { id: "bot-lead", name: "Lead", section: "Work" } as BotRecord;
     const tasks = Array.from({ length: 40 }, (_, at) => ({ threadId: `t-${at}`, title: `Thread ${at}`, createdAt: at }) as TaskRecord);
@@ -448,7 +417,6 @@ describe("the server's own code", () => {
     "routine-requests.ts": 1,
     "host/proactive.ts": 1,
     "host/cloud-lending-turns.ts": 1,
-    "cloud-send-kinds.ts": 0,
     "org-library-releases.ts": 0,
     "host/team-routines.ts": 0,
     "host/visibility-host.ts": 0,
