@@ -11397,7 +11397,6 @@
   "serverError.secret.mailboxAlreadyConnected": "this mailbox was already connected",
   "serverError.secret.emailAndPassword": "Enter your email address and its password.",
   "serverError.secret.emailUnavailable": "Email can't be connected here.",
-  "server.connect.emailOnComputer": "Type your email address and password on your computer.",
   "serverError.mailbox.adminOnly": "Only the owner or an admin can manage the mailboxes.",
   "serverError.mailbox.ownOnly": "Sign in with your own account to use your mailbox.",
   "serverError.mailbox.addressAndPassword": "Enter your email address and password.",
