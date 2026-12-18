@@ -5,7 +5,6 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { Permission } from "../../shared/identity/permissions.ts";
 import { defaultDataDir } from "../data-dir.ts";
 import { effectivePermissions } from "../../shared/identity/permissions.ts";
 import { openIdentityDb } from "../identity/db.ts";

@@ -10,7 +10,6 @@ import { activePerson } from "../identity/test-fixtures.ts";
 import { changePerson } from "../identity/people.ts";
 import { runHeadless } from "./main.ts";
 import type { HeadlessIo } from "./output.ts";
-import { loadTeamFile } from "./team-file.ts";
 
 type Rec = Record<string, any>;
 
