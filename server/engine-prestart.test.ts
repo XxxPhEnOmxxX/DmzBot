@@ -674,3 +674,38 @@ describe("a launch that mounts a person's own apps", () => {
     expect(alone.started).toEqual([]);
   });
 });
+
+describe("each person's kept launch, across a restart", () => {
+  const ANA = "p_ana", BIA = "p_bia", BIAS = "44444444-dddd-4ddd-8ddd-444444444444";
+  const audience: Record<string, string> = { [FIRST]: `member:${ANA}`, [NEXT]: `member:${ANA}`, [BIAS]: `member:${BIA}` };
+  const people: Record<string, string | null> = { [FIRST]: ANA, [NEXT]: ANA, [BIAS]: BIA };
+  let dir = "";
+  beforeEach(() => { vi.useFakeTimers(); dir = mkdtempSync(join(tmpdir(), "dmz-launches-")); });
+  afterEach(() => { vi.useRealTimers(); rmSync(dir, { recursive: true, force: true }); });
+  const server = (file: string) => host({ file, owner: (_bot, threadId) => audience[threadId] ?? "", person: (threadId) => people[threadId] ?? null, shape: (_bot, threadId) => `s/${audience[threadId]}` });
+
+  it("keeps one launch per person, with the bearers of neither on disk, and starts only the one whose person it is", () => {
+    const file = join(dir, "engine-launches.json");
+    const before = server(file);
+    const own = { command: "node", args: ["proxy.js"], env: { DMZ_CONNECTOR_TOKEN: "c".repeat(48) } };
+    before.credentials.get(FIRST)!.set(`bot connectors ${ANA}`, { grants: JSON.stringify({ botId: "bot", threadId: FIRST, kind: "connectors", connectorsFor: ANA }), token: "c".repeat(48) });
+    before.prestart.note("claude", firstTurn({ integrations: { ...firstTurn().integrations, composioOwn: own } }), true);
+    before.credentials.set(BIAS, new Map([...before.credentials.get(FIRST)!].filter(([slot]) => !slot.includes("connectors"))));
+    before.prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}` }), true);
+    vi.advanceTimersByTime(1_500);
+    const written = readFileSync(file, "utf8");
+    for (const secret of ["a".repeat(48), "d".repeat(48), "c".repeat(48)]) expect(written).not.toContain(secret);
+    expect(Object.keys(JSON.parse(written)).sort()).toEqual([`bot|member:${ANA}`, `bot|member:${BIA}`]);
+
+    const after = server(file);
+    after.credentials.clear();
+    after.prestart.threadMade("bot", NEXT);
+    expect(after.started).toHaveLength(1);
+    expect(after.started[0]!.integrations!.composioOwn).toBeDefined();
+    const bias2 = "77777777-aaaa-4aaa-8aaa-777777777777";
+    audience[bias2] = `member:${BIA}`; people[bias2] = BIA;
+    after.state.folder = `/work/bot/${bias2}`;
+    after.prestart.threadMade("bot", bias2);
+    expect(after.started[1]!.integrations!.composioOwn, "Bia's launch carries none of Ana's apps").toBeUndefined();
+  });
+});
