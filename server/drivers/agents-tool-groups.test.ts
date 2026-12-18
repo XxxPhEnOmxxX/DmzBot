@@ -48,7 +48,7 @@ describe("tool groups on the agents server", () => {
   it("with every group off keeps the core and the tools with switches of their own", () => {
     const left = names({ ...FULLEST, DMZ_TOOLS_OFF: TOOL_GROUPS.join(",") });
     expect(left).toEqual(names(FULLEST).filter((tool) => !toolsOffNames(TOOL_GROUPS).has(tool)));
-    for (const tool of ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "join_meeting", "post_meeting_notes", "generate_image"]) {
+    for (const tool of ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "generate_image"]) {
       expect(left).not.toContain(tool);
     }
     expect(left).toEqual(expect.arrayContaining(["show_widget", "memory_update", "x_search", "message_person", "app_settings"]));
@@ -74,10 +74,11 @@ describe("tool groups on the agents server", () => {
       data: JSON.stringify(DATA_TOOLS).length,
       email: JSON.stringify(EMAIL_TOOLS).length,
     };
-    for (const group of ["meetings", "pages", "images"] as const) {
+    for (const group of ["pages", "images"] as const) {
       bytes[group] = full.filter((tool) => TOOL_GROUP_MEMBERS[group].tools.has(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
     }
-    for (const group of TOOL_GROUPS) {
+    // "meetings" stands for no tool here: the app lists the group until step 7 of 2026-12-14-26.
+    for (const group of TOOL_GROUPS.filter((one) => one !== "meetings")) {
       const tokens = bytes[group] / 4;
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeGreaterThan(tokens * 0.8);
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeLessThan(tokens * 1.25);

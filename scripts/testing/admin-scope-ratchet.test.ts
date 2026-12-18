@@ -29,7 +29,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/routes/email-sign-in.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/github-sign-in.ts", 1, "signs in the owner's own GitHub; a person's own connections are 2026-12-13-12"],
   ["server/routes/local-apps.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/routes/pair-extension.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/routines.ts", 3, "whose routine it is and who started a run: 2026-12-13-10"],
   ["server/routes/share-computer.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/shared-computers.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],

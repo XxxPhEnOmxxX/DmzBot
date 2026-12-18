@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
 import { codexDeveloperInstructions, syncCodexInstructions } from "./drivers/codex-instructions.ts";
 import { volatileContextNote, withVolatileNote } from "./drivers/prompt-split.ts";
-import { meetingsUnavailablePrompt } from "./meetings/prompt.ts";
+import { meetingsUnavailablePrompt } from "./meetings-unavailable.ts";
 import { replyHabitsPrompt } from "./reply-habits.ts";
 import { setupSystemPrompt } from "./setup-mode.ts";
 import { computerSelectionPrompt } from "./surface.ts";
@@ -21,7 +21,7 @@ const BOT = { id: "bot-budget", name: "Kiwi" };
 function directChatParts(setup: boolean): PromptPart[] {
   return [
     { id: "setup", label: "Setup", text: setupSystemPrompt(setup, { skills: true, connectedApps: { state: "available" } }) },
-    { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: true, cloudComputer: false }) },
+    { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: true }) },
     // Both used to ride the volatile note; they are the same every turn, so the stable half carries them now.
     { id: "computer-selection", label: "Choosing a computer", text: computerSelectionPrompt() },
     { id: "credential", label: "Credentials", text: CREDENTIAL_PROMPT },
@@ -76,7 +76,7 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
   "memory-rules": 2338,
   "setup": 2396,
-  "meetings": 296,
+  "meetings": 206,
   "computer-selection": 1269,
   "credential": 895,
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
@@ -107,5 +107,14 @@ describe("DmzBot's prompt text per turn", () => {
       expect(ratio, `${name}: ${now[name]} bytes against ${baseline}`).toBeGreaterThanOrEqual(0.98);
       expect(ratio, `${name}: ${now[name]} bytes against ${baseline}`).toBeLessThanOrEqual(1.02);
     }
+  });
+});
+
+describe("meeting links, on a server that cannot join them", () => {
+  it("tells a bot with the agents tools to say so, and says nothing without them", () => {
+    expect(meetingsUnavailablePrompt({ agentsTools: true })).toBe(
+      " You have no meeting tools here, so you can't join meetings to take notes. When the person asks you to join one or sends a meeting link, tell them in one line: Meeting notes aren't available on this server.",
+    );
+    expect(meetingsUnavailablePrompt({ agentsTools: false })).toBe("");
   });
 });
