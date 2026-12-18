@@ -12,14 +12,14 @@ O levantamento de impacto da [2026-12-14-26](../../servidor-e-conversas/specs/20
 - **E4:** o Podman não muda aqui e sai no passo 5.2 da 14-26 (Q304, Q336).
 - **E5:** o compose da raiz e `deploy/local/` saem no passo 5.2 e esta mudança não os toca (Q333).
 - **E6:** o job Compose do `docker.yml` é desta mudança, no formato da Q319; o e2e prova o que ele deixa de provar (Q319, Q340).
-- **E7:** o smoke não usa a linha de partida; o descritor é afirmado campo a campo; o `shellApi` é lido pelo passo 6b.1 (Q230, passo 4b.6).
+- **E7:** o smoke não usa a linha de partida; o servidor é provado por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`. Revisto em 2026-12-18 ([sem desktop e celular](../../../changes/decisions.md#sem-desktop-e-celular)): não há leitor do `shellApi`, que não entra no descritor.
 - **E8:** o comando de revogar sessões é criado aqui; o backup descobre os bancos (ADR 0016 §1.3, passos 4a.8 e 5.1).
-- **E9:** a VM de teste é uma entrega (Q327), com uma release de teste por verificação, pelo fluxo de rascunho da ADR 0009, sem canal novo, e domínio real com certificado válido (Q338). O destino de "Baixar o app" é decidido no 6b.5 da 14-26 (Q339).
-- **E10:** a documentação sem Path C, sem Podman, sem Compose local (Q301, Q304, Q333, Q339).
+- **E9:** a VM de teste é uma entrega (Q327), com uma release de teste por verificação, pelo fluxo de rascunho da ADR 0009, sem canal novo, e domínio real com certificado válido (Q338).
+- **E10:** a documentação sem Path C, sem Podman, sem Compose local (Q301, Q304, Q333).
 - **E11:** o teste do `release.yml` não congela a lista de assets (Q326, passo 6a.9).
 - **E12:** a 2026-12-11-06 e a 2026-12-14-22 não aparecem mais como absorvidas por esta mudança (Q304, Q321).
 
-**Ordem com a 14-26 (Q336, Q340):** os passos 5 e 6b e o 4a.8 da 14-26 só entram depois do merge desta mudança; se ela atrasar, o 4a.8 passa ao 4b. Não há instalação em produção, então nada aqui planeja compatibilidade com o que a 14-26 apaga.
+**Ordem com a 14-26 (Q336, Q340):** os passos 5 e 4a.8 da 14-26 só entram depois do merge desta mudança; se ela atrasar, o 4a.8 passa ao 4b. Não há instalação em produção, então nada aqui planeja compatibilidade com o que a 14-26 apaga.
 
 ## Objetivo e experiência
 
@@ -42,7 +42,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 - Credencial do GHCR por VM (Q226).
 - Fim do `curl | sudo sh` (A7): o pacote de provisionamento sai como asset da release, com checksum e assinatura, e é conferido antes de rodar.
 - Primeiro dono por `dmzbot owner create` e SMTP opcional no provisionamento (Q236, M1).
-- Health no modo servidor (Q235, M5) e `shellApi` no descritor público (Q230, B3).
+- Health no modo servidor (Q235, M5).
 - Backup do host com `sqlite .backup`, `age`, rotação, cópia fora do host por comando e restore que revoga sessões (Q234, Q18, Q65).
 - Registro no host dos acessos por SSH e `docker exec` (Q64).
 - e2e no Actions com o runner como VM, e a conferência à mão na VM de teste, com domínio real e uma release de teste, antes do primeiro cliente (Q238, Q327, Q338, E9).
@@ -52,7 +52,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 **Entra também** a cota de disco por instalação (Q219), pela emenda de 2026-12-14.
 
 **Fica fora**
-- O desktop cliente: passo 6b da 2026-12-14-26, que absorveu a 2026-12-14-22 (Q222, Q321). O destino de "Baixar o app" é decidido no 6b.5 (Q339).
+- Aplicativo de desktop e de celular: não há, por enquanto ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)); o descritor público não ganha `shellApi`.
 - Authenticode: sem mudança por enquanto (Q233).
 - O Podman: fora do produto para empresas (Q223) e removido pela 2026-12-14-26 no passo 5.2 (Q304). Esta mudança não o toca, nem o e2e dele (E4).
 - A Local VM (Q55, Q237).
@@ -99,8 +99,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 
 ### Saúde e descritor
 
-- Healthcheck do contêiner, conferência HTTPS do `install.sh`, saúde do `update.sh` e smoke do `docker.yml` passam a conferir `{"ok":true}` (Q235); o smoke confere também que o servidor está em modo servidor por 401 ou 403 em `/api/bots` sem sessão e pelo `shellApi` no descritor, e não pela linha de partida, que não diz o modo (E7). O job do Compose do `docker.yml` fica no que se prova sem sessão (Q319, E6): descritor, `{"ok":true}`, 401 ou 403, redirecionamento e `/configurar`. O que ele deixa de provar (sessão real, SSE autenticado atrás do Caddy sem WAF, cookie `__Host-`) é provado no e2e da VM.
-- **`shellApi` (Q230):** o descritor público do modo servidor passa a trazer `shellApi: { min, minSecure }`, inteiros, sem a versão do servidor (B3). Os valores iniciais são `1` e `1`, definidos num só lugar em `shared/`. A leitura pelo desktop é do passo 6b.1 da 2026-12-14-26, que espera esta tarefa (Q336). O teste afirma `shellApi` e a ausência de versão campo a campo, sem fixar o objeto inteiro, porque o passo 4b.6 da 14-26 tira `remoteSessions` do mesmo descritor (E7).
+- Healthcheck do contêiner, conferência HTTPS do `install.sh`, saúde do `update.sh` e smoke do `docker.yml` passam a conferir `{"ok":true}` (Q235); o smoke confere também que o servidor está em modo servidor por 401 ou 403 em `/api/bots` sem sessão, e não pela linha de partida, que não diz o modo (E7). O job do Compose do `docker.yml` fica no que se prova sem sessão (Q319, E6): `{"ok":true}`, 401 ou 403, redirecionamento e `/configurar`. O que ele deixa de provar (sessão real, SSE autenticado atrás do Caddy sem WAF, cookie `__Host-`) é provado no e2e da VM.
 
 ### Backup do host (Q234)
 
@@ -118,9 +117,9 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 
 ### VM de teste (Q327, Q338, E9)
 
-- É a VM em que o usuário verifica esta mudança e, depois, o desktop cliente (passo 6b da 14-26) e as mudanças seguintes (ADR 0016 §3.5).
+- É a VM em que o usuário verifica esta mudança e as seguintes (ADR 0016 §3.5).
 - Só roda imagem assinada de release. **Cada verificação usa uma release de teste**, publicada pelo fluxo da [ADR 0009](../../../architecture/decisions/0009-release-manual-em-rascunho.md): o workflow `Release` deixa o rascunho e o usuário o publica. Não há canal novo nem imagem de pré-lançamento.
-- Tem **domínio real com certificado válido**: o desktop empacotado só aceita `https:` (Q325), então o `.internal` com a CA do Caddy fica só no e2e do Actions.
+- Tem **domínio real com certificado válido**: o cookie `__Host-` só vale por HTTPS, então o `.internal` com a CA do Caddy fica só no e2e do Actions.
 - Os atos do usuário (VM, domínio, repositório privado, release de teste, token clássico do GHCR, chave `age`, e-mail do ACME, e a lista de IPs e o SMTP se quiser) ficam listados no roteiro e na Tarefa 10 do plano. O executor prepara o roteiro e registra o resultado; a linha da 12-09 só vira `verificada` depois da conferência do usuário.
 
 ### Dependências fixadas (A7)
@@ -157,7 +156,7 @@ As versões e checksums são fixados na Tarefa 0 e listados no ledger; nenhuma e
 | Q228, Q54, Q26, Q5, B2 | e2e da borda: 403 fora da lista de IPs; 429 no limite; bloqueio do WAF numa carga do CRS na rota de autenticação e só registro na API autenticada; SSE sem WAF; HSTS presente; `X-Forwarded-For` forjado ignorado |
 | Q227, Q226, A7 | testes de workflow (`docker.yml` com `id-token: write` só no `publish`, assinatura, SBOM e scanner); e2e: imagem sem assinatura ou com assinatura de outro workflow é recusada; o token não aparece em `ps` nem em log |
 | Q236, M1 | e2e: o link do dono aparece só no terminal e vale para criar o dono |
-| Q235, Q230, B3 | e2e: saúde `{"ok":true}`; descritor com `shellApi` e sem versão |
+| Q235, B3 | e2e: saúde `{"ok":true}`; sem a versão do servidor em rota pública |
 | Q219 (cota) | e2e: a pasta de dados num sistema de arquivos de tamanho fixo; `install.sh` recusa sem espaço; aviso em 80 % e upload recusado em 95 % |
 | Q234, Q65 | e2e: backup cifrado, rotação, cópia por comando, restore que revoga sessões |
 | Q64 | e2e: um `docker exec` aparece no registro do host |
@@ -171,14 +170,13 @@ As versões e checksums são fixados na Tarefa 0 e listados no ledger; nenhuma e
 4. O backup diário é cifrado, rotacionado e restaurável, e o restore revoga as sessões.
 5. A documentação viva ensina só o modo servidor para VM.
 6. Nenhum segredo aparece em log, argumento de processo ou commit.
-7. A VM de teste, com domínio real e uma release de teste, foi conferida pelo usuário antes do primeiro cliente e antes da verificação do desktop cliente (Q327, Q338).
+7. A VM de teste, com domínio real e uma release de teste, foi conferida pelo usuário antes do primeiro cliente (Q327, Q338).
 
 ## Decisões desta spec
 
 As do grilling (Q222 a Q238) e, do orquestrador:
 1. O arquivo de parâmetros é `/opt/dmzbot/install.env` e o modelo é `deploy/caddy/Caddyfile.template`.
 2. O pacote de provisionamento é um asset da release, assinado com cosign (blob) e no `SHA256SUMS.txt`.
-3. `shellApi` começa em `{ min: 1, minSecure: 1 }`, em `shared/`.
-4. O restore usa o comando novo `identity sessions revoke --all`, criado nesta mudança: a identidade não tinha comando para isso (E8).
-5. O registro de acesso do operador usa o log do `sshd` e o `auditd` do host.
-6. As emendas E1 a E12 da 2026-12-14-26 (seção "Emendas da 2026-12-14-26"), com as respostas Q338 a Q340.
+3. O restore usa o comando novo `identity sessions revoke --all`, criado nesta mudança: a identidade não tinha comando para isso (E8).
+4. O registro de acesso do operador usa o log do `sshd` e o `auditd` do host.
+5. As emendas E1 a E12 da 2026-12-14-26 (seção "Emendas da 2026-12-14-26"), com as respostas Q338 a Q340.
