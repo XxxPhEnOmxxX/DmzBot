@@ -1452,7 +1452,7 @@ const INTERNAL_CAPABILITY_ORPHAN_MS = 30 * 24 * 60 * 60_000;
 const internalCapabilities = new Map<string, InternalCapability>(); const lateToolResults = createLateToolResults();
 const activeInternalGenerationByThread = new Map<string, string>();
 const automationAuthority = identity ? createAutomationAuthority({ people: identity.people, level: (person, botId) => visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person, ...(identity.people.canManageBots(person) ? { manages: true as const } : {}) }).level(botId), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null), watch: [identity.onPermissionsChanged, identity.onPersonChanged], report: createAutomationReport({ people: identity.people, audit: identity.recordAudit, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery), language: (person) => personLanguages.forLine(person), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null) }) }) : undefined; const turnActors = createTurnActors({
-  enabled: PER_PERSON, lines: (threadId) => store.messagesFor(threadId), handedFor: (workId) => actingPeople.handedRun(workId)?.person,
+  enabled: PER_PERSON, lines: (threadId) => store.messagesFor(threadId), handedFor: (workId) => actingPeople.handedRun(workId)?.person, routineAuthor: (id) => automationAuthority?.item(id)?.createdBy, routineOfWork: (workId) => { const origin = coordinator.node(workId)?.origin; return origin?.kind === "outside" ? origin.routine : undefined; },
   root: (workId) => { const node = coordinator.node(workId); return node && coordinator.node(node.rootId); }, runAuthor: (runId) => automationAuthority?.authorOfRun(runId),
 });
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
@@ -7353,7 +7353,7 @@ async function beginTurn(
   // A continuation keeps its request's origin and never re-reads a stored line, which cannot say a routine or webhook wrote it.
   const continuation = Boolean(opts?.cardContinuation || opts?.computerSelectionContinuation);
   const continued = continuedOrigin(previousRequest, requestMessageId, opts?.cardContinuation);
-  const requestOrigin = requestWorkOrigin({ trigger: opts?.automationSource, guest: guestConfined, event: outsideLineage.eventRun(threadId), handed: opts?.origin, continued,
+  const requestOrigin = requestWorkOrigin({ trigger: opts?.automationSource, routine: opts?.automationRunId ? routines?.runById(opts.automationRunId)?.routineId : undefined, guest: guestConfined, event: outsideLineage.eventRun(threadId), handed: opts?.origin, continued,
     line: !continuation && requestMessageId === userMessage.id ? userMessage : undefined });
   directRequestOwners.set(threadId, { generation: dispatchClaimId, messageId: requestMessageId,
     gmailDrafts: opts?.coordination ? gmailDrafts.forNode(opts.coordination.id) :

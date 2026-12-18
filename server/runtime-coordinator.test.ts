@@ -166,6 +166,7 @@ describe("view: an Assignment as the legacy node", () => {
     ["a person without a quote has no origin", { kind: "person", source: "chat" }, undefined],
     ["an empty quote has no origin", { kind: "person", source: "chat", quote: "" }, undefined],
     ["a routine is outside", { kind: "routine", source: "routine" }, { kind: "outside" }],
+    ["a routine's work keeps which routine it is", { kind: "routine", source: "routine", ref: "routine-1" }, { kind: "outside", routine: "routine-1" }],
     ["a webhook is an outside event", { kind: "outside", source: "webhook" }, { kind: "outside", event: true }],
     ["an outside chat line with a quote is still outside", { kind: "outside", source: "chat", quote: "Ship it" }, { kind: "outside" }],
   ])("origin: %s", (_name, origin, expected) => {
@@ -1667,7 +1668,7 @@ describe("RuntimeCoordinator: modes and openers", () => {
     const w = world();
     const opener: HandoffOpener = { requester: { kind: "routine_run", runId: "run-42" }, origin: { kind: "routine", source: "routine", ref: "routine-1" } };
     const { node } = handoff(w, chief, "gen-r", undefined, builder, "Build the nightly report", { opener, sourceText: "Nightly: build the report", doneWhen: "the PDF is in the shared folder" });
-    expect(node).toMatchObject({ reply: "resume", mode: "work", origin: { kind: "outside" } });
+    expect(node).toMatchObject({ reply: "resume", mode: "work", origin: { kind: "outside", routine: "routine-1" } });
     expect(w.coordinator.status("gen-r")!.assignment).toMatchObject({ reply: "resume", brief: "Nightly: build the report",
       requester: { kind: "routine_run", runId: "run-42", botId: "chief", threadId: "chief-chat" }, origin: { kind: "routine", source: "routine", ref: "routine-1" } });
     expect(w.coordinator.status(node.id)!.assignment).toMatchObject({ doneWhen: "the PDF is in the shared folder",
