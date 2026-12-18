@@ -12,8 +12,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
-import { fixtureApi } from "./preview-fixture.ts";
+import { UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = join(ROOT, "scripts", "control-dmz.ts");
@@ -48,7 +47,7 @@ interface Launched {
 function launch(args: string[]): Promise<Launched> {
   return new Promise((done, fail) => {
     // Own process group: a timeout must also take down whatever it is running.
-    const child = spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", ...args], {
+    const child = spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", "--server-mode", ...args], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
     });
     const killGroup = (signal: NodeJS.Signals) => {
@@ -91,6 +90,12 @@ function launch(args: string[]): Promise<Launched> {
     });
   });
 }
+
+/** The fixture owner's session and token, from the handle file: server mode asks every request for a person. */
+const owner = (info: { ui: string; url: string }) => {
+  const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
+  return { api: uiApi(info.url, handle.cookie), verbs: { env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } } };
+};
 
 const ui = (verb: string, handle: string, ...args: string[]) =>
   runControlDmz(["ui", verb, "--ui", handle, ...args]) as Promise<Record<string, any>>;
@@ -171,7 +176,7 @@ describe("control-dmz ui drives the real renderer", () => {
   run("saves a key on Enter, checks it once saved, shows it masked, and keeps a refused or failed draft", async () => {
     launched = await launch([]);
     const { info } = launched;
-    await fixtureApi(info.url)("PUT", "/api/config", {
+    await owner(info).api("PUT", "/api/config", {
       openaiCompat: { key: "fixture-saved-key", url: "http://127.0.0.1:1/v1" },
     });
     const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
@@ -262,6 +267,9 @@ describe("control-dmz ui drives the real renderer", () => {
     expect(existsSync(info.ui)).toBe(true);
     const handle = JSON.parse(readFileSync(info.ui, "utf8"));
     expect(handle).toMatchObject({ url: info.url, previewUrl: info.previewUrl, botId: info.botId, home: info.dataDir, session: `dmz-ui-${new URL(info.url).port}` });
+    // The launcher's handle in server mode carries the owner it seeded: the session the page goes as and the token the verbs use.
+    expect(handle).toMatchObject({ cookie: expect.stringContaining("="), token: expect.stringMatching(/^dmzt_/) });
+    const { api, verbs } = owner(info);
     expect(existsSync(handle.binary)).toBe(true);
 
     const dry = await ui("flag", info.ui, "--set", "features.showToolCalls=true", "--dry-run");
@@ -270,10 +278,10 @@ describe("control-dmz ui drives the real renderer", () => {
     expect(flagged).toMatchObject({ ok: true, features: { showToolCalls: true } });
     expect(flagged.features).toMatchObject({ skillAuthoring: true });
 
-    const savedBot = async () => (await fetch(`${info.url}/api/bots`).then((response) => response.json())).bots.find((bot: any) => bot.id === info.botId);
+    const savedBot = async () => ((await api("GET", "/api/bots")).bots as any[]).find((bot: any) => bot.id === info.botId);
     const originalBot = await savedBot();
     const originalModel = originalBot.modelSelection.model;
-    const models = await runControlDmz(["models", "--url", info.url]) as any;
+    const models = await runControlDmz(["models", "--url", info.url], verbs) as any;
     const options = models.instances.find((instance: any) => instance.instanceId === originalBot.modelSelection.instanceId).models.options;
     const originalLabel = options.find((option: any) => option.id === originalModel).label;
     // A model the installed CLI is too old for is listed but cannot be picked.
@@ -329,7 +337,7 @@ describe("control-dmz ui drives the real renderer", () => {
     expect(transcript).toContain("Did 3 tool calls");
     expect(tree).not.toContain("Not logged in");
     expect(tree).not.toContain("Execution timeline");
-    expect(await runControlDmz(["doctor", "--url", info.url])).toMatchObject({ ok: true });
+    expect(await runControlDmz(["doctor", "--url", info.url], verbs)).toMatchObject({ ok: true });
     await expect(ui("click", info.ui, "--name", "Deliberately missing QA control")).rejects.toThrow("no element is named");
 
     // Planted with the same delay the real control has: a --name lookup that
@@ -359,7 +367,7 @@ describe("control-dmz ui drives the real renderer", () => {
     await ui("click", info.ui, "--name", "Open Pepper's profile");
     await openPanelMore(info.ui);
     await ui("click", info.ui, "--name", "Inspector");
-    // A local page fetches a screen when it opens, so the panel arrives just after the click.
+    // The page fetches a screen when it opens, so the panel arrives just after the click.
     const inspected = await vi.waitFor(async () => {
       const snapshot = await ui("snapshot", info.ui);
       expect(snapshot.snapshot).toContain('complementary "Inspector"');

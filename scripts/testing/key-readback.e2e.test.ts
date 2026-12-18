@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../control-dmz.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
 
 const view = vi.hoisted(() => ({ config: {} as Record<string, unknown> }));
@@ -33,6 +34,7 @@ const EXTRA_PATCH: Record<string, (key: string) => Record<string, unknown>> = {
 };
 
 let stub: Server;
+let stubOrigin = "";
 let fixture: VerificationServer;
 let server: ChildProcess;
 const stubCalls: string[] = [];
@@ -49,13 +51,13 @@ function pcmWav(seconds: number, rate = 16_000): Buffer {
   return wav;
 }
 
+/** As the company's owner (server mode), through the reverse proxy: a request without the person's session is a 401. */
 async function call(method: string, path: string, body?: unknown) {
-  const response = await fetch(`${fixture.info.url}${path}`, {
-    method, headers: { "content-type": "application/json", origin: fixture.info.url },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-  });
-  return { status: response.status, body: await response.json() as Record<string, unknown> };
+  const answer = await fixture.api!(method, path, body);
+  return { status: answer.status, body: answer.body as Record<string, unknown> };
 }
+/** The same, for what comes back as bytes (speech) or goes up as bytes (a recording). */
+const asOwner = (path: string, init: RequestInit) => fixtureFetch(`${fixture.info.url}${path}`, init, { cookie: fixture.auth!.cookie });
 
 beforeAll(async () => {
   stub = createServer(async (req, res) => {
@@ -116,14 +118,15 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+  stubOrigin = origin;
 
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   const configFile = join(fixture.info.dataDir, "config.json");
   const decider = { baseUrl: `${origin}/jev`, openrouterBaseUrl: `${origin}/openrouter`, workersAiBaseUrl: `${origin}/cf` };
   writeFileSync(configFile, JSON.stringify({ ...JSON.parse(readFileSync(configFile, "utf8")), decider }));
   const env = {
-    ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
+    ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
     DMZ_BOAT_API: origin, DMZ_COMPOSIO_API: `${origin}/composio`, DMZ_COMPOSIO_TOOLKITS_API: `${origin}/composio`,
     DMZ_GEMINI_TTS_API: `${origin}/gemini`, DMZ_DEEPSEEK_SPEECH_API: `${origin}/deepseek`,
     DMZ_ELEVENLABS_API: `${origin}/eleven`, DMZ_FISH_AUDIO_API: `${origin}/fish`, DMZ_POSTIZ_CLOUD_URL: `${origin}/postiz`,
@@ -140,7 +143,7 @@ beforeAll(async () => {
   closeSync(log);
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
-    try { if ((await fetch(`${fixture.info.url}/api/health`, { signal: AbortSignal.timeout(1_000) })).ok) return; } catch {}
+    try { if ((await fixture.api!("GET", "/api/health")).status === 200) return; } catch {}
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`the server with the stand-in did not start; see ${fixture.info.logPath}`);
@@ -156,6 +159,10 @@ const saveds = KEY_CATALOG.filter((entry) => entry.target || EXTRA_PATCH[entry.i
 
 it("saves every kind of credential, reads it back and shows it masked to its last four, then removes it", async () => {
   setLocale("en");
+  // A server never reaches an internal address on its own (server/safe-fetch.ts); the stand-in's is the one an administrator
+  // releases for the Apps card's Postiz, as a company would for a Postiz of its own.
+  const released = await call("POST", "/api/agent-addresses", { use: "apps", address: stubOrigin });
+  expect(released.status, JSON.stringify(released.body)).toBe(200);
   expect(saveds.map((entry) => entry.id)).toEqual([
     "openai", "anthropic", "xai", "openrouter", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "deepseek", "opencodeGo", "openaiCompat",
     "liveKey", "elevenlabs", "geminiTts", "fishAudio", "cartesiaTts", "box", "composio", "treg", "postiz", "jev", "openrouterHelper", "workersAi", "imageOpenai", "imageCustom",
@@ -204,7 +211,7 @@ it("configures Gemini speech and synthesizes WAV through the isolated server", a
   expect((await call("POST", "/api/tts/prepare", { text: "Hello", voiceId: "Puck" })).body.ready).toBe(true);
   expect((await call("PUT", "/api/config", { tts: { voice: "Kore" } })).status).toBe(200);
   expect((await call("GET", "/api/tts/voices")).body.voices).toEqual(expect.arrayContaining([{ id: "Puck", label: "Puck" }]));
-  const response = await fetch(`${fixture.info.url}/api/tts/speak`, { method: "POST", headers: { "content-type": "application/json", origin: fixture.info.url }, body: JSON.stringify({ text: "Hello from the fixture", voiceId: "Puck" }) });
+  const response = await asOwner("/api/tts/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Hello from the fixture", voiceId: "Puck" }) });
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("audio/wav");
   expect(Buffer.from(await response.arrayBuffer()).toString("ascii", 0, 4)).toBe("RIFF");
@@ -214,8 +221,8 @@ it("configures Gemini speech and synthesizes WAV through the isolated server", a
 });
 
 it("speaks and hears through DeepSeek with the existing DeepSeek key on the isolated server", async () => {
-  const speak = (body: unknown) => fetch(`${fixture.info.url}/api/tts/speak`, { method: "POST", headers: { "content-type": "application/json", origin: fixture.info.url }, body: JSON.stringify(body) });
-  const hear = (audio: Buffer) => fetch(`${fixture.info.url}/api/tts/transcribe`, { method: "POST", headers: { "content-type": "audio/wav", origin: fixture.info.url }, body: audio });
+  const speak = (body: unknown) => asOwner("/api/tts/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const hear = (audio: Buffer) => asOwner("/api/tts/transcribe", { method: "POST", headers: { "content-type": "audio/wav" }, body: audio });
   deepseekCalls.length = 0;
   expect((await call("PUT", "/api/config", { tts: { provider: "elevenlabs" }, deepseek: { key: "fixture-deepseek-secret" } })).status).toBe(200);
   const chosen = (await call("PUT", "/api/config", { tts: { provider: "deepseek", fishKey: "" } })).body;

@@ -1,14 +1,16 @@
 // The real panels, image decoder and fetch cancellation in a disposable
 // browser/server. Only the cloud provider transport is simulated.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { FIXTURE_PUBLIC_URL } from "../../server/testing/fixture-fetch.ts";
+import { devProxy } from "../dev-proxy.ts";
+import { UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -27,7 +29,7 @@ describe("cloud preview recovery in the real renderer", () => {
     let stdout = "";
     let stderr = "";
     let info: FixtureInfo;
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -62,6 +64,8 @@ describe("cloud preview recovery in the real renderer", () => {
 
     preview = await mountPreview({ info: { url: info!.url } }, {
       entry: "/scripts/testing/cloud-preview.tsx", route: "/__cloud-preview.html", title: "Isolated cloud preview regression", logLevel: "silent",
+      // Server mode: what the page does not simulate reaches the fixture as its owner, as `ui launch` does.
+      proxy: devProxy(info!.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: (JSON.parse(readFileSync(info!.ui, "utf8")) as UiHandle).cookie! }),
     });
     await evaluate(`location.href = ${JSON.stringify(preview.previewUrl)}; true`);
     await expect.poll(frameVisible, { timeout: 20_000 }).toBe(true);

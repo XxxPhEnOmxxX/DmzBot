@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchRestartableServer, type RestartableServer } from "../../server/testing/restartable-server.ts";
+import { FIXTURE_PUBLIC_URL } from "../../server/testing/fixture-fetch.ts";
 import { runControlDmz } from "../control-dmz.ts";
+import { devProxy } from "../dev-proxy.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 
@@ -41,15 +43,12 @@ function plan(bots: Array<{ id: string }>) {
 type App = Awaited<ReturnType<typeof openApp>>;
 
 (enabled ? it : it.skip)("explains an old automation notification and keeps it cleared after restart", async () => {
-  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP });
+  // Server mode: the owner lives in identity.db, so the same person (and cookie) is there after each restart.
+  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: true });
   let app: App | undefined;
   try {
-    const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${server.url}${path}`, { method, headers: { "content-type": "application/json", origin: server.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      expect(response.ok).toBe(true);
-      return response.json();
-    };
-    const bot = (await api("GET", "/api/bots?messages=0")).bots[0];
+    const api = asOwner(server);
+    const bot = (await api("GET", "/api/bots?messages=0")).bots.find((candidate: { defaultBot?: object }) => candidate.defaultBot);
     const setReply = (fail: boolean) => writeFileSync(server.planPath, JSON.stringify({ [bot.id]: { script: [{ key: "check", match: ["Check notification history."], repeat: true, steps: [], ...(fail ? { failWith: "Provider disconnected." } : { reply: "Nothing new." }) }] } }));
     const { routine } = await api("POST", "/api/routines", { name: "Keep an eye on my day", prompt: "Check notification history.", botId: bot.id, schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } });
     let failedId = "";
@@ -61,7 +60,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
     }
     await server.stop();
     await server.start();
-    app = await openApp(server, { shots: join(SHOTS, "notification"), bots: { [bot.name]: bot.id } });
+    app = await openApp({ ...server, auth: server.auth! }, { shots: join(SHOTS, "notification"), bots: { [bot.name]: bot.id } });
     await app.openAutomations();
     await expect.poll(() => app!.rowText(routine.name)).toContain("Provider disconnected.");
     expect(await app.evaluate('Boolean(document.querySelector(\'[data-testid="routines-attention"]\'))')).toBe(true);
@@ -75,7 +74,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
     app = undefined;
     await server.stop();
     await server.start();
-    app = await openApp(server, { shots: join(SHOTS, "notification-restarted"), bots: { [bot.name]: bot.id } });
+    app = await openApp({ ...server, auth: server.auth! }, { shots: join(SHOTS, "notification-restarted"), bots: { [bot.name]: bot.id } });
     await app.openAutomations();
     await expect.poll(() => app!.rowText(routine.name)).toContain("Keep an eye on my day");
     expect(await app.rowText(routine.name)).not.toContain("Provider disconnected.");
@@ -88,12 +87,22 @@ type App = Awaited<ReturnType<typeof openApp>>;
   }
 }, 240_000);
 
+/** Requests as the server's seeded owner, through the reverse proxy; a status outside 2xx throws with the body. */
+function asOwner(server: RestartableServer): (method: string, path: string, body?: unknown) => Promise<any> {
+  return async (method, path, body) => {
+    const answer = await server.api!(method, path, body);
+    if (answer.status < 200 || answer.status >= 300) throw new Error(`${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  };
+}
+
 /** The real renderer on `server` in headless Chrome, and what a person does with it. */
-async function openApp(server: { url: string; port: number; dataDir: string; logPath: string }, options: { shots: string; bots: Record<string, string>; proxyHeaders?: Record<string, string> }) {
+async function openApp(server: { url: string; port: number; dataDir: string; logPath: string; auth: { cookie: string; token: string } }, options: { shots: string; bots: Record<string, string> }) {
   mkdirSync(options.shots, { recursive: true });
   const tools = await ensureUiBrowser(process.env);
-  const preview = await mountPreview({ info: { url: server.url } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Automations journey", logLevel: "warn", proxyHeaders: options.proxyHeaders });
-  const handle: UiHandle = { url: server.url, previewUrl: preview.previewUrl, session: `dmz-journey-${server.port}`, binary: tools.binary, home: server.dataDir, botId: Object.values(options.bots)[0]!, logPath: server.logPath, chrome: tools.chrome };
+  const preview = await mountPreview({ info: { url: server.url } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Automations journey", logLevel: "warn",
+    proxy: devProxy(server.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: server.auth.cookie }) });
+  const handle: UiHandle = { url: server.url, previewUrl: preview.previewUrl, session: `dmz-journey-${server.port}`, binary: tools.binary, home: server.dataDir, botId: Object.values(options.bots)[0]!, logPath: server.logPath, chrome: tools.chrome, cookie: server.auth.cookie, token: server.auth.token };
   const browserEnv = sessionEnv(handle);
   const browser = (...args: string[]) => agentBrowser(tools.binary, browserEnv, args, 120_000);
   await browser("set", "viewport", "1280", "800");
@@ -157,22 +166,17 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
   let server: RestartableServer | undefined;
   let app: App | undefined;
   try {
-    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP });
+    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: true });
     const live = server;
-    const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${live.url}${path}`, { method, headers: { "content-type": "application/json", origin: live.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      const value = await response.json() as any;
-      if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${JSON.stringify(value)}`);
-      return value;
-    };
-    const starter = (await api("GET", "/api/bots?messages=0")).bots[0];
+    const api = asOwner(live);
+    const starter = (await api("GET", "/api/bots?messages=0")).bots.find((candidate: { defaultBot?: object }) => candidate.defaultBot);
     await api("PATCH", `/api/bots/${starter.id}/profile`, { name: "Hazel" });
-    const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--name", name, "--url", live.url])) as { bot: { id: string } }).bot.id;
+    const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--name", name, "--url", live.url], { env: { ...process.env, ...live.auth!.env } })) as { bot: { id: string } }).bot.id;
     const scout = await newBot("Scout");
     const ledger = await newBot("Ledger");
     writeFileSync(live.planPath, JSON.stringify(plan([{ id: starter.id }, { id: scout }, { id: ledger }])));
 
-    app = await openApp(live, { shots: SHOTS, bots: { Scout: scout, Ledger: ledger } });
+    app = await openApp({ ...live, auth: live.auth! }, { shots: SHOTS, bots: { Scout: scout, Ledger: ledger } });
     const { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser } = app;
     const MAIN = "every morning, summarize my inbox";
     const state = async () => ({ ...(await api("GET", "/api/routines")), ...(await api("GET", "/api/webhooks")) }) as { routines: any[]; runs: any[]; webhooks: any[]; attempts: any[] };

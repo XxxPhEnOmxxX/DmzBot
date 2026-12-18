@@ -19,8 +19,8 @@ import { startFakeNetlify } from "../../server/testing/fake-netlify.ts";
 // @ts-expect-error the skill's helper is plain JavaScript with no types
 import { publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { runControlDmz } from "../control-dmz.ts";
-import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
-import { fixtureApi } from "./preview-fixture.ts";
+import { agentBrowser, sessionEnv, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -40,7 +40,7 @@ header{padding:28px 32px;font-size:30px;font-weight:700}main{padding:0 32px}
 </style></head><body><header>${name}</header><main><p>Order before noon for same-day pickup.</p></main></body></html>`;
 
 async function launch(env: NodeJS.ProcessEnv): Promise<{ child: ReturnType<typeof spawn>; info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } }> {
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
   });
   let stdout = "", stderr = "";
@@ -70,16 +70,19 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 
 (enabled ? it : it.skip)("shows the plan's included apps with their count and source, previews one, marks a taken-down one and deletes through the relay", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-included-hosting-"));
-  const tokenFile = join(scratch, "netlify-token");
+  const tokenFile = join(scratch, "netlify-token"), replyFile = join(scratch, "reply.txt");
   writeFileSync(tokenFile, NETLIFY_TOKEN);
   const hosting = await startFakeAppHosting(HOSTING_TOKEN, { apps: 3 }), netlify = await startFakeNetlify(NETLIFY_TOKEN);
   const { child, info } = await launch({ ...process.env, DMZ_CLOUD_HOSTING_URL: hosting.url, DMZ_CLOUD_HOSTING_TOKEN: HOSTING_TOKEN, DMZ_NETLIFY_API_URL: netlify.url,
-    DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY });
+    DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY, FAKE_CLAUDE_REPLY_FILE: replyFile,
+    // A server starts holding no relay (holdIncludedServices); this seam keeps the stand-in the two variables above name.
+    DMZ_TEST_INCLUDED_HOSTING: "1" });
   try {
-    const api = fixtureApi(info.url, { headers: { origin: info.url } });
+    // Server mode: every call goes as the fixture's owner, through the reverse proxy; the page does too.
+    const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
+    const api = uiApi(info.url, browser.cookie);
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-    const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
     const viewport = (width: number, height: number) => agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", String(width), String(height)]);
     const shows = async (text: string) => JSON.stringify(await ui("snapshot")).includes(JSON.stringify(text).slice(1, -1));
     const shot = async (name: string) => { await new Promise((done) => setTimeout(done, 500)); await ui("screenshot", "--out", join(evidenceDir, `${name}.png`)); };
@@ -104,12 +107,18 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     await shot("empty-desktop");
 
     // The bot publishes two folders of its own through its tool's route: the server reads them and asks the relay.
-    const bot = ((await api("GET", "/api/bots")).bots as Array<{ id: string; threadId: string }>).find((one) => one.id === info.botId)!;
-    const { token: capability } = await fetch(`${info.url}/api/testing/internal-capability`, { method: "POST",
-      headers: { "content-type": "application/json", "x-dmzbot-test-capability": CAPABILITY_KEY }, body: JSON.stringify({ botId: bot.id, threadId: bot.threadId }) }).then((answer) => answer.json()) as { token: string };
+    // The bot's turn in a conversation of the owner's: the person who asked and the bot's owner decide what its tool may do
+    // (server mode), so the turn starts with a message from the owner, as a real one does.
+    const { task: mine } = await api("POST", `/api/bots/${info.botId}/tasks`, { title: "Published sites" }) as { task: { threadId: string } };
+    const say = (text: string) => runControlDmz(["send", "--bot", info.botId, "--task", mine.threadId, "--text", text, "--url", info.url], { env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: browser.token! } });
+    writeFileSync(replyFile, "Ready.");
+    await say("publish my sites");
+    const minted = await fixtureFetch(`${info.url}/api/testing/internal-capability`, { method: "POST",
+      headers: { "content-type": "application/json", "x-dmzbot-test-capability": CAPABILITY_KEY }, body: JSON.stringify({ botId: info.botId, threadId: mine.threadId }) }, { cookie: browser.cookie! });
+    const { token: capability } = await minted.json() as { token: string };
     const workspace = join(info.dataDir, "workspaces", info.botId);
     const tool = async (input: Record<string, unknown>) => {
-      const answer = await fetch(`${info.url}/api/internal/apps/publish`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${capability}` }, body: JSON.stringify(input) });
+      const answer = await fixtureFetch(`${info.url}/api/internal/apps/publish`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${capability}` }, body: JSON.stringify(input) }, null);
       return { status: answer.status, body: await answer.json() as Record<string, any> };
     };
     const build = (folder: string, title: string, color: string) => {
@@ -131,6 +140,11 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     const rota = await publish(["--dir", join(workspace, "rota", "dist"), "--project", join(workspace, "rota"), "--token-file", tokenFile, "--title", "Staff rota", "--bot-name", "Pepper"],
       { DMZ_NETLIFY_API_URL: netlify.url, DMZ_BOT_ID: info.botId }, { pollMs: 50, privateAfterMs: 200 });
     expect(rota, JSON.stringify(rota)).toMatchObject({ ok: true, state: "ready" });
+
+    // In server mode a person is shown an app through the conversation the bot told them about it in (the site's own folder
+    // is the bot's, shared): the bot's message with the three links, in the owner's conversation, is what lists them.
+    writeFileSync(replyFile, `Live: ${bakery.body.url} ${sale.body.url} ${rota.url}`);
+    await say("where are they?");
 
     const listed = await until(async () => { const list = await api("GET", "/api/published-apps"); return list.apps.length === 3 ? list : null; }, "the three apps to be listed");
     expect(listed.included).toEqual({ used: 2, max: 3 });

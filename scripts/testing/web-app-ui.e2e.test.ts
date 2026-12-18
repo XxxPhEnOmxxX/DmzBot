@@ -4,14 +4,31 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
+import { proxyHeaders } from "../../server/testing/fixture-fetch.ts";
 import { ensureUiBrowser } from "./control-dmz-ui.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1";
 const build = process.env.DMZ_WEB_APP_BUILD || join(root, "dist");
 if (!enabled) console.log("skipping web app UI: build the UI and set DMZ_UI_E2E=1 for browser qualification");
+
+/** The company's reverse proxy for a browser: every request, the page and its assets as well as the API, reaches the server
+ * as the person's (public host, origin, scheme and session cookie), and the browser keeps no cookie, as `pnpm dev` does.
+ * It listens on loopback, which Chrome treats as a secure context, so the manifest and installability checks are real. */
+async function asPerson(target: string, cookie: string): Promise<{ url: string; close: () => Promise<void> }> {
+  const { hostname, port } = new URL(target);
+  const proxy: Server = createServer((incoming, outgoing) => {
+    const forwarded = httpRequest({ host: hostname, port: Number(port), method: incoming.method, path: incoming.url,
+      headers: { ...incoming.headers, ...proxyHeaders({ cookie }) } }, (answer) => { outgoing.writeHead(answer.statusCode ?? 502, answer.headers); answer.pipe(outgoing); });
+    forwarded.on("error", () => { if (!outgoing.headersSent) outgoing.writeHead(502); outgoing.end(); });
+    incoming.pipe(forwarded);
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${(proxy.address() as { port: number }).port}`, close: () => new Promise<void>((resolve) => { proxy.closeAllConnections(); proxy.close(() => resolve()); }) };
+}
 
 async function connect(url: string) {
   const socket = new WebSocket(url);
@@ -53,12 +70,15 @@ async function connect(url: string) {
   let fixture: VerificationServer | undefined;
   let chrome: ChildProcess | undefined;
   let cdp: Awaited<ReturnType<typeof connect>> | undefined;
+  let person: Awaited<ReturnType<typeof asPerson>> | undefined;
   try {
     const tools = await ensureUiBrowser();
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
-    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build);
-    const { url, dataDir, logPath } = fixture.info;
-    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", url]) as { bot: { id: string; activeTaskId: string } };
+    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build, undefined, { serverMode: true });
+    const { dataDir, logPath } = fixture.info;
+    // Server mode: the person is the fixture's owner, signed in through the proxy; the app is served as the owner sees it.
+    person = await asPerson(fixture.info.url, fixture.auth!.cookie);
+    const url = person.url;
     const profile = join(dataDir, "chrome");
     mkdirSync(profile, { recursive: true });
     chrome = spawn(tools.chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
@@ -120,12 +140,19 @@ async function connect(url: string) {
     await request("Input.insertText", { text: "Phone web app fixture message" });
     await request("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await request("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    const settled = await runControlDmz(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", url]) as { status: string };
+    // The chat the page opened is the owner's own: find the bot it names and the conversation that took the message.
+    const shown = (await evaluate("document.querySelector('textarea[aria-label^=\"Message\"]').getAttribute('aria-label')") as string).replace(/^Message /, "");
+    const owned = async () => ((await fixture!.api!("GET", "/api/bots")).body.bots as Array<{ id: string; name: string; tasks?: Array<{ threadId: string }> }>).find((one) => one.name === shown)!;
+    const bot = await owned();
+    const thread = () => owned().then((one) => Promise.all((one.tasks ?? []).map(async (task) => ({ id: task.threadId, texts: ((await fixture!.api!("GET", `/api/threads/${task.threadId}/messages?limit=50`)).body.messages ?? []) as Array<{ role: string; text: string }> }))))
+      .then((threads) => threads.find((one) => one.texts.some((message) => message.text === "Phone web app fixture message")));
+    await expect.poll(async () => Boolean(await thread()), { timeout: 15_000 }).toBe(true);
+    const settled = await runControlDmz(["wait", "--bot", bot.id, "--task", (await thread())!.id, "--timeout", "25", "--url", fixture.info.url], { env: fixture.auth!.env }) as { status: string };
     expect(settled.status).toBe("settled");
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
     await request("Page.reload");
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
-    const messages = await fetch(`${url}/api/threads/${bot.activeTaskId}/messages?limit=50`).then(r => r.json());
+    const messages = (await fixture.api!("GET", `/api/threads/${(await thread())!.id}/messages?limit=50`)).body;
     expect(messages.messages.filter((message: { role: string; text: string }) => message.role === "user" && message.text === "Phone web app fixture message")).toHaveLength(1);
     expect(await evaluate("caches.keys()" )).toEqual([]);
     expect(await evaluate("navigator.serviceWorker.getRegistrations().then(items=>items.length)")).toBe(0);
@@ -134,6 +161,7 @@ async function connect(url: string) {
   } finally {
     cdp?.close();
     if (chrome) await waitForExit(chrome, { signal: "SIGTERM" });
+    await person?.close();
     await fixture?.close();
   }
 }, 660_000);

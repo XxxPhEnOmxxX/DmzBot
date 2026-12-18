@@ -64,7 +64,7 @@ type Report = {
   try {
     const calls = join(scratch, "tool-calls.json");
     writeFileSync(calls, JSON.stringify([{ name: "show_html", server: "agents", input: { title: "Evidence", html: PAGE } }]));
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: { ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "", stderr = "";
@@ -79,6 +79,8 @@ type Report = {
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info!.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const browser = JSON.parse(readFileSync(info!.ui, "utf8")) as UiHandle;
+    // Server mode: the headless verbs go with the fixture owner's script token.
+    const asOwner = { env: { ...process.env, DMZBOT_URL: info!.url, DMZBOT_TOKEN: browser.token! } };
     const mouse = (...args: string[]) => agentBrowser(browser.binary, sessionEnv(browser), ["mouse", ...args]);
     await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1280", "1000"]);
     await evaluate(`(() => {
@@ -89,8 +91,8 @@ type Report = {
       });
       return true;
     })()`);
-    await runControlDmz(["send", "--bot", info!.botId, "--text", "Show the evidence.", "--url", info!.url]);
-    expect((await runControlDmz(["wait", "--bot", info!.botId, "--timeout", "60", "--url", info!.url]) as { status: string }).status).toBe("settled");
+    await runControlDmz(["send", "--bot", info!.botId, "--text", "Show the evidence.", "--url", info!.url], asOwner);
+    expect((await runControlDmz(["wait", "--bot", info!.botId, "--timeout", "60", "--url", info!.url], asOwner) as { status: string }).status).toBe("settled");
     await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-app][data-app-state=live] [data-page-open]'))`), { timeout: 30_000 }).toBe(true);
     await evaluate(`document.querySelector('[data-app] [data-page-open]').click(); true`);
     await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-page-fullscreen] iframe') && window.__pointReport)`), { timeout: 30_000 }).toBe(true);

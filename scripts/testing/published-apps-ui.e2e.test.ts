@@ -1,4 +1,4 @@
-// The Published apps page and the preview beside the chat, in the real renderer against a launched server. A bot's
+// The Published apps page and the preview beside the chat, in the real renderer against a launched server in server mode. A bot's
 // folder gets two sites from the real publish helper, on a loopback stand-in for Netlify that also serves them. The
 // page lists them, the preview frames one beside the chat (from its card and from a link in the bot's message), the
 // framed site reports what it could reach of the app (nothing), and Delete removes the site on the stand-in and its
@@ -18,8 +18,8 @@ import { startFakeNetlify } from "../../server/testing/fake-netlify.ts";
 // @ts-expect-error the skill's helper is plain JavaScript with no types
 import { publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { runControlDmz } from "../control-dmz.ts";
-import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
-import { fixtureApi } from "./preview-fixture.ts";
+import { agentBrowser, sessionEnv, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -57,7 +57,7 @@ for (const [name, attempt] of Object.entries(tries)) {
 </script></body></html>`;
 
 async function launch(env: NodeJS.ProcessEnv): Promise<{ child: ReturnType<typeof spawn>; info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } }> {
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
   });
   let stdout = "", stderr = "";
@@ -92,10 +92,11 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
   const fake = await startFakeNetlify(TOKEN);
   const { child, info } = await launch({ ...process.env, DMZ_NETLIFY_API_URL: fake.url, FAKE_CLAUDE_REPLY_FILE: replyFile });
   try {
-    const api = fixtureApi(info.url, { headers: { origin: info.url } });
+    // Server mode: every call goes as the fixture's owner, through the reverse proxy; the page does too.
+    const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
+    const api = uiApi(info.url, browser.cookie);
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-    const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
     const viewport = (width: number, height: number) => agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", String(width), String(height)]);
     /** The accessibility tree reaches into the frames: what a framed site shows is readable here. */
     const shows = async (text: string) => JSON.stringify(await ui("snapshot")).includes(JSON.stringify(text).slice(1, -1));
@@ -135,6 +136,12 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     fake.sites.get(rota.siteId)!.teamLogin = true;
     expect(await publish(["--check", "--project", rota.project, "--token-file", tokenFile], rota.env, { pollMs: 50, privateAfterMs: 200, linkWaitMs: 2_000 })).toMatchObject({ access: "private" });
     expect(JSON.parse(readFileSync(join(rota.project, SITE_FILE), "utf8"))).toMatchObject({ access: "private", botId: info.botId });
+
+    // In server mode a person is shown an app through the conversation the bot told them about it in (the site's own folder
+    // is the bot's, shared); so the bot's message with both links, in a conversation of the owner's, is what lists them.
+    const { task: told } = await api("POST", `/api/bots/${info.botId}/tasks`, { title: "Published sites" }) as { task: { threadId: string } };
+    writeFileSync(replyFile, `Published two sites: ${bakery.url} and ${rota.url}`);
+    await runControlDmz(["send", "--bot", info.botId, "--task", told.threadId, "--text", "publish both sites", "--url", info.url], { env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: browser.token! } });
 
     const listed = await until(async () => { const { apps } = await api("GET", "/api/published-apps"); return apps.length === 2 ? apps as Array<Record<string, any>> : null; }, "both sites to be listed");
     expect(listed.map((app) => [app.title, app.source, app.bot.name, app.access, app.url, app.canDelete]).sort()).toEqual([
@@ -282,8 +289,8 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     expect(((await api("GET", "/api/published-apps")).apps as unknown[]).length).toBe(1);
 
     // The token went to the stand-in and nowhere else: not into an answer, the page or the server's log.
-    const answer = await fetch(`${info.url}/api/published-apps/delete`, { method: "POST", headers: { "content-type": "application/json", origin: info.url }, body: JSON.stringify({ id: `netlify-${info.botId}-${rota.siteId}` }) });
-    expect({ status: answer.status, body: await answer.json() }).toEqual({ status: 404, body: { error: "No such published app.", code: "gone" } });
+    const answer = await sessionApi(info.url, { cookie: browser.cookie! })("POST", "/api/published-apps/delete", { id: `netlify-${info.botId}-${rota.siteId}` });
+    expect({ status: answer.status, body: answer.body }).toEqual({ status: 404, body: { error: "No such published app.", code: "gone" } });
     expect(await evaluate("document.documentElement.outerHTML.includes(" + JSON.stringify(TOKEN) + ")")).toBe(false);
     expect(readFileSync(info.logPath, "utf8")).not.toContain(TOKEN);
     const logs = await ui("console");

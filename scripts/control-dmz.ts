@@ -198,6 +198,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   if (parentEnv.DMZ_TEST_ORG_LIBRARY_KEY) childEnv.DMZ_TEST_ORG_LIBRARY_KEY = parentEnv.DMZ_TEST_ORG_LIBRARY_KEY;
   // Enables POST /api/testing/internal-capability (a bot's own tool routes, such as publish_page); the route refuses without it.
   if (parentEnv.DMZ_TEST_INTERNAL_CAPABILITY_KEY) childEnv.DMZ_TEST_INTERNAL_CAPABILITY_KEY = parentEnv.DMZ_TEST_INTERNAL_CAPABILITY_KEY;
+  // The included app hosting relay (server/testing/included-hosting-hooks.mjs): DMZ_CLOUD_HOSTING_URL/TOKEN then name a loopback stand-in.
+  if (parentEnv.DMZ_TEST_INCLUDED_HOSTING === "1") childEnv.DMZ_TEST_INCLUDED_HOSTING = "1";
   // One log line per browser call and preview frame.
   if (parentEnv.DMZ_BROWSER_TIMING === "1") childEnv.DMZ_BROWSER_TIMING = "1";
   // A share on the tailnet (server/tailnet-listener.ts): a test names one of this machine's own addresses as its stand-in.
@@ -315,6 +317,7 @@ export function verificationServerArgs(childEnv: NodeJS.ProcessEnv): string[] {
     ...(childEnv.DMZ_TEST_MEMORY_GATE === "1" ? hook("memory-gate-hooks.mjs") : []),
     ...(childEnv.DMZ_TEST_FAKE_MEDIA === "1" ? hook("fake-media-hooks.mjs") : []),
     ...(childEnv.DMZ_TEST_CONNECTOR_PUT_ORIGIN ? hook("connector-put-hooks.mjs") : []),
+    ...(childEnv.DMZ_TEST_INCLUDED_HOSTING === "1" ? hook("included-hosting-hooks.mjs") : []),
     join(ROOT, "server", "index.ts"),
   ];
 }

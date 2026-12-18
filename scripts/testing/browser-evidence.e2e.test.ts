@@ -19,6 +19,7 @@ import { BrowserSteps, type StepContext } from "../../server/browser-steps.ts";
 import { openGate, type EgressGate } from "../../server/browser/egress/gate.ts";
 import { refusalFor } from "../../server/browser/egress/policy.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { launchVerificationServer, runControlDmz } from "../control-dmz.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 
@@ -258,18 +259,21 @@ describe("recorded browser steps through the real server", () => {
   afterAll(async () => { if (enabled) await new Promise((resolve) => server.close(resolve)); });
 
   run("records a recording bot's steps, serves them, and deletes them with the conversation", async () => {
-    const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true });
+    const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
     const url = fixture.info.url;
+    // As the company's owner, through the reverse proxy (server mode); the image and the archive come back as bytes.
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fixtureFetch(url + path, { method, headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, { cookie: fixture.auth!.cookie });
       const type = response.headers.get("content-type") ?? "";
       return { status: response.status, type, body: type.includes("json") ? await response.json() as any : Buffer.from(await response.arrayBuffer()) };
     };
     const planPath = join(fixture.info.dataDir, "room-plan.json");
     const evidenceLines = () => { try { return readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; } };
     try {
-      // A self-hosted server's bots reach this machine's own pages only where an admin allows it.
-      expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { allow: ["127.0.0.1"] } } })).status).toBe(200);
+      // A server's bots reach this machine's own pages only at an address an administrator released (server/internal-addresses.ts):
+      // exactly the page server's. (Local mode opened 127.0.0.1 whole through `egress.allow`.)
+      expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
+      expect((await api("POST", "/api/agent-addresses", { use: "browser", address: base })).status).toBe(200);
       const bot = (await api("POST", "/api/bots", { name: "Visitor" })).body.bot;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { recordBrowserSteps: "yes" })).status).toBe(400);
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", recordBrowserSteps: true })).status).toBe(200);
@@ -277,7 +281,7 @@ describe("recorded browser steps through the real server", () => {
         { server: "browser", tool: "agent_browser_open", arguments: { url: `${base}/` } },
         { server: "browser", tool: "agent_browser_click", arguments: { selector: "#signup" } },
       ], reply: "Signed up." }] } }));
-      await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Try the sign-up.", "--url", url]);
+      await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Try the sign-up.", "--url", url], { env: fixture.auth!.env });
       await expect.poll(() => evidenceLines().length, { timeout: 90_000 }).toBe(1);
       const [turn] = evidenceLines();
       const results = turn.evidence.filter((entry: any) => entry.step?.server === "browser").map((entry: any) => entry.response.result.content.map((part: any) => part.text).join("\n"));
