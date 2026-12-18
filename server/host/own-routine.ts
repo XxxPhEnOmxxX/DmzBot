@@ -14,14 +14,20 @@ export interface OwnRoutineDeps {
 }
 
 export function createOwnRoutine(deps: OwnRoutineDeps) {
-  /** The author, or null. `threadId`: the conversation asking, when it must be the run's own. */
-  return (runId: string, threadId?: string): string | null => {
+  const private_ = (author: string, threadId: string) => deps.privateTo(threadId) === author;
+  /** The author of a routine that is theirs to use their connections with, or null. `firedBy`: who pressed Run now;
+   * absent on the schedule. */
+  const ofRoutine = (routine: Routine | undefined, firedBy?: string): string | null => {
+    const author = routine?.createdBy;
+    if (!routine || !author || routine.groupId || deps.blocked(routine) || (firedBy !== undefined && firedBy !== author)) return null;
+    return !routine.sourceThreadId || private_(author, routine.sourceThreadId) ? author : null;
+  };
+  /** The author for one run of it, or null. `threadId`: the conversation asking, when it must be the run's own. */
+  const ofRun = (runId: string, threadId?: string): string | null => {
     const run = deps.run(runId);
     if (!run?.threadId || (threadId !== undefined && threadId !== run.threadId) || run.webhookId || run.triggerSource === "webhook" || run.groupId) return null;
-    const routine = deps.routine(run.routineId), author = routine?.createdBy;
-    if (!routine || !author || routine.groupId || deps.blocked(routine)) return null;
-    if (run.manual && run.firedBy !== author) return null;
-    const private_ = (id: string) => deps.privateTo(id) === author;
-    return private_(run.threadId) && (!routine.sourceThreadId || private_(routine.sourceThreadId)) ? author : null;
+    const author = ofRoutine(deps.routine(run.routineId), run.manual ? run.firedBy ?? "" : undefined);
+    return author && private_(author, run.threadId) ? author : null;
   };
+  return Object.assign(ofRun, { ofRoutine });
 }

@@ -1184,7 +1184,7 @@ export class RoutineManager {
     this.checking.add(key);
     let result: RoutineCheckResult;
     try {
-      result = await hook.check(cloneRoutine(routine), { manual: manual !== undefined, ...(hold ? { hold } : {}) });
+      result = await hook.check(cloneRoutine(routine), { manual: manual !== undefined, ...(hold ? { hold } : {}), ...(manual ? { firedBy: this.runById(manual)?.firedBy } : {}) });
     } catch (error) {
       console.error(`routines: the checks of ${routineId} failed`, error);
       result = { trouble: routineLine("routines.server.checksFailed"), troubleCode: "routines.server.checksFailed" };

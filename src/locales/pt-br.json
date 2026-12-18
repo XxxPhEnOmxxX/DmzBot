@@ -8963,7 +8963,7 @@
   "routines.weekRunsOne": "{ok} de {total} execução bem-sucedida nesta semana",
   "routines.server.checksFailed": "Não foi possível fazer as verificações. O app tenta novamente na próxima verificação.",
   "routines.server.nothingNew": "Nada novo desde a última verificação",
-  "routines.server.needsAccount": "E-mail e agenda precisam da conta de uma pessoa, que as rotinas ainda não usam. Nada deles foi lido.",
+  "routines.server.needsAccount": "E-mail e agenda só são lidos com a sua própria conta, numa rotina sua. Conecte-a em Apps, em Minhas conexões, e libere este bot. Nada deles foi lido.",
   "routines.server.nothingNewBrief": "Verifiquei {checked}: nada novo precisava da IA, então nenhuma execução começou. O que vale saber vai para o seu Resumo.",
   "routines.server.nothingNewChecked": "Verifiquei {checked}: nada novo precisava da IA, então nenhuma execução começou.",
   "routines.server.nothingNewHeld": "Verifiquei {checked} enquanto outra execução desta automação ainda estava em andamento: o que precisa de uma nova execução da IA espera ela terminar.",

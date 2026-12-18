@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { SourceError, type AppAccounts, type CalendarEvent, type ConnectedReads, type EmailHeader, type ReadApp } from "../connected-reads.ts";
 import type { Routine, RoutineRun } from "../routines.ts";
-import { CHECKS_FILE, createRoutineChecks, pickAccount, type AccountsHere, type CheckReport } from "./routine-checks.ts";
+import { CHECKS_FILE, createRoutineChecks, pickAccount, type AccountsHere, type CheckReport, type RoutineChecksDeps } from "./routine-checks.ts";
 
 const MINUTE = 60_000;
 const dirs: string[] = [];
@@ -13,7 +13,9 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 
 function setup(options: { fenced?: boolean; may?: (app: ReadApp) => boolean; connected?: Partial<Record<ReadApp, boolean | "pending">>; helpersAnswer?: boolean;
   /** The accounts each app has here; set, the checks pick the account themselves. */
-  here?: { apps: Partial<Record<ReadApp, AccountsHere>>; fails?: boolean } } = {}) {
+  here?: { apps: Partial<Record<ReadApp, AccountsHere>>; fails?: boolean };
+  /** Server mode: each routine's own source in place of the place's. */
+  sourceFor?: RoutineChecksDeps["sourceFor"] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-routine-checks-"));
   dirs.push(dir);
   let now = Date.parse("2026-10-22T08:00:00Z");
@@ -59,6 +61,7 @@ function setup(options: { fenced?: boolean; may?: (app: ReadApp) => boolean; con
     sorted: (routineId, count) => sorted.push([routineId, count]), connectionChanges: () => lookup.changes, connectionStartedAt: () => lookup.startedAt,
     ...(options.here ? { accounts: async () => { if (options.here!.fails) throw new Error("no inventory"); return options.here!.apps; } } : {}),
     ...(options.helpersAnswer === false ? { inbox: { ready: () => true, triage: async () => null } } : {}),
+    ...(options.sourceFor ? { sourceFor: options.sourceFor } : {}),
   });
   const routine = (extra: Partial<Routine> = {}): Routine => ({
     id: "watch", name: "Keep an eye on my day", prompt: "Check my day.", target: "bot", botId: "chief", runOn: "computer", enabled: true,
@@ -81,7 +84,7 @@ function setup(options: { fenced?: boolean; may?: (app: ReadApp) => boolean; con
     events.push(event);
     return event;
   };
-  return { checks, routine, mail, outlookMail, meeting, failing, several, calls, runs, reports, inbox, outlookInbox, sorted, connected, lookup, sessions, mailAccounts, advance: (ms: number) => { now += ms; }, now: () => now, file: join(dir, CHECKS_FILE) };
+  return { checks, reads, routine, mail, outlookMail, meeting, failing, several, calls, runs, reports, inbox, outlookInbox, sorted, connected, lookup, sessions, mailAccounts, advance: (ms: number) => { now += ms; }, now: () => now, file: join(dir, CHECKS_FILE) };
 }
 
 const run = (key: string, status: RoutineRun["status"], deliver?: "brief"): RoutineRun => ({
@@ -503,5 +506,42 @@ describe("the account each app's checks read", () => {
     await s.checks.check(s.routine({ accounts: { gmail: "chosen" } }), { manual: true });
     expect(s.sessions).toEqual([{}]);
     expect(saved(s)).not.toHaveProperty("accounts");
+  });
+});
+
+describe("on a server, each routine reads its author's own accounts (2026-12-17-21)", () => {
+  const needsAccount = { output: expect.any(String), outputCode: "routines.server.needsAccount" };
+
+  it("reads the source of that routine, asked with who pressed Run now, and never the place's", async () => {
+    const own = setup();
+    own.mail("a1", 5);
+    const asked: Array<[string, string | undefined]> = [];
+    const place = setup({ sourceFor: (routine, firedBy) => { asked.push([routine.id, firedBy]); return { owner: "ana", reads: own.reads, mayRead: () => true }; } });
+    place.mail("company", 5);
+    const result = await place.checks.check(place.routine({ deliver: undefined }), { manual: true, firedBy: "ana" });
+    expect(asked[0]).toEqual(["watch", "ana"]);
+    expect(place.calls, "the place's apps").toEqual([]);
+    expect(own.calls).toContain("emails");
+    expect(result.run?.prompt).toContain("Subject a1");
+    expect(result.run?.prompt).not.toContain("Subject company");
+  });
+
+  it("reads nothing with nobody's source, and says whose account it takes", async () => {
+    const place = setup({ sourceFor: () => ({ owner: null, reads: setup().reads, mayRead: () => false }) });
+    place.mail("company", 5);
+    expect(await place.checks.check(place.routine({ deliver: undefined, checks: ["calendar", "mail"] }), { manual: false })).toEqual({ quiet: needsAccount });
+    expect(place.calls).toEqual([]);
+  });
+
+  it("keeps nothing of the earlier author once the routine is someone else's", async () => {
+    let owner = "ana";
+    const own = setup();
+    const place = setup({ sourceFor: () => ({ owner, reads: own.reads, mayRead: () => true }) });
+    await place.checks.check(place.routine(), { manual: false });
+    expect(place.checks.address("watch")).toBe("me@x.test");
+    own.failing.gmail = "signed out";
+    owner = "bia";
+    await place.checks.check(place.routine(), { manual: false });
+    expect(place.checks.address("watch"), "Ana's address").toBeUndefined();
   });
 });
