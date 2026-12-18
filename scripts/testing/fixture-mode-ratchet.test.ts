@@ -122,7 +122,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/engine-status-seed.e2e.test.ts",
   "server/group-local-vm.e2e.test.ts",
   "server/guarded-messages-api.test.ts",
-  "server/headless-cli.e2e.test.ts",
   "server/headless/connect-existing-file.e2e.test.ts",
   "server/headless/login.e2e.test.ts",
   "server/host-lazy-claim.e2e.test.ts",
