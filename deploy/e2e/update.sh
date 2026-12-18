@@ -72,7 +72,8 @@ prepare_like_a_server() {
   for folder in / /opt /srv; do
     [ -d "$folder" ] || continue
     # A default ACL hands new folders under it modes no umask decides; a server has none.
-    if getfacl -p "$folder" 2>/dev/null | grep -q '^default:'; then
+    acl=$(getfacl -p "$folder" 2>/dev/null || true)
+    if grep -q '^default:' <<<"$acl"; then
       echo "CI host: $folder has a default ACL; removed, as on a server"
       setfacl -b "$folder"
     fi
@@ -184,7 +185,7 @@ step "2. update to the stable version"
 grep -qx "DMZ_IMAGE=$STABLE" "$DIR/.env" || fail ".env is not pinned by digest"
 [ "$(stat -c %a "$DIR/.env")" = 600 ] || fail ".env changed its mode"
 [ "$(stat -c %a "$DIR/.update")" = 700 ] || fail ".update is $(stat -c %a "$DIR/.update"), not 700, though update.sh ran under umask 000"
-in_data 'cat /d/.dmzbot/e2e-sentinel.txt' | grep -q "written under $FROM" || fail "the data did not carry over"
+[ "$(in_data 'cat /d/.dmzbot/e2e-sentinel.txt')" = "written under $FROM" ] || fail "the data did not carry over"
 [ "$(cd "$DIR" && docker compose ps --status running --services | sort | tr '\n' ' ')" = "caddy dmz " ] || fail "caddy or dmz is not running"
 copy >/dev/null || fail "expected one copy of the data"
 
@@ -318,7 +319,7 @@ for tag in "$UNSIGNED" "$MISSIGNED"; do
 done
 # What the VM asked the checker, as the real cosign would have been asked: this identity and issuer, by exact value.
 grep -qxF "cosign verify --certificate-identity $(e2e_identity "$TO") --certificate-oidc-issuer $E2E_ISSUER $STABLE" "$E2E_COSIGN_DIR/calls.log" || fail "the update to $TO did not ask for this repository's docker.yml at v$TO, by the digest it moves to"
-! grep -v '^cosign verify --certificate-identity [^ ]* --certificate-oidc-issuer [^ ]* [^ ]*$' "$E2E_COSIGN_DIR/calls.log" | grep -q . || fail "the VM called cosign in a way other than verify with an identity and an issuer"
+[ -z "$(grep -v '^cosign verify --certificate-identity [^ ]* --certificate-oidc-issuer [^ ]* [^ ]*$' "$E2E_COSIGN_DIR/calls.log" || true)" ] || fail "the VM called cosign in a way other than verify with an identity and an issuer"
 
 step "10. when docker compose stop fails, no copy is taken and nothing changes"
 # A stand-in for the docker CLI that refuses `compose stop` and passes everything else to the real one.

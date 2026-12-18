@@ -25,6 +25,36 @@ const work = mkdtempSync(join(tmpdir(), "dmz-e2e-package-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 describe("the e2e's contract with the VM", () => {
+  // `command | grep -q` under pipefail fails when grep leaves at its first match and the command is still writing (SIGPIPE): a
+  // race that took the 24.04 run down at the WAF's log. Only a finite file or a head -n 1 may be the left side.
+  it("never pipes a command into grep -q: it reads the answer first", () => {
+    // A pipe (not ||) into grep -q whose left side is not a plain read of a file: head -n 1 FILE, or grep ... FILE. (The one in a
+    // container's healthcheck is the curl's one line, in the compose file the script writes.)
+    const pipe = /(?<!\|)\| *(?:sudo )?grep -[a-zA-Z]*q/;
+    const fileRead = /^\s*(?:if )?(?:! )?(?:sudo )?(?:head -n 1 "?\$[A-Za-z_{}]+[^|]*\| *grep|grep(?: -[a-zA-Z]+)* (?:'[^']*'|"[^"]*"|\S+) "?\$[A-Za-z_{}]+[^|]*\| *grep) -[a-zA-Z]*q/;
+    for (const [name, text] of [["run.sh", run], ["update.sh", update]] as const) {
+      const offenders = code(text).split("\n").filter((line) => pipe.test(line) && !fileRead.test(line) && !line.includes("CMD-SHELL"));
+      expect(offenders, name).toEqual([]);
+    }
+  });
+
+  it("proves the WAF's detection by lines the attack on the API added, and shows the log's end when there are none", () => {
+    const step = run.slice(run.indexOf("the edge: HSTS, and the WAF by route"), run.indexOf("step \"the limit"));
+    expect(step).toContain("caddy_log_lines");
+    expect(step).toMatch(/before=\$\(caddy_log_lines\)/);
+    expect(step).toMatch(/after=\$\(caddy_log_lines\)/);
+    expect(step).toContain('"$after" -gt "$before"');
+    expect(step).toContain("tail -n 15");
+    expect(step.indexOf("before=$(caddy_log_lines)")).toBeLessThan(step.indexOf('"https://$DOMAIN/api/bots"'));
+  });
+
+  it("proves the edge's ports by the process that listens on them: Caddy's, in the host's network, of this install", () => {
+    expect(run).toContain("ss -Hltnp");
+    expect(run).toContain("{{.State.Pid}}");
+    expect(run).toMatch(/for port in 80 443/);
+    expect(run).toContain("Caddy of this install");
+  });
+
   // The server's stream (server/index.ts, client.send("hello", …)) writes only `data:` lines: the first CI run waited for an
   // `event: hello` line that never comes, though the hello had arrived.
   it("recognises the stream's hello by its data frame, not by an event line the server does not write", () => {

@@ -78,6 +78,18 @@ cosign_calls() { sudo cat "$E2E_COSIGN_DIR/calls.log"; }
 contains() { # file words what
   grep -qF -- "$2" "$1" || fail "$3: $(tail -n 20 "$1")"
 }
+# The edge is in the host's network: ports 80 and 443 are held by the Caddy of this install, which the host's own list of
+# listeners says by process (not a proxy of Docker's, not anything else), and Docker publishes nothing.
+edge_listens() {
+  local edge_pid port listening
+  edge_pid=$(sudo docker inspect -f '{{.State.Pid}}' "$(cd "$DIR" && sudo docker compose ps -q caddy)")
+  for port in 80 443; do
+    listening=$(sudo ss -Hltnp "sport = :$port")
+    grep -q "pid=$edge_pid," <<<"$listening" || fail "port $port is not held by the Caddy of this install (process $edge_pid): $listening"
+    grep -q docker-proxy <<<"$listening" && fail "port $port is held through Docker's proxy"
+  done
+  [ -z "$(sudo docker port "$(cd "$DIR" && sudo docker compose ps -q caddy)")" ] || fail "Docker publishes ports of the edge"
+}
 compose_exec() { (cd "$DIR" && sudo docker compose exec -T dmz "$@"); }
 box_check() { compose_exec node dist-server/bot-box/box-check.js --public=none "$@"; }
 healthy_again() {
@@ -97,7 +109,8 @@ prepare_like_a_server() {
   for folder in / /opt /srv; do
     [ -d "$folder" ] || continue
     # A default ACL hands new folders under it modes no umask decides; a server has none.
-    if getfacl -p "$folder" 2>/dev/null | grep -q '^default:'; then
+    acl=$(getfacl -p "$folder" 2>/dev/null || true)
+    if grep -q '^default:' <<<"$acl"; then
       echo "CI host: $folder has a default ACL; removed, as on a server"
       sudo setfacl -b "$folder"
     fi
@@ -227,9 +240,10 @@ through_caddy() { # what happened
 install_until_https() { # evidence-file, then the installer's arguments
   install_run "$@"
   [ -s "$CA" ] || fetch_ca
-  compose_exec curl -sf --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{"ok":true}' || fail "the server does not answer on the edge's socket"
+  [ "$(compose_exec curl -sf --unix-socket /run/dmzbot/http.sock http://localhost/api/health || true)" = '{"ok":true}' ] || fail "the server does not answer on the edge's socket"
   [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $DOMAIN" http://127.0.0.1/)" = 308 ] || fail "Caddy does not redirect port 80 to HTTPS"
   through_caddy "the install"
+  edge_listens
 }
 env_has() { sudo grep -qxF -- "$1" "$DIR/.env"; }
 env_get() { sudo sed -n "s/^$1=//p" "$DIR/.env" | tail -n 1; }
@@ -291,7 +305,7 @@ edge_digest=$(e2e_registry_digest "$E2E_REPO-caddy:v$V1")
 for image in "$E2E_REPO:v$V1" "$E2E_REPO-caddy:v$V1"; do
   sudo grep -qxF "cosign verify --certificate-identity $(e2e_identity "$V1") --certificate-oidc-issuer $E2E_ISSUER $image" "$E2E_COSIGN_DIR/calls.log" || fail "the install did not ask for the signature of $image from docker.yml at v$V1"
 done
-if sudo grep -v '^cosign verify --certificate-identity [^ ]* --certificate-oidc-issuer [^ ]* [^ ]*$' "$E2E_COSIGN_DIR/calls.log" | grep -q .; then fail "the VM called cosign in a way other than verify with an identity and an issuer"; fi
+if [ -n "$(sudo grep -v '^cosign verify --certificate-identity [^ ]* --certificate-oidc-issuer [^ ]* [^ ]*$' "$E2E_COSIGN_DIR/calls.log" || true)" ]; then fail "the VM called cosign in a way other than verify with an identity and an issuer"; fi
 contains "$OUT/install.txt" "Both images are signed by this repository's docker.yml at v$V1." "the install did not say the images are signed"
 [ "$(sudo stat -c %a /etc/dmzbot/ghcr-token)" = 600 ] || fail "the GHCR token is readable by others"
 if grep -rqF ghp_e2e_token "$OUT"; then fail "the token is in the evidence"; fi
@@ -440,7 +454,8 @@ container=$(cd "$DIR" && sudo docker compose ps -q dmz)
 [ "$(sudo docker inspect -f '{{.AppArmorProfile}}' "$container")" = dmz-home-narrow ] || fail "the server does not run under the sandbox's AppArmor profile"
 [ "$(sudo docker inspect -f '{{.HostConfig.Privileged}} {{json .HostConfig.CapAdd}}' "$container")" = "false null" ] || fail "the server was given privileges"
 (cd "$DIR" && sudo docker compose logs dmz 2>&1) | grep -F "bot box: on (bubblewrap" || fail "the server did not start its bot box"
-sudo docker inspect -f '{{json .Config.Env}}' "$container" | grep -qF '"DMZ_BOT_BOX=required"' || fail "the server was not told the sandbox is required"
+box_env=$(sudo docker inspect -f '{{json .Config.Env}}' "$container")
+grep -qF '"DMZ_BOT_BOX=required"' <<<"$box_env" || fail "the server was not told the sandbox is required"
 status=$(sandbox_status)
 echo "Settings shows: $status"
 jq -e '.state == "on" and .required == true' <<<"$status" >/dev/null || fail "Settings does not show the sandbox on and required: $status"
@@ -494,9 +509,15 @@ grep -qi '^strict-transport-security: max-age=31536000' "$WORK/health-headers" |
 [ "$(code_of --get --data-urlencode "$ATTACK" "https://$DOMAIN/hooks/e2e")" = 403 ] || fail "the WAF does not block an attack on a hook"
 [ "$(code_of -b "$JAR" "https://$DOMAIN/api/identity/me")" = 200 ] || fail "the owner's session does not read /api/identity/me"
 [ "$(code_of -b "$JAR" --get --data-urlencode "$ATTACK" "https://$DOMAIN/api/identity/me")" = 403 ] || fail "the WAF does not block an attack on the identity's routes"
+# Detection writes to Caddy's log and blocks nothing: the attack on the API adds lines of the WAF's rules to that log. The log
+# is read whole, never piped into grep -q (which leaves at its first match and takes the reader down with SIGPIPE).
+caddy_log() { (cd "$DIR" && sudo docker compose logs --no-color caddy 2>&1) || true; }
+caddy_log_lines() { local log; log=$(caddy_log); grep -ci "xss\|libinjection\|anomaly" <<<"$log" || true; }
+before=$(caddy_log_lines)
 [ "$(code_of -b "$JAR" --get --data-urlencode "$ATTACK" "https://$DOMAIN/api/bots")" = 200 ] || fail "the WAF blocks on the API a session reaches, where it only detects"
-# Detection writes to Caddy's log and blocks nothing: the line is there.
-(cd "$DIR" && sudo docker compose logs caddy 2>&1) | grep -qi "xss\|libinjection\|anomaly" || fail "the WAF's detection left nothing in Caddy's log"
+sleep 2
+after=$(caddy_log_lines)
+[ "$after" -gt "$before" ] || fail "the WAF's detection left nothing in Caddy's log for the attack on /api/bots ($before rule lines before, $after after). The end of the log: $(caddy_log | tail -n 15)"
 echo "WAF: blocking on pages, hooks and identity; detection on /api/bots; off on health, files and the stream"
 
 step "the limit: the identity's writes are limited per address; everything else has only a wide one"
@@ -597,7 +618,8 @@ api GET /api/auth/session
 expect 401 "the session the backup held, after the restore"
 JAR=$WORK/owner-after-restore.jar
 sign_in
-compose_exec dmzbot identity audit verify | grep -q "whole" || fail "the audit chain is not whole after the restore"
+audit_result=$(compose_exec dmzbot identity audit verify)
+grep -q "whole" <<<"$audit_result" || fail "the audit chain is not whole after the restore"
 sudo rm -f "$archive"
 echo "the backup is encrypted and the restore ended every session; the owner signs in again with the password"
 
@@ -658,8 +680,10 @@ expect 200 "the owner's session after the update and its way back"
 step "the host keeps a record of docker exec, and of how long sign-ins are kept"
 compose_exec true
 sleep 2
-sudo auditctl -l | grep -q dmzbot-docker || fail "the audit rule for docker is not loaded"
-sudo ausearch -k dmzbot-docker -i -ts recent | grep -q 'docker' || fail "docker exec left no line in the audit log: $(sudo ausearch -k dmzbot-docker -i -ts recent 2>&1 | tail -n 5)"
+audit_rules=$(sudo auditctl -l)
+grep -q dmzbot-docker <<<"$audit_rules" || fail "the audit rule for docker is not loaded"
+audit_log=$(sudo ausearch -k dmzbot-docker -i -ts recent 2>&1 || true)
+grep -q 'docker' <<<"$audit_log" || fail "docker exec left no line in the audit log: $(tail -n 5 <<<"$audit_log")"
 sudo grep -qx "MaxRetentionSec=180day" /etc/systemd/journald.conf.d/dmzbot.conf || fail "the journal's retention is not 180 days"
 echo "docker exec is in the audit log (key dmzbot-docker)"
 
