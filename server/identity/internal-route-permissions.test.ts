@@ -35,7 +35,6 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
   ]],
   [["routines.create", "webhooks.create"], ["POST trigger-requests"]],
   ["off", [
-    "POST meetings/join", "POST meetings/status", "POST meetings/chat", "POST meetings/leave", "POST meetings/notes",
     "GET shared-computers", "POST shared-computers", "POST device/mcp", "POST phone/claim",
     "GET lent/mcp/files", "POST lent/mcp/files", "PUT lent/mcp/files", "PATCH lent/mcp/files", "DELETE lent/mcp/files",
   ]],

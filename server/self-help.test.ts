@@ -61,9 +61,10 @@ describe("about with a topic", () => {
   it("picks the page of a shared row whose name fits the topic, and ships every page a row names", () => {
     expect(routePage(routes, "team incidents")).toBe("team-incidents.md");
     expect(routePage(routes, "image generation")).toBe("image-generation.md");
-    expect(routePage(routes, "meeting notes")).toBe("meeting-notes.md");
+    expect(routedPages(routes), "no server joins meetings").not.toContain("meeting-notes.md");
+    expect(shipped).toContain("A bot cannot join a meeting");
     expect(routePage(routes, "shared departments")).toBe("team-sharing.md");
-    expect(routedPages(routes)).toEqual(expect.arrayContaining(["team-incidents.md", "image-generation.md", "meeting-notes.md", "byo-vps.md"]));
+    expect(routedPages(routes)).toEqual(expect.arrayContaining(["team-incidents.md", "image-generation.md", "byo-vps.md"]));
   });
 
   it("keeps the short names the routes table uses", () => {

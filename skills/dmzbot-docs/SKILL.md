@@ -72,10 +72,12 @@ a hand edit races the next save.
 | The same bots on more than one computer or a phone, an empty Inbox on a new device | `multi-device.md` |
 | Where a bot's files go, and how to get them out | `files.md`, `bot-box.md` |
 | Browser and computer control | `computer-use-integration.md`, `browser-packaging.md` |
-| Voice, images, meeting notes | `voice-mode.md`, `image-generation.md`, `meeting-notes.md` |
+| Voice, images | `voice-mode.md`, `image-generation.md` |
 
 ## Rules that hold everywhere
 
+- **There are no meeting notes here.** A bot cannot join a meeting to take
+  notes; it can write them from a transcript or rough notes the person gives it.
 - **Approval is per bot, not global**, and applies to that bot's next turn. Each
   level is a provider's own permission mode, passed through. A personal install
   starts at Full access; a hosted company workspace starts at Ask. A bot reading
