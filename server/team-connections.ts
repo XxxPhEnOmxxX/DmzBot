@@ -15,6 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } f
 import { join } from "node:path";
 import { z } from "zod";
 
+import { MAX_ALWAYS_ALLOW } from "./always-allow.ts";
 import { emailStoreChanged } from "./email/store.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { AppConfig } from "./config.ts";
@@ -147,6 +148,13 @@ const grantsSchema = z.object({
 });
 type GrantsFile = z.infer<typeof grantsSchema>;
 const GRANTS_FILE = "grants.json";
+/** The tools each person told a bot to stop asking about, on their own servers: by person, bot and server. */
+const toolGrantsSchema = z.object({
+  v: z.literal(1),
+  people: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.array(z.string())))).default({}),
+});
+type ToolGrantsFile = z.infer<typeof toolGrantsSchema>;
+const TOOL_GRANTS_FILE = "tool-grants.json";
 const projectAppsSchema = z.object({
   v: z.literal(1),
   /** Which project key the Sessions and waiting removals below were made with: a short hash, never the key. */
@@ -331,6 +339,34 @@ export class PeopleConnections {
     this.write(GRANTS_FILE, file);
   }
 
+  private toolGrantsFile(): ToolGrantsFile {
+    return this.read<ToolGrantsFile>(TOOL_GRANTS_FILE, toolGrantsSchema, { v: 1, people: {} });
+  }
+  toolGrants(person: string, botId: string): string[] {
+    return Object.values(this.toolGrantsFile().people[person]?.[botId] ?? {}).flat();
+  }
+  /** False when this person already has as many on this bot as a bot's own list takes. */
+  addToolGrant(person: string, botId: string, server: string, key: string): boolean {
+    if (!PERSON.test(person)) throw new Error("invalid person");
+    const file = this.toolGrantsFile();
+    const servers = file.people[person]?.[botId] ?? {};
+    if (servers[server]?.includes(key)) return true;
+    if (Object.values(servers).flat().length >= MAX_ALWAYS_ALLOW) return false;
+    file.people[person] = { ...file.people[person], [botId]: { ...servers, [server]: [...(servers[server] ?? []), key] } };
+    this.write(TOOL_GRANTS_FILE, file);
+    return true;
+  }
+  /** A server's grants: one person's, or everyone's. */
+  dropToolGrants(server: string, person?: string): void {
+    const file = this.toolGrantsFile();
+    let changed = false;
+    for (const [owner, bots] of Object.entries(file.people)) {
+      if (person !== undefined && owner !== person) continue;
+      for (const servers of Object.values(bots)) if (Object.hasOwn(servers, server)) { delete servers[server]; changed = true; }
+    }
+    if (changed) this.write(TOOL_GRANTS_FILE, file);
+  }
+
   /** The member's own apps, when they have connected any: their Composio user in the team's project. */
   appsAccess(person: string, purpose?: "removal"): PersonAppsAccess | null {
     // Taking a connection away never waits for the server to be able to hold one.
@@ -440,6 +476,7 @@ export class PeopleConnections {
   }
   /** An MCP server was removed: every person's key and sign-in for it go too. */
   forgetServer(name: string): void {
+    this.dropToolGrants(name);
     const file = this.keys();
     let changed = false;
     for (const record of Object.values(file.people)) if (record.servers[name]) { delete record.servers[name]; changed = true; }
@@ -459,7 +496,7 @@ export class PeopleConnections {
     const oauth = existsSync(join(this.dir, "mcp-oauth")) ? readdirSync(join(this.dir, "mcp-oauth")).map((name) => name.replace(/\.json$/, "")) : [];
     return [...new Set([
       ...Object.keys(this.stored("project-apps.json", projectAppsSchema)?.people ?? {}),
-      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...oauth, ...github, ...email,
+      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...Object.keys(this.toolGrantsFile().people), ...oauth, ...github, ...email,
     ])].filter((person) => PERSON.test(person));
   }
 
@@ -477,6 +514,8 @@ export class PeopleConnections {
     if (keys.people[person]) { delete keys.people[person]; this.write("mcp-keys.json", keys); }
     const grants = this.grants();
     if (grants?.people[person]) { delete grants.people[person]; this.write(GRANTS_FILE, grants); }
+    const remembered = this.toolGrantsFile();
+    if (remembered.people[person]) { delete remembered.people[person]; this.write(TOOL_GRANTS_FILE, remembered); }
     // Each sign-in is dropped here at once; telling its provider comes after, and its failure keeps nothing.
     const revoked = PERSON.test(person) && existsSync(join(this.dir, "mcp-oauth", `${person}.json`)) ? this.oauth(person).signOutAll() : null;
     this.managers.get(person)?.dispose();

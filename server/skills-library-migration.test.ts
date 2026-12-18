@@ -12,6 +12,7 @@ const library = await import("./skill-library.ts");
 const skills = await import("./skills.ts");
 const { skillsSystemPrompt } = await import("./skills-index.ts");
 const migration = await import("./skills-library-migration.ts");
+const { listMigratableSkills } = await import("./skills-migratable.ts");
 const { workspaceDir } = await import("./workspace.ts");
 
 const SKILL = (name: string, body = "Do the thing.") =>
@@ -422,7 +423,7 @@ describe("skills library rollback", () => {
 
     skills.installSkill(botA, "private:test", [{ path: "SKILL.md", content }]);
     skills.setSkillEnabled(botA, name, true);
-    const [copy] = skills.listMigratableSkills(botA);
+    const [copy] = listMigratableSkills(botA);
     migration.archiveSkillDirectory(
       copy!.directory!,
       library.libraryArchiveDirectory(library.skillsLibraryRoot(), botA, name),
@@ -447,7 +448,7 @@ describe("skills library rollback", () => {
     if ("error" in staged) throw new Error(staged.error);
     expect(skills.applyStagedSkillWrite(botA, staged.id)).toMatchObject({ name });
 
-    const [copy] = skills.listMigratableSkills(botA);
+    const [copy] = listMigratableSkills(botA);
     expect(skills.readManifest(botA)[name]!.storageRevision).toBeTruthy();
     expect(copy!.directory).toContain(join("skills", ".revisions"));
     migration.archiveSkillDirectory(

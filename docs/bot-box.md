@@ -48,6 +48,12 @@ pastes the redirect from another computer the server writes the callback's port 
 request through it. Only the server ever chooses the port, the box reaches nothing new on the host, and the server never
 connects to a path inside the box.
 
+In server mode the same relay carries the preview (ADR 0012, 5.8): each engine's box that runs one conversation gets its own
+relay, and the bot's browser reaches `localhost:<port>` in that box through it (`server/bot-box/preview.ts`, at the browser
+gate). The box answers with one byte once the port is open, so a closed port is refused at once; ports below 1024 and the
+box's own gates are never reached, 64 connections at most per box, and a box with a relay always uses the Node bridge, not
+`socat`. A process several conversations share (OpenCode's) has no preview.
+
 ## When it is on
 
 `server/bot-box/detect.ts`: on by default on a Cloud home (`DMZ_CLOUD_ROLE=home` or `team`), tried by default in the

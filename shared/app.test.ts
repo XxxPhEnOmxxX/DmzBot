@@ -81,6 +81,11 @@ describe("fallback text", () => {
     expect(appBlockedText("server-removed", "Debug")).toBe("Debug is no longer connected");
     expect(appBlockedText("too-large")).toBe("This app is too large to store");
   });
+
+  it("says a screen that uses one person's own account is theirs, and where they connect it again", () => {
+    expect(appBlockedText("not-yours", "Notes")).toBe("This screen uses someone else's own account on Notes");
+    expect(appBlockedText("disconnected", "Notes")).toBe("Connect your own Notes again, in My connections");
+  });
 });
 
 describe("utf8Bytes", () => {

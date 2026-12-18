@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 
 import { botOwner } from "../../shared/bot-owner.ts";
 import { audienceMember, type Audience, layerId, memberAudience } from "../audience.ts";
-import { readMemoryJournal } from "../memory-journal.ts";
+import { memoryJournalPending, readMemoryJournal } from "../memory-journal.ts";
 import { personKey } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import type { Store } from "../store.ts";
@@ -56,13 +56,15 @@ export function createBotDeleteRefusal(deps: BotDeleteRefusalDeps) {
       && ![routine.createdBy, deps.routineHome(routine.id)].every((person) => person === undefined || person === null || person === owner))) return true;
     if (deps.webhooks().some((hook) => hook.botId === botId && hook.createdBy !== owner)) return true;
 
-    // What the bot wrote down for another person, which outlives their conversations.
+    // What the bot wrote down for another person, which outlives their conversations: a change already accepted counts
+    // while its journal row is still on its way to the disk.
     const prefix = layerId(botId, memberAudience(""));
     let folders: string[] = [];
     try {
       folders = readdirSync(dirname(workspaceDir(botId)));
     } catch {}
-    return folders.some((name) => name.startsWith(prefix) && name !== `${prefix}${owner}` && readMemoryJournal(name, 1).length > 0);
+    return folders.some((name) => name.startsWith(prefix) && name !== `${prefix}${owner}`
+      && (memoryJournalPending(name) || readMemoryJournal(name, 1).length > 0));
   }
 
   return function deleteRefusal(auth: RequestAuth, botId: string): { error: string } | null {

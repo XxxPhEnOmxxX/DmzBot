@@ -243,13 +243,15 @@ function connectorServiceLabel(slug: string): string {
     .join(" ");
 }
 
-export function customMcpPrompt(names: string[], off: ReadonlyArray<{ name: string; error: string; key?: boolean }> = []): string {
+export function customMcpPrompt(names: string[], off: ReadonlyArray<{ name: string; error: string; key?: boolean }> = [], eachPersons: readonly string[] = []): string {
   const list = names.map((name) => `"${name}"`).join(", ");
   const mounted = names.length === 0 ? "" : ` The user also added ${names.length === 1 ? "an MCP server" : "MCP servers"} for you: ${list}. Use their available tools under the engine's normal approval rules.`;
   const left = off.map(({ name, error, key }) => (key
     ? ` The MCP server "${name}" is off for you: ${error} If you need it, ask for the key with request_credential (delivery ref) and send the secretRef with mcp_server action update.`
     : ` The MCP server "${name}" is off for you because it doesn't start for you (${error}); it is tried again on its own.`)).join("");
-  return mounted + left;
+  const quoted = eachPersons.map((name) => `"${name}"`);
+  const theirs = quoted.length === 0 ? "" : ` ${quoted.length === 1 ? `${quoted[0]} is` : `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)} are`} each person's own: it works in the chat of the person who connected it, with their own account.`;
+  return mounted + theirs + left;
 }
 /** At Full access nothing a bot can settle waits on the person; the cheapest way to find something out
  * comes first, and the person last. */

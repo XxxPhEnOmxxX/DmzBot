@@ -24,7 +24,9 @@ import {
   updateLibrarySkill,
 } from "./skill-library.ts";
 import { archiveSkillDirectory, readPendingAssignments, writePendingAssignments } from "./skills-library-migration.ts";
-import { listMigratableSkills, listSkills, preparedLearnedSkill, removeManifestEntry, STAGED_SKILL_FILE_MAX_BYTES } from "./skills.ts";
+import { listSkills, preparedLearnedSkill, removeManifestEntry, STAGED_SKILL_FILE_MAX_BYTES } from "./skills.ts";
+import { ownedSkillRefusal } from "./skills-owner-view.ts";
+import { listMigratableSkills } from "./skills-migratable.ts";
 import type { SkillShareRecord } from "../shared/skill-request.ts";
 
 export type ShareLearnedSkillsMode = "off" | "ask" | "auto";
@@ -245,6 +247,7 @@ export function shareLearnedSkill(args: {
   let library: SkillShareRecord["library"];
   if (copy) {
     if (args.expectSha256 !== undefined && copy.sha256 !== args.expectSha256) return changed;
+    if (copy.owner !== undefined) return { error: ownedSkillRefusal(name) };
     if (!copy.source.startsWith(LEARN_SOURCE_PREFIX)) return { error: `"${name}" was imported, not learned — only learned skills are shared` };
     if (!copy.intact || !copy.directory) return { error: "the stored SKILL.md is missing or changed after review" };
     if (!copy.enabled) return { error: `"${name}" is switched off` };

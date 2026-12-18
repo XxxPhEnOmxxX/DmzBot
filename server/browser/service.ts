@@ -805,6 +805,11 @@ export class BrowserService {
     return person && profile?.driverBot ? { person, bot: profile.driverBot } : null;
   }
 
+  /** Whether a person has a view of this session's browser open now. */
+  watched(session: string): boolean {
+    return (this.#bySession(session)?.hub.size ?? 0) > 0;
+  }
+
   /** The address of the tab in front of this session's running browser; never starts one, and none while it closes or is cut off. */
   pageUrl(session: string): string | null {
     const profile = this.#bySession(session);
