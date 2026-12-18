@@ -1305,3 +1305,9 @@ Desenho de 18/12 (etapa 1, só leitura), aceito pelo Chefe no mesmo dia. Um PR s
 ### Decisões do Chefe (18/12)
 
 `browser` e `sentinel` ficam; `connect` sai inteiro e `whoami` fica só com token; `serve` fica enxuto; `actor:"cli"` fica em `identity/cli.ts`.
+
+### Atualização do desenho (18/12, depois do reinício)
+
+- **`bots pause`, `bots resume` e `stop --all` ficam** no CLI, com a credencial de operador da 2026-12-17-42 (só dentro do contêiner, `--as` obrigatório). Decisão do usuário: `decisions.md#pausar-e-parar-pelo-cli-com-operador`. O código entra no 4b.5, não no passo 5; o passo 5 só ajusta o texto de ajuda e a documentação do CLI (`docs/headless-cli.md`). Isso corrige a lista "Ficam" acima, que os dava como verbos com token.
+- **`new-bot --section` (achado da exec-lote-e):** com token responde "section is an admin's to set". Desenho: o CLI recusa a flag antes de chamar o servidor, com mensagem que aponta a tela (Barra lateral, seções). Não ampliar o caminho do operador: é caminho privilegiado, e a 17-42 o limita a `team apply|export`. Se o Chefe preferir cobrir pelo operador, é código do 4b.5, não do passo 5. Teste vermelho em `headless/commands`/`args`: `new-bot X --section S` sai com 2 (uso) e a mensagem, sem requisição.
+- **Prova de ponta a ponta `send` + `wait` (achado da exec-lote-e):** hoje só o `send` está em `identity/headless-cli-send.e2e`. O passo 5 acrescenta o `wait` a esse e2e, com o bot de apoio e o motor falso: `send` com `--send-id`, depois `wait` até o fim do turno, exit 0 e resposta lida. Vale antes e depois da retirada (prova de que `run`/`wait` seguem iguais). Sem teste novo de produto; só cobertura.
