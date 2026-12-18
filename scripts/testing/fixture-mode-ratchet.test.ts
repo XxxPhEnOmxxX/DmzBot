@@ -171,7 +171,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/thread-memory.e2e.test.ts",
   "server/usage-attribution.e2e.test.ts",
   "server/verification-fixture.e2e.test.ts",
-  "server/workspace-backup-workflow.test.ts",
   "server/x-research.e2e.test.ts",
 ];
 

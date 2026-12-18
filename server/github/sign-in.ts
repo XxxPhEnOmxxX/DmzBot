@@ -4,8 +4,8 @@
 //
 // One sign-in per audience: `owner` in local mode (the server's one), in <data>/github/owner/; in server mode (`team`)
 // each person's own, by their person key, in <data>/people-connections/github/<key>/, with a pasted token beside it
-// (person-tokens.ts). config/ is gh's config with the token, home/ gh's HOME. The data folder is never in a bot's box, and
-// both places are kept out of backups (workspace-backup-policy.ts). A token is never logged, never in a route's answer and
+// (person-tokens.ts). config/ is gh's config with the token, home/ gh's HOME. The data folder is never in a bot's box.
+// A token is never logged, never in a route's answer and
 // never in a bot's environment: server code asks githubToken() for it.
 //
 // Nothing here runs at start-up and nothing runs on a timer. A login lives in memory only: after a restart it is gone

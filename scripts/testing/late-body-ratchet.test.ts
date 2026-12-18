@@ -24,7 +24,6 @@ const EXEMPT: Record<string, string> = {
   "server/routes/update-check.ts": "a swallowed refusal answers 400",
   "server/routes/usage-caps.ts": "a swallowed refusal answers 400",
   "server/webhook-ingress.ts": "a webhook's own secret, no session",
-  "server/workspace-backup-http.ts": "asks its own check() after the body, and is off in server mode",
 };
 
 const sources = (): string[] => execFileSync("git", ["ls-files", "server"], { cwd: ROOT, encoding: "utf8" })

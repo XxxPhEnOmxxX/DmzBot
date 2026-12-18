@@ -260,29 +260,19 @@ if (listening) {
   }
 }
 
-// An HTTP export must actually start the bundled worker outside the checkout.
-// Existence checks alone cannot catch an unbundled transitive dependency.
-let backupReport = null;
+// SECURITY.md's loopback promise has two halves. First: the packaged desktop's own loopback may run a public mutation.
+const createBot = (targetPort) => fetch(`http://127.0.0.1:${targetPort}/api/bots`, {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ name: "Package smoke" }), signal: AbortSignal.timeout(30_000),
+});
+let ownerTrustReport = null;
 if (listening) {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/workspace-backup/export`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password: "packaged-fixture-password-only" }), signal: AbortSignal.timeout(30_000),
-    });
-    assert.equal(response.status, 200, "Packaged backup worker did not export successfully");
-    const archive = await response.json();
-    assert.equal(archive.summary.format, "dmzbot.workspace-backup");
-    const download = await fetch(`http://127.0.0.1:${port}/api/workspace-backup/download/${archive.id}`);
-    assert.equal(download.status, 200);
-    const bytes = Buffer.from(await download.arrayBuffer());
-    assert.equal(bytes.length, archive.bytes);
-    assert.equal(bytes.subarray(0, 16).toString(), "DMZ-WORKSPACE-1\n");
-    backupReport = { ok: true, bytes: bytes.length };
-  } catch (error) { backupReport = { error: String(error) }; }
+    ownerTrustReport = { createStatus: (await createBot(port)).status };
+  } catch (error) { ownerTrustReport = { error: String(error) }; }
 }
 
-// SECURITY.md's loopback promise has two halves. The backup export above proves the
-// packaged desktop's own loopback may run a public mutation. The other half: the same
+// The other half: the same
 // request is refused when the server runs where "local" includes every bot's shell. Start
 // the same bundle again at service trust and check both sides of that gate.
 let serviceTrustReport = null;
@@ -310,11 +300,7 @@ if (listening) {
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
     const healthStatus = serving ? (await fetch(`http://127.0.0.1:${servicePort}/api/health`, { signal: AbortSignal.timeout(10_000) })).status : null;
-    const mutation = await fetch(`http://127.0.0.1:${servicePort}/api/workspace-backup/export`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password: "packaged-fixture-password-only" }), signal: AbortSignal.timeout(15_000),
-    });
-    serviceTrustReport = { serving, healthStatus, exportStatus: mutation.status };
+    serviceTrustReport = { serving, healthStatus, createStatus: (await createBot(servicePort)).status };
   } catch (error) {
     serviceTrustReport = { error: String(error) };
   } finally {
@@ -508,12 +494,12 @@ if (!headlessReport || headlessReport.error || headlessReport.doctor.body?.serve
 }
 
 const count = Object.keys(proxyReport.resolved).length;
-if (!backupReport?.ok) {
-  console.error("the packaged backup worker failed its encrypted export smoke:", backupReport);
+if (ownerTrustReport?.createStatus !== 201) {
+  console.error("the packaged desktop's own loopback could not run a public mutation:", ownerTrustReport);
   process.exit(1);
 }
 if (!serviceTrustReport || serviceTrustReport.error || serviceTrustReport.serving !== true ||
-  serviceTrustReport.healthStatus !== 200 || serviceTrustReport.exportStatus !== 403) {
+  serviceTrustReport.healthStatus !== 200 || serviceTrustReport.createStatus !== 403) {
   console.error("the packaged server's loopback trust gate did not hold at service trust:", serviceTrustReport);
   process.exit(1);
 }
@@ -522,7 +508,6 @@ console.log(`all ${count} spawned proxy paths resolve inside the packaged server
 console.log("packaged MCP stdio server reached the API and flushed its final frames ✓");
 console.log("packaged dmzbot doctor and bots answered from the bundle ✓");
 console.log(`packaged server listed and served its ${startersReport.served} starter apps on a fresh data folder ✓`);
-console.log("packaged backup worker exported an encrypted archive ✓");
 console.log("packaged loopback trust gate: health serves, a public mutation is refused at service trust ✓");
 if (launcherReport) console.log("packaged container launcher ran the server as its child and stopped it cleanly ✓");
 if (desktopEntryReport) console.log(`packaged desktop entry started the server twice on its compile cache (${desktopEntryReport.starts[0].cached.length} entries) ✓`);
