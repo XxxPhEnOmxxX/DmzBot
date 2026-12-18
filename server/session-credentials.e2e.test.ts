@@ -13,7 +13,7 @@ const jsonl = (path: string) => existsSync(path)
 const withBrowser = process.platform !== "win32";
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer();
+  const session = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const { dataDir, url, logPath } = session.info;
   let server: ChildProcess | undefined;
   try {
@@ -53,7 +53,7 @@ async function fixture(test: (f: any) => Promise<void>) {
       fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: {
-        ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port)),
+        ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port), { serverMode: false }),
         ...(withBrowser ? { DMZ_AGENT_BROWSER_PATH: browser } : {}),
       },
       stdio: ["ignore", log, log],
