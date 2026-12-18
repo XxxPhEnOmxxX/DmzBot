@@ -166,7 +166,11 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // A narrow window keeps the bots behind the menu button: open it when the row is not there.
     await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); if (!row) document.querySelector('button[aria-label="Open bot list"]')?.click(); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => evaluate("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
-    if (!thread || (await text()).includes(thread)) return;
+    if (!thread) return;
+    // Simple mode: a bot's main conversation is the bot's own row, not a row in its thread list. When the request is in the
+    // chat that row opened, that is the conversation.
+    const inMain = await expect.poll(async () => (await text()).includes(thread), { timeout: 8_000, interval: 300 }).toBe(true).then(() => true, () => false);
+    if (inMain) return;
     await evaluate(`document.querySelector('button[aria-label="Expand ${bot} threads"]')?.click(); true`);
     const openThread = () => evaluate(`(() => { const botRow = document.querySelector('[data-sidebar-bot-row="${id}"]'); const row = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === ${JSON.stringify(thread)} && (botRow.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)); row?.click(); return Boolean(row); })()`);
     try {
