@@ -259,8 +259,6 @@ export interface RoutineManagerOptions {
   checks?: RoutineChecks;
   /** routines.json became readable again while this process ran, and its routines are loaded. */
   onReadable?: () => void;
-  /** This copy is frozen by a move to another home (move-freeze.ts): nothing here is turned back on. */
-  moveFrozen?: () => boolean;
   /** The machine this runs on, so a run another machine holds a lease on is told from one this machine left behind. */
   home?: { machine?: string };
   /** Whether the run's conversation has a turn working or about to start; null when that cannot be told. Without it no run is taken for lost. */
@@ -332,7 +330,7 @@ export class RoutineManager {
       }
       cut.push(cloneRun(run));
     }
-    const look = !this.noStartOffsChecked && this.options.moveFrozen?.() !== true;
+    const look = !this.noStartOffsChecked;
     const back = look ? turnBackOn(this.routines, this.runs, this.holds[0], this.now(), (schedule, now) => this.initialOccurrence(schedule, now)) : [];
     // The look is noted with the next save: reading a file in which nothing changes writes nothing.
     if (look) { this.noStartOffsChecked = true; this.turnedBackOn = back.filter((routine) => routine.enabled); } this.ledger.observe(this.routines, this.runs.map(occurrenceRow), false)();

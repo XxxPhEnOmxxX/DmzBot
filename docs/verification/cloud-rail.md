@@ -63,7 +63,7 @@ Nothing here needs a real DmzBot Cloud account, a payment or the Electron app.
   transparency, none with forced colours); no colour, no tint. Every place
   starts plain. Settings → Appearance changes it with the same six swatches,
   the plain one named None: a Cloud's on the Admin
-  (`PATCH /api/cloud/desktop/clouds/:id`, its owner or its team's admins; a
+  (on the Cloud's side, its owner or its team's admins; a
   member sees it locked), This computer's and a server's connected by hand in
   this app (`environments.json`: This computer's as `localColor`, beside the
   saved places, whether or not the app is signed in). An Admin without that

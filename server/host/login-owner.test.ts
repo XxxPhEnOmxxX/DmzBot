@@ -1,18 +1,16 @@
 // Whose a saved login is on a server (2026-12-17-38), in the places a turn's tools do not reach: saving, "use a saved
-// one", and what leaves the computer.
+// one", and what the company's lists show.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { loginPlace } from "../../shared/logins.ts";
-import { loginFingerprints } from "../cloud-send-verify.ts";
 import { createSignInVaultChoices } from "../vault/choices.ts";
 import { TEAM_READER, VaultStore } from "../vault-store.ts";
 
 const ANA = `p_${"a".repeat(22)}`, BIA = `p_${"b".repeat(22)}`;
 const readerOf = (person: string | null) => ({ person, team: true });
-const NONCE = "n".repeat(43);
 
 function store() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-login-owner-"));
@@ -35,11 +33,10 @@ describe("a person's own saved login", () => {
     expect(vault.usableFor("portal.test", "b1").map((one) => one.password)).toEqual(["company-1"]);
   });
 
-  it("stays on this computer: Send to My Cloud compares the company's alone", () => {
+  it("is in neither the company's change record nor its list", () => {
     const { vault, save } = store();
     save("ana-1", ANA);
     expect(vault.changes()).toEqual([]);
-    expect(loginFingerprints(NONCE, vault)).toEqual({});
     expect(vault.list(TEAM_READER)).toEqual([]);
   });
 

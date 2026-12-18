@@ -67,8 +67,6 @@ export interface ProactiveDeps {
   };
   registry: { get(instanceId: string): { driverKind: string; adapter: ProviderAdapter } | null | undefined };
   dataDir: string;
-  /** This computer's bots moved to My Cloud: nothing here is changed. */
-  frozen?: () => boolean;
   routines(): RoutineManager | null;
   /** The model a routine's next run works on when it is not the bot's own (a continued conversation's, or the routine's own). */
   routineModel?: (routine: Routine) => ModelSelection | undefined;
@@ -288,7 +286,7 @@ export function createProactive(deps: ProactiveDeps) {
     const manager = deps.routines();
     const bot = owner();
     // Server mode has no shared watch: it read the place's apps into a brief of everyone's routines.
-    if (people || deps.frozen?.() || !manager || !bot) return null;
+    if (people || !manager || !bot) return null;
     try {
       handOver(manager, bot);
     } catch (error) {

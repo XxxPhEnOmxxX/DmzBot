@@ -201,26 +201,6 @@ describe("routines an earlier version turned off after three cloud-computer star
     expect(h.disk()).toMatchObject({ noStartOffsChecked: true });
   });
 
-  it("are left alone while this copy is frozen by a move, and looked for at the first start after the freeze lifts", () => {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
-    const file = join(dir, "routines.json");
-    writeFileSync(file, JSON.stringify({ version: 1, routines: [saved("switched-off")], runs: failures("switched-off") }));
-    const h = harness(START + 7 * HOUR, file);
-    let frozen = true;
-    h.options.moveFrozen = () => frozen;
-    h.restart();
-    // The first manager, made before the option was set, did the look: put the file back as the frozen copy holds it.
-    h.manager.close();
-    writeFileSync(file, JSON.stringify({ version: 1, routines: [saved("switched-off")], runs: failures("switched-off") }));
-    h.manager = new RoutineManager(h.options);
-    expect(h.routine()).toMatchObject({ enabled: false });
-    expect(h.manager.takeTurnedBackOn()).toEqual([]);
-    h.manager.markAllSeen();
-    expect(h.disk()).not.toHaveProperty("noStartOffsChecked");
-    frozen = false;
-    expect(h.restart().listRoutines()[0]).toMatchObject({ enabled: true });
-  });
-
   it("stay off when the switch-off is more than thirty days old, or when a workspace restore has stamped them since", () => {
     const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
     const file = join(dir, "routines.json");
