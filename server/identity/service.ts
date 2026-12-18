@@ -6,7 +6,6 @@ import { hostname } from "node:os";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { SensitiveAction } from "../../shared/identity/sensitive-actions.ts";
 import type { SessionEndReason } from "../../shared/session-end.ts";
-import { SHELL_API } from "../../shared/shell-api.ts";
 import { loadConfig } from "../config.ts";
 import { json } from "../harness/http.ts";
 import { isProxied, parseCookies, useIdentityGate } from "../request-auth.ts";
@@ -184,7 +183,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
       }
       if (method === "GET" && isProxied(req)) {
         if (path === "/.well-known/dmzbot/environment") {
-          json(res, 200, { environmentId, label: serverName(), capabilities: { remoteSessions: true, identity: true }, shellApi: { ...SHELL_API } });
+          json(res, 200, { environmentId, label: serverName(), capabilities: { remoteSessions: true, identity: true } });
           return true;
         }
       }
