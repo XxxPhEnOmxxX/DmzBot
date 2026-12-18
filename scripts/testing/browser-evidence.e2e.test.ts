@@ -303,7 +303,13 @@ describe("recorded browser steps through the real server", () => {
       expect(listed.body.steps[1]).toMatchObject({ botId: bot.id, botName: "Visitor", threadId: bot.threadId, action: 'Clicked the element "#signup"' });
       const image = await api("GET", listed.body.steps[1].imageUrl);
       expect(image).toMatchObject({ status: 200, type: "image/jpeg" });
-      expect(jpegSize(image.body as Buffer)).toEqual({ width: 1280, height: 720 });
+      // The picture is the page the step recorded: its viewport, less a scrollbar (the server's Chrome window is not 1280x720).
+      const { w, h, dpr } = listed.body.steps[1].page.viewport;
+      const size = jpegSize(image.body as Buffer)!;
+      expect(size.width).toBeLessThanOrEqual(Math.round(w * dpr));
+      expect(size.width).toBeGreaterThan(Math.round(w * dpr) - 20);
+      expect(size.height).toBeLessThanOrEqual(Math.round(h * dpr));
+      expect(size.height).toBeGreaterThan(Math.round(h * dpr) - 20);
       const archive = await api("GET", `/api/threads/${bot.threadId}/evidence.tar`);
       expect(archive).toMatchObject({ status: 200, type: "application/x-tar" });
       expect((archive.body as Buffer).toString("latin1")).toMatch(/step-\d{6}\.jpg/u);
