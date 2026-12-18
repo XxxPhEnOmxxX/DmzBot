@@ -691,6 +691,18 @@ audit_diagnosis() {
   pid=$(sudo auditctl -s 2>/dev/null | sed -n 's/^pid \([0-9][0-9]*\)$/\1/p')
   echo "--- the process that holds the audit channel: ${pid:-none}"
   if [ -n "$pid" ] && [ "$pid" != 0 ]; then sudo ps -o pid,comm,args -p "$pid" 2>&1 || true; fi
+  echo "--- the docker the rule watches, and the docker this run calls"
+  echo "command -v docker: $(command -v docker); as root: $(sudo sh -c 'command -v docker'); readlink -f: $(readlink -f "$(command -v docker)")"
+  sudo stat -c '%n inode %i, changed %z, modified %y' "$(readlink -f "$(command -v docker)")" 2>&1 || true
+  echo "lines with the key in audit.log: $(sudo grep -c dmzbot-docker /var/log/audit/audit.log 2>&1 || true); in ausearch with no time limit: $(sudo ausearch -k dmzbot-docker 2>&1 | grep -c '^type=' || true)"
+  echo "--- a probe: does this kernel audit an execve at all? (a rule of its own, taken away after)"
+  sudo auditctl -a always,exit -F arch=b64 -S execve -k dmzbot-probe 2>&1 || true
+  sudo "$(readlink -f "$(command -v docker)")" --version >/dev/null 2>&1 || true
+  sudo /bin/true
+  sleep 2
+  sudo ausearch -k dmzbot-probe -i 2>&1 | tail -n 6 || true
+  echo "the watched docker, run just now, in the audit log: $(sudo ausearch -k dmzbot-docker -i -ts recent 2>&1 | grep -c '^type=' || true) records"
+  sudo auditctl -d always,exit -F arch=b64 -S execve -k dmzbot-probe 2>&1 || true
   echo "--- the audit log's end, and the kernel's lines about audit"
   sudo tail -n 15 /var/log/audit/audit.log 2>&1 || true
   sudo journalctl -k --no-pager 2>&1 | grep -i audit | tail -n 10 || true

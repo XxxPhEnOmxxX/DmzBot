@@ -51,8 +51,8 @@ describe("the e2e's contract with the VM", () => {
   it("shows, when docker exec left no line in the audit log, what the host's audit says, to tell the runner from the product", () => {
     const step = run.slice(run.indexOf("the host keeps a record of docker exec"), run.indexOf("step \"the data's file system"));
     expect(step).toContain("audit_diagnosis");
-    const diagnosis = run.slice(run.indexOf("audit_diagnosis() {"), run.indexOf("audit_diagnosis() {") + 1400);
-    for (const word of ["systemctl status auditd", "journalctl -u auditd", "augenrules --load", "auditctl -s", "auditctl -l", "/var/log/audit/audit.log", "journalctl -k", "ps -o pid,comm,args -p"]) expect(diagnosis, word).toContain(word);
+    const diagnosis = run.slice(run.indexOf("audit_diagnosis() {"), run.indexOf("audit_diagnosis() {") + 3200);
+    for (const word of ["systemctl status auditd", "journalctl -u auditd", "augenrules --load", "auditctl -s", "auditctl -l", "/var/log/audit/audit.log", "journalctl -k", "ps -o pid,comm,args -p", "command -v docker", "readlink -f", "grep -c dmzbot-docker /var/log/audit/audit.log", "-k dmzbot-probe", "-S execve"]) expect(diagnosis, word).toContain(word);
     // It runs when the log has no line, before the failure ends the run; the check itself stays.
     expect(step.indexOf("audit_diagnosis")).toBeLessThan(step.indexOf("docker exec left no line in the audit log"));
     expect(step).toContain("docker exec left no line in the audit log");
