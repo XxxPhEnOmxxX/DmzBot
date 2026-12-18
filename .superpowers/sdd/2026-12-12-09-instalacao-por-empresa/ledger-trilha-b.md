@@ -233,3 +233,39 @@ Branch: `dev/2026-12-12-09-instalacao-b`, a partir da `origin/main` `4854a985`. 
     - o fake responde `{"ok":true}` só pelo socket e ganhou os comportamentos `no-edge` e `edge-other`;
     - o `compose.yaml` substituto do e2e de update (layout `installer`) ganhou o socket, o modo servidor e o healthcheck novo, porque sem eles a pergunta nova quebraria esse e2e na CI. Ele não roda na VM, que não tem Docker.
   - **Fora:** o healthcheck do Dockerfile (trilha A, com o #5), o `docker.yml`, o Podman e os compose do e2e da VM (`deploy/e2e/run.sh`, Tarefa 8).
+
+## Tarefa 5 (verificação e credencial do GHCR na VM)
+
+### Decisões de implementação
+
+- **`deploy/lib/verify.sh` (novo, POSIX sh, carregado pelo `install.sh` e pelo `update.sh`):**
+  - cosign `v3.1.6`, sha256 `318a99ad…94c6` (do `cosign-linux-amd64`, o da Tarefa 0 da trilha A), atribuídos no arquivo sem `${…:-}`: nada do ambiente os troca. O download vem do release do sigstore, é gravado ao lado do destino e só fica se o checksum bate. Um cosign já no lugar com o checksum certo não é baixado de novo; um com outro checksum é substituído. Só `x86_64`.
+  - `image_verify COSIGN IMAGEM VERSÃO` roda `cosign verify --certificate-identity https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/tags/v<versão> --certificate-oidc-issuer https://token.actions.githubusercontent.com <imagem>` (identidade exata, sem regexp, sem flag que pule o log de transparência) e devolve `repo@sha256:…` pelo **digest que o cosign verificou**: é o único nome que o chamador usa depois. Uma imagem pedida por digest só passa se for o digest verificado; resposta com zero ou mais de um digest é recusa. Falha = recusa com o motivo do cosign, sem segunda tentativa.
+  - Token: `ghcr_token_store ORIGEM DESTINO` lê de arquivo ou de `-` (entrada padrão), exige uma linha de letras, dígitos e `_`, grava em `/etc/dmzbot/ghcr-token` (600; a pasta, 700 quando é criada aqui; `prepare-host.sh` a deixa 755 depois, o arquivo segue 600). `ghcr_login` roda `docker login ghcr.io -u dmzbot --password-stdin <arquivo`. O token nunca é argumento nem é impresso.
+- **Como o digest sai da versão (sem rede insegura):** a versão (`--version X.Y.Z`) vira a tag `ghcr.io/xxxphenomxxx/dmzbot:vX.Y.Z` (e `-caddy`), o cosign a resolve e devolve o digest assinado, e só esse digest é baixado e gravado no `.env`. Se o registro mentisse, o digest não teria assinatura da identidade da tag. Nada foi inventado como fallback.
+- **`install.sh`:**
+  - `--version X.Y.Z` e `--ghcr-token-file ARQUIVO|-` entram; `DMZ_INSTALL_IMAGE` e `DMZ_INSTALL_CADDY_IMAGE` saem, e com eles o código morto da sondagem do registro (`registry_*`, `newest_release`, canal `stable`).
+  - A ordem em `install_server`: baixa `lib/verify.sh` da mesma origem dos outros arquivos (pela tag da versão quando não há `DMZ_INSTALL_SOURCE`), guarda o token, faz o login, instala o cosign, verifica as duas imagens, **só então** escreve o compose e o `.env` (com os digests), baixa e sobe. Uma falha em qualquer passo para antes de gravar `.env`.
+  - Rodar de novo **sem** `--version` mantém os digests que `.env` já tem (foram verificados quando gravados) e não chama o cosign; sem versão e sem digests fixados, o `--check` aponta o que falta.
+  - `--check` valida o arquivo do token (modo) e a falta dele, e não grava nada.
+- **`update.sh`:** no ramo Docker, `verify_target` roda depois do `phase pull` e **antes** de baixar, parar ou copiar qualquer coisa: login, cosign checado e instalado, `image_verify`. O alvo passa a ser o digest verificado. A versão vem do canal, de `--version` ou da tag de `--image`; `--image …@sha256:` sem `--version` é recusado. Falha = `refuse` (saída 4, "Nothing was changed"), sem `--allow-older` ou `--replace-local-build` que a levante. A volta (`--rollback`) não verifica: repõe o que já rodava. O ramo Podman fica intocado, com o comentário "sai no passo 5.2 da 14-26".
+- **Caminhos e variáveis de teste:** o cosign fica em `<pasta da instalação>/bin/cosign`; o token em `/etc/dmzbot/ghcr-token`, trocável no `update.sh` por `DMZ_GHCR_TOKEN_FILE` (só o caminho do arquivo; nada desliga a verificação, e um teste procura qualquer variável assim no script).
+- **O Caddy no `update.sh`:** o `update.sh` só move a imagem do servidor. A imagem do Caddy muda quando o instalador roda de novo com `--version`. Não mudei isso (fora do plano da Tarefa 5).
+- **CI:** `deploy/lib/verify.sh` entrou na linha do `shellcheck` de `server-installer.yml`; os `paths` já cobriam `deploy/lib/**`.
+
+### Testes
+
+- **Novos/ajustados:** `scripts/testing/deploy-verify.test.ts` (o rascunho de 16/12, com 14 testes mais os de identidade/emissor/digest contra um cosign exato), `scripts/testing/fake-cosign.ts` (cosign de teste que só aceita a identidade, o emissor e a imagem registrados), `scripts/server-installer.test.ts` (7 testes novos; os que usavam `DMZ_INSTALL_IMAGE` passam a `--version`), `scripts/testing/deploy-update.test.ts` (14 testes novos; `install()` põe `lib/verify.sh` com o checksum do cosign de teste, o cosign de teste e o token), `scripts/testing/update-runner.test.ts` (assinaturas das imagens do teste) e `fake-compose-docker.mjs` (`docker login`).
+- **Vermelhos vistos:**
+  - `deploy-verify.test.ts`: o rascunho não tinha o `deploy/lib/verify.sh` (vermelho por ausência); os testes contra o cosign exato foram escritos depois da lib e passam por construção da identidade, do emissor e do digest que a lib manda.
+  - `server-installer.test.ts`, bloco "signatures and the GHCR credential": **7 de 7 vermelhos** antes do `install.sh` (`Unknown option --version`).
+  - `deploy-update.test.ts`, bloco "the signature of the image it moves to": **14 de 14 vermelhos** contra o `update.sh` anterior (rodado numa cópia limpa do HEAD com os testes novos).
+- **Portão:** os sete arquivos (`deploy-verify`, `deploy-update`, `update-runner`, `deploy-update-podman`, `stable-channel`, `server-update-e2e`, `server-installer`): 242 passam, 1 pulado, **8 falham, as mesmas 8 que falham no HEAD limpo** (rodando como root nesta VM: 6 do Podman, que recusam root, e 2 do `update-runner`, o dono da pasta e o `--install`). `shellcheck` limpo nos comandos dos dois jobs do CI e no `-x` com `deploy/lib/verify.sh`.
+
+### O que não foi provado (só VM real e GHCR provam)
+
+- Que `cosign verify` 3.1.6 imprime o JSON com `docker-manifest-digest` na saída padrão para uma assinatura feita pelo `cosign sign` da trilha A (formato novo de bundle). Os testes usam um cosign de teste com o JSON que a documentação mostra. Se o formato mudar, `image_verify` recusa (fecha para o lado seguro).
+- Que o GHCR aceita `docker login -u dmzbot` com um token clássico (o nome de usuário não importa para PAT; é o que se espera, não foi tentado).
+- Que o cosign lê a credencial do `docker login` em `/root/.docker/config.json` para ler a assinatura de um pacote privado.
+- O download real do cosign (o checksum é o da Tarefa 0 da trilha A, conferido por ela no `cosign_checksums.txt`).
+- `deploy/e2e/run.sh` e `deploy/e2e/update.sh` ainda usam `DMZ_INSTALL_IMAGE` e o `update.sh` sem cosign: ficam vermelhos até a Tarefa 8.
