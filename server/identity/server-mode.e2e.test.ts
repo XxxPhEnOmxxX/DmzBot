@@ -58,6 +58,9 @@ async function stop(server: Server | undefined): Promise<void> {
   await removeTempDir(server.dataDir);
 }
 
+const post = (server: Server, path: string, body: unknown = {}) =>
+  fetch(`${server.url}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
 describe("a server in server mode", () => {
   let server: Server;
   // The secret `dmzbot serve` hands the server it starts, over stdin: in server mode it opens nothing.
