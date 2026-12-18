@@ -440,7 +440,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // 9. Restart the server mid-way: everything is still there, in the same state, and a schedule still runs on time.
     const dueAt = Date.now() + 45_000;
     await api("POST", "/api/routines", { name: "Lead count", prompt: "Count the new leads.", botId: scout, schedule: { type: "interval", everyMinutes: 60, anchorAt: dueAt } });
-    await expect.poll(() => rowText("Scout counts the new leads")).toContain("next: today");
+    await expect.poll(() => rowText("Scout counts the new leads")).toMatch(/First run today/);
     const before = await evaluate(`[...document.querySelectorAll("[data-automation]")].map((item) => item.dataset.automationStatus + " " + item.innerText.split("\\n")[0])`);
     await live.stop();
     await live.start();

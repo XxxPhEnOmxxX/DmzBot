@@ -236,7 +236,7 @@ type BotRecord = {
     await ui("press", "--keys", "Enter");
     await tabTo("Move bots to General");
     await ui("press", "--keys", "Enter");
-    await expect.poll(snapshot).toContain('dialog "Move bots to No department"');
+    await expect.poll(snapshot).toContain('dialog "Move bots to General"');
     await tabTo("Dana");
     await ui("press", "--keys", "Space");
     await tabTo("Move 1 bot");
