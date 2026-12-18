@@ -20,12 +20,12 @@ Aprovações: desenho da etapa 1 aceito pela Chefe (18/12); resposta "Sim" do us
 
 | Passo | Commit |
 | --- | --- |
-| Item 6 | no `git log` da branch |
-| Decisão e ADR do item 2 | idem |
-| Item 1 | idem |
-| Item 2 | idem |
-| Item 7 | idem |
-| Item 8 | idem |
+| Item 6 | 4f104ffaa9 |
+| Decisão e ADR do item 2 | 7706b69583 |
+| Item 1 | b91270e587 |
+| Item 2 | 9efb78674d (e1c69585ee ajusta o tipo no teste) |
+| Item 7 | 1e96bf2fbe |
+| Item 8 | 38497fa907 |
 
 ## Lacunas
 - Item 2: o teste é de módulo (`createPrivateRecords` com `VisibleSet`); falta um e2e de servidor do D5, que confirmaria que o store emite `thread.deleted` por conversa ao apagar o bot inteiro (`store.ts:1408`).
