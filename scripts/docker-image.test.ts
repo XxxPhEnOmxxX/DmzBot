@@ -626,9 +626,16 @@ esac
   it("runs Caddy in its own container, reaching the server's sockets, never in the server's network", () => {
     for (const [file, caddyfile] of [["../compose.yaml", "../deploy/local/Caddyfile"], ["../deploy/docker-compose.yml", "../deploy/caddy/Caddyfile.template"]]) {
       const { services, volumes } = parse(readFileSync(new URL(file, import.meta.url), "utf8"));
-      expect(services.caddy.network_mode, file).toBeUndefined();
       expect(services.dmz.ports, file).toBeUndefined();
-      expect(services.caddy.ports.length, file).toBeGreaterThan(0);
+      if (file.startsWith("../deploy/")) {
+        // The VM's Caddy is in the host's network, to see each client's real address in IPv4 and IPv6 (Docker's proxy hides
+        // IPv6 behind the bridge's): nothing is published, and the host's firewall governs ports 80 and 443.
+        expect(services.caddy.network_mode, file).toBe("host");
+        expect(services.caddy.ports, file).toBeUndefined();
+      } else {
+        expect(services.caddy.network_mode, file).toBeUndefined();
+        expect(services.caddy.ports.length, file).toBeGreaterThan(0);
+      }
       expect(services.dmz.volumes, file).toContain("edge:/run/dmzbot");
       expect(services.caddy.volumes, file).toContain("edge:/run/dmzbot");
       expect(volumes.edge.driver_opts.type, file).toBe("tmpfs");

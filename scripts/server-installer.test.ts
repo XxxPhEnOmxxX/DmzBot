@@ -170,7 +170,8 @@ case "$*" in
   "info --format {{json .SecurityOptions}}") echo "$FAKE_SECURITY" ;;
   "info --format {{.DockerRootDir}}") echo /nonexistent/docker ;;
   "compose version") exit "$FAKE_COMPOSE" ;;
-  "ps -q --filter label=com.docker.compose.project=dmzbot --filter publish="*) printf '%s' "\${FAKE_OURS:-}" ;;
+  "ps -q --filter label=com.docker.compose.project=dmzbot --filter label=com.docker.compose.service=caddy") printf '%s' "\${FAKE_OURS:-}" ;;
+  "inspect --format {{.State.Pid}} c1") echo "\${FAKE_EDGE_PID:-4242}" ;;
   "ps -aq --filter name=dmzbot-connector") printf '%s' "\${FAKE_CONNECTOR:-}" ;;
   "run --rm --network none --entrypoint id "*" -u") /usr/bin/id -u ;;
   "run --rm --network none --entrypoint id "*" -g") /usr/bin/id -g ;;
@@ -350,8 +351,19 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     ]);
   });
 
+  it("tells this install's own Caddy from another one by its process, since the edge shares the host's network", () => {
+    const listening = 'LISTEN 0 4096 *:443 *:* users:(("caddy",pid=777,fd=7))';
+    const other = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SS_443: listening, FAKE_OURS: "c1", FAKE_EDGE_PID: "4242" } });
+    expect(other.fixes.join("\n")).toMatch(/^Port 443 is already in use by caddy\. Stop what uses it/m);
+    const none = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SS_443: listening } });
+    expect(none.fixes.join("\n")).toMatch(/^Port 443 is already in use by caddy\./m);
+    const ours = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SS_443: listening, FAKE_OURS: "c1", FAKE_EDGE_PID: "777" } });
+    expect(ours.fixes).toEqual([]);
+    expect(ours.stdout).toContain("  ok    ports 80 and 443: held by this install");
+  });
+
   it("accepts ports its own install holds, a domain that names a local address, and a skipped DNS check", () => {
-    const listening = 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=9,fd=4))';
+    const listening = 'LISTEN 0 4096 *:80 *:* users:(("caddy",pid=4242,fd=7))';
     const own = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1" } });
     expect(own.fixes).toEqual([]);
     expect(own.stdout).toContain("  ok    ports 80 and 443: held by this install");
@@ -451,7 +463,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     writeFileSync(join(first.install, "data", "messages.db"), "chats");
     writeFileSync(join(first.install, "compose.yaml"), "broken");
     const before = statSync(join(first.install, "data"));
-    const listening = 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=9,fd=4))';
+    const listening = 'LISTEN 0 4096 *:80 *:* users:(("caddy",pid=4242,fd=7))';
     const second = run(["--version", "0.1.152"], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1" } }, { dir: first.dir });
     expect(second.all).toContain("DmzBot is running at https://bots.example.com");
     expect(second.status).toBe(0);
@@ -768,13 +780,21 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
       }
       expect(text).not.toMatch(/^\s*- "?(?:[0-9.]+:)?8800:/m);
     }
-    for (const line of [`test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\\"ok\\":true}'"]`, "init: true", "shm_size: 512m", '- "80:80"', '- "443:443"',
+    for (const line of [`test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\\"ok\\":true}'"]`, "init: true", "shm_size: 512m",
       "- edge:/run/dmzbot", "type: tmpfs"]) {
       expect(written).toContain(line);
       expect(manual).toContain(line);
     }
-    // Caddy in the server's network stayed in the old one whenever the server restarted alone, with HTTPS refused.
-    for (const text of [written, manual]) expect(text).not.toContain("network_mode");
+    // Caddy in the server's network stayed in the old one whenever the server restarted alone, with HTTPS refused. It is in
+    // the host's, so that it sees the real address of each client, IPv6 too (Docker's proxy shows the bridge's), and its
+    // ports are the host's: nothing is published, and the host's firewall governs them.
+    for (const text of [written, manual]) {
+      expect(text).not.toContain("service:dmz");
+      const caddy = new RegExp("^ {2}caddy:\\n((?: {4}.*\\n|\\n)*)", "m").exec(text)?.[1] ?? "";
+      expect(caddy).toMatch(/^ {4}network_mode: host$/m);
+      expect(caddy).not.toMatch(/^ {4}ports:/m);
+      expect(text).not.toMatch(/^\s*- "?(?:[0-9.]+:)?(?:80|443):/m);
+    }
     expect(written).toContain("- ./data:/data");
     expect(written).not.toContain("build:");
   });

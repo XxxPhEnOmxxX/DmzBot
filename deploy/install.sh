@@ -493,6 +493,13 @@ listener_on() { # port: the listening line, or nothing
   ss -Hltnp "sport = :$1" 2>/dev/null | head -n 1
 }
 
+own_edge_pid() { # the host's process id of this install's Caddy, or nothing: the edge shares the host's network, so its listeners are the host's
+  [ "$DOCKER_STATE" = ready ] || return 0
+  edge_id=$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=caddy" 2>/dev/null | head -n 1)
+  [ -n "$edge_id" ] || return 0
+  docker inspect --format '{{.State.Pid}}' "$edge_id" 2>/dev/null || true
+}
+
 check_ports() {
   if ! command -v ss >/dev/null 2>&1; then
     note "Ports 80 and 443 could not be checked because the ss tool is missing; if something else uses them, the install will say so."
@@ -500,10 +507,12 @@ check_ports() {
   fi
   busy=""
   own=""
+  edge_pid=$(own_edge_pid)
   for port in 80 443; do
     line=$(listener_on "$port")
     [ -n "$line" ] || continue
-    if [ "$DOCKER_STATE" = ready ] && [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter "publish=$port" 2>/dev/null)" ]; then
+    listener_pid=$(printf '%s' "$line" | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p')
+    if [ -n "$edge_pid" ] && [ "$listener_pid" = "$edge_pid" ]; then
       own=yes
       continue
     fi
@@ -783,9 +792,10 @@ services:
     mem_limit: ${CADDY_MEM_LIMIT:-256m}
     cpus: ${CADDY_CPUS:-1}
     pids_limit: ${CADDY_PIDS_LIMIT:-256}
-    ports:
-      - "80:80"
-      - "443:443"
+    # In the host's network, so that it sees each client's real address, IPv6 too (Docker's proxy shows the bridge's, and
+    # the list of addresses and the limit per address would take everyone as one). It reaches the server over the sockets
+    # below, which need no network. Nothing is published: ports 80 and 443 are the host's, and its firewall governs them.
+    network_mode: host
     # Started with the server, not after it is healthy: Caddy reaches it over the socket
     # whenever it answers, so `up` never waits on the server's health.
     depends_on:

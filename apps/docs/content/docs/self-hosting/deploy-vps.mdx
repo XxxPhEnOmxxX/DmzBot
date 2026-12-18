@@ -167,6 +167,8 @@ This project builds the Caddy image, with two modules at fixed versions:
 - **A web application firewall** (Coraza with the OWASP Core Rule Set). It blocks on sign-in, on webhooks (`/hooks/*`), on the public routes and on the pages, only records on the signed-in API, and stays off for the event stream, the app's files and the health check.
 - **A limit on requests per address**, with two levels. Sign-in, its code, recovery, unlock, accepting an invitation and the set-up links get the tight one. Everything else, except the app's files, gets a wide one against floods.
 
+Caddy runs in the host's network, so it sees each client's real address, IPv6 included, which the list of addresses and the limits need. Nothing is published by Docker: ports 80 and 443 obey the host's firewall (`ufw`, for example), which Docker no longer goes around. Allow both ports there, and 80 as well as 443, because the certificate is issued over 80.
+
 The limits are lines of `/opt/dmzbot/install.env`. Change a line and run the installer again with `--domain`: it writes the `Caddyfile` again and restarts Caddy.
 
 | Line in `install.env` | Default | What it limits |

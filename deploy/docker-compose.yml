@@ -68,9 +68,10 @@ services:
     mem_limit: ${CADDY_MEM_LIMIT:-256m}
     cpus: ${CADDY_CPUS:-1}
     pids_limit: ${CADDY_PIDS_LIMIT:-256}
-    ports:
-      - "80:80"
-      - "443:443"
+    # In the host's network, so that it sees each client's real address, IPv6 too (Docker's proxy shows the bridge's, and
+    # the list of addresses and the limit per address would take everyone as one). It reaches the server over the sockets
+    # below, which need no network. Nothing is published: ports 80 and 443 are the host's, and its firewall governs them.
+    network_mode: host
     # Started with the server, not after it is healthy: Caddy reaches it over the socket
     # whenever it answers, so `up` never waits on the server's health, and HTTPS is back
     # as soon as a restarted server is.
