@@ -1293,3 +1293,9 @@ Desenho aceito pelo Chefe: seis PRs, 6a a 6f. O código espera o 4b. A pré-cond
 Também importam `electron/` e precisam de dono: `server/headless/connect.ts` e `shared/server-origin.mjs` (`server-address`, 6.1); `server/perf/launch-probe.ts` (`launch-probes`, 6.1); `server/browser/pane/*` e `cookies/requests.ts` (`browser-pane-wire`, 6.2); `shared/local-apps*` (`app-link`, 6.1); `shared/update-source.test.ts`; `server/windows-hide.test.ts` (8 módulos do desktop, sai no 6.8); `server/bot-box/env.test.ts` (`android-device`, sai no 6.8). `DESKTOP_MANAGED`, `DMZ_DESKTOP_PARENT` e `desktop-entry` seguem em 34 arquivos de `server/` e `shared/` (4b).
 
 Achado: o `release.yml` tem o job `deploy` (pacote de provisionamento); `assemble.needs` = `prepare, ci, windows, image, deploy`. O 6.7 e o teste vermelho de `ci-workflow.test.ts` passam a esperar `assemble, ci, deploy, image, prepare`. O job `package-linux` do `ci.yml` sai (decisão do Chefe: o `.deb` é do desktop). `server/container-computer.ts` (Cua em contêiner) e `prepare-duckdb` ficam.
+
+### AGENTS.md, linha 60 (aprovada em 18/12, via Chefe)
+
+- Pergunta ao usuário: "Aprova tirar o Electron da lista de tecnologias do AGENTS.md, no primeiro PR do passo 6?". Citação: "Aprovo".
+- Texto novo da linha 60 ("Stack oficial"): "Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind." Entra no 6a.
+- Linha 78 (CI não roda Windows; `verify Windows locally`): não aprovada e, por ora, sem proposta: o desenvolvimento no Windows segue por `windows-fora-do-ci`. Só volta ao usuário se o 6.6 tirar o gatilho `verify Windows locally` do job `static`.
