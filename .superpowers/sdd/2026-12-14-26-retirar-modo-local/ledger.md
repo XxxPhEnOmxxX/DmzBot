@@ -1274,3 +1274,22 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
+
+## Passo 6, pré-condições (18/12, exec-passo-6, base `76ff6ca366`)
+
+Desenho aceito pelo Chefe: seis PRs, 6a a 6f. O código espera o 4b. A pré-condição 2 do plano (`server/` só com `browser-pane-wire`, `launch-probes` e `server-address`) não vale na `main`; o que o servidor ainda importa de `electron/`, com o dono provável:
+
+| Módulo de `electron/` | Quem importa | O que faz no servidor | Dono provável |
+| --- | --- | --- | --- |
+| `tailnet.mjs` | `server/tailscale.ts`, `server/tailnet-listener.ts` (produção) | nomes e endereços da tailnet; escuta e origem Tailscale | lote E (move para `server/`) |
+| `boat-sign-in-store.mjs` | `server/boat-sign-in-store.ts` só cita no comentário; `server/boat-sign-in.test.ts` importa | o desktop guarda a chave do login Boat e a entrega em `DMZ_BOAT_SIGN_IN`; o servidor só lê | 4b.2 (some com o desktop gerenciado); teste migra ou sai em 6b |
+| `secure-credential-state.mjs` | `server/boat-sign-in.test.ts` | estado do cofre de credencial do desktop | 4b.2; senão 6b |
+| `cloud-sync-rules.mjs` | `server/secret-folder.test.ts` | regras de sincronização de pasta na nuvem do desktop | 6b (teste sai ou migra) |
+| `device-link.mjs` | `server/device-links.test.ts`, `server/browser/egress/hostile-pages.e2e.test.ts` | vínculo de dispositivo do desktop; o e2e o usa como hostil | lote E (pareamento); senão 6b |
+| `lent-screen-tools.mjs` | `server/computer-tool-list.test.ts` | lista de ferramentas de tela emprestada | 6b (teste migra; empréstimo é perda aceita) |
+| `talk-server.mjs` | `server/talk-server.e2e.test.ts` | "Quick asks" do atalho de fala do desktop falando com o servidor | 6b (sai com o atalho; perda aceita) |
+| `onboarding-record.mjs` | `server/themes.ui.e2e.test.ts`, `src/` | registro de onboarding | 6.1 (vai para `shared/`) |
+
+Também importam `electron/` e precisam de dono: `server/headless/connect.ts` e `shared/server-origin.mjs` (`server-address`, 6.1); `server/perf/launch-probe.ts` (`launch-probes`, 6.1); `server/browser/pane/*` e `cookies/requests.ts` (`browser-pane-wire`, 6.2); `shared/local-apps*` (`app-link`, 6.1); `shared/update-source.test.ts`; `server/windows-hide.test.ts` (8 módulos do desktop, sai no 6.8); `server/bot-box/env.test.ts` (`android-device`, sai no 6.8). `DESKTOP_MANAGED`, `DMZ_DESKTOP_PARENT` e `desktop-entry` seguem em 34 arquivos de `server/` e `shared/` (4b).
+
+Achado: o `release.yml` tem o job `deploy` (pacote de provisionamento); `assemble.needs` = `prepare, ci, windows, image, deploy`. O 6.7 e o teste vermelho de `ci-workflow.test.ts` passam a esperar `assemble, ci, deploy, image, prepare`. O job `package-linux` do `ci.yml` sai (decisão do Chefe: o `.deb` é do desktop). `server/container-computer.ts` (Cua em contêiner) e `prepare-duckdb` ficam.
