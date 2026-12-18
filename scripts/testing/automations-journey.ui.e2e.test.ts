@@ -229,7 +229,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     const wrong = await fetch(address.replace(/whsec_[\w-]+$/, "whsec_not-the-secret"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     expect(wrong.status).toBe(401);
     await openAutomations();
-    await expect.poll(() => rowText(FORM)).toMatch(/Working · last ran today/);
+    await expect.poll(() => rowText(FORM)).toMatch(/On · last ran today/);
     await openRow(FORM);
     await expect.poll(panel).toMatch(/recent runs/i);
     await evaluate(`document.querySelector('aside[aria-label="Automation"] details summary').click(); true`);
@@ -303,7 +303,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await openRow(SCHEDULE);
     await clickIn('aside[aria-label="Automation"]', "Run now");
     await expect.poll(panel, { timeout: 30_000 }).toMatch(/Today [^\n]*\n✓\nInbox: 3 new emails, nothing urgent\./);
-    await expect.poll(() => rowText(SCHEDULE)).toMatch(/Working · last ran today [^·]+ · next: /);
+    await expect.poll(() => rowText(SCHEDULE)).toMatch(/On · last ran today [^·]+ · next: /);
     await screenshot("run-now");
     await clickIn('aside[aria-label="Automation"]', "Edit");
     await expect.poll(() => text("[role=dialog]")).toContain("Edit automation");
@@ -400,7 +400,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await reload();
     await openAutomations();
     await expect.poll(() => evaluate(`[...document.querySelectorAll("[data-automation]")].map((item) => item.dataset.automationStatus + " " + item.innerText.split("\\n")[0])`), { timeout: 30_000 }).toEqual(before);
-    await expect.poll(() => rowText("Scout counts the new leads"), { timeout: 90_000, interval: 2_000 }).toMatch(/Working · last ran today [^·]+ · next: today/);
+    await expect.poll(() => rowText("Scout counts the new leads"), { timeout: 90_000, interval: 2_000 }).toMatch(/On · last ran today [^·]+ · next: today/);
     await screenshot("after-restart");
     expect((await state()).runs.filter((run) => run.botId === ledger)).toEqual([]);
 
