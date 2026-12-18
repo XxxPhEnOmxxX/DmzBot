@@ -73,6 +73,12 @@ describe("the e2e's contract with the VM", () => {
     for (const [name, text] of [["run.sh", code(run)], ["install.sh", code(installer)]]) expect(text.replace(command, ""), name).not.toMatch(/ausearch -k/);
   });
 
+  // disk_level runs in a subshell: its body never reaches the caller, and the check read the last upload's answer instead.
+  it("reads the disk's level once more before checking its percentage, not the last call's body", () => {
+    const step = run.slice(run.indexOf("the data's file system: its ceiling"), run.indexOf("# ---- uninstall"));
+    expect(step).toMatch(/wait_level warn\napi GET \/api\/server\/disk\nexpect 200[^\n]*\n\[ "\$\(jq -r \.usedPercent <<<"\$API_BODY"\)" -ge 80 \]/);
+  });
+
   it("proves the edge's ports by the process that listens on them: Caddy's, in the host's network, of this install", () => {
     expect(run).toContain("ss -Hltnp");
     expect(run).toContain("{{.State.Pid}}");

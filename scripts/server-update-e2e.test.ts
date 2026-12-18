@@ -57,6 +57,28 @@ describe("the update e2e", () => {
     expect(standIn.services.dmz.healthcheck.test).toEqual(written.services.dmz.healthcheck.test);
   });
 
+  // The installer's Caddy is in the host's network (it sees each client's address), and nothing is published. The stand-in
+  // in the other direction (ports on the server, Caddy in its network) was the old design, which the real compose no longer is.
+  it("has its stand-in's edge as the installer has it: in the host's network, nothing published", () => {
+    const written = composeIn(installer, `write_file "$INSTALL_DIR/compose.yaml" <<'COMPOSE'`);
+    const standIn = composeIn(e2e, `cat >"$DIR/compose.yaml" <<'COMPOSE'`);
+    expect(written.services.caddy.network_mode).toBe("host");
+    expect(standIn.services.caddy.network_mode).toBe("host");
+    for (const compose of [written, standIn]) {
+      expect(compose.services.caddy.ports).toBeUndefined();
+      expect(compose.services.dmz.ports).toBeUndefined();
+    }
+  });
+
+  // `compose up` was run with its output thrown away, and a failure said only "compose up".
+  it("shows what compose said when it cannot start the install", () => {
+    const line = e2e.split("\n").find((text) => text.includes("docker compose up -d --no-build")) ?? "";
+    expect(line).not.toContain(">/dev/null 2>&1");
+    expect(e2e).toContain("compose_up_out");
+    expect(e2e).toMatch(/fail "compose up: \$\(tail -n 30/);
+    expect(e2e).toContain("docker compose ps -a");
+  });
+
   // update.sh checks the signature of the image it moves to, with no way around (deploy/lib/verify.sh): the e2e goes through that
   // check with a stand-in for cosign and a copy of the checker that differs in two lines (deploy/e2e/signing.sh), never around it.
   it("goes through the signature check: it signs what it moves to, and shows that an unsigned image and a wrongly signed one are refused", () => {

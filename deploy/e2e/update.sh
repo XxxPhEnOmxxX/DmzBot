@@ -120,9 +120,6 @@ services:
       - ./data:/data
       # The edge socket, as the installer's compose.yaml has it: update.sh asks the server's health there (Q235).
       - edge:/run/dmzbot
-    ports:
-      - "80:80"
-      - "443:443"
     environment:
       DMZ_PORT: "8799"
       DMZ_WEBHOOK_PORT: "8800"
@@ -137,7 +134,8 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
-    network_mode: "service:dmz"
+    # As the installer's: in the host's network, nothing published.
+    network_mode: host
     depends_on:
       dmz:
         condition: service_healthy
@@ -163,7 +161,7 @@ else
   edge_stand_in
 fi
 printf '%s\n' '# settings' 'DOMAIN=update-e2e.invalid' "DMZ_IMAGE=$REPO:v$FROM" 'CADDY_IMAGE=caddy:2' >"$DIR/.env" && chmod 600 "$DIR/.env"
-(cd "$DIR" && docker compose up -d --no-build) >/dev/null 2>&1 || fail "compose up"
+compose_up_out=$(cd "$DIR" && docker compose up -d --no-build 2>&1) || fail "compose up: $(tail -n 30 <<<"$compose_up_out") -- $(cd "$DIR" && docker compose ps -a 2>&1 | tail -n 10)"
 wait_version "$FROM" || fail "$FROM did not come up"
 (cd "$DIR" && docker compose exec -T dmz sh -c "echo 'written under $FROM' > /data/.dmzbot/e2e-sentinel.txt")
 OLD_ID=$(running_image)

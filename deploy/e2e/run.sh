@@ -749,6 +749,8 @@ stream=$!
 sleep 2
 fill_to 82
 wait_level warn
+api GET /api/server/disk
+expect 200 "the disk's reading at 82 %"
 [ "$(jq -r .usedPercent <<<"$API_BODY")" -ge 80 ] || fail "the reading says $API_BODY"
 api POST /api/attachments x
 [ "$API_CODE" != 507 ] || fail "an upload was refused at 82 %, before the line"
