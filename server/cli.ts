@@ -16,13 +16,9 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
-import { parseAllowList } from "./account-signin.ts";
-import { appendAdminAction, flushAdminActivity, sharedSignIn } from "./admin-activity.ts";
-import { bindDecisionRetention, decisionRetentionDays } from "./decision-log.ts";
 import { serverVersion } from "./environment.ts";
 import { resolveLoopbackTrust } from "./request-auth.ts";
 import { CRASH_EXIT_CODE, crashed, restartLine, restartPolicy } from "./restart.ts";
-import { writeFileAtomic } from "./atomic.ts";
 import { ensureCaddy, normalizeDomainOption, startCaddy, type RunningCaddy } from "./caddy.ts";
 import { runServiceCommand } from "./service-cli.ts";
 import { runSentinelCli } from "./sentinel/cli.ts";
@@ -35,12 +31,12 @@ import { cliCommand, cliPrefix } from "./cli-invocation.ts"; import { defaultDat
 import { checkReach, envPublicUrl, lanProblem, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
 import { lanUrl } from "./lan-address.ts";
 import { describeMs, serveReadyTimeoutMs } from "./headless/args.ts";
-import { signInFromEnv, type AppConfig } from "./config.ts";
+import type { AppConfig } from "./config.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export interface CliOptions {
-  command: "setup" | "start" | "serve" | "status" | "access" | "service" | "browser" | "help" | "version";
+  command: "setup" | "start" | "serve" | "status" | "service" | "browser" | "help" | "version";
   port: number;
   dataDir: string;
   label?: string;
@@ -52,12 +48,9 @@ export interface CliOptions {
   lan?: boolean;
   pair: boolean;
   /** `access list|add|remove` */
-  accessAction?: "list" | "add" | "remove";
-  chatOnly?: boolean;
   /** `service install|uninstall` */
   serviceAction?: "install" | "uninstall";
   sentinel?: boolean;
-  email?: string;
   /** `browser install [--with-deps]` */
   browserAction?: "install" | "status";
   withDeps?: boolean;
@@ -69,7 +62,7 @@ export interface CliOptions {
   phone?: "ios" | "android";
 }
 
-const COMMANDS = ["setup", "start", "serve", "status", "access", "service", "browser", "help", "--help", "-h", "--version", "-v", "version"];
+const COMMANDS = ["setup", "start", "serve", "status", "service", "browser", "help", "--help", "-h", "--version", "-v", "version"];
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, homes: DataHomes = {}): CliOptions | { error: string } {
   const implicitStart = !argv.length || (argv[0]!.startsWith("--") && argv[0] !== "--help" && argv[0] !== "--version");
@@ -85,7 +78,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
     pair: true,
     withDeps: false,
     json: false,
-    chatOnly: false,
   };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
@@ -118,10 +110,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
       else if (arg === "--no-open") options.open = false;
       else if (arg === "--local") options.local = true;
       else if (arg === "--json") options.json = true;
-      else if (options.command === "access" && !options.accessAction && (arg === "list" || arg === "add" || arg === "remove")) {
-        options.accessAction = arg;
-        if (arg !== "list") options.email = value();
-      } else if (options.command === "access" && arg === "--chat-only") options.chatOnly = true;
       else if (options.command === "service" && !options.serviceAction && (arg === "install" || arg === "uninstall")) options.serviceAction = arg;
       else if (options.command === "service" && arg === "--sentinel") options.sentinel = true;
       else if (options.command === "browser" && (arg === "install" || arg === "status")) options.browserAction = arg;
@@ -134,7 +122,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
   if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65_535) return { error: "--port must be 1-65535" };
   const publicUrlRefusal = options.publicUrl ? publicUrlProblem(options.publicUrl) : null;
   if (publicUrlRefusal) return { error: publicUrlRefusal };
-  if (options.command === "access" && !options.accessAction) return { error: "access needs one of: list, add EMAIL [--chat-only], remove EMAIL" };
   if (options.command === "service" && !options.serviceAction) return { error: "service needs one of: install [the same options as serve], uninstall" };
   if (options.domain && (options.tailscale || options.publicUrl)) return { error: "--domain already gives the server its address; drop --tailscale and --public-url" };
   if (options.local && (options.tailscale || options.publicUrl || options.lan)) return { error: "--local cannot be combined with a remote-access option" };
@@ -253,71 +240,6 @@ export async function runStatus(options: CliOptions, io: CliIo = defaultIo()): P
     io.log(`Server "${body.label}"   running · DmzBot ${body.version} on ${body.platform}\n  Local        127.0.0.1:${options.port}`);
   }
   return body ? 0 : 1;
-}
-
-/** Edits the sign-in allow-list in config.json, server live or stopped (read per request); DMZ_SIGNIN_EMAILS wins when it names someone. */
-export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
-  const file = join(options.dataDir, "config.json");
-  let raw: Record<string, unknown> = {};
-  if (existsSync(file)) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("not an object");
-      raw = Object.fromEntries(Object.entries(parsed));
-    } catch (error) {
-      io.error(`${file} could not be read (${message(error)}); fix it before changing who can sign in`);
-      return 1;
-    }
-  }
-  const current = typeof raw.signIn === "object" && raw.signIn !== null ? Object(raw.signIn) : {};
-  const list = (value: unknown) => parseAllowList(Array.isArray(value) ? value.map(String).join(",") : "");
-  const admins = list(Reflect.get(current, "admins"));
-  const members = list(Reflect.get(current, "members"));
-  const overridden = Object.keys(signInFromEnv()).length > 0; // a variable that names nobody leaves the list to this file
-  const write = async (next: { admins: string[]; members: string[] }) => {
-    mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
-    writeFileAtomic(file, `${JSON.stringify({ ...raw, signIn: next }, null, 2)}\n`, { mode: 0o600 });
-    if (!sharedSignIn({ admins, members }) && !sharedSignIn(next)) return;
-    const decisions = raw.decisions && typeof raw.decisions === "object" ? (raw.decisions as { retentionDays?: unknown }).retentionDays : undefined;
-    bindDecisionRetention(() => decisionRetentionDays(typeof decisions === "number" ? decisions : undefined));
-    const changed = (["admins", "members"] as const).filter((key) => next[key].join(",") !== (key === "admins" ? admins : members).join(","));
-    appendAdminAction(options.dataDir, {
-      category: "people", action: "people.update", target: { kind: "settings" }, actor: { kind: "cli" },
-      changed: changed.map((key) => `signIn.${key}`),
-      before: Object.fromEntries(changed.map((key) => [`signIn.${key}`, key === "admins" ? admins : members])),
-      after: Object.fromEntries(changed.map((key) => [`signIn.${key}`, next[key]])),
-    });
-    await flushAdminActivity(options.dataDir);
-  };
-  if (options.accessAction === "list") {
-    if (!admins.length && !members.length) {
-      io.log("nobody can sign in with an email yet; pairing codes only. Add someone with: dmzbot access add you@example.com");
-      return 0;
-    }
-    for (const entry of admins) io.log(`${entry.padEnd(40)} full access`);
-    for (const entry of members) io.log(`${entry.padEnd(40)} chat and approvals`);
-    if (overridden) io.log("(DMZ_SIGNIN_EMAILS / DMZ_SIGNIN_MEMBER_EMAILS are set in the environment and win over this list while the server runs)");
-    return 0;
-  }
-  const entry = (options.email ?? "").trim().toLowerCase();
-  if (!entry || (!entry.startsWith("@") && !entry.includes("@")) || /\s/.test(entry)) {
-    io.error("give an email address, or @domain for everyone at that domain");
-    return 2;
-  }
-  const without = (items: string[]) => items.filter((item) => item !== entry);
-  if (options.accessAction === "remove") {
-    if (!admins.includes(entry) && !members.includes(entry)) {
-      io.error(`${entry} is not on the list`);
-      return 1;
-    }
-    await write({ admins: without(admins), members: without(members) });
-    io.log(`${entry} can no longer sign in (existing sessions stay until they expire or are revoked with ${cliCommand("devices revoke ID")})`);
-    return 0;
-  }
-  await write(options.chatOnly ? { admins: without(admins), members: [...without(members), entry] } : { admins: [...without(admins), entry], members: without(members) });
-  io.log(`${entry} can sign in at /pair with an emailed code (${options.chatOnly ? "chat and approvals" : "full access"})`);
-  if (overridden) io.log("note: DMZ_SIGNIN_EMAILS / DMZ_SIGNIN_MEMBER_EMAILS are set in the environment and win over this list while the server runs");
-  return 0;
 }
 
 export async function runBrowser(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
@@ -640,8 +562,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return serveUntilStopped(options);
     case "status":
       return runStatus(options);
-    case "access":
-      return runAccess(options);
     case "service":
       return runServiceCommand({
         action: options.serviceAction ?? "install", dataDir: options.dataDir, port: options.port, domain: options.domain,

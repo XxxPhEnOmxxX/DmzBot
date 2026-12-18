@@ -21,7 +21,6 @@ import type { Client, IdentityContext } from "./attempts.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
-import { importExistingPeople } from "./import.ts";
 import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
@@ -74,7 +73,6 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const { dataDir, env, environmentId, notify } = options;
   const publicUrl = env.DMZ_PUBLIC_URL!.trim();
   const db = openIdentityDb(dataDir);
-  importExistingPeople(db, { dataDir, signIn: loadConfig().signIn, env });
   const serverName = () => loadConfig().computerName?.trim() || env.DMZ_SERVER_NAME?.trim() || hostname();
   const context: IdentityContext = { db, publicUrl, serverName, mail: createMailQueue({ mailer: createMailer(env) }) };
   const services = createServices(context, env);

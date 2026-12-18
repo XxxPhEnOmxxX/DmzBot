@@ -486,7 +486,6 @@ import { retiredModeRefusal } from "./retired-modes.ts";
 import { environmentDescriptor, loadEnvironmentId, serverInstall, serverVersion } from "./environment.ts"; import { checkinSilenced, createDailyCheckin } from "./daily-checkin.ts"; import { dataFormatAtStart } from "./data-format.ts"; import { openStoreOrStop } from "./registry-start.ts"; import { doctorAtStart } from "./doctor/start.ts"; import { createSelfHelpHost } from "./host/self-help-host.ts"; import { aboutDocsDir } from "./self-help.ts"; import { serverUpdateChecker } from "./routes/update-check.ts";
 
 import { createCustomDomainVerifier, customDomainIpv4, normalizeCustomDomain } from "./custom-domain.ts";
-import { parseAllowList } from "./account-signin.ts";
 import { lanUrl, listenHost } from "./lan-address.ts"; import { createTailnetShare } from "./tailnet-listener.ts";
 import { ProviderAuthSessions } from "./provider-auth-sessions.ts";
 import {
@@ -511,6 +510,7 @@ import {
   configChangeRows,
   flushAdminActivity,
   pruneAdminActivity,
+  parseSignInList,
   sharedSignIn,
   signInListsOf,
   type AdminActionRow,
@@ -626,8 +626,8 @@ const restartHold = createRestartHold({ busy: () => Math.max(liveTurnByThread.si
 // Only after ensureDirs(), whose one-time legacy data-dir rename must not find ~/.dmzbot already there.
 const ENVIRONMENT_ID = loadEnvironmentId(DATA_DIR);
 const signInAllowList = cacheUntilConfigChanges((config) => ({
-  admins: parseAllowList(config.signIn?.admins?.join(",")),
-  members: parseAllowList(config.signIn?.members?.join(",")),
+  admins: parseSignInList(config.signIn?.admins?.join(",")),
+  members: parseSignInList(config.signIn?.members?.join(",")),
 }));
 const sessions = createSessionShell(); onConfigSaved(() => sessions.membershipChanged());
 const RETIRED_MODE_REFUSAL = retiredModeRefusal(process.env);

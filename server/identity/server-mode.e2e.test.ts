@@ -58,9 +58,6 @@ async function stop(server: Server | undefined): Promise<void> {
   await removeTempDir(server.dataDir);
 }
 
-const post = (server: Server, path: string, body: unknown = {}) =>
-  fetch(`${server.url}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-
 describe("a server in server mode", () => {
   let server: Server;
   // The secret `dmzbot serve` hands the server it starts, over stdin: in server mode it opens nothing.
@@ -157,21 +154,6 @@ describe("a server in server mode", () => {
     for (const headers of [{}, { "x-dmzbot-test-capability": "made-up" }] as Record<string, string>[]) {
       expect(await here("POST", "/api/testing/internal-capability", headers)).toEqual({ status: 404, body: { error: "not found" } });
     }
-  });
-});
-
-describe("a server without DMZ_MODE", () => {
-  let server: Server;
-  beforeAll(async () => {
-    server = await ready(await start({}));
-  }, 60_000);
-  afterAll(() => stop(server));
-
-  it("still pairs a device as before", async () => {
-    const opened = await post(server, "/api/auth/pairing", { label: "Fixture phone" });
-    expect(opened.status).toBe(200);
-    const { code } = (await opened.json()) as { code: string };
-    expect((await post(server, "/api/auth/pair", { code, label: "Fixture phone" })).status).toBe(200);
   });
 });
 

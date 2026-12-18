@@ -4,7 +4,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { createEmailSignIn } from "../../server/account-signin.ts";
 import { ANTIGRAVITY_NATIVE_CLI_ENV } from "../../server/drivers/antigravity-cli-install.ts";
 import { ANTIGRAVITY_CLI_MANIFEST_BASE } from "../../server/drivers/antigravity-cli-release.ts";
 import { MISTRAL_VIBE_STANDALONE } from "../../server/drivers/acp/mistral-vibe-release.ts";
@@ -126,10 +125,7 @@ describe("docs/analytics.md", () => {
     if (UPDATE_SOURCE.kind === "none") expect(read(`${DOCS}troubleshooting/updates.mdx`)).toContain("This build checks for no updates of its own");
   });
 
-  it("says emailed sign-in codes go through the server's own mail server, and are off without one", async () => {
-    const signIn = createEmailSignIn({ allow: { admins: ["a@example.com"], members: [] }, env: {} });
-    expect(signIn.enabled()).toBe(false);
-    expect(await signIn.start("a@example.com", null)).toMatchObject({ ok: false });
+  it("says emailed sign-in codes go through the server's own mail server", async () => {
     const pages = ["self-hosting/connected-servers.mdx", "self-hosting/server-plan.mdx"];
     expect(pages.filter((page) => /account service/i.test(read(`${DOCS}${page}`)))).toEqual([]);
     expect(pages.filter((page) => !read(`${DOCS}${page}`).includes("DMZ_SIGNIN_SMTP_URL"))).toEqual([]);

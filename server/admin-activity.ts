@@ -281,6 +281,11 @@ export function sharedSignIn(lists: SignInLists): boolean {
   return lists.members.length > 0 || lists.admins.length > 1 || [...lists.admins, ...lists.members].some((entry) => entry.trim().startsWith("@"));
 }
 
+/** Commas, spaces or newlines between entries; case does not matter. */
+export function parseSignInList(value: string | undefined | null): string[] {
+  return (value ?? "").split(/[,\s]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean);
+}
+
 export function signInListsOf(config: unknown): SignInLists {
   const signIn = isPlainObject(config) && isPlainObject(config.signIn) ? config.signIn : {};
   const list = (value: unknown) => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);

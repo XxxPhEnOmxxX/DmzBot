@@ -1,6 +1,6 @@
 // GET /api/seats: how many people can sign in to this server. A number and nothing about who: the DmzBot connector on
 // a connected server reads it from the server's own loopback and reports it, so a plan's seats can be counted.
-import type { SignInAllowList } from "../account-signin.ts";
+import type { SignInLists } from "../admin-activity.ts";
 import type { PublicSession } from "../identity/session-record.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -12,7 +12,7 @@ export type SeatSession = Pick<PublicSession, "email" | "token"> & { scopes?: re
  * the server's owner, unless the owner is known by an address already (an admin on the list, or an admin session
  * with an address). The owner paired by code with a member on the list is two people, not one. API tokens are not people.
  */
-export function seatCount(list: SignInAllowList, sessions: readonly SeatSession[]): number {
+export function seatCount(list: SignInLists, sessions: readonly SeatSession[]): number {
   const people = new Set<string>();
   for (const entry of [...list.admins, ...list.members]) if (!entry.startsWith("@")) people.add(entry.trim().toLowerCase());
   let paired = false;
@@ -28,7 +28,7 @@ export function seatCount(list: SignInAllowList, sessions: readonly SeatSession[
 }
 
 export interface SeatsRouteDeps {
-  signInList(): SignInAllowList;
+  signInList(): SignInLists;
   sessions(): readonly SeatSession[];
 }
 

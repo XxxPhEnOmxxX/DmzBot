@@ -52,7 +52,6 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
                     [--public-url https://host | --domain HOST | --tailscale] [--lan]
   dmzbot --version
   dmzbot account status
-  dmzbot access list | add EMAIL [--chat-only] | remove EMAIL
   dmzbot service install [the same way-in options as serve] [--port N] [--data-dir DIR] | uninstall
                     [--sentinel]   (the health scan below, every two minutes, instead of the server)
   dmzbot sentinel [--data-dir DIR] [--out DIR] [--once] [--json]   (read-only health scan; see --help)
@@ -66,9 +65,6 @@ setup   choose AI access and optional phone access; keep existing bots and chats
 start   same as dmzbot: use your saved settings and open the workspace
 serve   starts the server without prompts
 account status: the running server
-access  who may sign in with an emailed code at /pair: an address or
-        @domain; --chat-only gives chat and approvals without settings.
-        Takes effect at once, no restart.
 service keep the server running across reboots: writes a systemd unit
         (Linux) or a launchd agent (macOS) for the same serve options and
         prints the commands that install it.
