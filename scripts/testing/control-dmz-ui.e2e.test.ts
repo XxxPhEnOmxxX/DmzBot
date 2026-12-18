@@ -266,6 +266,8 @@ describe("control-dmz ui drives the real renderer", () => {
     expect(existsSync(info.ui)).toBe(true);
     const handle = JSON.parse(readFileSync(info.ui, "utf8"));
     expect(handle).toMatchObject({ url: info.url, previewUrl: info.previewUrl, botId: info.botId, home: info.dataDir, session: `dmz-ui-${new URL(info.url).port}` });
+    // The launcher's handle in server mode carries the owner it seeded: the session the page goes as and the token the verbs use.
+    expect(handle).toMatchObject({ cookie: expect.stringContaining("="), token: expect.stringMatching(/^dmzt_/) });
     expect(existsSync(handle.binary)).toBe(true);
 
     const dry = await ui("flag", info.ui, "--set", "features.showToolCalls=true", "--dry-run");

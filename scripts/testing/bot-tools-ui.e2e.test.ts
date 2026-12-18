@@ -122,8 +122,10 @@ describe("bot setup and tools in the real renderer", () => {
     const created = (await bots()).filter((bot) => !original.some((old) => old.id === bot.id));
     expect(created).toHaveLength(1);
     expect(original.map((bot) => bot.name)).not.toContain(created[0].name);
-    expect(created[0].computer).toBe(original[0].computer);
-    expect(created[0].browser).toBe(original[0].browser);
+    // The seeded bot is made by the same defaults; in server mode the list also holds the owner's DmzBot and the starter.
+    const seeded = original.find((bot) => bot.name === "Pepper")!;
+    expect(created[0].computer).toBe(seeded.computer);
+    expect(created[0].browser).toBe(seeded.browser);
     // Its chat is open, ready for the first message.
     await expect.poll(() => evaluate("document.activeElement?.getAttribute('aria-label')"), { timeout: 10_000 }).toBe(`Message ${created[0].name}`);
     expect(await dialogCount()).toBe(0);

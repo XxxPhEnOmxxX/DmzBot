@@ -168,7 +168,8 @@ it.each(["signed-out", "disabled"] as const)("does not select a %s provider for 
   });
 }, 120_000);
 
-// serverMode: false. POST /messages/guarded is the computer's: step 4 of the removal plan takes these with the route.
+// Local mode. POST /messages/guarded is off in server mode (identity/route-permissions.ts:428); no server test holds a plain send across
+// first-run discovery and then changes the level or the branch, so these stay until step 4 (a guarded send alone checks them).
 it.each(["permissions", "branch"] as const)("rechecks guarded %s after held first-run provider discovery", async (change) => {
   await withUnselectedStarter(async (fixture) => {
     const starter = (await fixture.api("GET", "/api/bots")).bots[0];

@@ -2,8 +2,10 @@
 // its frame's files load through the token route with no sign-in, another bot can't show that folder, and publishing the
 // folder gives the same card its link. One loopback stub stands in for the pages service; no model is called.
 // Publishing uses the DmzBot account the desktop is signed in to (server/pages/access.ts), which a company server has no
-// way to hold (finding B1): those steps run only in the local block, which stays until it is decided how a company server
-// publishes pages.
+// way to hold (finding B1): a server's publish_page makes a page for its owner alone (server/pages/owner-links), never
+// a public link, and never asks the stubbed Worker. The public link is open as 2026-12-16-19; the server refuses it today
+// with "Publishing pages isn't available on self-hosted servers yet." (server/pages/client.ts:68-72, proven in
+// server/chat-pages.e2e.test.ts through the card's publish route and server/published-pages.e2e.test.ts).
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,8 +15,6 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { FAKE_DESKTOP_TOKEN, fakePagesService } from "./testing/fake-pages.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-const owner = randomBytes(32).toString("base64url");
-const realFetch = globalThis.fetch;
 let stub: { server: Server; url: string; service: ReturnType<typeof fakePagesService> };
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 const PARQUET = Buffer.concat([Buffer.from("PAR1"), randomBytes(2_048), Buffer.from("PAR1")]);
@@ -40,29 +40,24 @@ async function serveStub() {
   return { server, url, service };
 }
 
-describe.each([
-  { name: "server mode", mode: { serverMode: true }, publishes: false },
-  { name: "the desktop's server", mode: { serverMode: false }, publishes: true },
-])("$name", ({ mode, publishes }) => {
-  // The person's requests go through the proxy in server mode; the frame's own carry no session in either.
-  const asPerson = (path: string, init: RequestInit = {}) => fixture.auth ? fixtureFetch(`${fixture.info.url}${path}`, init, fixture.auth) : fetch(`${fixture.info.url}${path}`, init);
-  const frame = (url: string, init: RequestInit = {}) => mode.serverMode ? fixtureFetch(url, init, null) : realFetch(url, init);
-  const verbs = () => ({ env: fixture.auth?.env ?? { DMZBOT_URL: fixture.info.url } });
+describe("server mode", () => {
+  // The person's requests go through the proxy; the frame's own carry no session.
+  const asPerson = (path: string, init: RequestInit = {}) => fixtureFetch(`${fixture.info.url}${path}`, init, fixture.auth!);
+  const frame = (url: string, init: RequestInit = {}) => fixtureFetch(url, init, null);
+  const verbs = () => ({ env: fixture.auth!.env });
 
   beforeAll(async () => {
     stub = await serveStub();
-    if (publishes) globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-    fixture = await launchVerificationServer({ ...process.env, ...(publishes ? { DMZ_TEST_DESKTOP_OWNER_TOKEN: owner,
-      DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) } : {}) },
-      undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, mode);
+    fixture = await launchVerificationServer({ ...process.env,
+      DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
+      undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
   }, 90_000);
   afterAll(async () => {
-    globalThis.fetch = realFetch;
     stub?.server.close();
     await fixture?.close();
   });
 
-  it("shows a dashboard folder inline, serves its Parquet to the frame by token only, keeps other bots out, and gives the card its link on publish", async () => {
+  it("shows a dashboard folder inline, serves its Parquet to the frame by token only, keeps other bots out, and is told publishing isn't available on a server", async () => {
     const cli = (...args: string[]) => runControlDmz(args, verbs()) as Promise<any>;
     const api = async (path: string, init: RequestInit = {}) => {
       const response = await asPerson(path, { ...init, headers: { "content-type": "application/json" } });
@@ -116,17 +111,18 @@ describe.each([
     expect((await cli("wait", "--bot", other.id, "--task", other.activeTaskId, "--timeout", "30")).status).toBe("settled");
     expect(evidence(other.id).at(-1).evidence.find((entry: any) => entry.step).response.result.content[0].text).toMatch(/^path: Only files in your working folder/);
 
-    if (!publishes) return;
     const [published] = await turn(analyst, [{ tool: "publish_page", arguments: { path: "dash", title: "Sales dashboard" } }]);
     const url = /Published “Sales dashboard” for you only: (\S+)/.exec(published!)?.[1];
     expect(url, published).toBeTruthy();
+    expect(published).toContain("Left out regions.kml (pages can't carry .kml files).");
+    expect(stub.service.pages.size, "a server publishes for its owner alone and never asks the pages Worker").toBe(0);
     const rows = (await api(`/api/threads/${analyst.activeTaskId}/messages?limit=50`)).body.messages as any[];
     expect(rows.filter((message) => message.kind === "app").map((message) => [message.id, message.publishedPage?.state, message.publishedPage?.url]))
       .toEqual([[appId, "live", url]]);
     expect(rows.filter((message) => message.publishedPage && message.kind !== "app")).toEqual([]);
   }, 120_000);
 
-  it("streams a folder's video to the card by byte range, leaves it out of a publish, and refuses it once the file is replaced", async () => {
+  it("streams a folder's video to the card by byte range, keeps it streaming after a refused publish, and refuses it once the file is replaced", async () => {
     const cli = (...args: string[]) => runControlDmz(args, verbs()) as Promise<any>;
     const api = async (path: string) => (await asPerson(path, { headers: { "content-type": "application/json" } })).json() as Promise<any>;
     const planPath = join(fixture.info.dataDir, "room-plan.json");
@@ -153,13 +149,11 @@ describe.each([
     expect(seek.headers.get("content-type")).toBe("video/webm");
     expect(Buffer.from(await seek.arrayBuffer()).equals(movie.subarray(2_000_000, 2_000_100))).toBe(true);
 
-    if (publishes) {
-      const published = await turn(bot, { tool: "publish_page", arguments: { path: "film", title: "Film" } });
-      expect(published).toContain("Left out clip.webm (published pages can't carry video).");
-      const kept = await frame(`${await base()}clip.webm`, { headers: { range: "bytes=0-9" } });
-      expect(kept.status).toBe(206);
-      expect(Buffer.from(await kept.arrayBuffer()).equals(movie.subarray(0, 10))).toBe(true);
-    }
+    const published = await turn(bot, { tool: "publish_page", arguments: { path: "film", title: "Film" } });
+    expect(published).toContain("Left out clip.webm (published pages can't carry video).");
+    const kept = await frame(`${await base()}clip.webm`, { headers: { range: "bytes=0-9" } });
+    expect(kept.status).toBe(206);
+    expect(Buffer.from(await kept.arrayBuffer()).equals(movie.subarray(0, 10))).toBe(true);
 
     rmSync(join(folder, "clip.webm"));
     writeFileSync(join(folder, "clip.webm"), movie);

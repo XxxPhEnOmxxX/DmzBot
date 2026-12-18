@@ -9,6 +9,8 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, departmentBots, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer({ serverMode: true });
@@ -716,14 +718,8 @@ describe("harness HTTP API", () => {
       for (const bot of [incumbent, incoming, teammate]) await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
-});
 
-// Local mode until the step of 2026-12-14-26 each case names.
-describe("harness HTTP API in local mode", () => {
-  useIndexServer({ serverMode: false });
-  afterEach(drainSharedServer);
-
-  // Finding D7 (2026-12-14-26): in server mode a goal's steps act for nobody, since runGroupGoalStep (server/index.ts:10201) leaves out the run's operation, so the member's computer call is refused.
+  // Finding D7 (2026-12-14-26) is closed: a goal step acts for the person who set the goal, so the member's computer call reaches the wait.
   it("routes a goal run around a member parked at the computer wait ceiling and never runs that step again", async () => {
     const requestId = randomUUID();
     const section = `Park goal machine ${requestId.slice(0, 8)}`;
@@ -790,6 +786,7 @@ describe("harness HTTP API in local mode", () => {
         DMZ_PORT: String(isolatedPort),
         DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
         DMZ_STATIC_DIR: isolatedStatic,
+        ...serverModeEnvironment(process.env),
         DMZ_BOAT_API: `http://127.0.0.1:${boatStubPort}`,
         DMZ_COMPUTER_WAIT_MAX_MS: String(COMPUTER_WAIT_CEILING_MS),
         DMZ_COMPUTER_CALL_WAIT_MS: "500",
@@ -797,14 +794,10 @@ describe("harness HTTP API in local mode", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
-        method,
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: response.status, body: await response.json() };
-    };
+    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
+    let isolatedOwner: FixtureOwner | undefined;
+    const isolatedApi = (method: string, path: string, body?: unknown) =>
+      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
     const promptsOnGoalBox = () => {
       expect(boatRouteCalls.filter((call) => call.method === "POST" && call.path === "/sandboxes/bx_parkedsk/prompt")).toHaveLength(0);
       return claudePrompts(join(isolatedHome, "desktop-prompts.jsonl")).length;
@@ -828,7 +821,7 @@ describe("harness HTTP API in local mode", () => {
     let workerId = "";
     let roomId = "";
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
       fx.managedBoatCreateMode = "success";
       fx.managedBoatCreateId = "bx_parkedsk";
       expect((await isolatedApi("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);

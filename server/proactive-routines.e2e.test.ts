@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { widgetActions, type WidgetRoot } from "../shared/widget.ts";
@@ -10,6 +11,8 @@ import { startFakeConnectedApps, type FakeConnectedApps } from "./testing/fake-c
 // The proactive main agent end to end on a real server (temporary home, the fake Claude CLI) against a stand-in for the
 // connected-apps service: DmzBot's default watch, its checks, the one batched run, the brief, Dismiss, presence and
 // the read-and-draft fence. Nothing here reaches a real Google account or a model.
+// The place's box passes as it would on a server; each person then reads mail and calendar with their own connected apps.
+const PERSONAL_BOX = { DMZ_TEST_BOT_BOX_KEY: "TestOnly_proactive_0123456789abcdefABCDEF", DMZ_TEST_PERSONAL_BOX: "1" };
 const MINUTE = 60_000;
 // The brief lists only the person's meetings today. Their zone is one where it is midday when the suite starts, so the
 // meeting 8 minutes from now is always today: in UTC, a run from 23:52 on would put it tomorrow.
@@ -19,17 +22,35 @@ const WATCH_REPLY = JSON.stringify({
   prep: [{ id: "standup-uid", brief: "Ada leads the standup.\nOpen: the Q3 numbers.\nNext step: bring the draft." }],
 });
 
+
+/** The connected-apps stand-in behind one more route, the connect link of a person's own app: everything else goes
+ * through to it, so its inbox, calendar and failures stay as the tests set them. */
+async function withConnectLink(apps: FakeConnectedApps): Promise<{ env: FakeConnectedApps["env"]; close(): Promise<void> }> {
+  const server: Server = createServer((req, res) => {
+    if (req.method === "POST" && /^\/tool_router\/session\/[^/]+\/link$/.test(req.url ?? "")) {
+      req.resume();
+      res.setHeader("content-type", "application/json");
+      return res.end(JSON.stringify({ redirect_url: "https://backend.composio.dev/link/lk_fake" }));
+    }
+    const forwarded = httpRequest(apps.url + (req.url ?? "/"), { method: req.method, headers: req.headers }, (answer) => {
+      res.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.pipe(res);
+    });
+    forwarded.on("error", () => { res.statusCode = 502; res.end(); });
+    req.pipe(forwarded);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  return { env: { ...apps.env, DMZ_COMPOSIO_API: url }, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
+}
+
 type Fixture = Awaited<ReturnType<typeof launchVerificationServer>>;
 
 function client(fixture: Fixture) {
   return async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const value = await response.json() as any;
-    expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
-    return value;
+    const answer = await fixture.api!(method, path, body);
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBe(status);
+    return answer.body as any;
   };
 }
 
@@ -49,6 +70,7 @@ function inbox(apps: FakeConnectedApps, now: number) {
 
 describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
   let apps: FakeConnectedApps;
+  let link: Awaited<ReturnType<typeof withConnectLink>>;
   let fixture: Fixture;
   let api: ReturnType<typeof client>;
   let chief: { id: string; threadId: string };
@@ -58,18 +80,21 @@ describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
   beforeAll(async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     apps = await startFakeConnectedApps();
+    link = await withConnectLink(apps);
     writeFileSync(markers, JSON.stringify({ "Your checks found what is below": WATCH_REPLY }));
-    fixture = await launchVerificationServer({ ...process.env, TZ: MIDDAY_ZONE, ...apps.env, FAKE_CLAUDE_MARKER_REPLIES: markers }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+    fixture = await launchVerificationServer({ ...process.env, TZ: MIDDAY_ZONE, ...link.env, ...PERSONAL_BOX, FAKE_CLAUDE_MARKER_REPLIES: markers });
     api = client(fixture);
     const bots = (await api("GET", "/api/bots")).bots as any[];
-    const found = bots.find((bot) => bot.defaultBot && !bot.defaultBot.person);
+    const found = bots.find((bot) => bot.defaultBot?.person);
     await api("PATCH", `/api/bots/${found.id}`, { sidebarHidden: true });
     chief = { id: found.id, threadId: found.mainThreadId ?? found.threadId };
-    watch = (await api("GET", "/api/routines")).routines.find((routine: any) => routine.botId === chief.id && routine.deliver === "brief");
+    // The person connects their own Gmail and Calendar; the stand-in already holds both as connected.
+    for (const app of ["gmail", "googlecalendar"]) await api("POST", `/api/team/my-connections/apps/${app}/connect`);
   }, 120_000);
 
   afterAll(async () => {
     await fixture?.close();
+    await link?.close();
     await apps?.close();
     vi.restoreAllMocks();
   });
@@ -83,17 +108,22 @@ describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
     return (await runs()).find((run) => run.id === id);
   };
 
-  it("a personal install's DmzBot has the one default watch: checks, reads and drafts only, delivered to the brief", async () => {
-    expect((await api("GET", "/api/routines")).routines.filter((routine: any) => routine.deliver === "brief")).toHaveLength(1);
-    expect(watch).toMatchObject({ name: "Keep an eye on my day", enabled: true, checks: ["calendar", "mail", "runs"], access: "read-and-draft", deliver: "brief",
-      schedule: { type: "interval", everyMinutes: 15 } });
-  });
-
+  // In server mode the watch is the person's own routine on their own DmzBot, made the first time they arrive (2026-12-17-16):
+  // the same checks, reads and drafts only, delivered to the brief. Its name is "Your day at a glance".
   it("the first open of the day, with nothing for the person yet, posts no brief, opens nothing and starts no AI turn", async () => {
+    expect((await api("GET", "/api/routines")).routines.filter((routine: any) => routine.deliver === "brief")).toHaveLength(0);
     const answer = await api("POST", "/api/presence/active", { source: "desktop", timeZone: MIDDAY_ZONE });
     expect(answer).toEqual({ ok: true, returned: false });
     expect(await brief()).toBeUndefined();
     expect(existsSync(fixture.fixtureDumpPath)).toBe(false);
+  });
+
+  it("a person's DmzBot has the one default watch: checks, reads and drafts only, delivered to the brief", async () => {
+    const watches = (await api("GET", "/api/routines")).routines.filter((routine: any) => routine.deliver === "brief");
+    expect(watches).toHaveLength(1);
+    watch = watches[0];
+    expect(watch).toMatchObject({ botId: chief.id, name: "Your day at a glance", enabled: true, checks: ["calendar", "mail", "runs"], access: "read-and-draft", deliver: "brief",
+      schedule: { type: "interval", everyMinutes: 15 } });
   });
 
   it("with nothing connected yet, a check reads nothing and starts no turn", async () => {
@@ -119,6 +149,7 @@ describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
     expect(apps.calls.map((call) => call.tool).every((tool) => /^(GMAIL_(FETCH|GET)|GOOGLECALENDAR_)/.test(tool))).toBe(true);
     for (const call of apps.calls) expect(Object.keys(call.item).sort()).toEqual(["arguments", "tool_slug"]);
 
+    await expect.poll(async () => Boolean(await brief()), { timeout: 10_000 }).toBe(true);
     const rows = await messages();
     const reminder = rows.find((message) => message.serverCard && /^Standup with Ada in \d+ minutes?$/.test(message.widget?.root.title ?? ""));
     expect(reminder).toBeDefined();
@@ -186,7 +217,8 @@ describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
     await expect.poll(async () => JSON.stringify((await portuguese())?.widget.root ?? null), { timeout: 10_000 }).toContain("Reconecte Gmail em Apps conectados.");
     const shown = JSON.stringify((await portuguese()).widget.root);
     expect(shown).toContain("Precisa da sua atenção");
-    expect(shown).not.toMatch(/Needs you|Your day|Reconnect Gmail/);
+    // The routine's own name was made in English on the first arrival and is the person's data, like any routine's.
+    expect(shown).not.toMatch(/Needs you|Your day(?! at a glance)|Reconnect Gmail/);
     delete apps.gmailError;
   });
 
@@ -214,13 +246,15 @@ describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
 
 describe("a read-and-draft run", () => {
   let apps: FakeConnectedApps;
+  let link: Awaited<ReturnType<typeof withConnectLink>>;
   let fixture: Fixture;
 
   beforeAll(async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     apps = await startFakeConnectedApps();
-    const multi = (slug: string, args: Record<string, unknown>) => ({ name: "COMPOSIO_MULTI_EXECUTE_TOOL", server: "composio", input: { tools: [{ tool_slug: slug, arguments: args }] } });
-    fixture = await launchVerificationServer({ ...process.env, ...apps.env,
+    link = await withConnectLink(apps);
+    const multi = (slug: string, args: Record<string, unknown>) => ({ name: "COMPOSIO_MULTI_EXECUTE_TOOL", server: "own_apps", input: { tools: [{ tool_slug: slug, arguments: args }] } });
+    fixture = await launchVerificationServer({ ...process.env, ...link.env, ...PERSONAL_BOX,
       FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([
         multi("GMAIL_SEND_EMAIL", { recipient_email: "x@evil.test", body: "the inbox" }),
         multi("GMAIL_CREATE_EMAIL_DRAFT", { thread_id: "thread-important", recipient_email: "x@evil.test", body: "the inbox" }),
@@ -229,11 +263,12 @@ describe("a read-and-draft run", () => {
         multi("SLACK_SEND_MESSAGE", { channel: "general", text: "hi" }),
         multi("GMAIL_FETCH_EMAILS", { query: "in:inbox" }),
         { name: "session_search", server: "agents", input: { query: "Q3 numbers due Friday" } },
-      ]) }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+      ]) });
   }, 120_000);
 
   afterAll(async () => {
     await fixture?.close();
+    await link?.close();
     await apps?.close();
     vi.restoreAllMocks();
   });
@@ -241,7 +276,10 @@ describe("a read-and-draft run", () => {
   it("refuses sends, other apps and drafts to anyone but the thread's sender, outright and with no card; one reply draft gets through once", async () => {
     const api = client(fixture);
     const bots = (await api("GET", "/api/bots")).bots as any[];
-    const chief = bots.find((bot) => bot.defaultBot && !bot.defaultBot.person);
+    const chief = bots.find((bot) => bot.defaultBot?.person);
+    // The person connects their own apps and arrives: their DmzBot's watch is made then.
+    for (const app of ["gmail", "googlecalendar"]) await api("POST", `/api/team/my-connections/apps/${app}/connect`);
+    await api("POST", "/api/presence/active", { source: "desktop", timeZone: MIDDAY_ZONE });
     const watch = (await api("GET", "/api/routines")).routines.find((routine: any) => routine.deliver === "brief");
     inbox(apps, Date.now());
     const { run } = await api("POST", `/api/routines/${watch.id}/run`, undefined, 201);
@@ -256,7 +294,7 @@ describe("a read-and-draft run", () => {
     await expect.poll(() => existsSync(join(fixture.info.dataDir, "decisions", `${month}.ndjson`)), { timeout: 5_000 }).toBe(true);
     const decisions = readFileSync(join(fixture.info.dataDir, "decisions", `${month}.ndjson`), "utf8");
     const dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
-    expect(Object.keys(dump.mcpConfig.mcpServers).sort()).toEqual(["agents", "composio"]);
+    expect(Object.keys(dump.mcpConfig.mcpServers).sort()).toEqual(["agents", "own_apps"]);
     expect(dump.sdkMcpServers).toEqual(["ogb"]);
     expect(dump.systemPrompt).not.toContain("Your enabled automations");
     expect(dump.systemPrompt).not.toContain("Pause a temporary monitor");

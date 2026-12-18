@@ -145,7 +145,7 @@ with no `needsKey`. Nothing reaches Azure or OpenAI: a refused call never falls
 back to another provider. `GET /api/config` and the stream tell a session
 without the admin scope `live.provider`, never `azureEndpoint` or
 `azureDeployment`. `server/live-access.test.ts` runs each caller above through
-the sign-in gate and the limit. `server/live-azure-access.e2e.test.ts` does it on
+the sign-in gate and the limit. `server/identity/voice-per-person.e2e.test.ts` does it on
 the full server with a made-up key and its `fetch` stubbed.
 
 ## A custom endpoint as the Live provider

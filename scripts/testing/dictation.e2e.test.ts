@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -18,8 +19,8 @@ describe("dictation in the isolated real browser", () => {
   (enabled ? it : it.skip)("retains utterances and stops capture when the send arrow is clicked", async () => {
     let output = "";
     let errors = "";
-    let info: { ui: string; url: string; botId: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(root, "scripts/control-dmz.ts"), "ui", "launch", "--local-mode", "--entry", "dictation"], {
+    let info!: { ui: string; url: string; botId: string };
+    child = spawn(process.execPath, ["--experimental-strip-types", join(root, "scripts/control-dmz.ts"), "ui", "launch", "--entry", "dictation"], {
       cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     stopAfterTest(child);
@@ -30,6 +31,7 @@ describe("dictation in the isolated real browser", () => {
       if (child!.exitCode !== null || child!.signalCode !== null) throw new Error(`Fixture exited: ${errors}`);
       try { info = JSON.parse(output); return Boolean(info.ui); } catch { return false; }
     }, { timeout: 180_000 }).toBe(true);
+    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const input = () => evaluate('document.querySelector("textarea")?.value');
@@ -50,7 +52,7 @@ describe("dictation in the isolated real browser", () => {
     await evaluate('window.dictationFixture.late("架空の一文目。 架空の二文目。"); window.dictationFixture.hear({text:"送信後の独り言。",partial:true}); true');
     expect(await input()).toBe("");
     await expect.poll(async () => {
-      const result = await runControlDmz(["messages", "--url", info.url, "--bot", info.botId]) as { messages: Array<{ role: string; text?: string }> };
+      const result = await runControlDmz(["messages", "--url", info.url, "--bot", info.botId], { env: { ...process.env, DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } }) as { messages: Array<{ role: string; text?: string }> };
       return result.messages.filter(message => message.role === "user").map(message => message.text);
     }, { timeout: 20_000 }).toEqual(["架空の一文目。 架空の二文目。"]);
   }, 240_000);

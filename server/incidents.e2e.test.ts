@@ -17,20 +17,20 @@ async function verbs(session: Pick<Awaited<ReturnType<typeof launchVerificationS
   return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
 }
 
-async function launch(boat?: string, env: NodeJS.ProcessEnv = {}, serverMode = true) {
-  const fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, undefined, [], boat, undefined, undefined, serverMode ? { serverMode: true } : { serverMode: false });
+async function launch(boat?: string, env: NodeJS.ProcessEnv = {}) {
+  const fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, undefined, [], boat, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, token?: string, expectedStatus = 200) => {
-    const response = await (serverMode ? fixtureFetch : fetch)(url + path, {
+    const response = await fixtureFetch(url + path, {
       method,
-      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : serverMode ? {} : { origin: url }) },
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(expectedStatus);
     return value;
   };
-  const control = (args: string[]) => (serverMode ? verbs(fixture, args) : runControlDmz([...args, "--url", url])) as Promise<any>;
+  const control = (args: string[]) => verbs(fixture, args) as Promise<any>;
   const file = (threadId: string, extension: string) => join(dataDir, `${threadId}.${extension}`);
   const dump = async (threadId: string) => {
     await expect.poll(() => existsSync(file(threadId, "json")), { timeout: 20_000 }).toBe(true);
@@ -142,10 +142,8 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
   }
 }, 150_000);
 
-// Local block: from a room, the server-mode server does not find the failed thread of a teammate's own conversation
-// (404 "no such thread on that bot"); taken to be the private-conversation rule, not verified.
-it("retries from a room as a turn in the failed thread, even when that thread failed the Chief's own request", async () => {
-  const { dataDir, api, control, file, dump, messages, botsNow, useCli, turnEnded, close } = await launch(undefined, {}, false);
+it("refuses a retry from a room of a thread that failed the Chief's own private request, as a server must", async () => {
+  const { dataDir, api, control, file, dump, messages, botsNow, useCli, turnEnded, close } = await launch();
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
@@ -169,10 +167,15 @@ it("retries from a room as a turn in the failed thread, even when that thread fa
 
     await api("POST", `/api/groups/${room.id}/messages`, { text: "Clive, how are the invoices going?" }, undefined, 202);
     const inRoom = (await dump(room.threadId)).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
-    const retried = await api("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom);
-    expect(retried.message).toMatch(/is running again\. Its result stays in that thread; you are not woken for it/);
-    await expect.poll(async () => (await messages(failed)).some((m) => m.role === "user" && /requested by Clive, your Chief of Staff/.test(m.text ?? "")), { timeout: 20_000 }).toBe(true);
-    expect((await messages(room.threadId)).some((m) => m.kind === "activity" && (m.tool?.name ?? "").startsWith("Retried Ada's thread #") && m.threadRef?.threadId === failed)).toBe(true);
+    // On a server the failed thread was opened from the Chief's own private conversation, so it has that audience (ADR 0011,
+    // section 2): a room turn cannot read it, and the retry from the room is refused with a reason the Chief can pass on (server/host/retry-refusal.ts). The old
+    // local case retried it from the room; the same retry from the Chief's own conversation is the first case in this file.
+    const turnsBefore = (await messages(failed)).filter((m) => m.role === "user").length;
+    const refused = await api("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom, 403);
+    expect(refused.error).toMatch(/private to another person, so it can't be retried from here\. It can be retried only from that person's own conversation with the Chief/);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect((await messages(failed)).filter((m) => m.role === "user")).toHaveLength(turnsBefore);
+    expect((await messages(room.threadId)).some((m) => m.kind === "activity" && (m.tool?.name ?? "").startsWith("Retried Ada's thread #"))).toBe(false);
     writeFileSync(file(room.threadId, "gate"), "finish");
   } finally {
     await close();
