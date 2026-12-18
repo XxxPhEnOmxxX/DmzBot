@@ -55,6 +55,16 @@ export function serverConnections(deps: ServerConnectionsDeps | null): { team: {
   };
 }
 
+/** Whether a bot is the person's own and no one else may use it: not another person, everyone, a department or a room. It
+ * reads the bot's real access, never its name or whether it has a folder. A bot that is shared later is no longer hers. */
+export const botUsedOnlyBy = (deps: { bots(): readonly Bot[]; inRoom(botId: string): boolean }) => (person: string, botId: string): boolean => {
+  const one = deps.bots().find((candidate) => candidate.id === botId);
+  if (!one || botOwner(one) !== person || deps.inRoom(botId)) return false;
+  if (!one.defaultBot && one.section?.trim()) return false;
+  const access = accessOf(one);
+  return access.everyone === "none" && Object.keys(access.people).every((entry) => entry === person);
+};
+
 /** Whose own connections a bot's page calls apps with: the viewer's, never the bot's creator's, and only where the viewer
  * let them serve that bot. Null in local mode. */
 export const pageViewer = (host: Pick<TeamConnectionsHost, "serves">) => (auth: RequestAuth, botId: string): string | null => {
