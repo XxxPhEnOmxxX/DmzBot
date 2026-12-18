@@ -9,7 +9,7 @@ import { request as httpsRequest } from "node:https";
 import type { LookupFunction, Socket } from "node:net";
 
 import { resolveTarget, type ResolvedAddress } from "../browser/egress/gate.ts";
-import { isFixedBlock } from "../safe-fetch.ts";
+import { connectorReleases, isFixedBlock, type Connector } from "../safe-fetch.ts";
 import { guardedHandler, trimmedHeaderValues, unsendableHeader, unusableCredentialBody } from "./broker-headers.ts";
 import { closedCallAnswer, MAX_REFUSABLE_CALL_BYTES, refusedCallAnswer } from "./broker-mcp-refusal.ts";
 import type { McpServerApp } from "../mcp-server-app.ts";
@@ -32,6 +32,8 @@ export interface BrokerGrant {
   /** Asked before each request the grant forwards: a person's own MCP server is used only while this answers true.
    * Security: an error is a refusal. */
   allowed?(): boolean;
+  /** The connector this grant belongs to, when the `apps` list can release its address (server/postiz/release.ts). */
+  connector?: Connector;
   /** With `mcpServer`: the connected app that refusal points the bot to instead. */
   mcpApp?: McpServerApp;
   /** A grant that answers its requests itself once the token is checked (the github grant, broker-github.ts): it adds
@@ -165,7 +167,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     for (const name of Object.keys(input.grants)) if (!GRANT.test(name)) throw new Error(`Not a grant name: ${name.slice(0, 40)}`);
     const token = `${BROKER_TOKEN_PREFIX}${randomBytes(24).toString("hex")}`;
     const expiresAt = now() + (input.ttlMs ?? (bound === "process" ? BROKER_PROCESS_TTL_MS : BROKER_THREAD_TTL_MS));
-    const grants = Object.fromEntries(Object.entries(input.grants).map(([name, grant]) => [name, { upstream: grant.upstream, headers: trimmedHeaderValues(grant.headers), ...(grant.mcpServer ? { mcpServer: grant.mcpServer } : {}), ...(grant.mcpApp ? { mcpApp: { ...grant.mcpApp } } : {}), ...(grant.serve ? { serve: grant.serve } : {}), ...(grant.allowed ? { allowed: grant.allowed } : {}) }]));
+    const grants = Object.fromEntries(Object.entries(input.grants).map(([name, grant]) => [name, { upstream: grant.upstream, headers: trimmedHeaderValues(grant.headers), ...(grant.mcpServer ? { mcpServer: grant.mcpServer } : {}), ...(grant.mcpApp ? { mcpApp: { ...grant.mcpApp } } : {}), ...(grant.serve ? { serve: grant.serve } : {}), ...(grant.allowed ? { allowed: grant.allowed } : {}), ...(grant.connector ? { connector: grant.connector } : {}) }]));
     tokens.set(hashToken(token).toString("hex"), { hash: hashToken(token), botId: input.botId ?? null, threadId: input.threadId ?? null, expiresAt, grants, bound });
     return { token, botId: input.botId ?? null, threadId: input.threadId ?? null, expiresAt, grants };
   };
@@ -190,11 +192,11 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
   const resolve = options.resolve ?? resolveTarget;
   const blocked = options.blocked ?? ((address: string) => isFixedBlock(address));
   /** The addresses the request may connect to, or why it may not: null outside the fixed blocks (local mode). */
-  const checkedUpstream = async (upstream: URL): Promise<ResolvedAddress[] | "blocked" | "unresolved" | null> => {
+  const checkedUpstream = async (upstream: URL, connector: Connector | undefined): Promise<ResolvedAddress[] | "blocked" | "unresolved" | null> => {
     if (!options.fixedBlocks) return null;
     const addresses = await resolve(upstream.hostname.replace(/^\[|\]$/g, ""));
     if (!addresses.length) return "unresolved";
-    return addresses.some(({ address }) => blocked(address)) ? "blocked" : addresses;
+    return addresses.some(({ address }) => blocked(address)) && !connectorReleases(connector, upstream, addresses) ? "blocked" : addresses;
   };
 
   const server: Server = createServer(guardedHandler("credential broker", async (req: IncomingMessage, res: ServerResponse) => {
@@ -236,7 +238,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
       req.resume();
     };
     if (unsendable) return unusable(unsendable);
-    const checked = await checkedUpstream(upstream);
+    const checked = await checkedUpstream(upstream, verdict.grant.connector);
     if (checked === "blocked") { stats.refused += 1; return refuse(403, "blocked_upstream"); }
     if (checked === "unresolved") return refuse(502, "upstream_unreachable");
     if (req.socket.destroyed) return;
