@@ -39,7 +39,6 @@ const LINES: Record<string, number> = {
   "server/container-computer.ts": 1148,
   "src/components/PhoneSetupFlow.tsx": 1085,
   "server/cli.ts": 1052,
-  "server/meetings/meetbot.ts": 1047,
   "packages/phone-protocol/src/wire.ts": 1002, // The driver wire contract: one shared file keeps every request and reply shape together.
   "src/components/ChatMarkdown.tsx": 1017,
   "shared/data-dir-lease.node-test.mjs": 846, // the data-folder lease's own tests: many platform cases (Windows probes in data-dir-lease-windows.node-test.mjs)

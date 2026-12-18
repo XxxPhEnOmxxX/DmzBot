@@ -40,7 +40,8 @@ export interface CatalogProfile {
   imageGeneration?: boolean;
   /** A video provider's key is saved: generate_video is mounted. Absent means off. */
   videoGeneration?: boolean;
-  /** A cloud computer can be had here (Boat): the meeting tools and reset_cloud_computer are mounted. */
+  /** A cloud computer can be had here (Boat), so reset_cloud_computer is mounted. Today this flag (DMZ_MEETINGS) switches
+   *  on the cloud computer; its name changes in step 5 of 2026-12-14-26, with configuration and deploy. */
   meetings?: boolean;
   /** The plan's included app hosting reaches this server: publish_app is mounted. */
   appHosting?: boolean;

@@ -84,14 +84,11 @@ const ENTRY_POINTS = [
   "bot-box/box-check.ts",
 ];
 
-// Single-file standalone entry points: copied to remote hosts (meetbot) or
-// executed inside isolated sandboxes (box-bridge/box-probe).
+// Single-file standalone entry points: executed inside isolated sandboxes (box-bridge/box-probe).
 const STANDALONE_ENTRIES = [
   // the bot box (server/bot-box): the in-box bridge and the probe run inside a box
   "bot-box/box-bridge.ts",
   "bot-box/box-probe.ts",
-  // the meeting bot, copied to a cloud computer and run there with its own Node
-  "meetings/meetbot.ts",
 ];
 
 // Keep chunks at the root of dist-server so every import.meta.url lookup
