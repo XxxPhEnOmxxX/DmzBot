@@ -465,6 +465,23 @@ describe("egress gate", () => {
     expect(client.closed).toBe(true);
   });
 
+  it("drops its open tunnels and keeps listening", async () => {
+    const target = NodeNet.createServer((socket) => socket.on("error", () => {}));
+    await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
+    const port = (target.address() as NodeNet.AddressInfo).port;
+    const opened = await openGate({ decide: async () => null });
+    gates.push(opened);
+    const first = await connectThrough(opened.port, ipv4Target("127.0.0.1", port));
+    expect(first.code).toBe(0);
+    const closed = new Promise<void>((resolve) => first.socket.once("close", () => resolve()));
+    opened.drop();
+    await closed;
+    const again = await connectThrough(opened.port, ipv4Target("127.0.0.1", port));
+    expect(again.code).toBe(0);
+    again.socket.destroy();
+    target.close();
+  });
+
   it("resolves localhost names as Chrome does, and literals as themselves", async () => {
     expect(await resolveTarget("localhost")).toEqual([{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }]);
     expect(await resolveTarget("app.localhost.")).toEqual([{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }]);

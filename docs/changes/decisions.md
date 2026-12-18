@@ -2706,7 +2706,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 ## 2026-12-17 — Endereços internos liberados por um administrador, e a prévia do bot desenhada à parte
 
 - **Pergunta:** "Posso seguir com os três: liberar o Postiz da empresa, liberar sites internos no navegador dos bots e desenhar a prévia à parte?"
-- **Citação:** "Oide" (lido como "Pode")
+- **Citação:** "Oide" (lido como "Pode"); confirmado depois, à pergunta "você confirma que quem cuida da rede dos agentes pode liberar endereços internos exatos, o do Postiz da empresa e uma lista de sites para o navegador dos bots?": "Prossiga"
 - **Escopo:** 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54.
 - **Validade:** permanente no modo servidor; as três vêm antes do passo 4b da 2026-12-14-26.
 - **Efeito:**
@@ -2717,6 +2717,22 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a ADR 0012 (§5.1, "Nenhuma política abre um bloqueio fixo") é emendada antes do código;
   - a chave sem efeito (`ServerSitesRow`) sai da tela;
   - a prévia do site que o bot está montando só tem o desenho aprovado: cada bot vê só a própria, sem administrador, e o desenho volta ao usuário antes do código.
+  - em 2026-12-18, à pergunta "o Postiz da empresa tem https, ou aceitar sem https?": "Sim" (tem https). Fica a regra: http só em loopback; na rede privada, só https, mesmo com o endereço liberado.
+
+<a id="previa-do-bot"></a>
+
+## 2026-12-17 — O navegador do bot vê a prévia do site que o próprio bot monta
+
+- **Pergunta:** "Posso seguir com a prévia do site que o bot está montando? Ela aparece só no painel do DmzBot, fica ligada por até 30 minutos enquanto alguém olha e ainda não funciona em bots que dividem o mesmo navegador, nem em bots com OpenCode usados por várias pessoas."
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-54.
+- **Validade:** permanente no modo servidor; antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - `localhost:porta` no navegador do bot chega à caixa da conversa dele por um canal interno (`server/bot-box/relay.ts`), nunca ao servidor nem à internet; só portas 1024 a 65535 da própria caixa, menos as que a caixa já usa;
+  - a prévia aparece só no painel do navegador do DmzBot; o link aberto no navegador da própria pessoa deixa de existir no modo servidor;
+  - enquanto o painel mostra a prévia, o bot conta como em uso por até 30 minutos, cedendo quando faltar memória;
+  - em sala, os participantes veem a prévia; navegador dividido entre bots e OpenCode usado por várias pessoas ficam sem prévia nesta entrega;
+  - antes do código, medir a memória do canal já compilado; se passar muito de 70 MB por bot ligado, usar a alternativa mais leve do desenho (`orquestracao/desenho-17-54.md`).
 
 <a id="duas-orquestradoras"></a>
 

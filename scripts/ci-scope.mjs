@@ -70,6 +70,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/own-dmzbot-incidents.e2e.test.ts",
   "server/identity/routine-author-list.e2e.test.ts",
   "server/identity/browser-view-control.e2e.test.ts",
+  "server/identity/internal-addresses.e2e.test.ts",
   "server/memory-room-member.e2e.test.ts",
   "server/identity/automation-authorship.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",

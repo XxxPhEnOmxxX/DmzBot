@@ -8,7 +8,8 @@ import type { McpServerSpec } from "./contracts.ts";
 import { discoverMcpAuth, isMicrosoftIdentityIssuer, type McpAuthMetadata } from "./mcp-oauth-discovery.ts";
 import { McpOAuthStore, type McpOAuthRecord, type McpOAuthTokens } from "./mcp-oauth-store.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
-import { FIXED_BLOCK_CODE, serverFetch } from "./safe-fetch.ts";
+import { mcpConnector } from "./postiz/release.ts";
+import { connectorFetch, FIXED_BLOCK_CODE } from "./safe-fetch.ts";
 
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
 
@@ -193,7 +194,11 @@ function resourceField(issuer: string | undefined, resource: string): { resource
   return isMicrosoftIdentityIssuer(issuer) ? {} : { resource };
 }
 
+/** How a sign-in of `name`'s reaches an address: the managed Postiz's own released one too (server/postiz/release.ts). */
+const fetchFor = (name: string) => connectorFetch(mcpConnector(name));
+
 async function postForm(
+  name: string,
   url: string,
   form: Record<string, string>,
   client?: ClientAuth,
@@ -206,7 +211,7 @@ async function postForm(
     fields.client_id = client.id;
     if (client.method === "client_secret_post" && client.secret) fields.client_secret = client.secret;
   }
-  const response = await serverFetch()(url, {
+  const response = await fetchFor(name)(url, {
     method: "POST",
     headers,
     body: new URLSearchParams(fields).toString(),
@@ -437,7 +442,7 @@ export class McpOAuthManager {
     this.store.delete(name);
     const token = record?.tokens?.refresh ?? record?.tokens?.access;
     if (record?.revocationEndpoint && token) {
-      const told = await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined).then(({ status }) => status < 400, () => false);
+      const told = await postForm(name, record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined).then(({ status }) => status < 400, () => false);
       // Security: the name alone; the address and the token stay out of the log.
       if (!told) console.warn(`[mcp] couldn't revoke the sign-in to ${name} at its provider; it was deleted here`);
     }
@@ -538,7 +543,7 @@ export class McpOAuthManager {
     this.store.markSpentRefresh(name, sent);
     let answer: Awaited<ReturnType<typeof postForm>>;
     try {
-      answer = await postForm(record.tokenEndpoint, {
+      answer = await postForm(name, record.tokenEndpoint, {
         grant_type: "refresh_token",
         refresh_token: tokens.refresh,
         ...resourceField(record.issuer, record.url),
@@ -571,9 +576,9 @@ export class McpOAuthManager {
     return { token: next.access, outcome: "refreshed" };
   }
 
-  private async challenge(url: string): Promise<string | null> {
+  private async challenge(name: string, url: string): Promise<string | null> {
     try {
-      const response = await serverFetch()(url, {
+      const response = await fetchFor(name)(url, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "DmzBot", version: "1" } } }),
@@ -589,13 +594,13 @@ export class McpOAuthManager {
 
   /** A fresh client per sign-in: authorization servers prune idle clients, so a cached id goes stale. It asks to be
    * public when the server allows that; a server that issues a secret (Supabase) gets it back on every token request. */
-  private async register(meta: McpAuthMetadata, redirectUri: string): Promise<ClientAuth> {
+  private async register(name: string, meta: McpAuthMetadata, redirectUri: string): Promise<ClientAuth> {
     if (!meta.registrationEndpoint) {
       throw new McpOAuthError("no-registration", meta.clientIdMetadataDocument
         ? "This server signs in apps by a published app ID (a client ID metadata document), which DmzBot doesn't support yet."
         : "This server only signs in apps registered with it in advance. Edit the server and add that app's client ID under Sign-in app.");
     }
-    const response = await serverFetch()(meta.registrationEndpoint, {
+    const response = await fetchFor(name)(meta.registrationEndpoint, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
@@ -627,7 +632,7 @@ export class McpOAuthManager {
   private async begin(name: string, url: string, starting: StartingFlow, wwwAuthenticate?: string | null): Promise<McpSignInStatus> {
     const previous = this.flows.get(name);
     if (previous) this.finish(previous, "cancelled", "Sign-in cancelled.");
-    const meta = await discoverMcpAuth(url, wwwAuthenticate ?? await this.challenge(url));
+    const meta = await discoverMcpAuth(url, wwwAuthenticate ?? await this.challenge(name, url), { fetch: fetchFor(name) });
     if (!meta) throw new McpOAuthError("not-oauth", "This server does not offer an OAuth sign-in. Add its token as a header instead.");
     const configured = this.clients(name, url);
     const registered = configured?.clientId ? { ...configured, clientId: configured.clientId } : undefined;
@@ -663,7 +668,7 @@ export class McpOAuthManager {
       const redirectUri = `${starting.browser.origin}${CALLBACK_PATH}`;
       let client: ClientAuth | null = null;
       try {
-        client = await this.register(meta, redirectUri);
+        client = await this.register(name, meta, redirectUri);
       } catch (error) {
         if (!(error instanceof RegistrationRefused)) throw error;
       }
@@ -675,7 +680,7 @@ export class McpOAuthManager {
       const redirectUri = `http://127.0.0.1:${listener.port}${CALLBACK_PATH}`;
       const client: ClientAuth = registered
         ? { id: registered.clientId, ...(registered.clientSecret ? { secret: registered.clientSecret } : {}), method: tokenAuthMethod(meta, registered.clientSecret) }
-        : await this.register(meta, redirectUri);
+        : await this.register(name, meta, redirectUri);
       const flow = this.open(name, url, starting, meta, redirectUri, client, listener, scopes);
       listener.reserved -= 1;
       listener.flows.add(flow);
@@ -853,7 +858,7 @@ export class McpOAuthManager {
     const code = params.get("code");
     if (!code || code.length > 4096) return "The sign-in did not return a code. Start again.";
     try {
-      const answer = await postForm(flow.meta.tokenEndpoint, {
+      const answer = await postForm(flow.name, flow.meta.tokenEndpoint, {
         grant_type: "authorization_code",
         code,
         redirect_uri: flow.redirectUri,
@@ -866,7 +871,7 @@ export class McpOAuthManager {
       if (!this.isOwnerLive(flow.owner)) this.finish(flow, "cancelled", "Your session ended. Start again.");
       if (this.flows.get(flow.name) !== flow || flow.status.phase !== "waiting") {
         if (flow.meta.revocationEndpoint) {
-          void postForm(flow.meta.revocationEndpoint, { token: tokens.refresh ?? tokens.access }, flow.client).catch(() => undefined);
+          void postForm(flow.name, flow.meta.revocationEndpoint, { token: tokens.refresh ?? tokens.access }, flow.client).catch(() => undefined);
         }
         return DISCARDED;
       }
