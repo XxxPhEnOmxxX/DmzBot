@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
+import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
@@ -27,7 +27,9 @@ const gmailDrafts = new Map<string, Record<string, unknown>>();
 let brokerOrigin = "";
 const relayed: unknown[] = [];
 /** Files put to the fixture's upload links: what a connected-app call's local file sent to Composio's storage. */
-const uploads: Array<{ request: unknown; bytes?: string }> = [];
+const uploads: Array<{ request: unknown; bytes?: string; type?: string; linkHost?: string }> = [];
+/** Set while the server runs with the upload stand-in: the fixture then hands out Composio's own storage host. */
+let composioLinks = false;
 const evidence: unknown[] = [];
 let blockSession: (() => void) | undefined;
 let sessionEntered = false;
@@ -80,12 +82,15 @@ const pending = async (thread: string) => {
 };
 
 let localMode = false;
-async function startServer(serverMode: boolean) {
+async function startServer(serverMode: boolean, standIn = false) {
   const log = openSync(fixture.info.logPath, "a", 0o600);
-  child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
+  // The stand-in sends a file's bytes to this fixture instead of Composio's storage (server/testing/connector-put-hooks.mjs).
+  const childEnv = { ...verificationServerEnvironment(standIn ? { ...COMPANY_APPS, DMZ_TEST_CONNECTOR_PUT_ORIGIN: brokerOrigin } : COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode }),
+    DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" };
+  composioLinks = standIn;
+  child = spawn(process.execPath, verificationServerArgs(childEnv), {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment(COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode }),
-      DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" },
+    env: childEnv,
     stdio: ["ignore", log, log],
   });
   closeSync(log);
@@ -103,14 +108,14 @@ beforeAll(async () => {
     for await (const chunk of req) raw += chunk;
     const put = req.method === "PUT" ? /^\/upload\/(\d+)$/.exec(req.url ?? "") : null;
     if (put) {
-      uploads[Number(put[1]) - 1]!.bytes = raw;
+      Object.assign(uploads[Number(put[1]) - 1]!, { bytes: raw, type: req.headers["content-type"], linkHost: req.headers["x-fixture-link-host"] });
       return res.end();
     }
     const body = raw ? JSON.parse(raw) : {};
     res.setHeader("content-type", "application/json");
     if (req.url === "/api/files/upload/request") {
       uploads.push({ request: body });
-      return res.end(JSON.stringify({ key: `fixture-files/${uploads.length}`, new_presigned_url: `${brokerOrigin}/upload/${uploads.length}` }));
+      return res.end(JSON.stringify({ key: `fixture-files/${uploads.length}`, new_presigned_url: `${composioLinks ? "https://storage.composio.dev" : brokerOrigin}/upload/${uploads.length}` }));
     }
     if (req.url === "/v1/connectors/connected") return res.end(JSON.stringify({ services: { gmail: { connected: true }, slack: { connected: true } } }));
     if (req.url === "/api/tool_router/session/fixture-session") {
@@ -817,4 +822,36 @@ describe("with uploads to this machine", () => {
   }, 40_000);
 
   it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "file"));
+});
+
+// Server mode with the upload stand-in: Composio's own storage host is the link, and only the PUT is answered by this
+// fixture (server/testing/connector-put-hooks.mjs). The request, the card, the checks and the call are the product's own.
+describe("with uploads to Composio's storage, server mode", () => {
+  beforeAll(async () => {
+    await waitForExit(child, { signal: "SIGTERM" });
+    await startServer(true, true);
+    localMode = false;
+  }, 40_000);
+
+  it("puts a bot's file to Composio's storage and calls the app with its s3key", async () => {
+    const b = await bot("File upload through the relay");
+    const file = join(fixture.info.dataDir, "workspaces", b.id, "board deck.pdf");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "%PDF-1.4 deck");
+    const token = await mint(b.id, b.threadId);
+    const before = relayed.length, uploaded = uploads.length;
+    const sent = relay(token, "GMAIL_SEND_EMAIL", { to: "board@fixture.test", body: "y".repeat(600), attachment: file });
+    const card = await pending(b.threadId);
+    expect(uploads, "nothing is uploaded while the card waits").toHaveLength(uploaded);
+    await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
+    const done = (await sent).body;
+    expect(done.result.isError, JSON.stringify(done)).not.toBe(true);
+    expect(uploads).toHaveLength(uploaded + 1);
+    expect(uploads.at(-1)).toMatchObject({
+      request: { toolkit_slug: "gmail", tool_slug: "GMAIL_SEND_EMAIL", filename: "board deck.pdf", mimetype: "application/pdf" },
+      bytes: "%PDF-1.4 deck", type: "application/pdf", linkHost: "storage.composio.dev",
+    });
+    expect(relayed).toHaveLength(before + 1);
+    expect((relayed.at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
+  });
 });

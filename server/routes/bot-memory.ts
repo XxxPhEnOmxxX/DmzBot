@@ -239,7 +239,10 @@ export function createBotMemoryRoutes(deps: BotMemoryRouteDeps): RouteHandler {
     if (m && method === "GET") {
       const bot = deps.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
-      return json(res, 200, { enabled: upkeepEnabled(bot), ...deps.upkeep.status(bot.id) });
+      // Server mode keeps what a person's chats taught the bot under their own layer: the tidy-up is the bot's, the capture is theirs.
+      const layer = deps.ownLayer?.(auth, bot.id);
+      const lastCapture = layer ? deps.upkeep.status(layer).lastCapture : undefined;
+      return json(res, 200, { enabled: upkeepEnabled(bot), ...deps.upkeep.status(bot.id), ...(lastCapture ? { lastCapture } : {}) });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/memory\/tidy$/);
     if (m && method === "POST") {
