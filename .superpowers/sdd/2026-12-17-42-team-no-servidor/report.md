@@ -22,12 +22,12 @@ No modo servidor os dois comandos respondiam 403, com a dica errada de `token cr
 ## Não provado
 
 - Contêiner Docker real; a prova é o servidor de teste em modo servidor com o CLI como processo filho.
-- O TDD não foi estrito: `request-auth` (canal), a credencial e o CLI foram escritos antes de parte dos testes, que nasceram verdes. Nenhuma mutação foi aplicada para mostrá-los vermelhos.
-- `neededForApply` é uma estimativa estática pela tabela de rotas: pode recusar quem só atualizaria bots existentes sem `bots.create`. Checagens dentro de handlers (`bots.trust` para `computer`/`approval full`) não entram na prévia.
+- O TDD não foi estrito: canal, credencial e CLI foram escritos antes de parte dos testes. Para compensar, quatro mutações nas peças de segurança deixaram os testes vermelhos (ledger).
+- A checagem de permissões do `apply` segue o plano real (o do `--dry-run`): `bots.create` só se o plano cria bot, `rooms.create` se cria sala, `providers.manage` se grava motor ou instala, `server.manage` se apaga sala. Quem tem só `bots.manage` atualiza bots existentes (e2e). Checagens dentro de handlers (`bots.trust` para `computer`/`approval full`) e a rota de ferramenta que atualiza sala não entram na prévia: podem recusar no meio da escrita.
 - `client.tool` (`create_channel`/`update_channel`) funcionou no e2e (salas criadas), mas não há teste dedicado à rota de ferramenta com a credencial.
 
 ## Achados
 
 - `EXIT.notAllowed` vale 5 no código (igual a `unreachable`), não 77 como no desenho; a documentação diz 5.
-- Em modo servidor o `run --wait job` mostra no nó do Chief a frase "Done. The result is in Room Lead's chat with them." em vez da resposta; o teste só exige uma string. O Priya também demora mais a iniciar: o teste do tempo esgotado passou de 4 s para 15 s.
+- Em modo servidor o `run --wait job` mostra no nó do Chief a frase "Done. The result is in Room Lead's chat with them." em vez da resposta. É o texto de `privateHandBack` (`server/host/acting-person.ts`), anterior a esta mudança: trabalho feito na conversa privada de uma pessoa devolve a quem lê só onde está o resultado. O `reply.text` do `run` continua trazendo a resposta; o teste só exige uma string no nó. O Priya também demora mais a iniciar: o teste do tempo esgotado passou de 4 s para 15 s.
 - `scripts/testing/update-runner.test.ts` e `deploy-update-podman.test.ts` (scripts de deploy, que a mudança não toca) falham na VM como root; não conferi na `main`.
