@@ -284,6 +284,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("webhooks.create", "/api/bots/:id/bot-api/*", ALL, "a bot's API is a way in from outside"),
   need("publish.create", "/api/published-apps/delete", ["POST"], "taking a page off the web"),
   need("publish.create", "/api/published-pages/*", ALL, "putting a page on the web, and taking it off"),
+  need("publish.create", "/api/published-pages/:id/", ["GET"], "the stable link of an owner-only page"),
   need("publish.create", "/api/threads/:id/messages/:id/app/publish", ["POST"], "putting an app on the web"),
   need("bots.trust", "/api/bots/:id/computer/*", ALL, "a bot's own computer is trust in a bot, not everyday use"),
   need("bots.trust", "/api/desktop-viewer/*", ALL, "the screen of a bot's computer"),

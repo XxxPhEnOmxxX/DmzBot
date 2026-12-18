@@ -37,7 +37,7 @@ Vale só no modo servidor (`DMZ_MODE=server`). Emenda de 2026-12-14 ([ADR 0016](
 
 1. Toda conversa tem uma audiência: a pessoa que a iniciou (privada) ou a sala em que acontece. Não há conversa de equipe:
    - a conversa principal de um bot nasce privada de quem o criou;
-   - a conversa que um bot abre a partir de uma sala tem a audiência dessa sala, e a aberta a partir de outra conversa segue a audiência da origem; se a sala ou a conversa de origem não existir mais, ninguém a lê;
+   - a conversa que um bot abre a partir de uma sala tem a audiência dessa sala, e a aberta a partir de outra conversa segue a audiência da origem; se a sala ou a conversa de origem não existir mais, ninguém a lê, exceto a pessoa que iniciou a conversa privada de um bot apagado (emenda de 2026-12-18, [registro do bot apagado](../../changes/decisions.md#registro-do-bot-apagado-para-quem-criou));
    - a rotina nascida numa conversa privada é só da pessoa dessa conversa: ninguém mais a vê ou altera, a conversa de cada execução nasce privada dessa pessoa, e o relatório só vai a conversas dela, nunca à do dono do bot;
    - a conversa que ninguém iniciou e que não vem de uma sala nem de outra conversa, nasce privada de quem é dono do bot quando ela começa; num bot ainda sem dono, ninguém a lê. Exceção (emenda de 2026-12-17): a conversa de cada execução, resultado ou mensagem de uma rotina, webhook ou gatilho de app nasce privada de quem criou a automação (ou de quem a assumiu), e o destino só é reaproveitado se for dessa pessoa; no DmzBot próprio, é da pessoa dele; sem autor, não é de ninguém. A troca de dono do bot não muda isso;
    - a pessoa fica gravada na conversa e não muda com a troca de dono;
