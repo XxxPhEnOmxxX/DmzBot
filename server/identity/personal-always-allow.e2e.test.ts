@@ -42,7 +42,7 @@ describe("on the real server", () => {
     const bot = await dmzBot();
     // Empty until the engine has been probed.
     const text = async () => (((await server.answer("GET", `/api/bots/${bot.id}/system-prompt`, ana)).body as { sections?: Array<{ id: string; text: string }> }).sections?.find((part) => part.id === "mcp")?.text ?? "");
-    await expect.poll(text, { timeout: 30_000 }).toContain('"notes" is each person\'s own');
+    await expect.poll(text, { timeout: 30_000, message: `the preview never named "notes" as each person's own within 30 s (the engine may not have been probed):\n${server.output().slice(-1500)}` }).toContain('"notes" is each person\'s own');
     expect(await text()).not.toContain("ana-notes-key-314159265");
   });
 
