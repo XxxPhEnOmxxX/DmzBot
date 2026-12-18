@@ -212,7 +212,8 @@ describe("control-dmz ui drives the real renderer", () => {
       };
       return true;
     })()`);
-    await click("You");
+    // The account button is named for the signed-in person: the fixture owner's address, where a local page said "You".
+    await click("owner@acme.test");
     await click("Settings");
     // Settings is a lazy chunk: it paints once the chunk arrives. Keys sit on the AI page, under Other services.
     await expect.poll(() => evaluate(`(() => {
