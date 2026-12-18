@@ -417,7 +417,7 @@ for query in "" "?x=%3Cscript%3Ealert(1)%3C/script%3E"; do
   curl -sSN --max-time 6 --cacert "$CA" --resolve "$DOMAIN:443:127.0.0.1" -b "$JAR" -D "$WORK/sse-headers" -o "$WORK/sse-body" "https://$DOMAIN/api/events$query" || true
   head -n 1 "$WORK/sse-headers" | grep -q ' 200' || fail "the event stream$query said: $(head -n 1 "$WORK/sse-headers")"
   grep -qi '^content-type: text/event-stream' "$WORK/sse-headers" || fail "the event stream$query is not text/event-stream"
-  grep -q '^event: hello' "$WORK/sse-body" || fail "the event stream$query sent no hello within 6 seconds: $(head -c 300 "$WORK/sse-body")"
+  grep -q '^data: {"kind":"hello"' "$WORK/sse-body" || fail "the event stream$query sent no hello within 6 seconds: $(head -c 300 "$WORK/sse-body")"
 done
 [ "$(code_of "https://$DOMAIN/api/events")" = 401 ] || fail "the event stream answers with no session"
 echo "the event stream: 200, text/event-stream, hello at once, with and without an attack-looking query"

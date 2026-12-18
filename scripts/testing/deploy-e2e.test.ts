@@ -25,6 +25,13 @@ const work = mkdtempSync(join(tmpdir(), "dmz-e2e-package-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 describe("the e2e's contract with the VM", () => {
+  // The server's stream (server/index.ts, client.send("hello", …)) writes only `data:` lines: the first CI run waited for an
+  // `event: hello` line that never comes, though the hello had arrived.
+  it("recognises the stream's hello by its data frame, not by an event line the server does not write", () => {
+    expect(run).toContain("grep -q '^data: {\"kind\":\"hello\"' \"$WORK/sse-body\"");
+    expect(run).not.toContain("event: hello");
+  });
+
   it("uses only the dmzbot commands the VM has, and no pairing", () => {
     const allowed = ["owner create", "owner recover", "identity audit verify", "token create", "doctor", "config backups", "config restore", "browser install", "browser status"];
     for (const [name, text] of [["run.sh", run], ["update.sh", update], ["signing.sh", signing]] as const) {
@@ -79,7 +86,7 @@ describe("the e2e's contract with the VM", () => {
   });
 
   it("tests the edge: the IP list in both families, the limit on writes, the WAF by route, HSTS, a forged X-Forwarded-For, the stream", () => {
-    for (const word of ["--allowed-ips", "CLIENT4_OK", "CLIENT6_OK", "SERVER6", "403", "429 0", "X-Forwarded-For", "strict-transport-security", "--get --data-urlencode", "/hooks/e2e", "/api/identity/me", "text/event-stream", "^event: hello", "/api/events"]) {
+    for (const word of ["--allowed-ips", "CLIENT4_OK", "CLIENT6_OK", "SERVER6", "403", "429 0", "X-Forwarded-For", "strict-transport-security", "--get --data-urlencode", "/hooks/e2e", "/api/identity/me", "text/event-stream", '^data: {"kind":"hello"', "/api/events"]) {
       expect(run, word).toContain(word);
     }
     // Only the identity's writes have the tight limit: reads are shown not to be stopped by it.
