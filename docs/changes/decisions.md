@@ -2630,6 +2630,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-17-53.
 - **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
 - **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.
+- **Revisão (2026-12-18):** numa máquina do GitHub (22.04), o serviço na porta 443 (`egress-outbound-proxy`, em `127.0.0.2:443`) é a própria saída de internet, e sem ele a máquina fica sem rede; noutra (24.04) ele não existe e o teste passa inteiro (sonda, run 50187769447). Pergunta: "Posso mudar o teste do instalador para a opção A, em que, nas máquinas com o serviço que controla a saída de internet, ele faz as checagens e para antes da instalação real?" Citação: "Pode". Efeito: nessa máquina o serviço volta na hora; as checagens do instalador rodam e precisam apontar a porta ocupada e o DNS, nada mais; o teste termina com aviso, sem instalar. Se as duas máquinas vierem assim, a rodada não prova a instalação real.
 
 <a id="webhooks-chief-e-sites-internos"></a>
 
@@ -2728,6 +2729,23 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - as duas orquestradoras combinam a ordem entre si e abrem executoras, no máximo três rodando testes;
   - não aprova desenho que ainda volta ao usuário (2026-12-17-42, 2026-12-17-44 e 2026-12-17-49) nem dispensa requisito de merge.
+
+<a id="sem-desktop-e-celular"></a>
+
+## 2026-12-18 — Sem aplicativo de desktop nem de celular, por enquanto
+
+- **Contexto:** o usuário lembrou que "no DMZ bot por enquanto não vamos ter client android/IOS nem desktop". O plano da 2026-12-14-26 mantinha um desktop Windows como cliente do servidor (passos 6a e 6b), e a 2026-12-12-09 punha o `shellApi` no descritor para ele (Tarefa 6).
+- **Pergunta:** "Posso mudar o plano assim: tirar o aplicativo de desktop inteiro num passo só, no lugar dos passos 6a e 6b, e cancelar a parte de desktop da instalação por empresa?"
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-14-26 (passos 4a, 6a, 6b e 7) e 2026-12-12-09 (Tarefa 6).
+- **Validade:** até o usuário decidir ter um cliente nativo; o código fica no histórico do git.
+- **Efeito:**
+  - o produto é o servidor com a interface web; não há cliente Electron, Android nem iOS;
+  - os passos 6a e 6b viram um passo só, "6 — retirar o desktop": saem `electron/` inteiro, o empacotamento e o lançamento para Windows (`electron-builder.yml`, `package-win.yml`, `release.yml` no que é do desktop, os jobs `electron-smokes` e `windows-cua`), os testes e as catracas do desktop, a skill `windows-release`, a ponte do desktop em `src/` e as chaves `native.*` do catálogo; as ADRs que descrevem o desktop (inclusive a 0009) são emendadas no mesmo passo;
+  - continua depois do 4b, porque até lá o desktop sobe o servidor embutido;
+  - nos lotes do 4a e no 4b, o que o plano guardava "até o 6a" ou "até o 6b" só por causa do desktop pode sair no próprio lote; o que a interface web usa fica até o 7;
+  - a 2026-12-12-09 não põe `shellApi` no descritor; o smoke confere o servidor por 401 ou 403 em `/api/bots` sem sessão e por `{"ok":true}`;
+  - o celular já saía inteiro no lote D do 4a; fica `packages/phone-protocol` só enquanto algo do servidor o importar.
 
 <a id="rotinas-com-a-conta-da-pessoa"></a>
 

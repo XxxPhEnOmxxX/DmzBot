@@ -118,7 +118,7 @@ describe("environment identity", () => {
   it("describes the server for clients without leaking anything secret", () => {
     process.env.DMZ_APP_VERSION = "0.1.99";
     process.env.DMZ_ENVIRONMENT_LABEL = "cab mini";
-    const d = environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionLogin: true });
+    const d = environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionTrusted: true });
     expect(d).toEqual({
       environmentId: "abc",
       label: "cab mini",
@@ -126,14 +126,14 @@ describe("environment identity", () => {
       version: "0.1.99",
       capabilities: {
         remoteSessions: true, moveBack: 1, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true,
-        extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: true, link: false, emailApp: false, hostedApp: false, bind: false },
+        extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: false, link: false, emailApp: false, hostedApp: false, bind: true },
       },
     });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities, "DmzBot signs in through a desktop app only").not.toHaveProperty("extension");
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities, "nothing trusted: nothing about DmzBot is advertised").not.toHaveProperty("extension");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "no trusted extension ID: nothing about DmzBot is advertised").not.toHaveProperty("extension");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, extensionTrusted: true }).capabilities.extension, "a server that trusts it binds DmzBot's codes")
       .toMatchObject({ bind: true, login: false });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionLogin: false, link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
+    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities.selfUpdate).toBe("operator");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "the desktop updates its own server").not.toHaveProperty("install");
     const none = () => false;
@@ -146,8 +146,6 @@ describe("environment identity", () => {
     expect(serverInstall({ DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot", DMZ_CLI_PREFIX: "podman exec -it dmzbot dmzbot" }, "/app/dist-server/index.js", none)).toBe("podman-service");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, sharedComputers: false }).capabilities)
       .not.toHaveProperty("sharedComputers");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, sharedComputers: true, extensionLogin: true }).capabilities)
-      .toEqual({ remoteSessions: true, sharedComputers: true, lendingDetails: true, commandTimeouts: true, longCommands: true, fileEdits: true, lentMcp: true, mcpCaller: true, moveBack: 1, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true, extension: expect.objectContaining({ login: true }) });
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities).not.toHaveProperty("cloudHome");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "only a server one person owns takes a move").not.toHaveProperty("move");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, ownHome: true }).capabilities).toEqual({ remoteSessions: true, move: 1, botMove: 1, selfUpdate: "operator", install: expect.any(String), emailSignIn: false, jobs: true });

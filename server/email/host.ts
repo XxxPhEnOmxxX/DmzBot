@@ -14,10 +14,10 @@ import { boxUploadsDir } from "../bot-box/plan.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { EmailError, LASTING_SENDING_FAULTS, LIST_MAX, listMailboxes, MAX_FILE_ATTACHMENT_BYTES, listMessages, moveMessages, readMessage, saveDraft, searchMessages, sendMessage, SendingError, type FileAttachment } from "./client.ts";
-import { EMAIL_CANT_SEND_PROMPT, EMAIL_CANT_SEND_TEXT, EMAIL_INSTRUCTIONS, EMAIL_NOT_CONNECTED_TEXT, EMAIL_NOT_SENT_TEXT, EMAIL_PROMPT, EMAIL_TO_CONNECT_PROMPT } from "./instructions.ts";
+import { EMAIL_CANT_SEND_PROMPT, EMAIL_CANT_SEND_TEXT, EMAIL_INSTRUCTIONS, EMAIL_NOT_CONNECTED_TEXT, EMAIL_NOT_SENT_TEXT, EMAIL_NOT_YOURS_TEXT, EMAIL_PROMPT, EMAIL_TO_CONNECT_PROMPT } from "./instructions.ts";
 import { sendingProblem, type EmailService } from "./service.ts";
 import type { EmailAccount } from "./store.ts";
-import { EMAIL_TOOLS, emailError, emailText, emailToolCallProblem, isEmailToolName, type EmailTool, type EmailToolResult } from "./tools.ts";
+import { EMAIL_TOOLS, emailError, emailText, emailToolCallProblem, isEmailRead, isEmailToolName, type EmailTool, type EmailToolResult } from "./tools.ts";
 import { serverTurnedOff } from "../drivers/agents-tool-groups.ts";
 
 export const EMAIL_INTERNAL_MCP_PATH = "/api/internal/email/mcp";
@@ -32,8 +32,21 @@ export interface EmailBot {
   toolsOff?: readonly string[];
 }
 
+/** Server mode: each person's own mailboxes, and whose turn may use theirs (host/team-connections-host.ts turnPerson:
+ * their own request in their own private chat, on a bot they allow). Security: asked again at every use. */
+export interface PersonMailboxes {
+  person(threadId: string, generation: string, botId: string): string | null;
+  of(person: string): EmailService;
+  /** Whether this server may hold them at all. */
+  available(): boolean;
+}
+
+type EmailTurn = { threadId: string; generation?: string };
+
 export interface EmailHostDeps {
+  /** The install's own mailboxes; with `people`, not used by any turn. */
   service: EmailService;
+  people?: PersonMailboxes | null;
   dataDir: string;
   bot(id: string): EmailBot | undefined | null;
   inRoom(threadId: string): boolean;
@@ -71,7 +84,13 @@ export function emailAccess(bot: EmailBot, name: string): Verdict {
 }
 
 export function createEmailHost(deps: EmailHostDeps) {
-  const { service } = deps;
+  const { people } = deps;
+  /** The mailboxes this turn may use: the install's, or in server mode those of the person it acts for, or none. */
+  const reach = (botId: string, turn?: EmailTurn): { person: string | null; service: EmailService } | null => {
+    if (!people) return { person: null, service: deps.service };
+    const person = turn ? people.person(turn.threadId, turn.generation ?? "", botId) : null;
+    return person ? { person, service: people.of(person) } : null;
+  };
   // A message's saved attachments go with the conversation, or the bot, that asked for them.
   deps.onChange?.((change) => {
     const root = join(deps.dataDir, "box-uploads");
@@ -87,9 +106,9 @@ export function createEmailHost(deps: EmailHostDeps) {
   const run = { listMailboxes, listMessages, readMessage, searchMessages, sendMessage, saveDraft, moveMessages, ...deps.run };
   const allowedHere = () => deps.appAllowed?.() ?? true;
   const shown = (bot: EmailBot) => emailAllowedFor(bot) && !serverTurnedOff(bot.toolsOff, "email");
-  const mounts = (bot: EmailBot) => allowedHere() && service.mounted() && shown(bot);
+  const mounts = (bot: EmailBot, turn?: EmailTurn) => allowedHere() && shown(bot) && reach(bot.id, turn)?.service.mounted() === true;
 
-  function account(address: unknown): EmailAccount | EmailToolResult {
+  function account(service: EmailService, address: unknown): EmailAccount | EmailToolResult {
     const accounts = service.store.list();
     if (!accounts.length) return emailError(EMAIL_NOT_CONNECTED_TEXT);
     if (typeof address === "string" && address) return service.store.get(address) ?? emailError(`No mailbox ${address} is connected. Connected: ${accounts.map((one) => one.address).join(", ")}.`);
@@ -114,7 +133,7 @@ export function createEmailHost(deps: EmailHostDeps) {
     return { files };
   }
 
-  async function call(name: EmailToolName, args: Record<string, any>, mailbox: EmailAccount, capability: { botId: string; threadId: string }, assertActive: () => void, openFile?: EmailFileReader): Promise<{ result: EmailToolResult; activity?: string }> {
+  async function call(name: EmailToolName, args: Record<string, any>, service: EmailService, mailbox: EmailAccount, capability: { botId: string; threadId: string }, assertActive: () => void, openFile?: EmailFileReader): Promise<{ result: EmailToolResult; activity?: string }> {
     const { guard } = service;
     const box = typeof args.mailbox === "string" && args.mailbox ? args.mailbox : "INBOX";
     const limit = Math.min(args.limit ?? 20, LIST_MAX);
@@ -133,30 +152,38 @@ export function createEmailHost(deps: EmailHostDeps) {
           const references = [...ancestors, ...(original.messageId ? [original.messageId] : [])];
           threading = { ...(original.messageId ? { inReplyTo: original.messageId } : {}), ...(references.length ? { references: references.join(" ") } : {}) };
         }
-        return { result: emailText({ account: from, ...await run.sendMessage(mailbox, guard, { to: args.to, subject: args.subject, text: args.text, ...pick(args, ["cc", "bcc", "html", "inline_images"]), ...await files(args.attachments, openFile), ...threading }, assertActive) }) };
+        const attached = await files(args.attachments, openFile);
+        assertActive();
+        return { result: emailText({ account: from, ...await run.sendMessage(mailbox, guard, { to: args.to, subject: args.subject, text: args.text, ...pick(args, ["cc", "bcc", "html", "inline_images"]), ...attached, ...threading }, assertActive) }) };
       }
       case "EMAIL_MOVE_MESSAGES": {
+        assertActive();
         const moved = await run.moveMessages(mailbox, guard, { mailbox: box, uids: args.uids, ...(args.to ? { to: args.to } : {}), ...(args.role ? { role: args.role } : {}) });
         return {
           result: emailText({ account: from, mailbox: box, ...moved }),
           ...(moved.moved.length ? { activity: serverLine(conversationLanguage(capability.threadId), "server.email.moved", { address: from, count: moved.moved.length, mailbox: moved.to }) } : {}),
         };
       }
-      case "EMAIL_SAVE_DRAFT":
-        return { result: emailText({ account: from, ...await run.saveDraft(mailbox, guard, { subject: args.subject, text: args.text, ...pick(args, ["to", "cc", "bcc", "html", "inline_images", "mailbox"]), ...await files(args.attachments, openFile), ...(args.replace_uid ? { replaceUid: args.replace_uid } : {}) }) }) };
+      case "EMAIL_SAVE_DRAFT": {
+        const attached = await files(args.attachments, openFile);
+        assertActive();
+        return { result: emailText({ account: from, ...await run.saveDraft(mailbox, guard, { subject: args.subject, text: args.text, ...pick(args, ["to", "cc", "bcc", "html", "inline_images", "mailbox"]), ...attached, ...(args.replace_uid ? { replaceUid: args.replace_uid } : {}) }) }) };
+      }
     }
   }
 
   return {
     mounts,
-    /** A mailbox is connected here, so a bot can be given the Email tools. */
-    available: () => allowedHere() && service.mounted(),
-    integration(bot: EmailBot, mint: () => string, harnessUrl: string): { command: string; args: string[]; env: Record<string, string> } | null {
-      if (!mounts(bot)) return null;
+    /** A bot can be given the Email tools here. */
+    available: () => allowedHere() && (people ? people.available() : deps.service.mounted()),
+    integration(bot: EmailBot, mint: () => string, harnessUrl: string, turn?: EmailTurn): { command: string; args: string[]; env: Record<string, string> } | null {
+      if (!mounts(bot, turn)) return null;
       return { command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, EMAIL_MCP_SERVER], env: { ...AGENTS_NODE_FLAG, [harnessMcpTokenEnv("email")]: mint(), DMZ_HARNESS_URL: harnessUrl } };
     },
-    prompt(bot: EmailBot): string {
-      if (!allowedHere() || service.status().state === "unavailable" || !shown(bot)) return "";
+    /** Server mode says nothing without a person of its own: the connections prompt names Email there. */
+    prompt(bot: EmailBot, turn?: EmailTurn): string {
+      const service = allowedHere() && shown(bot) ? reach(bot.id, turn)?.service : undefined;
+      if (!service || service.status().state === "unavailable") return "";
       if (!service.mounted()) return EMAIL_TO_CONNECT_PROMPT;
       const scopes = bot.connectorScopes ? { apps: { [EMAIL_SLUG]: bot.connectorScopes.apps[EMAIL_SLUG]! } } : undefined;
       const grant = bot.connectorTools?.[EMAIL_SLUG];
@@ -164,12 +191,15 @@ export function createEmailHost(deps: EmailHostDeps) {
       const cantSend = service.store.list().flatMap((one) => { const problem = sendingProblem(one); return problem ? [EMAIL_CANT_SEND_PROMPT(one.address, problem)] : []; }).join("");
       return EMAIL_PROMPT(service.store.list().map((one) => one.address)) + cantSend + granted + describeConnectorScopes(scopes);
     },
-    toolListing: () => (service.status().state === "unavailable" ? null : { email: EMAIL_TOOLS.map(({ name, description }) => ({ name, description })) }),
+    toolListing: () => ((people ? people.available() : deps.service.status().state !== "unavailable") ? { email: EMAIL_TOOLS.map(({ name, description }) => ({ name, description })) } : null),
+    /** The mailboxes fill_login may read for this turn. */
+    codeAccounts: (bot: EmailBot, turn: EmailTurn): readonly EmailAccount[] =>
+      (mounts(bot, turn) && emailAccess(bot, "EMAIL_READ_MESSAGE").ok ? reach(bot.id, turn)!.service.store.list() : []),
 
     /** The JSON-RPC entry the harness proxy reaches: tools/list (what this bot may run) and tools/call (validate, verdict, run). */
     /** `readOnly`: only the reading tools, and what any other answers (work from the person's other place, server/bot-link/far-side.ts). */
     /** `openFile`: reads the bot's own files for `attachments`; without it no file can be attached. */
-    async handle(body: unknown, capability: { botId: string; threadId: string }, assertActive: () => void, readOnly?: string, openFile?: EmailFileReader): Promise<{ tools: EmailTool[]; instructions: string } | EmailToolResult> {
+    async handle(body: unknown, capability: { botId: string; threadId: string; generation?: string }, assertActive: () => void, readOnly?: string, openFile?: EmailFileReader): Promise<{ tools: EmailTool[]; instructions: string } | EmailToolResult> {
       const request = (body ?? {}) as { method?: unknown; params?: unknown };
       // Re-read the live bot on every call, so a permission change wins over a request authenticated under the old one.
       const verdict = (name: string): Verdict => {
@@ -191,13 +221,20 @@ export function createEmailHost(deps: EmailHostDeps) {
       const bot = deps.bot(capability.botId);
       appendDecision(deps.dataDir, { threadId: capability.threadId, botId: capability.botId, ...(bot ? { botName: bot.name } : {}), tool: name, decision: allowed.ok ? "auto-approved" : "auto-denied", source: "connector-scope", rule: allowed.rule });
       if (!allowed.ok) return emailError(allowed.text);
-      const mailbox = account(args.account);
+      const held = reach(capability.botId, capability);
+      if (!held) return emailError(EMAIL_NOT_YOURS_TEXT);
+      const { service } = held;
+      const mailbox = account(service, args.account);
       if ("content" in mailbox) return mailbox;
+      // Checked again right before anything goes out and before the answer: meanwhile they may have disconnected it, taken
+      // the bot back, or someone else may have written in the turn.
+      const stillTheirs = () => !people || (reach(capability.botId, capability)?.person === held.person && service.store.get(mailbox.address)?.password === mailbox.password);
+      const active = () => { assertActive(); if (!stillTheirs()) throw new EmailError("refused", EMAIL_NOT_YOURS_TEXT); };
       const cantSend = name === "EMAIL_SEND_MESSAGE" ? sendingProblem(mailbox) : undefined;
       if (cantSend) return emailError(EMAIL_CANT_SEND_TEXT(mailbox.address, cantSend));
       let outcome: { result: EmailToolResult; activity?: string };
       try {
-        outcome = await call(name, args, mailbox, capability, assertActive, openFile);
+        outcome = await call(name, args, service, mailbox, capability, active, openFile);
       } catch (error) {
         if (error instanceof SendingError) {
           if (!LASTING_SENDING_FAULTS.has(error.fault)) return emailError(EMAIL_NOT_SENT_TEXT(error.message));
@@ -212,6 +249,8 @@ export function createEmailHost(deps: EmailHostDeps) {
       }
       const result = outcome.result;
       assertActive();
+      // A send or a move that already happened is still reported.
+      if (isEmailRead(name) && !stillTheirs()) return emailError(EMAIL_NOT_YOURS_TEXT);
       if (mailbox.problem && !result.isError) service.store.markProblem(mailbox.address, mailbox.password, undefined);
       const summary = name === "EMAIL_SEND_MESSAGE" && !result.isError
         ? serverLine(conversationLanguage(capability.threadId), "server.email.sent", { address: mailbox.address, count: (args.to as string[]).length })
@@ -227,6 +266,7 @@ export function createEmailHost(deps: EmailHostDeps) {
 
     /** Merges {email:{connected}} into the Cloud health connectors report, only while a mailbox is saved. */
     health(base: Promise<Record<string, { connected: boolean; pending?: boolean }>> | null) {
+      const { service } = deps;
       if (!service.mounted()) return base;
       const email = { connected: service.store.list().some((one) => !one.problem) };
       return (base ?? Promise.resolve({})).then((connectors) => ({ ...connectors, email }), () => ({ email }));

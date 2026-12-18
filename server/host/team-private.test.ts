@@ -38,11 +38,14 @@ describe("someone else's private chat", () => {
     expect(await diegoAsks(true, "/api/bots/helper/tasks/ana-chat")).toBe(NO_SUCH_CONVERSATION);
     expect(await diegoAsks(true, "/api/usage", "threadId=ana-chat")).toBe(NO_SUCH_CONVERSATION);
     expect(await diegoAsks(true, "/api/routines", "", { sourceThreadId: "ana-chat" })).toBe(NO_SUCH_CONVERSATION);
-    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { text: "hello" })).toBe(NO_SUCH_CONVERSATION);
+    // 2026-12-17-51: a plain message opens the sender's own conversation in its route; a widget's tap or an app's words do not.
+    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { text: "hello" })).toBeNull();
+    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { widgetAction: {} })).toBe(NO_SUCH_CONVERSATION);
+    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { appMessage: {} })).toBe(NO_SUCH_CONVERSATION);
   });
 
   it("is refused by every route that falls back to the selected conversation", async () => {
-    for (const route of ["messages", "messages/m1/edit", "queue/q1", "queue/q1/steer", "compact", "start-fresh", "skill-review", "context", "active-branch", "respond", "always-allow", "interrupt", "read", "cards/m1"]) {
+    for (const route of ["messages/guarded", "messages/m1/edit", "queue/q1", "queue/q1/steer", "compact", "start-fresh", "skill-review", "context", "active-branch", "respond", "always-allow", "interrupt", "read", "cards/m1"]) {
       expect(await diegoAsks(true, `/api/bots/helper/${route}`, "", {}), route).toBe(NO_SUCH_CONVERSATION);
     }
     expect(await diegoAsks(true, "/api/live/session", "", { botId: "helper" })).toBe(NO_SUCH_CONVERSATION);

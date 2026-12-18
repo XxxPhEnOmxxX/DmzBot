@@ -129,7 +129,6 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/mcp-bridge.ts": [{ calls: { spawn: 2 }, held: "in-box", why: "the MCP bridge, a child of the engine" }],
   "server/mcp-gate.ts": [{ calls: { spawn: 1 }, held: "in-box", why: "the MCP gate, a child of the engine" }],
   "server/mcp-probe.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "Test of an MCP server by command, as its bot" }],
-  "server/meetings/meetbot.ts": [{ calls: { execFileSync: 4, spawn: 5 }, held: "server", why: "the meeting robot (off in server mode, Q201)" }],
   "server/memory-store.ts": [{ calls: { spawn: 1 }, held: "server", why: "opens a folder on the person's computer" }],
   "server/perf/launch-probe.ts": [{ calls: { child_process: 1 }, held: "server", why: "the startup probe times the module's calls; it starts nothing" }],
   "server/perf/process-sampler.ts": [{ calls: { execFile: 1 }, held: "server", why: "ps for the samples" }],
