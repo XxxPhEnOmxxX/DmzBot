@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts";
 import { skillExport } from "./skill-export.ts";
-import { applyStagedSkillWrite, installSkill, ownedSkillRefusal, setSkillEnabled, setSkillOwnerView, stageSkillWrite } from "./skills.ts";
+import { applyStagedSkillWrite, installSkill, setSkillEnabled, stageSkillWrite } from "./skills.ts";
+import { ownedSkillRefusal, setSkillOwnerView } from "./skills-owner-view.ts";
 import type { BotRecord, Store } from "./store.ts";
 
 const skillMd = (name: string) => `---\nname: ${name}\ndescription: Works with ${name}.\n---\n\nFollow the steps.\n`;

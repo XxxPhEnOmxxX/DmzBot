@@ -33,6 +33,7 @@ import {
   directoryEntryState, entryExistsWithoutFollowing, formatKb, isSkillReferencePath, learnedSkillDirectoryMatches, publishReviewedRevision,
   readReferenceFiles, referenceLimitError, referencePathError, REFERENCES_ADVICE, skillReferencesSha256, STAGED_SKILL_FILE_MAX_BYTES,
 } from "./skill-storage.ts";
+import { skillVisible, type SkillViewContext } from "./skills-owner-view.ts";
 import { workspaceDir } from "./workspace.ts";
 import { isSkillName, parseSkillMd, scanSkillTextWarnings, SKILL_FILE_MAX_BYTES, type ParsedSkill } from "../shared/skill-md.ts";
 
@@ -462,7 +463,7 @@ export interface SkillListing {
   allBots?: true;
 }
 
-function skillContentMatches(botId: string, name: string, entry: SkillManifestEntry): boolean {
+export function skillContentMatches(botId: string, name: string, entry: SkillManifestEntry): boolean {
   try {
     const directory = skillDirectory(botId, name, entry);
     if (!directory) return false;
@@ -491,21 +492,6 @@ function skillListing(botId: string, name: string, entry: SkillManifestEntry): S
       ? visible.warnings
       : [...visible.warnings, "stored skill files changed after review — enablement is blocked"],
   };
-}
-
-/** Who a turn or a screen is for: the conversation it runs in, and the person looking when there is one. */
-export interface SkillViewContext { threadId?: string; person?: string | null }
-export type SkillOwnerView = (input: { botId: string; owner: string; threadId?: string; person?: string | null }) => boolean;
-let skillOwnerView: SkillOwnerView | null = null;
-/** Decides whether a skill imported from a person's own MCP server reaches a turn or screen. With no hook installed it is hidden. */
-export function setSkillOwnerView(hook: SkillOwnerView | null): void { skillOwnerView = hook; }
-function skillVisible(botId: string, entry: { owner?: string }, view: SkillViewContext): boolean {
-  if (entry.owner === undefined) return true;
-  try {
-    return skillOwnerView?.({ botId, owner: entry.owner, ...(view.threadId !== undefined ? { threadId: view.threadId } : {}), ...(view.person !== undefined ? { person: view.person } : {}) }) === true;
-  } catch {
-    return false;
-  }
 }
 
 let sharedSkills: { list(botId: string): void; current(botId: string, mark: SharedSkillMark): boolean } | null = null;
@@ -1313,61 +1299,6 @@ export function listBotSkillsWithOrigin(bot: LibraryBot, assignedLibrary: readon
     else library.push(entry);
   }
   return { skills, library };
-}
-
-export interface MigratableSkillCopy {
-  name: string;
-  directory: string | null;
-  sha256: string;
-  enabled: boolean;
-  source: string;
-  description: string;
-  license?: string;
-  compatibility?: string;
-  package?: SkillPackageStamp;
-  files?: string[];
-  filesSha256?: string;
-  github?: GitHubSkillOrigin;
-  /** From a person's own MCP server: it must not move to a place others read. */
-  owner?: string;
-  intact: boolean;
-}
-
-/** Why a skill from a person's own MCP server never moves to a place others read. */
-export function ownedSkillRefusal(name: string): string {
-  return `Skill "${name}" came from your own MCP server, so it stays with you: it is not shared with other bots, added to the library or put on all bots.`;
-}
-export function isOwnedSkill(botId: string, name: string): boolean {
-  return readManifest(botId)[name]?.owner !== undefined;
-}
-export function ownedSkillNames(botId: string): ReadonlySet<string> {
-  return new Set(Object.entries(readManifest(botId)).filter(([, entry]) => entry.owner !== undefined).map(([name]) => name));
-}
-
-/** What another installation may be sent: never a skill that came from a person's own MCP server. */
-export function listSkillsToSend(botId: string): SkillListing[] {
-  const owned = ownedSkillNames(botId);
-  return listSkills(botId).filter((skill) => !owned.has(skill.name));
-}
-
-export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
-  return Object.entries(readManifest(botId))
-    .map(([name, entry]) => ({
-      name,
-      directory: skillDirectory(botId, name, entry),
-      sha256: entry.sha256,
-      enabled: entry.enabled,
-      source: entry.source,
-      description: entry.description,
-      ...(entry.license ? { license: entry.license } : {}),
-      ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
-      ...(entry.package ? { package: { ...entry.package } } : {}),
-      ...(entry.filesSha256 ? { files: [...entry.files ?? []], filesSha256: entry.filesSha256 } : {}),
-      ...(entry.github ? { github: { ...entry.github } } : {}),
-      ...(entry.owner ? { owner: entry.owner } : {}),
-      intact: skillContentMatches(botId, name, entry),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function removeManifestEntry(botId: string, name: string, expectSha256: string): { removed: true } | { error: string } {

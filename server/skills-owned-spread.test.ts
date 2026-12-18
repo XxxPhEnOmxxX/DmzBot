@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 process.env.DMZ_DATA_DIR = mkdtempSync(join(tmpdir(), "dmz-owned-spread-"));
 
 const skills = await import("./skills.ts");
+const owned = await import("./skills-owned.ts");
 const library = await import("./skill-library.ts");
 const share = await import("./skill-share.ts");
 const migration = await import("./skills-library-migration.ts");
@@ -47,10 +48,10 @@ describe("helpers", () => {
     const ada = newBot("Ada");
     adaImports(ada.id, "pdf");
     adaImports(ada.id, "plain", null);
-    expect(skills.isOwnedSkill(ada.id, "pdf")).toBe(true);
-    expect(skills.isOwnedSkill(ada.id, "plain")).toBe(false);
-    expect(skills.isOwnedSkill(ada.id, "missing")).toBe(false);
-    expect([...skills.ownedSkillNames(ada.id)]).toEqual(["pdf"]);
+    expect(owned.isOwnedSkill(ada.id, "pdf")).toBe(true);
+    expect(owned.isOwnedSkill(ada.id, "plain")).toBe(false);
+    expect(owned.isOwnedSkill(ada.id, "missing")).toBe(false);
+    expect([...owned.ownedSkillNames(ada.id)]).toEqual(["pdf"]);
   });
 });
 
@@ -59,7 +60,7 @@ describe("sending to another installation", () => {
     const ada = newBot("Ada");
     adaImports(ada.id, "pdf");
     adaImports(ada.id, "plain", null);
-    expect(skills.listSkillsToSend(ada.id).map((skill) => skill.name)).toEqual(["plain"]);
+    expect(owned.listSkillsToSend(ada.id).map((skill) => skill.name)).toEqual(["plain"]);
   });
 });
 
@@ -72,7 +73,7 @@ describe("sharing with a teammate", () => {
     expect(refused).toMatchObject({ error: expect.stringMatching(NAMED) });
     expect(library.listLibrarySkills(root)).toEqual([]);
     expect(ben.assignedSkills).toEqual([]);
-    expect(skills.isOwnedSkill(ada.id, "pdf")).toBe(true);
+    expect(owned.isOwnedSkill(ada.id, "pdf")).toBe(true);
     adaImports(ada.id, "plain", null);
     const ok = share.shareLearnedSkill({ author: ada, bots, name: "plain", patchAssigned, root });
     expect(ok).toMatchObject({ library: "installed" });

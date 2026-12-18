@@ -366,23 +366,9 @@ import { startDepartmentWall } from "./department-wall.ts"; import { NETWORK_CON
   readSectionContext, writeSectionContext,
   readDepartmentDefaults,
 } from "./section-context.ts";
-import {
-  applyStagedSkillWrite,
-  applySkillWriteWithReceipt,
-  getStagedSkillWrite,
-  installOrgSkill,
-  installSkill,
-  parseSkillMd,
-  scanSkillTextWarnings,
-  listSkills,
-  listStagedSkillWrites,
-  readSkillFile, removeSkill,
-  rejectStagedSkillWrite,
-  setSkillEnabled,
-  skillPackageStamps,
-  stageSkillWrite,
-  undoSkillWrite, enabledSkillFile, setSkillOwnerView, listSkillsToSend,
-} from "./skills.ts";
+import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite, installOrgSkill, installSkill, parseSkillMd, scanSkillTextWarnings, listSkills, listStagedSkillWrites, readSkillFile, removeSkill, rejectStagedSkillWrite, setSkillEnabled, skillPackageStamps, stageSkillWrite, undoSkillWrite, enabledSkillFile } from "./skills.ts";
+import { setSkillOwnerView } from "./skills-owner-view.ts";
+import { listSkillsToSend } from "./skills-owned.ts";
 import { fetchSkillFromSource, skillImportToken } from "./skill-fetch.ts"; import { readScriptSkill } from "./skill-burger/script/skill.ts";
 import { ensureTaskWorkspaceWithSkills } from "./skill-task-links.ts"; import { noteTurnTypingSession, sendingSession } from "./sending-sessions.ts";
 import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { skillWriteRequest } from "./skill-patch.ts"; import { personRuleSkillTexts } from "./skills-index.ts";

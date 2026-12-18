@@ -6,10 +6,9 @@ import { DATA_DIR } from "./config.ts";
 import { importedSkillRequest } from "./skill-request-card.ts";
 import { syncTaskSkillLinks } from "./skill-task-links.ts";
 import { skillsSystemPrompt } from "./skills-index.ts";
-import {
-  applyStagedSkillWrite, enabledSkillFiles, listBotSkillsWithOrigin, listMigratableSkills, listSkills, readSkillFile, resolveBotSkills,
-  setSkillOwnerView, stageSkillWrite, type SkillViewContext,
-} from "./skills.ts";
+import { applyStagedSkillWrite, enabledSkillFiles, listBotSkillsWithOrigin, listSkills, readSkillFile, resolveBotSkills, stageSkillWrite } from "./skills.ts";
+import { setSkillOwnerView, type SkillViewContext } from "./skills-owner-view.ts";
+import { listMigratableSkills } from "./skills-migratable.ts";
 import { ensureTaskWorkspace, workspaceDir } from "./workspace.ts";
 
 const SOURCE = "mcp:notes:skill://pdf/SKILL.md";

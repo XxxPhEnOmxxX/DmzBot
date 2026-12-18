@@ -1,7 +1,9 @@
 import { BOT_PACKAGE_MAX_SKILLS } from "./bot-package.ts";
 import type { SkillsLibraryHost } from "./host/skills-library.ts";
 import type { ExportablePackageSkill, TeamExportSkip } from "./package-export.ts";
-import { isSkillName, ownedSkillNames, ownedSkillRefusal } from "./skills.ts";
+import { isSkillName } from "./skills.ts";
+import { ownedSkillRefusal } from "./skills-owner-view.ts";
+import { ownedSkillNames } from "./skills-owned.ts";
 import type { BotRecord } from "./store.ts";
 
 /** The skill side of bot and team package export: which names may be exported, and each bot's exportable copies. */
