@@ -143,6 +143,15 @@ describe("what the table does not know", () => {
     expect(findRoute("GET", normalized)?.rule).toBe("audit.view");
   });
 
+  it("takes a trailing slash only where the line declares it: the stable link of an owner-only page", () => {
+    expect(findRoute("GET", "/api/published-pages/abc123/")?.rule).toBe("publish.create");
+    expect(findRoute("HEAD", "/api/published-pages/abc123/")?.rule).toBe("publish.create");
+    expect(findRoute("POST", "/api/published-pages/abc123/open")?.rule).toBe("publish.create");
+    for (const path of ["/api/published-pages/abc123//", "/api/published-pages//", "/api/published-pages/abc123/./", "/api/bots/x/", "/api/bots/"]) {
+      expect([path, findRoute("GET", path)?.rule === "publish.create" ? "publish.create" : null]).toEqual([path, null]);
+    }
+  });
+
   it("lets the most specific line win", () => {
     expect(findRoute("POST", "/api/identity/invites/accept")?.rule).toBe("public");
     expect(findRoute("POST", "/api/identity/invites/x/resend")?.rule).toBe("people.manage");
