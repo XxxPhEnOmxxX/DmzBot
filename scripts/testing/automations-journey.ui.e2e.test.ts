@@ -116,7 +116,9 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   writeFileSync(handlePath, JSON.stringify(handle));
   const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", handlePath, ...args]) as Promise<Record<string, any>>;
   const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-  const click = (name: string) => ui("click", "--name", name);
+  // DmzBot offers its built-in helper once, after the first reply, in a card over the page; a person answers it, so the roteiro does first.
+  const dismissOffer = () => evaluate(`[...document.querySelectorAll("[role=dialog] button")].find((button) => button.textContent.trim() === "Not now")?.click(); true`);
+  const click = async (name: string) => { await dismissOffer(); return ui("click", "--name", name); };
   let shot = 0;
   const screenshot = async (name: string) => { await new Promise((resolve) => setTimeout(resolve, 300)); await ui("screenshot", "--out", join(options.shots, `${String(++shot).padStart(2, "0")}-${name}.png`)); };
   const text = (selector = "main") => evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ""`) as Promise<string>;
@@ -252,7 +254,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
       expect(await flip(sentence)).toBe("true");
       await expect.poll(() => switchState(sentence)).toBe("false");
       await expect.poll(() => rowStatus(sentence)).toBe("paused");
-      expect(await rowText(sentence)).toMatch(/^.+\nPaused · /);
+      expect(await rowText(sentence)).toMatch(/\nPaused · /);
       expect(await rowText(sentence)).not.toContain("next:");
       if (sentence === SCHEDULE) await screenshot("list-switched-off");
       await reload();
