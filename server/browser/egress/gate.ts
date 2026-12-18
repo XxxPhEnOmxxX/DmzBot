@@ -32,7 +32,7 @@ export interface GateOptions {
   upstream?(target: GateTarget): GateUpstream | null;
   /** Server mode: the agents' network policy for a destination `decide` allowed, asked once per connection before it is
    * made, and told through `reached` once the connection is open. */
-  admit?(target: GateTarget): { refused: string } | { reached(): void };
+  admit?(target: GateTarget, addresses: readonly ResolvedAddress[]): { refused: string } | { reached(): void };
   /** A configured unauthenticated SOCKS5 proxy for public destinations after the local destination policy passes. */
   upstreamProxy?: () => { host: string; port: number } | null;
   /** This machine's own addresses, which never go upstream: its interfaces unless a test passes them. */
@@ -334,7 +334,7 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
         }
         const addresses = named === null ? await resolve(target.host) : [];
         const decided = named ?? (addresses.length ? await options.decide(target, addresses).catch(() => "error") : null);
-        const admitted = decided === null && addresses.length && options.admit ? options.admit(target) : null;
+        const admitted = decided === null && addresses.length && options.admit ? options.admit(target, addresses) : null;
         const refusal = admitted && "refused" in admitted ? admitted.refused : decided;
         const reached = () => { if (admitted && "reached" in admitted) admitted.reached(); };
         if (client.destroyed) return;

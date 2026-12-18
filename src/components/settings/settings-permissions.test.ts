@@ -15,7 +15,7 @@ const person = (held: Permission[], over: Partial<SettingsContext> = {}): Settin
 const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((page) => page.id);
 
 const PAGE_BY_PERMISSION: [SettingsPageId, Permission][] = [
-  ["people", "people.manage"], ["profiles", "profiles.manage"], ["security", "security.manage"], ["audit", "audit.view"],
+  ["people", "people.manage"], ["profiles", "profiles.manage"], ["audit", "audit.view"],
   ["ai", "providers.manage"], ["usage", "usage.manage"], ["storage", "server.manage"],
   ["data", "server.manage"], ["features", "server.manage"], ["devices", "server.manage"], ["desktops", "bots.trust"],
 ];
@@ -45,6 +45,23 @@ describe("the pages by permission, in server mode", () => {
     const shown = ids(person([]));
     for (const page of ["overview", "account", "app", "appearance"] as const) expect(shown).toContain(page);
     for (const [page] of PAGE_BY_PERMISSION) expect(shown).not.toContain(page);
+  });
+
+  it.each(["security.manage", "agents.network"] as const)("shows Security to who holds %s, in Simple too", (permission) => {
+    expect(ids(person([permission], { advanced: false }))).toContain("security");
+    expect(deniedByPermission("security", person([permission]))).toBe(false);
+  });
+
+  it("keeps Security from who holds neither", () => {
+    const neither = person(ADMINISTRATIVE_PERMISSIONS.filter((p) => p !== "security.manage" && p !== "agents.network"));
+    expect(ids(neither)).not.toContain("security");
+    expect(deniedByPermission("security", neither)).toBe(true);
+  });
+
+  it("finds the released internal addresses only for who may change them", () => {
+    const found = (held: Permission[]) => searchSettings("internal addresses", person(held), (entry) => t(entry.labelKey), (page) => t(page.labelKey)).map((hit) => hit.entry.id);
+    expect(found(["agents.network"])).toContain("addresses");
+    expect(found(["security.manage"])).not.toContain("addresses");
   });
 
   it("counts a permission the profile gained, not the scope", () => {
