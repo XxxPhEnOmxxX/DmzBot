@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
+// Espera a 2026-12-17-42: team apply/export exigem bots.manage, que o token de script nunca tem no modo servidor.
+// O envio com nova tarefa (retry) já roda no modo servidor em identity/headless-cli-send.e2e.test.ts.
 const ENTRY = join(import.meta.dirname, "dmzbot.ts");
 
 interface Ran { code: number | null; stdout: string; stderr: string }
@@ -41,25 +43,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await session?.close();
   if (dir) await removeTempDir(dir);
-});
-
-it("retries a new-task send in the original conversation", async () => {
-  const { bot } = json(await cli(["new-bot", "--name", "Retry probe", "--json"]));
-  const args = ["send", "--bot", bot.id, "Check the report", "--task", "new", "--send-id", "cli-retry-new-task-01", "--json"];
-  const [first, retry] = (await Promise.all([cli(args), cli(args)])).map(json);
-  expect(first).toMatchObject({ success: true, messageId: expect.any(String) });
-  expect(retry).toMatchObject({ taskId: first.taskId, messageId: first.messageId });
-  const messages = json(await cli(["messages", "--bot", bot.id, "--task", first.taskId, "--json"])).messages;
-  expect(messages.filter((m: { role: string; text?: string }) => m.role === "user" && m.text === "Check the report"))
-    .toEqual([expect.objectContaining({ id: first.messageId })]);
-  expect((await botsNow()).find(b => b.id === bot.id).tasks).toHaveLength(bot.tasks.length + 1);
-
-  const { channel } = json(await cli(["new-channel", "--name", "Retry room", "--members", bot.id, "--json"]));
-  const roomArgs = ["send", "--channel", channel.id, "Room report", "--task", "new", "--send-id", "cli-retry-new-task-01", "--json"];
-  const room = json(await cli(roomArgs));
-  expect(room).toMatchObject({ success: true, messageId: expect.any(String) });
-  expect(room.taskId).not.toBe(first.taskId);
-  expect(json(await cli(roomArgs))).toMatchObject({ taskId: room.taskId, messageId: room.messageId });
 });
 
 describe("dmzbot headless: team apply → run --wait job → export", () => {
