@@ -56,7 +56,6 @@ say("load");
 const PRESS = { x: 140, y: 60 };
 const NAME = { x: 140, y: 115 };
 const RICH = { x: 140, y: 175 };
-const PICK = { x: 140, y: 235 };
 
 type Body = Record<string, unknown>;
 type Answer = { status: number; body: any };
@@ -290,28 +289,9 @@ describe("input to a page on the default browser engine", () => {
     }
   }, 300_000);
 
-  run("a person's press on a dropdown list shows its options in the view, and the option chosen reaches the page", async () => {
-    showServerLog();
-    const { view, post, click, close } = await holdPage();
-    try {
-      for (const index of [2, 1]) {
-        const before = view.selectPopups.length;
-        seen.length = 0;
-        await click(PICK);
-        await expect.poll(() => view.selectPopups.length, { timeout: 15_000, interval: 100 }).toBe(before + 1);
-        const popup = view.selectPopups.at(-1)!;
-        expect(popup.options.map((option) => option.label)).toEqual(["Alpha", "Beta", "Gamma"]);
-        // The press opened the view's list, not the page's own: the page saw no click.
-        expect(seen.filter((entry) => entry?.startsWith("pick:"))).toEqual([]);
-        expect(await post(action({ type: "selectChoose", id: popup.id, index }))).toEqual({ status: 200, body: { ok: true } });
-        await expect.poll(() => seen.filter((entry) => entry?.startsWith("pick:")), { timeout: 15_000, interval: 100 }).toEqual([`pick:${index}`]);
-      }
-      expect(view.selectPopups.at(-1)!.selectedIndex).toBe(2);
-    } finally {
-      await post({ type: "release" }).catch(() => undefined);
-      close();
-    }
-  }, 300_000);
+  // A person's press on a dropdown list is drawn by the v2 stream the panel uses on the Chrome engine: see
+  // server/browser/viewers/stream-v2.e2e.test.ts ("draws a dropdown list for the viewer…"). This v1 view, which the panel keeps for
+  // a fallback only, does not draw it with Chrome.
 
   run("the bot hears an error for a click on a disabled button and for a fill or type that did not land in its target", async () => {
     showServerLog();
@@ -353,6 +333,7 @@ describe("input to a page on the default browser engine", () => {
     expect(text(3)).toMatch(/not_editable|does not hold the text|is not an enabled text field/);
     // A ref whose field the page replaced: agent-browser 0.45 reused the ref by role and name; the server's driver never fills a
     // guessed field, so the bot is told to take a fresh snapshot (one step more) and nothing reaches the page.
+    expect(text(7)).toMatch(/is no longer on the page\. Take a fresh snapshot and use its ref\./);
     expect(seen).not.toContain("fresh:eve");
     expect(seen).not.toContain("off-click");
   }, 300_000);
