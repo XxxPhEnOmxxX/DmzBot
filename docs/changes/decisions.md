@@ -2800,3 +2800,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **D:** a rotina própria (a regra de A e C) no DmzBot da pessoa pode passar trabalho a outro bot com que ela pode conversar, como um pedido dela; o trabalho roda numa conversa privada dela e nunca vai para uma sala; webhook, gatilho de app, rotina de outra pessoa e "Executar agora" de outra pessoa continuam barrados.
 - **Complemento (2026-12-18):** pergunta "Aprova que o DmzBot da pessoa continue podendo passar trabalho a um bot de outro setor com que ela já pode conversar?", citação "Aprovo":
   - **E:** o DmzBot da pessoa, que não é de setor, pode passar trabalho a um bot de qualquer setor com que ela pode conversar, como um pedido dela; o muro entre setores vale só entre bots que têm setor. Comportamento que já está na main, sem correção.
+
+<a id="sem-controle-de-android-por-usb"></a>
+
+## 2026-12-18 — Sem controle de Android por USB
+
+- **Pergunta:** "Aprova manter o controle de um Android por USB pelo bot no servidor, tirando no lote D só o app de celular pareado?"
+- **Citação:** "Não quero controle de android por USB"
+- **Escopo:** 2026-12-14-26, Tarefa 4a.6 (lote D).
+- **Validade:** permanente; complementa [sem desktop e celular](#sem-desktop-e-celular).
+- **Efeito:**
+  - o Phone Harness sai inteiro: `phone-proxy`, `phone-screen`, `phone-gate`, a habilidade `phone-harness`, o servidor MCP `phone`, o `adb` com `build:android-tools`, `usbPhoneTakeover` e o painel de tela do celular;
+  - o bot deixa de controlar um Android, por USB ou por app pareado;
+  - um bot que tinha a habilidade ligada continua carregando: a habilidade some, sem migração.
