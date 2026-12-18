@@ -1,7 +1,7 @@
 // GET /api/seats: how many people can sign in to this server. A number and nothing about who: the DmzBot connector on
 // a connected server reads it from the server's own loopback and reports it, so a plan's seats can be counted.
 import type { SignInAllowList } from "../account-signin.ts";
-import type { PublicSession } from "../sessions.ts";
+import type { PublicSession } from "../identity/session-record.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type SeatSession = Pick<PublicSession, "email" | "token"> & { scopes?: readonly string[] };

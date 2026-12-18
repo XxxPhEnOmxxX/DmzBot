@@ -16,7 +16,6 @@ const EXEMPT: Record<string, string> = {
   "server/harness/http.ts": "readBody itself",
   "server/routes/bot-holds.ts": "a swallowed refusal answers 400",
   "server/routes/caches.ts": "a swallowed refusal leaves dryRun, which removes nothing",
-  "server/routes/cli-login.ts": "the route is off in server mode",
   "server/routes/github-sign-in.ts": "a swallowed refusal answers 400",
   "server/routes/network-connectors.ts": "the connector's own requests, answered before the gate",
   "server/routes/perf-diagnostics.ts": "a swallowed refusal notes nothing",

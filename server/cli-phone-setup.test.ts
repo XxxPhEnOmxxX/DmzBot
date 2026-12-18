@@ -6,7 +6,7 @@ import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from ".
 
 const options: CliOptions = {
   command: "start", port: 18799, dataDir: "/fixture/phone-home", tailscale: false,
-  pair: false, client: false, json: false,
+  pair: false, json: false,
 };
 
 function prompts(script: { choices?: Array<number | Error>; confirms?: boolean[]; answers?: Array<string | Error> } = {}) {
@@ -82,7 +82,7 @@ describe("optional phone setup", () => {
   it("supports existing Tailscale only after consent, without installing it", async () => {
     const ui = prompts({ choices: [2, 0], confirms: [true] });
     expect(await runPhoneSetup(options, ui.io)).toEqual({
-      phone: "android", options: { ...options, tailscale: true, publicUrl: undefined, client: true, pair: true },
+      phone: "android", options: { ...options, tailscale: true, publicUrl: undefined, pair: true },
     });
     expect(ui.io.confirm).toHaveBeenCalledWith(expect.stringContaining("tailnet"), false);
     expect(ui.lines.join("\n")).toContain("already be installed");
@@ -92,7 +92,7 @@ describe("optional phone setup", () => {
   it("rejects a pasted secret without echoing it, then accepts an advanced HTTPS origin", async () => {
     const ui = prompts({ choices: [2, 1, 1], answers: ["https://user:secret@example.com/#code=credential", "https://bots.example/"] });
     expect(await runPhoneSetup(options, ui.io)).toEqual({
-      phone: "android", options: { ...options, publicUrl: "https://bots.example", client: true, pair: true },
+      phone: "android", options: { ...options, publicUrl: "https://bots.example", pair: true },
     });
     expect(ui.lines.join("\n")).not.toContain("user:secret");
     expect(ui.lines.join("\n")).not.toContain("code=credential");
@@ -112,7 +112,6 @@ describe("optional phone setup", () => {
     const input = { ...options, ...route };
     const result = await runPhoneSetup(input, ui.io);
     expect(result.phone).toBe("ios");
-    expect(result.options.client).toBe(true);
     expect(ui.io.choose).toHaveBeenCalledTimes(1);
     expect(ui.io.confirm).not.toHaveBeenCalled();
     ui.consumed();

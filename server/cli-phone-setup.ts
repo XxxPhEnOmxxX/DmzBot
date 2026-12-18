@@ -32,7 +32,7 @@ export async function runPhoneSetup(
 ): Promise<PhoneSetupResult> {
   const skip = (): PhoneSetupResult => ({ options });
   const selected = (phone: PhoneKind, route: Partial<CliOptions> = {}): PhoneSetupResult => ({
-    options: { ...options, ...route, client: true, pair: true }, phone,
+    options: { ...options, ...route, pair: true }, phone,
   });
   for (;;) {
     const device = await io.choose("Use DmzBot on your phone?", [

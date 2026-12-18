@@ -1,25 +1,18 @@
 // The operator credential (2026-12-17-42) opens a request only on the channel the CLI uses inside the container.
 import type { IncomingMessage } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { mkdtempSync, rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Permission } from "../shared/identity/permissions.ts";
 import { resolveRequestAuth, type IdentityGate, type ResolveOptions } from "./request-auth.ts";
-import { SessionRegistry } from "./sessions.ts";
+import { createSessionShell } from "./identity/session-record.ts";
 
 const CREDENTIAL = "dmzo_synthetic-credential";
-let dir: string;
-let sessions: SessionRegistry;
+const sessions = createSessionShell();
 beforeEach(() => {
   vi.stubEnv("DMZ_MODE", "server");
-  dir = mkdtempSync(join(tmpdir(), "dmz-operator-channel-"));
-  sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const record = { id: "op-1", scopes: ["client"], email: "boss@example.test" };

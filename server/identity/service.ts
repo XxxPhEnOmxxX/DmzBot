@@ -14,7 +14,7 @@ import { createAdminIdentityRoutes } from "../routes/identity-admin.ts";
 import { createMyIdentityRoutes } from "../routes/identity-me.ts";
 import { createPublicIdentityRoutes } from "../routes/identity-public.ts";
 import type { RouteHandler } from "../routes/pass.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "./session-record.ts";
 import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
@@ -149,7 +149,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     recordAudit: services.administration.recordAudit,
 
     /** The registry of local mode answers the server's questions about sessions; here they are identity.db's. */
-    takeOverSessions(registry: SessionRegistry): void {
+    takeOverSessions(registry: SessionDirectory): void {
       registry.isLive = (id) => {
         const found = live(id);
         return watch(found ? id : undefined, found);

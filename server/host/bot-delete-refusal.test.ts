@@ -6,7 +6,7 @@ import { layerId, memberAudience } from "../audience.ts";
 import { flushMemoryJournal, journalMemoryWrite, resetMemoryJournalState } from "../memory-journal.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { createBotDeleteRefusal } from "./bot-delete-refusal.ts";
 
 afterEach(resetMemoryJournalState);

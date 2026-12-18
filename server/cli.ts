@@ -4,8 +4,6 @@
 //   dmzbot start [serve options]
 //   dmzbot serve [--port 8799] [--data-dir ~/.dmzbot] [--label "cab mini"]
 //                     [--public-url https://host] [--tailscale | --domain HOST] [--no-pair]
-//   dmzbot pair  [--label "My MacBook"] [--client] [--public-url https://host]
-//   dmzbot sessions [revoke <id>]
 //   dmzbot account status
 //   dmzbot run | send | wait | doctor | team apply | export | …
 //
@@ -18,7 +16,6 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
-import { phonePairingLink } from "../shared/pairing-link.ts";
 import { parseAllowList } from "./account-signin.ts";
 import { appendAdminAction, flushAdminActivity, sharedSignIn } from "./admin-activity.ts";
 import { bindDecisionRetention, decisionRetentionDays } from "./decision-log.ts";
@@ -33,20 +30,17 @@ import { runConfigCli } from "./config-cli.ts";
 import { clearLeftoverTailscaleServe, DEFAULT_HTTPS_SERVE_PORTS, explainTailscaleFailure, tailnetListenFallback, tailscaleServe, tailscaleStatus, type TailscaleStatus } from "./tailscale.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { routeCli, usage } from "./cli-usage.ts"; import { savedSessionHeaders } from "./headless/saved-servers.ts";
-import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./cli-phone-setup.ts";
-import { browserSignInLines, desktopOwnedRefusal, formatSessions, pairingBlock, serverModePairingRefusal } from "./cli-pairing.ts";
-import { readServerMode } from "./identity/server-mode.ts";
+import { normalizePhoneOrigin, runPhoneSetup } from "./cli-phone-setup.ts";
 import { cliCommand, cliPrefix } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
-import { checkReach, envPublicUrl, lanProblem, localLinkBase, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
+import { checkReach, envPublicUrl, lanProblem, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
 import { lanUrl } from "./lan-address.ts";
-import { isLoopbackHost } from "../shared/server-origin.mjs";
-import { describeMs, parseDuration, serveReadyTimeoutMs } from "./headless/args.ts";
+import { describeMs, serveReadyTimeoutMs } from "./headless/args.ts";
 import { signInFromEnv, type AppConfig } from "./config.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export interface CliOptions {
-  command: "setup" | "start" | "serve" | "pair" | "sessions" | "status" | "access" | "service" | "browser" | "help" | "version";
+  command: "setup" | "start" | "serve" | "status" | "access" | "service" | "browser" | "help" | "version";
   port: number;
   dataDir: string;
   label?: string;
@@ -56,9 +50,7 @@ export interface CliOptions {
   tailscale: boolean;
   /** `serve --lan`: every private address of this machine, plain http, each connection held to private ends. */
   lan?: boolean;
-  client: boolean;
   pair: boolean;
-  revoke?: string;
   /** `access list|add|remove` */
   accessAction?: "list" | "add" | "remove";
   chatOnly?: boolean;
@@ -75,11 +67,9 @@ export interface CliOptions {
   open?: boolean;
   guided?: boolean;
   phone?: "ios" | "android";
-  /** `pair --ttl 24h`: how long the code stays open. */
-  pairTtlMs?: number;
 }
 
-const COMMANDS = ["setup", "start", "serve", "pair", "sessions", "devices", "status", "access", "service", "browser", "help", "--help", "-h", "--version", "-v", "version"];
+const COMMANDS = ["setup", "start", "serve", "status", "access", "service", "browser", "help", "--help", "-h", "--version", "-v", "version"];
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, homes: DataHomes = {}): CliOptions | { error: string } {
   const implicitStart = !argv.length || (argv[0]!.startsWith("--") && argv[0] !== "--help" && argv[0] !== "--version");
@@ -88,11 +78,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
     return { error: `unknown command "${command}"` };
   }
   const options: CliOptions = {
-    command: command === "--help" || command === "-h" ? "help" : command === "--version" || command === "-v" ? "version" : command === "devices" ? "sessions" : (command as CliOptions["command"]),
+    command: command === "--help" || command === "-h" ? "help" : command === "--version" || command === "-v" ? "version" : (command as CliOptions["command"]),
     port: Number(env.DMZ_PORT || 8799),
     dataDir: rest.includes("--data-dir") ? "" : defaultDataDir(env, homes.under, homes.realHome),
     tailscale: false,
-    client: false,
     pair: true,
     withDeps: false,
     json: false,
@@ -118,21 +107,17 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
         if (typeof domain !== "string") return domain;
         options.domain = domain;
       }
-      else if (arg === "--client" || (options.command === "pair" && arg === "--chat-only")) options.client = true;
       // Which phone will scan; only Android needs a different QR. `pair --phone` alone is a chat-only code for any phone.
       else if (arg === "--phone") {
         const kind = rest[i + 1]?.toLowerCase();
         if (kind === "ios" || kind === "android") { options.phone = kind; i += 1; }
-        else if (options.command === "pair") options.phone = "ios";
         else return { error: "--phone takes ios or android" };
       }
-      else if (options.command === "pair" && arg === "--ttl") options.pairTtlMs = parseDuration(value(), "--ttl", { min: 60_000 });
       else if (arg === "--help" || arg === "-h") options.command = "help";
       else if (arg === "--no-pair") options.pair = false;
       else if (arg === "--no-open") options.open = false;
       else if (arg === "--local") options.local = true;
       else if (arg === "--json") options.json = true;
-      else if (options.command === "sessions" && (arg === "revoke" || arg === "list")) { if (arg === "revoke") options.revoke = value(); }
       else if (options.command === "access" && !options.accessAction && (arg === "list" || arg === "add" || arg === "remove")) {
         options.accessAction = arg;
         if (arg !== "list") options.email = value();
@@ -191,11 +176,6 @@ async function api(port: number, path: string, init: { method?: string; body?: s
   return { status: res.status, body };
 }
 
-export const SERVICE_TRUST_HELP = "This server does not treat commands on this computer as its owner (DMZ_LOOPBACK_TRUST=service, or a hosted workspace), so it will not pair devices or list sessions for them. Sign in as an admin and use Settings → Devices, let people sign in with their email (dmzbot access add you@example.com), or restart the server with DMZ_LOOPBACK_TRUST=owner.";
-
-function refusedAsService(status: number, body: any): boolean {
-  return status === 403 && typeof body?.error === "string" && /shared server|Sign in through the workspace portal/.test(body.error);
-}
 
 async function serverUp(port: number, pid?: number): Promise<boolean> {
   try {
@@ -265,100 +245,12 @@ function startupPreferences(options: CliOptions): NonNullable<AppConfig["cliStar
   };
 }
 
-async function showPhonePairing(options: CliOptions, origin: string | undefined, log: (line: string) => void): Promise<boolean> {
-  const ready = !!origin && await verifyPhoneEndpoint(options.port, origin);
-  if (!ready) {
-    log("Phone access is not reachable yet. DmzBot is ready on this computer; no phone pairing code was created.");
-    log(`Check the HTTPS connection, then run ${cliCommand("pair")} again with the same --data-dir and --port.`);
-    return false;
-  }
-  for (const line of phonePairingInstructions(options.phone ?? "ios", { origin: origin!, ready })) log(line);
-  log(await mintPairing(options.port, { client: true, label: options.label ?? (options.phone === "android" ? "Android" : "iPhone / iPad"), publicUrl: origin, phone: options.phone }));
-  log("Waiting for you to connect on the phone. Keep this terminal and the code private.");
-  return true;
-}
-
-async function mintPairing(port: number, options: { label?: string; client?: boolean; publicUrl?: string; phone?: "ios" | "android"; guided?: boolean; ttlMs?: number }): Promise<string> {
-  const chatOnly = Boolean(options.client || options.phone);
-  const request = { ...(options.label ? { label: options.label } : {}), ...(chatOnly ? { scopes: ["client"] } : {}), ...(options.ttlMs ? { ttlMs: options.ttlMs } : {}) };
-  const { status, body } = await api(port, "/api/auth/pairing", { method: "POST", body: JSON.stringify(request) });
-  const refusal = serverModePairingRefusal(status, body) ?? (refusedAsService(status, body) ? SERVICE_TRUST_HELP : desktopOwnedRefusal(status, body));
-  if (refusal || status !== 200) throw new Error(refusal ?? `server refused to mint a pairing code: ${typeof body?.error === "string" ? body.error : status}`);
-  const reachable = options.publicUrl && !isLoopbackHost(new URL(options.publicUrl).hostname) ? options.publicUrl : null;
-  const link = reachable ? `${reachable}/pair#code=${body.code}` : typeof body.url === "string" && !isLoopbackHost(new URL(body.url).hostname) ? body.url : null;
-  const invite = (reachable && typeof body.credential === "string" ? phonePairingLink({ address: reachable, token: body.credential, name: typeof body.serverName === "string" ? body.serverName : undefined }) : null) ?? (typeof body.inviteUrl === "string" ? body.inviteUrl : null);
-  const local = localLinkBase(options.publicUrl ?? null, port);
-  if (options.guided) return browserSignInLines(`${local.base}/pair#code=${body.code}`, body.code, body.expiresAt);
-  return pairingBlock({ code: body.code, expiresAt: body.expiresAt, chatOnly, link, localLink: `${local.base}/pair#code=${body.code}`, localPlace: local.place, inviteUrl: invite, phone: options.phone, prefix: cliPrefix() });
-}
-
-/** Never asks anything: the running server's own address (its routes) goes in the link. */
-export async function runPair(options: CliOptions): Promise<number> {
-  if (!(await serverUp(options.port))) {
-    console.error(`No DmzBot server is running here. Start it: ${cliCommand("serve")}${options.port !== 8799 ? ` (or name its port: --port ${options.port})` : ""}`);
-    return 1;
-  }
-  const advertised = await api(options.port, "/api/auth/pairing").catch(() => ({ status: 0, body: {} as any }));
-  const origin = options.publicUrl ?? (typeof advertised.body?.publicUrl === "string" ? advertised.body.publicUrl : undefined);
-  console.log(await mintPairing(options.port, { label: options.label, client: options.client, publicUrl: origin, phone: options.phone, ttlMs: options.pairTtlMs }));
-  if (origin && origin.startsWith("https:") && !isLoopbackHost(new URL(origin).hostname)) {
-    const reach = await checkReach(options.port, origin);
-    if (!reach.ok) for (const line of [...reachLines("public-url", origin, options.port, cliPrefix(), reach), "The code works once the address answers."]) console.log(line);
-  }
-  return 0;
-}
-
-export async function runSessions(options: CliOptions): Promise<number> {
-  if (!(await serverUp(options.port))) {
-    console.error(`no DmzBot server on http://127.0.0.1:${options.port}`);
-    return 1;
-  }
-  if (options.revoke) {
-    const { status, body } = await api(options.port, `/api/auth/sessions/${encodeURIComponent(options.revoke)}`, { method: "DELETE" });
-    if (refusedAsService(status, body)) {
-      console.error(SERVICE_TRUST_HELP);
-      return 1;
-    }
-    if (status !== 200) {
-      console.error(desktopOwnedRefusal(status, body) ?? `could not revoke: ${typeof body?.error === "string" ? body.error : status}`);
-      return 1;
-    }
-    console.log(`revoked ${options.revoke}: that device is signed out and its stream is closed`);
-    return 0;
-  }
-  const { status, body } = await api(options.port, "/api/auth/sessions");
-  if (refusedAsService(status, body)) {
-    console.error(SERVICE_TRUST_HELP);
-    return 1;
-  }
-  if (status !== 200) {
-    console.error(`could not list sessions: ${typeof body?.error === "string" ? body.error : status}`);
-    return 1;
-  }
-  const sessions: Array<{ id: string; label: string; scopes: string[]; lastSeenAt: number; expiresAt: number }> = Array.isArray(body?.sessions) ? body.sessions : [];
-  if (options.json) {
-    console.log(JSON.stringify(sessions, null, 2));
-    return 0;
-  }
-  if (!sessions.length) {
-    console.log(`no paired devices yet: run ${cliCommand("pair")}`);
-    return 0;
-  }
-  console.log(formatSessions(sessions));
-  return 0;
-}
-
 export async function runStatus(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
   const body: any = await fetch(`http://127.0.0.1:${options.port}/.well-known/dmzbot/environment`).then((r) => r.json()).catch(() => null);
   if (body && options.json) io.log(JSON.stringify(body, null, 2));
   if (!body) io.error(`No DmzBot server is running here. Start it: ${cliCommand("serve")}`);
   if (body && !options.json) {
     io.log(`Server "${body.label}"   running · DmzBot ${body.version} on ${body.platform}\n  Local        127.0.0.1:${options.port}`);
-    const address = await api(options.port, "/api/auth/pairing").then((r) => (typeof r.body?.publicUrl === "string" ? r.body.publicUrl as string : null)).catch(() => null);
-    if (!address || isLoopbackHost(new URL(address).hostname)) io.log(`  Address      none: reachable from this machine only. Ways in: ${cliCommand("serve --help")}`);
-    else for (const line of reachLines(address.startsWith("http:") ? "lan" : "public-url", address, options.port, cliPrefix(), address.startsWith("http:") ? undefined : await checkReach(options.port, address))) io.log(`  ${line.replace(/^Reach   /, "Address     ")}`);
-    const sessions = await api(options.port, "/api/auth/sessions").catch(() => null);
-    if (Array.isArray(sessions?.body?.sessions)) io.log(`Paired   ${sessions.body.sessions.length} device${sessions.body.sessions.length === 1 ? "" : "s"}   ${cliCommand("devices")}`);
   }
   return body ? 0 : 1;
 }
@@ -641,26 +533,12 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     const reach = route && origin && route !== "lan" ? await waitForReach(options.port, origin, route === "public-url" ? 3_000 : 15_000) : undefined;
     if (route && origin) for (const line of reachLines(route, origin, options.port, prefix, reach)) log(line);
     const interactive = process.stdout.isTTY === true;
-    if (options.pair && options.phone) {
-      log("");
-      if (!stopping && exited === null) await showPhonePairing(options, publicUrl, log).catch((error: unknown) => log(`no pairing code: ${message(error)}`));
-    } else if (options.pair && (options.guided || ((route || serviceTrust) && interactive))) {
-      log("");
-      try {
-        log(await mintPairing(options.port, { label: options.label ? `${options.label} owner` : undefined, client: options.client, publicUrl: origin ?? undefined, guided: options.guided && !route }));
-        if (reach && !reach.ok) log("The code works once the address answers.");
-      } catch (error) {
-        log(`no pairing code: ${message(error)}`);
-      }
-    } else if (!route) {
+    if (!route) {
       log("");
       for (const line of noRouteLines(options.port, prefix)) log(line);
-    } else if (!serviceTrust && !readServerMode(env)) {
-      log(`Get a pairing code: ${prefix} pair`);
     }
-    if (serviceTrust && !(options.pair && interactive)) log(`This shared server takes no pairing commands from this machine. Let people sign in with their email: ${prefix} access add you@example.com`);
-    if (interactive && !options.guided) log(`${readServerMode(env) ? "" : `New code later   ${prefix} pair\n`}Stop with Ctrl+C`);
-    if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI or phone setup: ${prefix} setup · Pair another device: ${prefix} pair`);
+    if (interactive && !options.guided) log("Stop with Ctrl+C");
+    if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI or phone setup: ${prefix} setup`);
     return await childExit;
   } finally {
     serveOwnerToken = undefined;
@@ -760,10 +638,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return runOnboardingCommand(options);
     case "serve":
       return serveUntilStopped(options);
-    case "pair":
-      return runPair(options);
-    case "sessions":
-      return runSessions(options);
     case "status":
       return runStatus(options);
     case "access":

@@ -7,7 +7,7 @@ import { normalizeClientPlatform, type SessionClientPlatform } from "../shared/s
 import type { SessionEndCode } from "../shared/session-end.ts";
 
 import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
-import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
+import type { Scope, SessionRecord, SessionDirectory } from "./identity/session-record.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, userErrorFields, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
@@ -740,7 +740,7 @@ const PASSWORD_CHANGE_ROUTES = new Set([
 export interface ResolveOptions {
   /** In server mode, the only source of sessions: nothing from `sessions` or `cookieName` opens one. */
   identity?: IdentityGate;
-  sessions: SessionRegistry;
+  sessions: SessionDirectory;
   cookieName: string;
   streamPath: string;
   url: URL;

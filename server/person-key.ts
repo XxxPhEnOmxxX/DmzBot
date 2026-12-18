@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { SessionRecord } from "./sessions.ts";
+import type { SessionRecord } from "./identity/session-record.ts";
 
 const hashed = (basis: string) => `p_${createHash("sha256").update(basis).digest("base64url").slice(0, 22)}`;
 

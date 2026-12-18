@@ -50,8 +50,6 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
   dmzbot start [the same options as serve]
   dmzbot serve [--port 8799] [--data-dir DIR] [--label NAME]
                     [--public-url https://host | --domain HOST | --tailscale] [--lan]
-  dmzbot pair  [--label NAME] [--phone [ios|android]] [--ttl 24h] [--public-url https://host]
-  dmzbot devices [revoke ID]
   dmzbot --version
   dmzbot account status
   dmzbot access list | add EMAIL [--chat-only] | remove EMAIL
@@ -66,15 +64,8 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
 
 setup   choose AI access and optional phone access; keep existing bots and chats
 start   same as dmzbot: use your saved settings and open the workspace
-serve   starts the server without prompts; in a terminal it prints a pairing
-        code, the link to paste into the desktop app (＋ → Connect to a
-        server) and a QR for a phone
-pair    a new pairing code for the running server, with its link and QR
-        (--phone: chat and approvals only; --ttl keeps it open up to 24h,
-        still single use)
-devices lists paired devices; "devices revoke ID" signs one out
-account status: the running server, the address others reach it at, and
-        whether that address answers as it
+serve   starts the server without prompts
+account status: the running server
 access  who may sign in with an emailed code at /pair: an address or
         @domain; --chat-only gives chat and approvals without settings.
         Takes effect at once, no restart.
@@ -104,7 +95,7 @@ Ways in (pick one; --lan can join any):
              open ports 80 and 443.
 
 --no-open   do not open a browser window
---no-pair   do not print a pairing code
+--no-pair   skip the optional phone step in setup
 --local     start locally this time, ignoring saved remote-access settings
 
 ${HEADLESS_USAGE}

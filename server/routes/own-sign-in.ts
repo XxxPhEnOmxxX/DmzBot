@@ -5,7 +5,7 @@ import { signInReasonOf } from "../../shared/sign-in-outcome.ts";
 import { ownClaudeAccount, type OwnStatus } from "../engine-homes/own-claude.ts";
 import { personKey } from "../person-key.ts";
 import { completeFromBody, type ProviderAuthSessions } from "../provider-auth-sessions.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "../identity/session-record.ts";
 import { userErrorFields } from "../user-errors.ts";
 import { PASS } from "./table.ts";
 import type { RouteContext } from "./pass.ts";
@@ -34,7 +34,7 @@ const ROUTE = /^\/api\/instances\/([\w.-]+)\/(own-auth|auth)\/(start|complete|ca
 
 /** Answers a person's own sign-in on a Team Cloud; PASS for anything else, which the instance routes answer as before. */
 export async function ownSignInRoute(ctx: RouteContext, deps: OwnSignInRouteDeps | undefined, auth: {
-  sessions: Pick<SessionRegistry, "isLive">;
+  sessions: Pick<SessionDirectory, "isLive">;
   providerAuthSessions: Pick<ProviderAuthSessions, "start" | "status" | "complete" | "cancel" | "signOut" | "revokeOwner">;
   forgetSnapshots(): void;
   instances(): Promise<unknown>;

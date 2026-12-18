@@ -10,7 +10,7 @@ import type { GhTools } from "../github/gh-cli.ts";
 import { createGithubSignIn, type GithubSignIn } from "../github/sign-in.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { createGithubSignInRoutes } from "./github-sign-in.ts";
 
 const person = (userId: string, scopes: Array<"admin" | "client">): RequestAuth => ({

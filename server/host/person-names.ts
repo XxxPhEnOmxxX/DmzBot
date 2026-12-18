@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { personKey } from "../person-key.ts";
 import type { PersonName } from "../replies.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 
 export const DISPLAY_NAME_MAX = 60;
 

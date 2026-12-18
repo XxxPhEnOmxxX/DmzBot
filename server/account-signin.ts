@@ -1,7 +1,7 @@
 // Email sign-in with codes sent through the server's own mail server (DMZ_SIGNIN_SMTP_URL), and off without one. The code
 // exchange is server-side, so a browser only talks to this server, and a server with an empty allow-list does not expose
 // the routes. The result is an ordinary local session.
-import type { Scope } from "./sessions.ts";
+import type { Scope } from "./identity/session-record.ts";
 import { createSignInMail, SignInMailError, type MailTransport, type SignInMail } from "./sign-in-mail.ts";
 import { userError, type UserError } from "./user-errors.ts";
 
