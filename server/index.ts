@@ -540,7 +540,6 @@ import {
 import { describeBrand, loadBrand } from "./brand.ts";
 import { createEventFeed, type EventWriter } from "./routes/event-feed.ts"; import { takesWholeFrame, type StreamAuthority } from "./host/stream-authority.ts"; import { deliverLiveCodexProgress } from "./sse-fanout.ts";
 import { createBotFrames, takesFrame, type BotFrameForm } from "./host/bot-frames.ts";
-import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone-secret.ts";
 // Keep these two last, so loading the route table leaves module start-up order as is.
 import { gzipTunnelReplies, json, onJsonBody, parsedBodyOf, readBody } from "./harness/http.ts";
 
@@ -703,7 +702,6 @@ if (process.env.DMZ_CLI_OWNER_STDIN === "1" && LOOPBACK.trust === "service" && p
 delete process.env.DMZ_CLI_OWNER_STDIN;
 // Empty is a deny-all bootstrap state; only Electron's private utility-process port replaces it.
 let desktopMutationToken: string | undefined = DESKTOP_MANAGED ? "" : undefined;
-let companionMutationToken: string | undefined = DESKTOP_MANAGED ? "" : undefined;
 const FALLBACK_PUBLIC_URL = process.env.DMZ_PUBLIC_URL?.trim().replace(/\/+$/, "") || null; const tailnetShare = createTailnetShare({ port: PORT, primaryAddress: () => server.address(), handle: (req, res) => handleRequest(req, res), attach: (listener, handle) => upgrades.attach(listener, handle), log: (line) => console.log(line) }); const lanShare = createLanShare({ port: PORT, primaryAddress: () => server.address(), handle: (req, res) => handleRequest(req, res), attach: (listener, handle) => upgrades.attach(listener, handle), wanted: () => (managedPolicy.remoteAccessRefusal() ? [] : sessions.homeAddresses()), log: (line) => console.log(line) });
 const cfg = loadConfig();
 const providerConfigs = () => instanceConfigs(cfg);
@@ -1253,9 +1251,6 @@ function applyDesktopMutationTokenMessage(raw: unknown): boolean {
     throw new Error("invalid desktop mutation capability");
   }
   desktopMutationToken = message.token;
-  if (typeof message.companionToken === "string" && /^[A-Za-z0-9_-]{43}$/.test(message.companionToken)) {
-    companionMutationToken = message.companionToken;
-  }
   return true;
 }
 const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator({
@@ -1273,7 +1268,6 @@ const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator(
     return true;
   },
 });
-const phoneSecrets = new PhoneSecretBridge(postDesktopPrivateMessage, undefined, undefined, DESKTOP_MANAGED);
 const boatSignInHost = createBoatSignInHost({ desktop: DESKTOP_MANAGED, port: PORT, dataDir: DATA_DIR, cfg, refresh: () => { Object.assign(cfg, loadConfig()); broadcast({ kind: "config", ...configStatus() }); }, managedBoatOwners: () => managedBoatOwners(), operationConflict: () => providerOperationConflict("box"), transitions: { add: (provider) => computerProviderConfigTransitions.add(provider), delete: (provider) => computerProviderConfigTransitions.delete(provider), has: (provider) => computerProviderConfigTransitions.has(provider) }, post: (message) => postDesktopPrivateMessage(message as unknown as DesktopPrivateMessage) }); Object.assign(cfg, loadConfig()); ROUTES.push(boatSignInHost.routes);
 utilityParentPort?.on("message", (event) => {
   const message = event?.data as object | undefined;
@@ -1281,7 +1275,7 @@ utilityParentPort?.on("message", (event) => {
     if (applyDesktopMutationTokenMessage(message) || tailnetShare.receive(message, (answer) => utilityParentPort?.postMessage(answer))) return;
     if (handleDesktopTrustedApprovalMessage(message)) return;
     if (browserCleanup.receive(message)) return;
-    if (boatSignInHost.receive(message) || phoneSecrets.receive(message)) return;
+    if (boatSignInHost.receive(message)) return;
     if (applyIncludedPagesMessage(message)) return; if (applyIncludedXMessage(message)) return void broadcast({ kind: "config", ...configStatus() }); 
   } catch (error) {
     console.error(`[desktop-sync] rejected private parent message: ${error instanceof Error ? error.message : String(error)}`);
@@ -3314,9 +3308,6 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
 
   const existing = store.group(groupId);
   if (!existing) throw Object.assign(new Error("no such room"), { status: 404 });
-  if (body.memberIds !== undefined && phoneSecretSubmissions.hasGroup(existing.id)) {
-    throw Object.assign(new Error("this channel is securely saving a credential — try again when it finishes"), { status: 409 });
-  }
   if (
     channelTaskBlocked(existing) &&
     (body.memberIds !== undefined || body.defaultResponder !== undefined || body.bulletin !== undefined)
@@ -8225,11 +8216,6 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
       }
       // Claim the bot, its channels and its computer lifecycle before the first await, so a save cannot begin halfway through teardown.
       const releaseComputerLifecycle = claimBotComputerLifecycle(bot.id);
-      const releasePhoneSecretMutation = claimPhoneSecretBotDeletion(bot.id);
-      if (!releasePhoneSecretMutation) {
-        releaseComputerLifecycle();
-        return deletionResponse( 409, { error: "this bot or one of its channels is securely saving a credential" });
-      }
       try {
         const vpsInventory = await vps.listManagedVpsComputers(vpsConfigForBot(cfg, bot), managedBoatOwners());
         // A server that cannot answer never keeps the bot: it is deleted, and the answer says what may be left there.
@@ -8305,7 +8291,6 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
         return deletionResponse(200, { ok: true, ...(vpsLeftOn ? { notice: vpsLeftBehindNotice("Deleted", vpsLeftOn, vps.vpsContainerName(bot.id)) } : {}) });
       } finally {
         releaseComputerLifecycle();
-        releasePhoneSecretMutation();
       }
 }
 
@@ -10509,31 +10494,8 @@ function maybeResumeConnectors(threadId: string, resumeKey: string) {
 }
 
 
-const phoneSecretSubmissions = new PhoneSecretSubmissionRegistry();
-
-function claimPhoneSecretBotDeletion(botId: string): (() => void) | null {
-  const scopes = [
-    { botId },
-    ...store.groups
-      .filter((group) => group.memberIds.includes(botId))
-      .map((group) => ({ groupId: group.id })),
-  ];
-  const releases: Array<() => void> = [];
-  for (const scope of scopes) {
-    const release = phoneSecretSubmissions.claimMutation(scope);
-    if (!release) {
-      for (const undo of releases.reverse()) undo();
-      return null;
-    }
-    releases.push(release);
-  }
-  return () => {
-    for (const release of releases.reverse()) release();
-  };
-}
-
-const secretCards = createSecretCards({ store, cfg, botLogins, vaultStore: logins, vaultReader: vaultReaders.turn, vaultKeeper: vaultReaders.keeper, phoneSecrets, phoneSecretSubmissions, connectorThread, answerCardNode, followCard: (threadId, from, to) => coordinator.followCard(threadId, from, to), threadLanguage, email: cardMailbox({ service: emailService, people: personEmail, keeper: (threadId) => vaultReaders.keeper(threadId), turnPerson: (threadId, botId) => teamConnections.turnPerson(threadId, undefined, botId), addressOf: (person) => identity?.people.byKey(person)?.email, profileAddress: () => cfg.profile?.email?.trim() || undefined }), dataDir: DATA_DIR, layerFolder: (botId, threadId) => workspaceDir(teamHost.layer(botId, threadId)) });
-ROUTES.push(createCheckBackRoutes({ checkBacks, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), refusal: (auth, threadId, messageId) => cardAnswerRefusal(auth, threadId, messageId, "deny") })); ROUTES.push(createBurstRoutes({ owner: (id) => burst.owner(id), sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), refusal: (auth, threadId, id) => cardAnswerRefusal(auth, threadId, id, "allow"), view: (id) => burst.view(id), run: (id) => burst.run(id), cancel: (id) => burst.cancel(id), retry: (id) => burst.retryFailed(id), edit: (id, plan) => burst.edit(id, plan) })); ROUTES.push(createSecretCardRoutes({ cards: secretCards, phoneSecretSubmissions, ...(PER_PERSON ? { mailboxSaver: (auth: RequestAuth, threadId: string) => { const who = sessionPerson(auth); return who !== null && who.person === vaultReaders.keeper(threadId); } } : {}), threadVisible: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), answerContext: (auth, botId, threadId) => ({ shared: sharedMembership(), owner: (teamOwners.routing.team ? teamOwners.routing.askedPerson(botId, threadId) : null) ?? namedPerson(threadStarters.get(threadId)) ?? null, ...(PER_PERSON && !namedPerson(teamHost.privateTo(threadId) ?? undefined) ? { starter: namedPerson(threadStarters.get(threadId)) ?? null } : {}), person: auth.kind === "session" ? personKey(auth.session) : null }) }));
+const secretCards = createSecretCards({ store, cfg, botLogins, vaultStore: logins, vaultReader: vaultReaders.turn, vaultKeeper: vaultReaders.keeper, connectorThread, answerCardNode, followCard: (threadId, from, to) => coordinator.followCard(threadId, from, to), threadLanguage, email: cardMailbox({ service: emailService, people: personEmail, keeper: (threadId) => vaultReaders.keeper(threadId), turnPerson: (threadId, botId) => teamConnections.turnPerson(threadId, undefined, botId), addressOf: (person) => identity?.people.byKey(person)?.email, profileAddress: () => cfg.profile?.email?.trim() || undefined }), dataDir: DATA_DIR, layerFolder: (botId, threadId) => workspaceDir(teamHost.layer(botId, threadId)) });
+ROUTES.push(createCheckBackRoutes({ checkBacks, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), refusal: (auth, threadId, messageId) => cardAnswerRefusal(auth, threadId, messageId, "deny") })); ROUTES.push(createBurstRoutes({ owner: (id) => burst.owner(id), sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), refusal: (auth, threadId, id) => cardAnswerRefusal(auth, threadId, id, "allow"), view: (id) => burst.view(id), run: (id) => burst.run(id), cancel: (id) => burst.cancel(id), retry: (id) => burst.retryFailed(id), edit: (id, plan) => burst.edit(id, plan) })); ROUTES.push(createSecretCardRoutes({ cards: secretCards, ...(PER_PERSON ? { mailboxSaver: (auth: RequestAuth, threadId: string) => { const who = sessionPerson(auth); return who !== null && who.person === vaultReaders.keeper(threadId); } } : {}), threadVisible: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), answerContext: (auth, botId, threadId) => ({ shared: sharedMembership(), owner: (teamOwners.routing.team ? teamOwners.routing.askedPerson(botId, threadId) : null) ?? namedPerson(threadStarters.get(threadId)) ?? null, ...(PER_PERSON && !namedPerson(teamHost.privateTo(threadId) ?? undefined) ? { starter: namedPerson(threadStarters.get(threadId)) ?? null } : {}), person: auth.kind === "session" ? personKey(auth.session) : null }) }));
 
 // By design DmzBot never receives a website password: the person signs in where the bot works, and the bot uses that session.
 
@@ -10953,7 +10915,7 @@ ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstal
 
 // `routines` is assigned at boot, so it is read per request.
 ROUTES.push(createBotMessageRoutes({
-  store, registry, handoffs, liveTurn: (threadId) => liveTurns.running(threadId), phoneSecretSubmissions, directTurnDispatchClaims, groupSpeakers,
+  store, registry, handoffs, liveTurn: (threadId) => liveTurns.running(threadId), directTurnDispatchClaims, groupSpeakers,
   routines: () => routines, reviewSkillsNow: (botId, threadId, focus, later) => skillReviewEnabled(cfg) ? skillReview.reviewNow(botId, threadId, focus, later) : null, reviewSkillsLine: (botId, threadId, state) => { store.appendMessage(threadId, { role: "bot", kind: "text", text: serverLine(threadLanguage(threadId), state === "started" ? "server.skillReview.started" : state === "nothing" ? "server.skillReview.nothing" : state === "queued" ? "server.skillReview.queued" : "server.skillReview.failed"), from: { botId, name: store.bot(botId)?.name ?? "" } } as Parameters<typeof store.appendMessage>[1]); },
   fromPhone: phones.fromPhone, notePhoneSend: phones.noteSend, ownConversation: createOwnConversation({ store, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), privateTo: teamHost.privateTo, actorKey, starters: threadStarters, startsOn: (bot) => ownThreads.startsOn(bot), startable: (selection) => checkedModelSelection(selection).ok }),
   desktopManaged: DESKTOP_MANAGED, DirectSendRefused,
@@ -10984,7 +10946,6 @@ if (PER_PERSON) deletedOwners.install(store); ROUTES.push(createThreadRoutes({
   store, userName: userNameFor, sessions, groupUsageReader,
   sessionCookie: SESSION_COOKIE, loopback: LOOPBACK, defaultPage: DEFAULT_PAGE,
   desktopMutationToken: () => desktopMutationToken,
-  companionMutationToken: () => companionMutationToken,
   cliOwnerToken: () => cliOwnerToken,
   pageSize, messagePage, messagePageBefore, messageWindow, publicBotQueuedMessages, publicGroupState, wireBot,
   botComputerControlSnapshot: sharedVm.botSnapshot, messageFileRootsForThread, viewerFor, visibleTo, coordinator, groupThreadIsWorking, stopRefusal: (auth, threadId) => runOwners.stopRefusal(threadId, runActor(auth)), streamCursor: () => `${STREAM_ID}:${lastSeq}`, memberDefaultBot: undefined, ownerOutsideFileRefuse: [DATA_DIR, ...(process.env.DMZ_USER_DATA ? [process.env.DMZ_USER_DATA] : [])],
@@ -11074,7 +11035,6 @@ ROUTES.push(createChannelRoutes({
   broadcast, notificationListed,
   actorKey,
   threadStarters,
-  phoneSecretSubmissions,
   sendSequencer,
   roomMemberContexts,
   skillReview,
@@ -11112,7 +11072,6 @@ const taskRoutes = createTaskRoutes({
   handoffs,
   skillReview,
   threadStarters,
-  phoneSecretSubmissions,
   titleRegenerations, automaticTitles,
   directTurnGenerationByThread,
   actorKey,
@@ -11559,7 +11518,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       streamPath: "/api/events",
       url,
       loopbackMutationToken: desktopMutationToken,
-      companionMutationToken,
       features: { sharedComputers: false, perBotLocalVm: false },
       loopbackTrust: LOOPBACK.trust,
       turnBearer: (header, m, p) => authorizedInternalCapability(header) !== null || (m === "POST" && p === "/api/internal/hook" && lateToolResults.holder(header) !== null),
@@ -11625,7 +11583,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       return json(res, 200, { ok: true });
     }
     if (method === "POST" && path === "/api/auth/pairing") {
-      return createPairingCode(req, res, auth, { sessions, publicUrl, phoneSecretsReady: () => phoneSecrets.ready,
+      return createPairingCode(req, res, auth, { sessions, publicUrl, phoneSecretsReady: () => false,
         serverName: () => cfg.computerName || environmentDescriptor({ environmentId: ENVIRONMENT_ID, desktopManaged: DESKTOP_MANAGED }).label });
     }
     if (method === "GET" && path === "/api/auth/pairing") return json(res, 200, { pairings: sessions.openPairings(), publicUrl: publicUrl() });
@@ -12967,7 +12925,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           return json(res, proposed.status, proposed.body);
         }
         if (action === "new_thread") {
-          const opened = openRoomThread({ store, turn: internalCapability, room, name, savingCredential: phoneSecretSubmissions.hasGroup(room.id) });
+          const opened = openRoomThread({ store, turn: internalCapability, room, name });
           return json(res, opened.status, opened.body);
         }
         const patch: Record<string, unknown> = {};

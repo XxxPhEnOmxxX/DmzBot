@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CREDENTIAL_TARGETS, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { DATA_DIR, loadConfig } from "../../server/config.ts";
 import { createSecretCards } from "../../server/host/secret-cards.ts";
-import { PhoneSecretSubmissionRegistry } from "../../server/phone-secret.ts";
 import { Store } from "../../server/store.ts";
 import { VaultStore } from "../../server/vault-store.ts";
 import "../../server/server-line-packs.ts";
@@ -30,8 +29,6 @@ async function producedCard(target: CredentialTargetId, reason: string, language
     cfg: loadConfig(),
     botLogins: { credentialConfig: (config) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null },
     vaultStore: new VaultStore({ dataDir: DATA_DIR }),
-    phoneSecrets: { provide: vi.fn(), open: vi.fn() },
-    phoneSecretSubmissions: new PhoneSecretSubmissionRegistry(),
     connectorThread: () => ({ bot, group: undefined }),
     answerCardNode: () => false,
     dataDir: DATA_DIR,

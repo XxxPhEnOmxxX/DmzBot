@@ -63,7 +63,6 @@ function mixedLocalNow(): string[] {
 
 // prettier-ignore
 const STILL_LOCAL: readonly string[] = [
-  "companion/test/proxy.test.ts",
   "scripts/testing/automations-journey.ui.e2e.test.ts",
   "scripts/testing/bot-draft-visibility-ui.e2e.test.ts",
   "scripts/testing/bot-tools-ui.e2e.test.ts",
@@ -196,7 +195,6 @@ const MIXED_LOCAL: readonly string[] = [
   "server/index-3.test.ts: 1",
   "server/index-4.test.ts: 1",
   "server/index-5.test.ts: 1",
-  "server/index-7.test.ts: 1",
   "server/index-8.test.ts: 1",
   "server/index-9.test.ts: 1",
   "server/index.test.ts: 1",

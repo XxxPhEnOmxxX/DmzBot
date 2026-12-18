@@ -24,7 +24,7 @@ afterEach(async () => {
 
 async function serve(store: Store, visible = new VisibleSet(store.bots, store.groups, SEES_EVERYTHING)) {
   const deps = { store, defaultPage: 50, pageSize, ...messagePages(store), viewerFor: () => ({}), visibleTo: () => visible, 
-    desktopMutationToken: () => undefined, companionMutationToken: () => undefined, cliOwnerToken: () => undefined } as unknown as ThreadRouteDeps;
+    desktopMutationToken: () => undefined, cliOwnerToken: () => undefined } as unknown as ThreadRouteDeps;
   const routes = [createThreadRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");

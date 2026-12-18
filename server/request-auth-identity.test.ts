@@ -165,11 +165,10 @@ describe("server mode: this machine is a stranger like any other", () => {
     }
   });
 
-  it("gives nothing to the desktop's capability, the companion's or a browser of this machine", () => {
-    const local = { loopbackMutationToken: DESKTOP_SECRET, companionMutationToken: DESKTOP_SECRET, trustLocalBrowser: true, loopbackTrust: "owner" as const };
+  it("gives nothing to the desktop's capability or a browser of this machine", () => {
+    const local = { loopbackMutationToken: DESKTOP_SECRET, trustLocalBrowser: true, loopbackTrust: "owner" as const };
     for (const headers of [
       { "x-dmzbot-desktop-owner": DESKTOP_SECRET },
-      { "x-dmzbot-companion-auth": DESKTOP_SECRET, "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "phone" },
       { origin: "http://127.0.0.1:4100", "sec-fetch-site": "same-origin" },
     ] as Record<string, string>[]) {
       expect(ask("/api/bots", headers, { from: HERE, ...local })).toMatchObject({ auth: null, status: 401 });

@@ -45,7 +45,6 @@ const include = [
   "src/**/*.test.ts",
   "shared/**/*.test.ts",
   "packages/**/*.test.ts",
-  "companion/**/*.test.ts",
   "scripts/**/*.test.mjs",
   "scripts/**/*.test.ts",
 ];
