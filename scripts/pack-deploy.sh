@@ -16,7 +16,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 deploy=$root/deploy
 # The installer's own file, the files it fetches, and the host backup. Podman, the local stack and the root compose file
 # stay out (E5); so do the Caddy image's sources, as the VM pulls that image.
-files=(install.sh update.sh update-runner.sh backup.sh restore.sh box/compose.box.yaml box/prepare-host.sh)
+files=(install.sh update.sh update-runner.sh backup.sh restore.sh lib/caddyfile.sh lib/verify.sh caddy/Caddyfile.template box/compose.box.yaml box/prepare-host.sh)
 for profile in "$deploy"/box/profiles/*; do files+=("box/profiles/${profile##*/}"); done
 
 epoch=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}
