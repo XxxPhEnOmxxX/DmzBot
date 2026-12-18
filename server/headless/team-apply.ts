@@ -5,6 +5,7 @@ import { basename, dirname, join, posix, resolve } from "node:path";
 
 import { stringify as stringifyYaml } from "yaml";
 
+import type { Permission } from "../../shared/identity/permissions.ts";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { lineDiff } from "../../shared/line-diff.ts";
@@ -13,6 +14,7 @@ import { offeredEffortLevels } from "../../shared/wire.ts";
 import { describeMs, EXIT, flag, HeadlessError, parseDuration, usageError } from "./args.ts";
 import { explain, type HeadlessClient } from "./client.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
+import { botFieldsNeedTrust } from "../identity/trust-fields.ts";
 import { applyEngine, ENGINE_KINDS, readSecret } from "./engine.ts";
 import { everyTool, loadTeamFile, type DesiredBot, type TeamFile } from "./team-file.ts";
 
@@ -37,6 +39,8 @@ export interface Tally {
   unchanged: number;
   deleted: number;
   writes: number;
+  /** The permissions beyond bots.manage that the writes of this plan ask of the person: the route table's by what the plan does, and bots.trust for the bot fields that take it. */
+  needs: Set<Permission>;
 }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item) => b.includes(item));
@@ -111,7 +115,7 @@ const describeNew = (bot: DesiredBot) => [
 ].filter(Boolean).join(" · ");
 
 export async function reconcile(client: HeadlessClient, file: TeamFile, options: ApplyOptions): Promise<Tally> {
-  const tally: Tally = { lines: [], created: 0, changed: 0, unchanged: 0, deleted: 0, writes: 0 };
+  const tally: Tally = { lines: [], created: 0, changed: 0, unchanged: 0, deleted: 0, writes: 0, needs: new Set() };
   const note = (line: string, kind: "created" | "changed" | "unchanged" | "deleted" | "kept") => {
     if (kind !== "unchanged") tally.lines.push(line);
     if (kind !== "kept") tally[kind] += 1;
@@ -147,6 +151,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
         note(`engine ${engine.kind}: its key is already set and the server does not show its base URL, so the file's was not compared (--rotate-secrets writes both)`, "kept");
       }
       if (!result.changed.length && !install) { note(`engine ${engine.kind}: already set`, "unchanged"); continue; }
+      tally.needs.add("providers.manage");
       note(`engine ${engine.kind}: ${[...result.changed.map((field: string) => field === "key" ? `key ${mask(keyValue)}` : field === "everyClaudeBot" ? (onlyClaudeApi ? "only Claude (API key) bots use the key" : "every Claude bot uses the key") : secretUrl ? "base URL set" : `base URL ${baseUrl}`),
         ...(install ? ["install"] : [])].join(" · ")}`, status.configured === true ? "changed" : "created");
     }
@@ -226,6 +231,9 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     if (!existing) {
       note(`bot "${desired.name}": create${describeNew(desired) ? ` (${describeNew(desired)})` : ""}`, "created");
       created.add(key(desired.name));
+      tally.needs.add("bots.create");
+      // What the file sets on the new bot, taken against a bare one: the folder, computer and approval fields take bots.trust.
+      if (botFieldsNeedTrust(botPatch(desired, { name: desired.name }, teamOf(desired)).patch)) tally.needs.add("bots.trust");
       if (!options.apply) continue;
       const made = await write("/api/bots", { method: "POST", body: JSON.stringify({
         useDefaults: false, name: desired.name, ...(desired.title !== undefined ? { title: desired.title } : {}),
@@ -239,6 +247,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     const { patch, changes } = botPatch(desired, existing, teamOf(desired));
     if (!changes.length) { note("", "unchanged"); continue; }
     note(`bot "${desired.name}": update ${changes.join("; ")}`, "changed");
+    if (botFieldsNeedTrust(patch)) tally.needs.add("bots.trust");
     if (!options.apply) continue;
     if (existing.busy) await waitIdle(client, existing, options.waitIdleMs);
     await write(`/api/bots/${enc(existing.id)}`, { method: "PATCH", body: JSON.stringify(patch) });
@@ -300,6 +309,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     const team = room.team ? sectionNamed(room.team) ?? room.team : undefined;
     const existing = rooms.find((group) => key(group.name) === key(room.name));
     if (!existing) {
+      tally.needs.add("rooms.create");
       note(`room "${room.name}": create (${room.members.length} member${room.members.length === 1 ? "" : "s"}${team ? `, team ${team}` : ""})`, "created");
       if (options.apply) await tool("create_channel", { name: room.name, member_ids: ids, ...(team ? { section: team } : {}),
         ...(room.brief !== undefined ? { bulletin: room.brief.trimEnd() } : {}), ...(responder ? { default_responder: responder } : {}) });
@@ -333,6 +343,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     for (const group of rooms.filter((candidate) => key(candidate.section) === key(section) && !roomNames.has(key(candidate.name)))) {
       if (!options.prune || !team.prune) { note(`room "${group.name}": not in file (kept${team.prune ? "; --prune deletes it" : ""})`, "kept"); continue; }
       note(`room "${group.name}": delete (not in file)`, "deleted");
+      tally.needs.add("server.manage");
       if (options.apply) await write(`/api/groups/${enc(group.id)}`, { method: "DELETE" });
     }
   }
@@ -352,13 +363,14 @@ async function waitIdle(client: HeadlessClient, bot: Rec, waitMs: number): Promi
 
 const summary = (tally: Tally) => `${tally.created} to create, ${tally.changed} to change, ${tally.unchanged} unchanged, ${tally.deleted} to delete`;
 
-export async function teamApplyVerb(ctx: VerbContext): Promise<VerbOutcome> {
+/** `preloaded`: the file already read (the standard input, `-`) by the operator wrapper. `guard` sees what the plan would write, before anything is. */
+export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile, guard?: (needs: ReadonlySet<Permission>) => void): Promise<VerbOutcome> {
   const path = ctx.positionals[0];
   if (!path) throw usageError("name the team file: dmzbot team apply FILE");
   const check = ctx.flags.check === true;
   const dryRun = ctx.flags["dry-run"] === true;
   if (check && dryRun) throw usageError("choose one of --dry-run and --check");
-  const file = loadTeamFile(path);
+  const file = preloaded ?? loadTeamFile(path);
   const options = {
     prune: ctx.flags.prune === true, rotateSecrets: ctx.flags["rotate-secrets"] === true, env: ctx.env, progress: (event: Rec) => ctx.output.progress(event),
     waitIdleMs: flag(ctx.flags, "wait-idle") ? parseDuration(flag(ctx.flags, "wait-idle")!, "--wait-idle", { min: 0 }) : 120_000,
@@ -367,6 +379,7 @@ export async function teamApplyVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const client = await ctx.client();
   const plan = await reconcile(client, file, { ...options, apply: false });
   const changes = plan.created + plan.changed + plan.deleted;
+  guard?.(plan.needs);
   const planText = [...plan.lines, changes ? `Plan: ${summary(plan)}.` : "No changes."];
   if (!changes || dryRun || check) {
     return {
@@ -406,7 +419,8 @@ export function botSkillDirs(botNames: string[]): string[] {
 /** Keys never leave the server. */
 export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const out = flag(ctx.flags, "out")?.trim();
-  if (!out) throw usageError("--out FILE is required (the team file to write)");
+  if (!out) throw usageError("--out FILE|- is required (the team file to write; - is the standard output)");
+  const toStdout = out === "-";
   const wanted = ((ctx.flags.team as string[] | undefined) ?? []).map(key);
   const client = await ctx.client();
   const fleet = await client.json<Rec>("/api/bots?messages=0");
@@ -419,7 +433,7 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     if (names.has(key(bot.name))) throw new HeadlessError(`two bots are named "${bot.name}"; rename one before exporting`, EXIT.failed);
     names.add(key(bot.name));
   }
-  const dir = dirname(resolve(out));
+  const dir = toStdout ? "" : dirname(resolve(out));
   // A team file travels: a key written into a soul, a brief or a skill is taken out.
   const redacted: string[] = [];
   const clean = (text: string, where: string): string => {
@@ -453,8 +467,9 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     if (bot.browser === false || bot.browserProfile) entry.browser = { enabled: bot.browser !== false, ...(bot.browserProfile ? { profile: bot.browserProfile } : {}) };
     if (!everyTool(bot.toolScope)) entry.tools = bot.toolScope;
     const listing: Rec[] = (await client.json<Rec>(`/api/bots/${enc(bot.id)}/skills`)).skills ?? [];
-    if (listing.length) entry.skills = [];
-    for (const skill of listing) {
+    if (listing.length && toStdout) skills += listing.length;
+    else if (listing.length) entry.skills = [];
+    if (!toStdout) for (const skill of listing) {
       const text = clean(String((await client.json<Rec>(`/api/bots/${enc(bot.id)}/skills/${enc(skill.name)}`)).text ?? ""), `bot "${bot.name}" skill ${skill.name}`);
       const relativePath = skillFilePath(skillDirs[index]!, skill.name);
       mkdirSync(dirname(join(dir, relativePath)), { recursive: true });
@@ -485,9 +500,15 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const document = { version: 1, ...(Object.keys(engines).length ? { engines } : {}), ...(teamEntries.length ? { teams: teamEntries } : {}),
     bots: botEntries, ...(roomEntries.length ? { rooms: roomEntries } : {}) };
   if (!botEntries.length) throw new HeadlessError("no bots to export", EXIT.failed);
-  const serialized = /\.json$/i.test(out)
+  const serialized = /\.json$/i.test(out) && !toStdout
     ? `${JSON.stringify(document, null, 2)}\n`
     : `# Written by dmzbot team export on ${new Date().toISOString().slice(0, 10)}.\n# Engine keys are placeholders (SET_ME): set them before applying this elsewhere.\n${stringifyYaml(document, { lineWidth: 0 })}`;
+  if (toStdout) {
+    if (skills) ctx.io.err(`${skills} skill${skills === 1 ? " was" : "s were"} not written to the standard output: --out FILE writes them beside the file`);
+    ctx.io.out(serialized.replace(/\n$/, ""));
+    return { result: { ok: true, file: "-", teams: teamEntries.length, bots: botEntries.length, rooms: roomEntries.length, skills: 0, engines: Object.keys(engines), skipped, redacted },
+      exitCode: EXIT.done, human: [], printed: true };
+  }
   writeFileSync(resolve(out), serialized);
   return {
     result: { ok: true, file: resolve(out), teams: teamEntries.length, bots: botEntries.length, rooms: roomEntries.length, skills, engines: Object.keys(engines), skipped, redacted },

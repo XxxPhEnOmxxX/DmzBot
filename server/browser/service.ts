@@ -16,9 +16,11 @@ import { SecretHolds, type SecretHold } from "../browser-secret-hold.ts";
 import { scrubBrowserResult } from "../browser-tool-shape.ts";
 import type { LoginBrowserInput } from "../login-fill.ts";
 import type { Backend, OpenedBrowser } from "./backends.ts";
+import type { StepContext } from "../browser-steps.ts";
 import type { CdpBrowser } from "./cdp/browser.ts";
 import type { Download } from "./cdp/downloads.ts";
 import { isUnanswered } from "./cdp/errors.ts";
+import type { HealthReport } from "./cdp/health.ts";
 import type { CdpPage } from "./cdp/page.ts";
 import { remountCookies, snapshotCookies } from "./chrome/cookie-jar.ts";
 import { browserRoot, profileDir, profileHash, profileKind, removeProfile, workspaceId } from "./chrome/profile.ts";
@@ -33,6 +35,7 @@ import type { HoldLimits } from "./hold.ts";
 import { loginFrames } from "./login-frames.ts";
 import { errorResult, shapeResult, textResult, withParts, type ToolResult } from "./shape.ts";
 import { TabRegistry, type Tab } from "./tabs.ts";
+import type { ServerSteps } from "./steps.ts";
 import { parseToolCall, RESTART_TOOL, TOOL_LIST } from "./tools.ts";
 import { ViewerHub, type Viewer, type ViewerOptions, type ViewerOutput } from "./viewers/core.ts";
 
@@ -74,6 +77,8 @@ export interface BrowserServiceOptions {
   /** Releases the loopback egress gate opened for this profile once its browser is no longer running. */
   releaseEgress?: (key: string, options?: { forget?: boolean }) => Promise<void> | void;
   onTiming?: (timing: BrowserTiming) => void;
+  /** Where a recording bot's steps go (browser/steps.ts); none records nothing. */
+  steps?: ServerSteps;
   callBudgetMs?: number;
   laneWaitMs?: number;
   takeoverMs?: number;
@@ -116,6 +121,8 @@ export class ProfileState {
   reopened: Reopened = null;
   /** The next start opens one blank tab rather than the last session's. */
   fresh = false;
+  /** What the last page-health line of a call was made from, for the step recorded after it. */
+  reported: HealthReport | null = null;
 
   constructor(target: BrowserTarget, dataDir: string, hub: (profile: ProfileState) => ViewerHub, takeoverMs: number) {
     this.key = target.key;
@@ -487,7 +494,7 @@ export class BrowserService {
 
   // Bot calls.
 
-  async agentRpc(target: BrowserTarget, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void, botId?: string): Promise<unknown> {
+  async agentRpc(target: BrowserTarget, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void, botId?: string, ctx?: StepContext): Promise<unknown> {
     if (method === "tools/list") return { tools: TOOL_LIST.map((tool) => ({ ...tool })) };
     if (method !== "tools/call") throw new Error("Unsupported browser method.");
     const profile = this.profile(target);
@@ -498,7 +505,7 @@ export class BrowserService {
     const started = performance.now();
     let result: ToolResult | null;
     try {
-      const work = () => this.#call(profile, params, deadline, beforeDispatch, botId);
+      const work = () => this.#call(profile, params, deadline, beforeDispatch, botId, ctx);
       const call = name === RESTART_TOOL || profile.control.uncertain ? work() : this.#lanes.run(profile.key, work, this.#options.laneWaitMs);
       result = await this.#withinBudget(profile, name, call, deadline);
     } finally {
@@ -528,12 +535,13 @@ export class BrowserService {
     return profile.control.lostCall === null ? errorResult(BROWSER_STUCK) : lostCallResult(call);
   }
 
-  async #call(profile: ProfileState, params: unknown, deadline: number, beforeDispatch?: () => void, botId?: string): Promise<ToolResult> {
+  async #call(profile: ProfileState, params: unknown, deadline: number, beforeDispatch?: () => void, botId?: string, ctx?: StepContext): Promise<ToolResult> {
     const name = toolNameOf(params);
     const control = profile.control;
     if (name === RESTART_TOOL) {
       beforeDispatch?.();
       await this.#agentRestart(profile);
+      await this.#options.steps?.note(ctx, { tool: RESTART_TOOL, ok: true });
       return textResult("Browser restarted. Open pages were closed back to one blank tab; sign-ins are kept. Open the page you need again and check whether the interrupted action already happened before repeating it.");
     }
     if (control.uncertain) {
@@ -562,7 +570,15 @@ export class BrowserService {
     if (paneTab && run.opened.personControl?.held(paneTab.page.targetId) && !readsDuringHold(parsed.call)) return errorResult(PERSON_HOLDS_TAB);
     control.call = parsed.call.name;
     try {
-      const result = await executeTool(this.#context(profile, run, deadline, botId), parsed.call);
+      profile.reported = null;
+      const context = this.#context(profile, run, deadline, botId);
+      const steps = this.#options.steps;
+      // A recording bot's call is wrapped so its step is written after the action; a thrown tool failure comes back as its answer.
+      const recorded = steps && ctx?.record
+        ? await steps.around(profile.key, ctx, parsed.call, context, { run: () => executeTool(context, parsed.call), failure: toolFailure, reported: () => profile.reported })
+        : { result: await executeTool(context, parsed.call), failed: false };
+      if (recorded.failed) return withParts(recorded.result, this.#options.egressNotice?.(profile.key));
+      const result = recorded.result;
       if (
         !profile.temporary &&
         !run.closing &&
@@ -636,7 +652,9 @@ export class BrowserService {
   #health(profile: ProfileState, tab: Tab, botId?: string): string | null {
     let shown = profile.shown.get(tab);
     if (!shown) profile.shown.set(tab, shown = new HealthShown());
-    const line = pageHealthLine(tab.page.takeHealth(), { pageUrl: tab.page.url(), loaderId: tab.page.lifecycle.loaderId, shown }, botId);
+    const report = tab.page.takeHealth();
+    profile.reported = report;
+    const line = pageHealthLine(report, { pageUrl: tab.page.url(), loaderId: tab.page.lifecycle.loaderId, shown }, botId);
     const gate = this.#options.egressNotice?.(profile.key) ?? null;
     return [line, gate].filter(Boolean).join(" ") || null;
   }
@@ -734,16 +752,18 @@ export class BrowserService {
   }
 
   /** Runs in the browser's lane, so no capture or read happens while a secret is typed; a hold it leaves is the typing tab's. */
-  async withSecretInput<T extends { ok: boolean; text: string; held?: SecretHold }>(target: BrowserTarget, fn: () => Promise<T>): Promise<T> {
+  async withSecretInput<T extends { ok: boolean; text: string; held?: SecretHold }>(target: BrowserTarget, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {
     const profile = this.profile(target);
     const outcome = await this.#lanes.run(profile.key, async () => {
       await this.running(profile);
-      return profile.control.agent(null, async () => {
+      const value = await profile.control.agent(null, async () => {
         const tab = profile.active();
         const filled = await fn();
         if (filled.held) this.#holds.hold(profile.session, { ...filled.held, ...(tab ? { tab: tab.page.targetId } : {}) });
         return filled;
       });
+      const step = await this.#options.steps?.signIn(profile.key, ctx, value as { ok: boolean; host?: string; filled?: string[] }, profile.active()).catch(() => null);
+      return step ? { ...value, text: `${value.text} Recorded as step ${step}.` } : value;
     }, this.#options.laneWaitMs);
     if (outcome === null) throw new Error(LANE_BUSY);
     return outcome;

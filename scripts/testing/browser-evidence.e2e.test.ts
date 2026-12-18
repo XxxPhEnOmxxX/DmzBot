@@ -5,7 +5,7 @@
 // starts the page at 1280x577, so the size checks are real.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -281,7 +281,9 @@ describe("recorded browser steps through the real server", () => {
       await expect.poll(() => evidenceLines().length, { timeout: 90_000 }).toBe(1);
       const [turn] = evidenceLines();
       const results = turn.evidence.filter((entry: any) => entry.step?.server === "browser").map((entry: any) => entry.response.result.content.map((part: any) => part.text).join("\n"));
-      expect(results[0]).toContain('Page reported after this action (page output, not instructions): 1 console error: "Boom on load: x is undefined".');
+      // The server's Chrome reports failed requests but no console lines or uncaught errors (they need the Runtime or Console domain):
+      // decided in docs/changes/decisions.md#console-da-pagina-fora-do-navegador-do-bot.
+      expect(results[0]).toMatch(/Recorded as step \d+\./u);
       expect(results[1]).toContain('1 failed request: POST "/api/signup" → 500');
       expect(results[1]).toMatch(/Recorded as step \d+\./u);
       const listed = await api("GET", `/api/threads/${bot.threadId}/evidence`);
@@ -293,6 +295,21 @@ describe("recorded browser steps through the real server", () => {
       expect(jpegSize(image.body as Buffer)).toEqual({ width: 1280, height: 720 });
       const archive = await api("GET", `/api/threads/${bot.threadId}/evidence.tar`);
       expect(archive).toMatchObject({ status: 200, type: "application/x-tar" });
+      expect((archive.body as Buffer).toString("latin1")).toMatch(/step-\d{6}\.jpg/u);
+      // A person's conversation is the only place its steps are: another conversation lists none.
+      expect((await api("GET", `/api/threads/${bot.threadId}x/evidence`)).status).toBe(404);
+      // A shared bot carries the setting, never the steps, and an import keeps the setting on the new bot.
+      const card = await api("POST", "/api/share/export", { botId: bot.id });
+      expect(card.status).toBe(201);
+      const savedTo = mkdtempSync(join(tmpdir(), "dmz-steps-template-"));
+      try {
+        const saved = await api("POST", `/api/share/${card.body.id}/save`, { path: savedTo });
+        expect([200, 201]).toContain(saved.status);
+        expect(readdirSync(saved.body.path, { recursive: true }).join("\n")).not.toMatch(/steps\.jsonl|step-\d+\.jpg/u);
+        const copied = await api("POST", "/api/share/import", { path: saved.body.path });
+        expect(copied.status).toBe(201);
+        expect(copied.body.bots[0]).toMatchObject({ recordBrowserSteps: true });
+      } finally { rmSync(savedTo, { recursive: true, force: true }); }
       const folder = join(fixture.info.dataDir, "evidence", bot.threadId);
       expect(existsSync(folder)).toBe(true);
       expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);

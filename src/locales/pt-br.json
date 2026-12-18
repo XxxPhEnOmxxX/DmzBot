@@ -13528,6 +13528,8 @@
   "audit.event.owner.replaced": "{actor} substituiu o dono {target}",
   "audit.event.setup.done": "{actor} concluiu a configuração inicial",
   "audit.event.setup.password": "{actor} definiu a senha na configuração inicial",
+  "audit.event.team.applied": "{actor} aplicou um arquivo de equipe pelo contêiner do servidor",
+  "audit.event.team.exported": "{actor} exportou a equipe para um arquivo pelo contêiner do servidor",
   "audit.actor.cli": "Linha de comando",
   "audit.actor.system": "Servidor",
   "audit.target.someone": "alguém",

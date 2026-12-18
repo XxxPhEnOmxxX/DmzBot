@@ -715,6 +715,7 @@ export function clientGroupPatchViolation(body: unknown): string | null {
 export interface IdentityGate {
   session(token: string): { record: SessionRecord; mustChangePassword: boolean; principal?: Principal } | null;
   scriptToken(token: string): (SessionRecord & { principal?: Principal }) | null;
+  /** Security (2026-12-17-42): good only on the server's own TCP listener, from a loopback peer (see resolveRequestAuth). */ operatorCredential?(token: string): (SessionRecord & { principal?: Principal }) | null;
   sessionEnd(token: string): SessionEndCode;
   renew(sessionId: string): void;
   /** Redeems a stream ticket. */
@@ -855,8 +856,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   let via: "bearer" | "cookie" | "ticket" | null = null;
   let changePasswordFirst = false;
   if (serverMode) {
-    if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_")) {
-      session = identity?.scriptToken(bearer) ?? null;
+    if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_") || bearer?.startsWith("dmzo_")) {
+      session = (bearer.startsWith("dmzo_") ? (isProxied(req) ? null : identity?.operatorCredential?.(bearer)) : identity?.scriptToken(bearer)) ?? null;
       principal = session?.principal;
       via = "bearer";
     } else if (ticket) {

@@ -14,6 +14,8 @@ export interface FakeElement {
   selector?: string;
   value?: string;
   editable?: boolean;
+  /** A password-like field: the page's geometry read calls the focus secret. */
+  secret?: boolean;
   /** x, y, width, height in the viewport. */
   box?: [number, number, number, number];
   onClick?: (page: FakePage) => void;
@@ -276,6 +278,12 @@ export class FakeChrome implements CdpTransport {
     if (expression.startsWith("({ url: location.href")) return { url: page.url, title: page.title, text: page.text };
     if (expression.includes("document.body.innerText") && expression.includes(".slice(")) return page.text;
     if (expression.includes("__dmzTakeCopy")) return "";
+    if (expression.includes("const SECRET = ")) {
+      const held = page.focused === null ? undefined : page.elements[page.focused];
+      const box = held?.box ?? [0, 0, 0, 0];
+      return JSON.stringify({ url: page.url, title: page.title, vw: viewport.width, vh: viewport.height, dpr: this.dpr, sx: 0, sy: 0, unmasked: 0, loadedAt: 1,
+        focus: held ? { role: held.role, name: held.name, editable: held.editable === true, valueLength: (held.value ?? "").length, secret: held.secret === true, rect: { x: box[0], y: box[1], w: box[2], h: box[3] } } : null });
+    }
     if (expression.includes("requestAnimationFrame")) return 1;
     if (expression.startsWith("({ x: innerWidth / 2")) return { x: viewport.width / 2, y: viewport.height / 2 };
     if (expression.startsWith("[Math.round(scrollX)")) return [0, 600, 3000];

@@ -22,6 +22,11 @@ describe("parseCommand", () => {
     expect(parseCommand(["send", "Mira", "--", "--not-a-flag"]).positionals).toEqual(["Mira", "--not-a-flag"]);
   });
 
+  it("takes --as and a - file for team apply and team export", () => {
+    expect(parseCommand(["team", "apply", "-", "--check", "--as", "a@b.co"])).toMatchObject({ verb: "team apply", positionals: ["-"], flags: { check: true, as: "a@b.co" } });
+    expect(parseCommand(["team", "export", "--out", "-", "--as", "a@b.co"]).flags).toMatchObject({ out: "-", as: "a@b.co" });
+  });
+
   it("names team and engine actions as one verb", () => {
     expect(parseCommand(["team", "apply", "room.yaml", "--check"])).toMatchObject({ verb: "team apply", positionals: ["room.yaml"], flags: { check: true } });
     expect(parseCommand(["team", "export", "--team", "A", "--team", "B", "--out", "t.yaml"]).flags).toMatchObject({ team: ["A", "B"], out: "t.yaml" });
