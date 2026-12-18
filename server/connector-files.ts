@@ -202,6 +202,13 @@ export function connectorFileScope(input: {
   };
 }
 
+let putOverride: FileStagingDeps["put"];
+/** Tests only: the fixture's preload (server/testing/connector-put-hooks.mjs) puts the bytes somewhere it can see. Nothing
+ * in the product reads a setting for this; without a preload the upload goes through serverFetch(). */
+export function useConnectorPutForTest(put: FileStagingDeps["put"]): void {
+  putOverride = put;
+}
+
 /** The relay's staging for one call: the bot's files, uploaded through the same connection the call goes out on. */
 export function connectorFileDeps(options: {
   scope: BotFileScope;
@@ -213,6 +220,7 @@ export function connectorFileDeps(options: {
   return {
     open: (path) => openBotFile(path, options.scope),
     requestUpload: (request) => requestFileUpload(options.via[0], request, options.via[1]),
+    ...(putOverride ? { put: putOverride } : {}),
     toolkitFor: (tool) => toolkit(tool) ?? tool.toLowerCase(),
     appFor: (tool) => options.appFor(tool) ?? toolkit(tool) ?? "the app",
   };
