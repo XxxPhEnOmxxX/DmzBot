@@ -1294,7 +1294,7 @@ Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclad
 - Pareamento e sessões locais: `sessions.ts` e o teste, `session-ends.ts`, `lan-share.ts`, `routes/{pairing-code,email-sign-in,member-code,share-computer,cli-login}.ts`, `pairing-request.ts`, `pairing-base.ts`, `cli-pairing.ts`, `pair-cli.ts`, `share-computer.test.ts`, `cli-pair.test.ts`, `remote-sessions.test.ts`, `cli-login.e2e.test.ts`, `routes/cli-login.test.ts`; `admin-activity.e2e`, `bot-visibility.e2e` e `card-answerers.e2e` (do modo local); `/api/auth/pair`, `/api/pair`, `/api/auth/pairing*` de `index.ts`; `plan.pairing` do registro de auditoria; os comandos `pair` e `devices` do CLI, a etapa de código de pareamento do `serve` e as linhas de endereço e de aparelhos do `status`.
 - Lista de e-mails: `account-signin.ts` e o teste, `identity/import.ts` e o teste (`importExistingPeople`), `dmzbot access`.
 - Tailscale: `tailscale.ts`, `tailnet-listener.ts` e 4 testes; `--tailscale` do CLI, do `service` e da etapa de celular; o acesso salvo `"tailscale"` passa a ser recusado como o `"tunnel"`.
-- `server/index.ts`: 13660 → 13559 linhas; `cli.ts` encolheu.
+- `server/index.ts`: 13660 → 13570 linhas; `cli.ts` encolheu.
 
 ### O que ficou reduzido, e por quê
 
