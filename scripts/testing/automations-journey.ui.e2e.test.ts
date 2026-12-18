@@ -312,7 +312,14 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
 
     await openChat("Scout", MAIN);
     expect(await clickCard(SCHEDULE, "Pause")).toBe(true);
-    await expect.poll(() => cardText(SCHEDULE)).toMatch(/\nPaused\nResume/);
+    try {
+      await expect.poll(() => cardText(SCHEDULE)).toMatch(/\nPaused\nResume/);
+    } catch (error) {
+      // What the chat showed after Pause: every automation card on the screen, and the end of the conversation.
+      const cards = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-trigger-card]")].map((item) => ({ id: item.getAttribute("data-trigger-card"), status: item.getAttribute("data-automation-status"), text: item.innerText.slice(0, 120) })))`);
+      const chat = String(await text());
+      throw new Error(`After Pause the chat shows these automation cards: ${cards}. The chat has ${chat.length} characters and ends "${chat.slice(-300)}"`, { cause: error });
+    }
     await screenshot("chat-card-paused");
     await reload();
     await openChat("Scout", MAIN);
