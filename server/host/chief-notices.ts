@@ -69,6 +69,8 @@ export interface ChiefNoticeDeps {
     /** Server mode: whether the conversation is this person's private one. */
     privateOf?(person: string, threadId: string): boolean;
   };
+  /** Server mode: whom this conversation's latest turn acted for. */
+  lastActorOf?(threadId: string): string | null;
 }
 
 /** How long a run stopped for memory waits before it starts again; the memory gate then holds it until there is room. */
@@ -102,6 +104,9 @@ export function retriedMessage(botName: string, title: string, how: "request" | 
     : `${botName}'s thread #${title} is running again. Its result stays in that thread; you are not woken for it — check later with list_threads or session_search if you need to.`;
 }
 
+/** The turn a Chief calls retry_thread from, as the server knows it. `outside`: an outside event drives it. */
+export interface RetryingTurn { threadId: string; actor?: string; messageId?: string; outside?: boolean }
+
 export function createChiefNotices(deps: ChiefNoticeDeps) {
   const { store } = deps;
   const incidentLedger = new IncidentLedger();
@@ -112,6 +117,30 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
   const later = deps.later ?? ((run: () => void, ms: number) => { setTimeout(run, ms).unref?.(); });
   /** Each thread's last request a run stopped for memory was started again for: once a request. */
   const roomRetries = new Map<string, string>();
+  /** Each private chat's last failure a Chief woken by its notice may run again for who asked: once, while nobody has
+   * written there since. In memory: after a restart that retry acts for nobody. */
+  const failures = new Map<string, { origin: WorkOrigin & { person?: string }; line: string | undefined }>();
+  const lastUserLine = (threadId: string) => store.activePath(threadId).findLast((line) => line.role === "user")?.id;
+
+  /** Security invariant: a retry a Chief asks for acts for a person only when they asked for the failed turn, the chat is
+   * private to them, and the Chief's turn either acts for them or is the server's own notice about that chat, alone in
+   * their notices chat. Who the person is comes from the server's records, never from the Chief's or any text. */
+  function retriesFor(from: RetryingTurn, threadId: string): { origin: WorkOrigin; woken: boolean } | null {
+    const routing = deps.routing;
+    if (!routing?.privateOf || from.outside || store.groupByThread(threadId)) return null;
+    const lines = store.messagesFor(from.threadId), opening = lines.find((line) => line.id === from.messageId);
+    if (opening?.peerAsk?.incident) {
+      const failed = failures.get(threadId), person = failed?.origin.person;
+      if (opening.peerAsk.incident.threadId !== threadId || lines.findLast((line) => line.role === "user") !== opening) return null;
+      if (!failed || !person || routing.startedBy(from.threadId) !== person || !routing.privateOf(person, threadId) || lastUserLine(threadId) !== failed.line) return null;
+      failures.delete(threadId);
+      return { origin: failed.origin, woken: true };
+    }
+    const person = from.actor;
+    if (!person || !routing.privateOf(person, threadId) || deps.lastActorOf?.(threadId) !== person) return null;
+    const request = store.activePath(threadId).findLast((line) => line.role === "user" && !line.peerAsk)?.text ?? "";
+    return { origin: { kind: "user", request, person }, woken: false };
+  }
 
   /** A run stopped for memory that no Chief retries starts once more by itself; the person hears only if that one fails too,
    * or can't start. Never a run whose thread someone wrote in since, or that is running or queued again. */
@@ -151,19 +180,25 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
    * thread whose bot is busy elsewhere (at its turn limit, or in a room's turn) waits in that thread's queue instead, and
    * the queue starts it when the bot frees up. A thread that still runs, shuts down or already waits is refused as before. */
   async function retryThread(input: { chief: BotRecord; bot: BotRecord; threadId: string; unattended: boolean; note?: string; automatic?: true;
+    /** The turn that asked, for a Chief's own retry_thread: decides whom the retry acts for. */
+    from?: RetryingTurn;
     /** The retrying turn's own origin, when an outside event drove it: the retry is its work too. */
     origin?: WorkOrigin;
     /** The retrying Chief's own coordinate_bots, from its current turn; left out from a room, where it would address the room, not this thread. */
     coordinateBots?: (call: CoordinateBotsCall) => Promise<{ status: number; body: Record<string, unknown> }> }): Promise<"request" | "turn" | "queued"> {
     const refused = retryRefusal(input.bot.id, input.threadId);
     if (refused) throw new Error(refused);
+    const acts = input.from && deps.routing ? retriesFor(input.from, input.threadId) : null;
+    const origin = acts?.origin ?? input.origin;
+    // Security: a Chief woken by the notice read the failure's words, so none of its own go with the person's accounts.
+    const own = acts?.woken ? undefined : input.coordinateBots, note = acts?.woken ? undefined : input.note;
     // The Chief's own request failed here: it asks again from its current turn, so the result wakes it as the first would have.
-    const failed = input.automatic || !input.coordinateBots ? undefined : deps.failedRequester?.(input.threadId);
-    if (input.coordinateBots && failed?.botId === input.chief.id) {
-      const note = input.note ? ` Note: ${quoteInNote(input.note, 300)}` : "";
+    const failed = input.automatic || !own ? undefined : deps.failedRequester?.(input.threadId);
+    if (own && failed?.botId === input.chief.id) {
+      const said = note ? ` Note: ${quoteInNote(note, 300)}` : "";
       // A question stays a question: asked again, the teammate still acts on nothing.
-      const sent = await input.coordinateBots({ botIds: [input.bot.id], thread: input.threadId, reply: "resume", consult: failed.consult, rework: false,
-        message: `Your last run in this thread stopped before it finished my request, so I am asking again.${note} Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.` });
+      const sent = await own({ botIds: [input.bot.id], thread: input.threadId, reply: "resume", consult: failed.consult, rework: false,
+        message: `Your last run in this thread stopped before it finished my request, so I am asking again.${said} Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.` });
       const receipt = (sent.body.receipts as PeerDeliveryReceipt[] | undefined)?.[0];
       if (sent.status !== 200 || !receipt || receipt.outcome === "failed") throw new Error(String(receipt?.detail ?? sent.body.error ?? "Not delivered."));
       return "request";
@@ -171,15 +206,15 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     const chief = peerName(input.chief.name);
     const lead = input.automatic
       ? `${AUTO_RETRY_LEAD}, once, before telling ${input.chief.chiefOfStaff ? `${chief}, your Chief of Staff,` : "anyone"} that this thread's last run failed.`
-      : `${RETRY_LEAD}${chief}, your Chief of Staff, after this thread's last run stopped.${input.note ? ` Note from ${chief}: ${quoteInNote(input.note, 300)}` : ""}`;
+      : `${RETRY_LEAD}${chief}, your Chief of Staff, after this thread's last run stopped.${note ? ` Note from ${chief}: ${quoteInNote(note, 300)}` : ""}`;
     const text = `${lead} Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.]`;
     const peerAsk = { botId: input.chief.id, name: input.chief.name, ...(input.unattended ? { unattended: true } : {}) };
     const atCapacity = !input.automatic && deps.botAtThreadCapacity(input.bot.id);
     if (atCapacity || (!input.automatic && deps.groupTurnActive(input.bot.id))) {
-      queueSteeredMessage(input.bot.id, input.threadId, text, { reason: atCapacity ? "capacity" : "group-turn", unattended: input.unattended, peerAsk, ...(input.origin ? { origin: input.origin } : {}) });
+      queueSteeredMessage(input.bot.id, input.threadId, text, { reason: atCapacity ? "capacity" : "group-turn", unattended: input.unattended, peerAsk, ...(origin ? { origin } : {}) });
       return "queued";
     }
-    await deps.startTurn(input.bot.id, text, { threadId: input.threadId, unattended: input.unattended, peerAsk, ...(input.origin ? { origin: input.origin } : {}) });
+    await deps.startTurn(input.bot.id, text, { threadId: input.threadId, unattended: input.unattended, peerAsk, ...(origin ? { origin } : {}) });
     return "turn";
   }
 
@@ -349,6 +384,11 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
       alreadyNotified: input.notified === true || input.kind === "could-not-start" || input.kind === "routine-failed",
     });
     const chiefRetries = Boolean(chief && !group && reachesChief(chief, bot, threadId));
+    // What a Chief's retry may take up again as who asked: only what the automatic one would, and never a Chief's own retry.
+    const answered = store.activePath(threadId).findLast((line) => line.role === "user")?.text ?? "";
+    if (requester && chiefRetries && input.kind === "failed" && count.mayRetry && !(answered.startsWith(RETRY_LEAD) && !answered.startsWith(AUTO_RETRY_LEAD)) && retriesTeammateThread(input.detail, input.facts)) {
+      failures.set(threadId, { origin: input.requester!, line: lastUserLine(threadId) });
+    } else failures.delete(threadId);
     // Before any Chief hears: a Chief's turn about it would be a paid one, started on the same full server.
     const noRoom = outOfProcesses(input.detail), stoppedHere = !noRoom && memoryStopped(input.detail) && (deps.selfHosted ?? (() => engineMemory.selfHosted()))();
     if (noRoom || stoppedHere) {
@@ -359,7 +399,6 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     }
     if (input.kind === "failed" && !group && !chiefRetries && memoryStopped(input.detail) && retryForRoom(bot, threadId, report)) return;
     if (!chief || !chiefRetries) return report();
-    const answered = store.activePath(threadId).findLast((line) => line.role === "user")?.text ?? "";
     if (answered.startsWith(AUTO_RETRY_LEAD)) return report({ retried: true });
     if (input.kind !== "failed" || answered.startsWith(RETRY_LEAD) || !count.mayRetry || !retriesTeammateThread(input.detail, input.facts)) return report();
     // The retry acts for who asked, when the server knows who. A person's DmzBot retries only then.
