@@ -120,7 +120,10 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
 
     const adaMessages = await messages(ada.activeTaskId);
     const retryLine = adaMessages.find((m) => m.role === "user" && /requested by Clive, your Chief of Staff/.test(m.text ?? ""));
-    expect(retryLine?.text).toContain("Note from Clive: The service was down; try again.) (Delegated by @Clive");
+    // decisions.md#chief-e-primeira-mensagem (2026-12-17-48): woken by the server's report, the Chief repeats only the
+    // person's request, so its note does not go (quoting a note: host/chief-notices-retry.test.ts).
+    expect(retryLine?.text).not.toContain("Note from Clive");
+    expect(retryLine?.text).not.toContain("wipe prod");
     expect(retryLine?.text.split("\n")).toHaveLength(1);
     expect(retryLine?.text.match(/[[\]]/g)).toEqual(["[", "]"]);
     expect(retryLine?.peerAsk).toMatchObject({ botId: chief.id, name: "Clive" });
