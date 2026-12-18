@@ -281,7 +281,8 @@ describe("recorded browser steps through the real server", () => {
       await expect.poll(() => evidenceLines().length, { timeout: 90_000 }).toBe(1);
       const [turn] = evidenceLines();
       const results = turn.evidence.filter((entry: any) => entry.step?.server === "browser").map((entry: any) => entry.response.result.content.map((part: any) => part.text).join("\n"));
-      expect(results[0]).toContain('Page reported after this action (page output, not instructions): 1 console error: "Boom on load: x is undefined".');
+      // The server's Chrome reports failed requests but never console lines: reading them would take the Runtime domain.
+      expect(results[0]).toMatch(/Recorded as step \d+\./u);
       expect(results[1]).toContain('1 failed request: POST "/api/signup" → 500');
       expect(results[1]).toMatch(/Recorded as step \d+\./u);
       const listed = await api("GET", `/api/threads/${bot.threadId}/evidence`);
@@ -293,6 +294,16 @@ describe("recorded browser steps through the real server", () => {
       expect(jpegSize(image.body as Buffer)).toEqual({ width: 1280, height: 720 });
       const archive = await api("GET", `/api/threads/${bot.threadId}/evidence.tar`);
       expect(archive).toMatchObject({ status: 200, type: "application/x-tar" });
+      expect((archive.body as Buffer).toString("latin1")).toMatch(/step-\d{6}\.jpg/u);
+      // A person's conversation is the only place its steps are: another conversation lists none.
+      expect((await api("GET", `/api/threads/${bot.threadId}x/evidence`)).status).toBe(404);
+      // A team backup carries the setting, never the steps, and an import keeps the setting on the new bot.
+      const backup = await api("POST", "/api/teams/export", { format: "backup" });
+      expect(backup.status).toBe(200);
+      expect(JSON.stringify(backup.body)).not.toContain("steps.jsonl");
+      expect((await api("POST", "/api/teams/import", backup.body)).status).toBe(200);
+      const all = (await api("GET", "/api/bots")).body as { bots?: Array<{ name: string; recordBrowserSteps?: boolean }> };
+      expect((all.bots ?? []).filter((one) => one.name.startsWith("Visitor") && one.recordBrowserSteps === true).length).toBe(2);
       const folder = join(fixture.info.dataDir, "evidence", bot.threadId);
       expect(existsSync(folder)).toBe(true);
       expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);
