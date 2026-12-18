@@ -38,6 +38,14 @@ const lines = async (threadId: string) => (await server.answer("GET", `/api/thre
 const dmzBot = async () => ((await server.answer("GET", "/api/bots", ana)).body.bots as Bot[]).find((bot) => bot.defaultBot)!;
 
 describe("on the real server", () => {
+  it("lists the server in the preview of the prompt as each person's own, with no account in it", async () => {
+    const bot = await dmzBot();
+    // Empty until the engine has been probed.
+    const text = async () => (((await server.answer("GET", `/api/bots/${bot.id}/system-prompt`, ana)).body as { sections?: Array<{ id: string; text: string }> }).sections?.find((part) => part.id === "mcp")?.text ?? "");
+    await expect.poll(text, { timeout: 30_000 }).toContain('"notes" is each person\'s own');
+    expect(await text()).not.toContain("ana-notes-key-314159265");
+  });
+
   it("saves it for the person, never on the bot, and stops asking her", async () => {
     const bot = await dmzBot();
     expect((await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { approvalMode: "ask" })).status).toBeLessThan(300);

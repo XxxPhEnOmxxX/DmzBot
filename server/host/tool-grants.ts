@@ -23,6 +23,8 @@ export interface ToolGrantDeps {
   connections: Pick<TeamConnectionsHost, "personMcp" | "turnPerson" | "people" | "serves" | "ownTargets">;
   /** A server as config.json holds it. */
   stored(name: string): unknown;
+  /** The servers a bot has, before anyone's own sign-in is attached. */
+  mounted(bot: { id: string; name: string }): Record<string, unknown>;
 }
 
 // `own-tool:<person>:<server>:<the key the company's server would get>`: it is never in a bot's own list, so a list that
@@ -42,6 +44,9 @@ export function createToolGrants(deps: ToolGrantDeps) {
   return {
     /** The servers each person connects, so a flattened tool name is still told apart. */
     named: (): Record<string, true> => Object.fromEntries(deps.connections.personMcp().map((name) => [name, true])),
+
+    /** Which of a bot's servers are each person's: what the preview of its prompt names. */
+    ownOf: (bot: { id: string; name: string }): string[] => Object.keys(deps.mounted(bot)).filter(own),
 
     ask(input: ToolGrantAsk): { key: string | null; allowed: boolean } {
       const { tool } = input;

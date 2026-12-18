@@ -41,7 +41,7 @@ function setup() {
     connections.people.putKey(person, email, "notes", { url: NOTES.url, header: "Authorization", value: `Bearer ${email}-key` });
     connections.people.setBot(person, "shared", ADA, true);
   }
-  const grants = createToolGrants({ connections, stored: (name) => cfg.mcpServers?.[name] });
+  const grants = createToolGrants({ connections, stored: (name) => cfg.mcpServers?.[name], mounted: () => ({ notes: NOTES, crm: { ...NOTES, url: "https://crm.example/mcp" } }) });
   return { connections, grants, cfg, active, chatters };
 }
 
@@ -102,6 +102,11 @@ describe("always allow for a server each person connects", () => {
     expect(company.allowed).toBe(false);
     connections.scopes.set("mcp", "notes", "person");
     expect(grants.ask(ask("ada-chat", { lists: [[company.key!]] }))).toEqual({ key: own, allowed: true });
+  });
+
+  it("names the bot's servers that are each person's, for the preview", () => {
+    const { grants } = setup();
+    expect(grants.ownOf({ id: "shared", name: "Shared" })).toEqual(["notes"]);
   });
 
   it("finds the server a flattened tool name stands for", () => {
