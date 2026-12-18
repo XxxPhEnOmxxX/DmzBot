@@ -933,6 +933,25 @@ prepare_caddy_folders() {
 # journal, where sshd writes each sign-in, is kept on disk for ACCESS_RETENTION. Both stay after --uninstall: they are
 # this server's record, not DmzBot's.
 place_access_record() {
+  # The journal first: systemd-journald switches the kernel's audit off whenever it stops, so a journal restarted after
+  # auditd was loaded would leave every docker command unrecorded. The drop-in has it switch audit on again each time it
+  # starts (a later restart, an upgrade of systemd), the "-" letting a start go on where audit is locked.
+  make_folders "$SYSROOT/etc/systemd" "$SYSROOT/etc/systemd/journald.conf.d" "$SYSROOT/etc/systemd/system" "$SYSROOT/etc/systemd/system/systemd-journald.service.d"
+  write_file "$SYSROOT/etc/systemd/journald.conf.d/dmzbot.conf" <<CONF
+# Written by DmzBot's installer (deploy/install.sh): the journal, where sshd writes each sign-in, kept on disk.
+[Journal]
+Storage=persistent
+MaxRetentionSec=$ACCESS_RETENTION
+SystemMaxUse=$ACCESS_JOURNAL_MAX
+CONF
+  write_file "$SYSROOT/etc/systemd/system/systemd-journald.service.d/dmzbot-audit.conf" <<CONF
+# Written by DmzBot's installer (deploy/install.sh): the journal switches the kernel's audit off when it stops; auditd's record of
+# docker commands needs it on.
+[Service]
+ExecStartPost=-/usr/sbin/auditctl -e 1
+CONF
+  { systemctl daemon-reload && systemctl restart systemd-journald; } >/dev/null 2>&1 ||
+    fail "The journal could not be kept on disk (see: systemctl status systemd-journald)."
   if ! command -v augenrules >/dev/null 2>&1; then
     say "Installing auditd, which records the docker commands run here..."
     { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y auditd; } ||
@@ -946,16 +965,6 @@ place_access_record() {
 RULES
   { systemctl enable --now auditd && augenrules --load; } >/dev/null 2>&1 ||
     fail "auditd could not load DmzBot's rule (see: systemctl status auditd)."
-  make_folders "$SYSROOT/etc/systemd" "$SYSROOT/etc/systemd/journald.conf.d"
-  write_file "$SYSROOT/etc/systemd/journald.conf.d/dmzbot.conf" <<CONF
-# Written by DmzBot's installer (deploy/install.sh): the journal, where sshd writes each sign-in, kept on disk.
-[Journal]
-Storage=persistent
-MaxRetentionSec=$ACCESS_RETENTION
-SystemMaxUse=$ACCESS_JOURNAL_MAX
-CONF
-  systemctl restart systemd-journald >/dev/null 2>&1 ||
-    fail "The journal could not be kept on disk (see: systemctl status systemd-journald)."
 }
 
 fetch_backup() {

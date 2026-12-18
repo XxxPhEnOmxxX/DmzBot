@@ -1289,6 +1289,20 @@ describe("the record of the operator's access (2026-12-12-09, Q64)", () => {
     expect(result.stdout).toContain("Each SSH sign-in is kept in the journal for 180 days (journalctl -u ssh), and auditd records every docker command run on this server (sudo ausearch -k dmzbot-docker -i).");
   });
 
+  // systemd-journald switches the kernel's audit off whenever it stops (audit_enabled=0, seen in the e2e on 22.04 and 24.04): a
+  // journal restarted after auditd was loaded left docker commands unrecorded, on a real server as well.
+  it("restarts the journal before it loads auditd's rules, and has the journal turn audit back on whenever it starts", () => {
+    const result = run([...INSTALL]);
+    expect(result.status, result.all).toBe(0);
+    const at = (call: string) => result.calls.indexOf(call);
+    expect(at("systemctl restart systemd-journald")).toBeGreaterThan(-1);
+    expect(at("systemctl restart systemd-journald")).toBeLessThan(at("systemctl enable --now auditd"));
+    expect(at("systemctl restart systemd-journald")).toBeLessThan(at("augenrules --load"));
+    const dropIn = sysfile(result, "etc/systemd/system/systemd-journald.service.d/dmzbot-audit.conf");
+    expect(dropIn).toContain("[Service]\nExecStartPost=-/usr/sbin/auditctl -e 1\n");
+    expect(at("systemctl daemon-reload")).toBeLessThan(at("systemctl restart systemd-journald"));
+  });
+
   it("keeps the journal, which holds sshd's log, on disk for 180 days and at most 1 GB", () => {
     const result = run([...INSTALL]);
     const journald = sysfile(result, "etc/systemd/journald.conf.d/dmzbot.conf");

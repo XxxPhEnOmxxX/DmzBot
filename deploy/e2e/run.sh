@@ -699,6 +699,9 @@ audit_diagnosis() {
 step "the host keeps a record of docker exec, and of how long sign-ins are kept"
 compose_exec true
 sleep 2
+# journald switches the kernel's audit off when it restarts (audit_enabled=0): the rule is loaded but records nothing then.
+audit_status=$(sudo auditctl -s)
+grep -qx 'enabled 1' <<<"$audit_status" || { audit_diagnosis; fail "the kernel's audit is not enabled (auditctl -s: $(grep '^enabled' <<<"$audit_status"))"; }
 audit_rules=$(sudo auditctl -l)
 grep -q dmzbot-docker <<<"$audit_rules" || fail "the audit rule for docker is not loaded"
 audit_log=$(sudo ausearch -k dmzbot-docker -i -ts recent 2>&1 || true)

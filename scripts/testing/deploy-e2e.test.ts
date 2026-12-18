@@ -56,6 +56,9 @@ describe("the e2e's contract with the VM", () => {
     // It runs when the log has no line, before the failure ends the run; the check itself stays.
     expect(step.indexOf("audit_diagnosis")).toBeLessThan(step.indexOf("docker exec left no line in the audit log"));
     expect(step).toContain("docker exec left no line in the audit log");
+    // The rule loaded is not a record while the kernel's audit is off.
+    expect(step).toContain("grep -qx 'enabled 1'");
+    expect(step.indexOf("enabled 1")).toBeLessThan(step.indexOf("audit_rules=$(sudo auditctl -l)"));
   });
 
   it("proves the edge's ports by the process that listens on them: Caddy's, in the host's network, of this install", () => {
