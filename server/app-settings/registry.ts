@@ -12,7 +12,7 @@ import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { asPerson, type PersonOrder } from "./owner-scope.ts";
+import { asPerson, type OwnProfile, type PersonOrder } from "./owner-scope.ts";
 import { callRoute, type RouteReply } from "../routes/call-route.ts";
 import type { RouteHandler } from "../routes/table.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -93,6 +93,8 @@ export interface RegistryDeps {
   /** POST /api/instances/<path> and DELETE /api/instances/<id>, as Settings does; a refusal comes back as its text. */
   addEngine(path: "openai-compat" | "claude-bedrock", body: Record<string, unknown>): Promise<string | null>;
   removeEngine(instanceId: string): Promise<string | null>;
+  /** Set by the person-scoped wrapper in server mode: the profile rows are the asking person's own, and the address is the account's. */
+  ownProfile?: true;
 }
 
 /** A setting's value for a person or bot; empty when unset, so each edge can say "not set" in its own words. */
@@ -378,6 +380,8 @@ export function routeBackedRegistry(deps: {
   window: RegistryDeps["window"];
   /** Server mode: where each person's own order of the bots is kept. */
   order?: PersonOrder | null;
+  /** Server mode: each person's own name, "about you" and photo. */
+  profiles?: OwnProfile | null;
 }): SettingEntry[] {
   const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
   const refusal = async (reply: Promise<RouteReply>) => {
@@ -406,5 +410,5 @@ export function routeBackedRegistry(deps: {
     })),
     addEngine: (path, body) => refusal(callRoute(deps.routes.instances, { method: "POST", path: `/api/instances/${path}`, body, auth })),
     removeEngine: (instanceId) => refusal(callRoute(deps.routes.instances, { method: "DELETE", path: `/api/instances/${encodeURIComponent(instanceId)}`, auth })),
-  }, () => deps.store.bots, deps.order ?? null));
+  }, () => deps.store.bots, deps.order ?? null, deps.profiles ?? null));
 }

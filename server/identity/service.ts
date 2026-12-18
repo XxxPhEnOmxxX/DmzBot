@@ -141,6 +141,13 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     /** Who has an account here, for the other contexts. */
     people: createPeopleDirectory(db),
 
+    /** A person's own name, as their own screen changes it (account.rename, audited as person.renamed), asked through a bot
+     * by that person in their own private conversation (2026-12-18-07). */
+    rename(personId: string, name: string): void {
+      services.account.rename(personId, name, { origin: "unknown" });
+      changed("people");
+    },
+
     /** Told with the people of a profile whenever its permissions or code rule change. */
     onPermissionsChanged: services.administration.onPermissionsChanged,
     onPersonChanged: services.administration.onPersonChanged,
