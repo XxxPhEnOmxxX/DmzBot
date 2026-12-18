@@ -4,7 +4,6 @@
 //   names SQLite opens together (`registry.db.aside-<time>`, `…-wal`, `…-shm`), so the set is still one database.
 // - `bots.json.unaccepted-<time>` / `groups.json.unaccepted-<time>`: a copy of a registry file whose content this
 //   server never wrote, kept before the server writes over it. One copy per distinct content.
-// A workspace backup carries none of them (workspace-backup-policy.ts).
 import { chmodSync, constants, copyFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 

@@ -74,8 +74,6 @@ export interface BotApiHostDeps {
   hooksBaseUrl(): string;
   /** Why this person may not change the bot's API; null when they may. */
   manageRefusal(auth: RequestAuth, botId: string): string | null;
-  /** The same claim a webhook delivery makes on arrival (wakes, moves, maintenance). */
-  claimRequest?(): () => void;
   /** Settings → Activity on a Team Cloud. */
   record?(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** Whether a key may act as the owner here. Absent: never. */
@@ -194,7 +192,7 @@ export function createBotApiHost(deps: BotApiHostDeps) {
     return finishedReply(after, threadId);
   }
 
-  async function runCall(botId: string, call: z.output<typeof callSchema>, turnStarted: () => void, keyAsOwner: boolean): Promise<{ status: number; body: BotApiReply }> {
+  async function runCall(botId: string, call: z.output<typeof callSchema>, keyAsOwner: boolean): Promise<{ status: number; body: BotApiReply }> {
     const store = deps.store;
     let threadId = call.thread;
     // A thread keeps what it was opened as: a fenced one stays fenced whatever the key does now.
@@ -261,7 +259,6 @@ export function createBotApiHost(deps: BotApiHostDeps) {
       const busy = z.object({ code: z.enum(["thread_busy", "thread_limit"]) }).safeParse(error).success;
       fail(busy ? 409 : 502, busy ? BUSY : COULD_NOT_ANSWER, error instanceof Error ? error.message : String(error));
     }
-    turnStarted();
     const deadline = Date.now() + (call.wait === undefined ? waitMs : call.wait * 1000);
     for (;;) {
       if (dispatchError !== undefined) fail(502, COULD_NOT_ANSWER, dispatchError);
@@ -315,111 +312,98 @@ export function createBotApiHost(deps: BotApiHostDeps) {
     if (!match) return false;
     const botId = match[1]!;
     if (req.method !== "POST" && req.method !== "GET") { json(res, 405, { error: "The Bot API takes POST and GET" }); return true; }
-    let claim: (() => void) | undefined;
-    try {
-      claim = deps.claimRequest?.();
-    } catch (error) {
-      json(res, statusOf(error), { error: error instanceof Error ? error.message : "Try again soon" });
+    if (!manager.enabled(botId) || !deps.store.bot(botId)) {
+      if (deps.store.bot(botId)) manager.recordRefused(botId, 403, "The Bot API is off for this bot");
+      json(res, 403, { error: "The Bot API is off for this bot" });
       return true;
     }
-    // A call can wait minutes for its reply: the claim that holds off maintenance ends once the turn has started.
-    const release = () => { claim?.(); claim = undefined; };
-    try {
-      if (!manager.enabled(botId) || !deps.store.bot(botId)) {
-        if (deps.store.bot(botId)) manager.recordRefused(botId, 403, "The Bot API is off for this bot");
-        json(res, 403, { error: "The Bot API is off for this bot" });
-        return true;
-      }
-      if (!manager.authorize(botId, bearerSecret(req))) {
-        manager.recordRefused(botId, 401, "Invalid key");
-        json(res, 401, { error: "Invalid key" });
-        return true;
-      }
-      if (!included()) {
-        manager.recordRefused(botId, 403, BOT_API_UPGRADE);
-        json(res, 403, { error: BOT_API_UPGRADE });
-        return true;
-      }
-      const keyAsOwner = asOwner(botId);
-      // A key acting as the owner opens threads that run unconfined; a thread it continues that was opened fenced still
-      // runs confined, and an AI that can't be is refused when its turn starts.
-      if (!keyAsOwner && !deps.canConfine(botId)) {
-        manager.recordRefused(botId, 403, CANNOT_CONFINE);
-        json(res, 403, { error: CANNOT_CONFINE });
-        return true;
-      }
-      if (req.method === "GET") {
-        const threadId = url.searchParams.get("thread") ?? "";
-        const task = /^[\w-]{1,128}$/.test(threadId) ? deps.store.taskByThread(botId, threadId) : undefined;
-        if (!task || task.botApi !== true) { json(res, 404, { error: "no such thread" }); return true; }
-        if (task.botApiAsOwner === true && !keyAsOwner) { json(res, 403, { error: NO_LONGER_OWNER }); return true; }
-        if (url.searchParams.has("message_id") || url.searchParams.has("attachment_index")) {
-          const message = url.searchParams.get("message_id");
-          const rawIndex = url.searchParams.get("attachment_index");
-          const index = rawIndex !== null && /^\d{1,3}$/.test(rawIndex) ? Number(rawIndex) : -1;
-          const lines = latestApiReply(threadId);
-          const grant = replyAttachments(lines).find(a => a.message === message && a.index === index);
-          const attachment = lines.find(line => line.id === message)?.attachments?.[index];
-          if (!grant || !attachment || deps.threadBusy(botId, threadId) || pendingCard(lines)) {
-            json(res, 404, { error: "no such reply attachment" }); return true;
-          }
-          try {
-            const file = await openMessageFile(pathToFileURL(attachment.path).href, [ATTACHMENTS_DIR], MESSAGE_FILE_DOWNLOAD_MAX_BYTES);
-            try {
-              res.writeHead(200, { "content-type": "application/octet-stream", "content-length": file.bytes, "cache-control": "no-store", "x-content-type-options": "nosniff" });
-              await pipeline(file.handle.createReadStream({ autoClose: false }), res);
-            } finally { await file.handle.close(); }
-          } catch {
-            if (!res.headersSent) json(res, 404, { error: "no such reply attachment" });
-            else res.destroy();
-          }
-          return true;
+    if (!manager.authorize(botId, bearerSecret(req))) {
+      manager.recordRefused(botId, 401, "Invalid key");
+      json(res, 401, { error: "Invalid key" });
+      return true;
+    }
+    if (!included()) {
+      manager.recordRefused(botId, 403, BOT_API_UPGRADE);
+      json(res, 403, { error: BOT_API_UPGRADE });
+      return true;
+    }
+    const keyAsOwner = asOwner(botId);
+    // A key acting as the owner opens threads that run unconfined; a thread it continues that was opened fenced still
+    // runs confined, and an AI that can't be is refused when its turn starts.
+    if (!keyAsOwner && !deps.canConfine(botId)) {
+      manager.recordRefused(botId, 403, CANNOT_CONFINE);
+      json(res, 403, { error: CANNOT_CONFINE });
+      return true;
+    }
+    if (req.method === "GET") {
+      const threadId = url.searchParams.get("thread") ?? "";
+      const task = /^[\w-]{1,128}$/.test(threadId) ? deps.store.taskByThread(botId, threadId) : undefined;
+      if (!task || task.botApi !== true) { json(res, 404, { error: "no such thread" }); return true; }
+      if (task.botApiAsOwner === true && !keyAsOwner) { json(res, 403, { error: NO_LONGER_OWNER }); return true; }
+      if (url.searchParams.has("message_id") || url.searchParams.has("attachment_index")) {
+        const message = url.searchParams.get("message_id");
+        const rawIndex = url.searchParams.get("attachment_index");
+        const index = rawIndex !== null && /^\d{1,3}$/.test(rawIndex) ? Number(rawIndex) : -1;
+        const lines = latestApiReply(threadId);
+        const grant = replyAttachments(lines).find(a => a.message === message && a.index === index);
+        const attachment = lines.find(line => line.id === message)?.attachments?.[index];
+        if (!grant || !attachment || deps.threadBusy(botId, threadId) || pendingCard(lines)) {
+          json(res, 404, { error: "no such reply attachment" }); return true;
         }
-        const state = threadState(botId, threadId);
-        json(res, "reply" in state ? 200 : 202, state);
+        try {
+          const file = await openMessageFile(pathToFileURL(attachment.path).href, [ATTACHMENTS_DIR], MESSAGE_FILE_DOWNLOAD_MAX_BYTES);
+          try {
+            res.writeHead(200, { "content-type": "application/octet-stream", "content-length": file.bytes, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+            await pipeline(file.handle.createReadStream({ autoClose: false }), res);
+          } finally { await file.handle.close(); }
+        } catch {
+          if (!res.headersSent) json(res, 404, { error: "no such reply attachment" });
+          else res.destroy();
+        }
         return true;
       }
-      let call: z.output<typeof callSchema>;
-      try {
-        const raw = await readRawBody(req, Math.ceil(BOT_API_IMAGE_LIMIT / 3) * 4 + 128 * 1024);
-        const contentType = header(req, "content-type")?.toLowerCase() ?? "";
-        if (!contentType.includes("json")) fail(415, "Send JSON: Content-Type: application/json");
-        const parsed = callSchema.safeParse(parseJson(raw));
-        if (!parsed.success) fail(400, schemaIssue(parsed.error, "Send {\"message\": \"…\"}"));
-        call = parsed.data;
-      } catch (error) {
-        const status = statusOf(error) === 500 ? 400 : statusOf(error);
-        const message = statusOf(error) === 500 ? "The body isn't valid JSON" : callerWords(error) === COULD_NOT_ANSWER && error instanceof Error ? error.message : callerWords(error);
-        manager.record(botId, { outcome: "rejected", statusCode: status, reason: message });
-        json(res, status, { error: message });
-        return true;
-      }
-      if (!manager.admit(botId)) {
-        manager.record(botId, { outcome: "rejected", statusCode: 429, reason: "Rate limit exceeded", preview: call.message });
-        json(res, 429, { error: "Too many calls: this key takes 10 a minute" });
-        return true;
-      }
-      if (pendingFor(botId) >= BOT_API_MAX_PENDING) {
-        manager.record(botId, { outcome: "rejected", statusCode: 409, reason: "The bot is busy", preview: call.message });
-        json(res, 409, { error: `The bot is busy: ${BOT_API_MAX_PENDING} calls are still being answered` });
-        return true;
-      }
-      try {
-        const answer = await runCall(botId, call, release, keyAsOwner);
-        manager.record(botId, { outcome: "accepted", statusCode: answer.status, threadId: answer.body.thread, preview: call.message,
-          ...(deps.store.taskByThread(botId, answer.body.thread)?.botApiAsOwner ? { asOwner: true as const } : {}),
-          reason: "reply" in answer.body ? "Replied" : answer.body.status === "needs_approval" ? "Stopped at an approval" : "Still working" });
-        json(res, answer.status, answer.body);
-      } catch (error) {
-        manager.record(botId, { outcome: "rejected", statusCode: statusOf(error), reason: detailOf(error), preview: call.message });
-        const retryAt = z.object({ retryAt: z.number() }).safeParse(error).data?.retryAt;
-        if (retryAt !== undefined) res.setHeader("retry-after", String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))));
-        json(res, statusOf(error), { error: callerWords(error) });
-      }
+      const state = threadState(botId, threadId);
+      json(res, "reply" in state ? 200 : 202, state);
       return true;
-    } finally {
-      release();
     }
+    let call: z.output<typeof callSchema>;
+    try {
+      const raw = await readRawBody(req, Math.ceil(BOT_API_IMAGE_LIMIT / 3) * 4 + 128 * 1024);
+      const contentType = header(req, "content-type")?.toLowerCase() ?? "";
+      if (!contentType.includes("json")) fail(415, "Send JSON: Content-Type: application/json");
+      const parsed = callSchema.safeParse(parseJson(raw));
+      if (!parsed.success) fail(400, schemaIssue(parsed.error, "Send {\"message\": \"…\"}"));
+      call = parsed.data;
+    } catch (error) {
+      const status = statusOf(error) === 500 ? 400 : statusOf(error);
+      const message = statusOf(error) === 500 ? "The body isn't valid JSON" : callerWords(error) === COULD_NOT_ANSWER && error instanceof Error ? error.message : callerWords(error);
+      manager.record(botId, { outcome: "rejected", statusCode: status, reason: message });
+      json(res, status, { error: message });
+      return true;
+    }
+    if (!manager.admit(botId)) {
+      manager.record(botId, { outcome: "rejected", statusCode: 429, reason: "Rate limit exceeded", preview: call.message });
+      json(res, 429, { error: "Too many calls: this key takes 10 a minute" });
+      return true;
+    }
+    if (pendingFor(botId) >= BOT_API_MAX_PENDING) {
+      manager.record(botId, { outcome: "rejected", statusCode: 409, reason: "The bot is busy", preview: call.message });
+      json(res, 409, { error: `The bot is busy: ${BOT_API_MAX_PENDING} calls are still being answered` });
+      return true;
+    }
+    try {
+      const answer = await runCall(botId, call, keyAsOwner);
+      manager.record(botId, { outcome: "accepted", statusCode: answer.status, threadId: answer.body.thread, preview: call.message,
+        ...(deps.store.taskByThread(botId, answer.body.thread)?.botApiAsOwner ? { asOwner: true as const } : {}),
+        reason: "reply" in answer.body ? "Replied" : answer.body.status === "needs_approval" ? "Stopped at an approval" : "Still working" });
+      json(res, answer.status, answer.body);
+    } catch (error) {
+      manager.record(botId, { outcome: "rejected", statusCode: statusOf(error), reason: detailOf(error), preview: call.message });
+      const retryAt = z.object({ retryAt: z.number() }).safeParse(error).data?.retryAt;
+      if (retryAt !== undefined) res.setHeader("retry-after", String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))));
+      json(res, statusOf(error), { error: callerWords(error) });
+    }
+    return true;
   };
 
   /** What callers sent is for the people who manage the key, not everyone who can see the bot. */

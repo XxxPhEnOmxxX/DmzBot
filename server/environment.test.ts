@@ -125,7 +125,7 @@ describe("environment identity", () => {
       platform: process.platform,
       version: "0.1.99",
       capabilities: {
-        remoteSessions: true, moveBack: 1, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true,
+        remoteSessions: true, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true,
         extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: false, link: false, emailApp: false, hostedApp: false, bind: true },
       },
     });
@@ -147,17 +147,6 @@ describe("environment identity", () => {
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, sharedComputers: false }).capabilities)
       .not.toHaveProperty("sharedComputers");
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities).not.toHaveProperty("cloudHome");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "only a server one person owns takes a move").not.toHaveProperty("move");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, ownHome: true }).capabilities).toEqual({ remoteSessions: true, move: 1, botMove: 1, selfUpdate: "operator", install: expect.any(String), emailSignIn: false, jobs: true });
-    // A bot moves back only to or from their desktop's own server; a server one person runs by hand never offers it.
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities).not.toHaveProperty("moveBack");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, ownHome: false }).capabilities).not.toHaveProperty("move");
-    // One bot moves to or from a computer or a server only while nobody but its one owner can sign in there (`ownHome` is
-    // own-home.ts takesMove, read as each description is made); a Cloud does not say it yet.
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, ownHome: true }).capabilities).toMatchObject({ botMove: 1, moveBack: 1 });
-    for (const shared of [{ desktopManaged: true }, { desktopManaged: true, ownHome: false }, { desktopManaged: false, ownHome: false }]) {
-      expect(environmentDescriptor({ environmentId: "abc", ...shared }).capabilities, JSON.stringify(shared)).not.toHaveProperty("botMove");
-    }
     for (const desktopManaged of [false, true]) {
       const capabilities = environmentDescriptor({ environmentId: "abc", desktopManaged, sharedComputers: true }).capabilities;
       for (const key of ["deviceLink", "myChromeLink", "computerAsks"]) expect(capabilities, `${desktopManaged} ${key}`).not.toHaveProperty(key);

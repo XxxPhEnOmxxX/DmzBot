@@ -2,8 +2,7 @@
 
 ## User path
 
-This is the legacy partial team-copy format. The sidebar no longer offers it;
-use **Settings → Import & export** for a [full workspace backup](workspace-backups.md).
+This is the legacy partial team-copy format. The sidebar no longer offers it.
 A team copy in the current format remains importable through
 Teams → Import → choose the file → review → **Import backup**.
 Import always adds independent copies; existing bots, Chiefs, rooms and chats
@@ -91,8 +90,7 @@ The existing package export API accepts an explicit list of imported skill names
 `POST /api/teams/export` with
 `{"format":"package","skillIds":["source-check"]}`. It exports those names from
 visible bots only. Omitting `skillIds` or using `[]` includes no skills.
-The legacy partial backup API does not include skills. The Settings full
-workspace backup includes the complete workspace skill files and state.
+The legacy partial backup API does not include skills.
 
 Packages carry only `SKILL.md`, never supporting files, enabled state or local
 attachment paths. At most 20 skill definitions are accepted, with the existing

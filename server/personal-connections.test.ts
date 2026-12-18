@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import type { BoxReport } from "./bot-box/box.ts";
 import { installationId, personalConnectionsAvailable, personalConnectionsChecking } from "./personal-connections.ts";
-import { excludedWorkspaceAuthPath } from "./workspace-backup-policy.ts";
 
 const dataDir = () => mkdtempSync(join(tmpdir(), "dmz-personal-connections-"));
 
@@ -50,10 +49,6 @@ describe("this installation's own id", () => {
     expect(installationId(dir)).toBe(id);
     expect(installationId(dataDir())).not.toBe(id);
     expect(JSON.parse(readFileSync(join(dir, "installation-id.json"), "utf8"))).toEqual({ v: 1, id });
-  });
-
-  it("is carried by backups, so nobody connects again after a restore", () => {
-    expect(excludedWorkspaceAuthPath("installation-id.json")).toBe(false);
   });
 
   it("is never drawn over a file that can't be read: every person's Composio user comes from it", () => {

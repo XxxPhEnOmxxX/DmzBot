@@ -1,5 +1,5 @@
 // Stage (c1) PR 10 tests (docs/design/threads-in-sqlite.md, section 4 (c1)):
-// - registry-history.json: 0600 atomic write, excluded from workspace backups, survives registry.db rebuilds
+// - registry-history.json: 0600 atomic write, survives registry.db rebuilds
 // - flipBlocked clear rule: requires BOTH >= 3 consecutive clean starts AND >= 7 days since last wrong
 // - load-compare at start: clean / behind / wrong / skipped against as-loaded JSON + threads_list query order
 // - threadRowsHealth(): exposes layout + privacy-safe history summary
@@ -21,14 +21,11 @@ import {
   readRegistryHistory,
   recordRegistryStart,
   recordRegistryVerifyPass,
-  REGISTRY_HISTORY_FILE,
   registryHistoryPath,
   summarizeRegistryHistory,
 } from "./registry-history.ts";
 import { Store } from "./store.ts";
 import { REGISTRY_SELECTION } from "./testing/registry-diff.ts";
-import { EXCLUDED } from "./workspace-backup.ts";
-import { threadRowsFile } from "./workspace-backup-policy.ts";
 
 const env = { ...process.env };
 const scratch: string[] = [];
@@ -61,7 +58,7 @@ function openStore(): { store: Store; rows: DualRegistry } {
 }
 
 describe("registry-history.json persistence and flipBlocked rules", () => {
-  it("writes 0600 atomically, caps starts at 30, and is excluded from workspace backups", () => {
+  it("writes 0600 atomically and caps starts at 30", () => {
     const dir = makeTemp();
     const base = Date.UTC(2026, 4, 1);
     for (let i = 0; i < MAX_START_RECORDS + 5; i++) {
@@ -74,8 +71,6 @@ describe("registry-history.json persistence and flipBlocked rules", () => {
     }
     const history = readRegistryHistory(dir);
     expect(history.starts).toHaveLength(MAX_START_RECORDS);
-    expect(EXCLUDED.has(REGISTRY_HISTORY_FILE)).toBe(true);
-    expect(threadRowsFile(REGISTRY_HISTORY_FILE)).toBe(true);
   });
 
   it("sets flipBlocked on wrong/verifier mismatch and only clears after >= 3 consecutive clean starts AND >= 7 days", () => {

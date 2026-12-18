@@ -12,7 +12,7 @@ the required structured input. If a provider omits a complete command or folder,
 its existing approval UI remains. Questions, arbitrary MCP/computer operations
 and requests to widen a provider sandbox cannot acquire a command rule. Only
 owners/admins manage bot-wide rules. Rules stay on this installation; templates,
-copies and workspace backups do not carry them to another bot or machine.
+copies do not carry them to another bot or machine.
 
 Use the disposable server and browser from `control-dmz ui`; this recipe never
 opens the user's desktop app or writes to the user's workspace data.
@@ -76,7 +76,7 @@ The printed server log and screenshots remain.
 ## Server and provider verification
 
 ```sh
-pnpm exec vitest run server/command-allowlist.e2e.test.ts server/command-allowlist.test.ts server/auto-approve.test.ts server/workspace-backup-policy.test.ts
+pnpm exec vitest run server/command-allowlist.e2e.test.ts server/command-allowlist.test.ts server/auto-approve.test.ts
 pnpm exec vitest run server/drivers/claude.test.ts server/drivers/codex.test.ts server/drivers/acp/acp.test.ts
 ```
 

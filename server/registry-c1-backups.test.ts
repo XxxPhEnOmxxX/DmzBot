@@ -1,18 +1,14 @@
 // Stage (c1) PR 12 tests (docs/design/threads-in-sqlite.md, sections 4 (c1) & 7):
 // - readRegistryFolder materializes flipped folders read-only from registry.db (seq order, strips threadsIn, DM rooms untouched)
-// - Workspace backups (personal & team-private) materialize bots.json and groups.json inline with no registry.db in archive
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openRegistryDb, REGISTRY_DB } from "./registry-db.ts";
 import { readRegistryFolder } from "./registry-folder.ts";
-import { applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup, stageWorkspaceBackup } from "./workspace-backup.ts";
 
-const PASSWORD = "correct horse battery staple";
 const scratch: string[] = [];
-const envRole = process.env.DMZ_CLOUD_ROLE;
 const makeDir = () => {
   const dir = mkdtempSync(join(tmpdir(), "dmz-c1-backups-"));
   scratch.push(dir);
@@ -21,11 +17,10 @@ const makeDir = () => {
 
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
-  if (envRole === undefined) delete process.env.DMZ_CLOUD_ROLE; else process.env.DMZ_CLOUD_ROLE = envRole;
 });
 
 /** Builds a flipped folder: bots.json & groups.json carry threadsIn (no inline tasks), threads live in registry.db. */
-function createFlippedFolder(options: { generation?: string; teamPrivate?: boolean } = {}): string {
+function createFlippedFolder(options: { generation?: string } = {}): string {
   const dir = makeDir();
   const gen = options.generation ?? "7";
   writeFileSync(join(dir, "registry.generation"), `${gen}\n`);
@@ -44,20 +39,11 @@ function createFlippedFolder(options: { generation?: string; teamPrivate?: boole
     // Insert out of seq order to prove materialization orders by seq.
     ins.run("t-second", "bot", "bot-1", 1, JSON.stringify({ threadId: "t-second", title: "Second Thread" }));
     ins.run("t-shared", "bot", "bot-1", 0, JSON.stringify({ threadId: "t-shared", title: "Shared Thread" }));
-    if (options.teamPrivate) {
-      ins.run("t-private", "bot", "bot-1", 2, JSON.stringify({ threadId: "t-private", title: "Private Secret" }));
-    }
     ins.run("r-1", "group", "room-1", 0, JSON.stringify({ threadId: "r-1", title: "Room Thread" }));
   } finally {
     db.close();
   }
 
-  if (options.teamPrivate) {
-    // Make t-private started by a team member so a Team Cloud export strips it.
-    writeFileSync(join(dir, "thread-starters.json"), JSON.stringify({
-      "t-private": "p_alicealicealicealice12",
-    }));
-  }
   return dir;
 }
 
@@ -98,50 +84,5 @@ describe("readRegistryFolder materialization", () => {
     const folder = readRegistryFolder(dir);
     expect(() => folder.records("bots")).toThrow(/registry\.db is missing/);
     expect(() => folder.text("bots")).toThrow(/registry\.db is missing/);
-  });
-});
-
-describe("materialized workspace backups from flipped folders", () => {
-  async function restore(archive: string, target: string) {
-    const staged = await stageWorkspaceBackup(target, archive, { password: PASSWORD });
-    commitPendingWorkspaceRestore(target, staged.id);
-    return applyPendingWorkspaceRestore(target);
-  }
-
-  it("exports inline format-2 bots.json and groups.json (no registry.db, no threadsIn) and restores cleanly", async () => {
-    const source = createFlippedFolder();
-    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
-
-    const target = makeDir();
-    const result = await restore(exported.path, target);
-    expect(result).toMatchObject({ restored: true });
-    expect(existsSync(join(target, REGISTRY_DB))).toBe(false);
-    expect(existsSync(join(target, "registry.generation"))).toBe(false);
-
-    const restoredBots = JSON.parse(readFileSync(join(target, "bots.json"), "utf8")) as { id: string; threadsIn?: unknown; tasks: { threadId: string }[] }[];
-    expect(restoredBots[0]!.threadsIn).toBeUndefined();
-    expect(restoredBots[0]!.tasks.map((t) => t.threadId)).toEqual(["t-shared", "t-second"]);
-
-    const restoredRooms = JSON.parse(readFileSync(join(target, "groups.json"), "utf8")) as { id: string; dm?: boolean; threadsIn?: unknown; tasks?: { threadId: string }[] }[];
-    expect(restoredRooms[0]).toEqual({ id: "dm-1", dm: true, memberIds: ["bot-1"] });
-    expect(restoredRooms[1]!.threadsIn).toBeUndefined();
-    expect(restoredRooms[1]!.tasks?.map((t) => t.threadId)).toEqual(["r-1"]);
-  });
-
-  it("materializes before team-private filtering so private threads are stripped on flipped folders", async () => {
-    process.env.DMZ_CLOUD_ROLE = "team";
-    const source = createFlippedFolder({ teamPrivate: true });
-    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
-
-    const target = makeDir();
-    await restore(exported.path, target);
-    const restoredBots = JSON.parse(readFileSync(join(target, "bots.json"), "utf8")) as { tasks: { threadId: string }[] }[];
-    expect(restoredBots[0]!.tasks.map((t) => t.threadId)).toEqual(["t-shared", "t-second"]);
-  });
-
-  it("refuses to silently back up a flipped folder whose registry.db is missing", async () => {
-    const source = createFlippedFolder();
-    rmSync(join(source, REGISTRY_DB));
-    await expect(createWorkspaceBackup(source, { password: PASSWORD })).rejects.toThrow(/registry\.db is missing/);
   });
 });

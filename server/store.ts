@@ -157,7 +157,7 @@ export function titleFromLlm(raw: string): string | null {
 export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
   tasks?: TaskRecord[];
   avatarUrl?: string;
-  resumeCursors: Record<string, unknown>; /** Set on a stand-in: the place this bot lives in, and its id there. */ home?: { place: string; placeName: string; botId: string; /** What that place is, as the sidebar's rows say it. */ kind?: "computer" | "cloud" | "server"; /** It cannot be reached now: the link is off or its place is unlinked ("off"), or its place no longer has it ("missing"). */ gone?: "off" | "missing" }; mainThreadChoice?: string; mainThreadKept?: { id: string; under?: string }; // Host-only; clients get mainThreadId. mainThreadChoice is the person's "Set as main thread"; mainThreadKept is the one saved for them so it stays put, and no memory follows it. It holds only under the choice it was saved with, and is dropped once that choice changes: a version that does not know it can change the choice and leave it behind, then clear it.
+  resumeCursors: Record<string, unknown>; mainThreadChoice?: string; mainThreadKept?: { id: string; under?: string }; // Host-only; clients get mainThreadId. mainThreadChoice is the person's "Set as main thread"; mainThreadKept is the one saved for them so it stays put, and no memory follows it. It holds only under the choice it was saved with, and is dropped once that choice changes: a version that does not know it can change the choice and leave it behind, then clear it.
   /** Elevation journal: Full/Custom runs as Ask until Electron confirms the prepared reply; a marker surviving a restart is revoked on load. */
   approvalGrant?: {
     requestId: string;
@@ -255,7 +255,7 @@ function taskCountsAsBotUnread(task: { unread?: boolean; routineRunId?: string; 
 }
 
 export class Store {
-  bots: BotRecord[] = []; /** Bots that live in another of the person's places (server/bot-link/), by their address here: found by id, never listed, counted, saved, moved or backed up. */ standIns = new Map<string, BotRecord>();
+  bots: BotRecord[] = [];
   groups: GroupRecord[] = []; /** Told before a delete of these conversations is tried; "thread.deleted" follows only for those that went. Must not throw. */ threadsGoing: (threadIds: readonly string[]) => void = () => {};
   private threads = new ThreadCache(() => this.busyThreadIds());
   private defaultSelection: () => ModelSelection;
@@ -419,8 +419,8 @@ export class Store {
     for (const g of this.groups) {
       g.busyBotId = null;
       delete g.turnStartedAt;
-      if (botsLoaded && !g.dm && g.memberIds.some((id) => !botIds.has(id) && !id.startsWith("link-"))) {
-        g.memberIds = g.memberIds.filter((id) => botIds.has(id) || id.startsWith("link-")); // A member that lives in another of the person's places (server/bot-link/) is no bot of bots.json: the link, which starts later, says whether it is still there.
+      if (botsLoaded && !g.dm && g.memberIds.some((id) => !botIds.has(id))) {
+        g.memberIds = g.memberIds.filter((id) => botIds.has(id));
         groupsMigrated = true;
       }
       const normalized = normalizeGroupDefaultResponder(g.defaultResponder, g.memberIds, Boolean(g.dm));
@@ -1234,7 +1234,7 @@ export class Store {
   }
 
   bot(id: string) {
-    return this.bots.find((b) => b.id === id) ?? this.standIns.get(id) ?? null; } /** One of this place's own bots. Every method that changes a bot looks here and never among the stand-ins: a record with `home` is read-only on this place. */ private own(id: string) { return this.bots.find((b) => b.id === id) ?? null;
+    return this.bots.find((b) => b.id === id) ?? null;
   }
 
   private readonly threadBots = createThreadBotIndex<BotRecord>();
@@ -1311,7 +1311,7 @@ export class Store {
   }
 
   applyTeamSetup(request: TeamSetupRequest, newBotApproval?: Exclude<ApprovalMode, "custom">): TeamSetupResult {
-    const chief = this.own(request.botId);
+    const chief = this.bot(request.botId);
     if (!chief) throw new Error("The requesting Chief no longer exists");
     if (chief.lastTeamSetupReceipt?.requestId === request.requestId) return chief.lastTeamSetupReceipt.result;
     const managedSections = [...new Set([...(chief.managedSections ?? []), ...request.newTeams])];
@@ -1392,7 +1392,7 @@ export class Store {
   }
 
   applyModelDefault(id: string, modelSelection: ModelSelection): BotRecord | null {
-    const previous = this.own(id);
+    const previous = this.bot(id);
     if (!previous) return null;
     const next: BotRecord = { ...previous, modelSelection: structuredClone(modelSelection), newThreadModel: undefined, tasks: this.withDefaultModel(previous, modelSelection) };
     this.saveBots(this.bots.map((candidate) => candidate.id === id ? next : candidate));
@@ -1402,12 +1402,12 @@ export class Store {
   }
 
   deleteBot(id: string, setupRequest?: TeamSetupRequest): boolean {
-    const bot = this.own(id);
+    const bot = this.bot(id);
     if (!bot) return false;
     if (bot.defaultBot) throw Object.assign(new Error(defaultBotRefusal(bot.name)), { status: 409 });
     let nextBots = this.bots.filter((b) => b.id !== id); this.threadsGoing([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)]);
     if (setupRequest) {
-      const chief = this.own(setupRequest.botId);
+      const chief = this.bot(setupRequest.botId);
       if (!chief || chief.id === id || setupRequest.deletion?.botId !== id) throw new Error("The reviewed deletion no longer has a valid owner");
       const lastTeamSetupReceipt: NonNullable<BotRecord["lastTeamSetupReceipt"]> = { requestId: setupRequest.requestId, result: { state: "applied", newTeams: [], bots: [
         { id: bot.id, name: bot.name, action: "deleted" },
@@ -1446,9 +1446,9 @@ export class Store {
     for (const g of rooms) this.emit({ type: "group", groupId: g.id });
     return true;
   }
-  /** A bot's saved main thread, after saving the one `keep` names for it: no save of its own, it goes with the bot's next one. */ keepMainThread(id: string, keep: (chosen?: string) => string | undefined): string | undefined { const saved = (record?: BotRecord | null) => (record?.mainThreadKept?.id && record.mainThreadKept.under === record.mainThreadChoice ? record.mainThreadKept.id : record?.mainThreadChoice), bot = this.own(id); if (bot?.mainThreadKept && bot.mainThreadKept.under !== bot.mainThreadChoice) { delete bot.mainThreadKept; saveRegistryFor("bots.json", "a main thread saved under an older choice", () => this.saveBotThread(id, undefined, "pass")); } const next = bot && keep(saved(bot)); if (!bot || !next) return saved(this.bot(id)); this.registry.changedInPlace({ kind: "bot", id }); bot.mainThreadKept = { id: next, under: bot.mainThreadChoice }; return next; }
+  /** A bot's saved main thread, after saving the one `keep` names for it: no save of its own, it goes with the bot's next one. */ keepMainThread(id: string, keep: (chosen?: string) => string | undefined): string | undefined { const saved = (record?: BotRecord | null) => (record?.mainThreadKept?.id && record.mainThreadKept.under === record.mainThreadChoice ? record.mainThreadKept.id : record?.mainThreadChoice), bot = this.bot(id); if (bot?.mainThreadKept && bot.mainThreadKept.under !== bot.mainThreadChoice) { delete bot.mainThreadKept; saveRegistryFor("bots.json", "a main thread saved under an older choice", () => this.saveBotThread(id, undefined, "pass")); } const next = bot && keep(saved(bot)); if (!bot || !next) return saved(this.bot(id)); this.registry.changedInPlace({ kind: "bot", id }); bot.mainThreadKept = { id: next, under: bot.mainThreadChoice }; return next; }
   patchBot(id: string, patch: Partial<BotRecord>): BotRecord | null {
-    const bot = this.own(id);
+    const bot = this.bot(id);
     if (!bot) return null; patch = withImageCrop(bot, reshowWhenMoved(bot, patch)); if (patch.modelSelection) patch = { ...patch, newThreadModel: undefined };
     if (patch.connectorTools !== undefined) {
       const parsed = parseConnectorTools(patch.connectorTools);
@@ -1503,7 +1503,7 @@ export class Store {
   }
 
   patchBotProfile(id: string, patch: BotProfilePatch & Partial<Pick<BotRecord, "cwd" | "browserProfile" | "lastProfileRequestId">>): BotRecord | null {
-    const bot = this.own(id);
+    const bot = this.bot(id);
     if (!bot) return null;
     const next = { ...bot, ...withImageCrop(bot, reshowWhenMoved(bot, patch)) };
     if (patch.soul !== undefined) {
@@ -1530,7 +1530,7 @@ export class Store {
     section: string,
   ): { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" } {
     const ids = [...new Set(botIds)];
-    const targets = ids.map((id) => this.own(id));
+    const targets = ids.map((id) => this.bot(id));
     if (targets.some((bot) => !bot || bot.hidden)) return { ok: false, reason: "unavailable" };
 
     const targetSection = sectionKey(section);
@@ -1558,7 +1558,7 @@ export class Store {
       for (const botId of changedIds) this.emit({ type: "bot", botId });
     }
     this.rememberSections([targetSection]);
-    return { ok: true, bots: ids.map((id) => this.own(id)!) };
+    return { ok: true, bots: ids.map((id) => this.bot(id)!) };
   }
 
   updateTeamMembers(section: string, addIds: string[], removeIds: string[]):
@@ -1568,7 +1568,7 @@ export class Store {
     const adds = new Set(addIds), removes = new Set(removeIds);
     const ids = new Set([...adds, ...removes]);
     for (const id of ids) {
-      const bot = this.own(id);
+      const bot = this.bot(id);
       if (!bot || bot.hidden) return { ok: false, reason: "unavailable" };
       if (adds.has(id) && removes.has(id)) return { ok: false, reason: "membership-changed" };
       if (removes.has(id) && sectionKey(bot.section) !== key) return { ok: false, reason: "membership-changed" };
@@ -1585,7 +1585,7 @@ export class Store {
   }
 
   setActivity(botId: string, activity: BotActivity, threadId = ""): BotRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot) return null;
     if (!this.roomActivities.set(botId, threadId, activity)) return bot;
     this.refreshBotActivity(bot);
@@ -1594,7 +1594,7 @@ export class Store {
   }
 
   setTaskActivity(botId: string, threadId: string, activity: BotActivity, noTurnRunning = false): BotRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     const busy = ACTIVITY_BUSY.has(activity) && !noTurnRunning;
@@ -1623,14 +1623,14 @@ export class Store {
 
   /** Busy anywhere except a room turn in another room thread: those run beside this one. */
   busyForRoomThread(botId: string, threadId: string): boolean {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     return bot ? this.roomActivities.busyIn(botId, threadId) || (bot.tasks ?? []).some((task) => task.busy) : this.bot(botId)?.busy === true;
   }
 
   /** Makes `id` its scope's one Chief (its department's, and where bots have owners, its owner's there), or with no
    * `id` leaves `section` without one. */
   setChiefOfStaff(id: string | null, section?: string | null): BotRecord[] | null {
-    const selected = id ? this.own(id) : null;
+    const selected = id ? this.bot(id) : null;
     if (id && !selected) return null;
     const scope = selected ? chiefScope(selected) : chiefScope({ section: section ?? undefined });
     const changed: BotRecord[] = [];
@@ -1769,7 +1769,7 @@ export class Store {
   }
 
   setResumeCursor(botId: string, instanceId: string, cursor: unknown, threadId?: string) {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot) return;
     const task = threadId ? this.taskByThread(botId, threadId) : this.activeTask(botId), mirrored = !threadId || bot.threadId === threadId;
     if (isDeepStrictEqual(task?.resumeCursors[instanceId], cursor) && (!mirrored || isDeepStrictEqual(bot.resumeCursors[instanceId], cursor))) return;
@@ -1843,7 +1843,7 @@ export class Store {
   }
 
   pinTaskCwd(botId: string, threadId: string, fallbackCwd?: string, opts: { none?: boolean; privateOnly?: boolean } = {}): string | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = bot ? this.taskByThread(botId, threadId) : undefined;
     if (!bot || !task) return null;
     if (opts.privateOnly && task.cwd === undefined) {
@@ -1890,11 +1890,11 @@ export class Store {
   }
 
   project(botId: string, projectId: string): BotProjectRecord | undefined {
-    return this.own(botId)?.projects?.find((project) => project.id === projectId);
+    return this.bot(botId)?.projects?.find((project) => project.id === projectId);
   }
 
   createProject(botId: string, name: string, emoji?: string | null): BotProjectRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot || !name.trim() || (emoji != null && !isProjectEmoji(emoji))) return null;
     const project: BotProjectRecord = {
       id: newId(), name: name.trim().slice(0, 80),
@@ -1918,7 +1918,7 @@ export class Store {
   }
 
   reorderProjects(botId: string, projectIds: string[]): BotProjectRecord[] | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const projects = bot?.projects ?? [];
     if (!bot || projectIds.length !== projects.length || new Set(projectIds).size !== projects.length) return null;
     const byId = new Map(projects.map((project) => [project.id, project]));
@@ -1944,7 +1944,7 @@ export class Store {
   }
 
   deleteProject(botId: string, projectId: string): BotRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot || !this.project(botId, projectId)) return null;
     bot.projects = bot.projects!.filter((project) => project.id !== projectId);
     for (const task of bot.tasks ?? []) {
@@ -1961,16 +1961,16 @@ export class Store {
   }
 
   tasks(botId: string): TaskRecord[] {
-    return this.own(botId)?.tasks ?? [];
+    return this.bot(botId)?.tasks ?? [];
   }
 
   activeTask(botId: string): TaskRecord | undefined {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     return bot ? taskIn(bot.tasks, bot.threadId) : undefined;
   }
 
   taskByThread(botId: string, threadId: string): TaskRecord | undefined {
-    return taskIn(this.own(botId)?.tasks, threadId);
+    return taskIn(this.bot(botId)?.tasks, threadId);
   }
 
   workThread(botId: string, fromBotId: string, fromThreadId: string, roomLane = false, also: (task: TaskRecord) => boolean = () => true): TaskRecord | undefined {
@@ -1979,7 +1979,7 @@ export class Store {
   }
 
   projectBotForTask(botId: string, threadId: string): BotRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     return {
@@ -1998,7 +1998,7 @@ export class Store {
   }
 
   patchTask(botId: string, threadId: string, patch: TaskPatch, options: { turnEnd?: true } = {}): TaskRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     if (patch.projectId !== undefined && !this.project(botId, patch.projectId)) return null;
@@ -2026,7 +2026,7 @@ export class Store {
   }
 
   clearAutoSurfacePins(botId: string, destination: Destination): number {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const stale = bot?.tasks?.filter((task) => task.surface !== undefined && task.surfaceSource === "auto" && task.surface !== destination) ?? [];
     if (!bot || !stale.length) return 0;
     this.commitBotChange(bot, "the threads' destinations", threadsChanged(stale), () => {
@@ -2042,7 +2042,7 @@ export class Store {
   /** One write: never publish a new provider before its approval downgrade. `picked`: an owner's pick, which new threads start on. */
   switchTaskModel(botId: string, threadId: string, selection: ModelSelection,
     updateBotDefault: boolean, resetApprovalToAsk: boolean, taskPatch: TaskPatch = {}, picked = false): TaskRecord | null {
-    const bot = this.own(botId), task = this.taskByThread(botId, threadId);
+    const bot = this.bot(botId), task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     const approval = resetApprovalToAsk ? structuredClone(ASK_NOW) : {};
     const own = sameModelSelection(selection, updateBotDefault ? selection : bot.modelSelection) ? undefined : structuredClone(selection);
@@ -2060,7 +2060,7 @@ export class Store {
   }
 
   followBotModel(botId: string, threadIds: readonly string[]): string[] {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot?.tasks) return [];
     const listed = new Set(threadIds);
     const patches = bot.tasks.map((task): Partial<TaskRecord> | null => !listed.has(task.threadId) || task.modelSelection === undefined ? null : {
@@ -2079,7 +2079,7 @@ export class Store {
   }
 
   setAllThreadApprovalMode(botId: string, mode: Exclude<ApprovalMode, "custom">): BotRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot) return null;
     const patch = { approvalMode: mode, autoApprove: mode === "auto" }; // saved grants stay through Full access, unused there, so a later Ask keeps them
     const tasks = (bot.tasks ?? []).map(task => ({ ...task, ...patch }));
@@ -2093,7 +2093,7 @@ export class Store {
 
   /** Rewrites the bot's own "Always allow" list and each of its threads' in one save (always-allow.ts). */
   rewriteGrants(botId: string, rewrite: GrantRewrite, removal = false): boolean {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot || !rewriteGrantLists(bot, rewrite, () => this.saveBots(), removal)) return false;
     this.emit({ type: "bot", botId });
     return true;
@@ -2101,7 +2101,7 @@ export class Store {
 
   /** An uncommitted grant is ignored, so a refresh cannot copy the temporary Ask mask. */
   refreshTaskPermissions(botId: string, threadId: string): TaskRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     const mode = approvalModeFor({ ...bot, approvalGrant: undefined });
@@ -2121,7 +2121,7 @@ export class Store {
 
   createTask(botId: string, title?: string, activate = true, projectId?: string, openedBy?: TaskOpenedBy, approvalMode?: NewThreadLevel,
     modelSelection?: ModelSelection, cwd?: string, beforeShown?: (task: TaskRecord) => void, creationKey?: string): TaskRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot) return null;
     if (projectId !== undefined && !this.project(botId, projectId)) return null;
     const task = buildTask(bot, title, projectId, openedBy, approvalMode, modelSelection, cwd, creationKey);
@@ -2134,7 +2134,7 @@ export class Store {
   }
 
   forkTask(botId: string, sourceThreadId: string, messageId: string | undefined, branchLeafId?: string, beforeShown?: (task: TaskRecord) => void): TaskRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const source = this.taskByThread(botId, sourceThreadId);
     if (!bot || !source) return null;
     const sourceView = this.projectBotForTask(botId, sourceThreadId)!;
@@ -2146,7 +2146,7 @@ export class Store {
   }
 
   setTaskOpenedBy(botId: string, threadId: string, openedBy: TaskOpenedBy): TaskRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     this.commitBotChange(bot, "who opened the thread", threadChanged(task), () => { task.openedBy = structuredClone(openedBy); });
@@ -2164,7 +2164,7 @@ export class Store {
   }
 
   setTaskClosedBy(botId: string, threadId: string, closedBy: TaskClosedBy | null): TaskRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     if (!closedBy && !task.closedBy) return task;
@@ -2177,7 +2177,7 @@ export class Store {
   }
 
   switchTask(botId: string, threadId: string): BotRecord | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     const task = taskIn(bot?.tasks, threadId);
     if (!bot || !task) return null;
     this.commitBotChange(bot, "the thread switch", threadChanged(task), () => this.mirrorActiveTask(bot, task));
@@ -2190,7 +2190,7 @@ export class Store {
   }
 
   titleTaskFromFirstMessage(botId: string, text: string, threadId?: string): TaskRecord | null {
-    const bot = this.own(botId), title = titleFromMessage(text);
+    const bot = this.bot(botId), title = titleFromMessage(text);
     const task = threadId ? this.taskByThread(botId, threadId) : this.activeTask(botId);
     if (!bot || !task || task.titleMode === "manual" || task.titleFromFirstMessage || (task.title !== UNTITLED_TASK && task.title !== UNTITLED_THREAD) || title === UNTITLED_TASK) return null;
     this.commitBotChange(bot, "the thread's title", threadChanged(task), () => {
@@ -2214,7 +2214,7 @@ export class Store {
 
   /** Transcript rows and bots.json commit together, so either failing leaves every task, log file and subscriber untouched. */
   deleteTasks(botId: string, threadIds: string[]): { bot: BotRecord; deleted: string[]; missing: string[] } | null {
-    const bot = this.own(botId);
+    const bot = this.bot(botId);
     if (!bot?.tasks) return null;
     const present = new Set(bot.tasks.map((t) => t.threadId));
     const unique = [...new Set(threadIds)];
