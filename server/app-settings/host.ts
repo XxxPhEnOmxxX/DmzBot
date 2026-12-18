@@ -80,7 +80,7 @@ export interface AppSettingsDeps {
   ownerRefusal?(turn: Turn): TurnOwnerRefusal | null;
   guestDriven(threadId: string): boolean;
   /** Server mode: replaces turnOwner and ownerRefusal, and keeps values out of conversations others read. */
-  server?: Pick<ServerTurn, "refusal" | "shows" | "decidedBy" | "ownBot" | "person">;
+  server?: Pick<ServerTurn, "refusal" | "shows" | "decidedBy" | "ownBot" | "asker" | "person">;
   /** The turn answers a routine, webhook or other automation, owner-written ones included: no lasting move onto this computer. */
   automated?(turn: Turn): boolean;
   /** The secret card, as request_credential posts it. */
@@ -183,8 +183,11 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (!bot) return refuse(404, "This bot no longer exists.");
     if (entry.tier === "owner-only") return refuse(403, personOnly(entry.label, entry.where));
     const perBot = entry.where === "bot-settings";
-    // A secret has no card from here in server mode, whoever asks.
-    let notOwner = deps.server && entry.tier === "secret" ? "shared" : notOwners(turn);
+    let notOwner = notOwners(turn);
+    // A key's secure card goes to the person who asked for it themselves in their own private conversation, whatever they
+    // hold besides providers.manage, which the permission check already asked; a room, a routine, a webhook, a guest and
+    // another person's line stay refused (2026-12-18-07).
+    if (deps.server && entry.tier === "secret") notOwner = deps.guestDriven(turn.threadId) ? "guest" : deps.server.asker(turn) ? null : (notOwner ?? "shared");
     if (notOwner === "server-permission" && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) notOwner = null;
     if (notOwner) {
       const why = whyNotOwners(notOwner, placePath(entry.where), perBot);
