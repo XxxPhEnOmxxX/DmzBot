@@ -106,7 +106,7 @@ export interface RoutinePackageStamp {
 export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetryMark {
   id: string; /** Server mode: its routine's author when it was made, so it stays theirs when the routine is deleted. */ createdBy?: string;
   routineId: string;
-  routineName: string;
+  routineName: string; /** Who pressed Run now, or asked a bot to ("" for nobody). */ firedBy?: string;
   prompt?: string;
   durationMinutes?: number;
   timeoutMinutes?: number;
@@ -722,7 +722,7 @@ export class RoutineManager {
     const previousDestination = routine.resultsThreadId;
     this.commitMutation(() => {
       run = this.newRun(routine, this.now(), true, allocations, request?.threadId ?? routine.sourceThreadId); for (const botId of routineBots(routine).slice(1)) others.push(this.newRun(routine, this.now(), true, allocations, undefined, botId));
-      if (request) run.sourceThreadId = request.threadId;
+      if (by) for (const one of [run, ...others]) one.firedBy = by.person; if (request) run.sourceThreadId = request.threadId;
       if (request) this.rememberRoutineRequest(request, run.id, this.now());
     }, () => this.discardResultsThreads(allocations));
     if (routine.resultsThreadId !== previousDestination) this.emitRoutine(routine);

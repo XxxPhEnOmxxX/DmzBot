@@ -6,7 +6,8 @@
 //   - work handed on (delegated, assigned or consulted work, or a thread a bot opened for it) acts for whoever the turn
 //     that handed it on acted for at that moment, kept with the handed-on work so a restart keeps it.
 // A turn acts for nobody once another person's words joined it after it began: a line of theirs in the conversation, or
-// their answer to one of its cards. A routine, a webhook, an outside app and a bot's own work act for nobody.
+// their answer to one of its cards. A routine, a webhook, an outside app and a bot's own work act for nobody. A person's
+// own routine only uses their connections (connectionPerson, with host/own-routine.ts): it is never their request.
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 
@@ -29,7 +30,7 @@ export type ActingLine = {
 };
 /** A one-on-one conversation's latest request (index.ts directRequestOwners). */
 export type DirectRequest = {
-  generation: string; generations: ReadonlySet<string>; messageId?: string; stopped?: boolean; automation?: unknown; origin?: WorkOrigin;
+  generation: string; generations: ReadonlySet<string>; messageId?: string; stopped?: boolean; automation?: unknown; automationRunId?: string; origin?: WorkOrigin;
 };
 /** Handed-on work a room member does: whom it acts for, and since when the room's words count against it. */
 export type HandedRun = { person: string; since: number };
@@ -39,7 +40,7 @@ export type RoomRun = { requestMessageId?: string; cancelled: boolean; queuedQue
 
 const fileSchema = z.object({
   v: z.literal(1),
-  work: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative(), lends: z.literal(true).optional() })),
+  work: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative(), lends: z.literal(true).optional(), run: z.string().min(1).max(512).optional() })),
 });
 
 /** Whom each piece of handed-on work acts for, recorded once as it is handed on. A missing or damaged file holds nobody:
@@ -47,7 +48,7 @@ const fileSchema = z.object({
 export class HandedPeople {
   readonly #file: string;
   readonly #now: () => number;
-  readonly #work = new Map<string, { person: string; at: number; lends?: true }>();
+  readonly #work = new Map<string, { person: string; at: number; lends?: true; run?: string }>();
 
   constructor(file: string, now: () => number = Date.now) {
     this.#file = file;
@@ -61,11 +62,12 @@ export class HandedPeople {
   }
 
   /** Work handed on by a turn that acted for `person`; once, so handing the same work on again changes nothing. `lends`: a
-   * turn that could use their lent computer when it handed this on, so the work may go on using it. */
-  record(workId: string, person: string | null, lends = false): void {
+   * turn that could use their lent computer when it handed this on, so the work may go on using it. `run`: the person's
+   * own routine handed it on, so it lends their connections only, while that run's rule holds. */
+  record(workId: string, person: string | null, lends = false, run?: string): void {
     if (!person || !PERSON.test(person) || !WORK.test(workId) || this.#work.has(workId)) return;
     const now = this.#now();
-    this.#work.set(workId, { person, at: now, ...(lends ? { lends: true as const } : {}) });
+    this.#work.set(workId, { person, at: now, ...(run ? { run } : lends ? { lends: true as const } : {}) });
     for (const [id, entry] of this.#work) if (now - entry.at > KEEP_MS) this.#work.delete(id);
     while (this.#work.size > MAX_ENTRIES) this.#work.delete(this.#work.keys().next().value!);
     try {
@@ -75,7 +77,7 @@ export class HandedPeople {
     }
   }
 
-  get(workId: string): { person: string; at: number; lends?: true } | undefined {
+  get(workId: string): { person: string; at: number; lends?: true; run?: string } | undefined {
     return this.#work.get(workId);
   }
 }
@@ -105,6 +107,8 @@ export interface ActingPeopleDeps {
   direct(threadId: string): DirectRequest | undefined;
   roomRun(generation: string): RoomRun | undefined;
   handed: HandedPeople;
+  /** Server mode: whose connections this routine run may use (host/own-routine.ts). */
+  ownRoutine?(runId: string, threadId?: string): string | null;
 }
 
 export function createActingPeople(deps: ActingPeopleDeps) {
@@ -137,6 +141,19 @@ export function createActingPeople(deps: ActingPeopleDeps) {
     const handed = request.origin?.kind === "user" ? request.origin.person : undefined;
     return handed && onlyTheirs(thread, handed, 0) ? handed : null;
   };
+  /** The routine run of their own that a one-on-one turn works for, itself or handed on, with its author. */
+  const routine = (threadId: string, generation?: string): { person: string; run: string } | null => {
+    const request = deps.direct(threadId);
+    const turn = generation ?? request?.generation;
+    if (!deps.ownRoutine || deps.store.groupByThread(threadId) || !request || !turn || request.stopped || !request.generations.has(turn)) return null;
+    const own = request.automationRunId;
+    const run = own ?? (request.origin?.kind === "outside" && !request.origin.event ? request.origin.run : undefined);
+    const person = run ? deps.ownRoutine(run, own ? threadId : undefined) : null;
+    if (!run || !person) return null;
+    const thread = deps.store.messagesFor(threadId);
+    const since = own ? thread.find((message) => message.id === request.messageId)?.at ?? 0 : 0;
+    return onlyTheirs(thread, person, since) ? { person, run } : null;
+  };
   /** This one-on-one turn began with a line that names no sender (the desktop app's own window), and nobody's words
    * joined it since: no named person's line, no line sent in by someone the server can't name, no card answer. */
   const unnamedAlone = (threadId: string, generation: string): boolean => {
@@ -148,6 +165,16 @@ export function createActingPeople(deps: ActingPeopleDeps) {
   };
   return {
     requester,
+    /** Whose own connections serve this turn: who asked for it, or the author of their own routine. Security invariant:
+     * only for reaching their accounts, never for what is theirs as a person (memory, About me, asks, hand-ons). */
+    connectionPerson: (threadId: string, generation?: string): string | null => requester(threadId, generation) ?? routine(threadId, generation)?.person ?? null,
+    /** The origin of a thread this turn opens: it keeps the run of their own routine, and no other. */
+    openedOrigin(turn: { threadId: string; generation: string }, origin: WorkOrigin): WorkOrigin {
+      if (origin.kind !== "outside") return origin;
+      const { run: _inherited, ...rest } = origin;
+      const own = routine(turn.threadId, turn.generation);
+      return own && rest.routine && !rest.event ? { ...rest, run: own.run } : rest;
+    },
     /** Work this turn hands on now acts for whoever this turn acts for; the first hand-on of a turn that started its
      * work is kept for that turn too, so it still acts for them if a restart runs it again. `lends`: this turn could use
      * the person's lent computer (cloud-lending-turns handsOnLending). `lender`: whom work that `lends` acts for when the
@@ -155,18 +182,21 @@ export function createActingPeople(deps: ActingPeopleDeps) {
      * `forNobody`: the work itself acts for nobody (handed across audiences), while this turn keeps its own person. */
     handOn(turn: { threadId: string; generation: string }, work: { id: string; rootId: string }, lends = false, lender?: string, forNobody = false): void {
       const person = requester(turn.threadId, turn.generation) ?? (lends && lender && unnamedAlone(turn.threadId, turn.generation) ? lender : null);
-      if (!forNobody) deps.handed.record(work.id, person, lends);
-      if (work.rootId === turn.generation) deps.handed.record(work.rootId, person, lends);
+      const own = person ? null : routine(turn.threadId, turn.generation);
+      const record = (id: string) => deps.handed.record(id, person ?? own?.person ?? null, lends, own?.run);
+      if (!forNobody) record(work.id);
+      if (work.rootId === turn.generation) record(work.rootId);
     },
     /** A handed-on origin with the person its work was handed on for, if any. */
     handedOrigin(origin: WorkOrigin, workId: string): WorkOrigin {
       const handed = deps.handed.get(workId);
-      return withPerson(origin, handed?.person, handed?.lends === true);
+      if (handed?.run && origin.kind === "outside") return origin.routine && !origin.event ? { ...origin, run: handed.run } : origin;
+      return withPerson(origin, handed?.run ? null : handed?.person, handed?.lends === true);
     },
     /** What a room member doing handed-on work acts for: the room's words since it was handed on count against it. */
     handedRun(workId: string): HandedRun | undefined {
       const entry = deps.handed.get(workId);
-      return entry ? { person: entry.person, since: entry.at } : undefined;
+      return entry && !entry.run ? { person: entry.person, since: entry.at } : undefined;
     },
   };
 }

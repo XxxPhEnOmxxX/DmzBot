@@ -15,9 +15,10 @@ const REQUEST_QUOTE_MAX = 400;
 export const workOriginSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("user"), request: z.string().min(1).max(REQUEST_QUOTE_MAX), person: z.string().regex(/^p_[\w-]{22}$/).optional(), lends: z.literal(true).optional() }),
   /** `event`: an outside event (a webhook, an app event, an outside agent, a meeting) started this work, not a person. */
-  /** `routine`: the routine whose run began this work, kept with it so a restart still knows it is that routine's. It
-   * lends nothing of anyone's by itself. */
-  z.object({ kind: z.literal("outside"), event: z.literal(true).optional(), routine: z.string().min(1).max(512).optional() }),
+  /** `routine`: the routine whose run began this work, kept with it so a restart still knows it is that routine's.
+   * `run`: on work its own author's routine handed on, the run to ask host/own-routine.ts about. Neither lends anything
+   * by itself. */
+  z.object({ kind: z.literal("outside"), event: z.literal(true).optional(), routine: z.string().min(1).max(512).optional(), run: z.string().min(1).max(512).optional() }),
 ]);
 export type WorkOrigin = z.infer<typeof workOriginSchema>;
 export const OUTSIDE: WorkOrigin = { kind: "outside" };
