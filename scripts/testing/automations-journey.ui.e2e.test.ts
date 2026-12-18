@@ -278,15 +278,15 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
 
     await openRow(SCHEDULE);
     await clickIn('aside[aria-label="Automation"]', "Pause");
-    await expect.poll(panel).toMatch(/^.+\nPaused\n/);
+    await expect.poll(panel).toMatch(/^Paused$/m);
     await expect.poll(() => rowText(SCHEDULE)).toMatch(/Paused · /);
     await screenshot("panel-paused");
     await reload();
     await openAutomations();
     await openRow(SCHEDULE);
-    expect(await panel()).toMatch(/^.+\nPaused\n/);
+    expect(await panel()).toMatch(/^Paused$/m);
     await clickIn('aside[aria-label="Automation"]', "Resume");
-    await expect.poll(panel).toMatch(/^.+\nWorking\n/);
+    await expect.poll(panel).toMatch(/^On$/m);
     await expect.poll(() => rowText(SCHEDULE)).toMatch(/next: (today|tomorrow) 9:00 AM/);
     await click("Close");
 
