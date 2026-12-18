@@ -174,8 +174,6 @@ Use only mapped, tested commands:
 - [Preset bots](presets.md)
 - [Teams and shared instructions](teams.md)
 - [Organization library: the desktop channel](desktop-library.md)
-- [Fleet: many workspaces on one server](fleet.md)
-- [Workspaces screen and the fleet agent](workspaces.md)
 - [Shared-workspace governance: bot visibility and admin activity](shared-workspace-governance.md)
 - [Usage ledger](usage-ledger.md)
 - [Bounded built-in tool results](tool-results.md)
@@ -245,9 +243,6 @@ and proves quit cancels recovery without replaying an interrupted fixture turn.
 The [SSH server setup runs](ssh-install.md) set up a server from the real
 desktop app over SSH on a throwaway Docker machine: install, pairing, a
 relaunch through the reopened tunnel, Update and Uninstall.
-
-The [Tailscale discovery fixture](tailscale.md) checks standalone macOS CLI mode
-and HTTP tailnet endpoint refresh without touching a real Tailscale installation.
 
 The [external runtimes recipe](external-runtime.md) proves a bot's standing
 comms capability from `external-runtimes.json` against a disposable server and
