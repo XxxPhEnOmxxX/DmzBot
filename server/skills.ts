@@ -1333,6 +1333,23 @@ export interface MigratableSkillCopy {
   intact: boolean;
 }
 
+/** Why a skill from a person's own MCP server never moves to a place others read. */
+export function ownedSkillRefusal(name: string): string {
+  return `Skill "${name}" came from your own MCP server, so it stays with you: it is not shared with other bots, added to the library or put on all bots.`;
+}
+export function isOwnedSkill(botId: string, name: string): boolean {
+  return readManifest(botId)[name]?.owner !== undefined;
+}
+export function ownedSkillNames(botId: string): ReadonlySet<string> {
+  return new Set(Object.entries(readManifest(botId)).filter(([, entry]) => entry.owner !== undefined).map(([name]) => name));
+}
+
+/** What another installation may be sent: never a skill that came from a person's own MCP server. */
+export function listSkillsToSend(botId: string): SkillListing[] {
+  const owned = ownedSkillNames(botId);
+  return listSkills(botId).filter((skill) => !owned.has(skill.name));
+}
+
 export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
   return Object.entries(readManifest(botId))
     .map(([name, entry]) => ({
