@@ -156,8 +156,10 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await expect.poll(async () => {
       if ((await text("main h1")) === "Automations") return "Automations";
       await dismissOffer();
-      // On a narrow window the entry is behind the menu button, which the reload closed again: open the list, then press it.
-      if (!(await evaluate(openFromSidebar("Automations")))) await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
+      // On a phone-width window the entry is in the menu of the "Tools" round button, under the bot list; the list itself sits behind "Open bot list".
+      if (!(await evaluate(openFromSidebar("Automations")))) {
+        await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); if (!document.querySelector('[role="menu"][aria-label="Tools"]')) document.querySelector('button[aria-label="Tools"]')?.click(); true`);
+      }
       return text("main h1");
     }, { timeout: 30_000, interval: 500 }).toBe("Automations");
   };
