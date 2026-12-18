@@ -1,10 +1,15 @@
 // Voice calls and dictation in server mode (2026-12-17-08): anyone's, in a conversation they may use and under the spend
 // cap; one call per person, which nobody else hears or ends. Two people, on the real server and a stand-in GPT-Live.
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { LiveCallState } from "../../shared/wire.ts";
+import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "../live-call.ts";
+import { LIVE_KEY_NEEDS_ENDPOINT } from "../live-config.ts";
 import { startFakeOpenAiLive, type FakeOpenAiLive } from "../testing/fake-openai-live.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
@@ -160,4 +165,145 @@ describe("voice under a reached spend cap", () => {
     expect(refused.body.code).toBe("spend_cap");
     expect(refused.session).toBeUndefined();
   }, 60_000);
+});
+
+// What the server sends Azure, and with which key. The server's fetch is a stub that notes where a Live call would have gone,
+// so nothing leaves this machine, and a call that gets through ends at the stub's 503.
+const ENDPOINT = "https://fixture.openai.azure.com";
+const OTHER = "https://other.openai.azure.com";
+const GATEWAY = "https://gw.azure-api.net/team-a";
+const SESSIONS = `${ENDPOINT}/openai/v1/live/sessions`;
+const OPENAI_SESSIONS = "https://api.openai.com/v1/live/sessions";
+
+describe("the key of a call through Azure, on a server", () => {
+  let hold: string, fetches: string, azure: IdentityServer, admin: string;
+  let bot: { id: string }, chat: string;
+  const prelude = (log: string) => `data:text/javascript,${encodeURIComponent(`import { appendFileSync } from "node:fs"; const real = globalThis.fetch; globalThis.fetch = async (url, init) => { if (!String(url).includes("/live/sessions")) return real(url, init); const headers = new Headers(init?.headers); appendFileSync(${JSON.stringify(log)}, JSON.stringify({ url: String(url), apiKey: headers.get("api-key"), authorization: headers.get("authorization") }) + "\\n"); return new Response("offline fixture", { status: 503 }); };`)}`;
+  const boot = async (env: Record<string, string> = {}) => {
+    azure = await startIdentityServer({ NODE_OPTIONS: `--import ${prelude(fetches)}`, ...env });
+    admin = azure.ownerCookie();
+    bot = (await azure.answer("POST", "/api/bots", admin, {}, { name: "Ada", modelSelection: { instanceId: "claude", model: "claude-fake" } })).body.bot as { id: string };
+    chat = ((await azure.answer("POST", `/api/bots/${bot.id}/tasks`, admin, {}, {})).body.task as { threadId: string }).threadId;
+  };
+  const sent = () => (existsSync(fetches) ? readFileSync(fetches, "utf8") : "").split("\n").filter(Boolean)
+    .map((line) => JSON.parse(line) as { url: string; apiKey: string | null; authorization: string | null });
+  const call = (method: string, path: string, body?: unknown) => azure.answer(method, path, admin, {}, body);
+  const start = () => call("POST", "/api/live/session", { botId: bot.id, threadId: chat, sdp: "v=0\r\n", client: "web" });
+  const reaches = async (url: string, apiKey: string | null, authorization: string | null = null) => {
+    const before = sent().length;
+    expect((await start()).status).toBe(502);
+    expect(sent().slice(before)).toEqual([{ url, apiKey, authorization }]);
+  };
+  const asksForKey = async (error: string) => {
+    const before = sent().length;
+    const answer = await start();
+    expect([answer.status, answer.body]).toEqual([409, { error, needsKey: true }]);
+    expect(sent()).toHaveLength(before);
+  };
+  const saveKey = async (key: string) => {
+    const saved = await call("PUT", "/api/config", { live: { key } });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  };
+  const config = async () => (await call("GET", "/api/config")).body;
+  beforeAll(() => { hold = mkdtempSync(join(tmpdir(), "dmz-live-azure-")); fetches = join(hold, "fetches.log"); });
+  afterEach(async () => { await azure?.stop(); rmSync(fetches, { force: true }); });
+  afterAll(() => rmSync(hold, { recursive: true, force: true }));
+
+  it.each([
+    ["PATCH /api/live/settings", (settings: Record<string, unknown>) => call("PATCH", "/api/live/settings", settings)],
+    ["PUT /api/config", (settings: Record<string, unknown>) => call("PUT", "/api/config", { live: settings })],
+  ] as const)("through %s, a saved key goes only to the service and host it was saved for, and changing either asks for it again", async (_route, change) => {
+    await boot();
+    const changed = async (settings: Record<string, unknown>) => {
+      const answer = await change(settings);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      return answer.body.live as Record<string, unknown>;
+    };
+    await changed({ provider: "azure", azureEndpoint: ENDPOINT });
+    await asksForKey(LIVE_NEEDS_AZURE);
+    await saveKey("key-for-fixture");
+    await reaches(SESSIONS, "key-for-fixture");
+
+    // A new path or deployment on the same host keeps it.
+    await changed({ azureEndpoint: `${ENDPOINT}/openai/v1`, azureDeployment: "other-dep" });
+    await reaches(SESSIONS, "key-for-fixture");
+
+    // Another host does not, and changing back does not bring it back.
+    const afterMove = await changed({ azureEndpoint: OTHER });
+    expect(afterMove).toMatchObject({ provider: "azure", configured: false });
+    expect(afterMove).not.toHaveProperty("keySource");
+    await asksForKey(LIVE_NEEDS_AZURE);
+    expect(((await config()).savedKeys as { openaiLiveKey: { configured: boolean } }).openaiLiveKey.configured).toBe(false);
+    await changed({ azureEndpoint: ENDPOINT });
+    await asksForKey(LIVE_NEEDS_AZURE);
+
+    // An API Management gateway stays allowed, with a key saved for it.
+    await changed({ azureEndpoint: GATEWAY });
+    await asksForKey(LIVE_NEEDS_AZURE);
+    await saveKey("key-for-gateway");
+    await reaches(`${GATEWAY}/openai/v1/live/sessions`, "key-for-gateway");
+
+    // Switching Service: the Azure key never goes to OpenAI.
+    await changed({ provider: "openai" });
+    await asksForKey(LIVE_NEEDS_KEY);
+    await saveKey("key-for-openai");
+    await reaches(OPENAI_SESSIONS, null, "Bearer key-for-openai");
+
+    // And an OpenAI key never goes to Azure, even to a host a key was saved for before.
+    await changed({ provider: "azure" });
+    await asksForKey(LIVE_NEEDS_AZURE);
+    await changed({ provider: "openai" });
+    await asksForKey(LIVE_NEEDS_KEY);
+
+    // The OpenAI API key is OpenAI's, for a call through OpenAI only.
+    expect((await call("PUT", "/api/config", { openai: { key: "openai-api-key" } })).status).toBe(200);
+    await reaches(OPENAI_SESSIONS, null, "Bearer openai-api-key");
+    await changed({ provider: "azure" });
+    await asksForKey(LIVE_NEEDS_AZURE);
+
+    const keysAt = (key: string) => [...new Set(sent().filter(({ apiKey, authorization }) => apiKey === key || authorization === `Bearer ${key}`).map(({ url }) => url))];
+    expect(keysAt("key-for-fixture")).toEqual([SESSIONS]);
+    expect(keysAt("key-for-gateway")).toEqual([`${GATEWAY}/openai/v1/live/sessions`]);
+    expect(keysAt("key-for-openai")).toEqual([OPENAI_SESSIONS]);
+    expect(keysAt("openai-api-key")).toEqual([OPENAI_SESSIONS]);
+  }, 120_000);
+
+  it("takes no keyFor from a request, and refuses a key with Azure chosen and no endpoint to tie it to", async () => {
+    await boot();
+    expect((await call("PATCH", "/api/live/settings", { provider: "azure" })).status).toBe(200);
+    expect(await call("PUT", "/api/config", { live: { key: "too-soon" } })).toMatchObject({ status: 400, body: { error: LIVE_KEY_NEEDS_ENDPOINT } });
+    expect(((await config()).savedKeys as { openaiLiveKey: { configured: boolean } }).openaiLiveKey.configured).toBe(false);
+
+    expect((await call("PUT", "/api/config", { live: { azureEndpoint: ENDPOINT } })).status).toBe(200);
+    await saveKey("key-for-fixture");
+    await reaches(SESSIONS, "key-for-fixture");
+
+    // Claiming the key is for the new host changes nothing.
+    expect((await call("PUT", "/api/config", { live: { azureEndpoint: OTHER, keyFor: "azure:other.openai.azure.com", key: "" } })).status).toBe(200);
+    await asksForKey(LIVE_NEEDS_AZURE);
+    expect((await call("PUT", "/api/config", { live: { keyFor: "azure:other.openai.azure.com" } })).status).toBe(200);
+    await asksForKey(LIVE_NEEDS_AZURE);
+    expect((await call("PATCH", "/api/live/settings", { keyFor: "azure:other.openai.azure.com" })).status).toBe(400);
+  }, 90_000);
+
+  it("a server set up in the environment: the key goes to the endpoint set beside it, until an admin changes the endpoint", async () => {
+    await boot({ DMZ_LIVE_PROVIDER: "azure", DMZ_AZURE_OPENAI_LIVE_ENDPOINT: ENDPOINT, DMZ_OPENAI_LIVE_KEY: "operators-key" });
+    await reaches(SESSIONS, "operators-key");
+    expect((await call("PATCH", "/api/live/settings", { azureEndpoint: OTHER })).status).toBe(200);
+    await asksForKey(LIVE_NEEDS_AZURE);
+  }, 90_000);
+
+  it.each([
+    ["the environment", { DMZ_LIVE_PROVIDER: "azure", DMZ_AZURE_OPENAI_LIVE_ENDPOINT: ENDPOINT }, null],
+    ["PUT /api/config", {}, { provider: "azure", azureEndpoint: ENDPOINT }],
+  ] as const)("a provider set by %s gives way to a later PATCH /api/live/settings", async (_from, env, viaConfig) => {
+    await boot({ ...env });
+    if (viaConfig) expect((await call("PUT", "/api/config", { live: viaConfig })).status).toBe(200);
+    expect(((await config()).live as { provider: string }).provider).toBe("azure");
+    const patched = await call("PATCH", "/api/live/settings", { provider: "openai" });
+    expect(patched.status).toBe(200);
+    expect(patched.body.live).not.toHaveProperty("provider");
+    expect((await config()).live).not.toHaveProperty("provider");
+    expect((await call("PATCH", "/api/live/settings", { azureEndpoint: OTHER, provider: "azure" })).body.live).toMatchObject({ provider: "azure", azureEndpoint: OTHER });
+  }, 90_000);
 });
