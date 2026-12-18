@@ -1068,3 +1068,40 @@ Branch `dev/2026-12-14-26-p4a-lote-a`, saída da `main` em `795fedeb17`. Commits
 - Lote C: `/api/browser/extension-link/*`.
 - `third_party/openmausbot/NOTICE:115` ainda cita `server/meetings/meetbot.ts`; atribuição de licença, não mexi.
 - Sobras sem efeito: a pasta `meetings` em `perf/disk-categories.ts`, o sinônimo "meetings" em `app-settings/registry-bots.ts`.
+
+## Paridade antes do 4b — exec-paridade (18/12)
+
+Branch `dev/2026-12-14-26-paridade`, saída da `main` de 17/12 (#125). A tabela de 17/12 foi conferida linha a linha no código de hoje: boa parte já tinha entrado. Só o que abaixo mudou ou ficou aberto.
+
+### Situação por item
+
+| Item | Situação | Prova |
+| --- | --- | --- |
+| `card-answerers` | resolvido; o arquivo local fica em `STILL_LOCAL` | `identity/card-answerers.e2e` (10 casos): quem pediu, dono, desfazer, cópia da rotina, quem começou (conversa de sala), conversa que o bot abriu, bot sem dono ativo, ator e `answeredBy` registrados, `startedBy` não vaza |
+| aprovação negada e sem resposta ao Chief; cartão que segura só o próprio trabalho | resolvido; blocos locais de `long-running-chief.e2e` ficam até o 4b | `:731` e o novo "on a server, lets a card hold only its own job" (o aviso "Queued for @Mira behind your approval" já existia no servidor; só o chip "Waiting on your approval" é trocado pela cópia do cartão) |
+| envio de arquivo a app conectado | resolvido | `trust-controls.e2e` no servidor com o PUT trocado por preload do fixture (`server/testing/connector-put-hooks.mjs`, flag só do launcher); `safe-fetch-put.test` afirma que o `serverFetch` real recusa loopback |
+| A11 / 16-23 | já resolvido (6655a7d890, `bot-visibility-live-call.test`) | e2e por WebSocket não escrito (opcional) |
+| `admin-activity`, `bot-visibility` | já resolvidos (`identity/admin-activity.e2e`, `identity/visibility-filters.e2e`) | faltam WebSocket, reação e bot criado ou copiado já restrito |
+| Q318.1/.3/.4 e dono do login de provedor | resolvido | `routes/mcp-sign-in-owner.test`, `routes/instances-sign-in-owner.test`; mutação do dono derruba 3 de 8 |
+| E2 (bloco por turno depois de rewind) | sem piora de custo | desligado por padrão, só em sessão reconstruída, no máximo 20 linhas de 120 caracteres (`server/context-rebuild.ts`); e2e migrado |
+| lembretes de instruções no turno retomado | uma vez, não a cada turno | `volatile-notes-per-turn.e2e`: 4815 B, 3369 B, 0, 0 |
+| `reply-behaviour` | migrado; achou perda real | a tela de memória do bot perdia o "noticed N" no servidor (`lastCapture` lido só do bot); corrigido em `routes/bot-memory.ts` |
+| `headless-cli` | só o reenvio migrou (`identity/headless-cli-send.e2e`) | `team apply/export` esperam a 2026-12-17-42. O caso "stops a job whose teammate hangs…" falha igual no HEAD (`headless-cli.e2e:226`, `priya-holding` nunca aparece) |
+| A4 (login ChatGPT pelo navegador) | fica na 14-27, sem mexer | |
+| `deepseek` a mais em `verification-fixture`/`control-dmz` | causa verificada: `dsh` em `/usr/bin` da VM; no CI não ocorre | |
+| `email-connector`, `portable-hermes` | perda nula: não rodam no CI (Docker real; só Windows) | |
+
+### Abertos, com mudança própria
+
+- **B4 → 2026-12-18-01** (motor adiantado por pessoa para quem tem app próprio). `server/engine-prestart.ts:84-90` não põe `composioOwn` em STARTS_AHEAD; o lançamento guardado é por bot e qualquer outra pessoa o sobrescreve (`host/prestart-person.ts:26`); com o conserto 1ca031a6f2 (#125) o turno dela só deixa de apagar o do bot (`:181-186`). Quem conecta Gmail, Agenda, Outlook ou app de escopo pessoal (`host/team-connections-host.ts:143`) perde o motor já de pé na primeira mensagem. Nasce da 17-21; o modo local não tinha app próprio. Prova unitária: `engine-prestart.test.ts:74`; e2e falta (exige fake-composio-project e Team Cloud). Conserto: lançamento por (bot, pessoa) e `composioOwn` no adiantamento.
+- **`independent-threads-api` → 2026-12-18-02.** 15 `it` (o 3 é `it.each`, o 14 é skip fora do darwin). Cobertos: 2 (`long-running-chief.e2e:778`) e 12 (`independent-threads-security.e2e:90`). Parciais: 1, 7, 8, 9, 13. Sem equivalente: 3, 4, 5, 6, 10, 11, 15. Perda aceita por `#sem-desktop-e-celular`: 14 e o pareamento iOS do 8. Adaptar por desenho (ADR 0010/0011): 1, 9, 13.
+- **`hosted-desktop` → 2026-12-18-03.** Não é só de desktop: é o computador em nuvem do Boat, usado pela web, e o Boat sobe no servidor. Só este arquivo prova o MCP `computer` com 13 ferramentas e a recusa de injeção no click, a cerca persistente depois de rollback falho e a falha "can't use a desktop" de modelo sem ferramenta. Só teste; `openai-boat.e2e` pede o mesmo.
+- **Lane de sala e "começou"** (`server/index.ts:13194`, `if (!PER_PERSON || !lane) threadStarters.set(...)`): numa lane o "começou" some da lista de quem responde; sobram quem enviou e o dono ativo (ou quem gerencia bots, sem dono ativo). Quem abriu a lane por `coordinate_bots` sem ter enviado o pedido não responde. Pode ser desenho; sem teste; vai ao Chefe.
+
+### Por desenho (ADR 0011), fora do arquivo de servidor de cartões
+
+Cartão que não nomeia ninguém respondido por qualquer membro; admin e dono "desta máquina" respondendo qualquer cartão; decisão `{kind:"loopback"}`; serviço sem sessão que só recusa (`DMZ_LOOPBACK_TRUST=service`; a fixture manda tudo como vindo do proxy); pedido no estilo Slack. Ficam no arquivo local até o 4b. No registro de decisões o ator do servidor leva `userId` e `label`, sem `email`.
+
+### Não provado
+
+PUT real ao armazenamento do Composio; motor real; WebSocket do fim da chamada; MCP com cliente pré-registrado e retorno por origem pública HTTPS; `browser`/`browser-pkce` e dono `companion:<device>` no login de provedor.
