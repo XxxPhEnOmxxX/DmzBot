@@ -168,11 +168,11 @@ it("refuses a retry from a room of a thread that failed the Chief's own private 
     await api("POST", `/api/groups/${room.id}/messages`, { text: "Clive, how are the invoices going?" }, undefined, 202);
     const inRoom = (await dump(room.threadId)).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
     // On a server the failed thread was opened from the Chief's own private conversation, so it has that audience (ADR 0011,
-    // section 2): a room turn cannot read it, and the retry from the room is refused (server/index.ts, retry-thread). The old
+    // section 2): a room turn cannot read it, and the retry from the room is refused with a reason the Chief can pass on (server/host/retry-refusal.ts). The old
     // local case retried it from the room; the same retry from the Chief's own conversation is the first case in this file.
     const turnsBefore = (await messages(failed)).filter((m) => m.role === "user").length;
-    const refused = await api("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom, 404);
-    expect(refused.error).toBe("no such thread on that bot");
+    const refused = await api("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom, 403);
+    expect(refused.error).toMatch(/private to another person, so it can't be retried from here\. It can be retried only from that person's own conversation with the Chief/);
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect((await messages(failed)).filter((m) => m.role === "user")).toHaveLength(turnsBefore);
     expect((await messages(room.threadId)).some((m) => m.kind === "activity" && (m.tool?.name ?? "").startsWith("Retried Ada's thread #"))).toBe(false);
