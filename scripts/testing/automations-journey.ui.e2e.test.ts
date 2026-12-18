@@ -92,7 +92,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
 }, 240_000);
 
 /** The real renderer on `server` in headless Chrome, and what a person does with it. */
-async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir" | "logPath" | "auth">, options: { shots: string; bots: Record<string, string>; advanced?: boolean }) {
+async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir" | "logPath" | "auth">, options: { shots: string; bots: Record<string, string>; advanced?: boolean; diagnose?: (bot: string) => Promise<string> }) {
   mkdirSync(options.shots, { recursive: true });
   const tools = await ensureUiBrowser(process.env);
   const preview = await mountPreview({ info: { url: server.url }, auth: server.auth }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Automations journey", logLevel: "warn" });
@@ -181,7 +181,8 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
       const rows = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-sidebar-bot-row], [data-sidebar-thread-row], button[aria-label*=' threads']")].map((row) => (row.getAttribute("aria-label") ?? "") + "|" + row.textContent.trim().slice(0, 80)))`);
       const chat = String(await text());
       const cards = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-trigger-card]")].map((item) => item.innerText.slice(0, 80)))`);
-      throw new Error(`${bot} has no "${thread}" conversation in the sidebar; it shows ${rows}. The open chat starts "${chat.slice(0, 300)}" and ends "${chat.slice(-300)}"; its automation cards: ${cards}`, { cause: error });
+      const served = options.diagnose ? await options.diagnose(bot).catch((failure: unknown) => `not read: ${String(failure)}`) : "";
+      throw new Error(`${served ? `${served}. ` : ""}${bot} has no "${thread}" conversation in the sidebar; it shows ${rows}. The open chat starts "${chat.slice(0, 300)}" and ends "${chat.slice(-300)}"; its automation cards: ${cards}`, { cause: error });
     }
     await expect.poll(() => text(), { timeout: 15_000 }).toContain(thread);
   };
@@ -215,7 +216,14 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     expect(briefs).toHaveLength(1);
     await api("DELETE", `/api/routines/${briefs[0].id}`);
 
-    app = await openApp(live, { shots: SHOTS, bots: { Scout: scout, Ledger: ledger } });
+    // What the server says of a bot's conversations, for a failure that finds one missing from the sidebar.
+    const notes: string[] = [];
+    const botView = async (id: string) => {
+      const bot = ((await api("GET", "/api/bots?messages=0")).bots as any[]).find((entry) => entry.id === id);
+      const tasks = ((bot?.tasks ?? []) as any[]).map((task) => ({ threadId: task.threadId, title: task.title, routineRunId: task.routineRunId, archivedAt: task.archivedAt, openedBy: task.openedBy ? "bot" : undefined }));
+      return { threadId: bot?.threadId, mainThreadId: bot?.mainThreadId, tasks };
+    };
+    app = await openApp(live, { shots: SHOTS, bots: { Scout: scout, Ledger: ledger }, diagnose: async (name) => `Server view of ${name}: ${JSON.stringify(await botView(name === "Scout" ? scout : ledger))}; notes: ${JSON.stringify(notes)}` });
     const { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser } = app;
     const MAIN = "every morning, summarize my inbox";
     const state = async () => ({ ...(await api("GET", "/api/routines")), ...(await api("GET", "/api/webhooks")) }) as { routines: any[]; runs: any[]; webhooks: any[]; attempts: any[] };
@@ -230,6 +238,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await screenshot("new-box");
     await click("Set it up");
     await expect.poll(() => cardText(SCHEDULE), { timeout: 30_000 }).toMatch(/First run (today|tomorrow) 9:00 AM/);
+    notes.push(`after Set it up: ${JSON.stringify(await botView(scout))}`);
     expect(await cardText(SCHEDULE)).toMatch(/^Set up: Every day at 9 AM, Scout sends you a summary of your inbox\nFirst run (today|tomorrow) 9:00 AM/);
     await screenshot("chat-card");
     await openAutomations();
