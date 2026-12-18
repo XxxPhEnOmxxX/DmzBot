@@ -13658,7 +13658,10 @@
       "serverError.mcp.personal.address": "6d95830e0b146c347a99f9aaa6963a42453d50fac5689c5735131534f894709f",
       "serverError.mcp.personal.companyKey": "9a94bf3bb104abf36033429c87f3862bee6edd29258d0797bfa8c25cbbfe4c85",
       "serverError.mcp.personal.oneHeader": "db34472b06149ce68dfb2f59a722457ad23587af93b37cce1ea53b4dbf38249f",
-      "serverError.bot.usedByOthers": "9a0c19c0aff5711d6810a74ee715d28ae65d561b13caf7f03e8d8daf6ef247bf"
+      "serverError.bot.usedByOthers": "9a0c19c0aff5711d6810a74ee715d28ae65d561b13caf7f03e8d8daf6ef247bf",
+      "serverError.mailbox.ownOnly": "bc99f28cae123a38f3c42a2674ed1d0090e59eca4b9d656590bd34828f0fed42",
+      "email.yours": "94de27eed56d69db4ca338c84a3de83195bd161e74f3097fb72e9ca21652b386",
+      "email.legacy": "c6a577eacb77ae6c7411b77ae6e96d0c3cf0688856ba856c84c6dfc6ad97e00b"
     }
   }
 }

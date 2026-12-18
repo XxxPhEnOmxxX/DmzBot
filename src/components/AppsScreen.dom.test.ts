@@ -23,6 +23,7 @@ vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => vi.fn(), useSto
 vi.mock("./PluginsPanel", () => ({ PluginsPanel: () => createElement("div", { "data-whole-panel": true }) }));
 vi.mock("./github/GithubAppCard", () => ({ GithubAppCard: () => createElement("div", { "data-github": true }) }));
 vi.mock("./ServiceIcon", () => ({ ServiceIcon: () => null }));
+vi.mock("./EmailCard", () => ({ EmailCard: () => createElement("div", { "data-email": true }) }));
 const { AppsScreen } = await import("./AppsScreen");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,6 +47,15 @@ describe("the Apps page in server mode", () => {
     expect(host.querySelector("[data-my-connections]")).not.toBeNull();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(f.asked).toEqual(["/api/team/my-connections"]);
+  });
+
+  it("gives whoever may connect their own apps their own mailbox too, and no one else", async () => {
+    await open(["connections.own"]);
+    expect(host.querySelector("[data-email]")).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(host);
+    await open(["bots.manage"]);
+    expect(host.querySelector("[data-email]")).toBeNull();
   });
 
   it("gives whoever may connect their own apps their own GitHub too, without managing bots", async () => {
