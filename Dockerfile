@@ -157,8 +157,10 @@ ENV HOME=/data \
     DMZ_SERVER_IMAGE=1
 VOLUME ["/data"]
 USER dmzbot
+# Healthy when the server answers its edge, through the socket Caddy uses, with {"ok":true} alone (Q235): over
+# loopback it says something else.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot || exit 1
+  CMD node -e 'const q = require("http").get({ socketPath: process.env.DMZ_TUNNEL_SOCKET || "/run/dmzbot/http.sock", path: "/api/health", timeout: 4000 }, (r) => { let b = ""; r.setEncoding("utf8"); r.on("data", (d) => { b += d; }); r.on("end", () => process.exit(r.statusCode === 200 && b === JSON.stringify({ ok: true }) ? 0 : 1)); }); q.on("timeout", () => q.destroy(new Error("timeout"))); q.on("error", () => process.exit(1));'
 # The launcher runs dist-server/index.js and starts it again when it asks to
 # (a copied workspace committing, server/restart.ts), so the container, and a
 # Caddy sharing its network, stays up through that restart.

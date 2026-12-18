@@ -1,5 +1,6 @@
-// `dmzbot owner create | recover` and `dmzbot identity audit verify`, run on the server itself (docker exec). They write
-// to identity.db while the server runs, and a link they make is printed here and nowhere else.
+// `dmzbot owner create | recover`, `dmzbot identity audit verify` and `dmzbot identity sessions revoke --all`, run on the
+// server itself (docker exec). They write to identity.db while the server runs, and a link they make is printed here and
+// nowhere else.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -11,6 +12,7 @@ import { openIdentityDb, withTransaction } from "./db.ts";
 import { issueLink, linkUrl } from "./links.ts";
 import { findOwner, normalizeEmail, setPendingOwner } from "./people.ts";
 import { readServerMode, serverModeRefusal } from "./server-mode.ts";
+import { endPersonSessions } from "./sessions.ts";
 
 export interface IdentityCliIo {
   env: NodeJS.ProcessEnv;
@@ -23,19 +25,20 @@ const defaultIo: IdentityCliIo = { env: process.env, log: (line) => console.log(
 
 export function runIdentityCli(argv: string[], io: IdentityCliIo = defaultIo): number {
   const usage = (): number => {
-    io.error(`Usage:\n  ${cliCommand("owner create --email ADDRESS")}\n  ${cliCommand("owner recover")}\n  ${cliCommand("identity audit verify")}\nEach takes --data-dir DIR.`);
+    io.error(`Usage:\n  ${cliCommand("owner create --email ADDRESS")}\n  ${cliCommand("owner recover")}\n  ${cliCommand("identity audit verify")}\n  ${cliCommand("identity sessions revoke --all")}\nEach takes --data-dir DIR.`);
     return 2;
   };
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, allowPositionals: true, options: { email: { type: "string" }, "data-dir": { type: "string" } } });
+    parsed = parseArgs({ args: argv, allowPositionals: true, options: { email: { type: "string" }, all: { type: "boolean" }, "data-dir": { type: "string" } } });
   } catch {
     return usage();
   }
   const command = parsed.positionals.join(" ");
-  if (!["owner create", "owner recover", "identity audit verify"].includes(command)) return usage();
+  if (!["owner create", "owner recover", "identity audit verify", "identity sessions revoke"].includes(command)) return usage();
   const email = command === "owner create" ? normalizeEmail(parsed.values.email ?? "") : null;
   if (command === "owner create" ? !email : parsed.values.email !== undefined) return usage();
+  if ((command === "identity sessions revoke") !== (parsed.values.all === true)) return usage();
 
   if (!readServerMode(io.env)) {
     io.error("This command belongs to a server running with DMZ_MODE=server. Set it here as the server has it, and run again.");
@@ -63,6 +66,19 @@ export function runIdentityCli(argv: string[], io: IdentityCliIo = defaultIo): n
         return 1;
       }
       io.log(`The audit chain is whole: ${check.rows} lines.`);
+      return 0;
+    }
+    if (command === "identity sessions revoke") {
+      const ended = withTransaction(db, () => {
+        const people = db.prepare("SELECT DISTINCT person_id AS id FROM sessions WHERE ended_at IS NULL ORDER BY person_id").all() as { id: string }[];
+        let sessions = 0;
+        for (const person of people) {
+          sessions += endPersonSessions(db, person.id, "session_revoked");
+          appendAudit(db, { actor: "cli", event: "sessions.ended", target: person.id });
+        }
+        return { sessions, people: people.length };
+      });
+      io.log(`Ended ${ended.sessions} sessions of ${ended.people} people. Everyone signs in again.`);
       return 0;
     }
     const link = withTransaction(db, () => {

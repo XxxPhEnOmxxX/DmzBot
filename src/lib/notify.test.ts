@@ -117,6 +117,15 @@ describe("desktop notifications", () => {
     expect(notices).toHaveLength(0);
   });
 
+  it("shows a disk notice whatever is open, in its own stack", () => {
+    const { notices } = installNotification("granted", true);
+
+    showNotification({ ...frame, kind: "disk", botId: "", botName: "", threadId: "", title: "This server's disk is 82% full" }, vi.fn(), null, "");
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.options).toMatchObject({ tag: "dmzbot:disk", icon: undefined });
+  });
+
   it("shows a spend notice even over the thread it points at, in its own stack", () => {
     const { notices } = installNotification("granted", true);
 

@@ -191,11 +191,11 @@ describe("CI concurrency", () => {
     });
 
     it("drafts only after the CI gate, the Windows installer and the server image passed", () => {
-      expect(Object.keys(release.jobs).sort()).toEqual(["assemble", "ci", "image", "prepare", "windows"]);
-      expect([...release.jobs.assemble.needs].sort()).toEqual(["ci", "image", "prepare", "windows"]);
+      expect(Object.keys(release.jobs).sort()).toEqual(["assemble", "ci", "deploy", "image", "prepare", "windows"]);
+      expect([...release.jobs.assemble.needs].sort()).toEqual(["ci", "deploy", "image", "prepare", "windows"]);
       // A condition here could let a draft through a failed need.
       expect(release.jobs.assemble.if).toBeUndefined();
-      for (const job of ["ci", "image", "windows"]) expect(release.jobs[job].needs, job).toBe("prepare");
+      for (const job of ["ci", "deploy", "image", "windows"]) expect(release.jobs[job].needs, job).toBe("prepare");
     });
 
     it("builds and proves the pinned commit's image through docker.yml", () => {
@@ -205,6 +205,55 @@ describe("CI concurrency", () => {
       const docker = parse(read("docker.yml"));
       expect(release.jobs.image.permissions).toEqual(docker.jobs.publish.permissions);
       expect(docker.jobs.publish.if).toBe("github.event_name == 'release'");
+    });
+
+    // 2026-12-12-09, Task 4: the package a company's VM runs (scripts/pack-deploy.sh), signed keyless by this workflow.
+    it("signs the provisioning package in a job of its own, the only one here that asks for an identity", () => {
+      const asking = Object.entries(release.jobs).filter(([, job]) => (job as { permissions?: Record<string, string> }).permissions?.["id-token"]).map(([name]) => name);
+      // image passes it on to docker.yml's publish job, which runs only on a published release.
+      expect(asking.sort()).toEqual(["deploy", "image"]);
+      expect(release.jobs.deploy.permissions).toEqual({ contents: "read", "id-token": "write" });
+      const deploy = steps("deploy");
+      const checkout = deploy.find((step) => step.uses?.startsWith("actions/checkout@"))!;
+      expect(checkout.with).toMatchObject({ ref: "${{ needs.prepare.outputs.sha }}", "persist-credentials": false });
+      const installer = deploy.find((step) => step.uses?.startsWith("sigstore/cosign-installer@"))!;
+      expect(installer.uses).toBe("sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab");
+      expect(installer.with).toEqual({ "cosign-release": "v3.1.6" });
+      expect(release.jobs.deploy.env).toEqual({ VERSION: "${{ needs.prepare.outputs.version }}" });
+      const run = script("deploy");
+      expect(run).toContain('bash scripts/pack-deploy.sh "$VERSION" "$RUNNER_TEMP/deploy"');
+      expect(run).toContain('cosign sign-blob --yes --bundle "$package.sigstore.json" "$package"');
+      // Checked as a VM will check it: this workflow, at the ref it ran from, through GitHub's issuer.
+      expect(run).toContain('cosign verify-blob --bundle "$package.sigstore.json" --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$package"');
+      const upload = deploy.find((step) => step.uses?.startsWith("actions/upload-artifact@"))!;
+      expect(upload.with).toMatchObject({ name: "deploy-package", path: "${{ runner.temp }}/deploy/*", "if-no-files-found": "error", "retention-days": 1 });
+      const downloads = steps("assemble").filter((step) => step.uses?.startsWith("actions/download-artifact@")).map((step) => step.with);
+      expect(downloads).toContainEqual({ name: "deploy-package", path: "assets" });
+    });
+
+    // E11: the draft's other files are 6a.9's of 2026-12-14-26 to change; only the package's place is asserted here.
+    it.skipIf(process.platform === "win32")("lists the package and its signature in SHA256SUMS.txt, and refuses a draft without them", () => {
+      const check = steps("assemble").find((step) => step.name?.startsWith("Refuse an unexpected file set"))!;
+      const root = mkdtempSync(join(tmpdir(), "dmz-release-assets-"));
+      try {
+        const assets = join(root, "assets");
+        const run = (files: string[]) => {
+          rmSync(assets, { recursive: true, force: true });
+          mkdirSync(assets);
+          for (const file of files) writeFileSync(join(assets, file), `${file}\n`);
+          return spawnSync("bash", ["-e", "-c", check.run!], { cwd: root, env: { PATH: "/usr/bin:/bin", VERSION: "0.2.0" }, encoding: "utf8" });
+        };
+        const installers = ["DmzBot-0.2.0-setup.exe", "DmzBot-setup.exe"];
+        const signed = ["dmzbot-deploy-0.2.0.tar.gz", "dmzbot-deploy-0.2.0.tar.gz.sigstore.json"];
+        const done = run([...installers, ...signed]);
+        expect(done.status, done.stdout + done.stderr).toBe(0);
+        const sums = readFileSync(join(assets, "SHA256SUMS.txt"), "utf8");
+        for (const file of signed) expect(sums).toMatch(new RegExp(`^[0-9a-f]{64}  ${file.replaceAll(".", "\\.")}$`, "m"));
+        expect(run([...installers, signed[0]!]).status).not.toBe(0);
+        expect(run(installers).status).not.toBe(0);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     });
 
     it("makes a draft prerelease from the version's own notes, on the pinned commit", () => {

@@ -38,6 +38,8 @@ const LEAN: Record<NotifyKind, Lean> = {
   "routine-deferred": "needs-you",
   mention: "needs-you",
   spend: "needs-you",
+  // The disk filling up asks an admin to make room: never marked read from chat.
+  disk: "needs-you",
   brief: "needs-you",
   wait: "fyi",
   notice: "fyi",
