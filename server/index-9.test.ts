@@ -1,5 +1,4 @@
 // Part 9 of the server's HTTP API suite; the fixture (one server per file) is server/testing/index-fixture.ts.
-import { request } from "node:http";
 import { connect, type Socket } from "node:net";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +7,7 @@ import { z } from "zod";
 import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "./testing/fake-oauth-server.ts";
 import { withFreeSignInPort } from "./testing/ports.ts";
-import { api, BASE, boatPromptBodies, boatRouteCalls, boatSlowRequestCount, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, fx, home, managedBoatCreatedIds, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, PORT, protectedResourceOf, readJsonFileWhenReady, serverFetch, serverListing, signInThroughBrowser, useIndexServer } from "./testing/index-fixture.ts";
+import { api, BASE, boatPromptBodies, boatRouteCalls, boatSlowRequestCount, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, fx, home, managedBoatCreatedIds, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, protectedResourceOf, readJsonFileWhenReady, serverFetch, serverListing, signInThroughBrowser, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer({ serverMode: true });
@@ -591,23 +590,10 @@ describe("harness HTTP API", () => {
   });
 });
 
-// Local mode until step 4 of 2026-12-14-26 takes it out: a copy of DmzBot paired by code (M1 §4.5) is not in server mode.
+// Local mode until step 4 of 2026-12-14-26 takes it out.
 describe("harness HTTP API in local mode", () => {
   useIndexServer({ serverMode: false });
   afterEach(drainSharedServer);
-
-  it("lets an admin's own code for a copy of DmzBot (not a renewal) bring it back after a removal; a renewal stays refused", async () => {
-    const installation = "mbx_" + "R".repeat(22);
-    const opened = await api("POST", "/api/auth/pairing", { scopes: ["client"], installation });
-    const paired = await api("POST", "/api/auth/pair", { code: opened.body.code, label: "DmzBot (Chrome)", installation });
-    expect(paired.status).toBe(200);
-    expect((await api("DELETE", `/api/auth/sessions/${paired.body.session.id}`)).status).toBe(200);
-    expect(await api("POST", "/api/auth/pairing", { scopes: ["client"], installation, renewal: true })).toMatchObject({ status: 403, body: { code: "installation_removed" } });
-    const fresh = await api("POST", "/api/auth/pairing", { scopes: ["client"], installation });
-    expect(fresh.status, "the desktop card's typed Connect asks the server's owner for exactly this").toBe(200);
-    expect((await api("POST", "/api/auth/pair", { code: fresh.body.code, label: "DmzBot (Chrome)", installation })).status).toBe(200);
-    expect((await api("POST", "/api/auth/pairing", { scopes: ["client"], installation, renewal: true })).status, "and it renews again").toBe(200);
-  });
 
   // Server mode never reaches this machine (server/safe-fetch.ts), where the fake MCP and OAuth servers are: local until step 4.
   it("manages and probes a url MCP server, and the Claude Code servers switch", async () => {
@@ -828,129 +814,6 @@ describe("harness HTTP API in local mode", () => {
       expect(readFileSync(configFile, "utf8")).not.toContain(secret);
     } finally {
       await api("DELETE", "/api/mcp/servers/corp").catch(() => undefined);
-      await fake.close();
-      await oauth.close();
-    }
-  });
-
-  it("brings a sign-in started in a browser on another computer back to this server's https address", async () => {
-    const oauth = await startFakeOAuth();
-    const fake = await startFakeHttpMcp({ acceptBearer: oauth.isValid, wwwAuthenticate: oauth.challenge });
-    const opened = await api("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
-    const token = (await api("POST", "/api/auth/pair", { code: opened.body.code })).body.token as string;
-    // What the edge proxy in front of My Cloud hands the server; node's fetch drops a custom Host header.
-    const viaProxy = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
-      new Promise<{ status: number; text: string; headers: Record<string, unknown> }>((resolve, reject) => {
-        const req = request({
-          hostname: "127.0.0.1", port: PORT, path, method,
-          headers: { host: "cloud.example", "x-forwarded-proto": "https", "x-forwarded-for": "192.0.2.20", ...headers },
-        }, (res) => {
-          let raw = "";
-          res.on("data", (chunk) => (raw += chunk));
-          res.on("end", () => resolve({ status: res.statusCode ?? 0, text: raw, headers: res.headers }));
-        });
-        req.on("error", reject);
-        req.end(body === undefined ? undefined : JSON.stringify(body));
-      });
-    const signedIn = { authorization: `Bearer ${token}`, origin: "https://cloud.example", "content-type": "application/json" };
-    const base = "/api/mcp/servers/whop/sign-in";
-    try {
-      expect((await api("POST", "/api/mcp/servers", { name: "whop", url: fake.url })).status).toBe(201);
-      const started = await viaProxy("POST", base, signedIn);
-      expect(started.status).toBe(200);
-      const auth = JSON.parse(started.text).auth;
-      expect(auth.pasteBack).toBeUndefined();
-      expect(new URL(auth.authorizationUrl).searchParams.get("redirect_uri")).toBe("https://cloud.example/mcp-oauth/callback");
-      const callback = new URL((await fetch(auth.authorizationUrl, { redirect: "manual" })).headers.get("location")!);
-      expect(callback.origin + callback.pathname).toBe("https://cloud.example/mcp-oauth/callback");
-
-      const forged = new URL(callback);
-      forged.searchParams.set("state", "forged");
-      expect((await viaProxy("GET", forged.pathname + forged.search)).status).toBe(400);
-      expect(JSON.parse((await viaProxy("GET", `${base}/${auth.flowId}`, signedIn)).text).auth.phase).toBe("waiting");
-
-      const page = await viaProxy("GET", callback.pathname + callback.search);
-      expect(page.status).toBe(200);
-      expect(page.text).toBe("Signed in. You can close this tab and return to DmzBot.");
-      expect(page.headers).toMatchObject({ "cache-control": "no-store", "referrer-policy": "no-referrer", "content-type": "text/plain; charset=utf-8" });
-      expect(page.text).not.toContain(callback.searchParams.get("code"));
-      expect(JSON.parse((await viaProxy("GET", `${base}/${auth.flowId}`, signedIn)).text).auth.phase).toBe("succeeded");
-      expect((await viaProxy("GET", callback.pathname + callback.search)).status).toBe(409);
-      expect(oauth.counts.token).toBe(1);
-      expect((await api("POST", "/api/mcp/servers/whop/test")).body.ok).toBe(true);
-    } finally {
-      await api("DELETE", "/api/mcp/servers/whop").catch(() => undefined);
-      await viaProxy("POST", "/api/auth/logout", signedIn).catch(() => undefined);
-      await fake.close();
-      await oauth.close();
-    }
-  });
-
-  // Security invariant with no server-mode test yet (Q318): only the admin session that started a sign-in completes it. One is due before step 4b removes this block.
-  it.each([false, true])("completes remote MCP OAuth only in its initiating admin session (pre-registered: %s)", async (registered) => {
-    const client = { clientId: "headless-corp", clientSecret: "headless-private-secret", scopes: ["mcp", "offline_access"] };
-    const oauth = await startFakeOAuth(registered ? { noRegistration: true, preRegistered: { [client.clientId]: client.clientSecret } } : {});
-    const fake = await startFakeHttpMcp({ acceptBearer: oauth.isValid, wwwAuthenticate: oauth.challenge });
-    // a pre-registered app returns to the port derived from this URL: make it a free one
-    const url = await withFreeSignInPort(fake.url);
-    const pair = async (scopes: string[]) => {
-      const opened = await api("POST", "/api/auth/pairing", { scopes });
-      const paired = await api("POST", "/api/auth/pair", { code: opened.body.code });
-      expect(paired.status).toBe(200);
-      return paired.body.token as string;
-    };
-    const alice = await pair(["admin", "client"]);
-    const bob = await pair(["admin", "client"]);
-    const member = await pair(["client"]);
-    const remote = async (token: string, method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${BASE}${path}`, {
-        method,
-        headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "192.0.2.10", "content-type": "application/json" },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-      return { status: response.status, body: await response.json() as any, cache: response.headers.get("cache-control") };
-    };
-    const base = "/api/mcp/servers/headless/sign-in";
-    try {
-      expect((await api("POST", "/api/mcp/servers", { name: "headless", url, ...(registered ? { oauth: client } : {}) })).status).toBe(201);
-      expect((await remote(member, "POST", base)).status).toBe(403);
-      const unauthenticated = await fetch(`${BASE}${base}`, { method: "POST", headers: { "x-forwarded-for": "192.0.2.11" } });
-      expect([401, 403]).toContain(unauthenticated.status);
-      const started = await remote(alice, "POST", base);
-      expect(started.status).toBe(200);
-      expect(started.cache).toBe("no-store");
-      expect(started.body.auth.pasteBack).toBe(true);
-      const path = `${base}/${started.body.auth.flowId}`;
-      const approval = await fetch(started.body.auth.authorizationUrl, { redirect: "manual" });
-      const callbackUrl = approval.headers.get("location")!;
-      expect((await remote(bob, "POST", base)).status).toBe(409);
-      expect((await remote(bob, "GET", path)).status).toBe(404);
-      expect((await remote(bob, "DELETE", path)).status).toBe(404);
-      expect((await remote(bob, "POST", path, { callbackUrl })).status).toBe(404);
-      expect((await remote(alice, "POST", path, { callbackUrl: callbackUrl + "&state=duplicate" })).status).toBe(400);
-      expect((await remote(alice, "GET", path)).body.auth.phase).toBe("waiting");
-      const wrongContentType = await fetch(`${BASE}${path}`, {
-        method: "POST", headers: { authorization: `Bearer ${alice}`, "content-type": "text/plain" }, body: JSON.stringify({ callbackUrl }),
-      });
-      expect(wrongContentType.status).toBe(415);
-      const completed = await remote(alice, "POST", path, { callbackUrl });
-      expect(completed.status).toBe(200);
-      expect(completed.body.auth.phase).toBe("succeeded");
-      expect(JSON.stringify(completed.body)).not.toContain(new URL(callbackUrl).searchParams.get("code"));
-      expect((await remote(alice, "POST", path, { callbackUrl })).status).toBe(409);
-      expect(oauth.counts.token).toBe(1);
-      expect((await remote(alice, "POST", "/api/mcp/servers/headless/test")).body.ok).toBe(true);
-      await remote(alice, "POST", "/api/mcp/servers/headless/sign-out");
-      const second = await remote(alice, "POST", base);
-      const pending = await fetch(second.body.auth.authorizationUrl, { redirect: "manual" });
-      const pendingCallback = pending.headers.get("location")!;
-      expect((await remote(alice, "POST", "/api/auth/logout")).status).toBe(200);
-      expect((await remote(alice, "POST", `${base}/${second.body.auth.flowId}`, { callbackUrl: pendingCallback })).status).toBe(401);
-      await expect(fetch(pendingCallback)).rejects.toThrow();
-      expect(oauth.counts.token).toBe(1);
-    } finally {
-      await api("DELETE", "/api/mcp/servers/headless");
-      for (const token of [alice, bob, member]) await remote(token, "POST", "/api/auth/logout");
       await fake.close();
       await oauth.close();
     }

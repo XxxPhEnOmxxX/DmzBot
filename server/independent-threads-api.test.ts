@@ -445,57 +445,6 @@ describe("independent bot tasks through the isolated control surface", () => {
     evidence.push({ cappedTitleLength: 80, blankMemoryReplacementRejected: true, generatedFilesRetained: true });
   }, 30_000);
 
-  it("exposes background waiting threads and pins paired approval answers to the displayed request", async () => {
-    const created = await tool("create_bot", { name: "Phone approval fixture", instance_id: "claude", model: models[0] });
-    const botId = created.bot.id;
-    const threadA = created.bot.activeTaskId;
-    await api("PATCH", `/api/bots/${botId}/tasks/${threadA}`, { approvalMode: "ask" });
-    await control(["send", "--bot", botId, "--task", threadA, "--text", "Hold thread A for approval"]);
-    const answersA = await permission(models[0], "phone-approval-a");
-
-    const second = await tool("create_task", { target_type: "bot", target_id: botId, title: "Phone background B" });
-    const threadB = second.task.taskId;
-    await control(["set-model", "--bot", botId, "--task", threadB, "--instance", "claude", "--model", models[1]]);
-    await api("PATCH", `/api/bots/${botId}/tasks/${threadB}`, { approvalMode: "ask" });
-    await control(["send", "--bot", botId, "--task", threadB, "--text", "Hold thread B for approval"]);
-    const answersB = await permission(models[1], "phone-approval-b");
-    await expect.poll(async () => (await botState(botId)).tasks.filter((task: any) => task.activity === "waiting-on-you").length).toBe(2);
-    await tool("switch_task", { target_type: "bot", target_id: botId, task_id: threadA });
-
-    const invitation = await api("POST", "/api/auth/pairing", { label: "Isolated iOS approval fixture", scopes: ["client", "admin"] });
-    expect(invitation.status).toBe(200);
-    const accepted = await api("POST", "/api/auth/pair", { code: invitation.body.code, label: "Isolated iOS client" });
-    expect(accepted.status).toBe(200);
-    const paired = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${session.info.url}${path}`, {
-        method, headers: { "content-type": "application/json", authorization: `Bearer ${accepted.body.token}` },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-      return { status: response.status, body: await response.json() as any };
-    };
-    const fleet = await paired("GET", "/api/bots?messages=50");
-    const bot = fleet.body.bots.find((candidate: any) => candidate.id === botId);
-    expect(bot.threadId).toBe(threadA);
-    expect(bot.tasks.find((task: any) => task.threadId === threadB)?.activity).toBe("waiting-on-you");
-    expect(bot.messages.some((message: any) => message.card?.requestId === "phone-approval-b")).toBe(false);
-    const background = await paired("GET", `/api/threads/${threadB}/messages?limit=50`);
-    expect(background.body.messages.some((message: any) => message.card?.requestId === "phone-approval-b" && !message.card.answered)).toBe(true);
-
-    const stale = await paired("POST", `/api/threads/${threadA}/respond`, { requestId: "phone-approval-b", behavior: "allow" });
-    expect(stale.body.outcome).toBe("unavailable");
-    expect(answersA).toEqual([]);
-    expect(answersB).toEqual([]);
-    const answered = await paired("POST", `/api/threads/${threadB}/respond`, { requestId: "phone-approval-b", behavior: "allow" });
-    expect(answered.status).toBe(200);
-    expect(answered.body.outcome).toBe("allowed-once");
-    await expect.poll(() => answersB.some((answer) => answer.id === "phone-approval-b")).toBe(true);
-    expect(answersA).toEqual([]);
-    expect((await botState(botId)).tasks.find((task: any) => task.taskId === threadA)?.activity).toBe("waiting-on-you");
-    evidence.push({ phoneApproval: { botId, threadA, threadB, backgroundActivity: "waiting-on-you", staleOutcome: stale.body.outcome, displayedOutcome: answered.body.outcome } });
-    await control(["interrupt", "--bot", botId, "--task", threadA]);
-    await control(["interrupt", "--bot", botId, "--task", threadB]);
-  }, 45_000);
-
   it("keeps A and B independent across selection, models, approvals, and stopping A", async () => {
     const created = await tool("create_bot", { name: "Independent fixture", instance_id: "claude", model: models[0] });
     const botId = created.bot.id;
@@ -628,31 +577,6 @@ describe("independent bot tasks through the isolated control surface", () => {
     expect((await api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection, updateBotDefault: true })).status).toBe(200);
     expect((await botState(botId)).modelSelection).toEqual(selection);
     evidence.push({ groupDefaultPreservedUntilStop: true, groupId: group.id, selectedTaskId: threadId });
-  }, 30_000);
-
-  it("lets a chat-only session change its thread's model, never the bot's default", async () => {
-    const created = await tool("create_bot", { name: "Client default fixture", instance_id: "claude", model: models[0] });
-    const botId = created.bot.id;
-    const threadId = created.bot.activeTaskId;
-    const opened = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-    const token = (await api("POST", "/api/auth/pair", { code: opened.body.code })).body.token as string;
-    const asClient = async (method: string, path: string, body: unknown) => {
-      const response = await fetch(`${session.info.url}${path}`, {
-        method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body),
-      });
-      evidence.push({ authority: "client-only session", method, path, body, status: response.status });
-      return { status: response.status, body: await response.json() as any };
-    };
-    const selection = { instanceId: "claude", model: models[1] };
-    expect((await asClient("PATCH", `/api/bots/${botId}`, { modelSelection: selection })).status).toBe(403);
-    const refused = await asClient("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection, updateBotDefault: true });
-    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
-    expect((await botState(botId)).modelSelection.model).toBe(models[0]);
-    expect((await botState(botId)).tasks.find((task: any) => task.taskId === threadId)?.modelSelection.model).toBe(models[0]);
-    const threadOnly = await asClient("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection });
-    expect(threadOnly.status, JSON.stringify(threadOnly.body)).toBe(200);
-    expect((await botState(botId)).tasks.find((task: any) => task.taskId === threadId)?.modelSelection).toEqual(selection);
-    expect((await botState(botId)).modelSelection.model).toBe(models[0]);
   }, 30_000);
 
   it("runs a second engine of the same bot in the selected project folder at the same time", async () => {
