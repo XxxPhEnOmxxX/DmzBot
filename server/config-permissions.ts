@@ -25,7 +25,7 @@ export const CONFIG_PERMISSIONS: Record<keyof ConfigPatch, Permission> = {
   signIn: SERVER, newBotDefaults: SERVER, newBots: SERVER, treg: SERVER, everyBotRules: SERVER, profile: SERVER, language: SERVER,
   computerName: SERVER, rooms: SERVER, context: SERVER, memory: SERVER, threads: SERVER, burst: SERVER, decisions: SERVER,
   loopGuard: SERVER, safetyFloor: SERVER, privacy: SERVER, teammateSkills: SERVER, maxTurnToolCalls: SERVER, vpsIdle: SERVER,
-  localVm: SERVER, features: SERVER, onboarding: SERVER, browserEngine: SERVER, browserProfiles: SERVER, vps: SERVER,
+  features: SERVER, onboarding: SERVER, browserEngine: SERVER, browserProfiles: SERVER, vps: SERVER,
   vpsServers: SERVER, box: SERVER,
 };
 

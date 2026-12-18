@@ -235,32 +235,6 @@ describe("ACP decodeConfig", () => {
     expect(AcmeDriver.decodeConfig({ fullAuto: true }).fullAuto).toBe(true);
   });
 
-  it("advertises per-bot local CUA but rejects legacy full-auto turns without a mode", async () => {
-    const fullAuto = await AcmeDriver.create({
-      instanceId: "acme-full-auto",
-      displayName: "Acme Full Auto",
-      environment: {},
-      enabled: true,
-      config: { cli: FAKE_CLI, fullAuto: true },
-    });
-    expect(fullAuto.adapter.capabilities.localComputerMcp).toBe(true);
-    await expect(
-      fullAuto.adapter.sendTurn({
-        threadId: "t-full-auto-local",
-        text: "click",
-        integrations: {
-          localComputer: {
-            command: "/cua-driver",
-            args: ["mcp"],
-            env: {},
-            platform: "linux",
-            scope: "local-computer",
-          },
-        },
-      }),
-    ).rejects.toThrow(/interactive provider approvals/);
-    await fullAuto.dispose();
-  });
 });
 
 describe("ACP turns (fake CLI)", () => {
@@ -1444,7 +1418,7 @@ describe("ACP turns (fake CLI)", () => {
     expect(recorder.events.some((e) => e.type === "session.started")).toBe(true);
   });
 
-  it("mounts local CUA only on an approval-capable ACP instance", async () => {
+  it("mounts the turn's computer on an approval-capable ACP instance", async () => {
     await create();
     const dump = join(scratch, "local-dump.json");
     process.env.FAKE_ACP_DUMP = dump;
@@ -1458,7 +1432,6 @@ describe("ACP turns (fake CLI)", () => {
           env: { CUA_DRIVER_EMBEDDED: "1" },
           platform: "linux",
           generation: "generation-1",
-          scope: "local-computer",
         },
       },
     });
@@ -1620,21 +1593,11 @@ describe("ACP turns (fake CLI)", () => {
       threadId: "t-perm",
       text: "go",
       cwd: scratch,
-      integrations: {
-        localComputer: {
-          command: "/cua-driver",
-          args: ["mcp"],
-          env: {},
-          platform: "linux",
-          scope: "local-computer",
-        },
-      },
     });
     const opened = await recorder.until((e) => e.type === "request.opened");
     expect(opened).toMatchObject({
       requestType: "permission",
       tool: "shell",
-      approvalScope: "local-computer",
       command: { command: "echo hi", cwd: realpathSync(scratch) },
     });
 
@@ -1643,7 +1606,6 @@ describe("ACP turns (fake CLI)", () => {
     expect(resolved).toMatchObject({
       behavior: "allow",
       source: "user",
-      approvalScope: "local-computer",
     });
     const done = await recorder.until((e) => e.type === "turn.completed");
     expect(done).toMatchObject({ ok: true });

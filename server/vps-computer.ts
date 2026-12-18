@@ -442,7 +442,7 @@ async function computeVpsComputerStatus(
     if (status.managed && status.container_id) raisePidsLimit(status.container_id, detail?.HostConfig?.PidsLimit, run);
     status.network = hasNoPublishedPorts(detail?.HostConfig, detail?.NetworkSettings?.Networks) ? "private" : "unsafe";
     status.mounts = hasNoHostMounts(detail ?? {}) ? "none" : "unsafe";
-    status.security = dockerSecurityIsHardened(detail?.HostConfig, { restartPolicy: "any" })
+    status.security = dockerSecurityIsHardened(detail?.HostConfig)
       ? "hardened"
       : "unsafe";
 
@@ -749,7 +749,7 @@ export function vpsContainerRunArgs(
     "--cgroupns",
     "private",
     // No host mounts, so root in this desktop can install packages without reaching the host's files.
-    ...desktopCapArgs("docker"),
+    ...desktopCapArgs(),
     "--shm-size",
     "512m",
     // Without a restart policy Docker leaves the container down after a VPS reboot; unless-stopped still honors Stop.

@@ -337,7 +337,7 @@ describe("CodexDriver turns (fake app-server)", () => {
     process.env.FAKE_CODEX_MODE = "mcp-image";
     await fx.create();
     await fx.instance.adapter.sendTurn({ threadId: "t-mcp-image", text: "take a screenshot",
-      integrations: { localComputer: { command: process.execPath, args: ["fixture-computer"], env: {}, scope: "local-computer" } } });
+      integrations: { localComputer: { command: process.execPath, args: ["fixture-computer"], env: {} } } });
     await fx.recorder.until((event) => event.type === "turn.completed");
     expect(fx.recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "assistant_image")).toEqual([
       expect.objectContaining({ data: "iVBORw0KGgo=", fromTool: true }),

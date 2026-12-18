@@ -23,7 +23,6 @@ export interface AcpTurn {
   turnId: string;
   turn: SendTurnInput;
   turnConfig: AcpConfig;
-  controlsHost: boolean;
   state: {
     settled: boolean; promptSent: boolean; text: string; textMessageId: string | null; producedItem: boolean; repliedText: boolean; startupActivity: boolean; stopped: boolean;
     /** A tool call ended, and no reply reached the chat since (text or image). The turn still runs, but its end is wordless. */

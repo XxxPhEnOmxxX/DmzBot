@@ -112,10 +112,9 @@ it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persist
     const loaded = await fixtureFetch(`${fixture.info.url}/api/bots?messages=0`, {}, fixture.auth!).then((response) => response.json()) as { bots: Array<{ id: string; toolScope?: unknown }> };
     expect(loaded.bots.find((row) => row.id === bot.id)?.toolScope).toEqual({ allow: "all" });
     if (surface === "preview") {
-      const preview = await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}/local-computer?threadId=${storedBot.threadId}`, {}, fixture.auth!);
-      expect(preview.status).toBe(200);
-      expect(await preview.json()).not.toHaveProperty("error");
-      expect((await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}/local-computer?threadId=not-a-task`, {}, fixture.auth!)).status).toBe(404);
+      const preview = await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}/system-prompt`, {}, fixture.auth!);
+      expect(preview.status).toBe(409);
+      expect(await preview.json()).toMatchObject({ error: expect.stringMatching(/tool selection is invalid/i) });
     } else if (surface === "direct") {
       const before = await control(["messages", "--bot", bot.id, "--limit", "10"]);
       const sent = await fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}/messages`, { method: "POST",

@@ -247,50 +247,6 @@ describe("scopes", () => {
     ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
   });
 
-  it("lets a desktop's own lending connector reach its device link only while lending is on, like its poll", () => {
-    for (const path of ["/api/shared-computers/c1/poll", "/api/shared-computers/c1/link"]) {
-      const method = path.endsWith("link") ? "GET" : "POST";
-      expect(requiredScope(method, path, { sharedComputers: true }), path).toBe("client");
-      expect(requiredScope(method, path, { sharedComputers: false }), path).toBe("admin");
-    }
-    expect(requiredScope("POST", "/api/shared-computers/c1/link", { sharedComputers: true })).toBe("admin");
-  });
-
-  it("lets a signed-in member reach only per-bot Local VM routes when perBotLocalVm is enabled, never chat-only pairings or shared/pool/VPS targets", () => {
-    const botHash = "a".repeat(64);
-    const allowed: ReadonlyArray<readonly [string, string]> = [
-      ["GET", "/api/bots/x/local-computer"],
-      ["POST", "/api/bots/x/local-computer/start"],
-      ["POST", "/api/bots/x/local-computer/screenshot"],
-      ["POST", "/api/bots/x/local-computer/join"],
-      ["GET", "/api/bots/x/computer/control"],
-      ["POST", "/api/bots/x/computer/control"],
-      ["POST", "/api/bots/x/computer/viewer-close"],
-      ["GET", `/api/desktop-viewer/local/bot-${botHash}`],
-      ["GET", `/api/desktop-viewer/local/bot-${botHash}/websockify`],
-    ];
-    for (const [method, path] of allowed) {
-      expect(requiredScope(method, path, { perBotLocalVm: true }, true), `${method} ${path} (member)`).toBe("client");
-      expect(requiredScope(method, path, { perBotLocalVm: true }, false), `${method} ${path} (chat-only)`).toBe("admin");
-      expect(requiredScope(method, path, { perBotLocalVm: false }, true), `${method} ${path} (not per-bot)`).toBe("admin");
-    }
-    for (const [method, path] of [
-      ["GET", "/api/local-computer"],
-      ["POST", "/api/local-computer/start"],
-      ["POST", "/api/bots/x/local-computer/run"],
-      ["POST", "/api/bots/x/local-computer/stop"],
-      ["POST", "/api/bots/x/local-computer/remove"],
-      ["POST", "/api/bots/x/computer/exec"],
-      ["POST", "/api/bots/x/computer/join"],
-      ["GET", "/api/desktop-viewer/local/shared"],
-      ["GET", "/api/desktop-viewer/local/shared/websockify"],
-      ["GET", "/api/desktop-viewer/local/pool-0"],
-      ["GET", "/api/desktop-viewer/vps/x"],
-    ] as const) {
-      expect(requiredScope(method, path, { perBotLocalVm: true }, true), `${method} ${path} stays admin`).toBe("admin");
-    }
-  });
-
   it("limits a client's bot and room edits to display fields, naming the field it refused", () => {
     const look = { avatarId: "estacao-ipe.joca.chef", avatarCrop: "mascot" };
     expect(clientBotPatchViolation(look)).toBeNull();

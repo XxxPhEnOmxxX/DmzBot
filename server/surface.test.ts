@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import englishCatalog from "../src/locales/en.json" with { type: "json" };
 import {
   browserIsThePlace,
   chosenPin,
@@ -9,7 +8,6 @@ import {
   computerSkippedNote,
   computerToolsRefusal,
   handoffUsesOwnCloud,
-  failedOnHostPath,
   isHandedWork,
   namesHostPath,
   openBrowserBeside,
@@ -20,8 +18,8 @@ import {
   resolveSurface,
   surfaceOfComputerKind,
   surfacePrompt,
-  thisComputerSwitch,
-  whereWorksControl,
+  ownFilesSentence,
+  retiredPlaceNote,
 } from "./surface.ts";
 
 describe("browserIsThePlace", () => {
@@ -238,47 +236,27 @@ describe("surfacePrompt", () => {
     expect(text).toContain("one task can use each for its own part (for example a website in the built-in browser and a desktop app or file on the computer) without asking anyone to switch");
     expect(text).toContain("keep any one website on one surface for the whole task");
     expect(text).toMatch(/say which surface — the Browser tab or the cloud computer/);
-    expect(surfacePrompt({ computer: "local", browser: true })).toContain("one task can use each for its own part");
     expect(surfacePrompt({ computer: "cloud", browser: false })).not.toContain("one task can use each for its own part");
   });
 
   it("starts a new task on the computer where the bot already saw its site signed in, without a check that would start it", () => {
-    for (const computer of ["vm", "cloud"] as const) {
+    for (const computer of ["cloud"] as const) {
       const text = surfacePrompt({ computer, browser: true });
-      const label = computer === "vm" ? "the Local VM" : "the cloud computer";
+      const label = "the cloud computer";
       expect(text).toContain(`The built-in browser and ${label} may not share sign-ins.`);
       expect(text).toContain(`When you pick the surface for a new task and the user did not name a place, if you already saw its site signed in on ${label} with the account it needs, pick ${label} instead of the Browser tab, unless the task needs something already in the Browser tab, such as a cart; if the site turns out signed out on ${label}, use the Browser tab when it is signed in there.`);
       expect(text).not.toMatch(/check whether the site is already signed in/);
     }
-    expect(surfacePrompt({ computer: "vm", browser: false })).not.toContain("share sign-ins");
+    expect(surfacePrompt({ computer: "cloud", browser: false })).not.toContain("share sign-ins");
     expect(surfacePrompt({ computer: null, browser: true })).not.toContain("share sign-ins");
-    expect(surfacePrompt({ computer: "local", browser: true })).not.toContain("share sign-ins");
   });
 
   it("names only the computer when it is the only surface", () => {
-    const text = surfacePrompt({ computer: "vm", browser: false });
-    expect(text).toMatch(/happens on the Local VM, web pages included/);
+    const text = surfacePrompt({ computer: "cloud", browser: false });
+    expect(text).toMatch(/happens on the cloud computer, web pages included/);
     expect(text).toMatch(/no separate built-in browser/);
     expect(text).toMatch(/say in one short sentence where you are working/);
     expect(text).not.toMatch(/Two surfaces/);
-    expect(surfacePrompt({ computer: "local", browser: false })).toMatch(/tell them it is on this computer/);
-  });
-
-  it("on the person's own computer, sends web work to a connected app first, then the bot's own browser, and their screen last", () => {
-    const beside = surfacePrompt({ computer: "local", browser: true });
-    expect(beside).toMatch(/Web tasks → the built-in browser/);
-    expect(beside).toContain("This computer is the person's own: their screen, their apps and the browsers they are signed in to.");
-    expect(beside).toContain("use, in this order: a connected app that does it, your built-in browser, a cloud computer if select_computer offers one.");
-    expect(beside).toContain("Use their own browser or screen only when the task needs their own signed-in session and nothing else works.");
-    expect(beside).toContain("DmzBot asks them once whether you may, at every approval level except Full access");
-    expect(beside).toContain("never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers");
-    const alone = surfacePrompt({ computer: "local", browser: false });
-    expect(alone).not.toMatch(/web pages included/);
-    expect(alone).toContain("use, in this order: a connected app that does it, web search and fetching pages, a cloud computer if select_computer offers one.");
-    expect(alone).toContain("Use their own browser or screen only when the task needs their own signed-in session");
-    // Other computers are the bot's own: their wording is unchanged.
-    expect(surfacePrompt({ computer: "vm", browser: false })).not.toContain("the person's own");
-    expect(surfacePrompt({ computer: "cloud", browser: true })).not.toContain("the person's own");
   });
 
   it("names only the browser tab when it is the only surface", () => {
@@ -304,7 +282,7 @@ describe("surfacePrompt", () => {
     const text = surfacePrompt({ computer: place === "browser" ? null : place, browser: place === "browser" });
     expect(text).toContain("verify its result before claiming success");
     expect(text).toContain("Announcing an action is not performing it");
-    expect(text).toContain("never act on a different computer or describe a host window as a VM");
+    expect(text).toContain("never act on a different computer");
     expect(text).toContain("use DmzBot's mounted browser/computer tools first");
     expect(text).toContain("Do not substitute the provider's own desktop");
   });
@@ -314,7 +292,7 @@ describe("surfacePrompt", () => {
     expect(text).toContain("use select_computer with no arguments");
     expect(text).toContain("surface auto instead of asking them to operate the menu");
     expect(text).toContain("highlight the selected target");
-    expect(text).toContain("when it needs desktop apps or capabilities the current Browser lacks, select an available Local VM");
+    expect(text).toContain("when it needs desktop apps or capabilities the current Browser lacks, select an available computer");
     expect(text).toContain("then you must carry out the task");
     expect(text).not.toContain("ask the user to choose and connect a computer");
   });
@@ -333,7 +311,7 @@ describe("surfacePrompt", () => {
     const rules = computerSelectionPrompt();
     expect(rules).toContain("on a turn that says you may");
     for (const sentence of ["use select_computer with no arguments", "surface auto instead of asking them to operate the menu", "highlight the selected target",
-      "then you must carry out the task", "Never silently replace an explicitly requested VM with the host desktop", "select_computer can provision one for this computer task"]) {
+      "then you must carry out the task", "select_computer can provision one for this computer task"]) {
       expect(rules).toContain(sentence);
       expect(surfacePrompt({ computer: null, browser: false }, { canSelect: true })).toContain(sentence);
     }
@@ -343,7 +321,6 @@ describe("surfacePrompt", () => {
     const text = surfacePrompt({ computer: "local", browser: false }, { pinned: "local", canSelect: true });
     expect(text).toContain("select the requested available place");
     expect(text).toContain("changing places requires select_computer");
-    expect(text).toContain("Never silently replace an explicitly requested VM with the host desktop");
     expect(text).not.toContain("ask the user to change where this conversation works");
   });
 
@@ -365,67 +342,11 @@ describe("surfacePrompt", () => {
       .toBe(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true }));
   });
 
-  const mounts: Array<{ computer: "cloud" | null; browser: boolean }> = [
-    { computer: "cloud", browser: false }, { computer: null, browser: true }, { computer: "cloud", browser: true }, { computer: null, browser: false },
-  ];
-  const shapes = mounts.flatMap((mounted) => ([{}, { canSelect: true }, { canSelect: true, pinned: "cloud" }] as Array<{ canSelect?: boolean; pinned?: "cloud" }>)
-    .map((opts) => ({ mounted, opts })));
-
-  it("tells every server's bots of this computer, the Local VM and the cloud computer", () => {
-    expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true }))
-      .toContain("this computer is the user's host, Local VM is an isolated desktop, the cloud computer is remote");
-  });
-
-  // A self-hosted server with the person's Mac lent and a Local VM mounted: "open Terminal on my Mac" ran on the Local
-  // VM: nothing said a lent computer is reached through shared_computer.
-  it("tells a self-hosted server's bots a computer lent to it is reached through shared_computer", () => {
-    const lent = [{ name: "Studio", platform: "darwin" as const }];
-    const vm = surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: lent });
-    expect(vm).toContain("Their Mac (Studio) is reached only through shared_computer, never select_computer: when they ask for something on it, check list_shared_computers, then use shared_computer on it");
-    expect(vm).toContain("say so in one sentence and don't do it on the Local VM instead unless they ask.");
-    for (const { mounted, opts } of shapes) {
-      expect(surfacePrompt(mounted, { ...opts, lentToServer: lent })).toContain("Their Mac (Studio) is reached only through shared_computer");
-      // Nothing lent: no change.
-      expect(surfacePrompt(mounted, { ...opts, lentToServer: [] })).toBe(surfacePrompt(mounted, opts));
-    }
-    // Nothing mounted: the lent computer is still reachable, so the paragraph never says no screen can be reached.
-    const none = surfacePrompt({ computer: null, browser: false }, { lentToServer: lent });
-    expect(none).not.toContain("You cannot open apps, click, or inspect a screen through DmzBot.");
-    expect(none).toContain("No place's tools can open apps, click, or inspect a screen this turn.");
-    expect(surfacePrompt({ computer: "local", browser: false }, { lentToServer: lent })).toContain("Their Mac (Studio) is reached only through shared_computer");
-  });
-
-  // With This computer pickable too, the own-files line said the person's files are on this computer and never on a
-  // shared computer: a file on the lent Mac got two routes, one of them the server host.
-  it("gives a file on a computer lent to a self-hosted server one route, shared_computer", () => {
-    const lent = [{ name: "Studio", platform: "darwin" as const }];
-    const thisComputer = { bot: "Ada", platform: "linux" as const };
-    const both = surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: lent, thisComputer });
-    expect(both).not.toContain("never one of the shared computers");
-    expect(both).not.toContain("or \"my PC\") is on this computer");
-    expect(both).toContain("A file or folder at a path of this computer (a path such as /home/…) is on this computer, which the Local VM cannot reach.");
-    expect(both).toContain("A file or folder on their Mac (Studio) is on that computer: reach it only through shared_computer, as above. When they don't say which computer a file is on, ask in one line.");
-    // Nothing lent: the own-files line is unchanged.
-    expect(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: [], thisComputer }))
-      .toBe(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, thisComputer }));
-  });
-
-  // On a VPS with a lent PC and no place chosen, "select_computer is the way to connect them" sent a bot asked for
-  // desktop apps to a Local VM that was never set up, and This computer (the VPS) was offered for the person's files.
-  it("with a lent computer and no place set, says to use it for desktop apps, and offers This computer only where the app runs", () => {
-    const lent = [{ name: "OFFICE-PC", platform: "win32" as const }];
-    const vps = { bot: "Ada", platform: "linux" as const, desktopApp: false };
-    const none = surfacePrompt({ computer: null, browser: true }, { canSelect: true, lentToServer: lent, thisComputer: vps, worksOnAuto: true });
-    expect(none).toContain("No other computer is set for this conversation: for desktop apps, use their PC (OFFICE-PC) through shared_computer, and don't select a Local VM or another place for it unless they ask.");
-    expect(none).not.toContain("switch it to This computer");
-    expect(surfacePrompt({ computer: null, browser: true }, { canSelect: true, lentToServer: lent, thisComputer: { ...vps, desktopApp: true }, worksOnAuto: true })).toContain("switch it to This computer");
-    // Works on Off (which refuses the lent screen) or a place the person chose that isn't running: not told to use the PC.
-    expect(surfacePrompt({ computer: null, browser: true }, { canSelect: false, lentToServer: lent, worksOnAuto: false })).not.toContain("No other computer is set");
-    // A place chosen or pinned: the person picked it, so only the existing lines speak.
-    expect(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: lent, worksOnAuto: true })).not.toContain("No other computer is set");
-    expect(surfacePrompt({ computer: null, browser: true }, { pinned: "browser", lentToServer: lent, worksOnAuto: true })).not.toContain("No other computer is set");
-    // Nothing lent: unchanged.
-    expect(surfacePrompt({ computer: null, browser: true }, { canSelect: true, lentToServer: [], worksOnAuto: true })).not.toContain("No other computer is set");
+  it("never offers the Local VM or This computer as places to choose", () => {
+    const text = surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true });
+    expect(text).not.toContain("Local VM");
+    expect(text).not.toContain("this computer is the user's host");
+    expect(text).not.toContain("shared_computer");
   });
 });
 
@@ -522,67 +443,22 @@ describe("a connected app before any screen", () => {
   });
 });
 
-// A bot on an API model working on its Private desktop was asked to write into the person's OneDrive folder and sent them
-// to a "Settings → Computers" screen that does not exist, instead of switching itself to This computer.
-describe("files on this computer while the bot works elsewhere", () => {
-  const ON_PRIVATE_DESKTOP = { thisComputer: { bot: "Ada", platform: "win32" as const } };
+describe("files on the person's own computer", () => {
+  const sentence = "A file or folder on the person's own computer";
 
-  it("names the real control, in the words the app shows", () => {
-    const catalog = englishCatalog as Record<string, string>;
-    const control = whereWorksControl("Ada");
-    expect(control).toContain(catalog["chat.botScreen"]);
-    expect(control).toContain(catalog["computer.simple.whereWorks"]!.replace("{name}", "Ada"));
-    expect(control).toContain(catalog["vm.dest.local"]);
-    expect(thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: false })).toContain(catalog["vm.dest.vm"]);
-  });
-
-  it("tells a bot that can switch to offer it in one line and call select_computer, with the person's own way if that is refused", () => {
-    const text = thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: true });
-    expect(text).toBe("This bot works on its Private desktop, not on this computer. To use files on this computer, switch it to This computer: "
-      + "say so in one line, call select_computer with surface \"local\", then end your turn; the request continues on this computer by itself, "
-      + "and the person allows it with one tap unless they gave you Full access. "
-      + "If select_computer refuses, ask the person to open Bot's screen in this chat and choose This computer under “Where Ada works”. "
-      + "No other setting or menu does this, so never name one.");
-  });
-
-  it("lets a person's own request keep This computer as the bot's Works on through the settings it changes from chat", () => {
-    const text = thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: true, botId: "bot-7" });
-    expect(text).toContain("When the person asks you to keep using this computer, also keep it there: "
-      + "app_settings set, id \"bots.settings\", value {\"botId\":\"bot-7\",\"computer\":\"local\"}; it applies at once with Undo.");
-    // An allow-once tap is for one request; a turn that is not the person's own line never hears of a lasting move.
-    expect(text).not.toContain("says yes");
-    expect(thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: false, botId: "bot-7" })).not.toContain("app_settings");
-    expect(surfacePrompt({ computer: "vm", browser: true }, { canSelect: false, thisComputer: { bot: "Ada", botId: "bot-7", platform: "win32" } }))
-      .not.toContain("app_settings");
-  });
-
-  it("gives a bot that cannot switch only the person's control, never a tool it lacks", () => {
-    const text = thisComputerSwitch({ place: "cloud", bot: "Ada", canSelect: false });
-    expect(text).toContain("This bot works on its Cloud desktop, not on this computer.");
-    expect(text).toContain("switch it to This computer: ask the person to open Bot's screen in this chat and choose This computer under “Where Ada works”.");
-    expect(text).not.toContain("select_computer");
-    expect(thisComputerSwitch({ place: null, bot: "Ada", canSelect: false })).toMatch(/^This bot does not work on this computer this turn\./);
-  });
-
-  it("offers the switch in the prompt of a bot on its Private desktop, for any engine", () => {
-    const text = surfacePrompt({ computer: "vm", browser: true }, { canSelect: true, ...ON_PRIVATE_DESKTOP });
-    expect(text).toContain("A file or folder on the person's own computer (a path such as C:\\Users\\…, their Desktop, Documents, Downloads or OneDrive, or \"my PC\") is on this computer, which the Local VM cannot reach");
-    expect(text).toContain("call select_computer with surface \"local\", then end your turn");
-    expect(text).toContain("“Where Ada works”");
-    expect(surfacePrompt({ computer: "vm", browser: true }, { canSelect: true, thisComputer: { bot: "Ada", botId: "bot-7", platform: "win32" } }))
-      .toContain("{\"botId\":\"bot-7\",\"computer\":\"local\"}");
+  it("tells the bot such a file is not reachable from here and asks for it to be attached, never naming a setting that does not exist", () => {
+    const text = surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true, ownFiles: { platform: "win32" } });
+    expect(text).toContain(sentence);
+    expect(text).toContain("a path such as C:\\Users\\…");
+    expect(text).toContain("ask the person to attach the file to this conversation");
+    expect(text).not.toContain("select_computer with surface");
     expect(text).not.toMatch(/Settings →/);
-    const browserOnly = surfacePrompt({ computer: null, browser: true }, { canSelect: false, thisComputer: { bot: "Ada", platform: "darwin" } });
-    expect(browserOnly).toContain("a path such as /Users/…");
-    expect(browserOnly).toContain("ask the person to open Bot's screen in this chat and choose This computer under “Where Ada works”");
-    expect(browserOnly).not.toContain("select_computer with surface");
+    expect(ownFilesSentence("darwin")).toContain("a path such as /Users/…");
   });
 
-  it("says nothing of it on this computer, to a bot only bots drive, or where This computer is not offered", () => {
-    const sentence = "A file or folder on the person's own computer";
-    expect(surfacePrompt({ computer: "local", browser: true }, { canSelect: true, ...ON_PRIVATE_DESKTOP })).not.toContain(sentence);
-    expect(surfacePrompt({ computer: "vm", browser: false }, { botOpened: true, ...ON_PRIVATE_DESKTOP })).not.toContain(sentence);
-    expect(surfacePrompt({ computer: "vm", browser: true }, { canSelect: true })).not.toContain(sentence);
+  it("says nothing of it to a bot only bots drive, or when the server doesn't ask", () => {
+    expect(surfacePrompt({ computer: "cloud", browser: true }, { botOpened: true, ownFiles: { platform: "win32" } })).not.toContain(sentence);
+    expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true })).not.toContain(sentence);
   });
 
   it("recognises a path only this computer's own disk has, by the platform it runs on", () => {
@@ -595,34 +471,17 @@ describe("files on this computer while the bot works elsewhere", () => {
     ]) expect(namesHostPath(command, "win32"), command).toBe(false);
     expect(namesHostPath("cat '/Users/ana/Library/Mobile Documents/notes.txt'", "darwin")).toBe(true);
     expect(namesHostPath("ls /home/cua/Users/x", "darwin")).toBe(false);
-    expect(namesHostPath("ls /home/ana/Documents", "linux")).toBe(true);
-    for (const command of ["ls /home/cua/workspace && ls /home/cua", "cd /home/cua&&ls", "cd /home/cua;ls", "(cd /home/cua)", "PATH=/home/cua:/usr/bin make", "ls /home/*"]) {
-      expect(namesHostPath(command, "linux"), command).toBe(false);
-    }
-    expect(namesHostPath("cat /home/cua.backup/x", "linux")).toBe(true);
     expect(namesHostPath(undefined, "win32")).toBe(false);
   });
 });
 
-describe("a vm_exec command that names this computer's own paths", () => {
-  const failed = { exitCode: 1, timedOut: false };
-  const ran = { exitCode: 0, timedOut: false };
-
-  it("runs as written when it only mentions one, so writing or passing such a path along is never refused", () => {
-    for (const [command, platform] of [
-      ["echo 'C:\\Users\\x' > notes.txt", "win32"], ["docker -v d:/data:/data alpine true", "win32"], ["printf a:/b", "win32"],
-      ["cat <<'EOF' > readme.md\nCopy it to /Users/you/Desktop\nEOF", "darwin"],
-    ] as const) {
-      expect(failedOnHostPath(command, ran, platform), command).toBe(false);
-    }
-  });
-
-  it("carries the switch only when the command failed and named such a path", () => {
-    expect(failedOnHostPath("mkdir \"C:\\Users\\ana\\OneDrive\\Reports\"", failed, "win32")).toBe(true);
-    expect(failedOnHostPath("ls /Users/ana/Desktop", { exitCode: 2 }, "darwin")).toBe(true);
-    expect(failedOnHostPath("ls /Users/ana/Desktop", { exitCode: 124, timedOut: true }, "darwin")).toBe(false);
-    expect(failedOnHostPath("ls /nope", failed, "darwin")).toBe(false);
-    expect(failedOnHostPath("ls /Users/ana/Desktop", failed, "linux")).toBe(false);
+describe("a bot set to a place that no longer exists", () => {
+  it.each(["vm", "local"] as const)("is told the %s place is unavailable on this system, and that screen-free work can go on", (place) => {
+    const note = retiredPlaceNote(place);
+    expect(note).toContain("bots can't use this computer on this system");
+    expect(note).toContain("no computer is mounted this turn");
+    expect(note).toContain("do not claim to have used it");
+    expect(surfacePrompt({ computer: null, browser: false }, { note })).toContain(note);
   });
 });
 

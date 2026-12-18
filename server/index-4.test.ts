@@ -484,9 +484,6 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/groups/${room.id}`, {
         defaultResponder: { kind: "mentions" },
       })).status).toBe(200);
-      expect((await api("PATCH", "/api/config", {
-        localVm: { mode: "per-bot", maxInstances: 2 },
-      })).status).toBe(200);
       const listGate = deferredGate();
       fx.managedBoatListGate = listGate;
       boatRouteCalls.length = 0;
@@ -504,9 +501,6 @@ describe("harness HTTP API", () => {
       const racedTurn = await api("POST", `/api/bots/${bot.id}/messages`, { text: "do not provision during deletion" });
       expect(racedTurn.status).toBe(409);
       expect(racedTurn.body.error).toMatch(/cloud computer is being changed/i);
-      const racedLocalVm = await api("POST", `/api/bots/${bot.id}/local-computer/run`, {});
-      expect(racedLocalVm.status).toBe(409);
-      expect(racedLocalVm.body.error).toMatch(/computer is being changed or deleted/i);
       expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "@Target do not race deletion" })).status).toBe(202);
       await expect.poll(async () => {
         const snapshot = (await api("GET", "/api/bots?messages=30")).body;
@@ -527,7 +521,6 @@ describe("harness HTTP API", () => {
       if (roomId) await api("DELETE", `/api/groups/${roomId}`).catch(() => undefined);
       if (botId) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
       if (guardBotId) await api("DELETE", `/api/bots/${guardBotId}`).catch(() => undefined);
-      await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } }).catch(() => undefined);
       await api("PUT", "/api/config", { box: { token: "" } });
       boatRouteCalls.length = 0;
     }

@@ -36,7 +36,6 @@ describe("isOwnScreenTool", () => {
   it("names DmzBot's own computer and browser tools, and the lent computer's", () => {
     expect(isOwnScreenTool("computer", "screenshot", own)).toBe(true);
     expect(isOwnScreenTool("browser", "agent_browser_screenshot", own)).toBe(true);
-    expect(isOwnScreenTool("agents", "shared_computer", own)).toBe(true);
     expect(isOwnScreenToolName("mcp__computer__screenshot", own)).toBe(true);
     expect(isOwnScreenToolName("mcp__browser__agent_browser_click", own)).toBe(true);
     expect(isOwnScreenToolName("mcp__agents__shared_computer", own)).toBe(true);

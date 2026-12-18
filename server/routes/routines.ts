@@ -4,7 +4,6 @@ import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } 
 import { standInAmong } from "../host/stand-in-guard.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { routineModelRefusal, type RoutineModelChecks } from "../routine-input.ts";
-import { routineLendRefusal } from "../routine-lending.ts";
 import { routineRunLimits } from "../routine-run-limits.ts";
 import { routineHistoryFor, routineRunsFor } from "../routine-run-window.ts";
 import type { Routine, RoutineManager } from "../routines.ts";
@@ -25,8 +24,6 @@ export interface RoutineRouteDeps {
     justMe(auth: RequestAuth, body: unknown, existingId?: string): unknown;
   };
   standIns(): ReadonlyMap<string, { name: string }>;
-  ownHomeOwner(auth: RequestAuth): boolean;
-  routineLending(): { enabled: boolean; computers: readonly { id: string; owner?: string }[] } | boolean;
   routineModelChecks: RoutineModelChecks;
   withRoutineWriter<T>(writer: string, work: () => T): T;
   actorKey(auth: Extract<RequestAuth, { kind: "session" }>): string;
@@ -56,7 +53,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const notYours = deps.teamRoutines.bodyRefusal(auth, body);
       const elsewhere = standInAmong(deps.standIns(), [(body as { botId?: unknown } | null)?.botId]);
       if (elsewhere) return { status: 409, error: elsewhere.error };
-      return hidden ? { status: 404, error: hidden } : notYours ?? routineLendRefusal(body, existing, deps.ownHomeOwner(auth), deps.routineLending() as never) ?? routineModelRefusal(body, deps.routineModelChecks, existing);
+      return hidden ? { status: 404, error: hidden } : notYours ?? routineModelRefusal(body, deps.routineModelChecks, existing);
     };
     if (path === "/api/routines" && method === "POST") {
       const body = await readBody(req as IncomingMessage);

@@ -78,14 +78,14 @@ export interface EnginePrestartDeps {
 
 
 /** What a launch started ahead may mount: DmzBot's own servers (the browser's lists through the harness and opens no
- * browser until a turn calls it), connected apps, the bot's own MCP servers, and this computer, whose driver acts only
- * on a call the turn's control check lets through. Not a team member's own apps, which only that member's turns mount. */
+ * browser until a turn calls it), connected apps and the bot's own MCP servers. Not a computer, and not a team member's own
+ * apps, which only that member's turns mount. */
 const STARTS_AHEAD = new Set(["agents", "phone", "data", "device", "email", "hooks", "custom", "customResultBudgets", "mcpApps", "browser",
-  "composio", "localComputer"]);
+  "composio"]);
 
 export function startsAhead(input: SendTurnInput): boolean {
   const mounted = input.integrations ?? {};
-  return Object.keys(mounted).every((name) => STARTS_AHEAD.has(name)) && (!mounted.localComputer || mounted.localComputer.scope === "local-computer")
+  return Object.keys(mounted).every((name) => STARTS_AHEAD.has(name))
     && !input.guestConfined && !input.linkLimited && !input.mcpFromUserConfig && input.toolScope === undefined;
 }
 

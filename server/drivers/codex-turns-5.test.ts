@@ -175,34 +175,6 @@ describe("CodexDriver turns (fake app-server)", () => {
     });
   });
 
-  it("stamps approvalScope on cards only when the turn controls this Mac", async () => {
-    await fx.create({ mode: "approval" });
-
-    await fx.instance.adapter.sendTurn({
-      threadId: "t-host-scope",
-      text: "clean up",
-      integrations: {
-        localComputer: { command: "/cua-driver", args: ["mcp"], env: {}, platform: "darwin", scope: "local-computer" },
-      },
-    });
-    const host = await fx.recorder.until((e) => e.type === "request.opened");
-    expect(host).toMatchObject({ approvalScope: "local-computer" });
-    await fx.instance.adapter.respondToRequest("t-host-scope", host.requestId!, { behavior: "allow" });
-    await fx.recorder.until((e) => e.type === "turn.completed");
-
-    await fx.instance.adapter.sendTurn({
-      threadId: "t-vm-scope",
-      text: "clean up",
-      integrations: {
-        localComputer: { command: process.execPath, args: ["/tmp/container-mcp.js"], env: {} },
-      },
-    });
-    const vm = await fx.recorder.until((e) => e.type === "request.opened" && e.threadId === "t-vm-scope");
-    expect((vm as { approvalScope?: string }).approvalScope).toBeUndefined();
-    await fx.instance.adapter.respondToRequest("t-vm-scope", vm.requestId!, { behavior: "allow" });
-    await fx.recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-vm-scope");
-  });
-
   it("auto-approves commands in fullAuto without opening a request", async () => {
     await fx.create({ mode: "approval", fullAuto: true });
     const dump = join(fx.scratch, "dump.json");

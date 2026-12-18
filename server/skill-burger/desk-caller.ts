@@ -1,13 +1,10 @@
-// How a Skill Burger run reaches the screen its own turn mounted. Security invariant: a driver computer (this computer, a
-// Local VM) is reached only through the turn's gated bridge, so the control gate and the person's consent apply to every
-// replayed call as to the bot's own; the cloud computer only through the server's own route. Both go with a token the
-// server minted from the turn's own capability and marked as a replay, so the gate count and the journals leave its calls
-// out; no engine ever holds it.
-import { ChatMcpClient } from "../drivers/chat-mcp-tools.ts";
+// How a Skill Burger run reaches the screen its own turn mounted. Security invariant: the cloud computer is reached only
+// through the server's own route, with a token the server minted from the turn's own capability and marked as a replay,
+// so the gate count and the journals leave its calls out; no engine ever holds it.
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import type { ComputerPlace } from "../../shared/skill-burger/format.ts";
 import { allowsTool } from "../../shared/tool-scope.ts";
-import { callOutcome, STEP_TIMEOUT_MS } from "../saved-steps/computer-client.ts";
+import { STEP_TIMEOUT_MS } from "../saved-steps/computer-client.ts";
 import type { CallOutcome, ComputerCaller } from "../saved-steps/resolve.ts";
 import type { TurnDesk } from "./desk.ts";
 
@@ -28,36 +25,10 @@ export interface DeskReach {
 const COMPUTER_SERVER = "computer";
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The place a turn's mounted computer is: this computer's gated proxy, a Local VM's bridge, or the cloud computer's. */
+/** The place a turn's mounted computer is, when a run can drive it: the cloud computer's bridge. */
 export function placeOf(computer: NonNullable<TurnDesk["computer"]>): ComputerPlace | null {
-  if (computer.scope === "local-computer" && computer.env.DMZ_CONTROL_URL) return "yourComputer";
-  if (computer.args[0] === SPAWNED_PROXIES.containerMcp && computer.env.DMZ_CONTROL_URL) return "localVm";
   if (computer.args[0] === SPAWNED_PROXIES.harnessMcp && computer.args[1] === COMPUTER_SERVER && computer.env.DMZ_HARNESS_URL && computer.env.DMZ_MCP_TOKEN_COMPUTER) return "cloud";
   return null;
-}
-
-async function openDriver(computer: NonNullable<TurnDesk["computer"]>, signal: AbortSignal): Promise<DeskSession> {
-  if (!computer.env.DMZ_CONTROL_URL || !computer.env.DMZ_CONTROL_TOKEN) throw new Error("this computer is not behind its control gate");
-  const client = new ChatMcpClient({ command: computer.command, args: computer.args, env: { ...computer.env, DMZ_COMPUTER_JOURNAL: "0" } }, true);
-  let listed: unknown[];
-  try {
-    listed = await client.tools(signal);
-  } catch (error) {
-    await client.close().catch(() => {});
-    throw error;
-  }
-  const names = listed.flatMap((tool) => (isRecord(tool) && typeof tool.name === "string" ? [tool.name] : []));
-  return {
-    tools: names.length ? new Set(names) : null,
-    async call(tool, args, callSignal) {
-      try {
-        return callOutcome(await client.call("tools/call", { name: tool, arguments: args }, callSignal, STEP_TIMEOUT_MS));
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : "the computer could not be reached" };
-      }
-    },
-    close: () => client.close(),
-  };
 }
 
 /** The cloud computer's answer as a call outcome: its text parts read as JSON where they are. */
@@ -94,26 +65,22 @@ function openCloud(computer: NonNullable<TurnDesk["computer"]>, fetchImpl: typeo
 }
 
 /** The turn's computer with its token swapped for a replay token, when the server mints them. */
-function replayComputer(turn: TurnDesk, computer: NonNullable<TurnDesk["computer"]>, place: ComputerPlace): NonNullable<TurnDesk["computer"]> {
+function replayComputer(turn: TurnDesk, computer: NonNullable<TurnDesk["computer"]>): NonNullable<TurnDesk["computer"]> {
   if (!turn.replay) return computer;
-  const key = place === "cloud" ? "DMZ_MCP_TOKEN_COMPUTER" : "DMZ_CONTROL_TOKEN";
-  const token = computer.env[key];
+  const token = computer.env.DMZ_MCP_TOKEN_COMPUTER;
   const marked = token ? turn.replay(token) : null;
   if (!marked) throw new Error("this turn's computer could not be reached for a repeat");
-  return { ...computer, env: { ...computer.env, [key]: marked } };
+  return { ...computer, env: { ...computer.env, DMZ_MCP_TOKEN_COMPUTER: marked } };
 }
 
 /** The run's reach into the computer its own turn mounted, or null when it mounted none this run can drive. */
-export function deskReach(turn: TurnDesk | null, deps: { fetch?: typeof fetch; openDriver?: typeof openDriver } = {}): DeskReach | null {
+export function deskReach(turn: TurnDesk | null, deps: { fetch?: typeof fetch } = {}): DeskReach | null {
   const computer = turn?.computer;
   const place = computer ? placeOf(computer) : null;
   if (!turn || !computer || !place) return null;
   return {
     place,
     allowed: (tools) => turn.approvalFull() && tools.every((name) => allowsTool(turn.toolScope, { kind: "mcp", server: COMPUTER_SERVER, name })),
-    open: async (signal) => {
-      const marked = replayComputer(turn, computer, place);
-      return place === "cloud" ? openCloud(marked, deps.fetch ?? fetch) : (deps.openDriver ?? openDriver)(marked, signal);
-    },
+    open: async () => openCloud(replayComputer(turn, computer), deps.fetch ?? fetch),
   };
 }

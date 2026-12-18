@@ -275,8 +275,6 @@ describe("CI outputs", () => {
       "server/parked-cards.e2e.test.ts",
       "server/places/place-new-bot.e2e.test.ts",
       "server/places/place-servers.e2e.test.ts",
-      "server/shared-computers.e2e.test.ts",
-      "server/shared-computers.gate.test.ts",
       "scripts/server-locale-plugin.test.ts",
       "server/server-lines.test.ts",
       "server/host/devs-reports.test.ts",

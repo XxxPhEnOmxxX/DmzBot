@@ -2,8 +2,6 @@ import type { Surface } from "../shared/wire.ts";
 import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
 import { placeRowText, type PlaceRow, type PlaceSource } from "../shared/place-view.ts";
-import { PLAIN_WORDS } from "./local-computer-guidance.ts";
-import { theirComputer, type LentPlatform } from "./lent-computers.ts";
 export type { Surface, PlaceSource };
 
 /** The bot's "Works on" setting; undefined = Auto. */
@@ -42,6 +40,12 @@ const NO_BROWSER_NOTE =
 
 const OFF_NOTE =
   " This bot's \"Works on\" setting is Off, so no computer and no built-in browser are mounted this turn: you cannot open a page, click, or type on any screen. If the user asks for something that needs one, tell them Works on is Off in this bot's settings — never claim you are opening a browser you do not have.";
+
+/** A bot still set to work on a Local VM or on This computer: neither exists on a server, so the turn goes on without a computer and says why. */
+export function retiredPlaceNote(place: "vm" | "local"): string {
+  const which = place === "vm" ? "its Private desktop on this server" : "the computer of the person who runs this server";
+  return ` This bot is set to work on ${which}, and bots can't use this computer on this system, so no computer is mounted this turn. Work that needs no screen can go ahead. If the request needs that computer, do not claim to have used it: say in one sentence that it is unavailable and that the person can choose another place for this bot to work.`;
+}
 
 export function computerSkippedNote(cause: string): string {
   const why = cause.trim().replace(/[\s.]+$/, "");
@@ -171,15 +175,6 @@ export function surfaceLabel(surface: Surface): string {
   }
 }
 
-/** This computer is the person's own: web work goes elsewhere first, and their first-use question is the harness's to ask. */
-const WEB_WORK_ORDER = "For web work such as finding, booking or looking something up, use, in this order:";
-const YOUR_COMPUTER_LAST =
-  " Use their own browser or screen only when the task needs their own signed-in session and nothing else works. Before your first action on it in a request, DmzBot asks them once whether you may, at every approval level except Full access: do not ask in chat yourself, and if they say no, finish another way. " + PLAIN_WORDS;
-const YOUR_COMPUTER_BESIDE_BROWSER =
-  ` This computer is the person's own: their screen, their apps and the browsers they are signed in to. ${WEB_WORK_ORDER} a connected app that does it, your built-in browser, a cloud computer if select_computer offers one.${YOUR_COMPUTER_LAST}`;
-const YOUR_COMPUTER_ALONE =
-  ` Everything you do on screen happens on this computer, which is the person's own: their screen, their apps and the browsers they are signed in to; there is no built-in browser of yours this turn. ${WEB_WORK_ORDER} a connected app that does it, web search and fetching pages, a cloud computer if select_computer offers one.${YOUR_COMPUTER_LAST} If you need the user to sign in, tell them it is on this computer.`;
-
 /** A connected app does a task more cheaply and surely than any screen, and one that is refused or broken is the person's
  * to fix: worked around on a screen, it stays broken and they never hear why. */
 const CONNECTED_APP_FIRST =
@@ -198,34 +193,7 @@ const ASK_TO_SWITCH = `explain the mismatch and ask the user to change where thi
 const REPORT_BACK = "tell the bot that gave you this job which place you need and end your turn, because no person watches this conversation";
 
 const SURFACE_AUTHORITY =
-  ` For browser and computer tasks, use DmzBot's mounted browser/computer tools first: inspect the target, perform the action, and verify its result before claiming success. Discover deferred tools by their server/name when needed. Do not substitute the provider's own desktop, a shell-launched browser, or another automation path for the selected DmzBot surface. Ordinary code and file tasks may still use their normal tools. Announcing an action is not performing it. A request naming another place does not move these tools: this computer is the user's host, Local VM is an isolated desktop, the cloud computer is remote, and the built-in browser is a separate browser. If the requested place differs from the mounted one, ${ASK_TO_SWITCH}; never act on a different computer or describe a host window as a VM.`;
-
-/** The one control that moves a bot onto this computer, in the app's own words (en.json chat.botScreen,
- * computer.simple.whereWorks, vm.dest.local). A bot left to guess sent the person to a "Settings → Computers" screen it made up. */
-export function whereWorksControl(bot: string): string {
-  return `open Bot's screen in this chat and choose This computer under “Where ${bot} works”`;
-}
-
-/** Each place as the person's Screen panel names it. */
-const PLACE_NAMES: Record<Surface, string> = {
-  cloud: "its Cloud desktop", vm: "its Private desktop", local: "This computer", browser: "the built-in Browser",
-};
-
-/** What a bot says and does when work needs this computer's own files but the turn works elsewhere. `canSelect`: this
- * turn may call select_computer, the switch the person allows with one tap; otherwise only the person's own choice moves
- * it. `botId`: the bot's own id, so a person's own request can keep This computer as its Works on through app_settings;
- * only such a turn hears it, since an allow-once tap or an automation is never a lasting choice. */
-export function thisComputerSwitch(input: { place: Surface | null; bot: string; canSelect: boolean; botId?: string }): string {
-  const where = input.place && input.place !== "local"
-    ? `This bot works on ${PLACE_NAMES[input.place]}, not on this computer.` : "This bot does not work on this computer this turn.";
-  const how = input.canSelect
-    ? `say so in one line, call select_computer with surface "local", then end your turn; the request continues on this computer by itself, and the person allows it with one tap unless they gave you Full access. If select_computer refuses, ask the person to ${whereWorksControl(input.bot)}`
-    : `ask the person to ${whereWorksControl(input.bot)}`;
-  const keep = input.canSelect && input.botId
-    ? ` When the person asks you to keep using this computer, also keep it there: app_settings set, id "bots.settings", value {"botId":"${input.botId}","computer":"local"}; it applies at once with Undo.`
-    : "";
-  return `${where} To use files on this computer, switch it to This computer: ${how}.${keep} No other setting or menu does this, so never name one.`;
-}
+  ` For browser and computer tasks, use DmzBot's mounted browser/computer tools first: inspect the target, perform the action, and verify its result before claiming success. Discover deferred tools by their server/name when needed. Do not substitute the provider's own desktop, a shell-launched browser, or another automation path for the selected DmzBot surface. Ordinary code and file tasks may still use their normal tools. Announcing an action is not performing it. A request naming another place does not move these tools: the cloud computer is remote, and the built-in browser is a separate browser. If the requested place differs from the mounted one, ${ASK_TO_SWITCH}; never act on a different computer.`;
 
 /** A path only this computer's own disk has, by the platform this server runs on; another place never has it. */
 const HOST_PATHS: Partial<Record<NodeJS.Platform, { pattern: RegExp; example: string }>> = {
@@ -239,43 +207,15 @@ export function namesHostPath(command: unknown, platform: NodeJS.Platform = proc
   return typeof command === "string" && Boolean(HOST_PATHS[platform]?.pattern.test(command));
 }
 
-/** A vm_exec command that failed and names such a path: only then does its result carry the switch to This computer.
- * A command that merely mentions one (writing it into a file, a volume flag) runs as written. */
-export function failedOnHostPath(command: unknown, result: { exitCode?: unknown; timedOut?: unknown }, platform: NodeJS.Platform = process.platform): boolean {
-  return Number(result.exitCode ?? 0) !== 0 && result.timedOut !== true && namesHostPath(command, platform);
-}
-
-/** On a server where This computer can be picked: a host path (or "my PC", when nothing is lent) is this computer, never the mounted place. */
-function ownFilesSentence(own: { bot: string; botId?: string; platform: NodeJS.Platform; desktopApp?: boolean }, place: Surface | null, canSelect: boolean,
-  lent?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>): string {
-  const example = HOST_PATHS[own.platform]?.example;
-  const unreachable = place ? `, which ${surfaceLabel(place)} cannot reach` : "";
-  const switchLine = thisComputerSwitch({ place, bot: own.bot, canSelect, ...(own.botId ? { botId: own.botId } : {}) });
-  // A person who lends this server a computer has their own files there too: "my PC" no longer names this computer. A
-  // server no desktop app runs (a VPS) can never be switched to This computer, so the lent computer is the only way.
-  if (lent?.length) {
-    return ` A file or folder at a path of this computer${example ? ` (a path such as ${example})` : ""} is on this computer${unreachable}. A file or folder on ${theirComputer(lent).theirs} is on that computer: reach it only through shared_computer, as above. When they don't say which computer a file is on, ask in one line.${own.desktopApp === false ? "" : ` ${switchLine}`}`;
-  }
-  return ` A file or folder on the person's own computer (${example ? `a path such as ${example}, ` : ""}their Desktop, Documents, Downloads or OneDrive, or "my PC") is on this computer${unreachable}, and it is never one of the shared computers. ${switchLine}`;
-}
-
-/** With the shared-computer tools, what the wording above says of every screen holds only for this turn's places. */
-const OWN_COMPUTER_WORDING: ReadonlyArray<readonly [RegExp | string, string]> = [
-  [/ Everything you do on screen happens (on|in) /, " The screen tools mounted this turn work $1 "],
-  ["there is no desktop computer this turn", "no desktop computer is mounted this turn"],
-  ["You cannot open apps, click, or inspect a screen through DmzBot.", "No place's tools can open apps, click, or inspect a screen this turn."],
-];
-
-/** The person's own computer, lent to this server, is never one of the places above: shared_computer reaches it,
- * whatever place the conversation has. */
-function ownComputerSentence(lent: ReadonlyArray<{ name: string; platform: LentPlatform | null }>, place: string | null): string {
-  const { theirs } = theirComputer(lent);
-  return ` ${theirs[0]!.toUpperCase()}${theirs.slice(1)} is reached only through shared_computer, never select_computer: when they ask for something on it, check list_shared_computers, then use shared_computer on it (computer_tools, then computer_call, for its apps and screen), whatever this conversation is pinned to. If list_shared_computers says this conversation can't use it, or that it doesn't lend what you need, say so in one sentence${place ? ` and don't do it on ${place} instead unless they ask` : ""}.`;
+/** Files on the person's own computer never reach this server unless attached: say so, rather than send the bot to a place that does not exist. */
+export function ownFilesSentence(platform: NodeJS.Platform = process.platform): string {
+  const example = HOST_PATHS[platform]?.example;
+  return ` A file or folder on the person's own computer (${example ? `a path such as ${example}, ` : ""}their Desktop, Documents, Downloads or OneDrive, or "my PC") is not reachable from here, and no setting or menu changes that, so never name one: ask the person to attach the file to this conversation.`;
 }
 
 /** How to choose a computer on a turn that may: the same for every such turn, so it can sit in the cached half of the
  * system prompt (computerSelectionPrompt) while a turn says only that it may (SELECTION_HERE). */
-const SELECTION_RULES = " For a screen task, use select_computer with no arguments when you need to see the actual available targets, and pick the requested place from its result; if the user left the place open, use a suitable available target or surface auto instead of asking them to operate the menu. Browser-only work can stay in Browser; when it needs desktop apps or capabilities the current Browser lacks, select an available Local VM without asking the user to switch it manually. Choose before acting, and do not repeat completed actions if the task continues elsewhere. DmzBot can start an existing configured computer and highlight the selected target; if the right tools are already mounted, use them directly. On a pending switch, end this turn: the original request resumes automatically with the new tools, and then you must carry out the task. Ask for input only for a genuine blocker (missing setup, a required sign-in, an approval). Never silently replace an explicitly requested VM with the host desktop. If no suitable computer is running but its provider is configured, select_computer can provision one for this computer task; reuse existing resources first, and never provision just for ordinary chat or inspection.";
+const SELECTION_RULES = " For a screen task, use select_computer with no arguments when you need to see the actual available targets, and pick the requested place from its result; if the user left the place open, use a suitable available target or surface auto instead of asking them to operate the menu. Browser-only work can stay in Browser; when it needs desktop apps or capabilities the current Browser lacks, select an available computer without asking the user to switch it manually. Choose before acting, and do not repeat completed actions if the task continues elsewhere. DmzBot can start an existing configured computer and highlight the selected target; if the right tools are already mounted, use them directly. On a pending switch, end this turn: the original request resumes automatically with the new tools, and then you must carry out the task. Ask for input only for a genuine blocker (missing setup, a required sign-in, an approval). If no suitable computer is running but its provider is configured, select_computer can provision one for this computer task; reuse existing resources first, and never provision just for ordinary chat or inspection.";
 const SELECTION_HERE = " This turn you may choose where to work with select_computer, by your rules for choosing a computer.";
 
 /** The standing half of choosing a computer, for a bot whose turns may choose; SELECTION_HERE says which turns do. */
@@ -284,25 +224,17 @@ export function computerSelectionPrompt(): string {
 }
 
 /** Built from what was actually mounted, never from the setting, so the model is only told about tools it can call.
- * `lentToServer`: the person's computers lent to this server (newest first), for a person who lends it a computer. */
+ */
 export function surfacePrompt(
   mounted: MountedSurfaces,
   opts: { pinned?: Surface | null; note?: string; canSelect?: boolean; selectionRules?: boolean; botOpened?: boolean;
-    lentToServer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
-    /** The bot's Works on is Auto: no place of its own was chosen (Off refuses the lent screen, and a chosen place is the person's). */
-    worksOnAuto?: boolean;
-    /** This computer can be picked for this bot here: its name, the platform this server runs on, and whether the desktop
-     * app runs this server (false: a server no app launched, whose This computer no bot can use). */
-    thisComputer?: { bot: string; botId?: string; platform: NodeJS.Platform; desktopApp?: boolean } } = {},
+    /** A path on the person's own computer is not reachable from this server: the platform it runs on, for the example. */
+    ownFiles?: { platform: NodeJS.Platform } } = {},
 ): string {
   const reportBack = opts.botOpened && !opts.canSelect;
   const computer = mounted.computer ? surfaceLabel(mounted.computer) : null;
   let text = "";
-  if (mounted.computer === "local") {
-    text = mounted.browser
-      ? ` Two surfaces are mounted this turn: the built-in browser (the browser server's browser_navigate, browser_snapshot, browser_click, browser_fill and friends) and this computer (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → this computer tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or this computer.${YOUR_COMPUTER_BESIDE_BROWSER}`
-      : YOUR_COMPUTER_ALONE;
-  } else if (computer && mounted.browser) {
+  if (computer && mounted.browser) {
     // The two browsers usually share no cookies: "Web tasks → the built-in browser" alone sent a bot whose site was
     // signed in on the computer to a signed-out tab, where it asked the person to sign in again.
     text =
@@ -327,15 +259,6 @@ export function surfacePrompt(
   if (opts.canSelect && !computer && !mounted.browser) text += " No computer or browser tools are mounted yet; select_computer is the way to connect them before screen work, not a reason to claim you already performed it.";
   if (computer || mounted.browser) text += CONNECTED_APP_FIRST;
   if (computer || mounted.browser) text += " For online research, use the selected DmzBot browser when a search service is unavailable. A failed tool proves only that this attempt failed, not that every browser is unavailable. Inspect the current page after navigation; report a sign-in page, redirect or error as such. A completed model turn is not proof that the user's task succeeded.";
-  if (opts.lentToServer?.length) {
-    for (const [nowhere, places] of OWN_COMPUTER_WORDING) text = text.replace(nowhere, places);
-    text += ownComputerSentence(opts.lentToServer, computer);
-    // With no place chosen, "select_computer is the way to connect them" read as the way to the lent computer too, and a
-    // bot asked for desktop apps selected a Local VM that was never set up.
-    if (opts.worksOnAuto && !computer && !opts.pinned) text += ` No other computer is set for this conversation: for desktop apps, use ${theirComputer(opts.lentToServer).theirs} through shared_computer, and don't select a Local VM or another place for it unless they ask.`;
-  }
-  if (opts.thisComputer && !reportBack && mounted.computer !== "local") {
-    text += ownFilesSentence(opts.thisComputer, mounted.computer, Boolean(opts.canSelect), opts.lentToServer);
-  }
+  if (opts.ownFiles && !reportBack) text += ownFilesSentence(opts.ownFiles.platform);
   return text + (opts.note ?? "");
 }

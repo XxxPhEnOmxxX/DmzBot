@@ -77,7 +77,7 @@ const LATER_OR_SETUP: ReadonlySet<string> = new Set([
   "POST /api/internal/threads", "POST /api/internal/post-to-room", "POST /api/internal/retry-thread", "POST /api/internal/trigger-requests",
   "POST /api/internal/manage-room", "POST /api/internal/waits", "POST /api/internal/profile-requests", "POST /api/internal/model-requests",
   "POST /api/internal/team-setup-requests", "POST /api/internal/bot-deletion-requests", "POST /api/internal/create-bot",
-  "POST /api/internal/skills/stage", "POST /api/internal/mcp-servers", "POST /api/internal/shared-computers", "POST /api/internal/connectors/request",
+  "POST /api/internal/skills/stage", "POST /api/internal/mcp-servers", "POST /api/internal/connectors/request",
   "POST /api/internal/browser/mcp", "POST /api/internal/computer/mcp", "GET /api/internal/computer-control", "POST /api/internal/computer-control",
   "POST /api/internal/computer/journal", "POST /api/internal/data/mcp",
   "POST /api/internal/memory", "POST /api/internal/memory/log", "POST /api/internal/team-memory",
