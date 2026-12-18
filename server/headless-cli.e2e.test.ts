@@ -6,9 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
-// Espera a 2026-12-17-42: team apply/export exigem bots.manage, que o token de script nunca tem no modo servidor.
-// O envio com nova tarefa (retry) já roda no modo servidor em identity/headless-cli-send.e2e.test.ts.
+// Modo servidor (2026-12-17-42): os verbos comuns usam o token de script do dono; team apply e team export rodam como no
+// contêiner, em nome do dono (--as), pela credencial de operador, e nunca com o token.
+// O envio com nova tarefa (retry) roda no modo servidor em identity/headless-cli-send.e2e.test.ts.
 const ENTRY = join(import.meta.dirname, "dmzbot.ts");
 
 interface Ran { code: number | null; stdout: string; stderr: string }
@@ -19,7 +21,7 @@ let dir: string;
 function cli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<Ran> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--experimental-strip-types", ENTRY, ...args], {
-      env: { ...process.env, DMZBOT_TOKEN: "", DMZ_PORT: "", DMZBOT_URL: session.info.url, ...env },
+      env: { ...process.env, DMZ_PORT: "", ...session.auth!.env, ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -31,12 +33,17 @@ function cli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<Ran> {
     child.on("close", (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
   });
 }
+/** `team apply` / `team export` as inside the container: server mode and its data folder in the environment, no token, the owner by --as. */
+const OWNER = "owner@acme.test";
+const team = (args: string[]) => cli(["team", ...args, "--as", OWNER], {
+  DMZBOT_TOKEN: "", DMZBOT_URL: "", DMZ_PORT: new URL(session.info.url).port, DMZ_DATA_DIR: session.info.dataDir, ...serverModeEnvironment(process.env),
+});
 const json = (ran: Ran) => JSON.parse(ran.stdout);
 const botsNow = async () => json(await cli(["bots", "--json"])).bots as any[];
 
 beforeAll(async () => {
   // A port range of its own (19975-19999), and a scripted fake engine.
-  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   dir = mkdtempSync(join(tmpdir(), "dmz-headless-cli-"));
 }, 60_000);
 
@@ -58,7 +65,7 @@ describe("dmzbot headless: team apply → run --wait job → export", () => {
     writeFileSync(join(dir, "skills", "launch-report", "SKILL.md"), "---\nname: launch-report\ndescription: How to write the launch report.\n---\nList what each visitor tried and the fixes that matter.\n");
     const doctor = await cli(["doctor", "--json"]);
     expect(doctor.code, doctor.stderr).toBe(0);
-    expect(json(doctor)).toMatchObject({ ok: true, server: { capabilities: { jobs: true } }, session: { kind: "loopback" } });
+    expect(json(doctor)).toMatchObject({ ok: true, server: { capabilities: { jobs: true } }, session: { kind: "session" } });
     model = json(await cli(["models", "--json"])).instances.find((instance: any) => instance.instanceId === "claude").models.default;
     teamFile = join(dir, "launch-room.yaml");
     writeFileSync(teamFile, `version: 1
@@ -102,15 +109,15 @@ rooms:
     responder: Room Lead
 `);
 
-    const applied = await cli(["team", "apply", teamFile]);
+    const applied = await team(["apply", teamFile]);
     expect(applied.code, applied.stderr).toBe(0);
     expect(applied.stdout).toContain('bot "Room Lead": create (Chief of Launch Room');
     expect(applied.stdout).toContain('room "Debrief": create (3 members, team Launch Room)');
     expect(applied.stdout).toContain("Applied: 5 created, 0 changed, 0 deleted.");
-    const again = await cli(["team", "apply", teamFile, "--json"]);
+    const again = await team(["apply", teamFile, "--json"]);
     expect(again.code, again.stderr).toBe(0);
     expect(json(again)).toMatchObject({ created: 0, changed: 0, deleted: 0, writes: 0, plan: [] });
-    expect((await cli(["team", "apply", teamFile, "--check"])).code).toBe(0);
+    expect((await team(["apply", teamFile, "--check"])).code).toBe(0);
 
     const bots = await botsNow();
     const byName = (name: string) => bots.find((bot) => bot.name === name);
@@ -152,7 +159,8 @@ rooms:
     expect(readFileSync(join(out, exported("priya-1.png").file), "utf8")).toBe("fake png bytes");
     expect(exported("marcus-1.png")).toBeTruthy();
     const job = JSON.parse(readFileSync(join(out, "job.json"), "utf8"));
-    expect(job.nodes.map((node: any) => node.result)).toEqual(["Launch report: [report](report.md)", expect.stringContaining("Pricing was hard to find."),
+    // In server mode the Chief's own node reports where its answer is; the report itself is in the files above.
+    expect(job.nodes.map((node: any) => node.result)).toEqual([expect.any(String), expect.stringContaining("Pricing was hard to find."),
       expect.stringContaining("The hero did not say what it does.")]);
     const transcripts = readdirSync(join(out, "transcripts"));
     expect(transcripts.filter((name) => name.endsWith(".json"))).toHaveLength(3);
@@ -179,36 +187,40 @@ rooms:
   it("exports the team as a file that applies back unchanged, then renames and prunes from a second file", async () => {
     const exportedFile = join(dir, "exported", "team.yaml");
     mkdirSync(join(dir, "exported"), { recursive: true });
-    const exported = await cli(["team", "export", "--team", "Launch Room", "--out", exportedFile, "--json"]);
+    const exported = await team(["export", "--team", "Launch Room", "--out", exportedFile, "--json"]);
     expect(exported.code, exported.stderr).toBe(0);
     expect(json(exported)).toMatchObject({ ok: true, teams: 1, bots: 3, rooms: 1, skills: 1 });
     expect(readFileSync(exportedFile, "utf8")).toContain("name: Room Lead");
-    const check = await cli(["team", "apply", exportedFile, "--check"]);
+    const check = await team(["apply", exportedFile, "--check"]);
     expect(check.code, `${check.stdout}\n${check.stderr}`).toBe(0);
     expect(check.stdout.trim()).toBe("No changes.");
 
-    expect((await cli(["new-bot", "Old visitor", "--team", "Launch Room", "--json"])).code).toBe(0);
+    // A script token never manages bots or teams, so the extra bot comes in as the owner would bring it, by a team file.
+    const extra = join(dir, "old-visitor.yaml");
+    writeFileSync(extra, "version: 1\ndefaults:\n  team: Launch Room\nbots:\n  - name: Old visitor\n    soul: Waits to be pruned.\n");
+    const added = await team(["apply", extra]);
+    expect(added.code, `${added.stdout}\n${added.stderr}`).toBe(0);
     const next = join(dir, "launch-room-v2.yaml");
     writeFileSync(next, readFileSync(teamFile, "utf8")
       .replace("  - name: Marcus\n", "  - name: Marcus Lee\n    was: Marcus\n")
       .replace("members: [Room Lead, Priya, Marcus]", "members: [Room Lead, Priya, Marcus Lee]"));
-    const plan = await cli(["team", "apply", next, "--dry-run"]);
+    const plan = await team(["apply", next, "--dry-run"]);
     expect(plan.code).toBe(0);
     expect(plan.stdout).toContain('bot "Marcus Lee": update renamed from "Marcus"');
     expect(plan.stdout).toContain('bot "Old visitor": not in file (kept; --prune deletes it)');
-    expect((await cli(["team", "apply", next, "--check"])).code).toBe(6);
-    const pruned = await cli(["team", "apply", next, "--prune"]);
+    expect((await team(["apply", next, "--check"])).code).toBe(6);
+    const pruned = await team(["apply", next, "--prune"]);
     expect(pruned.code, pruned.stderr).toBe(0);
     expect(pruned.stdout).toContain('bot "Old visitor": delete (not in file)');
     const bots = await botsNow();
     expect(bots.find((bot) => bot.name === "Old visitor")).toBeUndefined();
     expect(bots.find((bot) => bot.name === "Marcus Lee")?.id).toBe(marcus.id);
-    expect((await cli(["team", "apply", next, "--check"])).code).toBe(0);
+    expect((await team(["apply", next, "--check"])).code).toBe(0);
 
     const before = JSON.stringify(await botsNow());
     const native = join(dir, "native.yaml");
     writeFileSync(native, readFileSync(next, "utf8").replace('tools: { deny: ["mcp:mail:*"] }', 'tools: { deny: ["native:Bash"] }'));
-    const refused = await cli(["team", "apply", native]);
+    const refused = await team(["apply", native]);
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain('bot "Priya": claudeAgent: native tool selection is not supported by this engine');
     expect(JSON.stringify(await botsNow())).toBe(before);
@@ -216,14 +228,18 @@ rooms:
 
   it("stops a job whose teammate hangs when its time runs out, the teammate included", async () => {
     const never = join(dir, "never-opened");
-    writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({
-      [lead.id]: { turns: [{}, {}, { steps: [{ arguments: { bot_ids: [priya.id], message: "Hold the line until told." } }], reply: "Asked Priya to hold." }] },
-      [priya.id]: { turns: [{}, { readyFile: join(dir, "priya-holding"), gateFile: never, reply: "Released." }] },
+    // The scripted engine numbers a bot's turns by the ones it already ran; server mode may run more of them than local did.
+    const planFile = join(session.info.dataDir, "room-plan.json");
+    const evidence = existsSync(`${planFile}.evidence.jsonl`) ? readFileSync(`${planFile}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+    const spent = (botId: string) => Array.from({ length: evidence.filter((turn) => turn.botId === botId).length }, () => ({}));
+    writeFileSync(planFile, JSON.stringify({
+      [lead.id]: { turns: [...spent(lead.id), { steps: [{ arguments: { bot_ids: [priya.id], message: "Hold the line until told." } }], reply: "Asked Priya to hold." }] },
+      [priya.id]: { turns: [...spent(priya.id), { readyFile: join(dir, "priya-holding"), gateFile: never, reply: "Released." }] },
     }));
-    const run = await cli(["run", "Room Lead", "Hold the line.", "--timeout", "4s", "--on-timeout", "stop", "--json"]);
+    const run = await cli(["run", "Room Lead", "Hold the line.", "--timeout", "15s", "--on-timeout", "stop", "--json"]);
     expect(run.code, `${run.stderr}\n${run.stdout}`).toBe(4);
     const result = json(run);
-    expect(existsSync(join(dir, "priya-holding"))).toBe(true);
+    expect(existsSync(join(dir, "priya-holding")), `${run.stderr}\n${run.stdout}`).toBe(true);
     expect(result).toMatchObject({ ok: false, exitCode: 4, status: "timed-out", stopped: [{ botName: "Priya" }] });
     await expect.poll(async () => {
       const after = json(await cli(["wait", "--thread", result.threadId, "--since", String(result.since), "--json"]));

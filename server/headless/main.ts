@@ -14,7 +14,7 @@ import { botsVerb, computersVerb, statusVerb, stopVerb, threadsVerb } from "./fl
 import { loginVerb, logoutVerb, serversVerb, useVerb, whoamiVerb } from "./login.ts";
 import { askOnTerminal, openInBrowser, terminalPresent } from "./prompt.ts";
 import { SavedServers, type SecurityRunner } from "./saved-servers.ts";
-import { teamApplyVerb, teamExportVerb } from "./team-apply.ts";
+import { operatorTeamVerb, type OperatorDeps } from "./team-operator.ts";
 import { tokenVerb } from "./token.ts";
 
 const T = "TARGET is a bot or room by name or id, or --bot ID, --channel ID, --thread ID; --task ID picks one of its conversations.";
@@ -123,14 +123,15 @@ dmzbot computers sleep BOT            put it to sleep; it wakes when the bot nee
   The server's live events, one JSON line each: messages, threads, bots and rooms, or the kinds --kind names
   (--kind message,runtime adds token-level events to messages).
   --job follows the threads of one conversation's job; --until-settled ends with it.`,
-  team: "dmzbot team apply FILE | team export --out FILE   (see help team apply, help team export)",
-  "team apply": `dmzbot team apply FILE [--dry-run | --check] [--prune] [--rotate-secrets] [--wait-idle 2m]
+  team: "dmzbot team apply FILE --as EMAIL | team export --out FILE --as EMAIL   (see help team apply, help team export)",
+  "team apply": `dmzbot team apply FILE|- --as EMAIL [--dry-run | --check] [--prune] [--rotate-secrets] [--wait-idle 2m]
+  Runs only inside the server container, on behalf of that person (docker compose exec dmz dmzbot team apply ...); - reads the file from the standard input.
   Make the workspace match a team file (YAML or JSON): teams and briefs, bots, skills, Chiefs,
   rooms and engines. Prints the plan, then applies it; a second apply prints "No changes.".
   --dry-run only prints the plan; --check exits 6 if anything would change. --prune deletes bots
   and rooms the file leaves out, in teams marked prune: true. Keys come from { env } or { file },
   and a key already set is kept unless --rotate-secrets. docs/headless-cli.md has the format.`,
-  "team export": "dmzbot team export [--team NAME]… --out FILE\n  Write the workspace (or some teams) as a team file; skills go beside it, keys as placeholders,\n  and a key written into a soul, brief or skill is taken out.",
+  "team export": "dmzbot team export [--team NAME]… --out FILE|- --as EMAIL\n  Runs only inside the server container, on behalf of that person; - writes the file to the standard output, without skills.\n  Write the workspace (or some teams) as a team file; skills go beside it, keys as placeholders,\n  and a key written into a soul, brief or skill is taken out.",
   engine: "dmzbot engine set KIND … | engine list   (see help engine set)",
   "engine set": `dmzbot engine set KIND (--key-env VAR | --key-file FILE) [--base-url URL] [--only-claude-api] [--install] [--rotate] [--dry-run]
   Give the workspace an engine key: claude, openai, openrouter, openai-compatible, xai, groq, greenference, modelgo, mistral or cerebras.
@@ -169,12 +170,14 @@ export interface HeadlessOptions {
   interactive?: boolean;
   confirm?: (question: string) => Promise<boolean>;
   openBrowser?: (url: string) => Promise<boolean>;
+  /** Tests: where `team apply|export --as` finds identity.db. */
+  operator?: OperatorDeps;
 }
 
 const VERBS: Record<string, (ctx: VerbContext) => Promise<VerbOutcome>> = {
   doctor, bots: list, channels: list, models: list, messages, send, "send-channel": send, run: runVerb, wait: waitVerb,
   interrupt, "new-bot": newBot, "new-channel": newChannel, "set-model": setModel, edit, export: exportVerb, events: eventsVerb,
-  "team apply": teamApplyVerb, "team export": teamExportVerb, "engine set": engineVerb, "engine list": engineVerb, connect: connectVerb,
+  "engine set": engineVerb, "engine list": engineVerb, connect: connectVerb,
   "token create": tokenVerb, "token list": tokenVerb, "token revoke": tokenVerb,
   login: loginVerb, logout: logoutVerb, whoami: whoamiVerb, use: useVerb, servers: serversVerb, status: statusVerb,
   "bots list": list, "bots get": botsVerb, "bots delete": botsVerb, "bots pause": botsVerb, "bots resume": botsVerb, "bots stop": botsVerb,
@@ -213,8 +216,12 @@ async function execute(argv: readonly string[], options: HeadlessOptions, io: He
     confirm: options.confirm ?? ((question) => askOnTerminal(question, io)),
     openBrowser: options.openBrowser ?? openInBrowser,
   };
+  const teamVerb = parsed.verb === "team apply" || parsed.verb === "team export";
+  const openForOperator = (operatorCredential: string) => openClient(parsed.flags, { env, ...(options.callTool ? { callTool: options.callTool } : {}),
+    ...(options.request ? { request: options.request } : {}), operatorCredential }, true).then((opened) => (client = opened));
   try {
-    return { outcome: await VERBS[parsed.verb]!(ctx), output, ...(client ? { client } : {}) };
+    const outcome = teamVerb ? await operatorTeamVerb(ctx, openForOperator, options.operator) : await VERBS[parsed.verb]!(ctx);
+    return { outcome, output, ...(client ? { client } : {}) };
   } catch (error) {
     throw await explain(error, client?.baseUrl, { botShell, ...(client ? { identity: client.identity } : {}) });
   }

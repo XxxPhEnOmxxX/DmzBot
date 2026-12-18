@@ -10239,6 +10239,8 @@
   "audit.event.owner.replaced": "{actor} replaced the owner {target}",
   "audit.event.setup.done": "{actor} finished the first setup",
   "audit.event.setup.password": "{actor} set the password during setup",
+  "audit.event.team.applied": "{actor} applied a team file from the server container",
+  "audit.event.team.exported": "{actor} exported the team to a file from the server container",
   "audit.actor.cli": "Command line",
   "audit.actor.system": "Server",
   "audit.target.someone": "someone",

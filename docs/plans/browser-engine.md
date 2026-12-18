@@ -269,6 +269,16 @@ included), and for any bot whose work depends on a page that silently fails.
   unknown.
   Every text a step keeps is scrubbed of held secrets and key-shaped strings.
   Step numbers are unique across the instance.
+  In server mode the same steps are written by the server's own Chrome
+  (`server/browser/steps.ts`, 2026-12-18-06): same lines, pictures, sentence,
+  masks and store, so listing, retention, deleting with the conversation and the
+  tar serve both engines. It reads the page only with commands
+  `server/browser/cdp/policy.ts` allows (an evaluation in the isolated world,
+  DOM quads, `Page.captureScreenshot`): never the Runtime or Console domains, so
+  a step's health holds failed requests and the Log domain's lines but no
+  uncaught errors or console lines, and the marker is drawn in the picture's own
+  pixels (the picture is one pixel per CSS pixel). `hover`, `drag`, `upload`
+  and `dialog` record nothing, as before.
 - **The store** (`server/browser-evidence.ts`):
   `DATA_DIR/evidence/<thread>/<generation>/steps.jsonl` and
   `step-NNNNNN.jpg`, 0700/0600. Deleted with the conversation, after 30 days,

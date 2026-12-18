@@ -13,7 +13,7 @@ export const AUDIT_EVENTS = {
     "email.change-requested", "email.changed", "policy.changed", "smtp.changed",
   ],
   tokens: ["token.created", "token.revoked"],
-  cli: ["owner.setup-link", "owner.recover-link", "owner.replaced", "setup.done", "setup.password"],
+  cli: ["owner.setup-link", "owner.recover-link", "owner.replaced", "setup.done", "setup.password", "team.applied", "team.exported"],
   agents: ["agents.work-paused", "agents.work-resumed", "agents.work-taken", "agents.address-added", "agents.address-changed", "agents.address-removed"],
 } as const satisfies Record<AuditGroup, readonly string[]>;
 

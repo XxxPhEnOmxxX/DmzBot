@@ -6,7 +6,7 @@ import { createRouteTable } from "./route-match.ts";
 import { ROUTE_PERMISSIONS, type RouteEntry, type RouteRule } from "./route-permissions.ts";
 
 export type Caller =
-  | { kind: "person"; permissions: ReadonlySet<Permission>; credential: "browser" | "token" }
+  | { kind: "person"; permissions: ReadonlySet<Permission>; credential: "browser" | "token" | "operator" }
   /** A live turn of a bot, by its bearer: a credential for the internal routes alone. */
   | { kind: "turn" }
   | { kind: "stranger" };
@@ -45,6 +45,8 @@ export function judgeRoute(method: string, path: string, caller: Caller): Verdic
   if (rule === "turn") return judgeTurn(method, path, caller, entry);
   if (caller.kind === "stranger" || caller.kind === "turn") return { allow: false, status: 401 };
   if (rule === "account") return caller.credential === "browser" ? { allow: true, entry } : { allow: false, status: 403, code: "permission" };
+  // Security invariant: an operator credential (dmzbot team apply|export) makes no token and touches no account, session or reauth.
+  if (caller.credential === "operator" && (needed(rule)?.includes("tokens.create") || entry.also === "tokens.create")) return { allow: false, status: 403, code: "permission", permission: "tokens.create" };
   if (rule === "base" || entry.ownerToo) return { allow: true, entry };
   const wanted = needed(rule)!;
   if (!wanted.some((permission) => caller.permissions.has(permission))) return { allow: false, status: 403, code: "permission", permission: wanted[0] };

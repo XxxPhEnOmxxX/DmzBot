@@ -134,14 +134,18 @@ export function serverFolder(raw: string): string | undefined {
 }
 
 /** Every problem is a usage error (exit 2) that names where it is. */
-export function loadTeamFile(path: string): TeamFile {
+/** `source` is the file's text when it did not come from a file (`-`, the standard input); YAML reads JSON too. */
+export function loadTeamFile(path: string, source?: string): TeamFile {
   const file = resolve(path);
   const dir = dirname(file);
   let raw: string;
-  try {
-    raw = readFileSync(file, "utf8");
-  } catch (error) {
-    throw usageError(`${path} could not be read (${(error as NodeJS.ErrnoException).code ?? "error"})`);
+  if (source !== undefined) raw = source;
+  else {
+    try {
+      raw = readFileSync(file, "utf8");
+    } catch (error) {
+      throw usageError(`${path} could not be read (${(error as NodeJS.ErrnoException).code ?? "error"})`);
+    }
   }
   let data: unknown;
   try {
