@@ -537,3 +537,12 @@ describe("prepareWidgetPress", () => {
     expect(fake.patchMessage).not.toHaveBeenCalled();
   });
 });
+
+describe("mcp_app", () => {
+  it("hands the turn that made the call to the MCP side, which a server each person connects is given to", async () => {
+    const recordMcpAppCall = vi.fn(async () => ({ ok: true as const, messageId: "m1" }));
+    const store = { groupByThread: () => undefined, messagesFor: () => [], appendMessage: () => { throw new Error("unused"); }, patchMessage: () => null } as unknown as AgentCardStore;
+    await createAgentCard({ store, bot: { id: "b1", name: "Scout", color: "blue" }, threadId: "t1", generation: "g-7", input: { tool: "mcp_app" }, apps: { createAppCard: vi.fn(), recordMcpAppCall } as never });
+    expect(recordMcpAppCall).toHaveBeenCalledWith(expect.objectContaining({ threadId: "t1", generation: "g-7" }));
+  });
+});

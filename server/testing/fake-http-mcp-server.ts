@@ -148,6 +148,8 @@ export interface FakeHttpMcp {
   initializes: unknown[];
   /** the uri of every resources/read */
   reads: string[];
+  /** the Authorization header of each resources/read, in the order of `reads` */
+  readAuthorizations: (string | undefined)[];
   close(): Promise<void>;
 }
 
@@ -174,6 +176,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
   const replies: unknown[] = [];
   const initializes: unknown[] = [];
   const reads: string[] = [];
+  const readAuthorizations: (string | undefined)[] = [];
   let replied: (() => void) | undefined;
   const ask = () => {
     const waiting = new Promise<void>((resolve) => { replied = resolve; });
@@ -311,6 +314,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
         delayedToolsLists += 1;
         await delayed;
       }
+      if (frame.method === "resources/read" && options.resources) readAuthorizations.push(req.headers.authorization);
       let answer: object | null = answerFor(frame);
       if (!answer && options.strictInitialize && typeof frame.method === "string" && frame.id !== undefined) {
         answer = { jsonrpc: "2.0", id: frame.id, error: { code: -32601, message: `Method not found: ${frame.method}` } };
@@ -368,6 +372,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
     replies,
     initializes,
     reads,
+    readAuthorizations,
     setTools: (next) => { tools = next; },
     close: () => new Promise<void>((resolve) => {
       server.closeAllConnections();

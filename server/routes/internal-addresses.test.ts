@@ -1,0 +1,100 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { describe, expect, it, vi } from "vitest";
+
+import type { InternalAddress } from "../internal-addresses.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { createInternalAddressRoutes } from "./internal-addresses.ts";
+import { PASS } from "./pass.ts";
+
+const person = (permissions: string[], extra: object = {}) =>
+  ({ kind: "session", principal: { permissions: new Set(permissions) }, session: { userId: "u1", ...extra } }) as unknown as RequestAuth;
+const admin = person(["agents.network"]);
+
+function setup(start: InternalAddress[] = []) {
+  let entries = start;
+  const record = vi.fn();
+  const changed = vi.fn();
+  const resolve = vi.fn(async (host: string) => (host === "postiz.local" ? [{ address: "10.0.0.5" }] : []));
+  const route = createInternalAddressRoutes({ entries: () => entries, save: (next) => { entries = next; }, record, changed, resolve, ownPort: (port) => port === 8799 });
+  const call = async (method: string, body?: object, auth: RequestAuth = admin, path = "/api/agent-addresses") => {
+    const out: { status?: number; body?: any } = {};
+    const result = await route({
+      req: { headers: { "content-type": "application/json" } } as unknown as IncomingMessage,
+      res: { setHeader() {} } as unknown as ServerResponse,
+      url: new URL(`http://x${path}`), path, method, auth,
+      json: ((_res: unknown, status: number, value: unknown) => { out.status = status; out.body = value; }) as never,
+      readBody: (async () => body) as never,
+    });
+    return result === PASS ? "pass" as const : out;
+  };
+  return { call, record, changed, entries: () => entries };
+}
+
+const saved: InternalAddress = { use: "apps", scheme: "https", host: "postiz.local", port: 4007, addresses: ["10.0.0.5"] };
+
+describe("/api/agent-addresses", () => {
+  it("starts empty and leaves other paths alone", async () => {
+    const { call } = setup();
+    expect(await call("GET")).toEqual({ status: 200, body: { entries: [] } });
+    expect(await call("GET", undefined, admin, "/api/agent-addresses-x")).toBe("pass");
+  });
+
+  it("is only for who holds agents.network, signed in", async () => {
+    const { call, entries } = setup([saved]);
+    for (const auth of [person(["connectors.manage", "server.manage"]), person(["agents.network"], { token: true })]) {
+      for (const method of ["GET", "POST", "PUT", "DELETE"]) {
+        expect((await call(method, { use: "apps", address: "http://127.0.0.1:4000" }, auth)) as { status: number }).toMatchObject({ status: 403 });
+      }
+    }
+    expect(entries()).toEqual([saved]);
+  });
+
+  it("adds an exact address with what it resolves to, and records it", async () => {
+    const { call, record, changed, entries } = setup();
+    expect(await call("POST", { use: "apps", address: "https://postiz.local:4007" })).toEqual({ status: 200, body: { entries: [{ use: "apps", address: "https://postiz.local:4007", addresses: ["10.0.0.5"] }] } });
+    expect(entries()).toEqual([saved]);
+    expect(record).toHaveBeenCalledWith("u1", "agents.address-added", { list: "apps", address: "https://postiz.local:4007" });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(await call("POST", { use: "apps", address: "https://POSTIZ.local:4007/" })).toMatchObject({ status: 409, body: { errorKey: "serverError.addresses.exists" } });
+  });
+
+  it.each([
+    ["https://10.0.0.5", "apps", undefined],
+    ["http://10.0.0.0/8", "apps", "invalid"],
+    ["https://gone.local:1", "apps", "unresolved"],
+    ["https://169.254.169.254", "apps", "never"],
+    ["http://10.0.0.5:5432", "browser", "port"],
+    ["http://127.0.0.1:8799", "browser", "dmz"],
+  ])("checks %s before saving it", async (address, use, refusal) => {
+    const { call, entries } = setup();
+    const out = await call("POST", { use, address });
+    if (refusal) {
+      expect(out).toMatchObject({ status: 400, body: { errorKey: `serverError.addresses.${refusal}` } });
+      expect(entries()).toEqual([]);
+    } else expect(out).toMatchObject({ status: 200 });
+  });
+
+  it("refuses a body that names no list", async () => {
+    expect(await setup().call("POST", { use: "both", address: "https://10.0.0.5" })).toMatchObject({ status: 400 });
+    expect(await setup().call("POST", { address: "https://10.0.0.5" })).toMatchObject({ status: 400 });
+  });
+
+  it("changes one address for another, or checks the same one again", async () => {
+    const { call, record, entries } = setup([{ ...saved, addresses: ["10.0.0.9"] }]);
+    expect(await call("PUT", { use: "apps", previous: "https://postiz.local:4007", address: "https://postiz.local:4007" })).toMatchObject({ status: 200 });
+    expect(entries()).toEqual([saved]);
+    expect(await call("PUT", { use: "apps", previous: "https://postiz.local:4007", address: "https://10.0.0.7" })).toMatchObject({ status: 200 });
+    expect(entries()).toMatchObject([{ host: "10.0.0.7", port: 443 }]);
+    expect(record).toHaveBeenLastCalledWith("u1", "agents.address-changed", { list: "apps", address: "https://10.0.0.7:443", previous: "https://postiz.local:4007" });
+    expect(await call("PUT", { use: "apps", previous: "https://postiz.local:4007", address: "https://10.0.0.8" })).toMatchObject({ status: 404 });
+  });
+
+  it("takes an address away and records it", async () => {
+    const { call, record, changed, entries } = setup([saved, { ...saved, use: "browser" }]);
+    expect(await call("DELETE", { use: "apps", address: "https://postiz.local:4007" })).toMatchObject({ status: 200 });
+    expect(entries()).toEqual([{ ...saved, use: "browser" }]);
+    expect(record).toHaveBeenCalledWith("u1", "agents.address-removed", { list: "apps", address: "https://postiz.local:4007" });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(await call("DELETE", { use: "apps", address: "https://postiz.local:4007" })).toMatchObject({ status: 404 });
+  });
+});

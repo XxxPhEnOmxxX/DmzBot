@@ -20,6 +20,8 @@ export interface ImportedSkill {
   skipped: ReadonlyArray<{ path: string }>;
   /** What the import changed in the skill, said on the card. */
   note?: string;
+  /** The person (p_… key) whose own MCP server it came from; only their turns get the skill. */
+  owner?: string;
 }
 
 export type McpSkillImport = (source: string) => Promise<{ skills: ImportedSkill[] } | { error: string }>;
@@ -139,6 +141,7 @@ export async function importedSkillRequest<T extends Record<string, unknown>>(
     skill_md: skillMd.content.toString("utf8"),
     references: references.map((file) => ({ path: file.path, content: file.content.toString("utf8") })),
     source: skill.source,
+    owner: skill.owner,
     gist,
   };
 }

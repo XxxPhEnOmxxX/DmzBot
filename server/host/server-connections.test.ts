@@ -11,7 +11,7 @@ import { personKeyOf } from "../person-key.ts";
 import type { AppConfig } from "../config.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createDraftConnection } from "./email-draft-host.ts";
-import { pageViewer, representativeCalendar, serverConnections } from "./server-connections.ts";
+import { botUsedOnlyBy, pageViewer, representativeCalendar, serverConnections } from "./server-connections.ts";
 
 vi.mock("../composio.ts", () => ({ configured: () => true, connectedServiceSlugs: async () => ["gmail"], relayMcp: vi.fn() }));
 
@@ -20,7 +20,7 @@ const ADA = personKeyOf("ada"), BEN = personKeyOf("ben"), ADM = personKeyOf("adm
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-rules-"));
   const active = new Set([ADA, BEN, ADM]);
-  const permissions = new Map<string, Permission[]>([[ADA, ["bots.create"]], [BEN, ["bots.create"]], [ADM, ["connectors.manage", "bots.manage"]]]);
+  const permissions = new Map<string, Permission[]>([[ADA, ["bots.create", "connections.own"]], [BEN, ["bots.create", "connections.own"]], [ADM, ["connectors.manage", "bots.manage"]]]);
   const bots = [
     { id: "adas", name: "Ada's", createdBy: ADA },
     { id: "bens", name: "Ben's", createdBy: BEN, cwd: "/work/bens" },
@@ -42,7 +42,7 @@ function setup() {
       permissionsOf: (key) => (active.has(key) ? new Set(permissions.get(key)) : null),
     },
   });
-  return { ...made, rules: made.server!, active, dataDir, seen };
+  return { ...made, rules: made.server!, active, permissions, dataDir, seen };
 }
 
 describe("server mode's answers about personal connections", () => {
@@ -128,5 +128,54 @@ describe("sending or saving an e-mail draft from a card", () => {
     const calls = [{ slug: "GMAIL_CREATE_EMAIL_DRAFT", arguments: {} }] as never;
     expect(await connection(() => false)(session("ada"), "bens", calls)).toMatchObject({ ok: false, refusal: { errorKey: "serverError.emailDraft.ownGmail" } });
     expect((await connection(() => true)(session("ada"), "bens", calls)).ok).toBe(true);
+  });
+});
+
+describe("who may have connections of their own", () => {
+  it("is whoever holds connections.own now, asked at each call", () => {
+    const { rules, dataDir } = setup();
+    expect(rules.mayConnect(ADA)).toBe(true);
+    expect(rules.mayConnect(personKeyOf("stranger"))).toBe(false);
+    expect(dataDir).toBeTruthy();
+  });
+  it("is not whoever lost it, and is the others' still", () => {
+    const made = setup();
+    made.permissions.set(ADA, ["bots.create"]);
+    expect(made.rules.mayConnect(ADA)).toBe(false);
+    expect(made.rules.mayConnect(BEN)).toBe(true);
+    made.permissions.set(ADA, ["bots.create", "connections.own"]);
+    expect(made.rules.mayConnect(ADA)).toBe(true);
+  });
+});
+
+describe("a bot only one person uses", () => {
+  const alone = { everyone: "none" as const, people: {} };
+  const bots = [
+    { id: "adas", name: "Ada's", createdBy: ADA, access: alone },
+    { id: "ada-dmz", name: "DmzBot", defaultBot: { person: ADA }, section: "Sales", access: alone },
+    { id: "bens", name: "Ben's", createdBy: BEN, access: alone },
+    { id: "open", name: "Open", createdBy: ADA, access: { everyone: "chat" as const, people: {} } },
+    { id: "with-ben", name: "With Ben", createdBy: ADA, access: { everyone: "none" as const, people: { [BEN]: "chat" as const } } },
+    { id: "listed", name: "Listed", createdBy: ADA, access: { everyone: "none" as const, people: { [ADA]: "edit" as const } } },
+    { id: "sales", name: "Sales", createdBy: ADA, access: alone, section: "Sales" },
+    { id: "in-room", name: "In a room", createdBy: ADA, access: alone },
+  ];
+  const only = botUsedOnlyBy({ bots: () => bots, inRoom: (botId) => botId === "in-room" });
+
+  it("is hers when she owns it and no one else may use it", () => {
+    expect(only(ADA, "adas")).toBe(true);
+    expect(only(ADA, "ada-dmz")).toBe(true);
+    expect(only(ADA, "listed")).toBe(true);
+  });
+
+  it("is not hers once another person, everyone, a department or a room may use it", () => {
+    for (const id of ["open", "with-ben", "sales", "in-room"]) expect(only(ADA, id), id).toBe(false);
+  });
+
+  it("is never someone else's, and not a bot nobody has", () => {
+    expect(only(ADA, "bens")).toBe(false);
+    expect(only(BEN, "adas")).toBe(false);
+    expect(only(BEN, "ada-dmz")).toBe(false);
+    expect(only(ADA, "nobody")).toBe(false);
   });
 });

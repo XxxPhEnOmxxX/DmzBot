@@ -14,7 +14,7 @@ export const AUDIT_EVENTS = {
   ],
   tokens: ["token.created", "token.revoked"],
   cli: ["owner.setup-link", "owner.recover-link", "owner.replaced", "setup.done", "setup.password"],
-  agents: ["agents.work-paused", "agents.work-resumed", "agents.work-taken"],
+  agents: ["agents.work-paused", "agents.work-resumed", "agents.work-taken", "agents.address-added", "agents.address-changed", "agents.address-removed"],
 } as const satisfies Record<AuditGroup, readonly string[]>;
 
 export type AuditEventName = (typeof AUDIT_EVENTS)[AuditGroup][number];

@@ -126,3 +126,35 @@ it("keeps an admin's choice of the whole team, so it is never made each person's
   expect(scopes.claimNew("app", "slack"), "switched back by an admin").toBe(false);
   expect(scopes.claimNew("app", "figma"), "what nobody chose is still new").toBe(true);
 });
+
+it("forgets what she told a bot to stop asking about on a server she disconnects, and only hers", async () => {
+  const { people, route, auth } = setup();
+  const other = personKey({ id: "", email: "ben@acme.test" });
+  for (const person of [PERSON, other]) people.addToolGrant(person, "shared", "mail", `own-tool:${person}:mail:key`);
+  const path = "/api/team/my-connections/mcp/mail";
+  await route({
+    req: {} as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://localhost${path}`), path, method: "DELETE", auth,
+    json: () => {}, readBody: async () => ({}),
+  });
+  expect(people.toolGrants(PERSON, "shared")).toEqual([]);
+  expect(people.toolGrants(other, "shared")).toHaveLength(1);
+});
+
+it("forgets everyone's once the server is the company's again, so each is asked anew", async () => {
+  const scopes = new ConnectionScopes(join(mkdtempSync(join(tmpdir(), "dmz-scope-route-")), "team-connection-scopes.json"));
+  const people = new PeopleConnections({ dataDir: join(DATA_DIR, randomUUID()), clients: () => undefined, isOwnerLive: () => true });
+  const route = createTeamConnectionRoutes({
+    cfg: () => ({ mcpServers: { mail: { type: "http", url: URL_A, headers: {} } } }) as unknown as AppConfig,
+    host: { team: { id: "team-acme-1", name: "Acme" }, scopes, people } as unknown as TeamConnectionsHost,
+    composio: {} as TeamConnectionRouteDeps["composio"], publicOrigin: null,
+  });
+  const put = (scope: string) => route({
+    req: {} as IncomingMessage, res: {} as ServerResponse, url: new URL("http://localhost/api/team/connection-scopes"), path: "/api/team/connection-scopes", method: "PUT",
+    auth: { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth,
+    json: () => {}, readBody: async () => ({ kind: "mcp", id: "mail", scope }),
+  });
+  await put("person");
+  people.addToolGrant(PERSON, "shared", "mail", `own-tool:${PERSON}:mail:key`);
+  await put("team");
+  expect(people.toolGrants(PERSON, "shared")).toEqual([]);
+});

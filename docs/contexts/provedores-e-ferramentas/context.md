@@ -38,6 +38,8 @@ Invariantes:
 - Tokens OAuth de MCP ficam fora do `config.json` (`server/mcp-oauth-store.ts`); a permissão de uma ferramenta fica presa à instância, ao servidor MCP e à configuração dele (`server/provider-tool-allow.ts`).
 - Schemas de entrada de ferramentas MCP não usam `oneOf`, `anyOf`, `allOf`, `const` nem `format`; o `tools/list` dos agentes é fixado byte a byte por `server/drivers/agents-catalog-wire.test.ts`.
 - O proxy stdio do harness recebe só um token por turno; comandos do engine e credenciais do provedor ficam no servidor (`server/harness-mcp-proxy.ts`).
+- Modo servidor, servidor MCP "de cada pessoa" (`server/host/person-mcp-view.ts`): suas telas de app e suas skills usam a conta da pessoa só na conversa privada dela, e `holds()` reconfere dono da conversa, escopo, permissão `connections.own`, acesso ao bot, presença do servidor no bot e a credencial a cada pedido; nunca se anexa o login da empresa para o mesmo endereço; o cache de resource tem a pessoa na chave. O "sempre permitir" dele fica por pessoa, bot e servidor (`people-connections/tool-grants.json`, só o hash da configuração) e não entra em `bot.alwaysAllow`.
+- Skill importada do servidor de uma pessoa guarda `owner` (`server/skills.ts`): fica escondida dos outros enquanto o bot for compartilhado e não é compartilhada, levada à biblioteca, marcada para todos os bots nem enviada à nuvem, cada recusa com nome. Importar só em bot que só ela usa, medido pelo acesso real do bot (`botUsedOnlyBy`, `server/host/server-connections.ts`).
 
 ## Dados e segurança
 

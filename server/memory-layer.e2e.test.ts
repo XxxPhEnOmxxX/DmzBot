@@ -135,6 +135,8 @@ it("recalls, captures, suggests, forgets and tidies a bot's memory", async () =>
     const journal = () => readFileSync(join(fixture.info.dataDir, "memory-journal", `${layer}.ndjson`), "utf8").split("\n").filter(Boolean)
       .map((line) => JSON.parse(line) as { actor: string; via: string });
     await expect.poll(() => journal().some((row) => row.actor === "upkeep" && row.via === "capture"), { timeout: 10_000 }).toBe(true);
+    // The Memory screen's "noticed N things" reads the capture report, which sits under the person's layer.
+    await expect.poll(async () => (await api(`/api/bots/${bot.id}/memory/upkeep`)).lastCapture?.at ?? 0, { timeout: 10_000 }).toBeGreaterThan(0);
 
     writeFileSync(routes, JSON.stringify({
       [CAPTURE_MARKER]: JSON.stringify([
