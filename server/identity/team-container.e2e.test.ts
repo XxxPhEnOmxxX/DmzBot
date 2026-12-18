@@ -1,7 +1,7 @@
 // `dmzbot team apply|export --as EMAIL` in server mode (2026-12-17-42): as inside the container, on behalf of a person,
 // by the operator credential; never by a script token, and never from outside the container's own channel.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -139,6 +139,25 @@ describe("team apply and team export, inside the container", () => {
       expect(refused.stderr).toContain("does not hold bots.create");
     }
     expect((await bots()).some((bot) => bot.name === "Blocked New")).toBe(false);
+  }, 120_000);
+
+  it("refuses before writing a file that would change a bot's trust for a person without bots.trust", async () => {
+    const manager = seedFixturePerson(session.info.dataDir, session.info.url, { permissions: ["bots.manage", "bots.create"], email: "no-trust@acme.test" });
+    const before = JSON.stringify((await bots()).map((bot) => [bot.name, bot.cwd, bot.title]).sort());
+    const folder = join(dir, "lead-folder");
+    mkdirSync(folder, { recursive: true });
+    const path = file("trust.yaml", `version: 1\nbots:\n  - name: Trust New\n    soul: Never created.\n  - name: Container Lead\n    title: Must not change\n    cwd: ${folder}\n`);
+    for (const extra of [[], ["--check"]]) {
+      const ran = await team(["apply", path, ...extra], manager.person.email);
+      expect(ran.code, `${ran.stdout}\n${ran.stderr}`).toBe(5);
+      expect(ran.stderr).toContain("does not hold bots.trust");
+    }
+    expect(JSON.stringify((await bots()).map((bot) => [bot.name, bot.cwd, bot.title]).sort())).toBe(before);
+    expect((await bots()).some((bot) => bot.name === "Trust New")).toBe(false);
+    // The owner holds bots.trust, so the same file goes through.
+    const owner = await team(["apply", path]);
+    expect(owner.code, `${owner.stdout}\n${owner.stderr}`).toBe(0);
+    expect((await bots()).find((bot) => bot.name === "Container Lead")?.cwd).toBe(folder);
   }, 120_000);
 
   it("is refused outside the container, without touching the network", async () => {

@@ -14,6 +14,7 @@ import { offeredEffortLevels } from "../../shared/wire.ts";
 import { describeMs, EXIT, flag, HeadlessError, parseDuration, usageError } from "./args.ts";
 import { explain, type HeadlessClient } from "./client.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
+import { botFieldsNeedTrust } from "../identity/trust-fields.ts";
 import { applyEngine, ENGINE_KINDS, readSecret } from "./engine.ts";
 import { everyTool, loadTeamFile, type DesiredBot, type TeamFile } from "./team-file.ts";
 
@@ -38,7 +39,7 @@ export interface Tally {
   unchanged: number;
   deleted: number;
   writes: number;
-  /** The permissions beyond bots.manage that the writes of this plan ask of the person (the route table's, by what the plan does). */
+  /** The permissions beyond bots.manage that the writes of this plan ask of the person: the route table's by what the plan does, and bots.trust for the bot fields that take it. */
   needs: Set<Permission>;
 }
 
@@ -231,6 +232,8 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
       note(`bot "${desired.name}": create${describeNew(desired) ? ` (${describeNew(desired)})` : ""}`, "created");
       created.add(key(desired.name));
       tally.needs.add("bots.create");
+      // What the file sets on the new bot, taken against a bare one: the folder, computer and approval fields take bots.trust.
+      if (botFieldsNeedTrust(botPatch(desired, { name: desired.name }, teamOf(desired)).patch)) tally.needs.add("bots.trust");
       if (!options.apply) continue;
       const made = await write("/api/bots", { method: "POST", body: JSON.stringify({
         useDefaults: false, name: desired.name, ...(desired.title !== undefined ? { title: desired.title } : {}),
@@ -244,6 +247,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     const { patch, changes } = botPatch(desired, existing, teamOf(desired));
     if (!changes.length) { note("", "unchanged"); continue; }
     note(`bot "${desired.name}": update ${changes.join("; ")}`, "changed");
+    if (botFieldsNeedTrust(patch)) tally.needs.add("bots.trust");
     if (!options.apply) continue;
     if (existing.busy) await waitIdle(client, existing, options.waitIdleMs);
     await write(`/api/bots/${enc(existing.id)}`, { method: "PATCH", body: JSON.stringify(patch) });

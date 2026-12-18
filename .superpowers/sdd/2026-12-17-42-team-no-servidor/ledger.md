@@ -14,7 +14,8 @@ Aprovação: `docs/changes/decisions.md#team-no-servidor` (Q1 opção E, Q2 `--a
 | Ledger, report, linha do registro e `uso único` esclarecido | 198d835312 |
 | `request-auth.ts` de volta a 1000 linhas | dbd253b2bb |
 | Checagem de permissões do `apply` sobre o plano real (`bots.create` só se o plano cria bot, `rooms.create` se cria sala, `providers.manage` se grava motor, `server.manage` se apaga sala) | 2bee47872e |
-| Provas de mutação (sem commit) | este commit |
+| Provas de mutação (sem commit) | c7f15fc814 |
+| `bots.trust` no plano; e2e: sem `bots.trust`, recusa antes de gravar (a mutação que tira a soma de `bots.trust` deixa o e2e vermelho) | este commit |
 
 ## Provas de mutação (sem commit; cada mutação foi desfeita com `git checkout`)
 
