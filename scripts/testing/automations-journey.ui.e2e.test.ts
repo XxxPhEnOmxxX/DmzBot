@@ -168,7 +168,14 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await expect.poll(() => evaluate("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
     if (!thread || (await text()).includes(thread)) return;
     await evaluate(`document.querySelector('button[aria-label="Expand ${bot} threads"]')?.click(); true`);
-    await expect.poll(() => evaluate(`(() => { const botRow = document.querySelector('[data-sidebar-bot-row="${id}"]'); const row = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === ${JSON.stringify(thread)} && (botRow.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)); row?.click(); return Boolean(row); })()`)).toBe(true);
+    const openThread = () => evaluate(`(() => { const botRow = document.querySelector('[data-sidebar-bot-row="${id}"]'); const row = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === ${JSON.stringify(thread)} && (botRow.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)); row?.click(); return Boolean(row); })()`);
+    try {
+      await expect.poll(openThread, { timeout: 15_000 }).toBe(true);
+    } catch (error) {
+      // What the sidebar did show, for whoever reads the failure.
+      const rows = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-sidebar-bot-row], [data-sidebar-thread-row], button[aria-label*=' threads']")].map((row) => (row.getAttribute("aria-label") ?? "") + "|" + row.textContent.trim().slice(0, 80)))`);
+      throw new Error(`${bot} has no "${thread}" conversation in the sidebar; it shows ${rows}`, { cause: error });
+    }
     await expect.poll(() => text(), { timeout: 15_000 }).toContain(thread);
   };
   const say = async (bot: string, message: string, thread?: string) => { await openChat(bot, thread); await ui("type", "--name", `Message ${bot}`, "--text", message); await ui("press", "--keys", "Enter"); };
