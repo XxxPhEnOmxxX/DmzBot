@@ -86,7 +86,7 @@ export function createRoomJobs({ store, coordinator, cfg, operations, speakerOf,
       { botId: sender.id, name: sender.name, threadId: roomThreadId, kind: "work", roomLane: true, at: Date.now() },
       undefined, undefined, store.pinGroupCwd(room.id, roomThreadId) ?? undefined);
     if (!task) throw new Error("The recipient no longer exists");
-    if (!existing && askedBy) store.setTaskLaneAskedBy(botId, task.threadId, askedBy);
+    if (!existing && askedBy) store.patchTask(botId, task.threadId, { laneAskedBy: askedBy });
     return { threadId: task.threadId, title: task.title, created: !existing };
   }
 

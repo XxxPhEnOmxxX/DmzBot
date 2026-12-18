@@ -98,7 +98,7 @@ describe("a room job's thread and who asked for it", () => {
     createTask: (_bot: string, title: string) => { const task = { threadId: `t${tasks.size}`, title }; tasks.set(task.threadId, {}); return task; },
     workThread: () => undefined,
     pinGroupCwd: () => undefined,
-    setTaskLaneAskedBy: (_bot: string, threadId: string, person: string) => { tasks.get(threadId)!.laneAskedBy = person; },
+    patchTask: (_bot: string, threadId: string, patch: { laneAskedBy?: string }) => { Object.assign(tasks.get(threadId)!, patch); },
     botByThread: () => ({ id: "bot" }),
     taskByThread: (_bot: string, threadId: string) => tasks.get(threadId),
   } as unknown as Store;

@@ -92,8 +92,7 @@ export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
   surfaceSource?: "user" | "auto";
   /** Epoch ms a person last wrote here: never a teammate, routine, webhook, the bot itself or a Slack relay. */
   askedAt?: number;
-  /** A room job's thread: the person whose request in the room opened it. Never on the wire; it only lets them answer its cards. */
-  laneAskedBy?: string;
+  laneAskedBy?: string; // a room job's thread: whose request in the room opened it; never on the wire, it only lets them answer its cards
 }
 
 export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextFloor" | "lastContextModel" | "surfaceSource" | "askedAt" | "laneAskedBy";
@@ -118,7 +117,7 @@ const ASK_NOW = { approvalMode: "ask" as const, autoApprove: false, alwaysAllow:
 const TASK_PATCH_FIELDS = [
   "title", "titleMode", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow",
   "unread", "heldUnread", "lastReadMessageId", "rewound", "archivedAt", "pinned", "pinnedMessageId", "resumeCursors", "lastInstanceId", "cwd",
-  "routineRunId", "surface", "surfaceSource", "snoozedUntil", "link", "linkAuto", "appliedCompactionId", "contextFloor", "lastContextModel", "usage", "setupRequest", "botApi", "botApiAsOwner", "outside",
+  "routineRunId", "surface", "surfaceSource", "snoozedUntil", "link", "linkAuto", "appliedCompactionId", "contextFloor", "lastContextModel", "usage", "setupRequest", "botApi", "botApiAsOwner", "outside", "laneAskedBy",
 ] as const satisfies readonly (keyof TaskRecord)[];
 export type TaskPatch = Partial<Pick<TaskRecord, typeof TASK_PATCH_FIELDS[number]>>;
 
@@ -2161,15 +2160,6 @@ export class Store {
     task.askedAt = at;
     saveRegistryFor("bots.json", "when you last wrote in this thread", () => this.saveBotThread(botId, threadId, "pass"));
     this.emit({ type: "bot", botId, threadId });
-    return task;
-  }
-
-  /** Written once, when a room job's thread opens; it goes with the thread. */
-  setTaskLaneAskedBy(botId: string, threadId: string, person: string): TaskRecord | null {
-    const task = this.taskByThread(botId, threadId);
-    if (!task || task.laneAskedBy !== undefined) return task ?? null;
-    task.laneAskedBy = person;
-    saveRegistryFor("bots.json", "who asked for this room job", () => this.saveBotThread(botId, threadId, "pass"));
     return task;
   }
 
