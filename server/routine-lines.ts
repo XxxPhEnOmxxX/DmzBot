@@ -8,7 +8,7 @@ import type { RoutineCheckResult } from "./routines.ts";
 export const ROUTINE_LINE = {
   "routines.server.checksFailed": "The checks could not run; they try again at the next check.",
   "routines.server.nothingNew": "Nothing new since the last check",
-  "routines.server.needsAccount": "Mail and calendar need a person's own account, which routines can't use yet. Nothing of them was read.",
+  "routines.server.needsAccount": "Mail and calendar are read only with your own account, in a routine of yours. Connect it in Apps, under My connections, and allow this bot. Nothing of them was read.",
   "routines.server.nothingNewBrief": "Checked {checked}: nothing new needed the AI, so no run started. Anything worth knowing goes to your brief.",
   "routines.server.nothingNewChecked": "Checked {checked}: nothing new needed the AI, so no run started.",
   "routines.server.nothingNewHeld": "Checked {checked} while another run of this automation was still going: work that needs a new AI run waits until it ends.",

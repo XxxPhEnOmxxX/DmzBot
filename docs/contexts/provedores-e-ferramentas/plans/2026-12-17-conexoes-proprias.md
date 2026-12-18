@@ -15,8 +15,8 @@ O código de conexão por pessoa já existe, herdado do time do Cloud, e está d
 | Cartão de conexão na conversa | `server/host/connector-cards.ts:26` | PR 1 |
 | Código de login lido do próprio e-mail | `server/host/login-mail-codes.ts:66` | PR 1 |
 | Servidor MCP com login ou chave própria (inclui Postiz) | `server/routes/team-connections.ts:3-9`; `src/components/PostizCard.tsx` | PR 2 |
-| Rotinas que leem os apps | `server/host/proactive.ts:142`; `server/host/routine-checks.ts` | PR 3 |
-| Resumo do dia com e-mail e agenda | `server/host/brief.ts:519` | PR 3 |
+| Rotinas que leem os apps | `server/host/proactive.ts`; `server/host/routine-checks.ts`; regra em `server/host/own-routine.ts` | PR 3 (feito) |
+| Resumo do dia com e-mail e agenda | `server/host/brief.ts`; `server/host/person-briefs.ts` | PR 3 (feito) |
 | GitHub próprio no git dos bots | `server/routes/github-sign-in.ts:23` | PR 4 |
 
 **Gatilhos de evento de app não são perda:** não há serviço de eventos ligado, também no modo local (`server/app-trigger-host.ts:1-2`). Webhooks não usam conta de app e ficam fora.
@@ -50,7 +50,7 @@ Já decidido:
 - a pessoa concede a conexão aos bots que usa (Q267), e nada vale sem concessão (Q263);
 - desativada ou sem acesso ao bot: nada (ADR 0012 §1.3).
 
-Decidido pela linha da 17-21 ("conversas, rotinas e resumo do dia"), com condição proposta: **rotina da própria pessoa**, nascida numa conversa privada dela (ADR 0011 §2.1), rodando como quem a criou (14-28, tarefa 10). Hoje `acting-person.ts` faz toda rotina agir por ninguém; o PR 3 abre só esse caso.
+Decidido pela linha da 17-21 ("conversas, rotinas e resumo do dia"), com condição proposta: **rotina da própria pessoa**, nascida numa conversa privada dela (ADR 0011 §2.1), rodando como quem a criou (14-28, tarefa 10). O PR 3 abriu só esse caso (`#rotinas-com-a-conta-da-pessoa`): a rotina feita na tela, que roda na conversa privada do autor, e o trabalho que ela repassa a bots só dele usam as conexões dele; a nascida em sala ou chat compartilhado, a de bot compartilhado, webhook, API e o "Executar agora" de outra pessoa não usam as de ninguém. Quem usa é `connectionPerson` (`acting-person.ts`); `requester` segue sendo quem pediu, para memória, "sobre mim" e perguntas. No servidor, e-mail, agenda e Outlook nunca saem da conta da empresa.
 
 Em aberto: bot de outra pessoa (pergunta 1) e e-mail e agenda conectados pela empresa (pergunta 2).
 

@@ -17,7 +17,7 @@ const ask = (id: string, at: number): ActingLine => ({ id, at, role: "user", pee
 const userOrigin = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes in Notion", ...(person ? { person } : {}) });
 const lending = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes in Notion", ...(person ? { person } : {}), lends: true });
 
-function world(options: { threads?: Record<string, ActingLine[]>; rooms?: string[]; direct?: Record<string, DirectRequest>; runs?: Record<string, RoomRun> } = {}) {
+function world(options: { threads?: Record<string, ActingLine[]>; rooms?: string[]; direct?: Record<string, DirectRequest>; runs?: Record<string, RoomRun>; own?: Record<string, { person: string; at: string }> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-acting-person-"));
   const handed = new HandedPeople(join(dir, "handed-people.json"));
   const people = createActingPeople({
@@ -25,6 +25,8 @@ function world(options: { threads?: Record<string, ActingLine[]>; rooms?: string
     direct: (threadId) => options.direct?.[threadId],
     roomRun: (generation) => options.runs?.[generation],
     handed,
+    // host/own-routine.ts: whom a routine's run may use the connections of, in its own conversation.
+    ownRoutine: (runId, threadId) => { const run = options.own?.[runId]; return run && (threadId === undefined || threadId === run.at) ? run.person : null; },
   });
   return { people, handed, dir };
 }
@@ -280,5 +282,62 @@ describe("handing on for the desktop app's own window", () => {
     const { people, handed } = world({ threads: { ada: [said("m1", 1, ADA)] }, direct: { ada: request("g1", { messageId: "m1" }) } });
     people.handOn({ threadId: "ada", generation: "g1" }, { id: "n", rootId: "r" }, true, BEN);
     expect(handed.get("n")?.person).toBe(ADA);
+  });
+});
+
+describe("whose connections serve a turn a routine began (2026-12-17-21)", () => {
+  const routineOrigin: WorkOrigin = { kind: "outside", routine: "r1" };
+  const threads: Record<string, ActingLine[]> = { "run-chat": [said("p1", 10, undefined)], work: [ask("a1", 20)], deep: [ask("a2", 30)], room: [said("m1", 40, undefined)] };
+  const direct: Record<string, DirectRequest> = { "run-chat": request("gr", { messageId: "p1", automation: "schedule", automationRunId: "run-1", origin: routineOrigin }) };
+  const own = { "run-1": { person: ADA, at: "run-chat" } };
+  const turn = { threadId: "run-chat", generation: "gr" };
+  /** The work handed on as the receiving turn's request carries it. */
+  const receiving = (people: ReturnType<typeof world>["people"], generation: string, messageId: string, workId: string) =>
+    request(generation, { messageId, origin: people.handedOrigin(routineOrigin, workId) });
+
+  it("its own run uses its author's, without ever being a request of theirs", () => {
+    const { people } = world({ threads, direct, own });
+    expect(people.connectionPerson("run-chat", "gr")).toBe(ADA);
+    expect(people.requester("run-chat", "gr"), "no hand-on as theirs, no about-me, no memory, no asks").toBeNull();
+    expect(world({ threads, direct }).people.connectionPerson("run-chat", "gr"), "not their own routine").toBeNull();
+    const joined = { ...threads, "run-chat": [...threads["run-chat"]!, said("m2", 11, BEN)] };
+    expect(world({ threads: joined, direct, own }).people.connectionPerson("run-chat", "gr"), "someone else wrote in it").toBeNull();
+  });
+
+  it("work it hands on uses them too, one and two hops and after a restart, and is still nobody's request", () => {
+    const handedOn: Record<string, DirectRequest> = { ...direct };
+    const { people, dir } = world({ threads, direct: handedOn, own });
+    people.handOn(turn, { id: "node-1", rootId: "gr" });
+    handedOn.work = receiving(people, "gw", "a1", "node-1");
+    expect(handedOn.work.origin).toEqual({ kind: "outside", routine: "r1", run: "run-1" });
+    people.handOn({ threadId: "work", generation: "gw" }, { id: "node-2", rootId: "gr" });
+    handedOn.deep = receiving(people, "gd", "a2", "node-2");
+    for (const [threadId, generation] of [["work", "gw"], ["deep", "gd"]] as const) {
+      expect(people.connectionPerson(threadId, generation), threadId).toBe(ADA);
+      expect(people.requester(threadId, generation), threadId).toBeNull();
+    }
+    expect(people.handedRun("node-1"), "no room run and no turn record acts for them").toBeUndefined();
+    expect(people.handedOrigin(userOrigin(), "node-1"), "never a person's request").toEqual(userOrigin());
+    expect(people.handedOrigin(OUTSIDE, "node-1")).toEqual(OUTSIDE);
+    expect(new HandedPeople(join(dir, "handed-people.json")).get("node-1")).toMatchObject({ person: ADA, run: "run-1" });
+  });
+
+  it("acts for nobody in a room, across audiences, after another person wrote, or once the routine is no longer theirs", () => {
+    const run = { kind: "outside", routine: "r1", run: "run-1" } as const;
+    const work = { work: request("gw", { messageId: "a1", origin: run }) };
+    expect(world({ threads, direct: work, own }).people.connectionPerson("work", "gw")).toBe(ADA);
+    expect(world({ threads: { ...threads, work: [ask("a1", 20), said("m2", 21, BEN)] }, direct: work, own }).people.connectionPerson("work", "gw"), "Ben wrote after").toBeNull();
+    expect(world({ threads, direct: work }).people.connectionPerson("work", "gw"), "off or changed since").toBeNull();
+    expect(world({ threads, rooms: ["room"], own, direct: { room: request("gm", { origin: run }) }, runs: { gm: { cancelled: false } } }).people.connectionPerson("room", "gm")).toBeNull();
+    const { people } = world({ threads, direct, own });
+    people.handOn(turn, { id: "bridged", rootId: "gr" }, false, undefined, true);
+    expect(people.handedOrigin(routineOrigin, "bridged")).toEqual(routineOrigin);
+  });
+
+  it("a thread it opens carries the run, and no other turn's does", () => {
+    const { people } = world({ threads, direct, own });
+    expect(people.openedOrigin(turn, routineOrigin)).toEqual({ kind: "outside", routine: "r1", run: "run-1" });
+    expect(world({ threads, direct }).people.openedOrigin(turn, routineOrigin)).toEqual(routineOrigin);
+    expect(people.openedOrigin(turn, userOrigin(ADA))).toEqual(userOrigin(ADA));
   });
 });

@@ -111,3 +111,36 @@ Em modo servidor, cada pessoa com `connections.own` conecta o próprio GitHub em
 
 - Nada com o GitHub real, nem com a caixa real (bubblewrap) e um git de verdade.
 - A tela não foi vista num navegador depois da junção.
+
+## PR 3: o que entrou
+
+No modo servidor, a rotina que uma pessoa criou usa as conexões dela, e só dela. A regra (`server/host/own-routine.ts`, conferida a cada uso): a rotina tem autor, não nasceu em sala nem em conversa com outras pessoas, não está pausada pela autoridade de automação, a execução é a do horário marcado ou da própria autora, e a conversa onde roda é privada dela. Valem as três coisas aprovadas em `#rotinas-com-a-conta-da-pessoa`:
+
+- **A:** a rotina feita na tela ou na conversa privada lê e usa os apps da autora; a de sala, de bot compartilhado, webhook e API não usa os de ninguém.
+- **B:** o trabalho que ela repassa a outro bot usa as contas da autora, e continua assim depois de um reinício (2026-12-17-30: a marca da rotina vai na origem do trabalho).
+- **C:** "Executar agora" de outra pessoa não usa as contas da autora; a execução guarda quem a disparou (`firedBy`).
+- **D (decidido depois):** a rotina própria no DmzBot da pessoa passa trabalho a bots com que ela pode conversar, em conversa privada dela, nunca a sala (`server/host/personal-reach.ts`).
+
+A coleta (`routine-checks.ts`) lê, por rotina, a conta do autor, conferida a cada leitura; e-mail, agenda e Outlook nunca saem da conta da empresa no servidor, nem como reserva. O resumo do dia de cada pessoa passou a ler e-mail e agenda dela quando há app conectado (senão diz como conectar); só ela aperta Redigir e Dispensar nele; a triagem usa as dispensas dela e o fuso dela. A cerca de leitura e rascunho mantém `own_apps` e solta o `composio` da empresa; a caixa IMAP continua fora da cerca.
+
+## PR 3: limites
+
+- A caixa de e-mail (IMAP, 2026-12-17-35) já segue `connectionPerson` pela mesma ligação do `turnPerson`, sem código novo depois da junção com o #120; o e2e `own-routine-mailbox` prova (vermelho sem a ligação). Os códigos de login pelo e-mail não passam por rotina e não mudaram.
+- Um bot de outro setor que a pessoa pode conversar é alcançável pelo DmzBot dela: o muro de setor vale entre bots com setor, e o DmzBot não tem. O que recusa é o nível de acesso (só ver) e a sala.
+- Rotina de bot compartilhado não usa as contas de ninguém, mesmo a do autor, porque roda numa conversa compartilhada.
+- Quem não tem app conectado vê o aviso de como conectar só em dia em que o cartão existe; sem nada a mostrar, não há cartão.
+
+## PR 3: achados
+
+- **Defeito da `main` que este PR corrige:** `personal-reach.ts` nunca funcionou no modo servidor: o DmzBot da pessoa guarda a chave `p_`, e `personKey` e `level` esperavam e-mail; o pedido da própria pessoa a um bot que ela conversa era recusado. Corrigido nas duas ligações do `index.ts` (cc526738e7). Efeito: o DmzBot de cada pessoa passa a alcançar, a pedido dela e em conversa privada, os bots que ela conversa. `own-dmzbot-reach.e2e` (a35f8e2bd7), com Ana e Bia e servidor real: o pedido da Ana passa; o bot que ela só vê e uma sala são recusados com o texto de hoje; a Bia não alcança, pelo DmzBot dela, um bot que é só da Ana. Sem a correção, o e2e falha com "only from this person's own private chats".
+- O resumo do lugar não aparece no servidor (não há "Keep an eye on my day" do lugar com `people`), então não mistura pessoas; ficou teste de guarda.
+- `suggestionNotNow` pega `checks.address()` de qualquer rotina, mas o servidor nunca posta oferta de chave; sem efeito, não mudei.
+- O 403 de quem aperta num cartão alheio dizia "só o dono ou um admin"; agora diz de quem é (`serverError.chat.someoneElsesCard`).
+- O c3 deixou `read-and-draft-fence.e2e` vermelho até o c2.
+
+## PR 3: não provado
+
+- Nada com a Composio, o Gmail ou o IMAP reais; os e2e usam a Composio falsa.
+- O reinício a meio do trabalho repassado está provado pelos unit do c317e886b0 (vermelhos antes) e pelos e2e; revertido em memória, os dois e2e falham, mas já antes do reinício, então o e2e sozinho não separa "marca" de "persistência".
+- Bia no "Executar agora", webhook, evento, sala e autora desativada diante do repasse do DmzBot: só em teste unitário (`ownRun` nulo), não em e2e.
+- A tela não foi vista num navegador.

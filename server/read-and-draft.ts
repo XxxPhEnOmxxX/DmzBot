@@ -26,8 +26,11 @@ type Bot = { id: string; name: string; modelSelection: { instanceId: string } };
  * routine run is. No memory, recent work, team notes, skills or tool guides: less to leak, and a smaller turn. */
 export const READ_AND_DRAFT_PARTS: ReadonlySet<string> = new Set(["user-profile", "files", "composio", "routine-execution", "automation-reply", "webhook"]);
 /** The integrations a read-and-draft run keeps: DmzBot's own tools (fenced by route), the connected apps (fenced
- * by call) and the engine's hooks. */
-export const READ_AND_DRAFT_TOOLS: ReadonlySet<string> = new Set(["agents", "composio", "hooks"]);
+ * by call) and the engine's hooks. Security invariant: on a server the apps kept are the person's own, never the
+ * company's, whose mail and calendar no routine reads; an IMAP mailbox stays outside, since its tools can send. */
+export const readAndDraftTools = (perPerson: boolean): ReadonlySet<string> => new Set(["agents", perPerson ? "composioOwn" : "composio", "hooks"]);
+/** What the connected-apps prompt needs added when a run has only the person's own. */
+export const OWN_APPS_RUN_LINE = " Here those are the own_apps tools, which act as the person's own accounts.";
 
 export const READ_AND_DRAFT_REFUSAL = "This work reads and drafts only: DmzBot refused this. Do not try another way.";
 const RULE = "read-and-draft";
