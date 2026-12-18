@@ -1,0 +1,125 @@
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import type { Audience } from "../audience.ts";
+import type { AppConfig } from "../config.ts";
+import { McpOAuthManager } from "../mcp-oauth.ts";
+import { personKey } from "../person-key.ts";
+import { providerResolvedToolAllowKey } from "../provider-tool-allow.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { createToolGrants, type ToolGrantAsk } from "./tool-grants.ts";
+
+const ADA = personKey({ id: "", email: "ada@acme.test" });
+const BEN = personKey({ id: "", email: "ben@acme.test" });
+const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "ben-chat": `member:${BEN}`, "room-chat": "room:launch" };
+const NOTES = { type: "http", url: "https://notes.example/mcp", headers: {}, enabled: true };
+const TOOL = { server: "notes", tool: "read" };
+
+function setup() {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-tool-grants-"));
+  const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN, "room-chat": ADA };
+  const cfg = { mcpServers: { notes: NOTES } as Record<string, unknown> } as unknown as AppConfig;
+  const connections = createTeamConnectionsHost({
+    team: { id: "team-acme-1", name: "Acme" },
+    dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
+    audienceOf: (threadId) => AUDIENCES[threadId] ?? "team",
+    requester: (threadId) => requester[threadId] ?? null,
+    mint: () => "token", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),
+    botMcp: () => ({}), isOwnerLive: () => true, composio: {} as never,
+  });
+  connections.scopes.set("mcp", "notes", "person");
+  const grants = createToolGrants({ connections, stored: (name) => cfg.mcpServers?.[name] });
+  return { connections, grants, cfg };
+}
+
+const ask = (threadId: string, over: Partial<ToolGrantAsk> = {}): ToolGrantAsk => ({
+  botId: "shared", threadId, generation: "g", instanceId: "claude", tool: TOOL, name: "mcp__notes__read", configured: {}, lists: [], ...over,
+});
+
+describe("always allow for a server each person connects", () => {
+  it("never counts a grant saved on the bot under Hermes, which would answer for everyone", () => {
+    const { grants } = setup();
+    const botWide = providerResolvedToolAllowKey("hermes", TOOL, "mcp__notes__read", { engineOwn: "hermesAgent", server: "notes" })!;
+    const bens = grants.ask(ask("ben-chat", { instanceId: "hermes", provider: "hermesAgent", lists: [[botWide]] }));
+    expect(bens.allowed).toBe(false);
+  });
+
+  const session = (email: string) => ({ kind: "session", session: { id: "", email, scopes: [] } }) as unknown as RequestAuth;
+  /** What the card offers in this person's chat, saved as that person presses it. */
+  const remember = (grants: ReturnType<typeof setup>["grants"], threadId: string, email: string) => {
+    const { key } = grants.ask(ask(threadId));
+    expect(grants.save(session(email), "shared", key!)).toEqual({ status: 200 });
+    return key!;
+  };
+
+  it("stops asking only the person who gave it", () => {
+    const { grants } = setup();
+    const adas = remember(grants, "ada-chat", "ada@acme.test");
+    expect(grants.ask(ask("ada-chat"))).toEqual({ key: adas, allowed: true });
+    const bens = grants.ask(ask("ben-chat"));
+    expect(bens.allowed).toBe(false);
+    expect(bens.key).not.toBe(adas);
+    expect(grants.ask(ask("ben-chat", { lists: [[adas]] })).allowed).toBe(false);
+  });
+
+  it("is saved only by the person it names", () => {
+    const { grants } = setup();
+    const { key } = grants.ask(ask("ada-chat"));
+    expect(grants.save(session("ben@acme.test"), "shared", key!)).toEqual({ status: 403 });
+    expect(grants.save({ kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth, "shared", key!)).toEqual({ status: 403 });
+    expect(grants.ask(ask("ada-chat")).allowed).toBe(false);
+  });
+
+  it("leaves a key of the bot's own to the route that always saved it", () => {
+    const { grants } = setup();
+    expect(grants.save(session("ada@acme.test"), "shared", "provider-tool:claude:other:read:0123456789abcdef")).toBeNull();
+  });
+
+  it("offers nothing where the turn acts for no one person", () => {
+    const { grants } = setup();
+    expect(grants.ask(ask("room-chat"))).toEqual({ key: null, allowed: false });
+  });
+
+  it("keeps the company's server of the same name apart, both ways", () => {
+    const { grants, connections } = setup();
+    const own = remember(grants, "ada-chat", "ada@acme.test");
+    connections.scopes.set("mcp", "notes", "team");
+    const company = grants.ask(ask("ada-chat", { configured: { notes: { type: "http", url: NOTES.url, headers: {} } } }));
+    expect(company.key).toMatch(/^provider-tool:/);
+    expect(company.allowed).toBe(false);
+    connections.scopes.set("mcp", "notes", "person");
+    expect(grants.ask(ask("ada-chat", { lists: [[company.key!]] }))).toEqual({ key: own, allowed: true });
+  });
+
+  it("finds the server a flattened tool name stands for", () => {
+    const { grants } = setup();
+    expect(Object.keys(grants.named())).toEqual(["notes"]);
+  });
+
+  it.each([
+    ["she disconnects it", (c: ReturnType<typeof setup>["connections"]) => c.people.dropToolGrants("notes", ADA)],
+    ["the server stops being each person's", (c: ReturnType<typeof setup>["connections"]) => c.people.dropToolGrants("notes")],
+    ["the server is removed", (c: ReturnType<typeof setup>["connections"]) => c.forgetServer("notes")],
+    ["she is gone", (c: ReturnType<typeof setup>["connections"]) => c.forgetPerson(ADA)],
+  ])("is forgotten once %s", async (_when, gone) => {
+    const { grants, connections } = setup();
+    remember(grants, "ada-chat", "ada@acme.test");
+    remember(grants, "ben-chat", "ben@acme.test");
+    await gone(connections);
+    if (connections.personMcp().includes("notes")) expect(grants.ask(ask("ada-chat")).allowed).toBe(false);
+    expect(connections.people.toolGrants(ADA, "shared")).toEqual([]);
+  });
+
+  it("keeps only a hash of how the server is set up, in a file nobody else reads", () => {
+    const { grants, connections, cfg } = setup();
+    cfg.mcpServers!.notes = { ...NOTES, headers: { Authorization: "Bearer not-to-be-kept" } };
+    remember(grants, "ada-chat", "ada@acme.test");
+    const file = join(connections.people.dir, "tool-grants.json");
+    expect(readFileSync(file, "utf8")).not.toContain("not-to-be-kept");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(connections.people.held()).toContain(ADA);
+  });
+});

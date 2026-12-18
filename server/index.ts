@@ -51,7 +51,7 @@ import { RoomMemberLock } from "./room-member-lock.ts";
 import { approvalHeldNote, approvalHeldReason, approvalModeForOrigin, autoVerdict, deliverFullAccessApproval, undeliveredApprovalTool } from "./auto-approve.ts"; import { readsOwnFiles } from "./own-file-reads.ts"; import { recordHeldReason, withHeldReason } from "./routine-held-reasons.ts";
 import { bindSafetyFloor, denyAtSafetyFloor, heldAtSafetyFloor, safetyFloorOn } from "./safety-floor-gate.ts"; import { bindPrivacy, carriedOptOut, currentPrivacy } from "./privacy.ts";
 import { CommandAllowlistStore, commandAllowlistCandidate, rememberCommandRefusal } from "./command-allowlist.ts";
-import { providerRequestTool, providerResolvedToolAllowKey, providerToolConfig, savedToolGrant } from "./provider-tool-allow.ts";
+import { providerRequestTool } from "./provider-tool-allow.ts"; import { createToolGrants } from "./host/tool-grants.ts";
 import type { CommandAllowlistCandidate, CommandAllowlistResponse } from "../shared/command-allowlist.ts";
 import { claudeAccountInfo } from "./claude-accounts.ts";
 import {
@@ -1228,7 +1228,7 @@ const mcpOAuth = new McpOAuthManager({
 const teamConnections = createTeamConnectionsHost({ ownElsewhere: (person) => (PER_PERSON && githubSignedIn(person) ? "GitHub" : null), ...serverConnections(identity && { dataDir: DATA_DIR, people: identity.people, bots: () => store.bots, level: (viewer, botId) => visibleTo(viewer).level(botId) }), dataDir: DATA_DIR, cfg: () => cfg, adminOrigin: null, harnessUrl: `http://127.0.0.1:${PORT}`, audienceOf: teamHost.audienceOf,
   requester: (threadId, generation) => actingPeople.requester(threadId, generation), turnActor: (threadId, generation) => turnActors.turnActorOf(threadId, generation), personName: (person) => teamHost.personName(person), roster: () => [],
   mint: (capability) => mintInternalCapability({ ...capability, depth: 0, kind: "connectors", skillAuthoring: false, createdBots: 0, openedThreads: 0 }), mcpOAuth, isOwnerLive: (owner) => sessions.isLive(owner) || isCardOwnerLive(store, owner), onSettled: (name, phase, owner) => mcpSignInCards.settled(name, phase, owner), onRefresh: (person, name, outcome) => connectionHealth.refreshed(person, name, outcome), onPersonChanged: (person, kind, id) => connectionHealth.connectedAgain({ kind, id, person }),
-  botMcp: (bot) => mcpServersHost.mounted(bot), oauthClient: mcpKeys.oauthClient, vaultSecret: (id) => logins.secret(id), fullAccess: fullAccessForSource, composio }); teamConnections.primeApps(); if (identity) { const sweep = () => teamConnections.revoke((person) => !identity.people.isActive(person)).catch((error: unknown) => console.warn(`personal connections: a removal is still waiting: ${error instanceof Error ? error.message : String(error)}`)); void sweep(); identity.onPersonChanged(() => void sweep()); } const connectionHealth = createConnectionHealthHost({ dataDir: null, mcpServers: () => cfg.mcpServers ?? {}, mcpOAuth, connections: teamConnections, bots: () => store.bots, botServers: (bot) => Object.keys(mcpServersHost.mounted(bot)), roster: () => [], personKey: (email) => personKey({ id: "", email }), personName: (email) => teamHost.people.profile(personKey({ id: "", email })).name || null, test: (name, signal) => mcpConfig.test(name, { signal, person: () => null }) }); 
+  botMcp: (bot) => mcpServersHost.mounted(bot), oauthClient: mcpKeys.oauthClient, vaultSecret: (id) => logins.secret(id), fullAccess: fullAccessForSource, composio }); const toolGrants = createToolGrants({ connections: teamConnections, stored: (name) => cfg.mcpServers?.[name] }); teamConnections.primeApps(); if (identity) { const sweep = () => teamConnections.revoke((person) => !identity.people.isActive(person)).catch((error: unknown) => console.warn(`personal connections: a removal is still waiting: ${error instanceof Error ? error.message : String(error)}`)); void sweep(); identity.onPersonChanged(() => void sweep()); } const connectionHealth = createConnectionHealthHost({ dataDir: null, mcpServers: () => cfg.mcpServers ?? {}, mcpOAuth, connections: teamConnections, bots: () => store.bots, botServers: (bot) => Object.keys(mcpServersHost.mounted(bot)), roster: () => [], personKey: (email) => personKey({ id: "", email }), personName: (email) => teamHost.people.profile(personKey({ id: "", email })).name || null, test: (name, signal) => mcpConfig.test(name, { signal, person: () => null }) }); 
 // OpenCode reads provider keys (ANTHROPIC_API_KEY, OPENAI_API_KEY, …) from its environment. Wired before the first catalog probe below.
 let openCodeOrganisationManaged = (): boolean => false;
 const openCodeKeysAllowed = (): boolean => openCodeProviderKeysAllowed({
@@ -6199,15 +6199,15 @@ bus.subscribe((event: RuntimeEvent) => {
       const providerInstanceId = asker ? event.providerInstanceId ?? asker.modelSelection.instanceId : "";
       const engineMcp = permission && asker ? engineMcpServers(asker) : {};
       const providerTool = permission && asker && event.requestId && !event.requiresExplicitApproval && !guestDriven && !linkHeld && event.approvalScope !== "local-computer"
-        ? providerRequestTool(event.tool, event.summary, engineMcp)
+        ? providerRequestTool(event.tool, event.summary, { ...toolGrants.named(), ...engineMcp })
         : null;
-      const configuredMcp = providerTool && asker ? providerToolConfig(providerTool.server, engineMcp, event.provider) : undefined;
-      const toolAllowKey = configuredMcp === undefined ? null : providerResolvedToolAllowKey(providerInstanceId, providerTool, event.tool, configuredMcp, event.summary);
+      const grant = asker ? toolGrants.ask({ botId: asker.id, threadId: event.threadId, generation: activeInternalGenerationByThread.get(event.threadId), instanceId: providerInstanceId, tool: providerTool, name: event.tool, summary: event.summary, provider: event.provider, configured: engineMcp, lists: [asker.alwaysAllow, store.bot(asker.id)?.alwaysAllow] }) : { key: null, allowed: false };
+      const toolAllowKey = grant.key;
       const verdict = permission && asker && event.requestId
         ? heldAtSafetyFloor(event, autoVerdict(effectiveApprovalMode, event.tool, {
           requiresExplicitApproval: event.requiresExplicitApproval,
           commandAllowed: Boolean(command && commandAllowlist.matches(asker.id, command)),
-          summary: event.summary, toolAllowed: savedToolGrant(toolAllowKey, asker.alwaysAllow, store.bot(asker.id)?.alwaysAllow), ownFilesRead: !guestDriven && !linkHeld && readsOwnFiles(DATA_DIR, asker.id, event), // never in a guest's turn: the folder holds its owner's memory
+          summary: event.summary, toolAllowed: grant.allowed, ownFilesRead: !guestDriven && !linkHeld && readsOwnFiles(DATA_DIR, asker.id, event), // never in a guest's turn: the folder holds its owner's memory
         }))
         : null;
       // Claude accepts --permission-mode auto for any model but silently starts in Manual where auto is unavailable (Haiku 4.5, Sonnet 4.5, an org that disabled it).
@@ -11656,7 +11656,7 @@ ROUTES.push(createBotSettingsRoutes({
   store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS,
   supportsApprovalMode, directTurnBots, broadcast, notificationListed, wireBot, storedAvatarExists,
   requestedTaskBot, threadBusy, activeGroupTurnForBot, checkedModelSelection, engineSwitchNeedsAsk, readCursor,
-  canManageCommandAllowlist, commandAllowlistResponse, cardAnswerRefusal, threadRead: teamMessages.seen, personMarkThread: personRooms.personMarkThread, personHeldUnread: personRooms.personHeldUnread, ...(PER_PERSON ? { ownThread: (auth: RequestAuth, bot: BotRecord) => { const id = memberBot(wireBot(bot), visibleTo(viewerFor(auth))).threadId; return auth.kind === "session" && id && teamHost.privateTo(id) === personKey(auth.session) ? id : undefined; } } : {}),
+  canManageCommandAllowlist, commandAllowlistResponse, cardAnswerRefusal, ownGrant: toolGrants.save, threadRead: teamMessages.seen, personMarkThread: personRooms.personMarkThread, personHeldUnread: personRooms.personHeldUnread, ...(PER_PERSON ? { ownThread: (auth: RequestAuth, bot: BotRecord) => { const id = memberBot(wireBot(bot), visibleTo(viewerFor(auth))).threadId; return auth.kind === "session" && id && teamHost.privateTo(id) === personKey(auth.session) ? id : undefined; } } : {}),
 }));
 const botOrderRoutes = createBotOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(botOrders ? { own: { person: botOrders.personOf, order: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) } } : {}) }); ROUTES.push(createGroupOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(botOrders ? { own: { person: botOrders.personOf, order: botOrders, told: (person, groupIds) => broadcast({ kind: "groups.order", groupIds }, { person }) } } : {}) }), botOrderRoutes, createBotAccessRoutes({ serverPeople: identity?.people ?? null, store, wireBot, publicGroupState, broadcast, audienceChanged, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) })}));
 const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, vpsServerSwitched, stopForDowngrade: stopBotForEmergencyApprovalDowngrade,
