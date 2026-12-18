@@ -115,6 +115,12 @@ describe("a bot a person may not use", () => {
       ["POST", `/api/bots/${hr.id}/messages`, { text: "hello", threadId: hr.threadId }],
       ["POST", `/api/groups/${payroll.id}/messages`, { text: "hi" }],
       ["GET", `/api/bots/${hr.id}/slack-management`],
+      ["POST", `/api/bots/${hr.id}/interrupt`, { threadId: hr.threadId }],
+      ["POST", `/api/bots/${hr.id}/read`, { threadId: hr.threadId }],
+      ["POST", `/api/bots/${hr.id}/tasks`, { title: "mine" }],
+      ["POST", `/api/bots/${hr.id}/respond`, { requestId: "x", behavior: "deny", threadId: hr.threadId }],
+      ["POST", `/api/threads/${payroll.threadId}/respond`, { requestId: "x", behavior: "deny" }],
+      ["PATCH", `/api/bots/${hr.id}`, { pinned: true }],
     ];
     for (const [method, path, body] of refused) expect([method, path, await status(bia, method, path, body)]).toEqual([method, path, 404]);
   });

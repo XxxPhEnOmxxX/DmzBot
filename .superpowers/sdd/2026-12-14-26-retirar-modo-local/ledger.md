@@ -1338,3 +1338,10 @@ Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclad
 - `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`: limpos em cada commit.
 - Catracas verdes: `admin-scope`, `fixture-mode` (4 entradas e `tailnet-listener.e2e` saíram de `STILL_LOCAL`), `late-body`, `index-route`, `file-size`, `tighten-ratchets`, `route-permission`, `layer-import`, `electron-import` (`tailnet.mjs` saiu da lista de `server/`), `ci-scope` (3 e2e novos em `RENDERER_TESTS_ELSEWHERE`). `vitest-shard-weights.json` não cita nenhum arquivo apagado.
 - Subagentes: três migraram testes de sessão e dois ajustaram os testes do CLI; nenhum tocou produto.
+
+### Reposições pedidas pelo Chefe (18/12)
+
+- `live-access`: sem mudança no servidor. `server/live-access.ts` é idêntico ao da main; `relayedLiveCallRefusal` (`live-access.ts:32-34`) já dava a chamada relayed (Fish, Gemini, ElevenLabs) a qualquer pessoa entrada, e só o teste trocou o registro local pelo gate do identity.
+- `bot-visibility.e2e` e `card-answerers.e2e`: cada caso aplicável ao servidor tem teste em `server/identity/` (`visibility-filters`, `visibility-rooms`, `routine-failure-author`, `automation-authorship`, `reaction-replies`, `search-access-change`, `per-person`, `card-answerers`). O caso das rotas escondidas como 404 agora inclui interrupt, read, tasks, respond, o respond da conversa e o PATCH do bot; o caso da sala que nunca se alarga confere a linha de auditoria `room.audience-reset`.
+- Não reafirmados no servidor: `display`, `profile` e `switch` do antigo "sends a member every bot without its audience list", os campos `sections` e `computerControl` da lista, e a rota `/api/search?threadId=` do caso das rotas escondidas. Não se aplicam: cartão que não nomeia ninguém e serviço local sem sessão (ambos do modo local).
+- `routine-failure-author.e2e` "tells a person once…": falha na VM por uma notificação `disk` (cota de disco), fora do lote; se o CI falhar também, o teste deve filtrar a notificação de disco.

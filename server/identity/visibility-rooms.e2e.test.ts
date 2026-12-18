@@ -1,6 +1,6 @@
 // What a person who may use a bot is told of who else may, and what a room and a reaction keep apart, on a server.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
@@ -114,6 +114,15 @@ describe("a room that held a restricted bot", () => {
     expect((await server.answer("PATCH", `/api/groups/${hall.id}`, owner, {}, { resetAudience: true })).status).toBe(200);
     expect((await server.answer("GET", `/api/threads/${hall.threadId}/messages`, bia)).status).toBe(200);
     expect((await listed(bia)).map((group) => group.id)).toContain(hall.id);
+    // The reset is on the audit log, with the floor it lifted. The row is written after the response, so wait for it.
+    type Row = { action?: string; target?: { id?: string }; before?: unknown; after?: { audienceFloor?: unknown } };
+    let row: Row | undefined;
+    await vi.waitFor(async () => {
+      const log = (await server.answer("GET", "/api/admin-activity?what=visibility", owner)).body.entries as Row[];
+      row = log.find((entry) => entry.action === "room.audience-reset" && entry.target?.id === hall.id);
+      expect(row).toBeDefined();
+    }, { timeout: 5_000 });
+    expect(row).toMatchObject({ target: { id: hall.id }, before: { audienceFloor: { people: expect.arrayContaining([anaKey]) } }, after: { audienceFloor: "everyone" } });
   });
 });
 
