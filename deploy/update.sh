@@ -43,6 +43,8 @@ REPO="" PINNED=""
 STABLE_URL=${DMZ_STABLE_URL:-}
 NEWEST_URL=${DMZ_NEWEST_URL:-}
 SERVICE=${DMZ_UPDATE_SERVICE:-dmz}
+# The token that signs Docker in to ghcr.io, kept for root alone by the installer (deploy/lib/verify.sh).
+GHCR_TOKEN_FILE=${DMZ_GHCR_TOKEN_FILE:-/etc/dmzbot/ghcr-token}
 # A healthy server answers within seconds of starting; two minutes leaves room for a slow first start after an update,
 # and is how long the server is down before a version that never answers is rolled back. DMZ_UPDATE_WAIT_S for more.
 WAIT_S=${DMZ_UPDATE_WAIT_S:-120}
@@ -756,6 +758,38 @@ resolve_target() {
   fi
 }
 
+# SECURITY (2026-12-12-09, Task 5): the image an update moves to is used only by the digest its signature was verified at,
+# against this repository's docker.yml at the tag of its release (deploy/lib/verify.sh, which the installer places). Prints
+# that image; when it cannot, says why on standard error and returns 1. There is no way around it, and no other image to
+# try instead. The Podman branch is out of this check: sai no passo 5.2 da 14-26.
+verify_target() {
+  local version=${J_version:-$WANT_VERSION} tag
+  if [ -z "$version" ]; then
+    case "$J_target" in
+      *@sha256:*)
+        echo "An image named by digest needs the version it was released as: ./update.sh --image <image> --version X.Y.Z." >&2
+        return 1
+        ;;
+      *)
+        tag=${J_target##*/}
+        tag=${tag#*:}
+        version=${tag#v}
+        ;;
+    esac
+  fi
+  if ! is_version "$version"; then
+    echo "This cannot tell which release $J_target is, so it cannot tell whose signature to look for. Name it: ./update.sh --version X.Y.Z" >&2
+    return 1
+  fi
+  if [ ! -f lib/verify.sh ]; then
+    echo "This install has no lib/verify.sh, which checks the signature of the image it moves to. Run the install command again, which places it, then run this again." >&2
+    return 1
+  fi
+  # shellcheck source=lib/verify.sh
+  . ./lib/verify.sh
+  ghcr_login "$GHCR_TOKEN_FILE" && cosign_install ./bin/cosign && image_verify ./bin/cosign "$J_target" "$version"
+}
+
 usage() {
   sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
@@ -906,6 +940,18 @@ abandon() {
 THIS_RUN=yes
 phase pull
 [ "$CHANNEL" = newest ] && say "No version has been made stable yet, so this takes the newest release, $J_version."
+if [ -z "$UNIT" ]; then
+  say "Checking the signature of $(new_name)…"
+  verify_why=$(mktemp) || { abandon; refuse "A temporary file could not be made. Nothing was changed."; }
+  if ! verified=$(verify_target 2>"$verify_why"); then
+    reason=$(cat "$verify_why")
+    rm -f "$verify_why"
+    abandon
+    refuse "$reason Nothing was changed."
+  fi
+  rm -f "$verify_why"
+  J_target=$verified
+fi
 say "Downloading $(new_name)…"
 if ! docker pull -q "$J_target" >>"$LOG" 2>&1 && [ -z "$(image_id "$J_target")" ]; then
   abandon

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { COSIGN_IDENTITY, COSIGN_ISSUER, FAKE_COSIGN, signature, verifyLibFor, writeSignatures } from "./fake-cosign.ts";
+
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const SCRIPT = join(ROOT, "deploy", "update.sh");
@@ -18,6 +20,9 @@ const ENV = "DOMAIN=bots.example.test\nDMZ_SIGNIN_EMAILS=owner@example.test\n";
 /** .env after a rollback: as it was, with the version that ran before pinned by its digest, so a tag that moved since
  * (the installer's `stable`) cannot bring the undone version back on a later run of the installer. */
 const ROLLED_BACK = `${ENV}DMZ_IMAGE=${OLD.refs[1]}\n`;
+
+/** A made-up GHCR token: the tests look for it in every argument and every line of output. */
+const GHCR_SECRET = "ghp_f4k3t0k3nf0rth3upd4t3r0123456789";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -76,7 +81,19 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
   writeFileSync(join(deploy, ".env"), ENV);
   writeFileSync(join(root, "bin", "docker"), client(fakeDockerPort));
   chmodSync(join(root, "bin", "docker"), 0o755);
+  // The VM's checks (deploy/lib/verify.sh): the stand-in cosign at the checksum the lib pins, a token, and no way to download another cosign.
+  mkdirSync(join(deploy, "lib"));
+  mkdirSync(join(deploy, "bin"));
+  writeFileSync(join(deploy, "lib", "verify.sh"), verifyLibFor());
+  writeFileSync(join(deploy, "bin", "cosign"), FAKE_COSIGN, { mode: 0o755 });
+  writeFileSync(join(root, "ghcr-token"), `${GHCR_SECRET}\n`, { mode: 0o600 });
+  writeFileSync(join(root, "bin", "curl"), '#!/bin/sh\ncase "$*" in *sigstore*) echo "curl: the network is not here" >&2; exit 22 ;; esac\nexec /usr/bin/curl "$@"\n', { mode: 0o755 });
   const next = { ...NEW, ...target };
+  const digestOf = (image: { refs: string[] }) => image.refs.find((ref) => ref.includes("@sha256:"))?.split("@")[1] ?? "";
+  const signedFile = join(fake, "cosign-signed");
+  /** What the release's workflow signed: the image by its tag and its digest, at the tag of its version. */
+  const signedAsReleased = () => signature(COSIGN_IDENTITY(next.version), COSIGN_ISSUER, `${REPO}:v${next.version}`, digestOf(next));
+  writeSignatures(signedFile, [signedAsReleased()]);
   // A version that never answers is waited for; two seconds of that is enough here.
   const wait = ["silent", "no-edge", "edge-other"].includes(next.behaviour ?? "") ? { DMZ_UPDATE_WAIT_S: "2" } : {};
   writeFileSync(join(fake, "state.json"), JSON.stringify({
@@ -95,7 +112,8 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
         // sbin: sha256sum is /sbin/sha256sum on macOS.
         PATH: `${join(root, "bin")}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, FAKE_DOCKER_DIR: fake,
         DMZ_STABLE_URL: `file://${join(root, "stable.json")}`, DMZ_NEWEST_URL: `file://${join(root, "newest.json")}`,
-        DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1", ...wait, ...options.env,
+        DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1", ...wait,
+        DMZ_GHCR_TOKEN_FILE: join(root, "ghcr-token"), FAKE_COSIGN_SIGNED: signedFile, FAKE_COSIGN_LOG: join(fake, "cosign.log"), ...options.env,
       },
     });
     return { ...result, said: result.stdout.trim().split("\n") };
@@ -103,8 +121,9 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
   const calls = () => (existsSync(join(fake, "calls.log")) ? readFileSync(join(fake, "calls.log"), "utf8").trim().split("\n") : []);
   /** The copies of the data an update made, oldest first: one Docker volume each. */
   const copies = () => readdirSync(join(fake, "volumes")).filter((name) => name.startsWith("deploy_data-before-update-")).sort();
+  const cosign = () => (existsSync(join(fake, "cosign.log")) ? readFileSync(join(fake, "cosign.log"), "utf8").trim().split("\n") : []);
   return {
-    root, deploy, fake, data, state, run, calls, copies,
+    root, deploy, fake, data, state, run, calls, copies, cosign, signedFile, signedAsReleased,
     setState: (patch: Record<string, unknown>) => writeFileSync(join(fake, "state.json"), JSON.stringify({ ...state(), ...patch })),
     env: () => readFileSync(join(deploy, ".env"), "utf8"),
     backup: () => {
@@ -128,6 +147,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const done = box.run();
     expect(done.status, done.stdout + done.stderr).toBe(0);
     expect(done.said).toEqual([
+      "Checking the signature of 0.1.151…",
       "Downloading 0.1.151…",
       "Stopping the server and copying its data aside…",
       "Starting 0.1.151…",
@@ -226,7 +246,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const calls = box.calls().length;
     const again = box.run();
     expect(again.status).toBe(0);
-    expect(again.said).toEqual(["Downloading 0.1.151…", "This server already runs 0.1.151. Nothing to do."]);
+    expect(again.said).toEqual(["Checking the signature of 0.1.151…", "Downloading 0.1.151…", "This server already runs 0.1.151. Nothing to do."]);
     expect(box.calls().slice(calls).some((call) => /^(compose (stop|up)|run|volume (create|rm))/.test(call))).toBe(false);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
   });
@@ -307,6 +327,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const done = box.run();
     expect(done.status, done.stdout + done.stderr).toBe(0);
     expect(done.said).toEqual([
+      "Checking the signature of 0.1.151…",
       "Downloading 0.1.151…",
       "Stopping the server and copying its data aside…",
       "Starting 0.1.151…",
@@ -568,7 +589,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     rmSync(join(box.deploy, "docker-compose.yml"));
     writeFileSync(join(box.deploy, "compose.yaml"), "# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs.\nname: dmzbot\nservices: {}\n");
     writeFileSync(join(box.deploy, "install.env"), params, { mode: 0o600 });
-    mkdirSync(join(box.deploy, "lib"));
+    mkdirSync(join(box.deploy, "lib"), { recursive: true });
     copyFileSync(join(ROOT, "deploy", "lib", "caddyfile.sh"), join(box.deploy, "lib", "caddyfile.sh"));
     copyFileSync(join(ROOT, "deploy", "caddy", "Caddyfile.template"), join(box.deploy, "Caddyfile.template"));
     writeFileSync(join(box.deploy, "Caddyfile"), "bots.example.test {\n}\n");
@@ -743,9 +764,11 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const box = install();
     box.setState({ images: [{ ...OLD, refs: [`${own}@${id("1")}`] }, { ...NEW, refs: [`${own}@${id("2")}`, `${own}:v0.1.151`] }] });
     writeFileSync(join(box.deploy, ".env"), `${ENV}DMZ_IMAGE=${own}@${id("1")}\n`, { mode: 0o600 });
+    writeSignatures(box.signedFile, [signature(COSIGN_IDENTITY("0.1.151"), COSIGN_ISSUER, `${own}:v0.1.151`, id("2"))]);
     const done = box.run(["--version", "0.1.151"]);
     expect(done.status, done.stdout).toBe(0);
-    expect(box.calls()).toContain(`pull -q ${own}:v0.1.151`);
+    // The version asked for is verified as the tag it names, and what is downloaded is the digest that was verified.
+    expect(box.calls()).toContain(`pull -q ${own}@${id("2")}`);
     expect(box.calls().some((call) => call.includes(REPO))).toBe(false);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${own}@${id("2")}\n`);
   });
@@ -755,9 +778,10 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const box = install();
     box.setState({ images: [{ ...OLD, refs: [`${own}@${id("1")}`, "dmzbot-before-update:local"] }, { ...NEW, refs: [`${own}@${id("2")}`, `${own}:v0.1.151`] }] });
     writeFileSync(join(box.deploy, ".env"), `${ENV}DMZ_IMAGE=dmzbot-before-update:local\n`, { mode: 0o600 });
+    writeSignatures(box.signedFile, [signature(COSIGN_IDENTITY("0.1.151"), COSIGN_ISSUER, `${own}:v0.1.151`, id("2"))]);
     const done = box.run(["--version", "0.1.151"]);
     expect(done.status, done.stdout).toBe(0);
-    expect(box.calls()).toContain(`pull -q ${own}:v0.1.151`);
+    expect(box.calls()).toContain(`pull -q ${own}@${id("2")}`);
   });
 
   it("updates to a named version, and --check changes nothing", () => {
@@ -768,7 +792,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(existsSync(join(box.deploy, ".update"))).toBe(false);
     const done = box.run(["--version", "v0.1.151"]);
     expect(done.status, done.stdout).toBe(0);
-    expect(box.calls()).toContain(`pull -q ${REPO}:v0.1.151`);
+    expect(box.calls()).toContain(`pull -q ${NEW.refs[0]}`);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
   });
 
@@ -882,6 +906,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const [first] = box.copies();
     box.setState({ images: [...box.state().images, NEWER] });
     writeFileSync(join(box.root, "stable.json"), stableRecord("0.1.152", NEWER.refs[0]!, ["0.1.151"]));
+    writeSignatures(box.signedFile, [box.signedAsReleased(), signature(COSIGN_IDENTITY("0.1.152"), COSIGN_ISSUER, `${REPO}:v0.1.152`, id("3"))]);
     box.setState({ corruptCopy: true });
     expect(box.run().status).toBe(4);
     expect(box.copies()).toEqual([first]);
@@ -900,7 +925,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const done = box.run();
     expect(done.status, done.stdout).toBe(0);
     expect(done.said[0]).toBe("No version has been made stable yet, so this takes the newest release, 0.1.151.");
-    expect(box.calls()).toContain(`pull -q ${REPO}:v0.1.151`);
+    expect(box.calls()).toContain(`pull -q ${NEW.refs[0]}`);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
 
     const unreachable = install();
@@ -920,5 +945,117 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     } finally {
       chmodSync(box.deploy, 0o755);
     }
+  });
+
+  // The VM only runs an image whose signature checked (2026-12-12-09, Task 5): by digest, against docker.yml at the tag of its
+  // release, and before the running server is touched. There is nothing to fall back to.
+  describe("the signature of the image it moves to", () => {
+    const unchanged = (box: ReturnType<typeof install>, run: ReturnType<ReturnType<typeof install>["run"]>) => {
+      expect(run.status, run.stdout + run.stderr).toBe(4);
+      expect(run.said.at(-1)).toMatch(/Nothing was changed\.$/);
+      expect(box.calls().some((call) => /^(pull|compose (stop|up)|run|volume create)/.test(call))).toBe(false);
+      expect(box.copies()).toEqual([]);
+      expect(box.env()).toBe(ENV);
+      expect(box.journal()).toBe(false);
+      expect(box.state().containers.dmz).toMatchObject({ image: OLD.id, status: "running" });
+    };
+
+    it("signs in, verifies the digest at the release's tag, and only then downloads and stops, never with the token in an argument", () => {
+      const box = install();
+      const done = box.run();
+      expect(done.status, done.stdout + done.stderr).toBe(0);
+      expect(box.cosign()).toEqual([`cosign verify --certificate-identity ${COSIGN_IDENTITY("0.1.151")} --certificate-oidc-issuer ${COSIGN_ISSUER} ${NEW.refs[0]}`]);
+      const calls = box.calls();
+      const login = calls.indexOf("login ghcr.io -u dmzbot --password-stdin");
+      expect(login).toBeGreaterThanOrEqual(0);
+      expect(login).toBeLessThan(calls.findIndex((call) => call.startsWith("pull")));
+      expect(calls.findIndex((call) => call.startsWith("pull"))).toBeLessThan(calls.indexOf("compose stop"));
+      expect(calls.find((call) => call.startsWith("pull"))).toContain(NEW.refs[0]);
+      expect([done.stdout, done.stderr, ...calls, ...box.cosign(), readFileSync(join(box.deploy, ".update", "update.log"), "utf8")].some((text) => text.includes(GHCR_SECRET))).toBe(false);
+    });
+
+    it("takes a version named by its number as the digest the tag has, never as the tag", () => {
+      const box = install();
+      const done = box.run(["--version", "0.1.151"]);
+      expect(done.status, done.stdout + done.stderr).toBe(0);
+      expect(box.cosign()).toEqual([`cosign verify --certificate-identity ${COSIGN_IDENTITY("0.1.151")} --certificate-oidc-issuer ${COSIGN_ISSUER} ${REPO}:v0.1.151`]);
+      expect(box.calls().find((call) => call.startsWith("pull"))).toContain(NEW.refs[0]);
+      expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
+    });
+
+    it("takes an image named by digest only with the version its signature is at, and checks it the same way", () => {
+      const box = install();
+      const nameless = box.run(["--image", NEW.refs[0]!]);
+      expect(nameless.status).toBe(4);
+      expect(nameless.said.at(-1)).toBe("An image named by digest needs the version it was released as: ./update.sh --image <image> --version X.Y.Z. Nothing was changed.");
+      expect(box.cosign()).toEqual([]);
+      const named = box.run(["--image", NEW.refs[0]!, "--version", "0.1.151"]);
+      expect(named.status, named.stdout + named.stderr).toBe(0);
+      expect(box.cosign()).toEqual([`cosign verify --certificate-identity ${COSIGN_IDENTITY("0.1.151")} --certificate-oidc-issuer ${COSIGN_ISSUER} ${NEW.refs[0]}`]);
+    });
+
+    it.each([
+      ["another release's workflow run (an older tag)", signature(COSIGN_IDENTITY("0.1.150"), COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["another workflow of this repository", signature("https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/release.yml@refs/tags/v0.1.151", COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["another repository's docker.yml", signature("https://github.com/someone-else/DmzBot/.github/workflows/docker.yml@refs/tags/v0.1.151", COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["a branch, not the release's tag", signature("https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/heads/main", COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["another issuer", signature(COSIGN_IDENTITY("0.1.151"), "https://accounts.google.com", `${REPO}:v0.1.151`, id("2"))],
+      ["another digest", signature(COSIGN_IDENTITY("0.1.151"), COSIGN_ISSUER, `${REPO}:v0.1.151`, id("3"))],
+    ])("refuses an image signed with %s, and changes nothing", (_name, signedInstead) => {
+      const box = install();
+      writeSignatures(box.signedFile, [signedInstead]);
+      const refused = box.run();
+      unchanged(box, refused);
+      expect(refused.said.join("\n")).toContain("is not signed by this repository's docker.yml at v0.1.151, so it is not used.");
+      expect(refused.stdout).toContain("no matching signatures");
+      // Nothing is tried instead: not the tag, not another digest.
+      expect(box.cosign()).toHaveLength(1);
+    });
+
+    it("refuses an unsigned image named by tag as well, and --allow-older or --replace-local-build do not lift it", () => {
+      const box = install();
+      writeSignatures(box.signedFile, []);
+      for (const args of [["--version", "0.1.151"], ["--image", NEW.refs[1]!, "--allow-older"], ["--replace-local-build"]]) {
+        const refused = box.run(args);
+        unchanged(box, refused);
+      }
+    });
+
+    it("refuses when Docker is not given the token, or the token's file is not there, before checking anything", () => {
+      const box = install();
+      box.setState({ failLogin: true });
+      const denied = box.run();
+      unchanged(box, denied);
+      expect(denied.stdout).toContain("ghcr.io did not accept the token");
+      expect(box.cosign()).toEqual([]);
+      const missing = install();
+      const none = missing.run([], { env: { DMZ_GHCR_TOKEN_FILE: join(missing.root, "no-such-token") } });
+      unchanged(missing, none);
+      expect(none.stdout).toContain("There is no GHCR token at");
+      expect(missing.cosign()).toEqual([]);
+    });
+
+    it("does not use a cosign that is not the approved one, and cannot download another here", () => {
+      const box = install();
+      writeFileSync(join(box.deploy, "bin", "cosign"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const refused = box.run();
+      unchanged(box, refused);
+      expect(refused.stdout).toContain("could not be downloaded");
+      expect(readFileSync(join(box.deploy, "bin", "cosign"), "utf8")).toBe("#!/bin/sh\nexit 0\n");
+    });
+
+    it("refuses an install that has no lib/verify.sh, which the installer places, and does not skip the check", () => {
+      const box = install();
+      rmSync(join(box.deploy, "lib", "verify.sh"));
+      const refused = box.run();
+      unchanged(box, refused);
+      expect(refused.said.at(-1)).toContain("lib/verify.sh");
+    });
+
+    it("has no way to switch the check off, and leaves the Podman branch out of it", () => {
+      const script = readFileSync(SCRIPT, "utf8");
+      expect(script).not.toMatch(/DMZ_[A-Z_]*(NO|SKIP|DISABLE)[A-Z_]*VERIF/);
+      expect(script).toContain("sai no passo 5.2 da 14-26");
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,18 +21,45 @@ const BOX_PASSED = '{"box":"bwrap","total":31,"passed":31,"failed":[],"results":
 const BOX_FAILED = '{"box":"bwrap","total":31,"passed":30,"failed":["config-hidden"],"results":[{"id":"config-hidden","ok":false}]}';
 const FILES = "https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot";
 const SOURCE = `${FILES}/v0.1.151`;
-/** Named on every run: DmzBot publishes no image or files of its own yet, so the installer takes none by default. */
-const IMAGE = "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151";
-/** The edge's Caddy (deploy/caddy/Dockerfile), named the same way until Task 4 of 2026-12-12-09 signs it. */
-const CADDY_IMAGE = "ghcr.io/xxxphenomxxx/dmzbot-caddy:v0.1.151";
+/** The release a run installs, as --version names it, and the two images it is: used only by the digest cosign verified (Task 5). */
+const VERSION = "0.1.151";
+const DMZ_DIGEST = `sha256:${"d".repeat(64)}`;
+const CADDY_DIGEST = `sha256:${"c".repeat(64)}`;
+const IMAGE = `ghcr.io/xxxphenomxxx/dmzbot@${DMZ_DIGEST}`;
+const CADDY_IMAGE = `ghcr.io/xxxphenomxxx/dmzbot-caddy@${CADDY_DIGEST}`;
+/** A made-up GHCR token: a test looks for it in every argument and every line of output. */
+const GHCR_SECRET = "ghp_f4k3t0k3nf0rth3inst4ll3r0123456789";
+const IDENTITY = `https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/tags/v${VERSION}`;
+const ISSUER = "https://token.actions.githubusercontent.com";
+// The stand-in cosign, as the installer downloads it: lib/verify.sh with its pinned checksum swapped for the stand-in's.
+const FIXTURES = mkdtempSync(join(tmpdir(), "dmz-server-install-fixtures-"));
+const FAKE_COSIGN = `#!/bin/sh
+echo "cosign $*" >> "$FAKE_LOG"
+[ -z "\${FAKE_COSIGN_FAIL:-}" ] || { echo "Error: no matching signatures: $FAKE_COSIGN_FAIL" >&2; exit 1; }
+for last; do :; done
+case "$last" in
+  *@sha256:*) digest=\${last#*@} ;;
+  *dmzbot-caddy*) digest=sha256:${"c".repeat(64)} ;;
+  *) digest=sha256:${"d".repeat(64)} ;;
+esac
+printf '[{"critical":{"identity":{"docker-reference":"x"},"image":{"docker-manifest-digest":"%s"},"type":"cosign container image signature"},"optional":null}]\\n' "$digest"
+`;
+writeFileSync(join(FIXTURES, "cosign"), FAKE_COSIGN);
+writeFileSync(join(FIXTURES, "cosign-tampered"), "#!/bin/sh\nexit 0\n");
+const REAL_VERIFY = readFileSync(join(ROOT, "deploy", "lib", "verify.sh"), "utf8");
+const COSIGN_PIN = /^VERIFY_COSIGN_SHA256=([0-9a-f]{64})$/m.exec(REAL_VERIFY)?.[1] ?? "";
+writeFileSync(join(FIXTURES, "verify.sh"), REAL_VERIFY.replace(COSIGN_PIN, createHash("sha256").update(FAKE_COSIGN).digest("hex")));
+writeFileSync(join(FIXTURES, "ghcr-token"), `${GHCR_SECRET}\n`, { mode: 0o600 });
+chmodSync(join(FIXTURES, "ghcr-token"), 0o600);
+const TOKEN_FILE = join(FIXTURES, "ghcr-token");
 /** A first install: the domain and the e-mail the HTTPS certificates are registered with. */
 /** age's own example public key (age-encryption.org): the daily backup is encrypted to it. */
 const AGE = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
 const OWNER = "owner@example.com";
 /** What `dmzbot owner create` prints: the setup link, whose fragment signs in as the owner once. */
 const OWNER_LINK = "https://bots.example.com/configurar#0wner-link-t0ken";
-const INSTALL = ["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE, "--owner-email", OWNER];
-const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find", "readlink"];
+const INSTALL = ["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE, "--owner-email", OWNER, "--version", VERSION, "--ghcr-token-file", TOKEN_FILE];
+const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find", "readlink", "sha256sum"];
 
 /** A server that passes every check: Ubuntu 24.04, x86-64, 4 cores, 8 GB, 80 GB free, Docker 27, free ports, a domain that points here. */
 const HEALTHY = {
@@ -39,7 +67,6 @@ const HEALTHY = {
   FAKE_COMPOSE: "0", FAKE_PUBLIC_IP: "203.0.113.7", FAKE_LOCAL_IP: "10.0.0.5", FAKE_DNS: "203.0.113.7", FAKE_NOW: "1794268800", FAKE_THEIRS: "1794268790",
   FAKE_STABLE: "404", FAKE_RELEASE: "v0.1.151", FAKE_RELEASE_STATUS: "200", FAKE_HEALTH: "healthy", FAKE_HTTPS: '{"ok":true}',
   FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data","DMZ_SERVER_IMAGE=1"]', FAKE_BOX_CHECK: BOX_PASSED, FAKE_SOURCE: "published",
-  DMZ_INSTALL_CADDY_IMAGE: CADDY_IMAGE,
 };
 
 interface Server {
@@ -57,6 +84,8 @@ interface Server {
   terminal?: boolean;
   /** More files on the made-up server, by their path under its root (etc/dmzbot/...). */
   files?: Record<string, string>;
+  /** Run without the --version and --ghcr-token-file every run is given: a run again keeps what the first pinned. */
+  bare?: boolean;
 }
 
 /** Stand-ins for every tool install.sh asks about the machine, written once: what each answers comes from the run's FAKE_ settings. */
@@ -110,18 +139,26 @@ case "$*" in
   *releases/latest*) printf '{\\n  "tag_name": "%s",\\n  "name": "x"\\n}\\n' "$FAKE_RELEASE" ;;
   *--resolve*) printf '%s' "\${FAKE_HTTPS:-}" ;;
   *"/install.sh -o "*) exit 22 ;;
-  *"${FILES}/"*" -o "*) case "$*" in
-      *"${FILES}/main/"*) [ "$FAKE_SOURCE" = published ] || [ "$FAKE_SOURCE" = main-only ] || exit 22 ;;
-      *) [ "$FAKE_SOURCE" = published ] || exit 22 ;;
+  *"${FILES}/"*" -o "*) source=$FAKE_SOURCE
+    # no-sandbox: everything is there but the sandbox's own files.
+    case "$*" in *deploy/box/*) [ "$source" != no-sandbox ] || exit 22 ;; esac
+    [ "$source" != no-sandbox ] || source=published
+    case "$*" in
+      *"${FILES}/main/"*) [ "$source" = published ] || [ "$source" = main-only ] || exit 22 ;;
+      *) [ "$source" = published ] || exit 22 ;;
     esac
     for last; do :; done
     case "$*" in
       *deploy/box/prepare-host.sh*) printf '#!/bin/sh\\necho "prepare-host\${1:+ $1} profiles=$DMZBOT_PROFILES_DIR" >> "$FAKE_LOG"\\nexit "\${FAKE_PREPARE:-0}"\\n' > "$last" ;;
       *deploy/lib/caddyfile.sh*) cat "${join(ROOT, "deploy", "lib", "caddyfile.sh")}" > "$last" ;;
+      *deploy/lib/verify.sh*) cat "${join(FIXTURES, "verify.sh")}" > "$last" ;;
       *deploy/caddy/Caddyfile.template*) cat "${join(ROOT, "deploy", "caddy", "Caddyfile.template")}" > "$last" ;;
       *deploy/update-runner.sh*) printf '#!/bin/sh\\necho "update-runner $*" >> "$FAKE_LOG"\\nexit "\${FAKE_RUNNER:-0}"\\n' > "$last" ;;
       *) printf 'the repository file\\n' > "$last" ;;
     esac ;;
+  *"github.com/sigstore/cosign/releases/download/"*" -o "*) for last; do :; done
+    [ -z "\${FAKE_COSIGN_DOWNLOAD_FAILS:-}" ] || exit 22
+    cat "${join(FIXTURES, "cosign")}\${FAKE_COSIGN_TAMPERED:+-tampered}" > "$last" ;;
   *"get.docker.com -o "*) exit 22 ;;
   *) for last; do :; done
     host=$(printf '%s' "$last" | sed -e 's#^[a-z]*://##' -e 's#/.*##')
@@ -137,6 +174,7 @@ case "$*" in
   "ps -aq --filter name=dmzbot-connector") printf '%s' "\${FAKE_CONNECTOR:-}" ;;
   "run --rm --network none --entrypoint id "*" -u") /usr/bin/id -u ;;
   "run --rm --network none --entrypoint id "*" -g") /usr/bin/id -g ;;
+  "login ghcr.io -u dmzbot --password-stdin") cat >> "$FAKE_LOG.login-stdin"; exit "\${FAKE_LOGIN:-0}" ;;
   compose*" ps -q dmz") echo c1 ;;
   compose*" ps -a -q dmz") printf '%s' "\${FAKE_CONTAINER-c1}" ;;
   "image inspect -f {{json .Config.Env}} "*) echo "$FAKE_IMAGE_ENV" ;;
@@ -162,7 +200,10 @@ beforeAll(() => {
     chmodSync(join(stubs, name), 0o755);
   }
 });
-afterAll(() => rmSync(stubs, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(stubs, { recursive: true, force: true });
+  rmSync(FIXTURES, { recursive: true, force: true });
+});
 
 /** Runs install.sh on a made-up server: only the stand-ins and a few plain tools on its PATH, and its files under a folder of the test's. */
 function run(args: string[], server: Server = {}, kept?: { dir: string }) {
@@ -197,8 +238,15 @@ function run(args: string[], server: Server = {}, kept?: { dir: string }) {
   writeFileSync(join(sysroot, "proc", "meminfo"), `MemTotal:       ${server.memoryKb ?? 8_100_000} kB\nMemFree:         1000000 kB\n`);
   writeFileSync(join(sysroot, "proc", "sys", "user", "max_user_namespaces"), `${server.userns?.max ?? "63000"}\n`);
   if (server.userns?.clone !== undefined) writeFileSync(join(sysroot, "proc", "sys", "kernel", "unprivileged_userns_clone"), `${server.userns.clone}\n`);
-  const command = server.umask ? ["-c", `umask ${server.umask}; exec /bin/sh "$0" "$@"`, SCRIPT, ...args] : [SCRIPT, ...args];
-  const env = { PATH: bin, FAKE_LOG: log, DMZ_INSTALL_SYSROOT: sysroot, DMZ_INSTALL_DIR: install, ...HEALTHY, DMZ_INSTALL_IMAGE: IMAGE, DMZ_INSTALL_SOURCE: SOURCE, ...server.env };
+  // Every run names the release and where the GHCR token is, as a person's first install does; `bare` leaves them out.
+  const given = (flag: string) => args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
+  const argv = [...args];
+  if (!server.bare && !args.includes("--uninstall")) {
+    if (!given("--version")) argv.push("--version", VERSION);
+    if (!given("--ghcr-token-file")) argv.push("--ghcr-token-file", TOKEN_FILE);
+  }
+  const command = server.umask ? ["-c", `umask ${server.umask}; exec /bin/sh "$0" "$@"`, SCRIPT, ...argv] : [SCRIPT, ...argv];
+  const env = { PATH: bin, FAKE_LOG: log, DMZ_INSTALL_SYSROOT: sysroot, DMZ_INSTALL_DIR: install, ...HEALTHY, DMZ_INSTALL_SOURCE: SOURCE, ...server.env };
   const quoted = ["/bin/sh", ...command].map((arg) => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
   const ran = server.terminal
     ? spawnSync("/usr/bin/script", ["-qec", quoted, "/dev/null"], { encoding: "utf8", env: { ...env, SHELL: "/bin/sh" }, timeout: 60_000 })
@@ -250,7 +298,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const line of [
       "operating system: Ubuntu 24.04.1 LTS", "processor: x86-64", "processor cores: 4", "memory: 7.7 GB", "Docker: 27.3.1, with Compose", "free disk: 80 GB",
       "ports 80 and 443: free", "user namespaces: on", "bots' sandbox: AppArmor is on, so this server can be prepared for it", "DNS: bots.example.com points at this server (203.0.113.7)",
-      "outbound: the image registries and Let's Encrypt are reachable", "clock: right", `version: ${IMAGE}, as asked`,
+      "outbound: the image registries and Let's Encrypt are reachable", "clock: right", `version: ${VERSION} (its images' signatures are checked before they are used)`,
     ]) expect(result.stdout).toContain(`  ok    ${line}`);
     expect(result.docker.filter((call) => !READS.test(call))).toEqual([]);
     expect(existsSync(result.install)).toBe(false);
@@ -283,9 +331,8 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     ["AppArmor without its tools", { without: ["apparmor_parser"] }, /^This server is missing AppArmor or its tools/],
     ["this repository's files blocked", { env: { FAKE_BLOCKED: "raw.githubusercontent.com" } }, /^This server can't reach raw\.githubusercontent\.com over HTTPS/],
     ["a clock an hour off", { env: { FAKE_THEIRS: "1794265200" } }, /^This server's clock is 60 minutes off, so HTTPS certificates will be refused\. Run: sudo timedatectl set-ntp true/],
-    ["no image named", { env: { DMZ_INSTALL_IMAGE: "" } }, /^Name the server image with DMZ_INSTALL_IMAGE=registry\/image:vX\.Y\.Z: DmzBot publishes no image of its own yet\.$/],
+    ["no version named", { bare: true }, /^Name the version to install with --version X\.Y\.Z, the release's number\.$/],
     ["no source named", { env: { DMZ_INSTALL_SOURCE: "" } }, /^Name where the installer's files come from with DMZ_INSTALL_SOURCE \(file:\/\/\/path\/to\/DmzBot or https:\/\/…\)\.$/],
-    ["the latest tag asked for", { env: { DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:latest" } }, /^DMZ_INSTALL_IMAGE names the latest tag/],
   ])("--check on %s prints the one thing to fix", (_name, server, sentence) => {
     const result = run(["--check", "--domain", "bots.example.com"], server);
     expect(result.fixes).toHaveLength(1);
@@ -370,17 +417,18 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const result = run([...INSTALL]);
     expect(result.all).toContain("DmzBot is running at https://bots.example.com");
     expect(result.status).toBe(0);
-    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DOMAIN=bots.example.com\nDMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\n");
+    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain(`DOMAIN=bots.example.com\nDMZ_IMAGE=${IMAGE}\n`);
     expect(readFileSync(join(result.install, ".env"), "utf8")).not.toContain("DMZ_SIGNIN_");
     expect(statSync(join(result.install, ".env")).mode & 0o777).toBe(0o600);
     expect(statSync(join(result.install, "data")).mode & 0o777).toBe(0o700);
     for (const file of ["compose.yaml", "Caddyfile", "install.env", "caddy/data", "caddy/config"]) expect(existsSync(join(result.install, file)), file).toBe(true);
     const changes = result.docker.filter((call) => !READS.test(call) && !call.includes(" ps -q dmz") && !call.startsWith("docker inspect"));
     expect(changes).toEqual([
+      "docker login ghcr.io -u dmzbot --password-stdin",
       "docker compose pull -q",
-      "docker image inspect -f {{json .Config.Env}} ghcr.io/xxxphenomxxx/dmzbot:v0.1.151",
-      "docker run --rm --network none --entrypoint id ghcr.io/xxxphenomxxx/dmzbot:v0.1.151 -u",
-      "docker run --rm --network none --entrypoint id ghcr.io/xxxphenomxxx/dmzbot:v0.1.151 -g",
+      `docker image inspect -f {{json .Config.Env}} ${IMAGE}`,
+      `docker run --rm --network none --entrypoint id ${IMAGE} -u`,
+      `docker run --rm --network none --entrypoint id ${IMAGE} -g`,
       `docker run --rm --network none --entrypoint id ${CADDY_IMAGE} -u`,
       `docker run --rm --network none --entrypoint id ${CADDY_IMAGE} -g`,
       "docker compose up -d --remove-orphans",
@@ -404,18 +452,20 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     writeFileSync(join(first.install, "compose.yaml"), "broken");
     const before = statSync(join(first.install, "data"));
     const listening = 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=9,fd=4))';
-    const second = run([], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1", DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.152" } }, { dir: first.dir });
+    const second = run(["--version", "0.1.152"], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1" } }, { dir: first.dir });
     expect(second.all).toContain("DmzBot is running at https://bots.example.com");
     expect(second.status).toBe(0);
     // The limits the first run sized stay where they were: a run again keeps a value already set.
     expect(readFileSync(env, "utf8").split("\n").filter((line) => /^[A-Z_]+=/.test(line))).toEqual([
-      "DMZ_MEM_LIMIT=6886m", "DMZ_CPUS=4", "DATA_QUOTA_GB=25", "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=bots.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", `CADDY_IMAGE=${CADDY_IMAGE}`, "COMPOSE_FILE=compose.yaml:compose.box.yaml",
+      "DMZ_MEM_LIMIT=6886m", "DMZ_CPUS=4", "DATA_QUOTA_GB=25", "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=bots.example.com", `DMZ_IMAGE=${IMAGE}`, `CADDY_IMAGE=${CADDY_IMAGE}`, "COMPOSE_FILE=compose.yaml:compose.box.yaml",
     ]);
     expect(readFileSync(join(first.install, "compose.yaml"), "utf8")).toContain("name: dmzbot");
     expect(readFileSync(join(first.install, "data", "messages.db"), "utf8")).toBe("chats");
     const after = statSync(join(first.install, "data"));
     expect([after.mode, after.uid, after.gid]).toEqual([before.mode, before.uid, before.gid]);
     expect(second.docker.some((call) => call.includes("--entrypoint id"))).toBe(false);
+    // The new release's images were verified at the new release's tag.
+    expect(second.calls.filter((call) => call.startsWith("cosign verify")).every((call) => call.includes("docker.yml@refs/tags/v0.1.152"))).toBe(true);
   });
 
   it("says so when the server does not come up, or HTTPS does not answer", () => {
@@ -521,7 +571,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("This server could not be prepared for the bots' sandbox (the reason is above).");
     expect(refused.docker).not.toContain("docker compose up -d --remove-orphans");
-    const unpublished = run([...INSTALL], { env: { FAKE_SOURCE: "missing" } });
+    const unpublished = run([...INSTALL], { env: { FAKE_SOURCE: "no-sandbox" } });
     expect(unpublished.status).toBe(1);
     expect(unpublished.stderr).toContain(`The files that prepare this server for the bots' sandbox could not be downloaded from ${SOURCE}.`);
     expect(unpublished.docker).not.toContain("docker compose up -d --remove-orphans");
@@ -579,7 +629,8 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(named.calls.some((call) => call.includes(`${FILES}/main/`))).toBe(false);
     const copy = run([...INSTALL], { env: { DMZ_INSTALL_SOURCE: "https://mirror.example.test/dmz" } });
     expect(copy.status).toBe(1);
-    expect(copy.calls.some((call) => call.includes("https://mirror.example.test/dmz/deploy/box/prepare-host.sh -o "))).toBe(true);
+    // The signature checker is the first file asked for: nothing else is fetched, and nothing from the repository's own address.
+    expect(copy.calls.some((call) => call.includes("https://mirror.example.test/dmz/deploy/lib/verify.sh -o "))).toBe(true);
     expect(copy.calls.some((call) => call.includes(FILES) && call.includes(" -o "))).toBe(false);
   });
 
@@ -611,21 +662,21 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("never moves an install whose bots run in the sandbox to a version without it, and never restarts it to do so", () => {
     const boxed = run([...INSTALL]);
-    const older = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.150", FAKE_RUNNING_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151" } }, { dir: boxed.dir });
+    const older = run(["--version", "0.1.150"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', FAKE_RUNNING_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151" } }, { dir: boxed.dir });
     expect(older.status).toBe(1);
     // .env names the image that runs, not the one without the sandbox.
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\n");
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).not.toContain("v0.1.150");
-    expect(older.stderr).toContain("This install runs its bots in the sandbox, and ghcr.io/xxxphenomxxx/dmzbot:v0.1.150 has none, so it would run them without it. The server was not restarted.");
+    expect(older.stderr).toContain(`This install runs its bots in the sandbox, and ${IMAGE} has none, so it would run them without it. The server was not restarted.`);
     expect(older.docker).not.toContain("docker compose up -d --remove-orphans");
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
     // A stopped server's container still names its image (compose ps -a); with no container at all, .env goes back to
     // what it named before this run.
-    const stopped = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.150", FAKE_RUNNING_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.152" } }, { dir: boxed.dir });
+    const stopped = run(["--version", "0.1.150"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', FAKE_RUNNING_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.152" } }, { dir: boxed.dir });
     expect(stopped.status).toBe(1);
     expect(stopped.docker).toContain("docker compose ps -a -q dmz");
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152\n");
-    const gone = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.150", FAKE_CONTAINER: "" } }, { dir: boxed.dir });
+    const gone = run(["--version", "0.1.150"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', FAKE_CONTAINER: "" } }, { dir: boxed.dir });
     expect(gone.status).toBe(1);
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152\n");
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).not.toContain("v0.1.150");
@@ -667,12 +718,13 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const env = join(first.install, ".env");
     const pin = `ghcr.io/xxxphenomxxx/dmzbot@sha256:${"a".repeat(64)}`;
     writeFileSync(env, readFileSync(env, "utf8").replace(`DMZ_IMAGE=${IMAGE}`, `DMZ_IMAGE=${pin}`));
-    const again = run([], { env: { DMZ_INSTALL_IMAGE: "" } }, { dir: first.dir });
+    const again = run([], { bare: true }, { dir: first.dir });
     expect(again.status).toBe(0);
     expect(again.stdout).toContain("  ok    version: the one update.sh pinned here; it stays until update.sh changes it");
     expect(readFileSync(env, "utf8")).toContain(`DMZ_IMAGE=${pin}\n`);
     expect(readFileSync(env, "utf8")).not.toContain(IMAGE);
-    expect(again.calls.some((call) => call.includes("ghcr.io/token"))).toBe(false);
+    // What was pinned was verified when it was pinned: a run again that names no version checks and downloads nothing new.
+    expect(again.calls.some((call) => call.startsWith("cosign "))).toBe(false);
     // Without the source there are no sandbox files either, and the bots always run in the sandbox: the install stops.
     const unpublished = run([...INSTALL], { env: { FAKE_SOURCE: "missing" } });
     expect(unpublished.status).toBe(1);
@@ -853,10 +905,123 @@ describe("the edge's parameters and Caddyfile (install.env, 2026-12-12-09)", () 
     expect(existsSync(join(list.install, "Caddyfile"))).toBe(false);
   });
 
-  it("asks for the edge's image by name until DmzBot publishes one", () => {
-    const result = run(["--check", "--domain", "bots.example.com"], { env: { DMZ_INSTALL_CADDY_IMAGE: "" } });
-    expect(result.status).toBe(1);
-    expect(result.fixes).toContain("Name the edge's image with DMZ_INSTALL_CADDY_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no Caddy image of its own yet.");
+  it("takes the edge's image from the same release as the server's, by the digest verified", () => {
+    const result = run([...INSTALL]);
+    expect(result.status, result.all).toBe(0);
+    const verified = result.calls.filter((call) => call.startsWith("cosign verify"));
+    expect(verified.map((call) => call.split(" ").at(-1))).toEqual([`ghcr.io/xxxphenomxxx/dmzbot:v${VERSION}`, `ghcr.io/xxxphenomxxx/dmzbot-caddy:v${VERSION}`]);
+  });
+});
+
+describe.skipIf(!posix)("the images' signatures and the GHCR credential (2026-12-12-09, Task 5)", () => {
+  const sawSecret = (result: ReturnType<typeof run>) => [result.all, ...result.calls].some((text) => text.includes(GHCR_SECRET));
+
+  it("keeps the token for root alone, signs Docker in with it on standard input, and the value is in no argument and no output", () => {
+    const result = run([...INSTALL]);
+    expect(result.status, result.all).toBe(0);
+    const kept = join(result.dir, "sysroot", "etc", "dmzbot", "ghcr-token");
+    expect(readFileSync(kept, "utf8")).toBe(`${GHCR_SECRET}\n`);
+    expect(statSync(kept).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(result.dir, "calls.log.login-stdin"), "utf8").trim()).toBe(GHCR_SECRET);
+    // calls.log has the argv of every command the installer ran, and ps would show those: the token is in none.
+    expect(sawSecret(result)).toBe(false);
+    expect(result.calls).toContain("docker login ghcr.io -u dmzbot --password-stdin");
+    for (const file of ["compose.yaml", ".env", "install.env"]) expect(readFileSync(join(result.install, file), "utf8").includes(GHCR_SECRET), file).toBe(false);
+  });
+
+  it("logs in, then verifies both images, and only then downloads anything", () => {
+    const result = run([...INSTALL]);
+    const at = (start: string) => result.calls.findIndex((call) => call.startsWith(start));
+    const login = at("docker login");
+    const dmz = at("cosign verify");
+    const caddy = result.calls.findIndex((call, index) => index > dmz && call.startsWith("cosign verify"));
+    const pull = at("docker compose pull");
+    expect([login, dmz, caddy, pull].every((index) => index >= 0)).toBe(true);
+    expect(login).toBeLessThan(dmz);
+    expect(dmz).toBeLessThan(caddy);
+    expect(caddy).toBeLessThan(pull);
+    for (const image of [`ghcr.io/xxxphenomxxx/dmzbot:v${VERSION}`, `ghcr.io/xxxphenomxxx/dmzbot-caddy:v${VERSION}`]) {
+      expect(result.calls).toContain(`cosign verify --certificate-identity ${IDENTITY} --certificate-oidc-issuer ${ISSUER} ${image}`);
+    }
+    // Compose is given the digests that were verified, never the tags.
+    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain(`DMZ_IMAGE=${IMAGE}\nCADDY_IMAGE=${CADDY_IMAGE}\n`);
+    expect(readFileSync(join(result.install, ".env"), "utf8")).not.toMatch(/IMAGE=[^\n]*:v\d/);
+  });
+
+  it("installs cosign at the approved version, from sigstore's release, and keeps it only when its checksum is the approved one", () => {
+    const result = run([...INSTALL]);
+    const bin = join(result.install, "bin", "cosign");
+    expect(readFileSync(bin, "utf8")).toBe(FAKE_COSIGN);
+    expect(statSync(bin).mode & 0o777).toBe(0o755);
+    expect(result.calls.some((call) => call.startsWith("curl ") && call.includes("https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64 -o "))).toBe(true);
+    const tampered = run([...INSTALL], { env: { FAKE_COSIGN_TAMPERED: "1" } });
+    expect(tampered.status).toBe(1);
+    expect(tampered.all).toContain("has the wrong checksum, so it was not installed");
+    expect(existsSync(join(tampered.install, "bin", "cosign"))).toBe(false);
+    expect(tampered.docker).not.toContain("docker compose pull -q");
+    const offline = run([...INSTALL], { env: { FAKE_COSIGN_DOWNLOAD_FAILS: "1" } });
+    expect(offline.status).toBe(1);
+    expect(offline.all).toContain("could not be downloaded");
+    expect(offline.docker).not.toContain("docker compose pull -q");
+  });
+
+  it("refuses an image whose signature does not check, starts nothing, and writes no setting that names it", () => {
+    const refused = run([...INSTALL], { env: { FAKE_COSIGN_FAIL: "none of the expected identities matched" } });
+    expect(refused.status).toBe(1);
+    expect(refused.all).toContain("no matching signatures: none of the expected identities matched");
+    expect(refused.all).toContain(`is not signed by this repository's docker.yml at v${VERSION}, so it is not used.`);
+    expect(refused.docker.filter((call) => /^docker (compose (pull|up)|run|image inspect)/.test(call))).toEqual([]);
+    expect(existsSync(join(refused.install, ".env"))).toBe(false);
+    expect(existsSync(join(refused.install, "compose.yaml"))).toBe(false);
+    // Nothing is tried instead: no other tag, no unsigned digest, no switch.
+    expect(refused.calls.filter((call) => call.startsWith("cosign verify"))).toHaveLength(1);
+    expect(script).not.toMatch(/DMZ_INSTALL_(?:IMAGE|CADDY_IMAGE|NO_VERIFY|SKIP_VERIFY)/);
+  });
+
+  it("stops when ghcr.io does not take the token, before verifying or downloading, without the token in what it says", () => {
+    const refused = run([...INSTALL], { env: { FAKE_LOGIN: "1" } });
+    expect(refused.status).toBe(1);
+    expect(refused.all).toContain("ghcr.io did not accept the token");
+    expect(refused.calls.some((call) => call.startsWith("cosign "))).toBe(false);
+    expect(refused.docker).not.toContain("docker compose pull -q");
+    expect(sawSecret(refused)).toBe(false);
+  });
+
+  it("needs a token the first time, keeps it for the runs after, and refuses one others can read, one that is empty or not a token", () => {
+    const none = run(["--check", "--domain", "bots.example.com", "--version", VERSION], { bare: true });
+    expect(none.fixes).toEqual([`Give the token to read DmzBot's images from ghcr.io (a classic token with read:packages) in a file of root's alone: --ghcr-token-file FILE.`]);
+    const first = run([...INSTALL]);
+    expect(first.status, first.all).toBe(0);
+    // The first run kept it (above); the made-up server of a later run is given the same file, as the real one still has it.
+    const later = run(["--version", "0.1.152"], { bare: true, files: { "etc/dmzbot/ghcr-token": `${GHCR_SECRET}\n` } }, { dir: first.dir });
+    expect(later.status, later.all).toBe(0);
+    expect(later.calls).toContain("docker login ghcr.io -u dmzbot --password-stdin");
+    const open = mkdtempSync(join(tmpdir(), "dmz-token-"));
+    dirs.push(open);
+    const readable = join(open, "token");
+    writeFileSync(readable, `${GHCR_SECRET}\n`, { mode: 0o644 });
+    chmodSync(readable, 0o644);
+    const loose = run(["--check", "--domain", "bots.example.com", "--ghcr-token-file", readable]);
+    expect(loose.status).toBe(1);
+    expect(loose.stderr).toContain("can be read by others on this server");
+    expect(sawSecret(loose)).toBe(false);
+    for (const bad of ["", "ghp_one\nghp_two\n", "ghp_x y\n", "ghp_$(id)\n"]) {
+      writeFileSync(readable, bad, { mode: 0o600 });
+      chmodSync(readable, 0o600);
+      const refused = run([...INSTALL, "--ghcr-token-file", readable]);
+      expect(refused.status, JSON.stringify(bad)).toBe(1);
+      expect(refused.docker).not.toContain("docker compose pull -q");
+      expect(existsSync(join(refused.dir, "sysroot", "etc", "dmzbot", "ghcr-token"))).toBe(false);
+    }
+  });
+
+  it("takes only a release's version: no tag, no latest, no branch, no image name", () => {
+    for (const version of ["latest", "0.1", "0.1.151; id", "main", "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151"]) {
+      const refused = run(["--check", "--domain", "bots.example.com", "--version", version]);
+      expect(refused.status, version).toBe(1);
+      expect(refused.stderr, version).toContain("is not a released version");
+      expect(refused.calls, version).toEqual([]);
+    }
   });
 });
 

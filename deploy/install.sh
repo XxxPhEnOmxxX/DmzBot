@@ -17,7 +17,6 @@ settings() {
   SYSROOT="${DMZ_INSTALL_SYSROOT:-}"
   INSTALL_DIR="${DMZ_INSTALL_DIR:-/opt/dmzbot}"
   IMAGE_REPO=xxxphenomxxx/dmzbot
-  RELEASES_URL=https://api.github.com/repos/XxxPhEnOmxxX/DmzBot/releases/latest
   SCRIPT_URL=https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh
   # Where the files this installer places come from: this repository at the tag of the version it installs, and at
   # main when that tag does not have them. DMZ_INSTALL_SOURCE names one copy to use instead (https://… or file:///…).
@@ -78,8 +77,12 @@ settings() {
   ACCESS_RETENTION=180day
   ACCESS_RETENTION_SAID="180 days"
   ACCESS_JOURNAL_MAX=1G
-  # Caddy's image, named until DmzBot publishes and signs one (2026-12-12-09, Task 4).
-  CADDY_IMAGE_ASKED="${DMZ_INSTALL_CADDY_IMAGE:-}"
+  # The version to install (--version) and the two images it names, DmzBot's and Caddy's. They are used only by the digest
+  # their signature was verified at (2026-12-12-09, Task 5; deploy/lib/verify.sh), and from a token of this server's
+  # own: --ghcr-token-file (or - for standard input) once, kept in /etc/dmzbot/ghcr-token for root alone.
+  VERSION=""
+  GHCR_TOKEN_FILE=""
+  GHCR_TOKEN_DEST="$SYSROOT/etc/dmzbot/ghcr-token"
   CADDY_IMAGE=""
   INSTALL_DOCKER="${DMZ_INSTALL_DOCKER:-}"
   SANDBOX=yes
@@ -88,8 +91,6 @@ settings() {
   DOCKER_PROBLEM=""
   IMAGE=""
   PUBLIC_IP=""
-  REGISTRY_TOKEN=""
-  REGISTRY_STATUS=000
 }
 
 say() { printf '%s\n' "$*"; }
@@ -116,6 +117,9 @@ usage() {
   say ""
   say "  --domain NAME      the name people will open, already pointing at this server"
   say "  --acme-email ADDR  the e-mail the HTTPS certificates are registered with (kept in install.env)"
+  say "  --version X.Y.Z    the release to install: its images are used only when their signature is checked first"
+  say "  --ghcr-token-file FILE  a file (chmod 600) holding the token that reads DmzBot's images from ghcr.io (a classic token"
+  say "                     with read:packages), or - for standard input; kept in /etc/dmzbot/ghcr-token for root alone"
   say "  --owner-email ADDR the server's first owner, who gets a one-time sign-in link here (first install only)"
   say "  --smtp-url-file FILE  a file (chmod 600) holding the mail server's URL for the sign-in codes, like"
   say "                     smtps://user:PASSWORD@smtp.example.com:465; with --smtp-from ADDR, the address they come from"
@@ -136,7 +140,7 @@ parse() {
       --install-docker) INSTALL_DOCKER=1 ;;
       # The bots always run in the sandbox (2026-12-12-09, Q62); compose.box.yaml is always applied.
       --no-sandbox) fail "The installer no longer takes --no-sandbox: a DmzBot server always runs its bots in the sandbox." ;;
-      --domain | --owner-email | --smtp-url-file | --smtp-from | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command-file)
+      --domain | --owner-email | --smtp-url-file | --smtp-from | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command-file | --version | --ghcr-token-file)
         [ $# -ge 2 ] || fail "$1 needs a value. $(usage)"
         case "$1" in
           --domain) DOMAIN=$2 ;;
@@ -148,6 +152,8 @@ parse() {
           --allowed-ips) ALLOWED_IPS=$2 ALLOWED_IPS_GIVEN=1 ;;
           --age-recipient) AGE_RECIPIENT=$2 ;;
           --backup-copy-command-file) COPY_COMMAND_FILE=$2 COPY_COMMAND_GIVEN=1 ;;
+          --version) VERSION=${2#v} ;;
+          --ghcr-token-file) GHCR_TOKEN_FILE=$2 ;;
         esac
         shift
         ;;
@@ -159,6 +165,8 @@ parse() {
       --allowed-ips=*) ALLOWED_IPS=${1#--allowed-ips=} ALLOWED_IPS_GIVEN=1 ;;
       --age-recipient=*) AGE_RECIPIENT=${1#--age-recipient=} ;;
       --backup-copy-command-file=*) COPY_COMMAND_FILE=${1#--backup-copy-command-file=} COPY_COMMAND_GIVEN=1 ;;
+      --version=*) VERSION=${1#--version=} VERSION=${VERSION#v} ;;
+      --ghcr-token-file=*) GHCR_TOKEN_FILE=${1#--ghcr-token-file=} ;;
       --dir=*) INSTALL_DIR=${1#--dir=} ;;
       -h | --help)
         usage
@@ -181,6 +189,14 @@ parse() {
   fi
   check_smtp_options
   check_backup_options
+  if [ -n "$VERSION" ] && ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
+    fail "$VERSION is not a released version. Give the number of a release, like --version 0.1.151: not a tag, a branch or an image name."
+  fi
+  # The token goes to docker login on standard input and nowhere else: only the file it is in is named here, and it
+  # is read once the images are to be downloaded. A file others can read is refused without a word of what it says.
+  if [ -n "$GHCR_TOKEN_FILE" ] && [ "$GHCR_TOKEN_FILE" != - ]; then
+    private_file "$GHCR_TOKEN_FILE" "the GHCR token" "the token reads DmzBot's private images"
+  fi
   case "$INSTALL_DIR" in
     /?*) ;;
     *) fail "--dir needs a full path, like /opt/dmzbot." ;;
@@ -540,7 +556,7 @@ check_dns() {
 }
 
 check_outbound() {
-  targets="https://ghcr.io/v2/ https://pkg-containers.githubusercontent.com/ https://registry-1.docker.io/v2/ https://auth.docker.io/ https://production.cloudflare.docker.com/ https://acme-v02.api.letsencrypt.org/directory"
+  targets="https://ghcr.io/v2/ https://github.com/ https://pkg-containers.githubusercontent.com/ https://registry-1.docker.io/v2/ https://auth.docker.io/ https://production.cloudflare.docker.com/ https://acme-v02.api.letsencrypt.org/directory"
   if [ "$DOCKER_STATE" = missing ]; then targets="$targets https://get.docker.com/ https://download.docker.com/"; fi
   case "${SOURCE_ASKED:-$REPOSITORY_FILES}" in https://*) targets="$targets https://$(host_of "${SOURCE_ASKED:-$REPOSITORY_FILES}")/" ;; esac
   blocked=""
@@ -621,155 +637,39 @@ check_clock() {
   fi
 }
 
-registry_token() {
-  curl -fsS --max-time 15 "https://ghcr.io/token?scope=repository:$IMAGE_REPO:pull" 2>/dev/null | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' | head -n 1
-}
-
-# REGISTRY_STATUS: the registry's HTTP answer for a tag (200 it has it, 404 it does not), or 000 when it gave none.
-registry_ask() { # tag
-  REGISTRY_STATUS=000
-  for _ in 1 2 3; do
-    if [ -z "$REGISTRY_TOKEN" ]; then REGISTRY_TOKEN=$(registry_token || true); fi
-    if [ -n "$REGISTRY_TOKEN" ]; then
-      # The pull token goes to curl on its standard input, never on a command line.
-      REGISTRY_STATUS=$(printf 'header = "Authorization: Bearer %s"\n' "$REGISTRY_TOKEN" | curl -K - -s -o /dev/null -w '%{http_code}' --max-time 15 -I \
-        -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
-        "https://ghcr.io/v2/$IMAGE_REPO/manifests/$1" 2>/dev/null || true)
-      case "$REGISTRY_STATUS" in
-        200 | 404) return 0 ;;
-        401 | 403) REGISTRY_TOKEN="" ;;
-      esac
+# The release to install (--version), or the images an earlier run pinned by digest, which were verified when they were
+# pinned and stay until update.sh or a run with --version changes them. For a release, IMAGE and CADDY_IMAGE are named by
+# tag here and become the digests cosign verified in verify_images: no other name of an image is ever used.
+check_images() {
+  if [ -n "$VERSION" ]; then
+    IMAGE="ghcr.io/$IMAGE_REPO:v$VERSION"
+    CADDY_IMAGE="ghcr.io/$IMAGE_REPO-caddy:v$VERSION"
+    ok "version: $VERSION (its images' signatures are checked before they are used)"
+    if [ -z "$GHCR_TOKEN_FILE" ] && [ ! -f "$GHCR_TOKEN_DEST" ]; then
+      fix "Give the token to read DmzBot's images from ghcr.io (a classic token with read:packages) in a file of root's alone: --ghcr-token-file FILE."
     fi
-    sleep 2
-  done
-}
-
-registry_get() { # path-under-the-repository media-types: the registry's answer, the pull token on curl's standard input
-  printf 'header = "Authorization: Bearer %s"\n' "$REGISTRY_TOKEN" | curl -K - -fsSL --max-time 20 -H "Accept: $2" "https://ghcr.io/v2/$IMAGE_REPO/$1" 2>/dev/null
-}
-
-# Whether the image a tag or digest names runs the bots' sandbox (DMZ_SERVER_IMAGE=1 in its settings), read from the
-# registry without downloading it: yes, no, or nothing when the registry did not say.
-registry_sandbox() { # tag or sha256:digest
-  [ -n "$REGISTRY_TOKEN" ] || REGISTRY_TOKEN=$(registry_token || true)
-  [ -n "$REGISTRY_TOKEN" ] || return 0
-  case "$(uname -m)" in aarch64 | arm64) platform=arm64 ;; *) platform=amd64 ;; esac
-  answer=$(registry_get "manifests/$1" "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" | tr -d ' \n\r\t') || return 0
-  case "$answer" in
-    *'"manifests":['*)
-      # An index: one manifest per platform. Each entry ends with its platform, so the entries split at "},{".
-      digest=$(printf '%s' "$answer" | sed 's/},{/}\
-{/g' | grep "\"architecture\":\"$platform\"" | grep '"os":"linux"' | sed -n 's/.*"digest":"\(sha256:[0-9a-f]\{64\}\)".*/\1/p' | head -n 1)
-      [ -n "$digest" ] || return 0
-      answer=$(registry_get "manifests/$digest" "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" | tr -d ' \n\r\t') || return 0
-      ;;
-  esac
-  config=$(printf '%s' "$answer" | sed -n 's/.*"config":{[^}]*"digest":"\(sha256:[0-9a-f]\{64\}\)".*/\1/p')
-  [ -n "$config" ] || return 0
-  case "$(registry_get "blobs/$config" "application/vnd.oci.image.config.v1+json, application/vnd.docker.container.image.v1+json")" in
-    '') ;;
-    *'"DMZ_SERVER_IMAGE=1"'* | *'"DMZ_IMAGE=server"'*) echo yes ;;
-    *) echo no ;;
-  esac
-}
-
-# Says, before anything is downloaded, when the version chosen would run without the bots' sandbox.
-note_sandbox() { # tag or sha256:digest
-  if [ "$(registry_sandbox "$1" || true)" = no ]; then
-    fix "The version chosen ($1) has no bots' sandbox, so it would run them without it. Name a version that has it with DMZ_INSTALL_IMAGE."
-  fi
-}
-
-release_tag() { sed -n 's/.*"tag_name": *"\(v[0-9][0-9.]*\)".*/\1/p' | head -n 1; }
-
-newest_release() {
-  # DMZ_INSTALL_GITHUB_TOKEN, for a test run on a shared CI machine only: api.github.com answers few reads without one
-  # from an address many others share. A person's run sends none. The token goes to curl on its standard input, inside a
-  # quoted value, so one with anything but letters, digits and _ (as GitHub's have) is not sent. A token GitHub refuses
-  # (401) answers nothing: the lookup is then made once more without it, as a person's run makes it.
-  gh_token=${DMZ_INSTALL_GITHUB_TOKEN:-}
-  case "$gh_token" in *[!A-Za-z0-9_]*) gh_token="" ;; esac
-  if [ -n "$gh_token" ]; then
-    gh_tag=$(printf 'header = "Authorization: Bearer %s"\n' "$gh_token" | curl -K - -fsS --max-time 15 "$RELEASES_URL" 2>/dev/null | release_tag)
-    if [ -n "$gh_tag" ]; then
-      printf '%s\n' "$gh_tag"
-      return 0
-    fi
-  fi
-  curl -fsS --max-time 15 "$RELEASES_URL" 2>/dev/null | release_tag
-}
-
-# The stable channel when it is published, else the newest release. Never `latest`, which follows every commit.
-# shellcheck disable=SC2317 # the upstream's channel and releases below are never asked until DmzBot publishes its own image (mudança 11)
-check_version() {
-  chosen="${DMZ_INSTALL_IMAGE:-}"
-  if [ -n "$chosen" ]; then
-    case "$chosen" in
-      *[!A-Za-z0-9/:._@-]*)
-        fix "DMZ_INSTALL_IMAGE is not an image name."
-        return
-        ;;
-    esac
-    case "${chosen##*/}" in
-      *:latest) fix "DMZ_INSTALL_IMAGE names the latest tag, which follows every commit. Name a release, like ghcr.io/$IMAGE_REPO:v0.1.151." ;;
-      *:?*)
-        IMAGE=$chosen
-        ok "version: $IMAGE, as asked"
-        ;;
-      *) fix "DMZ_INSTALL_IMAGE needs a release tag, like ghcr.io/$IMAGE_REPO:v0.1.151." ;;
-    esac
     return
   fi
-  pinned=$(env_value DMZ_IMAGE)
-  case "$pinned" in
+  IMAGE=$(env_value DMZ_IMAGE)
+  CADDY_IMAGE=$(env_value CADDY_IMAGE)
+  case "$IMAGE" in
     *@sha256:*)
-      IMAGE=$pinned
-      ok "version: the one update.sh pinned here; it stays until update.sh changes it"
-      return
+      case "$CADDY_IMAGE" in
+        *@sha256:*)
+          ok "version: the one update.sh pinned here; it stays until update.sh changes it"
+          return
+          ;;
+      esac
       ;;
   esac
-  # DmzBot publishes no image of its own yet (mudança 11): the upstream's channel and releases below are never asked.
-  fix "Name the server image with DMZ_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet."
-  return
-  registry_ask stable
-  if [ "$REGISTRY_STATUS" = 200 ]; then
-    IMAGE="ghcr.io/$IMAGE_REPO:stable"
-    ok "version: the stable channel"
-    note_sandbox stable
-    return
-  fi
-  if [ "$REGISTRY_STATUS" != 404 ]; then
-    fix "The image registry ghcr.io did not say which versions exist (it answered $REGISTRY_STATUS). Check this server's outbound HTTPS, then run this again."
-    return
-  fi
-  release=$(newest_release || true)
-  if [ -z "$release" ]; then
-    fix "The newest DmzBot release could not be read from api.github.com. GitHub limits how often one address may ask, and that limit can take up to an hour to reset. To install now, name a release yourself (see github.com/XxxPhEnOmxxX/DmzBot/releases): ... | sudo DMZ_INSTALL_IMAGE=ghcr.io/$IMAGE_REPO:vX.Y.Z sh -s -- <the same options>. Otherwise check this server's outbound HTTPS and run this again later."
-    return
-  fi
-  registry_ask "$release"
-  if [ "$REGISTRY_STATUS" = 404 ]; then
-    fix "DmzBot $release has no server image yet. Run this again in a few minutes."
-    return
-  fi
-  if [ "$REGISTRY_STATUS" != 200 ]; then
-    fix "The image registry ghcr.io did not say whether it has DmzBot $release (it answered $REGISTRY_STATUS). Run this again in a few minutes."
-    return
-  fi
-  IMAGE="ghcr.io/$IMAGE_REPO:$release"
-  ok "version: $release, the newest release"
-  note_sandbox "$release"
+  IMAGE=""
+  CADDY_IMAGE=""
+  fix "Name the version to install with --version X.Y.Z, the release's number."
 }
 
 # The installer's own files come only from the copy named: DmzBot publishes none of its own yet (mudança 11).
 check_source() {
   [ -n "$SOURCE_ASKED" ] || fix "Name where the installer's files come from with DMZ_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."
-}
-
-# Caddy's image is named until DmzBot publishes one (2026-12-12-09, Task 4): DMZ_INSTALL_CADDY_IMAGE, or the one in .env.
-check_caddy_image() {
-  CADDY_IMAGE=${CADDY_IMAGE_ASKED:-$(env_value CADDY_IMAGE)}
-  [ -n "$CADDY_IMAGE" ] || fix "Name the edge's image with DMZ_INSTALL_CADDY_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no Caddy image of its own yet."
 }
 
 preflight() {
@@ -786,7 +686,7 @@ preflight() {
   check_userns
   check_sandbox
   check_source
-  check_caddy_image
+  check_images
   if ! command -v curl >/dev/null 2>&1; then
     note "The domain, outbound reach, the clock and the version were not checked, because they need curl."
     return
@@ -794,7 +694,6 @@ preflight() {
   check_dns
   check_outbound
   check_clock
-  check_version
 }
 
 install_docker() {
@@ -954,6 +853,32 @@ write_params() {
       rm -f "$INSTALL_DIR/$COPY_SCRIPT_NAME"
     fi
   fi
+}
+
+fetch_verify() {
+  make_folders "$INSTALL_DIR/lib"
+  fetch deploy/lib/verify.sh "$INSTALL_DIR/lib/verify.sh"
+}
+
+# SECURITY (2026-12-12-09, Task 5): an image is used only by the digest its signature was verified at. Docker signs in to
+# ghcr.io with the token (kept for root alone, given on standard input), cosign is installed at its approved version and
+# checksum, and each image is checked against this repository's docker.yml at the release's tag. A signature that does
+# not check stops the install: there is no other tag, no unsigned digest and no switch. A run that names no version
+# keeps the digests an earlier run pinned, which were checked then.
+verify_images() {
+  [ -n "$VERSION" ] || return 0
+  from_repository fetch_verify ||
+    fail "The signature checker (deploy/lib/verify.sh) could not be downloaded from ${SOURCE_ASKED:-$REPOSITORY_FILES}. Check this server's outbound HTTPS and run this again. Nothing was started."
+  # shellcheck source=SCRIPTDIR/lib/verify.sh
+  . "$INSTALL_DIR/lib/verify.sh"
+  if [ -n "$GHCR_TOKEN_FILE" ]; then
+    ghcr_token_store "$GHCR_TOKEN_FILE" "$GHCR_TOKEN_DEST" || fail "The GHCR token could not be kept (the reason is above). Nothing was started."
+  fi
+  ghcr_login "$GHCR_TOKEN_DEST" || fail "Docker could not sign in to ghcr.io (the reason is above). Nothing was started."
+  cosign_install "$INSTALL_DIR/bin/cosign" || fail "cosign could not be installed (the reason is above). Nothing was started."
+  IMAGE=$(image_verify "$INSTALL_DIR/bin/cosign" "$IMAGE" "$VERSION") || fail "DmzBot's server image was not verified (the reason is above), so nothing was started."
+  CADDY_IMAGE=$(image_verify "$INSTALL_DIR/bin/cosign" "$CADDY_IMAGE" "$VERSION") || fail "DmzBot's edge image was not verified (the reason is above), so nothing was started."
+  note "Both images are signed by this repository's docker.yml at v$VERSION."
 }
 
 fetch_edge() {
@@ -1129,7 +1054,8 @@ from_repository() { # what-to-fetch
     "$1"
     return
   fi
-  version=$(image_version || true)
+  version=${VERSION:+v$VERSION}
+  [ -n "$version" ] || version=$(image_version || true)
   if [ -n "$version" ]; then
     SOURCE="$REPOSITORY_FILES/$version"
     SOURCE_NAME="DmzBot $version's own"
@@ -1208,9 +1134,9 @@ prepare_sandbox() {
       kept=$(docker inspect -f '{{.Config.Image}}' "$(compose ps -a -q dmz 2>/dev/null | head -n 1)" 2>/dev/null || true)
       [ -n "$kept" ] || kept=$PREVIOUS_IMAGE
       if [ -n "$kept" ]; then set_env DMZ_IMAGE "$kept"; fi
-      fail "This install runs its bots in the sandbox, and $IMAGE has none, so it would run them without it. The server was not restarted. Name a version that has the sandbox with DMZ_INSTALL_IMAGE."
+      fail "This install runs its bots in the sandbox, and $IMAGE has none, so it would run them without it. The server was not restarted. Name a version that has the sandbox with --version."
     fi
-    fail "$IMAGE has no bots' sandbox, so it would run them without it. Name a version that has the sandbox with DMZ_INSTALL_IMAGE."
+    fail "$IMAGE has no bots' sandbox, so it would run them without it. Name a version that has the sandbox with --version."
   fi
   if ! from_repository fetch_sandbox; then
     fail "The files that prepare this server for the bots' sandbox could not be downloaded from ${SOURCE_ASKED:-$REPOSITORY_FILES}. Check this server's outbound HTTPS and run this again."
@@ -1400,6 +1326,7 @@ install_server() {
   if [ -d "$INSTALL_DIR/data" ]; then close_to_others "$INSTALL_DIR/data"; fi
   make_folders "$INSTALL_DIR" "$INSTALL_DIR/caddy"
   PREVIOUS_IMAGE=$(env_value DMZ_IMAGE)
+  verify_images
   write_compose
   write_settings
   say "Downloading DmzBot..."

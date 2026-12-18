@@ -230,6 +230,8 @@ function main() {
     found.local = true;
     return;
   }
+  // `docker login`: the password is on standard input, which this stand-in never reads; the call itself is what a test checks.
+  if (verb === "login") return state.failLogin ? fail("Error response from daemon: Get \"https://ghcr.io/v2/\": denied") : undefined;
   if (verb === "tag") return void image(rest[0])?.refs.push(rest[1]);
   if (verb === "run") return run(rest);
   if (verb === "volume") {
