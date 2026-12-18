@@ -3,7 +3,7 @@
 //   dmzbot setup [--data-dir ~/.dmzbot]
 //   dmzbot start [serve options]
 //   dmzbot serve [--port 8799] [--data-dir ~/.dmzbot] [--label "cab mini"]
-//                     [--public-url https://host] [--tailscale | --domain HOST] [--no-pair]
+//                     [--public-url https://host] [--domain HOST] [--no-pair]
 //   dmzbot account status
 //   dmzbot run | send | wait | doctor | team apply | export | …
 //
@@ -23,7 +23,6 @@ import { ensureCaddy, normalizeDomainOption, startCaddy, type RunningCaddy } fro
 import { runServiceCommand } from "./service-cli.ts";
 import { runSentinelCli } from "./sentinel/cli.ts";
 import { runConfigCli } from "./config-cli.ts";
-import { clearLeftoverTailscaleServe, DEFAULT_HTTPS_SERVE_PORTS, explainTailscaleFailure, tailnetListenFallback, tailscaleServe, tailscaleStatus, type TailscaleStatus } from "./tailscale.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { routeCli, usage } from "./cli-usage.ts"; import { savedSessionHeaders } from "./headless/saved-servers.ts";
 import { normalizePhoneOrigin, runPhoneSetup } from "./cli-phone-setup.ts";
@@ -43,7 +42,6 @@ export interface CliOptions {
   publicUrl?: string;
   /** `serve --domain host`: HTTPS on your own domain through a managed Caddy. */
   domain?: string;
-  tailscale: boolean;
   /** `serve --lan`: every private address of this machine, plain http, each connection held to private ends. */
   lan?: boolean;
   pair: boolean;
@@ -74,7 +72,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
     command: command === "--help" || command === "-h" ? "help" : command === "--version" || command === "-v" ? "version" : (command as CliOptions["command"]),
     port: Number(env.DMZ_PORT || 8799),
     dataDir: rest.includes("--data-dir") ? "" : defaultDataDir(env, homes.under, homes.realHome),
-    tailscale: false,
     pair: true,
     withDeps: false,
     json: false,
@@ -92,7 +89,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
       else if (arg === "--data-dir") options.dataDir = resolve(value());
       else if (arg === "--label") options.label = value();
       else if (arg === "--public-url") options.publicUrl = value().replace(/\/+$/, "");
-      else if (arg === "--tailscale") options.tailscale = true;
       else if (arg === "--lan") options.lan = true;
       else if (arg === "--domain") {
         const domain = normalizeDomainOption(value());
@@ -123,8 +119,8 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
   const publicUrlRefusal = options.publicUrl ? publicUrlProblem(options.publicUrl) : null;
   if (publicUrlRefusal) return { error: publicUrlRefusal };
   if (options.command === "service" && !options.serviceAction) return { error: "service needs one of: install [the same options as serve], uninstall" };
-  if (options.domain && (options.tailscale || options.publicUrl)) return { error: "--domain already gives the server its address; drop --tailscale and --public-url" };
-  if (options.local && (options.tailscale || options.publicUrl || options.lan)) return { error: "--local cannot be combined with a remote-access option" };
+  if (options.domain && options.publicUrl) return { error: "--domain already gives the server its address; drop --public-url" };
+  if (options.local && (options.publicUrl || options.lan)) return { error: "--local cannot be combined with a remote-access option" };
   if (options.command === "browser" && !options.browserAction) return { error: "browser needs an action: install or status" };
   return options;
 }
@@ -196,33 +192,29 @@ export async function openDashboard(port: number, env = process.env): Promise<bo
   });
 }
 
-/** Something already answers there as a DmzBot server (before this one has started). */
-const answersAsDmzBot = async (origin: string) => typeof (await fetch(`${origin}/.well-known/dmzbot/environment`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.json() as Promise<{ environmentId?: unknown }>).catch(() => null))?.environmentId === "string";
-
 /** Its public descriptor must identify this exact server; never sends a pairing code or credential. */
 export async function verifyPhoneEndpoint(port: number, origin: string): Promise<boolean> {
   return Boolean(normalizePhoneOrigin(origin)) && (await checkReach(port, origin)).ok;
 }
 
 export function applyStartupPreferences(options: CliOptions, saved: AppConfig["cliStartup"]): CliOptions {
-  if (options.local) return { ...options, tailscale: false, publicUrl: undefined, phone: undefined };
-  if (!saved || options.tailscale || options.publicUrl) return options;
-  if (saved.access === "tunnel") {
-    throw new Error(`The saved phone access was a managed public address, which DmzBot doesn't offer. Run ${cliCommand("setup")} to choose another way in, or ${cliCommand("--local")} to start only on this computer.`);
+  if (options.local) return { ...options, publicUrl: undefined, phone: undefined };
+  if (!saved || options.publicUrl) return options;
+  if (saved.access === "tunnel" || saved.access === "tailscale") {
+    throw new Error(`The saved phone access was a managed public address or a Tailscale share, which DmzBot doesn't offer. Run ${cliCommand("setup")} to choose another way in, or ${cliCommand("--local")} to start only on this computer.`);
   }
   if (saved.access === "public-url" && (!saved.publicUrl || !normalizePhoneOrigin(saved.publicUrl))) {
     throw new Error(`The saved phone address is not a valid HTTPS origin. Run ${cliCommand("setup")} to correct it, or ${cliCommand("--local")} to start only on this computer.`);
   }
   return {
     ...options,
-    tailscale: saved.access === "tailscale",
     publicUrl: saved.access === "public-url" ? saved.publicUrl : undefined,
     phone: saved.access === "local" ? undefined : saved.phone,
   };
 }
 
 function startupPreferences(options: CliOptions): NonNullable<AppConfig["cliStartup"]> {
-  const access = options.local ? "local" : options.tailscale ? "tailscale" : options.publicUrl ? "public-url" : "local";
+  const access = options.local ? "local" : options.publicUrl ? "public-url" : "local";
   const publicUrl = access === "public-url" ? normalizePhoneOrigin(options.publicUrl!) : null;
   if (access === "public-url" && !publicUrl) throw new Error("Use an HTTPS origin without a password, path or query for saved phone access. The address was not saved.");
   return {
@@ -294,20 +286,10 @@ export function serverEntry(here = HERE): { command: string; args: string[]; sta
 export async function runServe(options: CliOptions, log: (line: string) => void = console.log): Promise<number> {
   const { browserEngineStatus, describeBrowserEngine } = await import("./browser-engine.ts");
   if (await serverUp(options.port)) {
-    console.error(`something already answers on http://127.0.0.1:${options.port}; use ${cliCommand("pair")} against it, or --port for a second server`);
+    console.error(`something already answers on http://127.0.0.1:${options.port}; use --port for a second server`);
     return 1;
   }
   let publicUrl = options.publicUrl ?? (options.local ? undefined : envPublicUrl(process.env, log));
-  let tailscale: TailscaleStatus | null = null;
-  if (await clearLeftoverTailscaleServe(options.dataDir) && !options.tailscale) log(`Turned off a Tailscale share an earlier run left on. Add --tailscale to share again.`);
-  if (options.tailscale) {
-    const probe = await tailscaleStatus();
-    if ("failure" in probe) {
-      console.error(`--tailscale: ${explainTailscaleFailure(probe.failure)}`);
-      return 1;
-    }
-    tailscale = probe.status;
-  }
   let caddyBinary: string | null = null;
   if (options.domain) {
     try {
@@ -341,7 +323,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   else delete env.DMZ_LAN;
   let logPath: string | undefined;
   let logFd: number | undefined;
-  let tailscaleShare: { origin: string; stop(): Promise<void> } | null = null;
   let startupCancelled = false;
   const cancelStartup = () => { startupCancelled = true; };
   process.on("SIGINT", cancelStartup);
@@ -355,14 +336,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       logFd = openSync(logPath, "wx", 0o600);
       log("\nStarting your workspace…");
     }
-    if (tailscale) {
-      const served = await tailscaleServe(tailscale, options.port, { dataDir: options.dataDir, fallbackPorts: DEFAULT_HTTPS_SERVE_PORTS, otherServer: answersAsDmzBot });
-      const listening = "failure" in served ? tailnetListenFallback(served.failure, tailscale, options.port) : null;
-      tailscaleShare = "failure" in served ? listening && { origin: listening.origin, stop: async () => {} } : served;
-      if (startupCancelled || !tailscaleShare) throw startupCancelled ? new SetupCancelled() : new Error(`--tailscale: ${explainTailscaleFailure("failure" in served ? served.failure : "unknown")}`);
-      Object.assign(env, listening?.env, !("failure" in served) && tailscale.dnsName && new URL(served.origin).port !== "" ? { DMZ_TAILNET_NAME: tailscale.dnsName, DMZ_TAILNET_SERVED: served.origin } : null); publicUrl = tailscaleShare.origin; // serve on 8443/10000 (443 taken) keeps the tailnet listener too, so saved http://<name>:<port> addresses answer
-      log(listening?.line ?? `tailscale: serving ${tailscaleShare.origin} → http://127.0.0.1:${options.port} (only your tailnet can reach it)`);
-    }
     if (startupCancelled) throw new SetupCancelled();
     if (publicUrl) env.DMZ_PUBLIC_URL = publicUrl;
     child = spawn(entry.command, entry.args, { env, stdio: [ownerToken ? "pipe" : "ignore", logFd ?? "inherit", logFd ?? "inherit"], windowsHide: true });
@@ -372,7 +345,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       serveOwnerToken = ownerToken;
     }
   } catch (error) {
-    await tailscaleShare?.stop().catch(() => undefined);
     if (error instanceof SetupCancelled) {
       log("Startup cancelled. No server was started; your saved work is unchanged.");
       return 130;
@@ -394,7 +366,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     stopping ??= (async () => {
       // The edge stops accepting before the server it forwards to goes away.
       if (caddy) await caddy.stop().catch(() => undefined);
-      await tailscaleShare?.stop().catch(() => undefined);
       if (exited === null) {
         child.kill("SIGTERM");
         const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
@@ -440,7 +411,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     }
     const prefix = cliPrefix();
     const described = await api(options.port, "/.well-known/dmzbot/environment").catch(() => null);
-    const route: Route | null = options.domain ? "domain" : tailscaleShare ? "tailscale" : publicUrl ? "public-url" : env.DMZ_LAN === "1" ? "lan" : null;
+    const route: Route | null = options.domain ? "domain" : publicUrl ? "public-url" : env.DMZ_LAN === "1" ? "lan" : null;
     const origin = route === "lan" ? lanUrl(options.port, env) : publicUrl ?? null;
     log("");
     log(`DmzBot ${serverVersion()} · server "${described?.body?.label ?? options.label ?? "this machine"}"`);
@@ -496,7 +467,7 @@ export async function runOnboardingCommand(
   }
   process.env.DMZ_DATA_DIR = options.dataDir;
   if (options.command !== "setup" && await (flow.running ?? isWorkspaceRunning)(options)) {
-    if (options.local || options.tailscale || options.publicUrl) {
+    if (options.local || options.publicUrl) {
       io.error("This workspace is already running. Stop it before changing local or remote access; the current connection was not changed.");
       return 1;
     }
@@ -565,7 +536,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     case "service":
       return runServiceCommand({
         action: options.serviceAction ?? "install", dataDir: options.dataDir, port: options.port, domain: options.domain,
-        tailscale: options.tailscale, publicUrl: options.publicUrl, lan: options.lan, label: options.label, sentinel: options.sentinel, script: process.argv[1] ?? "", node: process.execPath,
+        publicUrl: options.publicUrl, lan: options.lan, label: options.label, sentinel: options.sentinel, script: process.argv[1] ?? "", node: process.execPath,
       }, { log: (line) => console.log(line), error: (line) => console.error(line) });
     case "version":
       console.log(serverVersion());

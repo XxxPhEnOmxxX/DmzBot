@@ -9,7 +9,6 @@ import { isWorkspaceRunning, runOnboardingCommand, runServe, type CliOptions } f
 const mocks = vi.hoisted(() => ({
   denyLogOpen: false,
   spawn: vi.fn(),
-  tailscaleStatus: vi.fn(), tailscaleServe: vi.fn(), tailscaleStop: vi.fn(), clearLeftoverTailscaleServe: vi.fn(), tailnetListenFallback: vi.fn(),
 }));
 vi.mock("node:child_process", async (original) => ({
   ...await original<typeof import("node:child_process")>(), spawn: mocks.spawn,
@@ -26,11 +25,6 @@ vi.mock("node:fs", async (original) => {
     },
   };
 });
-vi.mock("./tailscale.ts", () => ({
-  DEFAULT_HTTPS_SERVE_PORTS: [443, 8443, 10000],
-  tailscaleStatus: mocks.tailscaleStatus, tailscaleServe: mocks.tailscaleServe, tailnetListenFallback: mocks.tailnetListenFallback,
-  clearLeftoverTailscaleServe: mocks.clearLeftoverTailscaleServe, explainTailscaleFailure: (failure: string) => failure,
-}));
 vi.mock("./browser-engine.ts", () => ({
   browserEngineStatus: () => ({ kind: "ready" }), describeBrowserEngine: () => "Fixture browser ready",
 }));
@@ -70,14 +64,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.denyLogOpen = false;
   dataDir = mkdtempSync(join(process.env.HOME!, "cli-lifecycle-"));
-  options = { command: "serve", port: 18451, dataDir, tailscale: false, pair: false, json: false, guided: true, open: false };
+  options = { command: "serve", port: 18451, dataDir, pair: false, json: false, guided: true, open: false };
   signalListeners = new Map(["SIGINT", "SIGTERM"].map((signal) => [signal as NodeJS.Signals, new Set(process.listeners(signal))]));
   mocks.spawn.mockImplementation(() => childProcess());
-  mocks.tailscaleStatus.mockResolvedValue({ status: { cli: "/fixture/tailscale", dnsName: "fixture.tail.test", addresses: [], backendState: "Running" } });
-  mocks.tailscaleServe.mockResolvedValue({ origin: "https://fixture.tail.test", stop: mocks.tailscaleStop });
-  mocks.tailscaleStop.mockResolvedValue(undefined);
-  mocks.tailnetListenFallback.mockReturnValue(null);
-  mocks.clearLeftoverTailscaleServe.mockResolvedValue(false);
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Unexpected fixture request"); }));
 });
 
@@ -98,89 +87,11 @@ afterEach(() => {
 });
 
 describe("CLI startup lifecycle", () => {
-  it("does not enable Tailscale or spawn a server when guided logs cannot be opened", async () => {
+  it("does not spawn a server when guided logs cannot be opened", async () => {
     mocks.denyLogOpen = true;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toMatchObject({ code: "EACCES" });
-    expect(mocks.tailscaleServe).not.toHaveBeenCalled();
-    expect(mocks.tailscaleStop).not.toHaveBeenCalled();
+    await expect(runServe(options, vi.fn())).rejects.toMatchObject({ code: "EACCES" });
     expect(mocks.spawn).not.toHaveBeenCalled();
-  });
-
-  it("turns Tailscale back off if spawning the server fails after enabling serve", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    mocks.spawn.mockImplementation(() => { throw new Error("Fixture spawn failure"); });
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("Fixture spawn failure");
-    expect(mocks.tailscaleServe).toHaveBeenCalledOnce();
-    expect(mocks.tailscaleStop).toHaveBeenCalledOnce();
-  });
-
-  it("starts the server on the tailnet when tailscale serve can't front it, with nothing of Tailscale's to stop", async () => {
-    mocks.tailscaleServe.mockResolvedValue({ failure: "https-not-enabled" });
-    mocks.tailnetListenFallback.mockReturnValue({ origin: "http://fixture.tail.ts.net:18451", env: { DMZ_TAILNET_NAME: "fixture.tail.ts.net" }, line: "tailscale: listening" });
-    let started: NodeJS.ProcessEnv = {};
-    mocks.spawn.mockImplementation((_command: string, _args: string[], spawned: { env: NodeJS.ProcessEnv }) => { started = spawned.env; throw new Error("Fixture spawn failure"); });
-    const log = vi.fn();
-    await expect(runServe({ ...options, tailscale: true }, log)).rejects.toThrow("Fixture spawn failure");
-    expect(started).toMatchObject({ DMZ_TAILNET_NAME: "fixture.tail.ts.net", DMZ_PUBLIC_URL: "http://fixture.tail.ts.net:18451" });
-    expect(log).toHaveBeenCalledWith("tailscale: listening");
-    expect(mocks.tailscaleStop).not.toHaveBeenCalled();
-  });
-
-  it("stops with Tailscale's reason when listening on the tailnet can't help either", async () => {
-    mocks.tailscaleServe.mockResolvedValue({ failure: "unknown" });
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("--tailscale: ");
-    expect(mocks.spawn).not.toHaveBeenCalled();
-  });
-
-  it("passes HTTPS fallback ports to tailscaleServe and logs the chosen fallback origin", async () => {
-    const log = vi.fn();
-    mocks.tailscaleServe.mockResolvedValue({ origin: "https://fixture.tail.test:8443", stop: mocks.tailscaleStop });
-    mocks.spawn.mockImplementation(() => { throw new Error("Fixture spawn failure"); });
-    await expect(runServe({ ...options, tailscale: true }, log)).rejects.toThrow("Fixture spawn failure");
-    expect(mocks.tailscaleServe).toHaveBeenCalledWith(expect.anything(), options.port, expect.objectContaining({ fallbackPorts: [443, 8443, 10000] }));
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("https://fixture.tail.test:8443"));
-  });
-
-  describe("a serve on another HTTPS port because 443 is taken", () => {
-    const name = "fixture.tail1234.ts.net";
-    const startedWith = async (origin: string) => {
-      mocks.tailscaleStatus.mockResolvedValue({ status: { cli: "tailscale", dnsName: name, addresses: ["100.101.102.103"], httpsEnabled: true, backendState: "Running" } });
-      mocks.tailscaleServe.mockResolvedValue({ origin, stop: mocks.tailscaleStop });
-      let started: NodeJS.ProcessEnv = {};
-      mocks.spawn.mockImplementation((_command: string, _args: string[], spawned: { env: NodeJS.ProcessEnv }) => { started = spawned.env; throw new Error("Fixture spawn failure"); });
-      await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("Fixture spawn failure");
-      return started;
-    };
-
-    it("keeps the tailnet listener beside a serve that landed on 8443", async () => {
-      expect(await startedWith(`https://${name}:8443`)).toMatchObject({ DMZ_TAILNET_NAME: name, DMZ_TAILNET_SERVED: `https://${name}:8443`, DMZ_PUBLIC_URL: `https://${name}:8443` });
-    });
-
-    it("leaves a serve on 443 HTTPS only", async () => {
-      const started = await startedWith(`https://${name}`);
-      expect(started.DMZ_TAILNET_NAME).toBeUndefined();
-      expect(started.DMZ_TAILNET_SERVED).toBeUndefined();
-    });
-  });
-
-  it.each([
-    { outcome: "success", result: { origin: "https://fixture.tail.test", stop: mocks.tailscaleStop }, stops: 1 },
-    { outcome: "failure", result: { failure: "unknown" }, stops: 0 },
-  ])("cleans up and never spawns when Tailscale returns $outcome after startup cancellation", async ({ result, stops }) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    mocks.tailscaleServe.mockImplementation(async () => {
-      await Promise.resolve();
-      interrupt();
-      return result;
-    });
-    expect(await runServe({ ...options, tailscale: true }, vi.fn())).toBe(130);
-    expect(mocks.tailscaleServe).toHaveBeenCalledOnce();
-    expect(mocks.tailscaleStop).toHaveBeenCalledTimes(stops);
-    expect(mocks.spawn).not.toHaveBeenCalled();
-    for (const [signal, before] of signalListeners) {
-      expect(process.listeners(signal).filter((handler) => !before.has(handler))).toEqual([]);
-    }
   });
 
   it("stops its server after SIGINT during the final readiness response", async () => {

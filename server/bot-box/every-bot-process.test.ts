@@ -135,7 +135,6 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/procs.ts": [{ calls: { spawn: 1, execFile: 2, execFileSync: 1, spawnBotWork: 1 }, held: "server", why: "spawnCli and execCli themselves, ps and taskkill" }],
   "server/server-launcher.ts": [{ calls: { spawn: 1 }, held: "server", why: "starts the server" }],
   "server/skill-burger/executors.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "Skill Burger's shell and the routine script's" }],
-  "server/tailscale.ts": [{ calls: { execFile: 1 }, held: "server", why: "the tailscale CLI" }],
   "server/turn-video.ts": [{ calls: { spawn: 1 }, held: "server", why: "ffmpeg samples a video, file protocol only" }],
   "server/vps-command.ts": [{ calls: { spawnCli: 1 }, held: "server", why: "docker for a VPS" }],
   "server/vps-computer-rpc.ts": [{ calls: { spawn: 1 }, held: "server", why: "ssh to a cloud computer" }],

@@ -19,9 +19,9 @@ vi.mock("./cli-setup.ts", () => setup);
 
 describe("dmzbot command line", () => {
   it("parses commands and flags, and explains mistakes", () => {
-    const serve = parseArgs(["serve", "--port", "9001", "--data-dir", "/tmp/x", "--label", "cab mini", "--tailscale", "--no-pair"], {});
+    const serve = parseArgs(["serve", "--port", "9001", "--data-dir", "/tmp/x", "--label", "cab mini", "--public-url", "https://h/", "--no-pair"], {});
     // --data-dir is resolved against the platform: C:\tmp\x on Windows.
-    expect(serve).toMatchObject({ command: "serve", port: 9001, dataDir: resolve("/tmp/x"), label: "cab mini", tailscale: true, pair: false });
+    expect(serve).toMatchObject({ command: "serve", port: 9001, dataDir: resolve("/tmp/x"), label: "cab mini", publicUrl: "https://h", pair: false });
     expect(parseArgs(["serve", "--public-url", "https://h/"], {})).toMatchObject({ command: "serve", publicUrl: "https://h" });
     expect(parseArgs(["serve", "--ttl", "1h"], {})).toEqual({ error: 'unknown argument "--ttl"' });
     for (const gone of ["pair", "sessions", "devices"]) expect(parseArgs([gone], {})).toEqual({ error: `unknown command "${gone}"` });
@@ -30,7 +30,8 @@ describe("dmzbot command line", () => {
     expect(parseArgs(["--port", "8125", "--no-open", "--local"], {})).toMatchObject({ command: "start", port: 8125, open: false, local: true });
     expect(parseArgs(["--help"], {})).toMatchObject({ command: "help" });
     expect(parseArgs(["-h"], {})).toMatchObject({ command: "help" });
-    expect(parseArgs(["--local", "--tailscale"], {})).toHaveProperty("error");
+    expect(parseArgs(["--local", "--public-url", "https://h"], {})).toHaveProperty("error");
+    expect(parseArgs(["serve", "--tailscale"], {})).toEqual({ error: 'unknown argument "--tailscale"' });
     expect(parseArgs(["dance"], {})).toEqual({ error: 'unknown command "dance"' });
     expect(parseArgs(["serve", "--port"], {})).toEqual({ error: "--port needs a value" });
     expect(parseArgs(["serve", "--port", "70000"], {})).toEqual({ error: "--port must be 1-65535" });
@@ -50,7 +51,7 @@ describe("dmzbot command line", () => {
     expect(parseArgs(["service"], {})).toEqual({ error: expect.stringContaining("service needs one of") });
     expect(parseArgs(["serve", "--domain", "Bots.Example.com"], {})).toMatchObject({ command: "serve", domain: "bots.example.com" });
     expect(parseArgs(["serve", "--domain", "localhost"], {})).toEqual({ error: expect.stringContaining("bare hostname") });
-    expect(parseArgs(["serve", "--domain", "bots.example.com", "--tailscale"], {})).toEqual({ error: expect.stringContaining("--domain already gives") });
+    expect(parseArgs(["serve", "--domain", "bots.example.com", "--public-url", "https://h"], {})).toEqual({ error: expect.stringContaining("--domain already gives") });
   });
 
   it("takes the phone kind non-interactively", () => {
@@ -239,16 +240,16 @@ describe("terminal onboarding commands", () => {
     preserveEnv();
     const options = command("start");
     setup.isSetupComplete.mockResolvedValue(true);
-    phoneSetup.mockResolvedValue({ options: { ...options, tailscale: true }, phone: "android" });
+    phoneSetup.mockResolvedValue({ options: { ...options, publicUrl: "https://bots.example" }, phone: "android" });
     const serve = vi.fn().mockResolvedValue(0);
     await runOnboardingCommand(options, io(), serve, flow);
-    expect(setup.saveCliStartup).toHaveBeenCalledWith(options.dataDir, { access: "tailscale", phone: "android" });
-    expect(serve).toHaveBeenLastCalledWith(expect.objectContaining({ tailscale: true, phone: "android", guided: true }));
+    expect(setup.saveCliStartup).toHaveBeenCalledWith(options.dataDir, { access: "public-url", publicUrl: "https://bots.example", phone: "android" });
+    expect(serve).toHaveBeenLastCalledWith(expect.objectContaining({ publicUrl: "https://bots.example", phone: "android", guided: true }));
     phoneSetup.mockClear();
-    setup.readCliStartup.mockReturnValue({ access: "tailscale", phone: "android" });
+    setup.readCliStartup.mockReturnValue({ access: "public-url", publicUrl: "https://bots.example", phone: "android" });
     await runOnboardingCommand(options, io(), serve, flow);
     expect(phoneSetup).not.toHaveBeenCalled();
-    expect(serve).toHaveBeenLastCalledWith(expect.objectContaining({ tailscale: true, phone: "android" }));
+    expect(serve).toHaveBeenLastCalledWith(expect.objectContaining({ publicUrl: "https://bots.example", phone: "android" }));
   });
 
   it("keeps the provider setup but does not start if phone setup is cancelled", async () => {
@@ -314,14 +315,17 @@ describe("terminal onboarding commands", () => {
 describe("saved startup access", () => {
   const options = () => parseArgs([], {}) as CliOptions;
   it("keeps local launches local and supports a one-time local override", () => {
-    expect(applyStartupPreferences(options(), { access: "local" })).toMatchObject({ tailscale: false, publicUrl: undefined });
-    expect(applyStartupPreferences({ ...options(), local: true }, { access: "tunnel", phone: "ios" })).toMatchObject({ tailscale: false, phone: undefined });
+    expect(applyStartupPreferences(options(), { access: "local" })).toMatchObject({ publicUrl: undefined });
+    expect(applyStartupPreferences({ ...options(), local: true }, { access: "tunnel", phone: "ios" })).toMatchObject({ phone: undefined });
   });
   it("explicit route flags take priority over saved settings", () => {
-    expect(applyStartupPreferences({ ...options(), tailscale: true }, { access: "tunnel" })).toMatchObject({ tailscale: true });
+    expect(applyStartupPreferences({ ...options(), publicUrl: "https://bots.example" }, { access: "tunnel" })).toMatchObject({ publicUrl: "https://bots.example" });
   });
   it("asks for setup again for a saved managed address, rather than falling back", () => {
     expect(() => applyStartupPreferences(options(), { access: "tunnel" })).toThrow("choose another way in");
+  });
+  it("asks for setup again for a saved Tailscale access, rather than falling back", () => {
+    expect(() => applyStartupPreferences(options(), { access: "tailscale" })).toThrow("choose another way in");
   });
   it("refuses a saved URL that embeds a credential or points to localhost", () => {
     for (const publicUrl of ["https://localhost", "https://user:secret@example.com", "https://example.com/pair#code=secret"])

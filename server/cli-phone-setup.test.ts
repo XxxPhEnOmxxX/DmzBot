@@ -5,7 +5,7 @@ import { SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./cli-phone-setup.ts";
 
 const options: CliOptions = {
-  command: "start", port: 18799, dataDir: "/fixture/phone-home", tailscale: false,
+  command: "start", port: 18799, dataDir: "/fixture/phone-home",
   pair: false, json: false,
 };
 
@@ -72,25 +72,15 @@ describe("optional phone setup", () => {
     ui.consumed();
   });
 
-  it("offers no managed public address, and declining a route returns to the choices", async () => {
-    const ui = prompts({ choices: [2, 0, 3], confirms: [false] });
+  it("offers no managed public address, and going back from the route returns to the phone choice", async () => {
+    const ui = prompts({ choices: [2, 1, 0] });
     expect(await runPhoneSetup(options, ui.io)).toEqual({ options });
-    expect(ui.lines.join("\n")).not.toMatch(/Managed HTTPS|DmzBot account|Cloudflare/);
-    ui.consumed();
-  });
-
-  it("supports existing Tailscale only after consent, without installing it", async () => {
-    const ui = prompts({ choices: [2, 0], confirms: [true] });
-    expect(await runPhoneSetup(options, ui.io)).toEqual({
-      phone: "android", options: { ...options, tailscale: true, publicUrl: undefined, pair: true },
-    });
-    expect(ui.io.confirm).toHaveBeenCalledWith(expect.stringContaining("tailnet"), false);
-    expect(ui.lines.join("\n")).toContain("already be installed");
+    expect(ui.lines.join("\n")).not.toMatch(/Managed HTTPS|DmzBot account|Cloudflare|Tailscale/);
     ui.consumed();
   });
 
   it("rejects a pasted secret without echoing it, then accepts an advanced HTTPS origin", async () => {
-    const ui = prompts({ choices: [2, 1, 1], answers: ["https://user:secret@example.com/#code=credential", "https://bots.example/"] });
+    const ui = prompts({ choices: [2, 0, 0], answers: ["https://user:secret@example.com/#code=credential", "https://bots.example/"] });
     expect(await runPhoneSetup(options, ui.io)).toEqual({
       phone: "android", options: { ...options, publicUrl: "https://bots.example", pair: true },
     });
@@ -100,16 +90,14 @@ describe("optional phone setup", () => {
   });
 
   it("offers back and skip without enabling any route", async () => {
-    const ui = prompts({ choices: [1, 1, 2, 0], answers: [""] });
+    const ui = prompts({ choices: [1, 0, 1, 0], answers: [""] });
     expect(await runPhoneSetup(options, ui.io)).toEqual({ options });
     ui.consumed();
   });
 
-  it.each([
-    { publicUrl: "https://bots.example/" }, { tailscale: true },
-  ])("reuses explicit existing route options without a nested chooser: %j", async (route) => {
+  it("reuses an explicit existing public URL without a nested chooser", async () => {
     const ui = prompts({ choices: [1] });
-    const input = { ...options, ...route };
+    const input = { ...options, publicUrl: "https://bots.example/" };
     const result = await runPhoneSetup(input, ui.io);
     expect(result.phone).toBe("ios");
     expect(ui.io.choose).toHaveBeenCalledTimes(1);
@@ -118,7 +106,7 @@ describe("optional phone setup", () => {
   });
 
   it("does not mistake a localhost publicUrl for phone connectivity", async () => {
-    const ui = prompts({ choices: [1, 3] });
+    const ui = prompts({ choices: [1, 2] });
     const input = { ...options, publicUrl: "http://127.0.0.1:18799" };
     expect(await runPhoneSetup(input, ui.io)).toEqual({ options: input });
     expect(ui.lines.join("\n")).toContain("localhost or LAN-IP link will not connect");

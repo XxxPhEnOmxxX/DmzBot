@@ -3,7 +3,7 @@
 import { allowedServerOrigin, isLoopbackHost } from "../shared/server-origin.mjs";
 import { reachableAddresses, type ReachableAddresses } from "./lan-address.ts";
 
-export type Route = "public-url" | "domain" | "tailscale" | "lan";
+export type Route = "public-url" | "domain" | "lan";
 
 const DESCRIPTOR = "/.well-known/dmzbot/environment";
 
@@ -25,7 +25,7 @@ export function envPublicUrl(env: NodeJS.ProcessEnv, log: (line: string) => void
 
 /** `--lan` on a machine with no private address: say so, and serve on loopback only. */
 export function lanProblem(addresses: ReachableAddresses = reachableAddresses()): string | null {
-  return addresses.lan.length ? null : "--lan: this machine has no private network address, so --lan would reach nobody. Use --public-url, --domain or --tailscale.";
+  return addresses.lan.length ? null : "--lan: this machine has no private network address, so --lan would reach nobody. Use --public-url or --domain.";
 }
 
 export type ReachCheck = { ok: true; at: number } | { ok: false; kind: "other-server" | "unreachable"; reason?: string };
@@ -62,7 +62,6 @@ const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-dig
 const NOTE: Record<Route, string> = {
   "public-url": "",
   domain: "",
-  tailscale: "your tailnet",
   lan: "this network only, not encrypted",
 };
 
@@ -83,7 +82,6 @@ export function noRouteLines(port: number, prefix: string): string[] {
     "Pick a way in and run again:",
     `  ${prefix} serve --public-url https://…     you already have HTTPS in front (cloudflared, Caddy)`,
     `  ${prefix} serve --domain bots.example.com  we get the certificate (ports 80, 443)`,
-    `  ${prefix} serve --tailscale                your tailnet (needs Tailscale)`,
     `  ${prefix} serve --lan                      this network only, not encrypted`,
   ];
 }

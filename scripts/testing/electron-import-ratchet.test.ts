@@ -19,7 +19,6 @@ const ALLOWED = {
     "onboarding-record.mjs",
     "secure-credential-state.mjs",
     "server-address.mjs",
-    "tailnet.mjs",
     "talk-server.mjs",
   ],
   shared: [

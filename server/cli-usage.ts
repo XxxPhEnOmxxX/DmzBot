@@ -49,7 +49,7 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
   dmzbot setup [--data-dir DIR]
   dmzbot start [the same options as serve]
   dmzbot serve [--port 8799] [--data-dir DIR] [--label NAME]
-                    [--public-url https://host | --domain HOST | --tailscale] [--lan]
+                    [--public-url https://host | --domain HOST] [--lan]
   dmzbot --version
   dmzbot account status
   dmzbot service install [the same way-in options as serve] [--port N] [--data-dir DIR] | uninstall
@@ -81,10 +81,6 @@ Ways in (pick one; --lan can join any):
              server. http:// is accepted only for a private network address.
 --lan        this network only, plain http: listens on this machine's
              private addresses and answers nobody on the open internet
---tailscale  serve over your tailnet: Tailscale terminates HTTPS and the
-             link uses this machine's MagicDNS name (needs Tailscale signed in
-             and HTTPS certificates enabled for the tailnet); the share ends
-             when serve stops
 --domain     serve at https://HOST on your own domain: a pinned Caddy is
              downloaded once and run alongside the server, and gets the
              certificate itself. Point the domain's DNS at this machine and
