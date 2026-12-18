@@ -914,6 +914,12 @@ describe("harness HTTP API", () => {
       await api("PATCH", "/api/config", { threadTitles: { model: null, followUp: false } });
     }
   });
+
+  it("has no fleet: the status carries no fleet field and /api/fleet is refused", async () => {
+    expect((await api("GET", "/api/config")).body).not.toHaveProperty("fleet");
+    expect((await api("GET", "/api/fleet")).status).toBe(404);
+    expect((await api("POST", "/api/fleet/workspaces", { slug: "acme", admins: ["a@b.test"] })).status).toBe(404);
+  });
 });
 
 // Local mode until step 4 of 2026-12-14-26 takes it out: the loopback authority (M1 §4.7), the fleet (M1 §4.2) and the
@@ -962,12 +968,6 @@ describe("harness HTTP API in local mode", () => {
     expect(await statusWithHeaders({ origin: `http://[::1]:${PORT}` })).toBe(200);
   });
 
-  it("opens the fleet screen to an admin with no licence, and says when no fleet agent runs", async () => {
-    const fleet = await api("GET", "/api/fleet");
-    expect(fleet.status).toBe(404);
-    expect(fleet.body.error).toContain("No fleet agent");
-    expect((await api("POST", "/api/fleet/workspaces", { slug: "acme", admins: ["a@b.test"] })).status).toBe(404);
-  });
 
   // Finding D2 (2026-12-14-26): in server mode a deleted room's routine is hidden from its owner too (server/bot-visibility.ts, routineVisible).
   it("protects a team-goal lead and pauses the routine when its room is deleted", async () => {

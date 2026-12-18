@@ -13,7 +13,6 @@ const EXEMPT: Record<string, string> = {
   "server/bot-api-host.ts": "a bot's own API key, no session",
   "server/bot-box/broker-github.ts": "a bot box's own credential, no session",
   "server/bot-box/broker.ts": "a bot box's own credential, no session",
-  "server/fleet-agent.ts": "the fleet agent's own process and key",
   "server/harness/http.ts": "readBody itself",
   "server/routes/bot-holds.ts": "a swallowed refusal answers 400",
   "server/routes/caches.ts": "a swallowed refusal leaves dryRun, which removes nothing",

@@ -54,7 +54,7 @@ describe("printed commands", () => {
       const head = /^ {2}dmzbot ([a-z][a-z-]*)/.exec(line);
       if (head) command = head[1]!;
       else if (!/^ {10,}/.test(line) || /^ {2}dmzbot -/.test(line)) command = null;
-      if (!command || HEADLESS_VERB_NAMES.has(command) || command === "fleet" || command === "sentinel") continue;
+      if (!command || HEADLESS_VERB_NAMES.has(command) || command === "sentinel") continue;
       for (const [flag] of line.matchAll(/--[a-z][a-z-]*/g)) {
         const bare = accepted([command, flag]);
         const valued = accepted([command, flag, flag === "--public-url" ? "https://bots.example.com" : flag === "--port" ? "8800" : flag === "--ttl" ? "24h" : flag === "--phone" ? "ios" : "x"]);

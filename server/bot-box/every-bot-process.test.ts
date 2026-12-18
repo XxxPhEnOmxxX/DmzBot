@@ -114,7 +114,6 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/engine-records.ts": [{ calls: { execFile: 1, execFileSync: 1 }, held: "server", why: "ps for the engines' records" }],
   "server/engine-standalone.ts": [{ calls: { execFile: 2 }, held: "server", why: "codesign and --version of a downloaded engine" }],
   "server/env-path.ts": [{ calls: { spawn: 1 }, held: "server", why: "the login shell's PATH" }],
-  "server/fleet-cli.ts": [{ calls: { execFileSync: 2, spawn: 1 }, held: "server", why: "the fleet CLI" }],
   "server/git/working-copy-state.ts": [{ calls: { spawn: 1 }, held: "server", why: "the server's git over a bot's folder" }],
   "server/github/gh-cli.ts": [{ calls: { spawn: 3, execFile: 1 }, held: "server", why: "the server's gh" }],
   "server/group-exec.ts": [{ calls: { execFile: 1, spawn: 1 }, held: "server", why: "the group runner the server's own programs use" }],
