@@ -4,7 +4,7 @@
 // DMZ_AGENT_BROWSER_PATH or PATH) or DMZ_UI_E2E=1 asks for the download; otherwise skipped.
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
@@ -15,7 +15,7 @@ import { liveAction } from "../../src/lib/browser-live-action.ts";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
 import { openPublicSite, type PublicSite } from "../../server/testing/public-site.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
-import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { fixtureFetch, proxyHeaders } from "../../server/testing/fixture-fetch.ts";
 
 const forced = process.env.DMZ_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -138,14 +138,21 @@ describe("input to a page on the default browser engine", () => {
     const abort = new AbortController();
     closers.push(() => abort.abort());
     // As the panel opens it: a view that draws the page's dropdown lists.
-    const stream = await fixtureFetch(`${url}/api/bots/${bot.id}/browser/live?selects=1`, { headers: { accept: "text/event-stream" }, signal: abort.signal }, fixture.auth!);
+    // fixtureFetch answers once the response ends; a stream is read as it comes, through the same reverse proxy headers.
+    const { hostname, port } = new URL(url);
+    const stream = await new Promise<{ status: number; body: AsyncIterable<Uint8Array> }>((resolve, reject) => {
+      const req = request({ host: hostname, port: Number(port), path: `/api/bots/${bot.id}/browser/live?selects=1`, signal: abort.signal, headers: { ...proxyHeaders(fixture.auth!), accept: "text/event-stream" } },
+        (res) => resolve({ status: res.statusCode ?? 0, body: res }));
+      req.on("error", reject);
+      req.end();
+    });
     expect(stream.status).toBe(200);
     const view = { viewerId: "", inputBatch: 1, frames: 0, ended: false, error: "", retryable: false, selectPopups: [] as Array<{ id: string; options: Array<{ label: string }>; selectedIndex: number }> };
     const post = (body: Body) => api("POST", `/api/bots/${bot.id}/browser/action`, { ...body, viewerId: view.viewerId });
     void (async () => {
       const decoder = new TextDecoder();
       let buffer = "";
-      for await (const chunk of stream.body as unknown as AsyncIterable<Uint8Array>) {
+      for await (const chunk of stream.body) {
         buffer += decoder.decode(chunk, { stream: true });
         for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
           const block = buffer.slice(0, end);
