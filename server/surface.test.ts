@@ -446,7 +446,7 @@ describe("a connected app before any screen", () => {
 describe("files on the person's own computer", () => {
   const sentence = "A file or folder on the person's own computer";
 
-  it("tells the bot such a file is not reachable from here and asks for it to be attached, never naming a setting that does not exist", () => {
+  it("tells the bot such a file is out of this server's reach and asks for it to be attached, never naming a setting that does not exist", () => {
     const text = surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true, ownFiles: { platform: "win32" } });
     expect(text).toContain(sentence);
     expect(text).toContain("a path such as C:\\Users\\…");

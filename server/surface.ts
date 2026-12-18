@@ -210,7 +210,7 @@ export function namesHostPath(command: unknown, platform: NodeJS.Platform = proc
 /** Files on the person's own computer never reach this server unless attached: say so, rather than send the bot to a place that does not exist. */
 export function ownFilesSentence(platform: NodeJS.Platform = process.platform): string {
   const example = HOST_PATHS[platform]?.example;
-  return ` A file or folder on the person's own computer (${example ? `a path such as ${example}, ` : ""}their Desktop, Documents, Downloads or OneDrive, or "my PC") is not reachable from here, and no setting or menu changes that, so never name one: ask the person to attach the file to this conversation.`;
+  return ` A file or folder on the person's own computer (${example ? `a path such as ${example}, ` : ""}their Desktop, Documents, Downloads or OneDrive, or "my PC") is out of this server's reach, and no setting or menu changes that, so never name one: ask the person to attach the file to this conversation.`;
 }
 
 /** How to choose a computer on a turn that may: the same for every such turn, so it can sit in the cached half of the

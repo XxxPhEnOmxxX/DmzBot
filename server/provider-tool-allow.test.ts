@@ -21,7 +21,6 @@ describe("provider MCP tool grants", () => {
     expect(providerToolAllowKey("claude", "mcp__computer__click", config)).toBeNull();
     expect(providerToolAllowKey("claude", "mcp__phone__tap", { builtin: "phone" })).toBeNull();
     expect(providerToolAllowKey("codex", "mcp__dmzbot_phone__tap_text", config)).toBeNull();
-    expect(providerToolAllowKey("claude", "mcp__agents__shared_computer", { builtin: "agents" })).toBeNull();
     expect(providerToolAllowKey("claude", "mcp__agents__list_bots", { builtin: "agents" })).toMatch(/^provider-tool:claude:agents:list_bots:/);
     expect(providerToolAllowKey("", "mcp__linear__list_issues", config)).toBeNull();
     expect(providerToolAllowKey("claude", "mcp__linear__list_issues", undefined)).toBeNull();
@@ -54,8 +53,6 @@ describe("provider MCP tool grants", () => {
     expect(providerResolvedToolAllowKey("claude", providerRequestTool("other", send, { linear: config }), "other", config, send)).toBeNull();
     const click = "Run mcp_computer_click";
     expect(providerResolvedToolAllowKey("claude", providerRequestTool("other", click, { computer: {} }), "other", {}, click)).toBeNull();
-    const shared = "Run mcp_agents_shared_computer";
-    expect(providerResolvedToolAllowKey("claude", providerRequestTool("other", shared, {}), "other", { builtin: "agents" }, shared)).toBeNull();
   });
 
   it("names a built-in bridge, never its turn token, and nothing for a server neither configured nor built in", () => {

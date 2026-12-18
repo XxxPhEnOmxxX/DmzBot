@@ -33,12 +33,11 @@ describe("extractMcpImages", () => {
 describe("isOwnScreenTool", () => {
   const own = ownScreenMounts(["computer", "browser", "agents", "omarchy-bridge", "data"]);
 
-  it("names DmzBot's own computer and browser tools, and the lent computer's", () => {
+  it("names DmzBot's own computer and browser tools", () => {
     expect(isOwnScreenTool("computer", "screenshot", own)).toBe(true);
     expect(isOwnScreenTool("browser", "agent_browser_screenshot", own)).toBe(true);
     expect(isOwnScreenToolName("mcp__computer__screenshot", own)).toBe(true);
     expect(isOwnScreenToolName("mcp__browser__agent_browser_click", own)).toBe(true);
-    expect(isOwnScreenToolName("mcp__agents__shared_computer", own)).toBe(true);
   });
 
   it("leaves custom tools and the app's other tools out", () => {
