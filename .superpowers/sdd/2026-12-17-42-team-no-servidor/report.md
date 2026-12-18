@@ -30,4 +30,4 @@ No modo servidor os dois comandos respondiam 403, com a dica errada de `token cr
 
 - `EXIT.notAllowed` vale 5 no código (igual a `unreachable`), não 77 como no desenho; a documentação diz 5.
 - Em modo servidor o `run --wait job` mostra no nó do Chief a frase "Done. The result is in Room Lead's chat with them." em vez da resposta; o teste só exige uma string. O Priya também demora mais a iniciar: o teste do tempo esgotado passou de 4 s para 15 s.
-- `scripts/testing/update-runner.test.ts` falha como root na VM, com ou sem esta mudança.
+- `scripts/testing/update-runner.test.ts` e `deploy-update-podman.test.ts` (scripts de deploy, que a mudança não toca) falham na VM como root; não conferi na `main`.
