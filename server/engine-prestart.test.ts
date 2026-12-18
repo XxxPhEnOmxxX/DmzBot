@@ -31,7 +31,7 @@ function host(overrides: Partial<EnginePrestartDeps> = {}) {
       drop: (threadId) => { dropped.push(threadId); held.delete(threadId); },
     } } : undefined),
     credentials,
-    allowed: () => state.allowed, blank: () => state.blank, busy: () => state.busy, refused: () => state.refused,
+    owner: () => "", person: () => null, allowed: () => state.allowed, blank: () => state.blank, busy: () => state.busy, refused: () => state.refused,
     shape: () => state.shape, approval: () => "full", folder: () => { state.folders += 1; return state.folder; },
     desktop: () => state.desktop, botOf: () => state.bot, cursor: (_bot, threadId, instanceId) => (instanceId === "claude" ? state.cursors[threadId] : undefined), now: () => state.clock,
     ...overrides,
@@ -69,22 +69,6 @@ describe("starting a new conversation's engine from the bot's last launch", () =
     expect(new Set([bearers.get("bot agents")!.token, bearers.get("bot data")!.token, "a".repeat(48), "d".repeat(48)]).size).toBe(4);
     expect(JSON.stringify(launch)).not.toContain(FIRST);
     expect(credentials.get(FIRST)!.get("bot agents")!.token).toBe("a".repeat(48));
-  });
-
-  it("keeps the bot's saved launch when a person's turn mounts apps of their own, which are never started ahead", () => {
-    const { prestart, started } = host();
-    prestart.note("claude", firstTurn(), true);
-    const theirs = "33333333-cccc-4ccc-8ccc-333333333333";
-    const own = { command: "node", args: ["proxy.js", "composio"], env: {} };
-    // On its own it is nothing to go by.
-    const alone = host();
-    alone.prestart.note("claude", firstTurn({ integrations: { composioOwn: own } }), true);
-    alone.prestart.threadMade("bot", NEXT);
-    expect(alone.started).toHaveLength(0);
-    prestart.note("claude", firstTurn({ threadId: theirs, integrations: { ...firstTurn().integrations, composioOwn: own } }), true);
-    prestart.threadMade("bot", NEXT);
-    expect(started).toHaveLength(1);
-    expect(JSON.stringify(started[0])).not.toContain("composioOwn");
   });
 
   it("keeps a bearer the conversation already holds for the same grants", () => {
@@ -565,11 +549,11 @@ describe("a bot's last launch, kept across a restart", () => {
       const placeholder = "dmz-bearer-0123456789abcdef-0";
       const plain = { instanceId: "claude", threadId: FIRST, shape: "s", input: JSON.stringify({ integrations: { agents: { env: { DMZ_COMMS_TOKEN: placeholder } } } }), bearers: [{ slot: "bot agents", grants: "{}", token: placeholder }] };
       const keyed = { ...plain, threadId: NEXT, input: JSON.stringify({ integrations: { custom: { mine: { command: "npx", args: [], env: { NOTION_KEY: "ntn_secret_value_123" } } } } }) };
-      writeFileSync(file, JSON.stringify({ plain, keyed }));
+      writeFileSync(file, JSON.stringify({ "plain|": plain, "keyed|": keyed, "old-format": plain }));
       const loaded = savedLaunches(file).load();
-      expect([...loaded.keys()]).toEqual(["plain"]);
+      expect([...loaded.keys()]).toEqual(["plain|"]);
       expect(readFileSync(file, "utf8")).not.toContain("ntn_secret_value_123");
-      expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["plain"]);
+      expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["plain|"]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -590,5 +574,138 @@ describe("a bot's last launch, kept across a restart", () => {
     const launch = { instanceId: "claude", threadId: FIRST, shape: "s", input: JSON.stringify({ integrations: { agents: { env: { DMZ_COMMS_TOKEN: "a".repeat(48), ...env } } } }), bearers: [{ slot: "bot agents", grants: "{}", token: "a".repeat(48) }] };
     expect(redactLaunch(launch)).toBeNull();
     expect(redactLaunch({ ...launch, input: JSON.stringify({ integrations: { agents: { env: { DMZ_COMMS_TOKEN: "a".repeat(48), DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_HOOK_TOKEN_FILE: "/tmp/x" } } } }) })).not.toBeNull();
+  });
+});
+
+describe("on a server, each person's own last launch of a bot", () => {
+  const ANA = "member:p_ana", BIA = "member:p_bia";
+  const BIAS = "44444444-dddd-4ddd-8ddd-444444444444";
+  const owners: Record<string, string> = { [FIRST]: ANA, [NEXT]: ANA, [BIAS]: BIA };
+  const perPerson = () => host({ owner: (_bot, threadId) => owners[threadId] ?? "", shape: (_bot, threadId) => `sonnet/full/${owners[threadId]}` });
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("survives another person's turn on the same bot: Bia speaking does not take Ana's launch away", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", firstTurn(), true);
+    prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}` }), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({ threadId: NEXT, cwd: `/work/bot/${NEXT}` });
+  });
+
+  it("starts nothing for a person whose own launch is not there, whoever else's is", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", firstTurn(), true);
+    const bia2 = "55555555-eeee-4eee-8eee-555555555555";
+    owners[bia2] = BIA;
+    prestart.threadMade("bot", bia2);
+    expect(started).toEqual([]);
+  });
+
+  it("forgets only the speaker's launch when their turn cannot be started ahead", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", firstTurn(), true);
+    prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}` }), true);
+    prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}`, mcpFromUserConfig: true }), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+  });
+});
+
+describe("a launch that mounts a person's own apps", () => {
+  const ANA = "p_ana", BIA = "p_bia", ROOM = "66666666-ffff-4fff-8fff-666666666666", BIAS = "44444444-dddd-4ddd-8ddd-444444444444";
+  const audience: Record<string, string> = { [FIRST]: `member:${ANA}`, [NEXT]: `member:${ANA}`, [BIAS]: `member:${BIA}`, [ROOM]: "team" };
+  const people: Record<string, string | null> = { [FIRST]: ANA, [NEXT]: ANA, [BIAS]: BIA, [ROOM]: null };
+  const own = { command: "node", args: ["proxy.js", "composio-own"], env: { DMZ_CONNECTOR_TOKEN: "c".repeat(48), DMZ_THREAD_ID: FIRST, DMZ_CONNECTOR_SERVICE_SLUGS: "gmail" } };
+  const connectorGrants = (threadId: string, person: string) => JSON.stringify({ botId: "bot", threadId, kind: "connectors", connectorsFor: person, approval: "full" });
+  const withOwn = (): SendTurnInput => ({ ...firstTurn(), integrations: { ...firstTurn().integrations, composioOwn: own } });
+  const perPerson = (grants = connectorGrants(FIRST, ANA), overrides: Partial<EnginePrestartDeps> = {}) => {
+    const h = host({ owner: (_bot, threadId) => audience[threadId] ?? "", person: (threadId) => people[threadId] ?? null, shape: (_bot, threadId) => `sonnet/full/${audience[threadId]}`, ...overrides });
+    h.credentials.get(FIRST)!.set(`bot connectors ${ANA}`, { grants, token: "c".repeat(48) });
+    return h;
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("starts Ana's next conversation with her own apps mounted for it, under a bearer made for that conversation", () => {
+    const { prestart, started, credentials } = perPerson();
+    prestart.note("claude", withOwn(), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    const mounted = started[0]!.integrations!.composioOwn!;
+    const bearer = credentials.get(NEXT)!.get(`bot connectors ${ANA}`)!;
+    expect(bearer.grants).toBe(connectorGrants(NEXT, ANA));
+    expect(mounted.env).toMatchObject({ DMZ_CONNECTOR_TOKEN: bearer.token, DMZ_THREAD_ID: NEXT, DMZ_CONNECTOR_SERVICE_SLUGS: "gmail" });
+    expect(bearer.token).not.toBe("c".repeat(48));
+  });
+
+  it("starts nothing for Bia from Ana's launch, nor in a room, even where the launch was kept for her place", () => {
+    const { prestart, started } = perPerson(undefined, { owner: () => "everyone" });
+    prestart.note("claude", withOwn(), true);
+    prestart.threadMade("bot", BIAS);
+    prestart.threadMade("bot", ROOM);
+    expect(started).toEqual([]);
+  });
+
+  it("keeps no launch whose bearers name someone other than the conversation's person", () => {
+    const { prestart, started } = perPerson(connectorGrants(FIRST, BIA));
+    prestart.note("claude", withOwn(), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toEqual([]);
+  });
+
+  it("keeps no launch of a conversation that is nobody's own, whatever it mounts", () => {
+    const { prestart, started } = perPerson();
+    people[FIRST] = null;
+    try { prestart.note("claude", withOwn(), true); prestart.threadMade("bot", NEXT); } finally { people[FIRST] = ANA; }
+    expect(started).toEqual([]);
+  });
+
+  it("is not made by a person's routine, a webhook or any turn no person sent, and such a turn takes nothing away", () => {
+    const { prestart, started } = perPerson();
+    prestart.note("claude", withOwn(), true);
+    prestart.note("claude", withOwn(), false);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    const alone = perPerson();
+    alone.prestart.note("claude", withOwn(), false);
+    alone.prestart.threadMade("bot", NEXT);
+    expect(alone.started).toEqual([]);
+  });
+});
+
+describe("each person's kept launch, across a restart", () => {
+  const ANA = "p_ana", BIA = "p_bia", BIAS = "44444444-dddd-4ddd-8ddd-444444444444";
+  const audience: Record<string, string> = { [FIRST]: `member:${ANA}`, [NEXT]: `member:${ANA}`, [BIAS]: `member:${BIA}` };
+  const people: Record<string, string | null> = { [FIRST]: ANA, [NEXT]: ANA, [BIAS]: BIA };
+  let dir = "";
+  beforeEach(() => { vi.useFakeTimers(); dir = mkdtempSync(join(tmpdir(), "dmz-launches-")); });
+  afterEach(() => { vi.useRealTimers(); rmSync(dir, { recursive: true, force: true }); });
+  const server = (file: string) => host({ file, owner: (_bot, threadId) => audience[threadId] ?? "", person: (threadId) => people[threadId] ?? null, shape: (_bot, threadId) => `s/${audience[threadId]}` });
+
+  it("keeps one launch per person, with the bearers of neither on disk, and starts only the one whose person it is", () => {
+    const file = join(dir, "engine-launches.json");
+    const before = server(file);
+    const own = { command: "node", args: ["proxy.js"], env: { DMZ_CONNECTOR_TOKEN: "c".repeat(48) } };
+    before.credentials.get(FIRST)!.set(`bot connectors ${ANA}`, { grants: JSON.stringify({ botId: "bot", threadId: FIRST, kind: "connectors", connectorsFor: ANA }), token: "c".repeat(48) });
+    before.prestart.note("claude", firstTurn({ integrations: { ...firstTurn().integrations, composioOwn: own } }), true);
+    before.credentials.set(BIAS, new Map([...before.credentials.get(FIRST)!].filter(([slot]) => !slot.includes("connectors"))));
+    before.prestart.note("claude", firstTurn({ threadId: BIAS, cwd: `/work/bot/${BIAS}` }), true);
+    vi.advanceTimersByTime(1_500);
+    const written = readFileSync(file, "utf8");
+    for (const secret of ["a".repeat(48), "d".repeat(48), "c".repeat(48)]) expect(written).not.toContain(secret);
+    expect(Object.keys(JSON.parse(written)).sort()).toEqual([`bot|member:${ANA}`, `bot|member:${BIA}`]);
+
+    const after = server(file);
+    after.credentials.clear();
+    after.prestart.threadMade("bot", NEXT);
+    expect(after.started).toHaveLength(1);
+    expect(after.started[0]!.integrations!.composioOwn).toBeDefined();
+    const bias2 = "77777777-aaaa-4aaa-8aaa-777777777777";
+    audience[bias2] = `member:${BIA}`; people[bias2] = BIA;
+    after.state.folder = `/work/bot/${bias2}`;
+    after.prestart.threadMade("bot", bias2);
+    expect(after.started[1]!.integrations!.composioOwn, "Bia's launch carries none of Ana's apps").toBeUndefined();
   });
 });
