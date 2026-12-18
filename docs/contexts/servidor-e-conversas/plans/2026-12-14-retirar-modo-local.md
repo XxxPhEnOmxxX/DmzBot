@@ -280,30 +280,118 @@ Os caminhos são de `server/`. Cada lote roda os seus antes e depois; "novo" é 
 
 ## Passo 4b — núcleo (PR 4b)
 
-Arquivos: M1 §4.7. Um commit por item, compilando, nesta ordem:
-1. **4b.1:** `readServerMode` sai; a recusa de partida passa a incondicional, com um nome novo em `server/identity/`.
-   - Teste vermelho: sem `https:` recusa; com `DMZ_DESKTOP_PARENT` recusa; com `DMZ_LOOPBACK_TRUST` recusa; com `DMZ_MODE=local` (ou qualquer valor que não seja `server`) recusa, com a mensagem que manda tirar a variável.
-   - `DMZ_MODE=server` passa a ser aceito e ignorado: o compose que a 12-09 gera ainda o escreve até o 5.2. Teste: com `DMZ_MODE=server` o servidor sobe.
-   - `PER_PERSON` e `SEPARATES` passam a verdadeiros, e os ramos se simplificam.
-2. **4b.2:** `DESKTOP_MANAGED` sai dos 29 arquivos.
-3. **4b.3:** sai o loopback confiável (`resolveLoopbackTrust`, `LOOPBACK`, `localBrowserTrust`, `DMZ_DEV_TRUST_LOCAL_BROWSER`); nenhum `kind: "loopback"` fica em `server/`.
-4. **4b.4:** saem a confiança `service` e `SERVICE_ALLOW`, e também os escopos e `requiredScope`.
-   - Cada um dos 16 usos de `ownerOrAdmin` e `mayOrAdminScope` vira `may(auth, "<permissão>")`. A tabela uso → permissão já está pronta (scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/tabela-4b4-ownerOrAdmin.md`) e vai ao ledger antes do código, com as decisões: `today.ts` com as três permissões que a chamada nomeia; `window-prefs` com `server.manage`; o arquivo fora das pastas com `bots.trust` (Q119); o resumo da manhã e a presença com `server.manage` (Q351); o login do GitHub do servidor com `server.manage` (Q352). Uma permissão que não existir em `shared/identity/permissions.ts` faz o executor parar e perguntar.
-   - As checagens `admin` da Tarefa 7 da 2026-12-13-05 entram aqui com as permissões já decididas na Q119 e na Q113 (Q354): `canManageCommandAllowlist` com `bots.trust`; a revisão do cartão de MCP em `bot-messages.ts` com `connectors.manage`, e também `bots.trust` quando o MCP é por comando; o cartão de configuração de equipe com `bots.manage`, e também `bots.trust` quando uma operação toca campo de confiança (os de `botFieldsNeedTrust`; Q360, que revê a Q119 só nisso).
-   - `local-apps.ts:55`: mudar um app salvo por outra pessoa pede `bots.manage`, ainda barrado pela conversa de onde o app saiu (Q359).
-   - `helper-followup.ts:26` passa a `false`; o campo `admin` do quadro do stream (`index.ts:4718`) sai, sem virar permissão (só o servidor o lê).
-   - Sai o código da chave “age como o dono” (rota de marcar, cerca, leitura e `actsAsOwner` do `BotApiManager`); o campo gravado passa a ser ignorado (Q355).
-   - `admin-scope-ratchet` conta também `scopes.includes("admin")`: 41 ocorrências na ref da 05, das quais 32 saem antes (folhas do 4a, 13-06 e passo 5) e 9 chegam aqui (segunda passada, scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/segunda-passada-4b4.md`). Se um passo anterior atrasar, o 4b.4 herda o arquivo inteiro, não só a linha. A catraca chega a zero e sai.
-   - O campo `scopes` continua no fio até o passo 7, calculado das permissões como já é no modo servidor (`scopesForPermissions`); `LOOPBACK_SCOPES`, `SERVICE_SCOPES`, `requiredScope` e o tipo `Scope` do servidor saem aqui.
-5. **4b.5:** sai o atalho do CLI do dono (`cliOwnerToken`, `x-dmzbot-cli*`, `DMZ_CLI_OWNER_STDIN`).
-6. **4b.6:** o descritor público perde `remoteSessions`, `install`, `extension` e `jobs`.
-7. **4b.7:** a fixture perde `serverMode` e a lista de `DMZ_DEV_TRUST_LOCAL_BROWSER`; `fixture-mode-ratchet` sai, com os testes do modo local que restavam.
-8. **4b.8:** CI.
-   - `scripts/smoke-packaged-server.mjs` e o job `packaged-server` passam ao modo servidor, só no que se prova sem sessão: partida, recusas, `health`, descritor e 401/403.
-   - O job do Compose do `docker.yml` fica no que se prova sem sessão (Q319).
-   - Saem do `ci.yml` e do `test:electron` os testes e smokes que sobem o servidor embutido (M2 §0 A5; Q335), com a linha “volta no 6b” no ledger quando for o caso.
+> **Revisto em 2026-12-18** (conferido com a `main` `f5fb18a770`, com as branches locais dos lotes B e C do 4a e com [#sem-desktop-e-celular](../../../changes/decisions.md#sem-desktop-e-celular)).
+> - Não há desktop: nada do 4b "volta no 6b". O que só existia para o desktop sai de vez neste passo. O que ainda é de `electron/` (a pasta, os testes, o empacotamento, os smokes que não sobem o servidor) fica para o passo 6, e o 4b **não toca `electron/`**.
+> - O 4b ganha o **4b.0**, que esvazia os testes locais antes de qualquer código: com a recusa incondicional do 4b.1 todo teste que lança servidor sem `serverMode: true` quebra (hoje, 122 arquivos em `STILL_LOCAL` e 44 em `MIXED_LOCAL`).
+> - O "29 arquivos" do `DESKTOP_MANAGED` hoje são **32 de produção e 28 de teste**, e o 4b.2 inclui a porta do pai do desktop, o painel nativo do navegador e os tokens de mutação do desktop, que o plano anterior não listava.
+> - `readServerMode` tem 13 leitores de produção, não 7. `SEPARATES` já não existe.
+> - Os smokes de `electron/` que o M1 dava como quebrados pelo 4b são só dois (um já saiu no lote B; o outro é o `smoke-approval-modes.cjs`). Os seis testes de `electron/*.node-test.mjs` do M1 §4.8 não sobem servidor e seguem verdes.
+> - Dois pré-requisitos de entrada: a 2026-12-12-09 na `main` (o compose de hoje **não** escreve `DMZ_MODE=server`) e os lotes B a E do 4a. O que faltar de 4a vira tarefa do 4b antes do 4b.1 (tabela "O que o 4b herda").
 
-**Gate do 4b:** o de 4a, mais os critérios de aceite da spec que dependem só do servidor.
+Arquivos: M1 §4.7, refeito com a `main` de 18/12. Um commit por item, compilando, nesta ordem. O 4b.0 vai num PR próprio, só de testes (não muda produto), antes do PR do 4b.
+
+### O que o 4b herda se um lote do 4a atrasar (contagens na `main`)
+
+| O quê | Hoje na `main` | Sai com | Se atrasar, o 4b herda |
+| --- | --- | --- | --- |
+| `scopes.includes("admin")` em `server/` (produção) | 28 em 19 arquivos (41 com testes); catraca soma 40 com `ownerOrAdmin(` em 26 arquivos | 4a.4/4a.5/4a.6/4a.7/4a.8, passo 5 | o arquivo inteiro: `sessions.ts`, `person-key.ts`, `cli-pairing.ts`, `host/phones.ts`, `host/person-names.ts`, `own-home.ts` (o lote B o manteve, 2 linhas), `routes/{email-sign-in,shared-computers,local-apps}.ts`, `live-access.ts`, `headless/*` |
+| `ownerOrAdmin`/`mayOrAdminScope` (usos) | 18 linhas em 14 arquivos de `server/` (a tabela da 05 contava 16 usos; entrou `canManageCommandAllowlist`, `index.ts:925`) | folhas: celular (4a.6), empréstimo (4a.4), `share-computer`/`cli-login` (4a.8) | os 8 vivos da tabela mais o que o lote não levar |
+| `DESKTOP_MANAGED`/`desktopManaged`/`DMZ_DESKTOP_PARENT` | 32 arquivos de produção, 212 linhas com testes (197 na branch do lote B) | lotes B a E em parte; o resto é do 4b.2 | `phone-secret.ts` (4a.6), `routes/custom-domain.ts` (passo 5), `boat-sign-in-host.ts`, `update-check.ts` |
+| `"loopback"` em produção | 118 linhas em 64 arquivos; `kind: "loopback"` em 279 linhas de 171 arquivos de teste | folhas | o compilador lista; o grosso é auth montado à mão nos testes (4b.3) |
+| 4a.8 (pareamento, `sessions.ts`, lista de e-mails) | não começou: lote E sem commit; depende da 12-09 | — | **antes do 4b.1**, como o plano do 4a.8 já diz |
+| lotes B, C, D, E | B: 5 commits, 236 arquivos, −30 mil linhas, sem ledger; C: 1 commit de teste; D e E: sem commit | — | ver acima |
+
+### Tarefa 4b.0: testes locais (PR próprio, antes do código)
+
+- **Por quê:** a recusa do 4b.1 é incondicional; um teste que sobe `server/index.ts` sem `serverMode: true`, sem `DMZ_MODE=server` ou sob `DMZ_DESKTOP_PARENT` não sobe mais. O plano anterior só os tirava no 4b.7, com o código já quebrado.
+- **Arquivos:** `scripts/testing/fixture-mode-ratchet.test.ts` (`STILL_LOCAL` 122 entradas, `MIXED_LOCAL` 44; 109 na branch do lote B) e os arquivos das duas listas, que o escritor da catraca regenera (`DMZ_FIXTURE_RATCHET_WRITE=1`). Cada um recebe uma de três sentenças, anotada no ledger antes:
+  1. o módulo que ele cobre saiu no 4a: apagar (muitos já saem nos lotes; ex.: `bot-link*`, `place*`, `phones*`, `shared-computers*`, `setup-import`, `own-home`, `cli-login`, `sign-in-code`, `tailnet-listener`, `workspace-backup-workflow`);
+  2. cobre o que o servidor mantém: migrar para `serverMode: true` com a pessoa da fixture (ex.: `long-running-chief`, `main-thread`, `memory-layer`, `routine-results`, `published-pages`, `postiz`, `usage-attribution`, e os cerca de 40 `scripts/testing/*-ui.e2e.test.ts`);
+  3. o que o ledger marca como pendência Q318 antes do 4b: as 4 invariantes de OAuth de MCP (`index-9`), o equivalente de pareamento→sessão e de `DMZ_LOOPBACK_TRUST=service`→401 (que passa a ser "loopback sem sessão recebe 401"), `card-answerers`, `bot-visibility`, `admin-activity`, `mcp-sign-in-card` (só admin entra no provedor) e a recusa de `onBehalfOf` a membro. Nada disso pode ser apagado sem o equivalente escrito.
+- **Teste vermelho:** a catraca passa a exigir as duas listas vazias (esse é o vermelho, e a regeneração só tira entradas).
+- **Fora:** nenhuma mudança em produto. Os blocos `serverMode: false` dentro de arquivos que migraram saem aqui também.
+- **Commit:** `test(servidor): os testes do modo local saem ou passam ao modo servidor (2026-12-14-26)`, em vários commits por pasta, se preciso.
+
+### Tarefa 4b.1: recusa de partida, `PER_PERSON` e desenvolvimento
+- **Arquivos:**
+  - `server/identity/server-mode.ts` (`readServerMode` sai; `serverModeRefusal` vira recusa incondicional com nome novo em `server/identity/`; as constantes dos cookies ficam). O texto "or remove it to run in local mode" some;
+  - leitores de `readServerMode`, que passam a `true` com o braço local apagado: `server/index.ts:688,717`, `request-auth.ts:131,854`, `cli.ts:699,703`, `identity/cli.ts:40`, e os que o M1 não listava: `profile-learned.ts:54`, `bot-box/box.ts`, `bot-box/server-mode-box.ts`, `email/service.ts:110`, `browser/egress/registry.ts:114`, `browser/config.ts`, `drivers/claude.ts:160,1655`, `drivers/codex-background-text.ts`, `safe-fetch.ts:135`. Os parâmetros `serverMode` de `bot-box/box.ts`, `bot-box/sign-in-masks.ts`, `admin-audit-plan.ts`, `host/agent-network.ts` e `bot-box/brokered-spawn.ts` viram constantes junto (dois commits se o diff passar de uns 800 de teste: 4b.1a, entrada e `PER_PERSON`; 4b.1b, as bibliotecas);
+  - `PER_PERSON` (69 linhas só no `index.ts`) vira `true` e os ramos se simplificam; `SEPARATES` já não existe. `SERVER_MODE` (11 linhas) idem; `index.ts:12425` (`off` → 404 `server_mode`) fica;
+  - `server/dev-server.ts` sobe sempre no modo servidor (a opção `--server-mode` passa a ser aceita e ignorada; fica a recusa sem `DMZ_DATA_DIR`), e `scripts/control-dmz.ts` e `scripts/testing/control-dmz-ui.ts` perdem o padrão local; `docs/verification/README.md`;
+  - textos: `server/cli-usage.ts:61-62` ("(DMZ_MODE=server)"), `identity/cli.ts:41`.
+- **Teste vermelho** (`identity/server-mode.test.ts` e o e2e de partida):
+  - sem `https:` em `DMZ_PUBLIC_URL` recusa; com `DMZ_DESKTOP_PARENT=1` recusa; com `DMZ_LOOPBACK_TRUST` (qualquer valor) recusa;
+  - com `DMZ_MODE=local`, ou qualquer valor que não seja `server`, recusa, com a mensagem que manda tirar a variável;
+  - com `DMZ_MODE=server` ou sem `DMZ_MODE` e `https:` o servidor sobe (os escritores de `DMZ_MODE: "server"` em `server/testing/*`, `dev-server.ts` e `docker.yml` seguem valendo);
+  - `safe-fetch`, a caixa e o navegador respondem como no modo servidor sem variável nenhuma.
+- **Fora:** `deploy/*` e o compose (a linha `DMZ_MODE=server` sai no passo 5.2; o compose da 12-09 ainda a escreve); `src/` (`usePerPerson` fica até o 7).
+
+### Tarefa 4b.2: o desktop deixa o servidor (`DESKTOP_MANAGED` e o que dependia dele)
+- **Arquivos de produção** (32, com contagem de `DESKTOP_MANAGED|desktopManaged|DMZ_DESKTOP_PARENT`): `index.ts` (42), `routes/update-check.ts` (10), `host/browser.ts` (9), `routes/bot-patch.ts` (7), `routes/bot-messages.ts` (6), `environment.ts` (5), `routes/tasks.ts`, `phone-secret.ts` (4a.6), `routes/channels.ts`, `routes/bots-create.ts`, `request-auth.ts`, `update-check.ts`, `routes/custom-domain.ts`, `move-back.ts`, `daily-checkin.ts`, `boat-sign-in-host.ts`, `credential-env.ts:82`, `cli-probe-cache.ts`, `process-room.ts`, `perf/launch-probe.ts`, `tts/system-voices.ts`, `headless/bot-shell.ts`, `drivers/codex-account-home.ts`, `drivers/chat-mcp-tools.ts`, `cli.ts`, `testing/desktop-parent.mjs`, `scripts/control-dmz.ts`, `scripts/verify-server-recovery.mjs`, `scripts/testing/own-home-fixture.ts` (o lote B o apaga) e os dois `smoke-*.cjs` de desktop.
+- **Também sai agora, porque nada mais pode postar nela** (o plano anterior os deixava para o 6): `server/parent-port.ts` e os leitores de `desktopParent` (`index.ts`, `browser/egress/registry.ts:49`; `places/place-proxy.ts` o lote B apaga); `desktopMutationToken`/`companionMutationToken` (`index.ts`, `routes/threads.ts`, `request-auth.ts`); o painel nativo do navegador do lado do servidor (`server/browser/pane/`, `desktopPaneLink` em `host/browser.ts:54,163`, o pedido de cookies de `browser/cookies/requests.ts`; os módulos `cookies/` usados pelo Chrome do servidor ficam; perda aceita C-17 e C-16); `desktopMainMover` e `moveBack` (`move-back.ts`, `environment.ts:148`, `request-auth.test.ts`, `routes/config-reload.test.ts`); `testing/desktop-parent.mjs` e `testing/your-computer.ts` no que o usa.
+- **Ficam:** `server/server-launcher.ts` (a imagem o usa); `selfUpdate` do descritor vira constante `"operator"` até o 7 (`src/lib/session.ts` e `src/pair/` o leem).
+- **Teste vermelho:** o descritor e o `serverUpdateChecker` respondem sem parâmetro de desktop; uma catraca de texto (em `identity/server-mode.test.ts`) que falha com `DMZ_DESKTOP_PARENT`, `desktopManaged` ou `parent-port` em `server/`, `shared/` e `scripts/`, fora da lista que recusa a variável; `electron-import-ratchet` baixa as importações que saem (`browser-pane-wire.mjs` de `server/browser/pane/` e `cookies/requests.ts`; `launch-probes.mjs` fica).
+- **Fora:** `electron/` inteiro e `scripts/desktop-server-entry.mjs` (vira `dist-server/desktop-entry.mjs` pelo `bundle-server.mjs:160`): passo 6.
+
+### Tarefa 4b.3: loopback confiável
+- **Arquivos:** `request-auth.ts` (`resolveLoopbackTrust`, `loopbackTrust`, `LOOPBACK_SCOPES`, ramos de `:959-984`, `desktopMain`, `companionDevice`), `index.ts` (`LOOPBACK`, `localBrowserTrust`, `trustLocalBrowser` em `:11564,12233`, `routes/threads.ts:576`), `cli.ts:558`, `dev-server.ts` e `scripts/control-dmz.ts:287` (`DMZ_DEV_TRUST_LOCAL_BROWSER`), `routes/instances.ts`, `app-settings/registry.ts:382` (auth de loopback montado para `app_settings`), `identity/trust-fields.ts`, `department-access.ts`, `decision-log.ts`, `live-access.ts`, e os demais arquivos de `kind: "loopback"` (118 linhas em 64 arquivos hoje; o compilador lista). `bot-box/env.ts` só perde, se couber, os nomes das variáveis: manter `DMZ_LOOPBACK_TRUST`, `DMZ_DESKTOP_PARENT` e `DMZ_CLI_OWNER_STDIN` na lista de variáveis que o bot não herda é inofensivo (M1 §6.2).
+- **Teste vermelho:** um servidor sem sessão recebe 401 em qualquer rota fora da lista pública, de `127.0.0.1` e com `Host`/`Origin` de loopback; nenhum `kind: "loopback"` em `server/`. Os testes de unidade que montam `{ kind: "loopback", scopes: ["admin"] }` (279 linhas em 171 arquivos; 17 em `request-auth.test.ts`, 12 em `place-proxy.test.ts`) passam a um auxiliar em `server/testing/` que devolve uma sessão com `principal` e as permissões pedidas (hoje só `team-inbox-fixture.ts` tem `session()` com escopo `client`). Esse auxiliar nasce no primeiro commit deste item.
+- **Sai com ele:** `cli-service-trust.e2e.test.ts`, `request-auth.e2e.test.ts` (locais), o caso `DMZ_LOOPBACK_TRUST` de `bot-box/env.test.ts`.
+
+### Tarefa 4b.4: `service`, escopos, `ownerOrAdmin` e as checagens `admin`
+- **Arquivos:** `request-auth.ts` (`SERVICE_ALLOW` `:84`, `serviceAllowed`, `SERVICE_SCOPES` `:75`, `CLIENT_ALLOW` `:349`, `requiredScope` `:597`, o tipo `Scope`, `ownerOrAdmin` `:110`, `mayOrAdminScope` `:52`; `may` só pelo `principal`), `admin-audit-plan.ts`, `routes/{instances,secret-cards,saved-steps,sign-in-cards,remote-teammates}.ts` (os que a compilação apontar), `identity/route-permissions.ts` (as três linhas `off` de `messages/guarded`, `requests/:id` e `requests/:id/interrupt`, e as que sobrarem) e `guarded-requests.ts` com as rotas dele em `index.ts:14064` (chamada do `service` do Slack do Cloud; não estava no M1 §4.7: o executor confere e registra).
+- **Tabela uso → permissão** (scratch `tabela-4b4-ownerOrAdmin.md`, refeita na hora no ledger antes do código; a de hoje tem as mesmas decisões):
+  - `today.ts` com as três (`providers.manage`, `connectors.manage`, `usage.manage`); `app-settings.ts` (`window-prefs`) `server.manage`; `threads.ts:309` (arquivo fora das pastas) e `canManageCommandAllowlist` `bots.trust`; `brief.ts` e a presença `server.manage`; `github-sign-in.ts` `server.manage`;
+  - `phones.ts`, `routines.ts`, `bot-patch.ts`, `cli-login.ts` e `share-computer.ts` só entram se o lote que os leva atrasar;
+  - as seis permissões existem em `shared/identity/permissions.ts`; permissão que faltar faz o executor parar e perguntar.
+- **Os outros pontos do plano anterior seguem** (Q354, Q359, Q360, Q355): revisão do cartão de MCP em `bot-messages.ts:214` (`connectors.manage`, mais `bots.trust` se MCP por comando) e o de equipe (`bots.manage` mais `bots.trust` nos `botFieldsNeedTrust`); `local-apps.ts:53` `bots.manage` barrado pela conversa de origem; `helper-followup.ts:26` `false`; campo `admin` do `streamView` (`index.ts:4502`, `host/stream-authority.ts`, `host/person-bot-order.ts`, `sse-fanout.ts`) sai sem virar permissão; a chave "age como o dono" (`bot-api-host.ts` `actsAsOwner`, rota de marcar, cerca e leitura) sai e o campo gravado é ignorado.
+- **Teste vermelho:** `admin-scope-ratchet` exige zero (um arquivo com `scopes.includes("admin")` ou `ownerOrAdmin(` falha); uma sessão sem a permissão recebe 403 em cada uso convertido, e com ela passa; a chave marcada "como o dono" não ganha o poder.
+- **`scopes` no fio** (`/api/auth/session`, `identity-me`, `shared/`, `src/`) continua até o 7.3. `LOOPBACK_SCOPES`, `SERVICE_SCOPES`, `requiredScope` e o tipo `Scope` do servidor saem aqui; a catraca sai no último commit deste item.
+
+### Tarefa 4b.5: atalho do CLI do dono
+- **Arquivos:** `cli.ts:228-229,558-561` (cabeçalhos `x-dmzbot-cli`, `x-dmzbot-cli-owner`, `DMZ_CLI_OWNER_STDIN`, `serveOwnerToken`), `index.ts:727-739` (`cliOwnerToken`), `:1081` (`adminActorFor` perde o ramo `kind: "cli"` do loopback), `:11564,11640,12233`, `request-auth.ts:770,781,969`, `routes/threads.ts:57,116,576`, `headless/connect.ts:21` (o cabeçalho; o arquivo sai no passo 5).
+- **Ficam até o passo 5:** `AdminActor` `{ kind: "cli" }` e `cli.ts:434` (o CLI que grava a configuração direto, sem rota) e o `actor: "cli"` do `identity/cli.ts`.
+- **Teste vermelho:** a rota que aceitava o segredo do CLI responde 401 com e sem o cabeçalho; nenhuma variável `DMZ_CLI_OWNER_STDIN` é lida. Saem `cli-lifecycle.test.ts:260-270`, `identity/server-mode.e2e.test.ts:69,125` (o caso do segredo), `request-auth-identity.test.ts:162`, `request-auth.test.ts:949`. Os seis `routes/threads-*.test.ts` perdem a linha `cliOwnerToken: () => undefined` (mecânico).
+
+### Tarefa 4b.6: descritor público
+- **Arquivos:** `server/environment.ts` (`remoteSessions`, `install`/`serverInstall`, `extension`, `jobs`; `moveBack` já saiu no 4b.2), `identity/service.ts:186` (o descritor do proxy perde `remoteSessions`; fica `identity: true`), `index.ts:12148,12159,12187,12220,12306` (chamadas de `environmentDescriptor`), `packages/phone-protocol/src/environment.ts:16` (só se o pacote ainda tiver importador), `src/lib/session.ts:12` (tipo), `headless/commands.ts:41` (o `doctor` lê `jobs` para dizer "too old": a checagem sai) e `scripts/smoke-packaged-server.mjs:503`.
+- **Teste vermelho:** `environment.test.ts` e `identity/routes.e2e.test.ts:218` (`{ identity: true }`) sem as quatro chaves; o `doctor` sem `jobs` não acusa servidor velho. O descritor **não** ganha `shellApi` ([decisão](../../../changes/decisions.md#sem-desktop-e-celular)).
+- **Fora:** `electron/server-status.mjs:49` (lê `install`) e `extension-grants.mjs:284`, do passo 6; `src/pair/PairPage*` e o tipo do `src/`, do 7.
+
+### Tarefa 4b.7: fixture e catraca
+- **Arquivos:** `server/testing/index-fixture.ts` (`serverMode` em `useIndexServer`, `:211,510,1413,1421`), `restartable-server.ts`, `fixture-fetch.ts`, `scripts/control-dmz.ts` (`serverMode`, a lista de `DMZ_DEV_TRUST_LOCAL_BROWSER`), `scripts/testing/control-dmz-ui.ts`, `scripts/control-dmz.test.ts`; `scripts/testing/fixture-mode-ratchet.test.ts` sai, e os restos que a 4b.0 não tenha pegado.
+- **Teste vermelho:** `control-dmz.test.ts` sem opção de modo (o servidor da verificação é sempre o do modo servidor); um arquivo de teste que lance servidor pelos lançadores sem a pessoa semeada falha o tipo.
+
+### Tarefa 4b.8: CI (sem "volta no 6b")
+- **`scripts/smoke-packaged-server.mjs` e o job `packaged-server`** (529 linhas; o lote B já trocou o backup pelo `createBot`):
+  - fica só o que se prova sem sessão: partida com `https:`, as recusas do 4b.1 (sem `https:`, `DMZ_DESKTOP_PARENT`, `DMZ_LOOPBACK_TRUST`, `DMZ_MODE=local`), `health` `{"ok":true}` atrás de proxy, descritor, 401/403 em `/api/bots` sem sessão, versão, starters, proxies resolvidos, o launcher da imagem, o `dmzbot` publicado;
+  - saem os dois meios do "loopback owner/service" (`ownerTrustReport` 201 e `serviceTrustReport` 403, `:263-333`), a prova do MCP stdio e do `doctor`/`bots` que dependem de sessão, e o bloco do `desktop-entry.mjs` (`:382-`);
+  - o job roda só em Linux: sai a perna Windows do `packaged_server_os` (`ci-scope.mjs:600`) e o passo "Packaged server smoke (macOS)" do `electron-smokes`, porque o modo servidor com a caixa (`bot-box/server-mode-box.ts`, a ligar na 14-28) só sobe em Linux; `ci-scope.mjs`, `ci-scope.test.ts`, `ci-workflow.test.ts` e `ci-linux-lanes.mjs` acompanham.
+- **`docker.yml`:** os passos "Boot the container" e "never binds a public interface" (que usa o mesmo contêiner `dmz`) ganham `DMZ_PUBLIC_URL`; o "pareia como um navegador" (`:95-160`, `pair-cli.js`, `/api/auth/pair`) vira só o que se prova sem sessão (descritor, `health`, 403 em `/api/bots`, UI, HTTP→HTTPS, SSE exige sessão, reinícios do Compose; Q319). Os `docker run` da caixa já levam `DMZ_MODE=server -e DMZ_PUBLIC_URL` e não mudam.
+- **`ci.yml`:** saem `smoke-approval-modes.cjs` (sobe `server/index.ts` em modo local, `:103`) e o passo; `smoke-phone-relay-auth.cjs` sai com o celular (lote D) e `smoke-login-handoff.cjs` já saiu (lote B). **Ficam, verdes, até o passo 6:** `smoke-app-permissions`, `smoke-app-frames`, `windows-cua`, `package-linux` e `pnpm test:electron` (nenhum dos seis testes do M1 §4.8 sobe servidor: testam módulos de `electron/`).
+- **Teste vermelho:** `ci-workflow.test.ts` e `ci-scope.test.ts` com a lista nova de jobs e passos.
+- **Fora:** `release.yml`, `package-win.yml`, `package-linux.yml`, `windows-cua` e o que chama o smoke com `DMZ_SMOKE_DIST` (passo 6); `deploy/*` e o compose (passo 5.2, que só tira `DMZ_MODE`).
+
+**Gate do 4b:** o de 4a, mais os critérios de aceite da spec que dependem só do servidor, e: nenhum `kind: "loopback"`, `DESKTOP_MANAGED`, `readServerMode`, `ownerOrAdmin` nem `scopes.includes("admin")` em `server/`; as duas catracas (`admin-scope`, `fixture-mode`) removidas.
+
+### O que mudou em relação ao plano anterior
+
+| Item | Antes | Agora | Motivo |
+| --- | --- | --- | --- |
+| Testes locais | 4b.7 (último) apagava "os testes do modo local que restavam" | 4b.0, PR só de testes, antes do código; cada arquivo migra, sai ou espera um equivalente da Q318 | 4b.1 quebra todo teste que lança servidor local; 122 + 44 arquivos; "nada se perde" |
+| `readServerMode` | 7 leitores (index, request-auth, cli, identity/cli) | 13 leitores de produção, e os parâmetros `serverMode` das bibliotecas | busca na `main`: `profile-learned`, `bot-box`, `email`, `browser`, `drivers`, `safe-fetch` |
+| `SEPARATES` | virava constante | já não existe | busca na `main` |
+| `pnpm dev:server` | não citado no 4b | sobe sempre no modo servidor no 4b.1 | `dev-server.ts` tem o ramo local e o `DMZ_DEV_TRUST_LOCAL_BROWSER` |
+| `DESKTOP_MANAGED` | 29 arquivos | 32 de produção e 28 de teste, mais porta do pai, painel nativo, tokens de mutação e `desktopMainMover` | sem desktop nada posta na porta; antes ficava "até o 6" |
+| `DMZ_DESKTOP_PARENT` | recusado; seus consumidores iam ao 6a | recusado no 4b.1; os consumidores de servidor saem no 4b.2 | `#sem-desktop-e-celular` |
+| `electron/` | 4b.8 tirava do CI/`test:electron` o que sobe o servidor "volta no 6b" | o 4b não toca `electron/`; só sai o que quebra (`smoke-approval-modes`, bloco `desktop-entry` do smoke) | os testes `electron/*.node-test.mjs` não sobem servidor; não há 6b |
+| Smoke empacotado | "passa ao modo servidor" | só Linux, sem os meios de loopback e de sessão; Windows e macOS saem do job | a caixa do modo servidor recusa fora do Linux (`server-mode-box.ts`); sem desktop não há servidor no Windows; `ci-scope.mjs:600` |
+| Descritor | 4 chaves | 4 chaves, mais o `jobs` do `doctor` e o do smoke; sem `shellApi`; `selfUpdate` constante | consumidores achados; 12-09 sem `shellApi` |
+| `service` (4b.4) | `SERVICE_ALLOW`, escopos | também as rotas `guarded` e `requests/:id` e `guarded-requests.ts` | `off` em `route-permissions.ts:436-438` |
+| `ownerOrAdmin` | 16 usos | 18 linhas em 14 arquivos; `canManageCommandAllowlist` entra | `index.ts:925` |
+| `admin-scope-ratchet` | 41 ocorrências, 9 chegam ao 4b | catraca soma 40 (28 `scopes` e 12 chamadas), 26 arquivos; nenhum saiu com o lote B | contagem na `main` e no lote B |
+| 12-09 | "o compose que a 12-09 gera ainda escreve `DMZ_MODE=server`" | pré-requisito: o compose da `main` **não** escreve; sem a 12-09 o 4b.8 muda o job do Compose | `git grep` em `deploy/` |
+| 4a.8 | previsto dentro do 4a | se a 12-09 atrasar, é o primeiro item do 4b | plano do 4a.8, já escrito assim |
 
 ## Passo 6 — retirar o desktop (PR 6)
 
