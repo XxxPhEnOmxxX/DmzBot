@@ -346,13 +346,14 @@ describe("input to a page on the default browser engine", () => {
     await send([look, turn([step("click", { selector: "#swap" }), step("fill", { selector: `@${nameRef}`, text: "eve" }, true)])]);
     await expect.poll(() => answers().length, { timeout: 180_000, interval: 200 }).toBe(8);
     const errors = answers().map((entry: any) => `${entry.step.tool.replace("agent_browser_", "")}:${entry.response.result.isError === true}`);
-    expect(errors).toEqual(["open:false", "click:true", "click:false", "fill:true", "type:true", "snapshot:false", "click:false", "fill:false"]);
+    expect(errors).toEqual(["open:false", "click:true", "click:false", "fill:true", "type:true", "snapshot:false", "click:false", "fill:true"]);
     // A disabled target: agent-browser 0.39.2 and later refuse it themselves.
     expect(text(1)).toMatch(/disabled/);
-    // A target that takes no text: 0.44 and later refuse it before typing (`not_editable`); our own check said so before.
-    expect(text(3)).toMatch(/not_editable|does not hold the text/);
-    // A ref whose field the page replaced with one of the same role and name: 0.45 fills the replacement, the field the bot meant.
-    expect(seen).toContain("fresh:eve");
+    // A target that takes no text: 0.44 and later refuse it before typing (`not_editable`); the server's driver says it is not an enabled text field.
+    expect(text(3)).toMatch(/not_editable|does not hold the text|is not an enabled text field/);
+    // A ref whose field the page replaced: agent-browser 0.45 reused the ref by role and name; the server's driver never fills a
+    // guessed field, so the bot is told to take a fresh snapshot (one step more) and nothing reaches the page.
+    expect(seen).not.toContain("fresh:eve");
     expect(seen).not.toContain("off-click");
   }, 300_000);
 });
