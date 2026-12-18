@@ -1,22 +1,23 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { openSse } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("holds a conversation marked unread with it open against being on screen, in every window, until it is opened or answered", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
-  const otherWindow = await openSse(`${url}/api/events`, { origin: url });
+  const otherWindow = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
   try {
-    const { bot: created } = await runControlDmz(["new-bot", "--name", "Infra", "--url", url]) as any;
+    const { bot: created } = await runControlDmz(["new-bot", "--name", "Infra"], { env: fixture.auth!.env }) as any;
     const botId = created.id as string;
     const reloaded = async () => ((await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId)).tasks
       .find((task: any) => task.threadId === threadId) as { unread?: boolean; heldUnread?: string };
@@ -67,20 +68,20 @@ it("holds a conversation marked unread with it open against being on screen, in 
 }, 120_000);
 
 it("ends the mark, in every window, when a routine reports into the conversation, so being on screen reads it again", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
-  const otherWindow = await openSse(`${url}/api/events`, { origin: url });
+  const otherWindow = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
   try {
-    const { bot: created } = await runControlDmz(["new-bot", "--name", "Reports", "--url", url]) as any;
+    const { bot: created } = await runControlDmz(["new-bot", "--name", "Reports"], { env: fixture.auth!.env }) as any;
     const botId = created.id as string;
     const threadId = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId).threadId as string;
     const reloaded = async () => ((await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId)).tasks

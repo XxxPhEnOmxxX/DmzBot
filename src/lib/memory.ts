@@ -55,6 +55,8 @@ export interface MemoryJournalRow {
   via: string;
   threadId?: string;
   threadTitle?: string;
+  /** Who asked for a change to a room's memory, by name. */
+  by?: string;
   kind: "created" | "edited" | "deleted";
   beforeHash: string | null;
   afterHash: string | null;
@@ -232,6 +234,23 @@ export function noticedCount(report: CaptureReport | undefined): number {
 
 export function fetchUpkeepStatus(botId: string, signal?: AbortSignal): Promise<UpkeepStatus> {
   return api(`/api/bots/${botId}/memory/upkeep`, { signal });
+}
+
+/** A memory layer's history in server mode, by the path its routes hang from. */
+export const ownMemoryHistory = (botId: string): string => `/api/bots/${botId}/memory/mine`;
+export const roomMemoryHistory = (groupId: string, botId: string): string => `/api/groups/${groupId}/memory/${botId}`;
+
+export async function fetchLayerHistory(base: string): Promise<{ rows: MemoryJournalRow[]; upkeep: UpkeepStatus & { enabled: boolean } }> {
+  const [journal, upkeep] = await Promise.all([api<{ entries: MemoryJournalRow[] }>(`${base}/journal?limit=50`), api<UpkeepStatus & { enabled: boolean }>(`${base}/upkeep`)]);
+  return { rows: journal.entries, upkeep };
+}
+
+export function revertLayerChange(base: string, entryId: string): Promise<MemoryDoc> {
+  return api(`${base}/journal/${encodeURIComponent(entryId)}/revert`, { method: "POST" });
+}
+
+export function tidyLayer(base: string): Promise<{ report: TidyReport }> {
+  return api(`${base}/tidy`, { method: "POST" });
 }
 
 export interface LendingReview {

@@ -1,5 +1,5 @@
 // About me, the profile every bot reads: facts bots learn into it, and lines a person asks a bot to forget.
-import { appendAboutMe, commitLearned, planLearned } from "./profile-learned.ts";
+import { appendAboutMe, commitLearned, dropLearned, planLearned } from "./profile-learned.ts";
 
 const LEARNED_PREFIX = /^\s*-\s*\d{4}-\d{2}-\d{2} · learned by [^·\n]* · /;
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
@@ -24,8 +24,9 @@ export interface AboutMeDeps {
   /** Clients are told after the learned facts are recorded, so a reload sees both. */
   changed(): void;
   today(): string;
-  /** A Team Cloud keeps one About me per person, found from the memory layer of their conversation. */
-  person?: (layer: string, plan: Plan) => number;
+  /** A server keeps one About me per person, found from the memory layer of their conversation. `plan` is told whose it
+   * is; `saved` gets the text as kept, which may be shorter than planned. */
+  person?: (layer: string, plan: (current: string, person: string) => ReturnType<Plan>, saved?: (person: string, text: string) => void) => number;
 }
 
 export type AboutMe = ReturnType<typeof createAboutMe>;
@@ -33,8 +34,8 @@ export type AboutMe = ReturnType<typeof createAboutMe>;
 export function createAboutMe(deps: AboutMeDeps) {
   const learnPlan = (from: { botId: string; botName: string }, texts: readonly string[]) => {
     let facts: ReturnType<typeof planLearned> = [];
-    const plan: Plan = (current) => {
-      facts = planLearned(from, texts, current, deps.today());
+    const plan = (current: string, person?: string) => {
+      facts = planLearned(from, texts, current, deps.today(), Date.now(), person);
       const next = appendAboutMe(current, facts.map((fact) => fact.line));
       return facts.length && next !== null ? { next, count: facts.length } : null;
     };
@@ -43,7 +44,7 @@ export function createAboutMe(deps: AboutMeDeps) {
   return {
     learn(from: { botId: string; botName: string }, texts: readonly string[]): number {
       const { plan, facts } = learnPlan(from, texts);
-      if (deps.person) return deps.person(from.botId, plan);
+      if (deps.person) return deps.person(from.botId, plan, (person, kept) => commitLearned(facts().filter((fact) => kept.includes(fact.line)), person));
       const planned = plan(deps.read());
       if (!planned) return 0;
       deps.write(planned.next);
@@ -60,7 +61,7 @@ export function createAboutMe(deps: AboutMeDeps) {
         return kept.removed.length ? { next: kept.text, count: kept.removed.length } : null;
       };
       if (deps.person) {
-        deps.person(layer, plan);
+        deps.person(layer, plan, (person) => dropLearned(mentions, person));
         return removed;
       }
       const planned = plan(deps.read());

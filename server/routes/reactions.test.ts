@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Message } from "../store.ts";
+import { userErrorThrown } from "../user-errors.ts";
 import { createReactionRoutes, type ReactionRouteDeps } from "./reactions.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -70,6 +71,14 @@ describe("POST /api/threads/:threadId/messages/:messageId/reactions", () => {
   it("answers a refused delivery with its status and code", async () => {
     const { send } = await fixture({ react: async () => { throw Object.assign(new Error("this workspace has reached its monthly spend limit"), { status: 409, code: "spend_cap" }); } });
     expect(await send({ emoji: "👍" })).toEqual({ status: 409, body: { error: "this workspace has reached its monthly spend limit", code: "spend_cap" } });
+  });
+
+  it("carries the key and params of a refusal that has them, so the app words it in the person's language", async () => {
+    const { send } = await fixture({ react: async () => { throw Object.assign(userErrorThrown("serverError.spend.limitReached", { limit: "$5.00" }), { status: 409, code: "spend_cap" }); } });
+    const sent = await send({ emoji: "👍" });
+    expect(sent.status).toBe(409);
+    expect(sent.body).toMatchObject({ code: "spend_cap", errorKey: "serverError.spend.limitReached", errorParams: { limit: "$5.00" } });
+    expect(sent.body.error).toContain("$5.00");
   });
 
   it("leaves every other path and method to the routes after it", async () => {

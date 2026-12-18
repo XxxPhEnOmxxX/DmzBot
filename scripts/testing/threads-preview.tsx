@@ -3,7 +3,7 @@ import App from "../../src/App";
 import { setAnalyticsEnabled, setEmailGateDone } from "../../src/lib/analytics";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "../../src/lib/interface-mode";
 import { languageChoice, setLanguageChoice } from "../../src/lib/language-preference";
-import { CLOUD_OFFER_NOTICE, GROK_MOVE_NOTICE, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "../../src/lib/notices";
+import { CLOUD_OFFER_NOTICE, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "../../src/lib/notices";
 import { markSimpleModePromptSeen } from "../../src/lib/simple-mode-prompt";
 import { applySkinChoice, readSkinChoice } from "../../src/lib/skins";
 import "../../src/styles.css";
@@ -23,8 +23,6 @@ if (localStorage.getItem(ADVANCED_MODE_KEY) == null) setAdvancedMode(false);
 if (!new URLSearchParams(location.search).has("onboarding")) setEmailGateDone("skipped");
 // Every launch is a new browser, so the once-per-browser Simple mode popup shows only with ?simpleModePrompt=1.
 if (!new URLSearchParams(location.search).has("simpleModePrompt")) markSimpleModePromptSeen();
-// The same for the once-per-person Move from Grok Bot popup, with ?grokMovePopup=1.
-if (!new URLSearchParams(location.search).has("grokMovePopup")) localStorage.setItem(GROK_MOVE_NOTICE, "1");
 // And for the once-per-person Teams What's new, with ?teamsPopup=1.
 if (!new URLSearchParams(location.search).has("teamsPopup")) localStorage.setItem(TEAMS_NOTICE, "1");
 // And for the once-per-person What's new (your own server and the bots together), with ?whatsNew=1.

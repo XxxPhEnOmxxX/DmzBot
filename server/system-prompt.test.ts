@@ -200,6 +200,20 @@ describe("buildSystemPrompt", () => {
     expect(built.sections.map((s) => s.id)).toEqual(["persona", "computer", "memory", "reply-habits"]);
   });
 
+  it("lists the volatile half by section, with id, label and text, in prompt order", () => {
+    const built = buildSystemPrompt("You are Kiwi.", "", [
+      { id: "memory", label: "Memory", text: " Your memory file is X." },
+      { id: "computer", label: "Computer", text: " You can act on the computer." },
+      { id: "availability", label: "Team availability", text: " Ada is free." },
+      { id: "plan", label: "Surface", text: "" },
+    ]);
+    expect(built.volatileSections).toEqual([
+      { id: "memory", label: "Memory", text: " Your memory file is X." },
+      { id: "availability", label: "Team availability", text: " Ada is free." },
+    ]);
+    expect(built.volatileSections.map((section) => section.text).join("")).toBe(built.volatile);
+  });
+
   it("puts the soul block directly after the persona and measures it in bytes", () => {
     const built = buildSystemPrompt("You are Kiwi.", "Be brief. é", [
       { id: "memory", label: "Memory", text: " Your memory file is X." },

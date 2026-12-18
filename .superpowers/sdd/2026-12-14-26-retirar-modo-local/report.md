@@ -1,6 +1,6 @@
 # Relatório — 2026-12-14-26 Retirar o modo local
 
-Relatório parcial: hoje cobre os passos 1 (PR 1, documentação) e 2 (PR 2, fixture e desenvolvimento). Os passos seguintes acrescentam a ele, uma seção por passo, na mesma ordem do [ledger](ledger.md). O relatório não declara o estado da mudança: ela segue `em andamento` no [registro](../../../docs/changes/README.md) até o passo 7.
+Relatório parcial: hoje cobre os passos 1 (PR 1, documentação), 2 (PR 2, fixture e desenvolvimento) e, do passo 3, o PR 3a (lote L1 dos testes). Os passos seguintes acrescentam a ele, uma seção por passo, na mesma ordem do [ledger](ledger.md). O relatório não declara o estado da mudança: ela segue `em andamento` no [registro](../../../docs/changes/README.md) até o passo 7.
 
 [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md) · [Grilling](grilling.md) · [ADR 0016](../../../docs/architecture/decisions/0016-somente-modo-servidor.md)
 
@@ -120,3 +120,129 @@ Depois do merge do PR #58, um PR pequeno fechou o risco que o Code Review do #10
 - A catraca por chamada vai no primeiro commit do passo 3.
 
 Vermelho antes da implementação (3 falharam); depois, 14 de 14, mais `verification-docs` e `file-size-ratchet`, com lint e typecheck exit 0.
+
+## Passo 3 — PR 3a: lote L1 e ajudantes da fixture (PR [#76](https://github.com/XxxPhEnOmxxX/DmzBot/pull/76))
+
+### Resultado
+
+Os 16 `server/index*.test.ts` sobem o servidor no modo servidor. Nenhum código de produto muda. O que só existe no modo local, ou que um achado quebra, ficou em 12 desses arquivos num bloco próprio com `serverMode: false`, com o motivo ao lado. O detalhe está no [ledger](ledger.md#passo-3--pr-3a-lote-l1-e-ajudantes-da-fixture).
+
+- **Ajudantes (`935999b2`, `be9b8475`, `69f9cb86`):** o SSE da fixture, a pessoa semeada no lugar do pareamento e o `fetch` cru pelo proxy.
+- **Lote L1 (`b036ed8b`, provisório, e `f636cda4`):** os 16 arquivos saem da `STILL_LOCAL`.
+- **Catraca dos arquivos mistos (`672cd867`):** `MIXED_LOCAL` lista os arquivos do modo servidor que ainda lançam um servidor local, com quantos. Só desce, e o 4b a esvazia.
+- **Ledger (`c6c51efd`, `8284902c`).**
+
+### Testes e gate
+
+Rodada na árvore dos commits finais, um arquivo por vez (`--maxWorkers=2 --no-file-parallelism`).
+
+| Comando | Resultado |
+| --- | --- |
+| `vitest run` de cada `server/index*.test.ts` | 368 passaram e 1 falhou (abaixo) |
+| `server-fixture`, `fixture-fetch`, `sse` e `fixture-mode-ratchet` | 4 arquivos, 24 testes passaram |
+| `oxlint --deny-warnings .` | exit 0 |
+| os três `tsc` do `typecheck` | exit 0 |
+
+- **A falha é intermitente:** `index-16`, "sends browser-visible heartbeats without moving the replay cursor", `expected 182 to be 181`. Falhou em 1 de 4 rodadas completas do arquivo e passou em 5 isoladas; a última completa deu 44 de 44. Outro evento entrou no meio, e não se sabe qual. Não foi comparada com a `origin/main`, e a asserção não mudou.
+- **Vermelho antes:** só com a troca do modo, 126 testes falharam e 233 passaram. A catraca nova foi vista falhar com um arquivo misto novo e com uma contagem maior.
+- **Não rodados aqui:** importadores e suíte ampla, que ficam para o GitHub Actions.
+
+### Conferência
+
+Não se aplica: não há interface.
+
+### Desvios
+
+Todos aceitos pelo orquestrador.
+
+1. **Bots sem dono por um caminho real.** `departmentBots` os cria por um Chief sem dono, em `POST /api/internal/create-bot`.
+2. **Salvamento cifrado do telefone (`index-7`) no bloco local.** Depende do desktop que embute o servidor.
+3. **Leitura entre conversas (`index-15`).** No modo servidor, sala e conversa privada não se leem, e o teste afirma isso.
+4. **Catraca mais estreita que a proposta.** O arquivo também precisa lançar um servidor; sem isso entravam 4 testes de unidade.
+5. **Limite da catraca.** Um lançamento sem `serverMode` num arquivo já marcado escapa das duas listas, o que fecha no 3d.
+
+### Achados no modo servidor
+
+Nenhum corrigido neste PR; a evidência de cada um está no ledger.
+
+- **D1:** apagada a conversa, o dono não devolve o computador que tomou por ela (404).
+- **D2:** a rotina de uma sala apagada some para o dono (404).
+- **D3:** o dono lista um departamento vazio, mas não o ordena (400).
+- **D4:** a saudação do bot novo não diz o nome da pessoa.
+- **D5:** apagado o bot, a auditoria dele fica mascarada até para o dono.
+- **D6:** o aviso não traz o nome da pessoa.
+- **D7:** todo passo de objetivo de uma sala age por ninguém e perde as permissões, mesmo pedido pelo dono. Falha fechada: não abre acesso.
+- **D8:** no `usage.csv`, o custo das respostas de configuração perde a conversa até para o dono do bot.
+- **D9:** a troca de modelo em massa dá 409 num bot com mais de uma conversa; o pedido foi provado, a tela não foi aberta.
+- **D10:** apagada a conversa de origem, o dono não executa mais a rotina (404).
+- **D11:** `profile.name` de `/api/config` vem vazio mesmo com nome na conta; `/api/me` o devolve certo.
+
+### Pendências
+
+**Q318, obrigatórias antes do 4b.** O 4b.7 apaga os blocos locais, e estas invariantes de MCP hoje só são provadas neles por este lote (`index-9`). Cada uma precisa antes de um equivalente no modo servidor:
+1. o OAuth só se completa na sessão de administrador que o começou;
+2. o cabeçalho secreto de um MCP por URL nunca volta numa resposta;
+3. o token e o `clientSecret` nunca voltam numa resposta, e o arquivo dos tokens é 0600;
+4. o retorno do OAuth forjado, repetido ou já usado é recusado.
+
+**Achados D1 a D11:** cada um espera decisão. Os casos que eles quebram voltam ao modo servidor com a correção.
+
+## PR 3b — executora A
+
+Só testes; nenhum código de produto. 97 arquivos: os 73 do lote L2 e 24 do lote da executora B. 80 saíram da lista do modo local (15 ainda com um bloco local) e 17 seguem locais, cada um com o motivo na minha seção do ledger. No conjunto das duas branches, o número final da catraca sai do comando dela depois da junção.
+
+**O que afeta respostas:** A8 (rotina e webhook agem sem pessoa e ficam sem as ferramentas com permissão), A1 (o bot não sabe a folga do teto de gasto) e, por desenho, A6, a sala sem id na conversa privada e a chave de API que não age como o dono. Não verificado: A4, A5 no `AGENTS.md` do Codex, A7 e o destino dos avisos de rotina.
+
+**Outros achados:** A2 (excluir conversas em massa dá 404), A3 (arquivo de departamentos ilegível derruba a subida), A9 (a interface perde as capacidades de `/api/health`), A10, A11 (o fim de uma chamada de bot excluído não chega à tela).
+
+**Falta antes do 4b:** os equivalentes de `card-answerers`, `bot-visibility` e `admin-activity` (tabela no ledger), os dois de Q318 e o do dono do fluxo de login.
+
+## PR 3b — executora B (lotes L3 e L4)
+
+Branch `dev/2026-12-14-26-p3b-testes-aux`, sem push. Só testes e a catraca; nenhum código de produto.
+
+- Os arquivos do lote passaram para o modo servidor; o que não passou ficou em bloco `serverMode: false` ou local, com o motivo no ledger (seção "PR 3b — executora B").
+- Arquivo novo: `server/independent-threads-security.e2e.test.ts`, com três invariantes de segurança que só rodavam no servidor local.
+- Passaram à exec-3b-A, sem toque: a lista de 20 arquivos combinada no meio do passo e, no fim, `computer-take-control`, `control-dmz`, `data-format` e `live-call`.
+- Achados B1 a B8 no ledger, cada um com a marca "afeta respostas". Afetam: B1, B2, B3b, B3c, B5, B6 e B8.
+- Pendências antes do 4b: B1, B4, B7, B8; "só um admin entra no provedor" (`mcp-sign-in-card`); aprovação negada e sem resposta chegando ao Chief (`long-running-chief`); upload de app conectado de ponta a ponta.
+- Verificação: cada grupo de arquivos rodado na VM com `--maxWorkers=2`; lint, typecheck e catraca. Suíte ampla não rodou (fica para o GitHub Actions).
+
+## PR 3b — junção (orquestrador)
+
+As duas branches entraram em `dev/2026-12-14-26-passo-3b`; os conflitos foram só no ledger, neste relatório e na catraca, regenerada pelo comando dela. Só mudam testes, `server/testing/` e documentos.
+
+- **Verificação da junção:** catraca e teto de arquivo 14/14, `pnpm lint` e `pnpm typecheck` com exit 0. A suíte e o build rodam no CI do PR.
+- **Conferência:** três testes deixaram de existir com o nome antigo porque foram divididos entre os dois modos (upload do Google Drive, quadros por conversa e `askedAt`). Nenhum `skip`, `only` ou `todo` novo; `runIf` só separa os modos no `live-call`.
+- **Achados:** registrados como 2026-12-16-13 a 23. A8 não é achado novo: é a Tarefa 10 da 2026-12-13-05, hoje na 2026-12-14-28, e precisa de decisão de ordem, porque afeta respostas. A4 (só quem roda do código-fonte), A5, A6, A7 e B3c são desenho ou alcance restrito e ficam só no ledger.
+- **Pendências de segurança antes do 4b:** as listadas nas duas seções acima.
+
+## PR 3c — executora B
+
+Branch `dev/2026-12-14-26-p3c-testes-aux`, sem push. Só testes, catraca, ledger e este relatório; nenhum código de produto.
+
+- L6 (sem `runtime-roots.e2e`) e L7 passaram para o modo servidor; o que não passou ficou local, com o motivo e o passo no ledger (seção "PR 3c — executora B").
+- Achados C1 a C7 no ledger. Afetam respostas: C1, C2 e C5.
+- Q318 (pareamento → sessão): já provada em `server/identity/`; nada novo.
+- Pendências antes do 4b: as da seção do ledger, com três invariantes que só rodam em bloco local.
+- Verificação: catraca, lint e typecheck. **Correção (17/12):** nem todos os arquivos do lote tinham sido rodados (os grupos paravam no `--bail`); o CI do PR #86 mostrou cinco falhas. Rodados depois os 76 de `fe9cca74` e `aa0918c3`; quatro corrigidos e um é o achado C8 (ledger). Suíte ampla não rodou.
+
+## PR 3c — executora A
+
+Branch `dev/2026-12-14-26-p3c-testes`, sem push. Só testes e a catraca.
+
+- 53 arquivos de teste passaram ao modo servidor, inteiros ou em parte; 35 do lote seguem locais, cada um com o motivo no ledger (seção "PR 3c — executora A").
+- **O que afeta respostas:** E3 e E4, por desenho; E1 e E2 não verificados.
+- **Falta antes do 4b:** a cerca read-and-draft das rotinas proativas, os tetos de `post_to_room`, a aprovação de ferramenta por API, o envelope forjado e o token do desktop em `request-auth`.
+- **Decisão em aberto:** E5 (`notification-routing`).
+
+Etapa 3: o "401 na semente" era porta tomada por outro servidor e foi corrigido no lançador. Os tetos de `post_to_room`, a cerca read-and-draft, o envelope forjado e a aprovação de ferramenta por API já têm prova no modo servidor; `notification-routing`, `openai-tools`, `parallel-threads`, `person-first`, `openai-compat-vm` e a memória do bot migraram. A lista "Falta antes do 4b" acima deixa de valer: sobram o token do desktop em `request-auth` (sai com o desktop no passo 4) e a marca `unattended`, que o servidor não tem como produzir. Detalhes e causas de `postiz` e `openai-boat` no ledger.
+
+## PR 3c — junção (orquestrador)
+
+As duas branches, com a etapa final de cada executora, entraram em `dev/2026-12-14-26-passo-3c`. Os conflitos foram só no ledger, neste relatório e na catraca, regenerada pelo comando dela. O único arquivo fora de teste é o lançador `scripts/control-dmz.ts`, que deixou de aceitar o servidor de outro processo na mesma porta.
+
+- **Provas de segurança que só existiam em bloco local e agora rodam no modo servidor:** turno de outra pessoa em sala não é orientado nem parado; envio por app conectado é barrado depois de revogado; a credencial da conversa só vale durante o turno; prévia cancelada e ação destrutiva no VPS.
+- **Seguem para depois:** C2 migra com a 2026-12-17-01; `notification-routing` muda com a 2026-12-17-07; `openai-boat` espera a autoria de rotinas (2026-12-14-28).
+- **Pendência de segurança nova:** o servidor não tem teste para a pessoa que perde o acesso enquanto o corpo de `POST /api/attachments` ainda chega; não verificado se ele confere de novo.
+- **Verificação da junção:** catraca, `ci-scope`, coordenação em sala e porta tomada, 273/273; a suíte e o build rodam no CI do PR.

@@ -27,7 +27,7 @@ Resultado observável:
 - o celular inteiro (`companion/`, `server/phones/`, `phone-*`, telas, Android); fica `packages/phone-protocol`;
 - meetbot, empréstimo e MCP emprestado, VM local, frota, bot-link, backup do workspace, extensão do Chrome, lugares e movimentação, Tailscale;
 - o CUA do desktop, o controle de tela, a voz e o ditado locais, as rotas `local-computer`;
-- no CLI: `dmzbot`/`start`/`setup`, `pair`, `devices`, `access`, `service`, `fleet`, `login` e `connect --code` do headless, Caddy e domínio próprio do CLI; `serve` encolhe;
+- no CLI: `dmzbot`/`start`/`setup`, `pair`, `devices`, `access`, `service`, `fleet`, `login`, `connect --code` e `token create/list/revoke` do headless ([decisão](../../../changes/decisions.md#cli-e-avisos-do-chief)), Caddy e domínio próprio do CLI; `serve` encolhe;
 - `deploy/podman/`, `deploy/local/`, o `compose.yaml` da raiz, o pacote npm (`npm-package.yml`, `build-npm-package.mjs`, `update-npm.sh`);
 - no desktop: o servidor embutido, o lease da pasta de dados, organização e backups, instalação de servidores, trilho e lugares, empréstimo, companion, CUA, voz, Android, telemetria sem destino, os alvos de macOS e Linux;
 - na interface: o que só existia para o que sai, inclusive a ponte com o desktop fora das 11 chaves;
@@ -36,7 +36,7 @@ Resultado observável:
 **Fica:**
 - `server/computer-*` (tela virtual, observação, controle), os computadores VPS e `server/browser/desktop/` (Q307);
 - `server/server-launcher.ts`, `data-dir*.ts`, `restart.ts`: são a entrada da imagem, apesar do nome;
-- `owner create/recover`, `identity audit verify`, `config backups/restore`, `browser install/status`, `sentinel`; no headless, `token create`, `doctor`, `run`, `send` com `DMZBOT_TOKEN`;
+- `owner create/recover`, `identity audit verify`, `config backups/restore`, `browser install/status`, `sentinel`; no headless, `doctor`, `run`, `send` com `DMZBOT_TOKEN`;
 - `deploy/docker-compose.yml`, `install.sh`, `update.sh`, `deploy/box/`; `deploy/fly/` só perde a menção ao Cloud;
 - `scripts/prepare-cloudflared.mjs`, `prepare-duckdb.mjs` e `bundle-server.mjs`, usados pelo `Dockerfile`;
 - os drivers que o broker ainda não cobre, recusados pela declaração de credencial da 05 até a 2026-12-14-27 (Q328).

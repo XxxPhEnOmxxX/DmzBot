@@ -1,4 +1,6 @@
 // Real server, fake Claude CLI that logs each status probe: an engine's CLI is probed once per answer, not once per reader.
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +10,10 @@ import { afterEach, expect, it } from "vitest";
 import { runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+
+/** The server's owner, once it answers. */
+let owner: FixtureOwner;
+const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => fixtureFetch(url, init, owner.auth);
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLI = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -35,7 +41,7 @@ async function boot(home: string, knobs: Record<string, string> = {}) {
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
     cwd: ROOT,
-    env: verificationServerEnvironment({ ...process.env, ...knobs }, home, port),
+    env: verificationServerEnvironment({ ...process.env, ...knobs }, home, port, { serverMode: true }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
@@ -47,16 +53,17 @@ async function boot(home: string, knobs: Record<string, string> = {}) {
     if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
     try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
   }, { timeout: 20_000, interval: 50 }).toBe(true);
+  owner = seedOwner(home, base);
   const call = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
-      method, headers: { origin: base, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    const response = await asOwner(base + path, {
+      method, headers: body === undefined ? {} : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     expect(response.status, `${method} ${path}`).toBe(200);
     return response.json() as Promise<any>;
   };
   const stop = () => waitForExit(child, { signal: "SIGTERM" });
-  return { call, control: (...args: string[]) => runControlDmz([...args, "--url", base]) as Promise<any>, stop, output: () => output };
+  return { call, control: (...args: string[]) => runControlDmz(args, { env: owner.auth.env }) as Promise<any>, stop, output: () => output };
 }
 
 const probeCount = (log: string, probe: "version" | "help" | "auth") =>

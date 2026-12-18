@@ -19,7 +19,7 @@ export function createPeopleDirectory(db: DatabaseSync) {
   const rows = () => db.prepare("SELECT id, email, name, profile_id AS profileId, state FROM people ORDER BY email").all()
     .map((row) => {
       const id = String(row.id), email = String(row.email);
-      return { key: personKeyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), email, profileId: row.profileId as string | null, state: row.state as PersonState };
+      return { key: personKeyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState };
     });
   const activeRows = () => rows().filter((person) => person.state === "active");
   const heldBy = (person: { profileId: string | null } | undefined): ReadonlySet<Permission> | null => {
@@ -43,6 +43,11 @@ export function createPeopleDirectory(db: DatabaseSync) {
       return rows().find((person) => person.email === address)?.key ?? null;
     },
     isActive: (key: string): boolean => byKey(key)?.state === "active",
+    /** The name this person chose, and null when they chose none: what a greeting, a turn's instructions and a warning
+     * say. `nameOf` fills the gap from the address, for a list that needs something to show. */
+    chosenNameOf: (key: string): string | null => rows().find((person) => person.key === key)?.chosen || null,
+    /** The active people who chose a name. */
+    activeByChosenName: (): Array<{ name: string }> => activeRows().flatMap(({ chosen }) => (chosen ? [{ name: chosen }] : [])),
     /** A disabled person too: they still own their bots. */
     nameOf: (key: string): string | null => byKey(key)?.name ?? null,
     /** What this person's profile lets them do as it is now; null for anyone unknown, not active or without a profile. */

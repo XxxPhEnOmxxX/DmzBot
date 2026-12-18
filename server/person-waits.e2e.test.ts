@@ -6,11 +6,15 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer, type RestartableServer } from "./testing/restartable-server.ts";
+import { openIdentityDb } from "./identity/db.ts";
+import { findPerson } from "./identity/people.ts";
+import { personKeyOf } from "./person-key.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const ASK = { tool: "request_credential", arguments: { label: "Mailbox password", reason: "To read the mail.", delivery: "ref" } };
 
 async function scenario(test: (f: Awaited<ReturnType<typeof fixture>>) => Promise<void>): Promise<void> {
-  const server = await launchRestartableServer({ scripted: true });
+  const server = await launchRestartableServer({ scripted: true, serverMode: true });
   try {
     await test(await fixture(server));
   } finally {
@@ -21,7 +25,7 @@ async function scenario(test: (f: Awaited<ReturnType<typeof fixture>>) => Promis
 async function fixture(server: RestartableServer) {
   const { url, planPath } = server;
   const api = async (path: string, body?: unknown, method = body === undefined ? "GET" : "POST") => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json", }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, server.auth!);
     const parsed = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(parsed)}`).toBeLessThan(300);
     return parsed;
@@ -102,10 +106,19 @@ it("a card in work a bot handed on reaches the person, and saving it carries the
   await f.settled(work.threadId);
 
   await expect.poll(() => f.task(work.threadId), { timeout: 10_000 }).toMatchObject({ activity: "waiting-on-you", busy: false });
+  // Server mode: work a bot handed on tells the person where it waits (2026-12-17-07), and never twice.
+  const own = (await f.api("/api/bots?messages=0")).bots.find((one: any) => one.defaultBot?.person);
   await expect.poll(() => f.notesOf("secret"), { timeout: 10_000 }).toHaveLength(1);
-  expect((await f.notesOf("secret"))[0]).toMatchObject({ threadId: work.threadId, title: "Postie needs your Mailbox password" });
-  expect(await f.notesOf("done")).toEqual([]);
-  expect(await f.notesOf("delegation-settled"), "work resting on a person has no results to announce").toEqual([]);
+  expect(await f.notesOf("secret", own.id)).toEqual([]);
+  const identity = openIdentityDb(f.server.dataDir);
+  const creator = personKeyOf(findPerson(identity, "owner@acme.test")!.id);
+  identity.close();
+  expect((await f.notesOf("secret"))[0]).toMatchObject({ forPerson: creator, threadId: work.threadId, title: "Postie needs your Mailbox password" });
+  expect((await f.api("/api/needs-you")).items).toEqual([expect.objectContaining({ threadId: work.threadId })]);
+  for (const id of [f.bot.id, own.id]) {
+    expect(await f.notesOf("done", id)).toEqual([]);
+    expect(await f.notesOf("delegation-settled", id), "work resting on a person has no results to announce").toEqual([]);
+  }
 
   const asked = await f.card(work.threadId);
   await f.api(`/api/bots/${f.bot.id}/secret-cards/${asked.id}/save`, { threadId: work.threadId, value: "not-a-real-password" });

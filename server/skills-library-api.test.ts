@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const SKILL_MD = [
   "---",
@@ -18,18 +19,18 @@ describe("skills library routes through an isolated HTTP fixture", () => {
   let botId: string;
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method,
-      headers: { "content-type": "application/json", origin: fixture.info.url },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = { status: response.status, body: await response.json() as any };
     evidence.push({ method, path, body, result });
     return result;
   };
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     botId = (await api("POST", "/api/bots", { name: "Skills fixture" })).body.bot.id;
   });
 

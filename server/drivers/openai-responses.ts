@@ -209,9 +209,10 @@ export async function readResponsesStream(body: ReadableStream<Uint8Array> | nul
       }
     }
     const used = object(response?.usage);
-    const cachedInput = object(used?.input_tokens_details)?.cached_tokens;
+    const cachedInput = object(used?.input_tokens_details)?.cached_tokens, reasoning = object(used?.output_tokens_details)?.reasoning_tokens;
     if (used) usage = { input: Number(used.input_tokens) || 0, output: Number(used.output_tokens) || 0,
-      ...(typeof cachedInput === "number" && Number.isFinite(cachedInput) && cachedInput >= 0 ? { cachedInput } : {}) };
+      ...(typeof cachedInput === "number" && Number.isFinite(cachedInput) && cachedInput >= 0 ? { cachedInput } : {}),
+      ...(typeof reasoning === "number" && Number.isFinite(reasoning) && reasoning >= 0 ? { reasoning } : {}) };
   };
   const failure = (error: Record<string, unknown> | undefined) => {
     const code = typeof error?.code === "string" ? error.code : "";

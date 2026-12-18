@@ -1,8 +1,9 @@
 import { groupDisplayName } from "@/lib/group-name";
+import { useIdentity } from "@/identity/use-identity";
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { useNewBotMenus } from "@/lib/use-permission";
+import { useNewBotMenus, useServerGrants } from "@/lib/use-permission";
 import { Archive, Check, ChevronRight, ClipboardCopy, Crown, FolderInput, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, Network, Pencil, Phone, Pin, Plus, Search, SquarePen, TextQuote, Trash2, Users, X } from "lucide-react";
 import { botPendingQueued, botRoutineRuns, sameBotRowProps, sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { api, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
@@ -224,7 +225,7 @@ export const GroupListItem = memo(function GroupListItem({ group, viewerEmail, d
   );
 });
 
-function RoomContextMenu({
+export function RoomContextMenu({
   menu,
   onClose,
   onMoveToSection,
@@ -240,6 +241,9 @@ function RoomContextMenu({
   const dispatch = useStoreDispatch(), store = useStoreRef();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const group = useStoreSelector((s) => shown ? s.groups.find((g) => g.id === shown.groupId) : undefined);
+  // Server mode lets its creator, or server.manage, delete a room; the server refuses anyone else either way.
+  const inServerMode = useIdentity().status === "server", managesServer = useServerGrants("server.manage");
+  const mayDelete = !inServerMode || managesServer || group?.createdByMe === true;
   const [renaming, setRenaming] = useState(false);
   const [describing, setDescribing] = useState(false);
   const [draft, setDraft] = useState(group?.name ?? "");
@@ -425,7 +429,7 @@ function RoomContextMenu({
         <ClipboardCopy size={16} className="text-ink-secondary" />
         {t("sidebar.copyConversationId")}
       </button>
-      {!remoteClient && <button
+      {!remoteClient && mayDelete && <button
         role="menuitem"
         onClick={() => {
           onClose();

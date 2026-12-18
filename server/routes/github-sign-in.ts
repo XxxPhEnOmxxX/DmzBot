@@ -1,8 +1,8 @@
 // GitHub sign-in (server/github/sign-in.ts; shapes in shared/github-sign-in.ts). Whose sign-in a request reaches:
-//   - off a Team Cloud, the server's one, for its owner or an admin (ownerOrAdmin): a client session gets 403;
-//   - on a Team Cloud, the session's own member's (sessionMember → personKey of their address), so these paths are in
-//     CLIENT_ALLOW; the loopback, a device session and anyone without a membership get 403, and no request ever reaches
-//     another person's or the team's.
+//   - in local mode, the server's one, for its owner or an admin (ownerOrAdmin): a client session gets 403;
+//   - in server mode (`team`), the signed-in person's own (their person key), with connections.own
+//     (identity/route-permissions.ts); the loopback and a session that names no person get 403, and no request ever
+//     reaches another person's. Nothing new is taken where the server cannot keep it from the bots (`available`).
 // No answer ever carries a token. Changes must come from this server's own page.
 import { GITHUB_SIGN_IN_PATH } from "../../shared/github-sign-in.ts";
 import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
@@ -13,8 +13,10 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GithubSignInRouteDeps {
   signIn: Pick<GithubSignIn, "status" | "start" | "cancel" | "saveToken" | "signOut">;
-  /** This server is a Team Cloud: each member signs in for themselves. */
+  /** Server mode: each person signs in for themselves. */
   team: boolean;
+  /** Whether this server may hold a person's credential (server/personal-connections.ts); absent: it may. */
+  available?(): boolean;
 }
 
 const ACTIONS = new Set(["start", "cancel", "token", "sign-out"]);
@@ -23,7 +25,9 @@ const TOKEN_BODY_MAX = 4 * 1024;
 /** Whose sign-in this request may reach, or null. */
 export function githubAudience(auth: RequestAuth, team: boolean): string | null {
   if (!team) return ownerOrAdmin(auth) ? "owner" : null;
-  const member = auth.kind === "session" ? sessionMember(auth.session) : null;
+  if (auth.kind !== "session") return null;
+  if (auth.session.identityPerson && auth.session.userId) return personKey(auth.session);
+  const member = sessionMember(auth.session);
   return member ? personKey({ id: "", email: member.member.email }) : null;
 }
 
@@ -35,19 +39,28 @@ export function createGithubSignInRoutes(deps: GithubSignInRouteDeps): RouteHand
     if (method !== (action === null ? "GET" : "POST")) return json(res, 405, { error: "method not allowed" });
     res.setHeader("cache-control", "no-store");
     const audience = githubAudience(auth, deps.team);
+    const refusal = deps.team ? "Sign in as yourself to connect your own GitHub." : "Only the owner or an admin of this server can connect GitHub.";
     if (!audience) {
-      return json(res, 403, { error: deps.team ? "Sign in to this team's Cloud to connect your own GitHub." : "Only the owner or an admin of this server can connect GitHub." });
+      return json(res, 403, { error: refusal });
     }
     if (action !== null && fromBrowser(req) && !isSameOrigin(req)) return json(res, 403, { error: "forbidden: cross-origin request" });
+    if ((action === "start" || action === "token") && deps.available?.() === false) {
+      return json(res, 409, { error: "Connecting your own GitHub needs the bot sandbox, which is off or failed its self-check on this server. Ask an administrator." });
+    }
     try {
       switch (action) {
-        case null: return json(res, 200, await deps.signIn.status(audience, { check: url.searchParams.get("check") === "1" }));
+        case null: {
+          const status = await deps.signIn.status(audience, { check: url.searchParams.get("check") === "1" });
+          return json(res, 200, deps.team ? { ...status, personal: true, ...(deps.available?.() === false ? { unavailable: true } : {}) } : status);
+        }
         case "start": return json(res, 200, await deps.signIn.start(audience));
         case "cancel": return json(res, 200, await deps.signIn.cancel(audience));
         case "sign-out": return json(res, 200, await deps.signIn.signOut(audience));
         default: {
           const body = await readBody(req, TOKEN_BODY_MAX).catch(() => null) as { token?: unknown } | null;
           if (typeof body?.token !== "string") return json(res, 400, { error: "Paste a GitHub token." });
+          // Judged again: the permission may have gone while the body arrived, and the token is never saved elsewhere.
+          if (githubAudience(auth, deps.team) !== audience) return json(res, 403, { error: refusal });
           return json(res, 200, await deps.signIn.saveToken(audience, body.token));
         }
       }

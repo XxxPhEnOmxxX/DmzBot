@@ -1,3 +1,4 @@
+import { editorOf } from "../host/automation-authority.ts";
 import type { IncomingMessage } from "node:http";
 import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
 import { standInAmong } from "../host/stand-in-guard.ts";
@@ -62,16 +63,20 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const refused = routineBodyRefusal(body);
       if (refused) return json(res, refused.status, { error: refused.error });
       const writer = auth.kind === "session" ? deps.actorKey(auth) : deps.cloudNobodyKey;
-      const routine = deps.withRoutineWriter(writer, () => routines.create(deps.teamRoutines.justMe(auth, body) as never));
+      const routine = deps.withRoutineWriter(writer, () => routines.create(deps.teamRoutines.justMe(auth, body) as never, undefined, editorOf(auth)));
       if (deps.ownerOrAdmin(auth)) deps.phonesRoutineAuthors?.record(routine.id, routine);
       return json(res, 201, { routine });
     }
     if (path === "/api/routines/wake" && method === "GET") {
       return json(res, 200, deps.moveFrozen() ? { hold: false } : routines.wakeHold());
     }
+    // Someone else's routine does not exist for who may not see it, whatever id they kept.
+    const named = path.match(/^\/api\/routines\/([\w-]+)(?:\/run)?$/)?.[1];
+    const theirs = named ? routines.listRoutines().find((candidate) => candidate.id === named) : undefined;
+    if (theirs && visible.anothersRoutine(theirs) && !visible.routineShown(theirs)) return json(res, 404, { error: "no such routine" });
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
-      const run = routines.runNow(routineMatch[1]!);
+      const run = routines.runNow(routineMatch[1]!, undefined, editorOf(auth));
       if (run && deps.ownerOrAdmin(auth)) deps.recordOwnerStartedRun(run.id);
       return run ? json(res, 201, { run }) : json(res, 404, { error: "no such routine" });
     }
@@ -85,9 +90,9 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const before = authors ? routines.listRoutines().find((candidate) => candidate.id === id) : undefined;
       const wasOwners = Boolean(before && authors?.authored(before.id, before));
       const writer = auth.kind === "session" && !deps.cloudOwnerSession(auth) ? deps.actorKey(auth) : deps.cloudNobodyKey;
-      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never));
+      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never, undefined, editorOf(auth)));
       if (routine) deps.phonesRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
-      return routine ? json(res, 200, { routine }) : json(res, 404, { error: "no such routine" });
+      return routine ? json(res, 200, { routine: routineForViewer(routine, visible) }) : json(res, 404, { error: "no such routine" });
     }
     if (routineMatch && method === "DELETE") {
       const id = routineMatch[1]!;

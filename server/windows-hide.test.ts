@@ -1,5 +1,5 @@
 // A console-subsystem child spawned without windowsHide opens a visible console window on
-// Windows. Every spawn/exec site in server/ and electron/ must set windowsHide (a no-op elsewhere), spread
+// Windows. Every spawn/exec site in server/, electron/ and shared/ must set windowsHide (a no-op elsewhere), spread
 // OWN_GROUP, or be allowlisted here with the reason it may stay as it is.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, win32 } from "node:path";
@@ -23,7 +23,7 @@ function childProcessFiles(): string[] {
       else if (!isTestFile(entry) && /\.(ts|mts|mjs)$/.test(entry) && readFileSync(path, "utf8").includes("node:child_process")) found.push(path);
     }
   };
-  for (const dir of ["server", "electron"]) visit(join(ROOT, dir));
+  for (const dir of ["server", "electron", "shared"]) visit(join(ROOT, dir));
   return found;
 }
 
@@ -80,12 +80,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("rm"', why: "GNU rm probe, Linux-gated" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("nice"', why: "GNU coreutils, Linux" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("chmod"', why: "GNU coreutils, Linux" },
-  { file: "server/meetings/meetbot.ts", match: 'execFileSync("pactl"', why: "PulseAudio null sink, Linux meeting bot" },
-  { file: "server/meetings/meetbot.ts", match: 'execFileSync("ffmpeg"', why: "Linux meeting bot" },
-  { file: "server/meetings/meetbot.ts", match: "spawn(config.chrome", why: "/usr/bin/google-chrome, Linux meeting bot" },
-  { file: "server/meetings/meetbot.ts", match: 'spawn("bash"', why: "whisper venv install, Linux" },
-  { file: "server/meetings/meetbot.ts", match: "spawn(python", why: "whisper worker, Linux" },
-  { file: "server/meetings/meetbot.ts", match: 'spawn("ffmpeg"', why: "Linux meeting bot" },
   { file: "server/server-launcher.ts", match: "spawn(process.execPath, server.args", why: "Linux container image entry" },
   { file: "server/engine-records.ts", match: "execFile(PS, args", why: "ps(1) process records, POSIX" },
   { file: "server/engine-records.ts", match: "execFileSync(PS", why: "ps(1) process records, POSIX" },

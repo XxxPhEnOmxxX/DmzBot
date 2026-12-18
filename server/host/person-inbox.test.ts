@@ -16,18 +16,18 @@ const card = (requestId: string) => ({ title: "Run a command?", subtitle: "rm -r
 
 
 describe("asks routed to a person", () => {
-  it("copies an approval Ben owns into his inbox, sends the one notification from there, and answers the copy where it was asked", () => {
+  it("copies an approval Ben owns into his inbox, tells him once, in the conversation he reads, and answers the copy where it was asked", () => {
     const f = fixture();
     f.bots.find((bot) => bot.id === "reporter")!.tasks.push({ threadId: "rep-shared", title: "Weekly numbers" });
     const asked = f.store.appendMessage("rep-shared", { role: "bot", kind: "options", text: "Run a command?", card: card("req-1") });
     const sent = f.team.route(ask("reporter", "Reporter", "rep-shared"));
     const inbox = f.inboxOf(BEN);
-    expect(sent).toEqual({ kind: "approval", botId: "bens-chief", botName: "Ben's Chief", threadId: inbox.threadId, title: "Reporter needs approval", body: "Run: rm -rf ./build", forPerson: key(BEN.email) });
+    expect(sent).toEqual({ ...ask("reporter", "Reporter", "rep-shared"), forPerson: key(BEN.email) });
     const copy = f.lines(inbox.threadId)[0]!;
     expect(copy).toMatchObject({ kind: "options", card: card("req-1"), inbox: { kind: "ask", from: { name: "Reporter", botId: "reporter" }, origin: { threadId: "rep-shared", title: "Weekly numbers" } } });
     expect(f.team.inbox.answeredIn(inbox.threadId, "req-1")).toBe("rep-shared");
     expect(f.team.inbox.answeredIn(inbox.threadId, "req-other")).toBe(inbox.threadId);
-    expect(f.team.route(ask("reporter", "Reporter", "rep-shared")), "the same card again is the same line").toMatchObject({ threadId: inbox.threadId });
+    expect(f.team.route(ask("reporter", "Reporter", "rep-shared")), "the same card again is the same line").toMatchObject({ threadId: "rep-shared" });
     expect(f.lines(inbox.threadId)).toHaveLength(1);
     f.store.patchMessage("rep-shared", asked.id, { card: { ...card("req-1"), answered: "allow" } });
     expect(f.lines(inbox.threadId)[0]!.card).toMatchObject({ answered: "allow" });
@@ -63,7 +63,7 @@ describe("asks routed to a person", () => {
     const f = fixture({ handed: { "ben-private": "mc-main" } });
     const sent = f.team.route(ask("scout", "Scout", "ben-private", "question"));
     const inbox = f.inboxOf(BEN);
-    expect(sent).toMatchObject({ kind: "question", threadId: inbox.threadId, forPerson: key(BEN.email) });
+    expect(sent).toMatchObject({ kind: "question", threadId: "ben-private", forPerson: key(BEN.email) });
     expect(f.lines(inbox.threadId)[0]).toMatchObject({ inbox: { kind: "ask", from: { name: "Scout" }, origin: { threadId: "ben-private" } } });
   });
 

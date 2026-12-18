@@ -6,17 +6,21 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 
 const botSchema = z.object({ bot: z.object({ id: z.string(), activeTaskId: z.string() }) });
 const messagesSchema = z.object({ messages: z.array(z.object({ media: z.object({ status: z.string(), tool: z.string(), model: z.string().optional(), reason: z.string().optional() }).optional() })) });
 const sentSchema = z.object({ method: z.string(), host: z.string(), path: z.string(), body: z.record(z.string(), z.unknown()).optional() });
 
 it("routes each image and clip to the model that suits it, from the keys connected", async () => {
-  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_FAKE_MEDIA: "1", DMZ_FAKE_IMAGE_API_URL: undefined }, undefined, undefined, undefined, { scripted: true });
-  const { url, dataDir } = session.info;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, url);
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: url } });
+  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_FAKE_MEDIA: "1", DMZ_FAKE_IMAGE_API_URL: undefined }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const send = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const { dataDir } = session.info;
+  const api = (path: string, body?: unknown, method = "POST") => send(path, body === undefined ? {} : { method, body: JSON.stringify(body) });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env });
   try {
     await api("/api/config", { imageGen: { geminiKey: "AIza-fixture-gemini-0000000000" }, openrouter: { key: "sk-or-v1-fixture-0000000000" } }, "PUT");
     const bot = botSchema.parse(await cli("new-bot", "--name", "Painter")).bot;

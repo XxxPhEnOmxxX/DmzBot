@@ -18,9 +18,9 @@ const SERVER = fileURLToPath(new URL("../../server/", import.meta.url));
 const MOUNTED: Readonly<Record<string, readonly string[]>> = {
   "x/": ["search", "user-posts", "post", "profile"],
   "research/": ["search", "endpoint", "call"],
-  "meetings/": ["join", "status", "chat", "leave", "notes"],
   "lent/mcp/": ["a-server"],
   "mcp-http/": ["agents", "browser", "computer", "data", "email", "device"],
+  "skill-burgers/": ["edit", "undo"],
 };
 
 /** Addresses a caller fills in as it runs, as the reader of routes shows them: the routes they reach are named, or mounted, elsewhere. */

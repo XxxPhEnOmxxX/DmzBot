@@ -84,6 +84,9 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const yours = pill === "yours";
   // Whenever the person holds the browser, from this view or another, the pill hands it back.
   const handsBack = yours || pill === "held";
+  // Someone who may only view the bot watches: the pill says who has the browser and offers nothing.
+  const watchOnly = control?.canOperate === false;
+  const refusal = watchOnly ? t("serverError.bot.viewOnly", { bot: botName }) : null;
   const shown = nav.url === "about:blank" ? "" : nav.url;
   return (
     <div className="shrink-0 border-b border-hairline/40">
@@ -101,17 +104,17 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
         {!props.pillBelow && <button
           type="button"
           aria-pressed={handsBack}
-          aria-label={`${PILL_TEXT[pill](botName)}. ${t(handsBack ? "browser.control.handBack" : "browser.control.take")}`}
+          aria-label={`${PILL_TEXT[pill](botName)}. ${refusal ?? t(handsBack ? "browser.control.handBack" : "browser.control.take")}`}
           aria-description={yours ? props.hint : undefined}
-          title={yours && props.hint ? props.hint : t(handsBack ? "browser.control.handBack" : "browser.control.take")}
-          disabled={!connected || pill === "elsewhere" || pill === "connecting" || pill === "taking" || pill === "waiting"}
+          title={refusal ?? (yours && props.hint ? props.hint : t(handsBack ? "browser.control.handBack" : "browser.control.take"))}
+          disabled={!connected || watchOnly || pill === "elsewhere" || pill === "connecting" || pill === "taking" || pill === "waiting"}
           onClick={handsBack ? props.onHandBack : props.onTake}
           className={`flex max-w-56 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] disabled:cursor-default ${handsBack ? "border-accent-border bg-accent/15 text-accent-text" : "border-hairline text-ink-secondary hover:bg-inset hover:text-ink"}`}
           data-pill={pill}
         >
           {pill === "taking" || pill === "waiting" || pill === "connecting" ? <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" /> : <Hand size={12} className="shrink-0" aria-hidden="true" />}
           <span className="truncate">{PILL_TEXT[pill](botName)}</span>
-          {pill === "bot" || pill === "watching" ? <span className="shrink-0 text-ink">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
+          {!watchOnly && (pill === "bot" || pill === "watching") ? <span className="shrink-0 text-ink">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
         </button>}
         <button className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Shrink size={15} /> : <AppWindow size={15} />}</button>
         <button className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>

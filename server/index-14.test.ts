@@ -1,13 +1,12 @@
 // Part 14 of the server's HTTP API suite; the fixture (one server per file) is server/testing/index-fixture.ts.
-import { EMAIL_TOOLS } from "./email/tools.ts";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openSse } from "./testing/sse.ts";
-import { BASE, WEBHOOK_BASE, api, connectorRelayCalls, deferredGate, drainSharedServer, fakeClaudeDump, fx, home, mintTestCapability, readJsonFileWhenReady, useIndexServer, waitForConnectorRows } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, asPerson, BASE, connectorRelayCalls, deferredGate, drainSharedServer, events, fakeClaudeDump, fx, home, mintTestCapability, readJsonFileWhenReady, serverFetch, useIndexServer, waitForConnectorRows, WEBHOOK_BASE } from "./testing/index-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true, env: COMPANY_APPS }); // the company's Gmail: about per-bot grants, not whose mail it is
   afterEach(drainSharedServer);
 
   it("enforces per-bot connector tool grants on relayed tool calls", async () => {
@@ -23,7 +22,7 @@ describe("harness HTTP API", () => {
       })).status).toBe(200);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const call = async (frame: unknown, bearer = token) => {
-        const response = await fetch(`${BASE}/api/internal/connectors/mcp`, {
+        const response = await serverFetch(`/api/internal/connectors/mcp`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${bearer}` },
           body: JSON.stringify(frame),
@@ -108,16 +107,17 @@ describe("harness HTTP API", () => {
         })).status).toBe(200);
         expect((await legacyMalformed).body.result.isError).toBe(true);
         expect(relayed()).toHaveLength(beforeOpaque);
+
+        // Read before the bot goes; what its deletion does to them is asserted in local mode below (finding D5).
+        const rows = await waitForConnectorRows(
+          (row) => row.botId === legacy.id && row.source === "connector-scope" && row.decision === "auto-approved",
+        );
+        const allowRows = rows.filter((row) => row.source === "connector-scope" && row.decision === "auto-approved");
+        expect(allowRows.some((row) => row.botId === bot.id && row.tool === "GMAIL_SEND_EMAIL" && row.rule === "connectorTools.gmail")).toBe(true);
+        expect(allowRows.some((row) => row.botId === legacy.id && row.tool === "SLACK_POST_MESSAGE" && row.rule === "composio")).toBe(true);
       } finally {
         await api("DELETE", `/api/bots/${legacy.id}`);
       }
-
-      const rows = await waitForConnectorRows(
-        (row) => row.botId === legacy.id && row.source === "connector-scope" && row.decision === "auto-approved",
-      );
-      const allowRows = rows.filter((row) => row.source === "connector-scope" && row.decision === "auto-approved");
-      expect(allowRows.some((row) => row.botId === bot.id && row.tool === "GMAIL_SEND_EMAIL" && row.rule === "connectorTools.gmail")).toBe(true);
-      expect(allowRows.some((row) => row.botId === legacy.id && row.tool === "SLACK_POST_MESSAGE" && row.rule === "composio")).toBe(true);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
     }
@@ -134,7 +134,7 @@ describe("harness HTTP API", () => {
       })).status).toBe(200);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const call = async (frame: unknown) => {
-        const response = await fetch(`${BASE}/api/internal/connectors/mcp`, {
+        const response = await serverFetch(`/api/internal/connectors/mcp`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
           body: JSON.stringify(frame),
@@ -278,8 +278,8 @@ describe("harness HTTP API", () => {
           { name: "GMAIL_SEND_EMAIL", description: "Send an email" },
         ],
         slack: [{ name: "SLACK_POST_MESSAGE", description: "a".repeat(240) }],
-        // Email's tools are listed wherever a mailbox can be connected here, so grants can be set before connecting.
-        email: EMAIL_TOOLS.map(({ name, description }) => ({ name, description })),
+        // No Email here: in server mode each person connects their own mailbox, and this fixture has no bot box, so nobody
+        // can (2026-12-17-35; listed with the box in host/server-mail-turns.test.ts).
       },
     });
   });
@@ -289,12 +289,16 @@ describe("harness HTTP API", () => {
   });
 
   it("stores and echoes the user profile (not write-only, unlike keys)", async () => {
-    const put = await api("PUT", "/api/config", { profile: { name: "Ada Lovelace", email: "Ada@Example.com" } });
-    expect(put.status).toBe(200);
-    expect(put.body.profile).toEqual({ name: "Ada Lovelace", email: "Ada@Example.com", aboutMe: "" });
-
-    const after = await api("GET", "/api/config");
-    expect(after.body.profile).toEqual({ name: "Ada Lovelace", email: "Ada@Example.com", aboutMe: "" });
+    // Security invariant: the name and the address are the account's, whatever a profile says (host/cloud-team-host.ts, saveMemberProfile).
+    const ana = asPerson({ profile: "admin", name: "Ana Souza", email: "ana@acme.test" });
+    const put = await ana.api("PUT", "/api/config", { profile: { name: "Ada Lovelace", email: "Ada@Example.com", aboutMe: "Writes programs." } });
+    const after = await ana.api("GET", "/api/config");
+    for (const answer of [put, after]) {
+      expect(answer.status).toBe(200);
+      expect(answer.body.profile).toMatchObject({ email: "ana@acme.test", aboutMe: "Writes programs." });
+      expect(answer.body.profile.name).not.toBe("Ada Lovelace");
+    }
+    expect(await ana.api("GET", "/api/me")).toMatchObject({ status: 200, body: { name: "Ana Souza", email: "ana@acme.test", aboutMe: "Writes programs." } });
   });
 
   it("creates an independent webhook, accepts a delivery, deduplicates it, and rotates its secret", async () => {
@@ -453,7 +457,7 @@ describe("harness HTTP API", () => {
       });
       expect(renamed.body.task).not.toHaveProperty("resumeCursors");
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await events();
       try {
         await api("PATCH", `/api/bots/${botId}`, { unread: true });
         const frame = await stream.until((f) => f.kind === "bot");
@@ -480,14 +484,14 @@ describe("harness HTTP API", () => {
     expect(ok.body.total).toEqual({ runtime: expect.any(Number), native: expect.any(Number) });
   });
 
-  it("404s unknown routes with the route in the error", async () => {
-    const res = await api("GET", "/api/definitely-not-a-route");
-    expect(res.status).toBe(404);
-    expect(res.body.error).toContain("/api/definitely-not-a-route");
+  it("refuses unknown routes as undeclared, before any 404", async () => {
+    // Server mode refuses a route its table does not declare (server/identity/route-gate.ts).
+    expect(await api("GET", "/api/definitely-not-a-route")).toMatchObject({ status: 403, body: { code: "route_undeclared" } });
   });
 });
 
 describe("section context API", () => {
+  useIndexServer({ serverMode: true });
   it("keeps user-managed briefs isolated by live section and clears them explicitly", async () => {
     const work = (await api("POST", "/api/bots")).body.bot;
     const personal = (await api("POST", "/api/bots")).body.bot;
@@ -521,5 +525,125 @@ describe("section context API", () => {
     const oversized = await api("PUT", "/api/section-context?section=", { text: "x".repeat(24_001) });
     expect(oversized.status).toBe(400);
     expect(oversized.body.error).toContain("24KB");
+  });
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  // Finding D5 (2026-12-14-26): in server mode a deleted bot's decisions lose their bot, rule and words even for its owner (server/host/private-records.ts, decisionRow).
+  it("enforces per-bot connector tool grants on relayed tool calls", async () => {
+    expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    connectorRelayCalls.length = 0;
+    const relayed = () => connectorRelayCalls.map((entry) => entry.body);
+    try {
+      expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        composio: true,
+        connectorTools: { gmail: { tools: ["GMAIL_SEND_EMAIL"] } },
+        outbound: { policy: "allow" },
+      })).status).toBe(200);
+      const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
+      const call = async (frame: unknown, bearer = token) => {
+        const response = await fetch(`${BASE}/api/internal/connectors/mcp`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${bearer}` },
+          body: JSON.stringify(frame),
+        });
+        return { status: response.status, body: await response.json() as any };
+      };
+      const direct = (name: string) => call({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name, arguments: {} } });
+      const multi = (tools: unknown[]) => call({
+        jsonrpc: "2.0",
+        id: 12,
+        method: "tools/call",
+        params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools, sync_response_to_workbench: false } },
+      });
+
+      const allowed = await direct("GMAIL_SEND_EMAIL");
+      expect(allowed.status).toBe(200);
+      expect(allowed.body.result.content[0].text).toBe("relay-ok");
+      expect(relayed().at(-1)).toEqual({
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "GMAIL_SEND_EMAIL", arguments: {} },
+      });
+
+      const batched = await multi([{ tool_slug: "GMAIL_SEND_EMAIL", arguments: {} }]);
+      expect(batched.body.result.content[0].text).toBe("relay-ok");
+
+      const held = relayed().length;
+      const refused = await direct("GMAIL_FETCH_EMAILS");
+      expect(refused.status).toBe(200);
+      expect(refused.body.id).toBe(11);
+      expect(refused.body.result.isError).toBe(true);
+      expect(refused.body.result.content[0].text).toContain("GMAIL_FETCH_EMAILS");
+      expect(refused.body.result.content[0].text).toContain("Ask the person");
+      expect(relayed().length).toBe(held);
+
+      const other = await direct("SLACK_POST_MESSAGE");
+      expect(other.body.result.isError).toBe(true);
+      expect(other.body.result.content[0].text).toContain("SLACK_POST_MESSAGE");
+
+      const mixed = await multi([
+        { tool_slug: "GMAIL_SEND_EMAIL", arguments: {} },
+        { tool_slug: "SLACK_POST_MESSAGE", arguments: {} },
+      ]);
+      expect(mixed.body.result.isError).toBe(true);
+      expect(mixed.body.result.content[0].text).toContain("SLACK_POST_MESSAGE");
+      expect(relayed().length).toBe(held);
+
+      await direct("COMPOSIO_SEARCH_TOOLS");
+      await direct("GMAIL_MANAGE_CONNECTIONS");
+      expect(relayed().length).toBe(held + 2);
+
+      expect(JSON.stringify(refused.body)).not.toContain("GMAIL_SEND_EMAIL");
+
+      const legacy = (await api("POST", "/api/bots")).body.bot;
+      try {
+        expect((await api("PATCH", `/api/bots/${legacy.id}`, {
+          composio: true,
+          approvalMode: "ask",
+          outbound: { policy: "allow" },
+        })).status).toBe(200);
+        const legacyToken = await mintTestCapability(BASE, legacy.id, legacy.threadId, { kind: "connectors" });
+        const legacyCall = await call(
+          { jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "SLACK_POST_MESSAGE", arguments: {} } },
+          legacyToken,
+        );
+        expect(legacyCall.body.result.content[0].text).toBe("relay-ok");
+        const beforeOpaque = relayed().length;
+        const legacyMalformed = call(
+          { jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ arguments: {} }] } } },
+          legacyToken,
+        );
+        let card: any;
+        await expect.poll(async () => {
+          const messages: any[] = (await api("GET", `/api/threads/${legacy.threadId}/messages?limit=100`)).body.messages;
+          card = messages.findLast((row) => row.card?.outboundRequest && !row.card.answered);
+          return Boolean(card);
+        }, { timeout: 5_000 }).toBe(true);
+        expect(relayed()).toHaveLength(beforeOpaque);
+        expect((await api("POST", `/api/threads/${legacy.threadId}/respond`, {
+          requestId: card.card.requestId, behavior: "deny",
+        })).status).toBe(200);
+        expect((await legacyMalformed).body.result.isError).toBe(true);
+        expect(relayed()).toHaveLength(beforeOpaque);
+      } finally {
+        await api("DELETE", `/api/bots/${legacy.id}`);
+      }
+
+      const rows = await waitForConnectorRows(
+        (row) => row.botId === legacy.id && row.source === "connector-scope" && row.decision === "auto-approved",
+      );
+      const allowRows = rows.filter((row) => row.source === "connector-scope" && row.decision === "auto-approved");
+      expect(allowRows.some((row) => row.botId === bot.id && row.tool === "GMAIL_SEND_EMAIL" && row.rule === "connectorTools.gmail")).toBe(true);
+      expect(allowRows.some((row) => row.botId === legacy.id && row.tool === "SLACK_POST_MESSAGE" && row.rule === "composio")).toBe(true);
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
   });
 });

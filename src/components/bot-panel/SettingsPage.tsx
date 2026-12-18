@@ -47,6 +47,7 @@ import { buttonCls, Card, NavRow, PageIntro, RowIcon, rowCls, RowText, Segmented
 import { PopupSection, SettingPopup } from "./SettingPopup";
 import { SoulChanges } from "./SoulChanges";
 import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { offersOwnDelete, useTeamPeople } from "@/state/team-people";
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 type BotActions = ReturnType<typeof useBotActions>;
@@ -130,6 +131,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
   ];
   const manages = !bot.defaultBot && ownerOrAdmin !== false;
+  const ownDelete = offersOwnDelete(bot, useTeamPeople());
 
   const finishInstructions = () => {
     commitJob();
@@ -325,7 +327,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
         {manages && (
           <NavRow data-panel-row="archive" icon={Archive} title={t("sidebar.bot.archive")} disabled={actions.archiveBlocked} tooltip={actions.archiveHint} drill={false} onClick={actions.requestArchive} />
         )}
-        {manages && <NavRow data-panel-row="delete" icon={Trash2} title={t("common.delete")} danger drill={false} disabled={actions.deleting} onClick={actions.requestDelete} />}
+        {(manages || ownDelete) && <NavRow data-panel-row="delete" icon={Trash2} title={t("common.delete")} danger drill={false} disabled={actions.deleting} onClick={actions.requestDelete} />}
       </SettingsGroup>
 
       {popup && shown && (

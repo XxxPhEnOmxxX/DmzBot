@@ -50,6 +50,8 @@ Possuídos, no diretório de dados:
 - OAuth de MCP em arquivo próprio (`server/mcp-oauth-store.ts`).
 - Skills por bot e para todos os bots, com revisões (`server/skills.ts`, `server/skill-storage.ts`), e o estado de execuções de workflow e de passos salvos.
 
+Conexões próprias no modo servidor (2026-12-17-21): e-mail, agenda, apps, MCP e GitHub de cada pessoa ficam em `people-connections/` e só servem em turno que age por ela, na conversa privada dela. A rotina que ela criou, rodando pelo horário marcado ou por ela, também age por ela (`server/host/own-routine.ts`, `connectionPerson` em `server/host/acting-person.ts`); webhook, sala, bot compartilhado e o "Executar agora" de outra pessoa não usam as de ninguém, e nada do e-mail e da agenda no servidor sai da conta da empresa. A cerca de leitura e rascunho mantém só as conexões da pessoa (`server/read-and-draft.ts`). Decisões: [conexões próprias](../../changes/decisions.md#conexoes-proprias) e [rotinas com a conta da pessoa](../../changes/decisions.md#rotinas-com-a-conta-da-pessoa).
+
 Segredos: chaves de API entram por variável de ambiente ou `config.json` e são retiradas do ambiente dos subprocessos; o cofre lê o gerenciador de senhas no momento do uso, sem guardar o valor (`server/vault/`).
 
 ## Contratos e relações
@@ -85,7 +87,6 @@ Pontos de entrada: `server/drivers/builtIn.ts`, `server/harness/registry.ts`, `s
 Código por grupo:
 
 - **Drivers e engines:** `server/drivers/`, `server/harness/`, `server/harness-*`, `server/engine-*`, `server/engine-homes/`, `server/claude-*`, `server/grok-*`, `server/provider-*`, `server/model-*`, `server/model-catalog/`, `server/model-manifest/` e `server/fixtures/`.
-  - Exceção: `server/grok-link.ts` e `server/grok-move-mcp.ts` são o conector Grok Bot, de [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md).
 - **Ferramentas:** `server/mcp-*`, `server/tool-*` e `server/agents-*`.
   - Browser: `server/browser/` e `server/browser-*`.
   - Computer-use: `server/computer-*`, `server/desktop-*`, `server/local-*`, `server/box-*`, `server/bot-box/` e `server/saved-steps/`. A ferramenta `local-computer` e o que só a servia saem pela 2026-12-14-26 (passo 4a); `server/computer-*` fica.

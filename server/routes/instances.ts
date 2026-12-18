@@ -105,7 +105,7 @@ function memberInstances(described: unknown): unknown[] {
     ...(instance.ownSignIn ? { ownSignIn: true, ...(instance.authentication ? { authentication: instance.authentication } : {}) } : {}),
     ...(instance.icon ? { icon: instance.icon } : {}), ...(instance.access ? { access: instance.access } : {}),
     models: instance.models, ...(instance.capabilities ? { capabilities: instance.capabilities } : {}),
-    snapshot: { state: instance.snapshot?.state, ...(typeof instance.snapshot?.authenticated === "boolean" ? { authenticated: instance.snapshot.authenticated } : {}) },
+    snapshot: { state: instance.snapshot?.state, ...(instance.snapshot?.busy ? { busy: true } : {}), ...(typeof instance.snapshot?.authenticated === "boolean" ? { authenticated: instance.snapshot.authenticated } : {}) },
   }));
 }
 

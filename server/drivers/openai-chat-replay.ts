@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import type { ChatToolDefinition } from "./chat-mcp-tools.ts";
 import type { OpenAIChatMessage } from "./openai-chat.ts";
+import { heldFromWindow, type CarriedVolatile } from "./prompt-split.ts";
 
 type TranscriptEntry = { role: "user" | "assistant"; text: string };
 
-export interface DeliveredUserMessage {
+export interface DeliveredUserMessage extends CarriedVolatile {
   text: string;
   sent: string;
-  volatile?: string;
   after: string;
   /** What its turn sent after it, through the final reply, and the replies the app stored: the turn is replayed as sent
    * to the same model while the transcript still carries those replies right after this message. Another model gets the
@@ -39,7 +39,7 @@ function replayDelivered(
   transcript: readonly TranscriptEntry[],
   records: readonly DeliveredUserMessage[],
   model: string,
-): { content: Map<number, string>; turns: Map<number, { messages: OpenAIChatMessage[]; through: number }>; matched: DeliveredUserMessage[]; volatile: string | undefined } {
+): { content: Map<number, string>; turns: Map<number, { messages: OpenAIChatMessage[]; through: number }>; matched: DeliveredUserMessage[]; held: { volatile?: string; sections?: DeliveredUserMessage["sections"] } } {
   const found: Array<{ index: number; record: DeliveredUserMessage }> = [];
   let next = records.length - 1;
   for (let index = transcript.length - 1; index >= 0 && next >= 0; index--) {
@@ -57,17 +57,16 @@ function replayDelivered(
   }
   const content = new Map<number, string>();
   const turns = new Map<number, { messages: OpenAIChatMessage[]; through: number }>();
-  let volatile: string | undefined;
   for (const { index, record } of found) {
     content.set(index, record.sent);
-    if (record.volatile !== undefined) volatile = record.volatile;
     // The app may store more after a turn's replies (a summary of the work it did); that follows the replayed turn.
     const stored = record.turn ? transcript.slice(index + 1, index + 1 + record.turn.replies.length) : [];
     if (record.turn?.model === model && stored.every((entry) => entry.role === "assistant") && sameReplies(stored.map((entry) => entry.text), record.turn.replies)) {
       turns.set(index, { messages: record.turn.messages, through: index + stored.length });
     }
   }
-  return { content, turns, matched: found.map(({ record }) => record), volatile };
+  const matched = found.map(({ record }) => record);
+  return { content, turns, matched, held: heldFromWindow(matched) };
 }
 
 /** What each conversation sent its model, so the next request starts with all of it and a prompt cache can reuse it. */
@@ -83,12 +82,12 @@ export function createChatReplay() {
         const sent = found.turns.get(index);
         if (sent) { history.push(...sent.messages); index = sent.through; }
       }
-      const record = (request: Pick<DeliveredUserMessage, "text" | "sent" | "volatile">): DeliveredUserMessage => {
+      const record = (request: Omit<DeliveredUserMessage, "after" | "turn">): DeliveredUserMessage => {
         const kept = { ...request, after: transcript.length ? fingerprint(transcript.at(-1)!.text) : "" };
         keepRecent(delivered, conversation, [...found.matched, kept]);
         return kept;
       };
-      return { history, volatile: found.volatile, record };
+      return { history, volatile: found.held.volatile, sections: found.held.sections, record };
     },
     keepTurn(record: DeliveredUserMessage, model: string, sent: OpenAIChatMessage[], replies: string[]) {
       const messages = sent.map(withoutImages);

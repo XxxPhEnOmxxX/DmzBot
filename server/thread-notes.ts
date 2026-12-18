@@ -34,21 +34,47 @@ export interface ThreadScopeDeps {
   chosen(botId: string): string | undefined;
   room(threadId: string): boolean;
   routineRun(threadId: string): boolean;
-  /** A Team Cloud keeps each person's notes in their own layer of the bot's memory instead. */
-  team: boolean;
+  /** Server mode: whose conversation this is, null when it is no one person's. Absent: every one is the same person's. */
+  personOf?(threadId: string): string | null;
 }
 
 /** Whether saves in this conversation default to its own notes: a 1:1 conversation of the bot other than its main one.
  * A routine run starts a fresh conversation each time, so its notes would never be read again: it keeps the bot's
- * memory, as do rooms, the main conversation and every conversation on a Team Cloud. */
+ * memory, as do rooms and the main conversation. In server mode each person has their own main one, among their own. */
 export function createThreadScope(deps: ThreadScopeDeps): (botId: string, threadId: string) => boolean {
   return (botId, threadId) => {
-    if (deps.team || deps.room(threadId) || deps.routineRun(threadId)) return false;
-    const tasks = deps.tasks(botId);
+    if (deps.room(threadId) || deps.routineRun(threadId)) return false;
+    const person = deps.personOf?.(threadId);
+    if (person === null) return false;
+    const tasks = person === undefined ? deps.tasks(botId) : deps.tasks(botId).filter((task) => deps.personOf!(task.threadId) === person);
     const task = tasks.find((candidate) => candidate.threadId === threadId);
     if (!task || task.routineRunId) return false;
     return memoryHomeThread(tasks, deps.chosen(botId)) !== threadId;
   };
+}
+
+export interface ThreadNotesHomeDeps {
+  /** The person whose conversation this is, null when it is no one person's; asked on each use. */
+  personOf(threadId: string): string | null;
+  /** Whether that person is active and sees the conversation now. */
+  allowed(person: string, threadId: string): boolean;
+  layer(botId: string, threadId: string): string;
+}
+
+/** Server mode: a conversation's notes live in its person's layer of the bot, and only while that person may still see
+ * it. Null: this conversation has no notes to read or write. */
+export function createThreadNotesHome(deps: ThreadNotesHomeDeps) {
+  return (botId: string, threadId: string): string | null => {
+    const person = deps.personOf(threadId);
+    return person !== null && deps.allowed(person, threadId) ? deps.layer(botId, threadId) : null;
+  };
+}
+
+/** Where a save from a turn in this conversation may land: its notes when it keeps its own, or, for "forget", when it
+ * still holds notes from before it became the main one. */
+export function threadSaveTarget(home: string | null, threadId: string, scoped: boolean, action: unknown): { botId: string; threadId: string } | null {
+  if (home === null) return null;
+  return scoped || (action === "forget" && readThreadNotes(home, threadId)) ? { botId: home, threadId } : null;
 }
 
 export function readThreadNotes(botId: string, threadId: string): string {
@@ -126,7 +152,7 @@ export function scopedMemoryUpdate(
   if (body.scope !== "thread" && passage?.trim() && !readThreadNotes(thread.botId, thread.threadId).includes(passage)) return botMemoryUpdate(layer, body, opts);
   const update = { action: body.action, text: body.text, oldText: body.oldText, ...(body.until !== undefined ? { until: body.until } : {}) } as MemoryUpdate;
   const result = updateThreadNotes(thread.botId, thread.threadId, update, { source: opts.source });
-  if ((body.action === "append" || body.action === "supersede") && result.ok && typeof body.text === "string") clearForgotten(body.text);
+  if ((body.action === "append" || body.action === "supersede") && result.ok && typeof body.text === "string") clearForgotten(body.text, layer);
   return result;
 }
 

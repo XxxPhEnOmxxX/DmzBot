@@ -15,12 +15,15 @@ export const SELECTABLE_JOBS = [
 
 // The server imports Electron and renderer modules, and the macOS smokes run
 // the packaged server inside Electron, so a server change and a desktop change
-// can affect the same checks.
+// can affect the same checks, except the Linux package: building the installer
+// takes longer than any shard, so a server change leaves it to full-ci and the
+// full lane.
 const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
-  "ui-smoke", "browser-identity", "browser-driver", "package-linux", "bot-box",
+  "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
+const DESKTOP_CHECKS = [...SERVER_CHECKS, "package-linux"];
+const EVERY_CHECK = [...DESKTOP_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -33,9 +36,9 @@ export const AREA_CHECKS = {
   // A test runs in the shards and in any job that names it (JOB_TESTS), nowhere else: no other code loads a test file.
   "script-tests": ["linux-tests", "host-tests"],
   server: SERVER_CHECKS,
-  desktop: SERVER_CHECKS,
+  desktop: DESKTOP_CHECKS,
   // The Windows CUA job starts these the way the installed app does, then lends the PC's screen through them.
-  "windows-computer-control": [...SERVER_CHECKS, "windows-cua"],
+  "windows-computer-control": [...DESKTOP_CHECKS, "windows-cua"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],
@@ -51,16 +54,73 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/built-in-instances.test.ts",
   "server/cancelled-turn.e2e.test.ts",
   "server/drafts.test.ts",
-  "server/host/grok-handoff.test.ts",
+  "server/email/email-people.e2e.test.ts",
+  "server/email/email-prestart.e2e.test.ts",
   "server/host/session-bearer.e2e.test.ts",
+  "server/turn-auth-internal.e2e.test.ts",
+  "server/forgotten-per-person.e2e.test.ts",
+  "server/memory-history.e2e.test.ts",
+  "server/identity/automation-chat.e2e.test.ts",
+  "server/identity/automation-others-list.e2e.test.ts",
+  "server/identity/automation-others-notices.e2e.test.ts",
+  "server/identity/automation-others-webhooks.e2e.test.ts",
+  "server/identity/first-message.e2e.test.ts",
+  "server/identity/own-chief-retry.e2e.test.ts",
+  "server/identity/own-dmzbot-acted.e2e.test.ts",
+  "server/identity/own-dmzbot-incidents.e2e.test.ts",
+  "server/identity/routine-author-list.e2e.test.ts",
+  "server/identity/browser-view-control.e2e.test.ts",
+  "server/memory-room-member.e2e.test.ts",
+  "server/identity/automation-authorship.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",
+  "server/identity/deleted-conversations.e2e.test.ts",
+  "server/identity/department-chief.e2e.test.ts",
+  "server/identity/live-call-bot-deleted.e2e.test.ts",
+  "server/identity/engine-prestart-people.e2e.test.ts",
+  "server/identity/fixture-port-taken.e2e.test.ts",
+  "server/identity/rooms-per-person.e2e.test.ts",
+  "server/identity/custom-approval.e2e.test.ts",
+  "server/identity/admin-activity.e2e.test.ts",
+  "server/identity/card-answerers.e2e.test.ts",
+  "server/identity/limit-resume.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
+  "server/identity/limit-resume.e2e.test.ts", "server/identity/personal-mcp.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
+  "server/identity/visibility-filters.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
+  "server/identity/learned-facts.e2e.test.ts",
+  "server/identity/lists-parity.e2e.test.ts",
+  "server/identity/owner-turn-tools.e2e.test.ts",
+  "server/identity/own-brief.e2e.test.ts",
+  "server/read-and-draft-fence.e2e.test.ts",
+  "server/identity/own-routine-accounts.e2e.test.ts",
+  "server/identity/own-routine-mailbox.e2e.test.ts",
+  "server/identity/own-dmzbot-reach.e2e.test.ts",
+  "server/identity/own-dmzbot-notifications.e2e.test.ts",
+  "server/identity/notices-in-the-room.e2e.test.ts",
   "server/identity/own-dmzbot.e2e.test.ts",
+  "server/identity/github-per-person.e2e.test.ts",
+  "server/identity/own-name.e2e.test.ts",
+  "server/identity/person-name.e2e.test.ts",
+  "server/identity/personal-connections.e2e.test.ts", "server/identity/personal-connections-use.e2e.test.ts",
   "server/identity/per-person.e2e.test.ts",
+  "server/identity/room-authorship.e2e.test.ts",
+  "server/identity/room-start-failure.e2e.test.ts",
+  "server/identity/routine-failure-author.e2e.test.ts",
+  "server/identity/setup-import.e2e.test.ts",
   "server/identity/spend-warning.e2e.test.ts",
+  "server/identity/delete-own-bot.e2e.test.ts",
+  "server/identity/skills-for-all-bots.e2e.test.ts",
+  "server/identity/skills-for-all-bots.e2e.test.ts", "server/identity/owner-configures-by-chat.e2e.test.ts",
+  "server/identity/owner-configures.e2e.test.ts",
+  "server/identity/upload-session.e2e.test.ts",
+  "server/identity/voice-per-person.e2e.test.ts",
+  "server/identity/computer-mount.e2e.test.ts",
+  "server/identity/vault-per-person.e2e.test.ts",
+  "server/identity/login-per-person.e2e.test.ts",
   "server/index.test.ts",
+  "server/memory-layer-upkeep.e2e.test.ts",
   "server/model-providers-docs.test.ts",
   "server/task-timeline.test.ts",
+  "server/thread-notes-person.e2e.test.ts",
   "server/thread-page-frames.e2e.test.ts",
 ];
 
@@ -100,6 +160,8 @@ export const VITEST_SUBSETS = {
       "server/host/devs-reports.test.ts",
       "server/automation-reports.test.ts",
       "server/incidents.test.ts",
+      "server/routes/server-company-mcp-sign-in.test.ts",
+      "server/routes/server-personal-mcp-sign-in.test.ts",
       "server/routine-run-card.test.ts",
       "server/host/chief-notices-retry.test.ts",
       "server/connector-card-text.test.ts",
@@ -130,6 +192,8 @@ export const VITEST_SUBSETS = {
       "server/host/outside-lineage.test.ts",
       "server/memory-move.test.ts",
       "server/skill-switch.test.ts",
+      "server/spend.test.ts",
+      "server/host/usage-cap-gate.test.ts",
     ],
     shards: 2,
     nodeTests: true,
@@ -446,7 +510,7 @@ export function withoutWindows(scope, oses) {
 // shard runs one file at a time: four took 24 minutes each on average in November 2026, and about one in eight hit
 // the 30-minute cap, so macOS runs five. The account runs five macOS jobs at a time; the full lane's other macOS jobs
 // (the smokes, browser identity and the browser driver) wait for a free one.
-export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 8, "windows-latest": 8 };
+export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 12, "windows-latest": 8 };
 
 // Test files at once on each platform's runner (DMZ_VITEST_WORKERS, vite.config.ts). A Linux shard mostly waits on real
 // servers and fake engines: its 4 vCPU sat 70% idle one file at a time, and four files take a third of the time. A

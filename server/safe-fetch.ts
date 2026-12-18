@@ -10,7 +10,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP, type BlockList, type LookupFunction } from "node:net";
 import { Readable } from "node:stream";
 
-import { addressClass, ownAddresses } from "../electron/egress-addresses.mjs";
+import { addressClass, ownAddresses } from "../shared/egress-addresses.mjs";
 import { readServerMode } from "./identity/server-mode.ts";
 
 /** The `code` of the cause of a safeFetch refused by the fixed blocks: like ENOTFOUND, the request never left. */

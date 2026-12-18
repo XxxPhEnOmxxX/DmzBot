@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import type { EmailDraftEdit } from "../shared/email-draft.ts";
-import { SessionRegistry } from "./sessions.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 const key = "isolated-email-draft-capability";
 type Draft = EmailDraftEdit;
@@ -19,7 +19,6 @@ let fixture: VerificationServer;
 let child: ChildProcess;
 let broker: Server;
 let brokerOrigin = "";
-let admin = "";
 let botId = "";
 let threadId = "";
 /** Gmail's drafts, as the stand-in holds them. */
@@ -35,11 +34,8 @@ let holdSession: Promise<void> | undefined;
 let sessionEntered: (() => void) | undefined;
 
 const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { "content-type": "application/json", authorization: `Bearer ${admin}` },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000),
-  });
-  const result = { status: response.status, body: await response.json() as any };
+  const answer = await fixture.api!(method, path, body);
+  const result = { status: answer.status, body: answer.body as any };
   evidence.push({ method, path, body, result });
   return result;
 };
@@ -123,10 +119,10 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => broker.listen(0, "127.0.0.1", resolve));
   brokerOrigin = `http://127.0.0.1:${(broker.address() as { port: number }).port}`;
-  fixture = await launchVerificationServer();
-  const created = await fetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Draft card fixture" }) });
+  fixture = await launchVerificationServer({ ...process.env, ...COMPANY_APPS }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const created = await api("POST", "/api/bots", { name: "Draft card fixture" });
   expect(created.status).toBe(201);
-  ({ id: botId, threadId } = (await created.json() as any).bot);
+  ({ id: botId, threadId } = created.body.bot);
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   const bots = readRegistry(fixture.info.dataDir).bots;
   const saved = bots.find((row: any) => row.id === botId);
@@ -135,14 +131,10 @@ beforeAll(async () => {
   writeRegistry(fixture.info.dataDir, { bots });
   const configFile = join(fixture.info.dataDir, "config.json");
   const config = JSON.parse(readFileSync(configFile, "utf8"));
-  config.signIn = { admins: ["admin@fixture.test"] };
   config.composio = { apiKey: "ak_isolated_fixture", userId: "fixture-user", sessionId: "fixture-session" };
   writeFileSync(configFile, JSON.stringify(config));
-  const sessions = new SessionRegistry({ file: join(fixture.info.dataDir, "sessions.json"), emailScopes: () => ["admin", "client"] });
-  admin = sessions.issue({ label: "isolated admin", email: "admin@fixture.test", scopes: ["admin", "client"] }).token;
-  sessions.close();
   const log = openSync(fixture.info.logPath, "a", 0o600);
-  const env = { ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
+  const env = { ...verificationServerEnvironment(COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
     DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" };
   child = spawn(process.execPath, verificationServerArgs(env), {
     cwd: fileURLToPath(new URL("..", import.meta.url)),

@@ -6,10 +6,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { openSse } from "./testing/sse.ts";
 import { createTeamManifest } from "./team-manifest.ts";
-import { BASE, FAKE_CLAUDE_CLI, ROOT, SERVER_DIR, api, drainSharedServer, expectStoppedTestServerCleanly, fakeClaudeDump, mintTestCapability, readJsonFileWhenReady, releaseTurn, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, BASE, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, mintTestCapability, readJsonFileWhenReady, releaseTurn, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { personKeyOf } from "./person-key.ts";
+import { ownerAt, seedIdentity } from "./testing/server-fixture.ts";
+import type { SseRecorder } from "./testing/sse.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -99,6 +102,10 @@ describe("harness HTTP API", () => {
         { threadId: "custom-thread-own", title: "Own Custom", createdAt: 5, resumeCursors: {}, approvalMode: "custom", autoApprove: false },
       ] };
     writeFileSync(join(isolatedData, "bots.json"), JSON.stringify([...trustedBots, carrier, customThread]));
+    // Server mode shows a conversation to its person alone: these are the owner's.
+    const owner = seedIdentity({ dataDir: isolatedData, people: [{ profile: "owner" }] })[0]!;
+    const conversations = [...trustedBots, carrier, customThread].flatMap((bot) => [bot.threadId, ...("tasks" in bot ? bot.tasks.map((task) => task.threadId) : [])]);
+    writeFileSync(join(isolatedData, "thread-starters.json"), JSON.stringify(Object.fromEntries(conversations.map((id) => [id, personKeyOf(owner.person.id)]))));
 
     let isolatedStderr = "";
     const isolatedChild = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
@@ -113,26 +120,17 @@ describe("harness HTTP API", () => {
         DMZ_PORT: String(isolatedPort),
         DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
         DMZ_STATIC_DIR: isolatedStatic,
+        ...serverModeEnvironment(process.env),
         FAKE_CLAUDE_MODE: "hang",
         FAKE_CLAUDE_DUMP: join(isolatedHome, "fake-claude-dump.json"),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{
-      status: number;
-      body: any;
-    }> => {
-      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
-        method,
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: response.status, body: await response.json() };
-    };
+    const isolatedApi = ownerAt(owner, `http://127.0.0.1:${isolatedPort}`).api;
 
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
       const instances = (await isolatedApi("GET", "/api/instances")).body.instances;
       const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
       const targetSelection = { instanceId: claude.instanceId, model: claude.models.default };
@@ -154,7 +152,8 @@ describe("harness HTTP API", () => {
         const scoped = await isolatedApi("PATCH", `/api/bots/${seeded.id}/tasks/${seeded.threadId}`, {
           modelSelection: targetSelection, updateBotDefault: true, approvalMode: "ask",
         });
-        expect(scoped.status, seeded.approvalMode).toBe(403);
+        // The bot's default is still Custom, so moving its engine asks for Ask first.
+        expect(scoped.status, seeded.approvalMode).toBe(400);
         expect(scoped.body.error).toMatch(/Custom approval|resetApprovalToAsk/i);
         const unchanged = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
           (candidate: { id: string }) => candidate.id === seeded.id,
@@ -192,37 +191,24 @@ describe("harness HTTP API", () => {
         .toMatchObject({ modelSelection: targetSelection, followsBotModel: true, approvalMode: "full" });
       const created = await isolatedApi("POST", `/api/bots/${full.id}/tasks`, { title: "New defaults" });
       expect(created.body.task).toMatchObject({ modelSelection: targetSelection, approvalMode: "ask" });
-      const refusedCustom = trustedBots.find(candidate => candidate.approvalMode === "custom")!;
-      expect((await isolatedApi("PATCH", `/api/bots/${refusedCustom.id}/tasks/${refusedCustom.threadId}`, {
-        modelSelection: targetSelection, resetApprovalToAsk: true,
-      })).status).toBe(403);
-
+      // Leaving Custom takes bots.trust, which the owner holds (2026-12-17-11); who stays
+      // refused is in server/identity/custom-approval.e2e.test.ts.
       const custom = trustedBots.find((candidate) => candidate.approvalMode === "custom")!;
-      for (const body of [
-        { approvalMode: "ask" },
-        { approvalMode: "auto" },
-        { autoApprove: false },
-        { autoApprove: true },
-      ]) {
-        const rejected = await isolatedApi("PATCH", `/api/bots/${custom.id}`, body);
-        expect(rejected.status, JSON.stringify(body)).toBe(403);
-        expect(rejected.body.error).toMatch(/packaged desktop app/i);
-      }
-      const stillCustom = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
-        (candidate: { id: string }) => candidate.id === custom.id,
-      );
-      expect(stillCustom).toMatchObject({ approvalMode: "custom", autoApprove: false });
-      for (const approvalMode of ["ask", "auto", "full"]) {
-        const rejected = await isolatedApi("PATCH", `/api/bots/${customThread.id}`, { approvalMode, applyToAllThreads: true });
-        expect(rejected.status, approvalMode).toBe(403);
-        expect(rejected.body.error).toMatch(/packaged desktop app/i);
-        expect((await isolatedApi("PATCH", `/api/bots/${custom.id}`, { approvalMode, applyToAllThreads: true })).status, approvalMode).toBe(403);
-      }
-      const keptCustom = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
+      const left = await isolatedApi("PATCH", `/api/bots/${custom.id}/tasks/${custom.threadId}`, {
+        modelSelection: targetSelection, resetApprovalToAsk: true,
+      });
+      expect(left.status, JSON.stringify(left.body)).toBe(200);
+      expect(left.body.task).toMatchObject({ modelSelection: targetSelection, approvalMode: "ask" });
+      const botLeft = await isolatedApi("PATCH", `/api/bots/${custom.id}`, { approvalMode: "ask" });
+      expect(botLeft.status, JSON.stringify(botLeft.body)).toBe(200);
+      expect(botLeft.body.bot).toMatchObject({ approvalMode: "ask", autoApprove: false });
+      const all = await isolatedApi("PATCH", `/api/bots/${customThread.id}`, { approvalMode: "auto", applyToAllThreads: true });
+      expect(all.status, JSON.stringify(all.body)).toBe(200);
+      const followed = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
         (candidate: { id: string }) => candidate.id === customThread.id,
       );
-      expect(keptCustom.approvalMode).toBe("ask");
-      expect(keptCustom.tasks.find((task: { threadId: string }) => task.threadId === "custom-thread-own").approvalMode).toBe("custom");
+      expect(followed.approvalMode).toBe("auto");
+      expect(followed.tasks.find((task: { threadId: string }) => task.threadId === "custom-thread-own").approvalMode).toBe("auto");
     } finally {
       await waitForExit(isolatedChild, { signal: "SIGTERM" });
       await removeTempDir(isolatedHome);
@@ -267,7 +253,7 @@ describe("harness HTTP API", () => {
     expect(JSON.stringify(exported.body)).not.toMatch(/Archived|autoApprove|alwaysAllow|modelSelection|threadId/);
     for (const body of [{ name: "Field Team", format: "package" }, { name: "Field Team" }, {}]) expect((await api("POST", "/api/teams/export", body)).status).toBe(400);
 
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     try {
       await stream.until((frame) => frame.kind === "hello");
       const imported = await api("POST", "/api/teams/import", exported.body);
@@ -328,7 +314,7 @@ describe("harness HTTP API", () => {
     const roomsBefore = (await api("GET", "/api/bots")).body.groups.length;
     const folder = mkdtempSync(join(tmpdir(), "dmz-project-"));
 
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     try {
       await stream.until((frame) => frame.kind === "hello");
 
@@ -673,13 +659,13 @@ describe("harness HTTP API", () => {
   it("buzzes when a turn dies before it can start", async () => {
     // The cloud destination with no Boat configured fails inside dispatch without touching the network.
     let botId: string | undefined;
-    let stream: Awaited<ReturnType<typeof openSse>> | undefined;
+    let stream: SseRecorder | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
       const bot = (await api("POST", "/api/bots")).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).status).toBe(200);
-      stream = await openSse(`${BASE}/api/events`);
+      stream = await events();
       await stream.until((frame) => frame.kind === "hello");
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "go" })).status).toBe(202);
       const buzz = await stream.until(
@@ -708,7 +694,7 @@ describe("harness HTTP API", () => {
 
   it("shows a card continuation that cannot start as the root's failed turn, without buzzing twice", async () => {
     let botId: string | undefined;
-    let stream: Awaited<ReturnType<typeof openSse>> | undefined;
+    let stream: SseRecorder | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
       const bot = (await api("POST", "/api/bots")).body.bot;
@@ -716,7 +702,7 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
-      stream = await openSse(`${BASE}/api/events`);
+      stream = await events();
       await stream.until((frame) => frame.kind === "hello");
 
       rmSync(fakeClaudeDump, { force: true });
@@ -725,7 +711,7 @@ describe("harness HTTP API", () => {
         mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } };
       }>(fakeClaudeDump);
       const token = dump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
-      const requested = await fetch(`${BASE}/api/internal/request-credential`, {
+      const requested = await serverFetch(`/api/internal/request-credential`, {
         method: "POST",
         headers: {
           authorization: `Bearer ${token}`,
@@ -763,8 +749,8 @@ describe("harness HTTP API", () => {
         encapsulatedKey: "A".repeat(87),
         ciphertext: "A".repeat(23),
       };
-      const directProvision = await fetch(
-        `${BASE}/api/bots/${bot.id}/secret-cards/${messageId}/provide`,
+      const directProvision = await serverFetch(
+        `/api/bots/${bot.id}/secret-cards/${messageId}/provide`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -773,8 +759,8 @@ describe("harness HTTP API", () => {
       );
       expect(directProvision.status).toBe(403);
 
-      const developmentProvision = await fetch(
-        `${BASE}/api/bots/${bot.id}/secret-cards/${messageId}/provide`,
+      const developmentProvision = await serverFetch(
+        `/api/bots/${bot.id}/secret-cards/${messageId}/provide`,
         {
           method: "POST",
           headers: {
@@ -835,7 +821,7 @@ describe("harness HTTP API", () => {
 
   it("asks the person to sign in with one card and one notification, supersedes the older card, and resumes the bot on Done or Cancel", async () => {
     let botId: string | undefined;
-    let stream: Awaited<ReturnType<typeof openSse>> | undefined;
+    let stream: SseRecorder | undefined;
     try {
       const bot = (await api("POST", "/api/bots")).body.bot;
       botId = bot.id;
@@ -843,7 +829,7 @@ describe("harness HTTP API", () => {
         computer: "browser",
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
-      stream = await openSse(`${BASE}/api/events`);
+      stream = await events();
       await stream.until((frame) => frame.kind === "hello");
       const turn = async (text: string) => {
         rmSync(fakeClaudeDump, { force: true });
@@ -853,7 +839,7 @@ describe("harness HTTP API", () => {
         return mintTestCapability(BASE, bot.id, bot.threadId);
       };
       let token = await turn("get the monthly report");
-      const request = (site: unknown, reason?: string) => fetch(`${BASE}/api/internal/request-sign-in`, {
+      const request = (site: unknown, reason?: string) => serverFetch(`/api/internal/request-sign-in`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, site, ...(reason ? { reason } : {}) }),

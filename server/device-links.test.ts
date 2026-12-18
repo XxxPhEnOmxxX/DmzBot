@@ -6,7 +6,7 @@ import { connect as tcpConnect, createServer as createTcpServer, type AddressInf
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runDeviceLink } from "../electron/device-link.mjs";
-import { LINK_ENDED, linkPath } from "../electron/device-link-protocol.mjs";
+import { LINK_ENDED, linkPath } from "../shared/device-link-protocol.mjs";
 import { DeviceLinks } from "./device-links.ts";
 import { json, readBody } from "./harness/http.ts";
 import { createSharedComputerRoutes } from "./routes/shared-computers.ts";

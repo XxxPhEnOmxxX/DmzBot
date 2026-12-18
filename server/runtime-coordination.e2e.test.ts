@@ -5,11 +5,12 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
+import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SETTLED = "Your downstream room requests have settled.";
@@ -41,26 +42,34 @@ function readRuntimeDb(dataDir: string): RuntimeDb {
   }
 }
 
+/** How a teammate's question reaches the person in the conversation that handed the work on: in server mode that is the
+ * person's own, so the question card is copied into it, and no "needs your input" line stands in for it. */
+const askedCards = async (f: any, threadId: string) => (await f.messages(threadId))
+  .filter((message: any) => message.kind === "options" && message.card?.subtitle?.includes("which repository?"));
+
 const chipText = (message: any): string => [message.tool?.name, message.tool?.output, message.text].filter(Boolean).join("\n");
 
 async function scenario(test: (f: any) => Promise<void>) {
   const parentEnv: NodeJS.ProcessEnv = { ...process.env };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
   let server: ChildProcess = session.child;
   let restarted = false;
   try {
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+      const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) }, session.auth!);
       const raw = await response.text();
       let parsed: any = raw;
       try { parsed = JSON.parse(raw); } catch {}
       return { status: response.status, body: parsed };
     };
-    const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
-    const bot = async (name: string, section: string) => (await cli("new-bot", "--name", name, "--section", section)).bot;
+    // A department is not the verbs' to set in server mode: the owner creates them in their session.
+    const bot = async (name: string, section: string) => {
+      const made = (await api("POST", "/api/bots", { name, section })).body.bot;
+      return { ...made, activeTaskId: made.threadId };
+    };
     const clive = await bot("Clive", "Leadership");
     const mira = await bot("Mira", "Engineering");
     expect((await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);
@@ -102,7 +111,7 @@ async function scenario(test: (f: any) => Promise<void>) {
     const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const restart = async (signal: NodeJS.Signals) => {
       await waitForExit(server, { signal });
-      const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
+      const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
       const log = openSync(session.info.logPath, "a", 0o600);
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
       restarted = true;
@@ -197,8 +206,7 @@ it("S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, c
   expect(parked.outcome).toBeUndefined();
   const work = parked.assignee.destination.threadId as string;
   expect(work).not.toBe(f.mira.activeTaskId);
-  await expect.poll(async () => (await f.chips(job, "needs your input")).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
-  expect((await f.chips(job, "needs your input")).some((message: any) => chipText(message).includes("which repository?"))).toBe(true);
+  await expect.poll(async () => (await askedCards(f, job)).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await expect.poll(async () => await f.said(job, "C-ASKED: Mira needs the repository.") === 1 && f.roots()[0]?.status === "waiting", { timeout: 30_000 }).toBe(true);
   const chiefTurns = () => (f.turns(f.clive.id) as Array<{ planKey?: string; resumed?: boolean }>).map((record) => [record.planKey, record.resumed]);
   expect(chiefTurns()).toEqual([["C0", false], ["C-ASKED", false]]);
@@ -235,7 +243,7 @@ it("S2b resumes the Chief once with a parked question, keeps one question chip a
   await expect.poll(() => f.children()[0]?.status, { timeout: 30_000 }).toBe("needs_input");
   const parked = f.children()[0];
   const work = parked.assignee.destination.threadId as string;
-  await expect.poll(async () => (await f.chips(job, "needs your input")).length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(async () => (await askedCards(f, job)).length, { timeout: 15_000 }).toBe(1);
   await expect.poll(async () => await f.said(job, "C-ASKED: Mira needs the repository.") === 1 && f.roots()[0]?.status === "waiting", { timeout: 30_000 }).toBe(true);
 
   const unread = async (botId: string, threadId: string) => ((await f.api("GET", "/api/bots?messages=0")).body.bots as any[])
@@ -249,7 +257,7 @@ it("S2b resumes the Chief once with a parked question, keeps one question chip a
   expect((f.turns(f.clive.id) as Array<{ planKey?: string }>).filter((record) => record.planKey === "C-ASKED")).toHaveLength(1);
   const resumes = (f.eventsOf(f.roots()[0].id) as Array<{ kind: string; detail?: string }>).filter((event) => event.kind === "resume_due");
   expect(resumes.map((event) => event.detail)).toEqual(["resume: a teammate asks"]);
-  expect(await f.chips(job, "needs your input")).toHaveLength(1);
+  expect(await askedCards(f, job)).toHaveLength(1);
   expect(await unread(f.clive.id, job)).toBe(false);
   expect(await unread(f.mira.id, work)).toBe(false);
 

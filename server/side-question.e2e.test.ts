@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("asks /btw side questions beside a chat, leaves the chat as it was, and keeps one as a fork", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-side-question-"));
@@ -10,21 +11,21 @@ it("asks /btw side questions beside a chat, leaves the chat as it was, and keeps
   const log = join(scratch, "text-log.jsonl");
   // The fake answers with the first marker a prompt holds, and a follow-up's prompt repeats the earlier question.
   writeFileSync(routes, JSON.stringify({ "Do we use one?": "Yes, every Tuesday.", "What is a release train?": "A release train ships on a fixed schedule." }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
+    const response = await fixtureFetch(url + path, {
       method,
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).body.messages as Array<{ id: string; role: string; kind: string; text?: string }>;
   const prompts = () => readFileSync(log, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { prompt: string }).prompt).filter((prompt) => prompt.includes("<side-question>"));
 
   try {
-    const bot = (await runControlDmz(["new-bot", "--name", "Side Tester", "--url", url]) as any).bot;
+    const bot = (await runControlDmz(["new-bot", "--name", "Side Tester"], { env: fixture.auth!.env }) as any).bot;
     const threadId = bot.activeTaskId as string;
     expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "Plan the release", threadId })).status).toBe(202);
     await expect.poll(async () => (await messages(threadId)).some((message) => message.role === "bot" && message.kind === "text" && message.text?.includes("hello from fake claude")), { timeout: 20_000 }).toBe(true);

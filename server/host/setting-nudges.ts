@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { settingFix } from "../../shared/setting-fixes.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { AUTO_RETRY_LEAD } from "../incidents.ts";
 import type { Message, Store } from "../store.ts";
 
 export const SETTING_NUDGES_FILE = "setting-nudges.json";
@@ -66,7 +67,12 @@ export function createSettingNudges(deps: { dataDir: string; store: Pick<Store, 
       const noted = indexOf(messages, state.noted);
       if (noted >= 0 && messages.slice(noted + 1).some(answered)) return "";
       const lastAnswer = messages.findLastIndex(answered);
-      const count = messages.slice(Math.max(lastAnswer, indexOf(messages, state.from)) + 1).filter((message) => message.tool && settingFix(message.tool) === "model").length;
+      // Only the person's own tries count: the automatic retry's failure is the same one again (decisions.md#dmzbot-contido).
+      let retrying = false;
+      const count = messages.slice(Math.max(lastAnswer, indexOf(messages, state.from)) + 1).filter((message) => {
+        if (message.role === "user") retrying = Boolean(message.text?.startsWith(AUTO_RETRY_LEAD));
+        return !retrying && message.tool && settingFix(message.tool) === "model";
+      }).length;
       if (count < AFTER) return "";
       threads[threadId] = { ...state, noted: last.id };
       save();

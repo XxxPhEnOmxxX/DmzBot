@@ -1,4 +1,6 @@
 // One stub plays the Admin's Boat relay and records every request, so each journey can say which calls a person's action cost.
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
@@ -49,11 +51,15 @@ describe("a cloud computer starts only when the bot uses it", () => {
   /** Boat ids in Boat's own alphabet, one per computer created. */
   const boxId = (n: number) => `bx_${"23456789abcdefgh"[n]}3456789`;
 
+  /** Null on the local-mode server of the last case. */
+  let owner: FixtureOwner | null;
+  let relayUrl = "";
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
+    const request = {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    };
+    const response = owner ? await fixtureFetch(base + path, request, owner.auth) : await fetch(base + path, request);
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const apiOk = async (method: string, path: string, body?: unknown) => {
@@ -127,6 +133,67 @@ describe("a cloud computer starts only when the bot uses it", () => {
     });
     return bot as { id: string; name: string; threadId: string };
   };
+
+  async function boot({ serverMode }: { serverMode: boolean }) {
+    home ||= mkdtempSync(join(tmpdir(), "dmz-cloud-lazy-"));
+    data = join(home, serverMode ? "data" : "data-local");
+    dumpFile = join(home, "dump.json");
+    finishFile = join(home, "finish");
+    mkdirSync(data, { recursive: true });
+    writeFileSync(join(data, "config.json"), JSON.stringify({ box: { token: OWN_KEY }, instances: {
+      claude: {
+        driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
+        environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile },
+      },
+      // The same CLI, whose every turn first takes one screenshot through
+      // the cloud computer's tools, as a model's first computer call does.
+      uses: {
+        driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
+        environment: { FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" },
+      },
+      // The same CLI, signed out: what a Cloud with no AI sign-in yet runs.
+      "claude-out": {
+        driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
+        environment: { FAKE_CLAUDE_MODE: "not-logged-in", FAKE_CLAUDE_AUTH: "out" },
+      },
+    } }));
+    const port = await freePortBlock([0, 1]);
+    base = `http://127.0.0.1:${port}`;
+    child = spawn(process.execPath, [join(ROOT, "server/index.ts")], {
+      cwd: ROOT,
+      env: {
+        ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
+        PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
+        ...(serverMode ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}),
+        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        // An own key would go here; nothing may use it.
+        DMZ_BOAT_API: relayUrl,
+        // The host's container daemon is not this test's subject: a hung
+        // Docker Desktop answers the local-VM probe (`docker info`) only at
+        // its 10 s timeout, once per select_computer call. A socket nobody
+        // listens on makes the probe fail at once, as on a host without one.
+        DOCKER_HOST: `unix://${join(home, "no-docker.sock")}`,
+        CONTAINER_HOST: `unix://${join(home, "no-podman.sock")}`,
+        // The provider's error is still read twice before a computer is deleted; here the reads need not be half an hour apart.
+        DMZ_CLOUD_COMPUTER_DEAD_CONFIRM_MS: "0",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child.stdout?.on("data", chunk => { output += chunk; });
+    child.stderr?.on("data", chunk => { output += chunk; });
+    await until(async () => {
+      if (child!.exitCode !== null) throw new Error(`the server exited:\n${output}`);
+      try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
+    }, Boolean, 30_000);
+    owner = serverMode ? seedOwner(data, base) : null;
+    // Chief first makes the seeded bot its team's Chief, which answers a teammate's failed run with a Problems to look at
+    // turn of its own on Claude: its dump would stand in for the turn under test. Stepped down, each dump is the test's own.
+    const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.chiefOfStaff);
+    await apiOk("PATCH", `/api/bots/${seeded.id}`, { chiefOfStaff: false });
+    events = await openSse(`${base}/api/events`, {}, owner ? { as: owner.auth } : {});
+    await events.until(frame => frame.kind === "hello");
+  }
 
   beforeAll(async () => {
     relay = createServer((req, res) => {
@@ -206,62 +273,8 @@ describe("a cloud computer starts only when the bot uses it", () => {
     await new Promise<void>(resolve => relay.listen(0, "127.0.0.1", resolve));
     const relayBase = `http://127.0.0.1:${(relay.address() as { port: number }).port}`;
 
-    home = mkdtempSync(join(tmpdir(), "dmz-cloud-lazy-"));
-    data = join(home, "data");
-    dumpFile = join(home, "dump.json");
-    finishFile = join(home, "finish");
-    mkdirSync(data, { recursive: true });
-    writeFileSync(join(data, "config.json"), JSON.stringify({ box: { token: OWN_KEY }, instances: {
-      claude: {
-        driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
-        environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile },
-      },
-      // The same CLI, whose every turn first takes one screenshot through
-      // the cloud computer's tools, as a model's first computer call does.
-      uses: {
-        driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
-        environment: { FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" },
-      },
-      // The same CLI, signed out: what a Cloud with no AI sign-in yet runs.
-      "claude-out": {
-        driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
-        environment: { FAKE_CLAUDE_MODE: "not-logged-in", FAKE_CLAUDE_AUTH: "out" },
-      },
-    } }));
-    const port = await freePortBlock([0, 1]);
-    base = `http://127.0.0.1:${port}`;
-    child = spawn(process.execPath, [join(ROOT, "server/index.ts")], {
-      cwd: ROOT,
-      env: {
-        ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
-        PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
-        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
-        // An own key would go here; nothing may use it.
-        DMZ_BOAT_API: `${relayBase}/relay/api/box/v1`,
-        // The host's container daemon is not this test's subject: a hung
-        // Docker Desktop answers the local-VM probe (`docker info`) only at
-        // its 10 s timeout, once per select_computer call. A socket nobody
-        // listens on makes the probe fail at once, as on a host without one.
-        DOCKER_HOST: `unix://${join(home, "no-docker.sock")}`,
-        CONTAINER_HOST: `unix://${join(home, "no-podman.sock")}`,
-        // The provider's error is still read twice before a computer is deleted; here the reads need not be half an hour apart.
-        DMZ_CLOUD_COMPUTER_DEAD_CONFIRM_MS: "0",
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    child.stdout?.on("data", chunk => { output += chunk; });
-    child.stderr?.on("data", chunk => { output += chunk; });
-    await until(async () => {
-      if (child!.exitCode !== null) throw new Error(`the server exited:\n${output}`);
-      try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
-    }, Boolean, 30_000);
-    // Chief first makes the seeded bot its team's Chief, which answers a teammate's failed run with a Problems to look at
-    // turn of its own on Claude: its dump would stand in for the turn under test. Stepped down, each dump is the test's own.
-    const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.chiefOfStaff);
-    await apiOk("PATCH", `/api/bots/${seeded.id}`, { chiefOfStaff: false });
-    events = await openSse(`${base}/api/events`);
-    await events.until(frame => frame.kind === "hello");
+    relayUrl = `${relayBase}/relay/api/box/v1`;
+    await boot({ serverMode: true });
   }, 60_000);
 
   afterAll(async () => {
@@ -577,35 +590,6 @@ describe("a cloud computer starts only when the bot uses it", () => {
     }
   }, 45_000);
 
-  it("a cloud routine whose computer can't start records that cause on its run", async () => {
-    refuse.creates = true;
-    try {
-      const { bot } = await apiOk("POST", "/api/bots", { name: "Runner" });
-      await apiOk("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "uses", model: "claude-sonnet-5" }, browser: false });
-      const { routine } = await apiOk("POST", "/api/routines", {
-        name: "Cloud check", botId: bot.id, prompt: "Screenshot the desktop.", runOn: "cloud", enabled: false,
-        schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
-      });
-      const { run } = await apiOk("POST", `/api/routines/${routine.id}/run`, {});
-      const finished = await until(
-        async () => (await apiOk("GET", "/api/routines")).runs.find((candidate: any) => candidate.id === run.id),
-        (candidate: any) => Boolean(candidate) && !["queued", "running", "waiting"].includes(candidate.status),
-        45_000,
-      );
-      const rows = await errorRows(finished.threadId);
-      expect(rows).toHaveLength(1);
-      expect(finished.status).toBe("failed");
-      expect(`error: ${finished.error}`).toBe(rows[0].tool.name);
-      expect(finished.error).toBe("This month's cloud desktop hours are used up. See your plan on the Plan page.");
-      expect(rows[0].tool.place).toEqual({ state: "cc-no-hours", params: { bot: "Runner" }, source: "routine" });
-      await until(() => task(bot.id), current => current?.busy === false && current.tasks.every((entry: any) => !entry.busy));
-      await apiOk("DELETE", `/api/routines/${routine.id}`);
-      await apiOk("DELETE", `/api/bots/${bot.id}`);
-    } finally {
-      refuse.creates = false;
-    }
-  }, 60_000);
-
   it("copies files between the cloud computer and the folder the turn works in, in a chat and in a room", async () => {
     const bot = await cloudBot("Copier");
     const sent = await startTurn(bot.id, "Bring the results back");
@@ -634,5 +618,38 @@ describe("a cloud computer starts only when the bot uses it", () => {
     await finish(bot.id);
     await apiOk("DELETE", `/api/groups/${group.id}`);
     await apiOk("DELETE", `/api/bots/${bot.id}`);
+  }, 60_000);
+
+  // Server mode: a routine's turn acts for nobody, so its computer calls are refused (A8, 2026-12-14-26). Last: it replaces the server.
+  it("a cloud routine whose computer can't start records that cause on its run, in local mode", async () => {
+    events.close();
+    await waitForExit(child!, { signal: "SIGTERM" });
+    await boot({ serverMode: false });
+    refuse.creates = true;
+    try {
+      const { bot } = await apiOk("POST", "/api/bots", { name: "Runner" });
+      await apiOk("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "uses", model: "claude-sonnet-5" }, browser: false });
+      const { routine } = await apiOk("POST", "/api/routines", {
+        name: "Cloud check", botId: bot.id, prompt: "Screenshot the desktop.", runOn: "cloud", enabled: false,
+        schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
+      });
+      const { run } = await apiOk("POST", `/api/routines/${routine.id}/run`, {});
+      const finished = await until(
+        async () => (await apiOk("GET", "/api/routines")).runs.find((candidate: any) => candidate.id === run.id),
+        (candidate: any) => Boolean(candidate) && !["queued", "running", "waiting"].includes(candidate.status),
+        45_000,
+      );
+      const rows = await errorRows(finished.threadId);
+      expect(rows).toHaveLength(1);
+      expect(finished.status).toBe("failed");
+      expect(`error: ${finished.error}`).toBe(rows[0].tool.name);
+      expect(finished.error).toBe("This month's cloud desktop hours are used up. See your plan on the Plan page.");
+      expect(rows[0].tool.place).toEqual({ state: "cc-no-hours", params: { bot: "Runner" }, source: "routine" });
+      await until(() => task(bot.id), current => current?.busy === false && current.tasks.every((entry: any) => !entry.busy));
+      await apiOk("DELETE", `/api/routines/${routine.id}`);
+      await apiOk("DELETE", `/api/bots/${bot.id}`);
+    } finally {
+      refuse.creates = false;
+    }
   }, 60_000);
 });

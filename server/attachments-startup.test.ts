@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 // Obstruct only the attachments directory in the launcher's disposable home.
 // The real child still boots normally and handles real HTTP requests.
@@ -23,15 +24,15 @@ vi.mock("node:child_process", async (importOriginal) => {
 });
 
 it("starts despite attachment cleanup failure and initializes quota after the directory is repaired", async () => {
-  const session = await launchVerificationServer();
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   try {
-    await expect(runControlDmz(["doctor", "--url", session.info.url])).resolves.toMatchObject({ ok: true });
+    await expect(runControlDmz(["doctor"], { env: session.auth!.env })).resolves.toMatchObject({ ok: true });
     expect(readFileSync(session.info.logPath, "utf8")).toContain("attachments: startup partial cleanup failed:");
-    const upload = () => fetch(`${session.info.url}/api/files?name=fixture.txt`, {
+    const upload = () => fixtureFetch(`${session.info.url}/api/files?name=fixture.txt`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: "hello",
-    });
+    }, session.auth!);
     const blocked = await upload();
     expect(blocked.status).toBe(500);
     await blocked.text();

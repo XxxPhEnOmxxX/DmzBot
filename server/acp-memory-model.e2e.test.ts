@@ -15,10 +15,10 @@ const jsonLines = <T>(path: string): T[] => existsSync(path)
   : [];
 
 it("runs a bot's memory capture on the bot's own model when the engine picks the model in the session", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const dump = join(dataDir, "fake-acp-dump.json");
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   let server: ChildProcess | undefined;
   try {
     // Never discover the person's own CLI or home.
@@ -35,7 +35,7 @@ it("runs a bot's memory capture on the bot's own model when the engine picks the
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

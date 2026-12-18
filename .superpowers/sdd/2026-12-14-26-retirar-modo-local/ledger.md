@@ -331,3 +331,740 @@ Branch: `dev/2026-12-14-26-p2b-dev-seguro`, saída da `origin/main` `6e7a90baf3`
     - o config lê a sessão no `serve` e não no `build`;
   - `pnpm lint` e `pnpm typecheck` exit 0.
 - **Não mudou:** o `pnpm dev:server` sem `--server-mode`, que continua no `defaultDataDir()` e no modo local. A spec já fala da pasta de dados de dev sem fixar `~/.dmzbot`, então não mudou.
+
+## Passo 3 — PR 3a: lote L1 e ajudantes da fixture
+
+Branch: `dev/2026-12-14-26-passo-3a`, saída da `main` local `ded471ef` (merge do PR #68 da 13-06) e avançada até `c40ce72b` (`decisions.md#preparo-3b-3c-da-14-26`).
+
+**Escopo** (orquestrador; `decisions.md#preparo-3b-3c-da-14-26`):
+- o lote L1, os 16 `server/index*.test.ts` que sobem servidor por `useIndexServer`, sozinho, porque troca a fixture compartilhada (`server/testing/index-fixture.ts`);
+- em commits próprios e com teste:
+  - os ajudantes da fixture que trocam o pareamento pela sessão de uma pessoa semeada;
+  - o SSE no modo servidor (`openSse`), que 10 arquivos do L1 e 27 de L5 a L7 usam.
+
+### Arquivos do lote L1
+
+Conferidos com `git ls-files server/index*.test.ts`: 16 arquivos, 14.397 linhas, todos chamam `useIndexServer` e nenhum foi tocado pela 13-06.
+
+| Arquivo | Linhas | `fetch` cru | Pareia | Capability de teste | SSE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `server/index.test.ts` | 948 | 11 | 2 | 2 | — |
+| `server/index-2.test.ts` | 917 | 9 | — | 16 | — |
+| `server/index-3.test.ts` | 906 | 4 | — | — | 1 |
+| `server/index-4.test.ts` | 910 | 5 | — | 2 | 1 |
+| `server/index-5.test.ts` | 898 | 33 | — | — | 5 |
+| `server/index-6.test.ts` | 927 | 5 | — | 2 | 5 |
+| `server/index-7.test.ts` | 945 | 9 | — | 9 | 1 |
+| `server/index-8.test.ts` | 916 | 5 | — | — | 1 |
+| `server/index-9.test.ts` | 951 | 10 | 10 | 2 | — |
+| `server/index-10.test.ts` | 921 | 1 | — | 2 | — |
+| `server/index-11.test.ts` | 930 | 6 | 5 | — | — |
+| `server/index-12.test.ts` | 931 | 12 | — | 7 | 2 |
+| `server/index-13.test.ts` | 921 | 24 | 4 | 21 | 2 |
+| `server/index-14.test.ts` | 525 | 3 | — | 4 | 1 |
+| `server/index-15.test.ts` | 965 | 20 | — | 17 | — |
+| `server/index-16.test.ts` | 870 | 47 | 6 | — | 13 |
+
+Nenhum usa `DMZ_DESKTOP_PARENT` (M1 §3.3 conta 0 no L1). Nenhum está entre os 35 do M1 §3.2.
+
+### Vermelho visto antes
+
+Só com `useIndexServer({ serverMode: true })`, sem outra mudança, um arquivo por vez (`--maxWorkers=2 --no-file-parallelism`), em `c40ce72b`: **126 testes falharam e 233 passaram**.
+- O `index-15` não subiu no prazo da fixture, com o stderr vazio; os outros 15 subiram.
+- As causas, por ordem de quantidade:
+  1. `fetch` cru sem sessão: 401;
+  2. `openSse` sem sessão: `SSE connect failed: 401`;
+  3. rotas internas com capability de teste numa conversa em que nenhuma pessoa escreveu: o turno não tem ator, e a permissão (`bots.create`, `routines`…) dá 403;
+  4. pareamento: 404 `server_mode`;
+  5. rotas que o modo servidor desliga (`/api/fleet`, Local VM e a visão do desktop por arrendamento): 404;
+  6. asserções que só valiam para o dono implícito ou para o modo local, como a forma de `/api/health`, 404 × 403 numa rota desconhecida e o perfil do usuário.
+
+### Ajudantes da fixture (commits próprios, antes do L1)
+
+1. **SSE no modo servidor:**
+   - `openSse` ganha um terceiro argumento, `{ as }`, com quem lê o stream: uma pessoa semeada, ou qualquer coisa com o cookie dela;
+   - com ele, o pedido sai por `node:http` com os mesmos cabeçalhos do proxy de `fixtureApi`: host, origem e esquema públicos, e o cookie da pessoa;
+   - sem ele, nada muda;
+   - os cabeçalhos do proxy saem de um lugar só em `fixture-fetch.ts`.
+2. **Pessoa da fixture no lugar do pareamento:**
+   - `seedFixturePerson(dataDir, url, pessoa)` em `server-fixture.ts` devolve a pessoa semeada, com cookie e token, e o `api` dela pelo proxy. `seedOwner` passa a usá-la;
+   - em `index-fixture.ts`, `asPerson(pessoa)` faz o mesmo para o servidor do arquivo. É o substituto de `asPairedPerson` e do par `POST /api/auth/pairing` + `POST /api/auth/pair`: o escopo `client` do pareamento vira o perfil `member`, e o `admin` vira o perfil `admin`.
+
+### Invariantes de segurança tocadas pelo L1 (Q318)
+
+| Invariante | Onde no L1 | No modo servidor |
+| --- | --- | --- |
+| **pareamento → sessão** | `index` (mensagem de quem pareou), `index-9` (OAuth de MCP só na sessão de administrador que começou), `index-13` e `index-16` (membro pareado com `client`), `index-11` (celular pareado e VM local) | a pessoa semeada com o perfil certo, pela sessão: o mesmo teste, com a mesma asserção sobre quem pode e quem não pode. O caso da renovação de instalação (`index-9`) só existe para o pareamento e não migra |
+| **autoridade de loopback** (Host fora de loopback recusado) | `index`: "rejects non-loopback authorities…" | não migra: o loopback sai no passo 4 (M1 §4.7). No modo servidor, a origem de fora já é recusada por `foreignChange` (`server/identity/http-guard.ts`), coberta pela identidade |
+| **sem credencial, nada** | as asserções 401/403 de quem chega sem nada | ficam, com `{ as: null }`, que manda o pedido pelo proxy sem cookie |
+| **capability presa ao portador e ao bot** | `index-2` (sala do Chief presa ao portador; corpo lento com o bot apagado), `index-7` e `index-12` | ficam; o turno ganha o ator pela linha que o dono escreveu, que é o caminho real |
+| **só o dono/administrador** | `index-13` (conectar um app pelo cartão é do administrador, e o membro só alcança a autorização), `index-16` (anexos privados e imagens só da mensagem certa) | ficam, com o membro e o administrador semeados |
+| **navegador remoto com cookie** | `index-16`: vídeo acima do limite numa sessão de navegador remoto | a sessão da pessoa semeada pelo proxy |
+
+### Não migram (bloco próprio com `serverMode: false`, `decisions.md#preparo-3b-3c-da-14-26`)
+
+Corpo igual ao de antes do lote. O bloco sai no 4b, salvo o que a coluna da direita exige antes.
+
+| Arquivo | Caso | Motivo | Sai com |
+| --- | --- | --- | --- |
+| `index` | autoridade de loopback; tela da frota; `/api/health` com o estático | só existem no modo local | passo 4 (M1 §4.2, §4.7) |
+| `index-2` | nome da pessoa no aviso | achado D6 | decisão do D6 |
+| `index-3`, `index-11` | instalação e limpeza do agent-browser (5 e 2 execuções) | agent-browser desligado no modo servidor | passo 4 |
+| `index-7` | dono do cartão de credencial durante o salvamento cifrado do telefone | quem salva é o desktop que embute o servidor (`process.parentPort`); sem ele o pedido fica sem resposta | passo 4 |
+| `index-9` | renovação da instalação por pareamento | o pareamento não existe no modo servidor | passo 4 |
+| `index-9` | 7 casos de MCP por URL e OAuth (8 falhas com o `wip`) | o MCP e o OAuth falsos ficam no loopback, que `server/safe-fetch.ts` bloqueia | **pendência da Q318, abaixo** |
+| `index-11` | VM local; celular pareado que a pede | Local VM e pareamento | passo 4 (M1 §4.2) |
+| `index-15` | os 2 casos que cruzam conversas | no modo servidor o desenho é o oposto; ver desvios | passo 4 |
+| `index`, `index-4`, `index-5`, `index-8`, `index-11`, `index-12`, `index-14` | achados D1 a D5, D7, D8 e D10 | ver achados | decisão de cada achado |
+
+### Pendência obrigatória antes do 4b (Q318)
+
+O 4b.7 apaga os blocos locais. Estas invariantes ficaram só neles (`index-9`) e precisam de um equivalente no modo servidor **antes**:
+1. o OAuth de um MCP só se completa na sessão de administrador que o começou: outra sessão recebe 404, o membro 403;
+2. o cabeçalho secreto de um MCP por URL nunca volta numa resposta;
+3. o token e o `clientSecret` do OAuth nunca voltam numa resposta, e o arquivo dos tokens é 0600;
+4. o retorno do OAuth com estado forjado ou repetido é recusado (400), e o já usado também (409).
+
+### Achados (nenhum produto mudado)
+
+| Id | O que acontece no modo servidor | Evidência |
+| --- | --- | --- |
+| D1 | apagada a conversa, o dono não devolve mais o computador que tomou por ela | `POST /api/bots/:id/computer/control` `release` → 404 `no such conversation`; `server/host/team-private.ts:21` |
+| D2 | a rotina de uma sala apagada some para o dono | `DELETE /api/routines/:id` → 404 `no such routine`; `server/bot-visibility.ts`, `routineVisible` |
+| D3 | o dono lista um departamento vazio, mas não o ordena | `GET /api/sidebar-sections` → `["Probe C"]`; `PUT …/order` com ele → 400 `unknown department: Probe C`; `server/routes/sidebar-sections.ts:101,154` |
+| D4 | a saudação do bot novo não diz o nome da pessoa | `Hi, I'm Scout. What would you like me to do?`; `server/index.ts:2571` lê `cfg.profile`, que o modo servidor não grava |
+| D5 | apagado o bot, a auditoria dele fica mascarada até para o dono | a mesma linha de `GET /api/decisions` antes: `botId`, `rule: "composio"`, resumo; depois: `botId: "private"`, `threadId: ""`, sem regra nem resumo; `server/host/private-records.ts`, `decisionRow`. **Confirmado** |
+| D6 | o aviso não traz o nome da pessoa | `server/index.ts:2595`, `people: () => []` |
+| D7 | **todo passo de objetivo de uma sala age por ninguém** e perde as permissões, mesmo quando o dono o pediu | `mcp__computer__screenshot` do membro → `This action needs the permission bots.trust`. `runGroupGoalStep` (`server/index.ts:10201`) não passa `operation` a `runGroupMemberTurn`, e `turnActors.roomTurn` (`:9272`) recebe `undefined`. Visto com um log temporário: `turnActorOf` → `null` no líder e no membro. Contraria `server/host/turn-actor.ts:96` ("or the goal that line set") e o caso de `turn-actor.test.ts`, que chama `roomTurn` direto. Falha fechada: não abre acesso |
+| D8 | no `usage.csv`, o custo das respostas de configuração de um bot perde a conversa até para o dono | linha `…,Bookkeeper,claude-haiku-5-5,claudeAgent,Bot to bot,…,reported,,,`: a conversa `setup-suggestions-…` não é de ninguém; `usageRow` |
+| D9 | trocar o modelo em massa dá 409 num bot com mais de uma conversa | `PATCH /api/bots/:id` `{modelSelection, keepThreadModels:true}` → 409 `This bot has more than one thread…`. `src/lib/team-bulk-settings.ts:107` monta esse corpo sem `threadId`, e `TeamSettingsDialog.tsx:89` o envia assim. Pedido provado; a tela não foi aberta |
+| D10 | apagada a conversa de origem de uma rotina, o dono não a executa mais | `POST /api/routines/:id/run` → 404; mesma raiz aparente do D2 |
+| D11 | `profile.name` de `GET` e `PUT /api/config` vem vazio mesmo com nome na conta | `""` para Ana Souza, e `/api/me` devolve `Ana Souza`; `memberProfile` (`server/host/cloud-team-host.ts:89`) não lê a conta |
+
+D1, D2, D5 e D10 parecem ter uma raiz só: conversa ou sala apagada passa a não ser de ninguém, nem de quem era. É leitura do código, não prova.
+
+### Desvios
+
+- **Bots sem dono** (caso B; `index-4`, `index-5` ×2, `index-10`): o modo servidor os cria por caminho real. O primeiro bot do servidor nasce sem dono (`Store.seedIfEmpty`), e o Chief sem dono cria bots sem dono (`Store.applyTeamSetup`). `departmentBots` (`index-fixture.ts`) segue esse caminho por `POST /api/internal/create-bot`, com um bot semeado como Chief enquanto cria, e confere que `createdBy` não veio.
+- **`index-15`**: no modo servidor, sala, conversa privada e outra sala não se leem (`server/audience.ts`, `mayRead`). Os 2 casos afirmam isso: busca vazia, leitura 404 nos três sentidos e nenhum aviso.
+- **`index-13`, "member authorize"**: o cartão foi para uma sala que o membro lê, e a recusa voltou a ser o 403 `lacksScope` (`admin`). O `wip` aceitava um 404, que não provava a permissão.
+- **`index-13`, perfil no cofre externo**: a asserção voltou; o perfil é o da pessoa e não vai ao disco da configuração.
+- **`index-14`, perfil**: o nome e o endereço enviados não valem; a conta manda.
+- **Rota desconhecida** (`route_undeclared`): a recusa padrão é de `server/identity/route-gate.ts:36,41`, coberta por `identity/route-gate.test.ts:89`, `identity/authorization.e2e.test.ts:59` e `identity/internal-routes.e2e.test.ts:113`.
+- **`index-5`, imagem na sala**: a linha da pessoa traz o nome dela, sem aspas JSON. As aspas só entram com uma nota de origem (`server/host/room-transcript.ts:65`), como a do pedido por loopback.
+- **`index-12`, `index-8`, `index-14`, `index`**: a parte que o achado quebra saiu do caso no modo servidor e está inteira no bloco local.
+
+### Catraca dos arquivos mistos (commit próprio)
+
+- `STILL_LOCAL` só vê arquivos sem nenhum marcador do modo servidor. `MIXED_LOCAL` lista os que têm o marcador e ainda lançam um servidor local, com quantos `serverMode: false` (fora de comentário).
+- Falha com arquivo misto novo ou contagem maior, e pede para regenerar quando ela cai. O mesmo comando escreve as duas listas; o 4b esvazia a nova.
+- **Vermelho visto**: os testes sem a implementação; um `serverMode: false` a mais no `index-16` (arquivo novo) e no `index-15` (1 → 2), desfeitos depois.
+- **Desvio da proposta**: o arquivo também precisa lançar um servidor. Sem isso entravam 4 testes de unidade que só passam a opção a uma função (`bot-box/credential-ratchet`, `bot-box/sign-in-masks`, `browser/egress/registry`, `host/agent-network`).
+- **Limites**: um lançamento sem `serverMode` num arquivo já marcado escapa das duas listas (fecha no 3d). Comentário é retirado sem parser: `/* */` e `//` no começo da linha ou depois de espaço; um ` //` dentro de um texto esconderia o resto daquela linha.
+
+### Verificação final
+
+Um arquivo por vez (`--maxWorkers=2 --no-file-parallelism`), na árvore dos commits finais, em duas metades de cerca de 7 min 30 s: **368 passaram e 1 falhou**. Passam: `index` 28, `-2` 29, `-3` 15, `-4` 13, `-5` 18, `-6` 13, `-7` 16, `-8` 34, `-9` 22, `-10` 29, `-11` 27, `-12` 12, `-13` 20, `-14` 22, `-15` 27, `-16` 43. A conta inclui os casos que rodam nos dois modos.
+
+**Intermitente**: `index-16`, "sends browser-visible heartbeats…", `expected 182 to be 181`. Outro evento entrou entre o `hello` e a mudança que o teste faz; qual foi não se sabe. O caso falhou em 1 de 4 rodadas completas do arquivo e passou em 5 isoladas; a última completa deu 44 de 44. O arquivo não mudou depois do `wip`, e a asserção ficou como está. Não foi comparado com a `origin/main`.
+
+Fixture (`server-fixture`, `fixture-fetch`, `sse`) e catraca: 24 de 24. `oxlint --deny-warnings .` e os três `tsc` do `typecheck`: 0. Importadores e suíte ampla ficam para o GitHub Actions.
+
+## PR 3b — executora A
+
+Branch `dev/2026-12-14-26-p3b-testes`, saída da `origin/main` `a90bc369`. Lote L2 (preparo, seção 6): os mesmos 73 arquivos de `STILL_LOCAL` que o preparo lista. Sem código de produto, sem asserção de segurança afrouxada.
+
+**Fechado** (16/12, último commit de teste `c0a437d6`): 97 arquivos (os 73 do L2 e 24 do lote da B). 80 saíram de `STILL_LOCAL` (15 deles com bloco local, em `MIXED_LOCAL`); 17 seguem locais, com o motivo abaixo.
+
+### Achados (nenhum produto mudado)
+
+| Id | O que acontece no modo servidor | Evidência | Afeta respostas |
+| --- | --- | --- | --- |
+| A1 | nenhum bot, nem o do dono, recebe a folga exata do teto de gasto; só o teto já atingido. Com o 4b a função deixa de existir. Decisão do usuário | `server/index.ts:11923` (`canReadCapTotals` exige `ownHome.ownServer()`); `server/index.ts:807` (`sharedMembership()` sempre verdadeiro com `PER_PERSON`) | **sim**: o bot deixa de saber quanto falta |
+| A2 | excluir conversas em massa dá 404 `no such conversation` para todos, em bot e em sala, com ids válidos ou corpo vazio | provado com o dono no próprio bot; leitura do código: `requestThreadIds` (`server/bot-visibility.ts:456`) toma o `delete` de `/tasks/delete` por id de conversa, e `server/host/team-private.ts` o esconde. Atinge `src/components/BulkSelectBar.tsx:12` e `server/headless/fleet.ts:268` | não |
+| A3 | `section-contexts.json` ilegível derruba o servidor na subida (no local ele segue). Não precisa de endereço antigo no `visibility`: basta um bot com `visibility` e sem `access`, como o `DmzBot` do dono numa instalação nova, no primeiro reinício. Depois de um reinício bom, com `access` gravado em todos, o mesmo arquivo ilegível não derrubou | `server/host/person-sharing.ts:25-29` → `patchBot` → `saveBots` → `section-context.ts:153`; sondas nos dois estados | não |
+| A4 | o login no navegador do plano ChatGPT é recusado a todos (403; o pedido direto, sem proxy, também dá 403). Só perde quem roda do código-fonte: instalação empacotada ou Docker entra por código de dispositivo (`server/drivers/codex-account-home.ts:33-42`), o Codex aceita chave de API por endpoint próprio e cada pessoa tem o seu login (`own-auth`). Conta do plano com `credentials.json` já gravado segue em `browser-pkce` e não consegue entrar de novo | `server/routes/instances.ts:470`; leitura do código para os outros caminhos | não verificado |
+| A5 | aceito como desenho (charter de Servidor e conversas): o turno usa a casa do motor da pessoa, não o `configDir` da conta. Só a credencial (Claude: `.credentials.json`) e, no Codex, `auth.json` e `config.toml` são ligados (`server/engine-homes/layout.ts:65-77`). `CLAUDE.md` e `settings.json` da pasta da conta: no turno isolado, que é o padrão, não entram nem no modo local (`--setting-sources project`, `server/drivers/claude.ts:714`); só com `DMZ_CLAUDE_INHERIT_USER_CONFIG=1` deixam de chegar. `AGENTS.md` de um `CODEX_HOME` próprio não é ligado | leitura de `engine-homes` e dos drivers, sem teste | Claude no padrão: não; com a variável: sim; `AGENTS.md` do Codex: não verificado |
+| A6 | bot não muda ajuste do servidor (num servidor compartilhado, só a pessoa muda). Desenho | `server/app-settings/host.ts:172,334`; `host.test.ts:161-196`; `app-settings.e2e` falha 12 de 13 no modo servidor | **sim**, por desenho: o pedido ao bot é recusado |
+| A7 | o Chief é de uma pessoa e não alcança bot que menos gente vê; o cartão do caso de `chief-shared-department-bot` não nasce. Regra deliberada | `server/peer-roster.ts:73-78` (`hasAuthority`), `:85-88` (`canManageSetup`), `:135-138` (`peerAllowed`), `:154-155` (`canReach`); no modo servidor o bot nasce privado | não verificado |
+| A9 | quem usa o modo servidor chega sempre pelo proxy, então `/api/health` responde só `{ok:true}`: sem resumo do doctor e sem `capabilities`. `supportsIpe()` dá falso, e a galeria, a edição de avatar e o `avatarId` de bot novo ficam desligados | `server/identity/service.ts:173-175`; `src/state/ipe-capability.ts:20-21`, `src/components/IpeGallery.tsx:38`, `avatar-editing.tsx:28`, `src/lib/create-configured-bot.ts:27,43`. Por leitura, não visto na tela | não |
+| A10 | a captura de memória vai para a camada da pessoa, e a recusa dela não aparece no `upkeep` do bot; a chave "nunca usar o ajudante" é respeitada | `helper-model.e2e`; não há rota `memory/mine/upkeep` | não |
+| A11 | o quadro `live.call` "ended" não chega a ninguém quando o bot é excluído durante a chamada: cai no `default` de `frameForMember`, e o bot já não é visível | `server/bot-visibility.ts` (`frameForMember`); `live-call.e2e`, "leaves no row…": o stream recebe `bot.deleted` e nunca o fim da chamada. Efeito na tela não verificado | não |
+
+A8 não é achado novo: está nas pendências, abaixo.
+
+### Blocos locais (saem no passo 4)
+
+| Arquivo | O que ficou local | Motivo | Afeta respostas |
+| --- | --- | --- | --- |
+| `bot-usage` | folga exata do teto; celular só de conversa | A1; o pareamento não existe. No servidor, o membro semeado não vê a conversa do dono (ADR 0011; o caso antigo afirmava que via) | sim (A1) |
+| `bot-thread-frames` | quadros `frames=thread` | stream de pessoa ignora o parâmetro e recebe o quadro inteiro (`server/index.ts:4457`); o caso do servidor afirma o quadro inteiro | não |
+| `chief-rooms` | a sala listada com id numa conversa privada | no servidor a conversa privada não posta em sala: o prompt traz `This is a private chat` e nenhum id (ADR 0011) | **sim**: muda o prompt e o que o bot pode fazer, por desenho |
+| `bot-api-as-owner` | chave que age como o dono | `botApiAsOwnerAvailable`: nunca no modo servidor; o caso do servidor afirma a recusa | **sim**: o turno por API não ganha o nível do dono |
+| `chatgpt-plan-api` | dono do fluxo de login iniciado; recusa por cabeçalho de proxy | A4 | não |
+| `computer-engine-removal` | 1 caso: servidor segue com o arquivo de departamentos ilegível | A3 | não |
+| `bulk-delete-tasks` | o arquivo inteiro | A2 | não |
+| `chat-followups-restart` | segunda pessoa enfileirando na mesma conversa (`via: "api"` saiu do caso do servidor) | só no local | não |
+| `chat-pages` | publicação da página | o modo servidor não roda dentro do app de desktop, que dá o acesso de publicação | não |
+| `cloud-computer-lazy` | 1 caso: rotina na nuvem registra a causa da falha | A8 | **sim** |
+| `browser-live-routes` | 503 "Install the browser" | o motor no servidor é outro | não |
+| `live-call` | relato de um worker pela `messages/guarded` | rota desligada por desenho | não |
+| `live-call` | fim da chamada de um bot excluído | A11 | não |
+| `control-dmz` | leituras lentas do lançador | o dono semeado pede por `node:http`, que o espião de `fetch` não atrasa | não |
+| `doctor` | relatório do doctor em `/api/health` | A9 | não |
+| `full-access-workflows` | o percurso com `messages/guarded`, os recibos e as capacidades | rota desligada por desenho (`route-permissions.ts:371`; `server-mode.e2e.test.ts:137`); A9 | não |
+| `helper-model` | nota da captura recusada | A10 | não |
+| `app-settings` | o arquivo inteiro | A6 | sim, por desenho |
+| `chief-shared-department-bot` | o arquivo inteiro | A7 | não verificado |
+| `browser-shutdown` | o arquivo inteiro | agent-browser desligado no modo servidor | não |
+| `cli` | o arquivo inteiro | os servidores que sobe são `serve`, `--lan` e `--domain`, do pareamento local | não |
+| `host-lazy-claim` | o arquivo inteiro | computador do app de desktop e VM local, saem no 4a | não |
+| `live-azure-access` | o arquivo inteiro | pareamento de dispositivo e pedido local | não |
+| `email-connector` | o arquivo inteiro, sem mudança | só roda com `DMZ_EMAIL_REAL_TEST`; não dava para verificar a migração | não verificado |
+| `bot-link`, `bot-link-own`, `bot-link-servers` | os arquivos inteiros | o módulo sai | não |
+| `bot-move-places` | o arquivo inteiro | sai no 4a.5 | não |
+| `cli-login`, `cli-service-trust` | os arquivos inteiros | pareamento e confiança de serviço local; o segundo pede o equivalente de Q318 (pendência 3) | não |
+
+### Asserções de prompt ou de contexto trocadas
+
+- `chief-rooms`: `room.id` presente → ausente, com `This is a private chat` (acima).
+- `bot-api`: o relato de falha é procurado nos Chiefs de qualquer pessoa, e o caso cria o Chief do dono: o Chief inicial é de ninguém. Afeta respostas: não (mesma regra, outro Chief).
+- `acp-recovery`: o caso cria o Chief do dono pelo mesmo motivo. Afeta respostas: não.
+- `claude-account-api`: `spawn.json` e a resposta `account:<pasta>` vêm da pasta da casa da pessoa (A5). As asserções são as mesmas.
+- `boot-readiness`: 1 bot → 2 (o inicial e o Chief do dono). Afeta respostas: não.
+- `automation-reports`: 6 avisos apontam para a conversa do DmzBot da pessoa, a caixa dela (`host/person-inbox.ts:436`), em vez da conversa do bot. Afeta respostas: não verificado.
+- `command-allowlist`: a segunda pessoa é um membro: 403 nas regras, 404 ao responder na conversa do dono.
+- `browser-live-routes`: sem sessão, 403 → 401; escrita de outra origem é recusada antes da rota, com outra mensagem, ainda 403.
+- `decision-log-wiring`: `answered_by` `This computer` → nome da pessoa.
+- `helper-model`: gatilho do turno `owner` → `user`; a memória é lida na camada da pessoa.
+- `comms`: o caso de criar o operador começa por mensagem do dono, não por rotina (A8). Afeta respostas: ver A8.
+- `chief-shared` não mudou (ficou local).
+- `live-call`: quem responde o cartão por voz é `session`, não `loopback` (3 asserções). Afeta respostas: não.
+- Os quatro recebidos da B: `computer-take-control`, `control-dmz`, `data-format`, `live-call`.
+
+### Pendências antes do 4b
+
+1. **Dono do fluxo de login** (`chatgpt-plan-api`): o isolamento por dono está provado sem depender do modo (`server/provider-auth-sessions.test.ts:67`), mas nenhum teste do modo servidor prova que a rota usa a sessão da pessoa como dono (`server/routes/instances.ts:399`).
+2. **`card-answerers`, `bot-visibility`, `admin-activity`** seguem em `STILL_LOCAL`; os equivalentes marcados "falta" abaixo não foram escritos (prazo).
+3. **Q318 do L2**: equivalente no modo servidor de pareamento → sessão e de `DMZ_LOOPBACK_TRUST=service` → 401. Não escrito.
+4. **A8 — Tarefa 10 da 2026-12-13-05**, que passou à 2026-12-14-28 (`decisions.md`): turno de rotina ou webhook age sem pessoa (`server/host/turn-actor.ts:65`), e as ferramentas com permissão são recusadas (visto no computador na nuvem: `This action needs the permission bots.trust`; visto em `create_bot`, no `comms`). Afeta respostas: **sim**.
+
+### Tabela por invariante dos três arquivos
+
+"servidor" = teste que sobe no modo servidor; "unidade" = teste sem servidor, que não prova a rota.
+
+**`card-answerers`**
+
+| O que o caso local prova | Prova no modo servidor |
+| --- | --- |
+| quem pediu responde; outro membro leva 403 e o cartão segue pendente | falta. Parcial: em conversa privada outro leva 404 (`identity/per-person.e2e`, "lists it to its person alone"), sem afirmar que o cartão segue |
+| membro responde qualquer cartão de conversa ou sala que começou; `startedBy` não sai | falta |
+| conversa que o bot abriu para um membro volta a ele | falta. Parcial: de quem é a conversa (`per-person.e2e`, "is the room's when a bot opens it from a room…") |
+| cópia do cartão de uma rotina na conversa do membro | falta |
+| cartão que não nomeia ninguém: qualquer membro (em sala) | falta |
+| admin e dono respondem o de qualquer um | no servidor inverte na conversa privada (ADR 0011): 404 provado (`per-person.e2e`, "gives nobody another's conversation by a route"). Admin em sala: falta. Ator `loopback`: não existe |
+| desfazer o recibo só por quem pode responder | falta |
+| confiança de serviço recusa e nunca aprova | falta (pendência 3) |
+| aprovação por envio `guarded` | sai: rota desligada (`server-mode.e2e.test.ts:137`) |
+
+**`bot-visibility`**
+
+| O que o caso local prova | Prova no modo servidor |
+| --- | --- |
+| membro lista só o que vê, sem a lista de quem vê | falta para departamentos e salas. Parcial: `per-person.e2e`, "is seen by them and by who manages bots"; unidade `bot-visibility.test` |
+| 25 rotas de bot, conversa ou sala escondida dão 404 | parcial: rotas de conversa (`per-person.e2e`, "gives nobody another's…"). Rotinas, anexos, salas e Slack: falta |
+| busca, rotinas, webhooks e mapa da equipe filtrados | parcial: busca e rotinas (`per-person.e2e`). Webhooks e mapa: falta |
+| marcar como visto só as execuções que o membro vê | falta |
+| resultado de varredura retirado quando a audiência muda | falta |
+| audiência é ajuste de quem administra (403) | provado: `per-person.e2e`, "is given to someone else only by who manages bots" e o 403 de `visibility` |
+| stream só com o que o membro vê, por SSE e WebSocket, com snapshot novo | parcial: SSE (`per-person.e2e`, "starts over instead of resuming"). WebSocket: falta |
+| bot criado, copiado ou importado já restrito nunca aparece | parcial: importação (`per-person.e2e`, "is whoever's imported it"). Criado e copiado: falta |
+| nenhuma rota manda a lista de audiência nem colega escondido | falta (unidade `bot-visibility.test`) |
+| sala restrita fora do recall; sala não mistura audiências | falta |
+| Chief restrito cria bot com a própria audiência | falta |
+| reação é de cada pessoa e só vai a quem vê | falta |
+| bots de audiências diferentes não se alcançam | falta (unidade em `peer-roster`) |
+| sala nunca se alarga sozinha; só o reset de admin | falta (unidade `bot-visibility.test`, "keeps a room at its floor") |
+
+**`admin-activity`**
+
+| O que o caso local prova | Prova no modo servidor |
+| --- | --- |
+| só admin lê (membro 403, também no CSV) | falta. A rota declara `audit.view` (`route-permissions.ts:80-81`), e nenhum teste a chama sem a permissão |
+| registra ajustes, pessoas, chaves e orçamentos com o autor, sem segredo | falta |
+| registra MCP, webhooks, bots, audiência e sessões, sem segredo | parcial: `bot-api-as-owner.e2e` lê as ações. Segredo: falta |
+| filtro e exportação CSV sem segredo | falta (unidade `admin-activity.test`) |
+| mudanças simultâneas vão a quem as fez | falta |
+| departamento novo de um Chief geral | falta |
+| só registra com o espaço compartilhado | falta |
+
+### Notas de execução
+
+- `automations-lifecycle`: o limite de 10 s dos passos 1 a 5 estoura sob carga; o original, em modo local, falhou 3 de 3 na mesma máquina. Instabilidade anterior, asserção intacta.
+- `agents-bridge`: na primeira execução um servidor não ficou pronto (log perdido com a pasta temporária); passou na seguinte. Hipótese não provada: colisão de porta com a execução da B.
+- `engine-status-reads`, "detects a slow CLI": estoura 20 s na VM também com o arquivo original.
+- `email-draft-card`: uma falha de tempo na subida em três execuções.
+- A catraca não reconhece `...serverModeEnvironment(...)`: os arquivos que sobem por `spawn` levam `DMZ_MODE: "server"` ao lado.
+- `control-dmz`, "drives a real fake-engine turn": falha nesta VM também com o original, porque o `dsh` está em `/usr/bin` e o `deepseek` aparece como disponível. Com a lista ajustada numa cópia temporária, o resto do caso passa no modo servidor.
+
+## PR 3b — executora B (lotes L3 e L4)
+
+### Achados (nenhum corrigido neste PR; "afeta respostas" = muda o que o modelo recebe ou pode fazer)
+
+- **B1 — publicar página no modo servidor.** `server/pages/access.ts`: `pagesAccess` só devolve o acesso do desktop (porta do pai), então no modo servidor não há como obter acesso e `publish_page` não funciona, embora a permissão `publish.create` espere publicação. O plano de retirada do Cloud (Q343) deixa o resto de `access.ts` para a mudança de publicação. Bloco local em `server/folder-pages.e2e.test.ts` fica até essa decisão. Pendência antes do 4b. **Afeta respostas: sim** (o modelo não consegue publicar).
+- **B2 — `send` sem conversa em bot sem dono.** `dmzbot send --bot <id sem dono> --text …` falha com `Task 'undefined' does not belong to bot '<id>'`: a pessoa não tem conversa principal ali, e `scripts/mcp-server.ts` (`send_bot_message`) faz `String(bot.threadId)`. Os testes criam a conversa antes. **Afeta respostas: sim**, só para quem chama `send_bot_message` sem conversa.
+- **B3a — lista de fatos aprendidos.** No modo servidor o fato capturado entra no "Sobre você" da própria pessoa; `GET /api/profile/learned` fica vazio e não há remoção. `AboutMeSettings.tsx` mostra `OwnAboutMe` (`/api/me`), sem `LearnedFacts`. Bloco local em `server/memory-layer.e2e.test.ts` (só lista e remoção). **Afeta respostas: não** (o fato chega ao turno da pessoa; afirmado pelo dump do turno).
+- **B3b — camadas sem upkeep.** `memory/journal`, `journal/<id>/revert`, `memory/tidy` e `memory/upkeep` atendem só o bot base; a camada da pessoa e a da sala ficam sem eles. `tick()` (`server/memory-upkeep.ts`) percorre `deps.bots()` e chama `tidy(bot.id)` e `dream(bot.id)`: a rotina automática nunca arruma uma camada. A pessoa ainda pode ler, gravar e apagar arquivos da própria camada (`memory/mine/file`). O `dream` desligado é decisão da spec `2026-12-13-dados-por-pessoa`; o `tidy` das camadas não aparece lá como exceção. Os testes fazem tidy/revert sobre as linhas capturadas depois que o dono as grava na memória compartilhada, e leem journal e `lastCapture` da camada no `dataDir`. **Afeta respostas: sim** (contradições não são substituídas na memória que o modelo recebe das camadas).
+- **B3c — fala do dono na sala.** No modo servidor a linha do dono chega à captura como `Owner (another person): …` e não `Person: …` (`captureRoomTurnFor`, `message.sender`); coerente com `learnAbout` (`server/host/cloud-team-host.ts`), que não leva nada de sala ao "Sobre você". Diferença em relação ao modo local, não defeito. `server/memory-room-capture.e2e.test.ts` afirma a linha nova. **Afeta respostas: sim** (o que se aprende de uma sala não entra no "Sobre você").
+- **B4 — motor não sobe ao abrir a conversa.** `server/engine-prestart.ts` (`threadSeen`): `deps.desktop() ? deps.botOf(threadId) : null`, com `desktop: () => DESKTOP_MANAGED` em `server/index.ts`; no modo servidor abrir ou digitar numa conversa nunca adianta o motor. `server/engine-prestart-opened.e2e.test.ts` fica local. Pendência antes do 4b. **Afeta respostas: não** (só a demora do primeiro turno).
+- **B5 — DmzBot da pessoa não nasce Chief.** No modo servidor o DmzBot (`defaultBot.person`) não vem com `chiefOfStaff`; a exclusão é escrita em `server/default-bot.ts:126` (`!person && …`), e a decisão 9 da spec `2026-12-13-dados-por-pessoa` dá poderes de chefe só com `bots.manage`. O teste (`server/default-bot.e2e.test.ts`) afirma que ele não nasce Chief e faz a pessoa torná-lo Chief antes de seguir. **Afeta respostas: sim** (sem as ferramentas de Chief até alguém torná-lo Chief).
+- **B6 — DmzBot sem as ferramentas de notificação.** `server/dmzbot-notifications.ts`: `bot.defaultBot?.person || host.team()` recusa `list_unread_notifications` e `mark_notifications_read`; no modo servidor todo DmzBot tem pessoa. Segundo caso de `default-bot` fica local. **Afeta respostas: sim** (o modelo não lê nem marca notificações).
+- **B7 — lista de motores antes da sonda inicial.** No modo servidor `GET /api/instances` não respondeu em 30 s com a sonda do Codex presa, onde o local responde com o estado salvo; causa não verificada. `server/engine-status-seed.e2e.test.ts` fica local. Pendência antes do 4b. **Afeta respostas: não** (leitura do estado dos motores).
+- **B8 — captura pendente perdida no reinício.** `restoreTurn` em `server/index.ts` compara `store.botByThread(threadId)?.id !== botId` (e, na sala, `store.bot(botId)`), mas no modo servidor a captura pendente é gravada com a id da camada (`bot--member-…`); `mayCapture` usa `baseBotId` e `restoreTurn` não. Ao reiniciar, a captura pendente de uma conversa da pessoa não é refeita. `server/memory-capture-restart.e2e.test.ts` fica local (no modo servidor o fato não chega nem à camada). **Afeta respostas: sim** (fatos se perdem num reinício). Verificado pelo teste; a causa vem da leitura do código.
+
+### Outras asserções de prompt ou memória que mudaram de lugar
+
+- Captura de conversa da pessoa vai para a camada dela e a de sala para a camada da sala; os três testes de memória afirmam a mais que a memória compartilhada não recebeu o fato. **Afeta respostas: não** (desenho do charter).
+- A prévia `system-prompt` não traz o "Sobre você" de ninguém no modo servidor (`server/index.ts`, `userProfileSystemPrompt(PER_PERSON ? undefined : …)`); o teste afirma a entrega no turno da pessoa. **Afeta respostas: não**.
+- `handoff-in-my-folder`: do chat privado a ponte entre departamentos é recusada (`personal-reach.ts`, `privateAcross`); a invariante da pasta própria segue provada no modo servidor pelo caminho sala → bot fora da sala → ponte. **Afeta respostas: sim** (no chat privado o modelo não entrega pela ponte; regra deliberada).
+
+### Notas
+
+- Upload para app conectado: o `PUT` do arquivo passa por `serverFetch()` (`server/connector-files.ts`, `putBytes`), que no modo servidor é o `safeFetch` e recusa loopback. O link do serviço falso é aceito (`composio-files.ts`, `DMZ_COMPOSIO_API`), mas o envio não sai. Só o upload bem-sucedido fica local; a recusa de arquivo oculto e o caminho de fora passam no modo servidor (e a recusa também tem unidade em `server/connector-files.test.ts`). Pendência para o 4b: o upload de ponta a ponta. Afeta respostas: não verificado.
+- Token do desktop: o caso "token que confere" só está provado em `server/request-auth-identity.test.ts`; o 200/422 do reload HTTP fica em bloco local e sai com a rota.
+- 401 na subida da fixture (`did not seed exactly one starter bot (401)`), 3 ocorrências (folder-pages num grupo de 10; department-wall junto de index-10; uma em incidents), sem repetir isoladas; hipótese de colisão de porta entre as duas sessões, não provada.
+
+### Arquivos que ficam locais
+
+- `server/independent-threads-api.test.ts` — no modo servidor falha por pareamento (rota off), memória na camada da pessoa e outras causas não verificadas; limite de tempo. Afeta respostas: não verificado. As três invariantes de segurança passaram a ser provadas em `server/independent-threads-security.e2e.test.ts` (modo servidor, arquivo novo): aprovação presa ao pedido mostrado (respondida pela sessão do dono, não por aparelho pareado); quem só conversa muda o modelo da própria conversa e nunca o padrão do bot (membro semeado); substituição de memória em branco recusada.
+- `server/headless-cli.e2e.test.ts` — o token não tem permissão de administrador (`PATCH /api/instances`); causa dos demais não verificada. Afeta respostas: não verificado.
+- `server/headless/connect-existing-file.e2e.test.ts`, `server/headless/login.e2e.test.ts` — pareamento e `cli-login` são rotas off no modo servidor. Afeta respostas: não.
+- `server/hosted-desktop.e2e.test.ts` — a escolha do computador difere no modo servidor; causa não verificada. Afeta respostas: não verificado.
+- `server/direct-screen-settlement-api.test.ts` — navegador (agent-browser) desligado no modo servidor. Afeta respostas: sim (sem a ferramenta), por desenho.
+- `server/mcp-sign-in-card.e2e.test.ts` — o provedor falso é loopback, recusado no modo servidor; **o caso "só um admin entra no provedor" é de segurança: pendência antes do 4b**. Afeta respostas: não verificado.
+- `server/guarded-messages-api.test.ts` — rota off no modo servidor; sai com a rota. Afeta respostas: não.
+
+### `direct-coordination` e `delta-context`: montagem trocada (aceito pela exec-16-01)
+
+- "withholds direct results when the sender's peers list cuts the teammate off mid-turn" e "retains returned direct reports for follow-up turns but rechecks reach before replay": `visibility: "admins"` não corta nada no modo servidor (o bot já nasce privado de quem o criou); o corte passou a ser abrir o Chief para `everyone`. Asserções iguais. Afeta respostas: não.
+- O cabeçalho do trabalho entregue diz `for Owner` onde dizia `for the user` (`assignedBy` em `delta-context`). Afeta respostas: sim (o modelo recebe o nome da pessoa), por desenho.
+
+### Sai com a rota (4b), não é pendência
+
+- Os quatro casos "keeps a guarded Chief request exact through coordination and %s" ficam em bloco local: a rota guarded é do chamador `service` do modo local e está off no modo servidor. Pela leitura das asserções, o que provam está preso à rota (mensagem aceita, fase, interrupção com execução velha); não conferi se outro teste cobre no modo servidor o vínculo da resposta retomada ao pedido original. Afeta respostas: não.
+
+### `direct-coordination`: outros blocos locais
+
+- "on %s, hands a follow-up sent while the teammate still works…" (as duas linhas): o modo servidor recusa subir dentro do app de desktop, e seu ambiente não diz o tipo de auto-atualização. O mesmo corpo, sem essa conferência, passou a rodar também no modo servidor. Afeta respostas: não.
+
+### `direct-coordination` e `delta-context`: segurança só em bloco local e notas
+
+- "does not treat self-opened work or an abandoned human branch as new human authority" roda no modo servidor: o primeiro turno passou a nascer numa segunda sala ("Asking"), porque postar em sala a partir de conversa privada é recusado. Asserções iguais. Afeta respostas: sim, por desenho (ferramenta `post_to_room` recusada em conversa privada).
+- A linha de pedido entregue diz `Owner asked: … sent on Owner's behalf` no lugar de `the user asked` (`personLineage`). Afeta respostas: sim, por desenho.
+- Nas duas conferências de "untrusted" de `delta-context`, o aviso das ferramentas de navegador sobre texto de página é retirado antes da comparação: no modo servidor ele está nas instruções do colega. Por que só aparece agora não foi verificado. Afeta respostas: não verificado.
+- Instável: "keeps an ACP teammate's session…" e depois "gives a Codex return the model chosen…" falharam uma vez cada com "verification server did not become ready" e passaram sozinhos em seguida.
+
+### `long-running-chief` no modo servidor (retomado)
+
+- Sete casos rodam no modo servidor; a linha do pedido e o cabeçalho trazem o nome da pessoa (`Owner`). Afeta respostas: sim, por desenho. Na conferência de desconfiança, o aviso das ferramentas de navegador é retirado antes da comparação (afeta respostas: não verificado).
+- "tells the Chief what happened to each approval…" e "lets a card hold only its own job…" ficam em bloco local: no modo servidor o cartão do colega é copiado para a conversa do Chief (visto na transcrição) no lugar da linha "Waiting on your approval in @Mira". Afeta respostas: não verificado (é o que a pessoa vê). Os casos provam também aprovação negada e sem resposta chegando ao Chief: no modo servidor isso fica sem prova por este arquivo — pendência antes do 4b.
+
+## PR 3b — junção (orquestrador)
+
+- Junção com `--no-ff` das branches `p3b-testes` e `p3b-testes-aux` sobre a `origin/main` `a90bc369`. Ledger e relatório somam as duas seções (conferido: nenhuma linha de nenhum dos lados ficou de fora); a catraca saiu de `DMZ_FIXTURE_RATCHET_WRITE=1`.
+- Delegação a duas sessões executoras, a pedido do usuário; 24 arquivos do lote da B passaram à A para encurtar o prazo.
+- Achados sem número próprio no registro: ver o relatório. As letras A e B ficam como identificadores; não há renumeração.
+
+## PR 3c — executora B
+
+Branch `dev/2026-12-14-26-p3c-testes-aux`. Lote: L6 (sem `runtime-roots.e2e`) e L7. A lista foi refeita pela `STILL_LOCAL` de `c008d02d`: 51 arquivos em L6 e 61 em L7, os mesmos nomes do preparo.
+
+### Achados (nenhum produto mudado)
+
+| Id | O que acontece no modo servidor | Evidência | Afeta respostas |
+| --- | --- | --- | --- |
+| C1 | enquanto um trabalho delegado roda numa sala, a execução não é de ninguém: quem pediu não adianta linha nela (403 `waits_its_turn`) e, pela regra de `mayStop`, qualquer um que converse na sala pode pará-la (lido no código, não provado) | `server/room-steer-addressee.e2e.test.ts` no modo servidor, com o pedido pela sessão do dono: `POST …/queue/:id/steer` → 403. `server/index.ts:3551` cria a operação do trabalho delegado com `handedFor`, sem `requestMessageId`; `askerOf`, em `server/host/run-owner.ts`, só lê `requestMessageId` em sala | sim: a correção de quem pediu não entra no turno em andamento, só no seguinte |
+| C2 | nenhum turno é "do dono": `phones.turnOwner` é sempre nulo onde há login, e três usos dependem dele: o doctor pedido ao bot pula as verificações do servidor (provado); a ferramenta de tema recusa todos (provado); as configurações do app pelo bot recusam (lido, não provado) | `server/index.ts:11874` (`createSelfHelpHost` e `createThemeTool`); `server/app-settings/host.ts:103,170,213` (`notOwners`); `self-help.e2e` e `themes.tool.e2e` no modo servidor | sim |
+| C3 | nenhuma rota declara `GET /api/x/status`: o cartão X recebe 403 `route_undeclared`, o dono incluso | `server/routes/x-connector.ts:9,36`; `x-research.e2e` no modo servidor | não |
+| C4 | `GET /api/bots` omite departamento vazio, para o dono também; `GET /api/sidebar-sections` o lista | `server/routes/threads.ts:136`, `server/bot-visibility.ts:383`; `team-lifecycle.e2e` no modo servidor | não |
+| C5 | nenhuma conversa tem notas próprias: cada pessoa tem uma camada da memória (desenho no código; vai ao usuário como plano) | `server/index.ts:8274` (`team: PER_PERSON`), `server/thread-notes.ts:46`; `thread-memory.e2e` → `scoped: false` | sim |
+| C6 | `PATCH /api/bots/:id/model` não aceita `threadId`, mas recusa (409) sessão em bot com várias conversas | `server/routes/bot-settings.ts:122`, `server/routes/bot-patch.ts:170`, `server/routes/pinned-client-thread.ts:13` | não |
+| C7 | nenhum stream recebe `thread.deleted`: a conversa apagada já não é vista por ninguém e o filtro retira o id (provável raiz da 2026-12-16-08) | `server/bot-visibility.ts:658`; `thread-pages.e2e`, caso de exclusão | não |
+
+### Ficam locais
+
+| Arquivo | Motivo | Sai com |
+| --- | --- | --- |
+| `server/room-steer-addressee.e2e.test.ts` | achado C1 | correção do C1 |
+| `self-help.e2e` (caso do doctor) | C2 | correção do C2 |
+| `themes.tool.e2e` | C2 | correção do C2 |
+| `x-research.e2e` (2 casos) | C3 | correção do C3 |
+| `team-lifecycle.e2e` | C4 | correção do C4 |
+| `thread-memory.e2e` | C5 | plano do usuário sobre o C5 |
+| `thread-pages.e2e` (caso de exclusão) | C7 | correção do C7 |
+| `routine-same-conversation.e2e` | 2026-12-16-13 (`threads delete` usa a rota em lote, 404) | 2026-12-16-13 |
+| `routine-results.e2e` (1º caso) | 2026-12-16-08 | 2026-12-16-08 |
+| `spend-cap-api` (caso dos auxiliares de memória) | 2026-12-16-15 | 2026-12-16-15 |
+| `shared-user-profile.e2e` (nome e endereço) | 2026-12-16-10; o endereço é o da conta por desenho | passo 4 |
+| `saved-login.e2e` | agent-browser desligado no modo servidor | passo 4 |
+| `tool-scope.e2e` (mudança durante turnos) | o caminho guardado de ampliar é o do chamador loopback (`server/routes/bot-patch.ts`) | passo 4 |
+| `team-setup.e2e` | nomeia um segundo Chief em outro departamento; há um Chief por pessoa (`shared/bot-owner.ts:25`). O modo servidor afirma isso em `team-map-api.test.ts`, "keeps one Chief per person across teams" | passo 4 |
+| `verification-fixture.e2e` | afirma o fixture local; no servidor o dono ganha um segundo bot inicial | passo 4 |
+| `usage-attribution.e2e` | enfileira e orienta uma conversa privada com duas pessoas, o que não há no servidor; a tentativa de dois servidores no mesmo arquivo não subiu o segundo (causa não achada) | passo 4 |
+| `trust-controls.e2e` (envio com arquivo que chega inteiro ao destino, 2 casos, em bloco local no próprio arquivo) | no modo servidor o servidor não alcança o link de upload em loopback do fixture; a revogação é provada no modo servidor | passo 4 |
+| `vps-routing` (visor na troca de servidor) | afirma o endereço do túnel nesta máquina; no modo servidor o visor é repassado em `/desktop-viewer` | passo 4 |
+| `surface-pins.e2e` | fixa turnos na área de trabalho deste computador, que o app de mesa empresta | passo 4 (4a.7) |
+| `session-credentials.e2e` | usa o app de mesa e o agent-browser, desligado no modo servidor | 4a.8 |
+| `sign-in-code.e2e` | agent-browser desligado no modo servidor | 4a.8 |
+| `self-hosted-lent-pc.e2e`, `shared-computers.e2e`, `shared-computers.gate` | testam o empréstimo de computador, que sai | 4a.4 |
+| `self-hosted-speaker-labels.e2e` | servidor sem lista de e-mails, com pessoas pareadas; o pareamento sai | 4a.8 |
+| `setup-import.e2e` | só existe no servidor do app de mesa | 4a.5 |
+| `talk-server.e2e` | "Perguntas rápidas" do app de mesa | 4a.7 |
+| `tailnet-listener.e2e` | Tailscale | 4a.9 |
+| `two-places.e2e` | noticiar bots em dois lugares | passo 4 |
+| `workspace-backup-workflow` | backup do workspace | 4a.3 |
+
+### Asserções trocadas
+
+- `skill-commands.e2e`: o shell do bot, sem sessão, deixava a linha chegar ao motor sem rodar a skill; no modo servidor a rota responde 401 e nada chega ao motor. A pessoa pareada virou o dono, pela sessão.
+- `usage-ledger-api`: não há `kind: "owner"` no modo servidor; a linha do dono é `kind: "user"` com o endereço dele. A pessoa do celular pareado virou uma administradora com quem o bot é compartilhado, em conversa própria; o cliente `client` virou um membro, com os mesmos 403.
+- `task-cwd-api`: a sessão `client` virou um membro com quem o bot é compartilhado; os dois 403 e o 201 ficam iguais.
+- `shared-user-profile`: o "Sobre mim" só vai em turno privado da própria pessoa; sala e prévia passam a afirmar que não vai.
+- `runtime-coordination`: a pergunta do colega chega ao Chief como cartão, não como linha "needs your input".
+- `room-sessions`: conversa privada não posta em sala; o pedido vem de outra sala. `voice-notes`, igual.
+- `spend-cap-api`: o aviso de gasto vai sem conversa (`threadId: ""`), decidido em `server/index.ts:1211` (quem pode ver gasto não precisa poder ler a conversa); vai só a quem tem `usage.manage`, e o teste já afirma que o membro não o recebe.
+- `usage-traces`: a origem é `person`, não `owner`. `turn-clock`: ignora só o aviso "These parts of your instructions changed" antes do carimbo.
+- `tool-scope` e `thread-only-model-pick`: o cliente pareado virou um membro com o bot compartilhado, que lê o bot; no segundo, `/model` é exercitado em bot de uma conversa só.
+- `thread-page-frames`: a sala recebe um segundo quadro sem página (audiência); conta-se o quadro com página.
+- `tested-ai` e os demais com servidor próprio: a pessoa é o dono semeado, pela sessão.
+
+- `thread-aware-bots`: a pergunta do colega avisa na conversa do Chief da pessoa (título "Sage has a question", com cartão de opções), não na conversa de Sage, onde o cartão continua; o link do aviso muda de destino. No caso do colega, os dois primeiros bots são de todos e o terceiro só dos administradores, com os mesmos 403.
+- `trust-controls`: o membro é uma pessoa semeada, e os bots que ele tenta mudar são vistos por ele (o teste afirma que ele os vê antes de ser recusado). Fatos de equipe são propostos numa sala do bot, porque conversa privada não publica no modo servidor.
+- `steer-e2e`: conversa privada é de uma pessoa só, então os casos de fila privada são do dono; nas salas, orientar um turno também, porque a fala de outra pessoa espera a vez (403 `waits_its_turn`). A segunda pessoa (membro) fica no caso da rajada de imagens, que agora afirma o autor. O caso `followUp: queue` desliga a tela do bot.
+- `vps-routing`, `steer-queue`, `speech-generation`: só a sessão do dono.
+
+### Q318 (pareamento → sessão)
+
+Já existe; nada foi escrito. Lido, não rodado aqui: sem sessão, 401 em toda rota (`server/identity/server-mode.e2e.test.ts`, "opens only the public routes…"); com a sessão, é a pessoa (`routes.e2e.test.ts`, "sets up the owner…"; `per-person.e2e.test.ts`, autor das falas); sessão encerrada volta a 401 (`routes.e2e.test.ts`, "ends a session on logout…"; `per-person.e2e.test.ts`, pessoa desativada).
+
+### Diferenças para o preparo
+
+- `trust-controls`, `vps-routing` e `steer-e2e` ficaram mistos ou pediram pessoa semeada além do que o preparo previa; `surface-pins` não migrou.
+- `speech-generation` estava em "não migra" [?]; pelo critério do M1 §3.2 o módulo fica, então migrou. `self-hosted-speaker-labels` não migra.
+
+### Notas
+
+- `verification-fixture.e2e`: o caso das CLIs falha igual nos dois modos nesta VM (`deepseek` lido como disponível); o teste não foi ajustado. No modo servidor falha também o caso do bot inicial (dois bots). Decide o CI.
+- O servidor do fixture uma vez não ficou saudável (`thread-aware-bots`; a saída parou na linha `processes:`), e o segundo servidor de `usage-attribution` parou depois de `bot box: off`. Passou na repetição; causa não achada.
+- Nenhum teste cobre a recusa `waits_its_turn` à fala de outra pessoa numa sala (achado ao migrar `steer-e2e`); não foi escrito.
+- `teammate-follow-ups.e2e`, caso F4: falhou uma vez por tempo com o arquivo inteiro e passou nas duas repetições; uma vez o fixture não semeou o bot inicial (401), sem log guardado.
+
+### Pendências antes do 4b
+
+- Equivalente de `DMZ_LOOPBACK_TRUST=service` (não é desta executora).
+- A recusa de `onBehalfOf` a membro só existe na rota guardada, que o modo servidor não tem; sai com ela.
+- As três garantias que só rodavam em bloco local têm prova no modo servidor (abaixo).
+
+### Provas antes do 4b (no modo servidor)
+
+Na branch `dev/2026-12-14-26-p3c-fim-b`, a partir de `85960623`. Nenhum produto mudado; nenhum defeito encontrado.
+
+- Envio por app conectado com escopo mudado ou turno revogado depois da aprovação e antes do upload: nada sobe nem é enviado (`trust-controls.e2e`, 2 casos). Sobe aqui quer dizer o pedido de upload ao Composio: o link que ele devolve está em loopback e o servidor o recusa. O envio permitido do mesmo caso faz o pedido, então a ausência dele nos revogados vale.
+- Credencial da conversa só durante o turno: recusada entre turnos, após Stop, após baixar o nível de aprovação e após excluir o bot (`identity/internal-routes.e2e`, "the credential a conversation's turns carry"). O reuso do processo quente com o navegador montado segue só em `session-credentials.e2e` (local).
+- Prévia cancelada contra ação destrutiva no VPS: o caso inteiro passou a rodar no modo servidor (`vps-routing`); só mudou o endereço esperado do visor.
+- Outra prova, fora do pedido: acesso perdido ou sessão encerrada enquanto o corpo de um arquivo chega a `POST /api/attachments`. Não achei teste que cubra (busca por nome nos testes; não verificado se o servidor confere de novo depois do corpo).
+
+### CI do PR #86 (17/12): cinco casos meus que eu não tinha rodado
+
+Correção do registro: os arquivos de `fe9cca74` e `aa0918c3` **não foram todos rodados** antes do commit, e eu os dei como verdes. Rodei os grupos com `--bail`; o Vitest parou nas primeiras falhas e não rodou os demais, e eu não os rodei de novo. O `commit.sh` só conferia catraca, typecheck e lint. A frase "os arquivos do lote rodados na VM", no relatório, era falsa para esses dois commits.
+
+- Rodados depois da junção de `632a2de6`, os 76 arquivos dos dois commits, sem `--bail` e sem retry: falharam os cinco do CI e o caso `#2035` de `verification-fixture` (CLI `deepseek` desta VM).
+- Corrigidos, só em teste: `room-turns-per-member` (bots com departamento criados pelo dono), `stop-stops-helpers` (leituras com a sessão do dono), `webhook-restart` (o servidor reiniciado sobe no modo servidor), `webhook-address` (no modo servidor há um Chief por pessoa: Vera passou a ser criada por Ada, administradora, e é Ada quem faz o passo 6; a asserção é a mesma).
+- **Sem correção, achado C8:** `skills-for-all-bots`.
+
+| Achado | Comportamento | Onde | Afeta respostas |
+| --- | --- | --- | --- |
+| C8 | "coloque esta skill em todos os meus bots" é recusado no modo servidor mesmo com uma pessoa só: `skill_manage` responde "Several people use this server without it being a Team Cloud", e a rota de tela usa a mesma condição | `server/index.ts:807` (`sharedMembership()` sempre verdadeiro com `PER_PERSON`), `server/index.ts:10836`, `server/skills-for-all-bots.ts:42` | **sim**: o bot não faz o que foi pedido |
+
+Registrado como **2026-12-17-27**. O teste voltou inteiro a um bloco local (`serverMode: false`) até a correção. Depois do 4b o recurso deixa de existir se nada mudar.
+
+## PR 3c — executora A
+
+Lote: L5, L8 e `server/runtime-roots.e2e.test.ts`. Só testes e a catraca; nenhum código de produto. 53 arquivos de teste mudados; 35 do lote seguem na `STILL_LOCAL`. O preparo listava 74; a lista foi refeita pela `STILL_LOCAL` sobre o 3b e o 3a.
+
+### Mudanças de sentido ou de montagem
+
+- **Chief inicial não é de ninguém** (mesma família do E1): o relatório de falha ou de travamento só chega a um Chief do dono. `room-coordination` e `runtime-roots` (três casos T12) criam um. Asserções iguais, sobre o Chief criado.
+- **Conversa privada não escreve em sala** (ADR 0011): `room-missing-folder` pede de outra sala.
+- **Revogação** (`room-coordination`, três casos): quem pede passou a ser um membro; o dono alcança tudo o que vê, e o pedido dele nunca é retirado. Depois de revogado, o membro deixa de ver a sala e a pergunta seguinte é do dono. Asserções iguais.
+- `--section` em `new-bot` é do admin, que o token de script não é: o bot é criado pela sessão do dono.
+- `openai-compat-*`, `provider-key-flow`, `presets`: só o mecanismo de entrada.
+- `person-waits` (grupo 2): o cartão entregue avisa na caixa do DmzBot da pessoa, e a asserção passou a exigir `forPerson`, a conversa da caixa e o `needs-you` apontando para o trabalho.
+- `recent-work`: caso novo no modo servidor, "keeps a private chat's work out of a room turn". O caso original fica local no mesmo arquivo. Unidade que já cobria: `host/cloud-team-host.test.ts` (`readableFrom`).
+- Q318: já provado em `server/identity/desktop-token.e2e.test.ts` (recusa de subir sob o desktop; o cabeçalho não dá acesso sem sessão; 403 com sessão). Nada a acrescentar. Pareamento -> sessão é da executora B.
+
+### Achados
+
+- **E1** — no modo servidor, a rotina "Keep an eye on my day" é criada no Chief inicial, que é de ninguém; o resumo cai em conversa que ninguém lê (`proactive-routines`; rebaixar esse Chief e promover o do dono não entregou a rotina em 90 s). Lido, não provado: `proactiveOwner` cai em `mainChief`, que sem bot sem dono devolve o primeiro Chief, possivelmente o de uma pessoa. Afeta respostas: não verificado.
+- **E2** — a fixação automática do navegador depois do primeiro turno muda a parte `[Surface]`, reenviada uma vez (conversa sem rewind: segunda com o aviso, terceira sozinha). Depois de um rewind, o turno retomado leva de novo o bloco por turno inteiro (pastas, pasta só leitura, computador), o que no local não ocorre; a causa não foi verificada. `replay-tool-history` fica local. Afeta respostas: não verificado; custo de tokens.
+- **E3** — no modo servidor toda mensagem de sala tem autor: o hand-off sai como `Owner asked: …`, nunca como não rastreável. O caso "frames room work it cannot trace…" fica em bloco local (a defesa contra envelope forjado só está provada ali nesse arquivo). Afeta respostas: sim, por desenho.
+- **E4** — mensagem de sala enviada com o token de script do dono chega como `Owner: …`, sem `[From an app, through the API · message · information only]`: com sessão, não há carimbo `via: "api"` (`routes/channels.ts`). `openai-tools` fica local inteiro. Afeta respostas: sim, por desenho (lido no código).
+- **E5** — `notification-routing`: 10 de 13 passam no modo servidor (com `threadId` nos envios). Os avisos de pedido de login no meio de sala e de pergunta de colega vão para a caixa do DmzBot da pessoa, não para a sala ou a conversa de trabalho; mudar muda o sentido das asserções. O arquivo fica local; decisão do orquestrador. Afeta respostas: não.
+
+### Arquivos do lote que ficam locais
+
+- Não migram (14, do preparo): `own-home`, `paired-thread-targets-api`, `parent-port`, `phone-claim`, `phone-shared-vm`, `phone-standalone-keys`, `phones-member-routine`, `phones`, `place-move-back`, `place-move`, `place-view`, `places-elsewhere`, `places/place-new-bot`, `places/place-servers`.
+- Desktop, pareamento ou nuvem antiga, **não tentados** (lidos só o bastante para ver a premissa): `parallel-threads` (papel desktop), `person-first` e `published-pages` (dono do desktop), `people-invite` (sign-in do servidor próprio antigo), `remote-sessions` (pareamento), `request-auth` (pareamento e desktop), `headless/connect-existing-file` (pareamento e cabeçalho da CLI), `headless/login` (dono do desktop; `cli-login` fora), `routes/bot-memory` (pareamento e origem cruzada), `openai-compat-vm` (Local VM).
+- Tentados: `person-names` (`/api/me` e pareamento dão 404 no servidor), `org-library` (o relay da biblioteca é do desktop; 404), `postiz` (login e chave em endereço loopback falham; causa não verificada), `openai-boat` (o MCP `computer` não sobe com a nuvem falsa em loopback; causa não verificada), `post-to-room` (quase todo o arquivo posta de conversa privada em sala, recusado por desenho), `proactive-routines` (E1), `replay-tool-history` (E2), `openai-tools` (E4), `notification-routing` (E5), `reply-behaviour` (a captura vai para a camada da pessoa e o arquivo mede a do bot; a rever), `portable-hermes` (`runIf` de Windows, não dá para verificar aqui).
+
+### Blocos locais novos
+
+- `onboarding-model-default`: os dois "rechecks guarded…" (`/messages/guarded` responde 404 `server_mode`). Passo 4.
+- `room-coordination`: E3.
+- `presets`: biblioteca da organização (relay do desktop). Passo 4.
+- `recent-work`: trabalho privado levado à sala (só onde uma pessoa lê os dois).
+- `runtime-roots` T7 e `room-roots` R5: vaga do computador sob o pai desktop, por processo próprio. Passo 4.
+
+### Segurança só em bloco local — pendência antes do 4b
+
+- `proactive-routines`: a cerca read-and-draft ("refuses sends, other apps and drafts…") — E1.
+- `post-to-room`: teto de posts por sala e por turno, anel de três bots, repost idêntico, marca `unattended`, descoberta de salas.
+- `openai-tools`: aprovação negada ou cancelada não executa a ferramenta MCP.
+- `room-coordination`: envelope forjado desarmado (E3).
+- `request-auth`: chaves em argumentos de MCP não saem sem o token do desktop; navegador sem sessão recebe 401.
+- `notification-routing`, `remote-sessions` e `routes/bot-memory` (chat só não mexe na memória): não conferi se há equivalente no modo servidor.
+
+### Verificação
+
+Cada grupo rodado na VM com `--maxWorkers=2` e verde depois da última mudança no arquivo; catraca 13/13, `scripts/ci-scope.test.ts` 228/228, `pnpm lint` e `pnpm typecheck` com exit 0. Nenhum arquivo de teste novo. Suíte ampla e os 53 arquivos de uma vez não rodaram.
+
+Instáveis, cada um passou ao repetir: "did not seed exactly one starter bot (401)" em `question-card-typed-line`, `room-coordination` e `room-roots`; "verification server did not become ready" em `no-dmz-cards` e `openai-tools`.
+
+### Etapa 3 (17/12)
+
+**"did not seed exactly one starter bot (401)": causa no ajudante, corrigida.** `freePortBlock` só sonda a porta; dois vitest na mesma máquina usam as mesmas faixas por worker, outro DmzBot toma a porta antes do `listen`, e o lançador aceitava o `/api/health` dele, onde o dono semeado não existe. Reproduzido com dois processos na mesma faixa: 5 falhas em 120 subidas; depois da correção, 0 em 120. `scripts/control-dmz.ts` só confia no health depois da linha `dmzbot server on <url>` no log do próprio filho e, com `EADDRINUSE` nessa porta, sobe em outra (até 3). Teste novo `server/verification-port-taken.e2e.test.ts`, vermelho com o mesmo erro antes.
+
+**Migrados na etapa 3:** `notification-routing` (13/13; E5: os três avisos exigem `forPerson` e uma conversa do DmzBot da pessoa, a pergunta exige também o `needs-you` no trabalho, e o outro membro da sala não recebe o aviso), `openai-tools` (procedência exige a linha `Owner: …`; aprovação negada ou cancelada igual), `parallel-threads` (menos os dois casos do navegador, desligado no servidor), `person-first`, `openai-compat-vm`, `routes/bot-memory` (caso novo: sem sessão 401/403, membro que não gerencia o bot 403 em cada braço). O `needs-you` não lista pedido de login em nenhum modo: a asserção do login confere o cartão na conversa da sala.
+
+**Segurança que estava só local:**
+- tetos por sala e por turno, anel, repost, recusa de quem não é membro e descoberta de salas: `server/post-to-room-limits.e2e.test.ts`;
+- cerca read-and-draft: `server/read-and-draft-fence.e2e.test.ts`, em rotina criada pela pessoa, sem depender do E1;
+- envelope forjado, no texto do bot e no da pessoa: caso novo em `room-coordination`;
+- aprovação negada ou cancelada: `openai-tools`, migrado;
+- memória: `routes/bot-memory`; stream de sessão encerrada: já em `identity/routes.e2e.test.ts` ("closes the stream of a session that ends, here or by another process").
+
+**Fica sem equivalente no servidor:** a marca `unattended` de `post_to_room` (a conversa de um webhook é privada e não escreve em sala, então não há o que marcar; afeta respostas: não verificado).
+
+**Ficam locais, por premissa:** `request-auth.e2e` (pareamento, token do desktop e servidor de desenvolvimento; Q318 já provado em `identity/desktop-token.e2e`), `remote-sessions` (pareamento), `people-invite` (lista de e-mails do modo local; o servidor usa convite, `identity/routes.e2e`), `published-pages` (acesso de páginas pelo pai desktop), `headless/connect-existing-file` (pareamento), `headless/login` (desktop e `serve`). Passo 4.
+
+**Causas dos dois que falhavam:**
+- `postiz`: `serverFetch` (`server/safe-fetch.ts`) recusa loopback no modo servidor, e o Postiz falso está em `127.0.0.1` ("unreachable"). A trava não mudou. Afeta respostas: não.
+- `openai-boat`: os turnos direto, retido e de sala passam; o turno de rotina chega ao `computer/mcp` sem ator e leva 403 `bots.trust`. É o A8 já registrado (2026-12-14-28). Afeta respostas: sim.
+
+**Achado à parte, igual sem a mudança do lançador:** `server/control-dmz.test.ts` ("launches, drives a real fake-engine turn, and removes only its test data") falha na VM: a lista de motores vem com `deepseek` a mais. Causa não verificada.
+
+### Depois da junção (17/12)
+
+Sobre a junção `85960623`, na branch `dev/2026-12-14-26-p3c-fim-a`.
+
+- **C1 da executora B, corrigido pelo PR #80:** `room-steer-addressee.e2e` passou ao modo servidor. No trabalho delegado, a linha de quem pediu fica `blockedBy: addressee` e vai ao líder; a de outra pessoa leva 403 `waits_its_turn`, e ela não para o trabalho (403 `stop_not_yours`).
+- **Caso que faltava (nota da B):** turno comum de sala pedido por uma pessoa; a outra leva 403 `waits_its_turn` e `stop_not_yours`, o turno termina sem a linha dela, que roda depois em turno próprio. Meta e trabalho repassado já estavam em `identity/room-authorship.e2e` (#80).
+- Nenhum achado novo. O C2 espera o PR da 2026-12-17-01.
+- Verificação: o arquivo 2/2, catraca 13/13 regenerada, lint e typecheck com exit 0.
+
+## Inventário de paridade: modo local → modo servidor
+
+Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada de produto, commit ou push.
+
+**Legenda da prova.** `tabela`: veredito obtido executando `findRoute()` sobre a tabela real (prova a recusa da rota, não o que a tela mostra). `ledger`: visto por e2e ou sonda registrada no ledger da 14-26 (não repeti). `lido`: só leitura do código. Nada foi visto na tela.
+
+**Classes.** (a) retirada aprovada; (b) privacidade ou permissão; (c) perda sem decisão; (d) em correção ou registrada. Onde fiquei na dúvida entre (b) e (c), está em (c) com o porquê.
+
+### (c) Perda sem decisão
+
+| Id | O que a pessoa fazia → o que acontece no servidor | Onde | Prova | Menor correção, tamanho |
+| --- | --- | --- | --- | --- |
+| C-01 | No app de desktop, cuidar da conta → a página Conta mostra a versão local: sem trocar senha ou e-mail, sem sessões e aparelhos, sem tokens de script e sem sair. `IdentityAccount` só aparece no navegador | `src/components/settings/pages/AccountPages.tsx:19,40` | lido | condição `!ctx.desktop` deixar de valer no modo servidor, e rever o bloco local; **pequeno** |
+| C-02 | Cartão do X na página Apps → `GET /api/x/status` não tem regra: 403 `route_undeclared`, também para o dono | `server/routes/x-connector.ts:9`; `src/components/XCard.tsx:63` | tabela + ledger (C3) | uma linha em `route-permissions.ts`; **pequeno** |
+| C-03 | Ligar e usar chamada de voz → `/api/live/*` inteiro pede `providers.manage`; membro comum não abre chamada. Dúvida com (b): a regra é de "área de provedores", sem decisão sobre usar a chamada | `route-permissions.ts:277`; `src/lib/live-call-media.ts:262,308` | tabela | regras `base` para `session`, `call`, `call/end` e `relay`, com o gasto conferido no handler; **pequeno** (segurança a revisar) |
+| C-04 | Ditar ou mandar áudio para transcrição pelo serviço (Fish) → `POST /api/tts/transcribe` pede `server.manage`, enquanto `speak`, `prepare` e `voices` são `base`. Não é a voz local da Q307 | `route-permissions.ts:329`; `src/lib/fish-speech.ts:157` | tabela | regra `base`; **pequeno** |
+| C-05 | Chamada de voz pelo Codex CLI da máquina → `localLiveCodex` só responde com desktop dono do servidor. Dúvida com (a) Q307 ("voz e ditado locais") | `server/live-codex.ts:31-37` | lido | aceitar o Codex `own-auth` da pessoa no servidor; **médio** |
+| C-06 | Foto da pessoa → rota desligada e a tela do modo servidor não tem campo de foto (só nome, e-mail e "Sobre você"). O comentário da tabela não é decisão do usuário | `route-permissions.ts:343`; `src/components/ProfileSettings.tsx:164-184` | lido + tabela | campo de foto sobre `ownProfile`, que já aceita `avatarUrl`; conferir quem mais vê; **médio** |
+| C-07 | Mudar o próprio nome → o nome é o da conta, só exibido; não há rota para a pessoa trocá-lo | `server/routes/me.ts:36`; `ProfileSettings.tsx:164`; `DisplayNameSetting.tsx:14` | lido | rota em `/api/identity/me` e campo na Conta; **pequeno** |
+| C-08 | Resumo do dia e "Keep an eye on my day", pelo DmzBot, sem configurar → todo DmzBot tem pessoa e é excluído de `proactiveOwner`; só um Chief comum recebe, um para o servidor inteiro; sem Chief não há resumo, e com Chief inicial sem dono ninguém lê (E1, ainda a levar ao usuário) | `server/host/proactive-owner.ts:8-16`; `server/host/proactive.ts:268-290`; `server/host/brief.ts:208` | lido (ledger E1) | resumo por pessoa, no DmzBot dela, com as conexões dela (liga com a 13-12); **grande** |
+| C-09 | Vários Chiefs, um por departamento → todo bot tem dono, e o limite vira um Chief por pessoa. Parte volta com a 13-11 (um por unidade), mas a mesma pessoa continuar com um só não está decidido ali | `shared/bot-owner.ts:24-38` | ledger (`team-map-api`, `team-setup.e2e`) | escopo do Chief por dono **e** departamento, dentro da 13-11; **médio** |
+| C-10 | Histórico e desfazer da memória do bot sobre a pessoa e da sala; botão de arrumar → as rotas `journal`, `revert`, `tidy` e `upkeep` só atendem o bot base. A decisão de 17/12 adia ("pedem tela") sem id próprio, e a 16-15 só leva a arrumação automática | `route-permissions.ts:333`; `src/lib/memory.ts:183-248`; `decisions.md:2419` | lido | registrar a mudança com tela; **médio** |
+| C-11 | Dono de um bot, sem `bots.manage`: configurar o próprio bot (memória base, SOUL, skills, histórico e rollback, prompt, visão geral, atividade, avatar gerado) → `/api/bots/*` pede `bots.manage`. Dúvida com (b): a ADR 0011 §3 dá a configuração a `bots.manage`, mas não diz que o dono do próprio bot a perde | `route-permissions.ts:333`; `server/request-auth.ts:691` | tabela | decisão de produto; liberar ao dono no portão por recurso; **médio** |
+| C-12 | Itens do dia a dia num bot, sem `bots.manage`: criar, renomear e apagar projetos (pastas de conversa), apagar passos salvos e tarefas preparadas, "seguir o modelo" nas conversas → mesmo 403 | `src/state/store.tsx:2586-2608`; `src/components/SavedStepsChip.tsx:18` | tabela | linhas `base` com a checagem de dono no handler; **pequeno** |
+| C-13 | Salas, sem `server.manage`: apagar a sala que criou, reordenar salas, segurar a fila (`holds`) → 403 | `route-permissions.ts:328`; `src/state/store.tsx:2536,2699`; `SidebarRoomDrag.tsx:27` | tabela | regra por criador da sala no handler; ordem por pessoa como a dos bots; **pequeno** (ordem: médio) |
+| C-14 | Cancelar o "vou voltar a isso" que o próprio bot marcou; continuar ou soltar depois do limite do provedor → pedem `server.manage` e `providers.manage` | `route-permissions.ts:312,278`; `CheckBackLine.tsx:40`; `lib/limit-resets.ts:47` | tabela | liberar ao dono da conversa; **pequeno** |
+| C-15 | Importar o que já tinha no Claude Code, Codex etc. (skills, ferramentas, instruções) → `/api/setup-import` desligado e a página Importar e exportar some inteira. A Q305 aprovou o backup, não esta importação | `route-permissions.ts:366`; `settings-index.ts` (`transfer`); `ImportSettings.tsx` | lido + tabela | importar por envio de arquivos da máquina da pessoa; **grande** |
+| C-16 | Importar os cookies do próprio navegador para o navegador do bot → depende de `ogb.browserCookies`, fora das 11 chaves | `src/components/browser/cookie-import.tsx:17-19`; `BrowserPanel.tsx:368` | lido | upload de cookies pelo cliente, ou ponte nova (contra a Q324); **grande** |
+| C-17 | Painel nativo do navegador no desktop (e passkeys nele; anexar ao meu Chrome) → sobra a tela transmitida do servidor. Dúvida com (a) Q296 e Q307, que não o nomeiam | `BrowserPanel.tsx:68`; `server/host/browser.ts:162,450,457` | lido | decisão do usuário; a tela transmitida já cobre o uso básico; **grande** se voltar |
+| C-18 | Nível de aprovação "Custom" (restrições escritas pela pessoa) → só muda pelo canal privado do desktop empacotado; no servidor, 403 | `server/routes/bot-patch.ts:614-625`; `useBotSettingsDerived.ts:77`; `thread-approval.tsx:24` | lido | caminho HTTP com `bots.trust`; **médio** (segurança a revisar) |
+| C-19 | Departamento vazio aparece na barra → `GET /api/bots` o omite (a 16-12 trata só de reordenar) | `server/routes/threads.ts:136`; `server/bot-visibility.ts:383` | ledger (C4) | incluir os vazios que a pessoa administra; **pequeno** |
+| C-20 | Apagar conversa numa janela atualiza as outras → nenhum fluxo recebe `thread.deleted` (a 16-08 não o cita; "raiz provável" é hipótese) | `server/bot-visibility.ts:658` | ledger (C7) | decidir a audiência antes de esconder a conversa; **pequeno** |
+| C-21 | Aviso de login no meio da sala e pergunta de um colega levavam à sala ou à conversa → vão para a caixa do DmzBot da pessoa | teste `notification-routing` | ledger (E5) | destino na própria conversa quando a pessoa a lê; **pequeno** |
+
+### (a) Retirada já aprovada
+
+| O que a pessoa fazia | No servidor | Onde | Prova | Pergunta |
+| --- | --- | --- | --- | --- |
+| Celular, app Android, pareamento e códigos | rotas `off` | `route-permissions.ts` (`/api/pair`, `/api/auth/pairing/*`, `/api/phones/*`) | tabela | Q303, Q308 |
+| Nuvem pessoal, lugares, mover bot, computador emprestado, bot-link | rotas `off` | idem (`/api/cloud*`, `/api/places/*`, `/api/shared-computers/*`, `/api/bot-link/*`) | tabela | Q305, Q334 |
+| Backup e restauração do workspace; backups da organização | rotas `off`, feito fora do app | `route-permissions.ts:342`; `ImportExportPage.tsx` | tabela | Q305 |
+| Extensão do Chrome, meetbot, VM local, frota, MCP emprestado | saem | idem | tabela | Q305 |
+| Bot agindo no computador da pessoa: CUA, controle de tela, voz e ditado locais, pasta escolhida na máquina dela | a pasta vira caminho digitado no servidor | `AccessSection.tsx:52`; `RoomWorkingFolder.tsx:19` | lido | Q307, Q296 |
+| Servidor embutido; pacotes macOS, Linux e npm | desktop só cliente | — | — | Q296, Q326 |
+| Registros, diagnóstico, abrir ao iniciar, atualização dentro dos Ajustes | menu nativo | — | — | Q323 |
+| Nome vindo do pareamento | nome da conta | `server/index.ts:773` | lido | Q303 |
+| Chave "age como o dono" | sai | — | — | Q355 |
+
+### (b) Privacidade ou permissão
+
+| O que muda | Onde | Prova | Base |
+| --- | --- | --- | --- |
+| "Sobre você" não entra em sala, e o que se aprende na sala não vai para ele | `server/host/cloud-team-host.ts` (`learnAbout`) | ledger (B3c) | ADR 0011; decisão `#correcoes-antes-do-4b-em-paralelo` |
+| Conversa privada não escreve em sala; Chief só alcança o que o dono dele vê; bot nasce privado | `server/peer-roster.ts:73-155` | ledger (A7) | ADR 0011 |
+| Só `bots.manage` libera o acesso a um bot; o dono não compartilha | `route-permissions.ts` (`/api/bots/:id/access`) | tabela | ADR 0011 |
+| Token de script age como a pessoa (mensagem chega sem a marca de API) | `server/routes/channels.ts` | ledger (E4) | decisão do usuário de 17/12 |
+| Bot não muda ajuste do servidor a pedido de quem não tem `server.manage` | `server/app-settings/host.ts:172` | ledger (A6) | ADR 0012; 17-01 |
+| Dispensar linha do resumo e abri-lo pela presença pedirão `server.manage` (ainda não no código) | `server/routes/today.ts` | lido | Q351 |
+| Áreas administrativas (provedores, Apps e MCP da empresa, cofre, uso, departamentos, biblioteca, modelos de equipe, compartilhar pacote) pedem a permissão do perfil | `route-permissions.ts` | tabela | ADR 0010 |
+| Login do GitHub no servidor pede `server.manage` | idem | tabela | Q352 (vira `connections.own` na 13-12) |
+| Atividade dos Ajustes vira a página Auditoria (`audit.view`) | `DataPages.tsx:29`; `settings-index.ts` | lido | ADR 0010 |
+| DmzBot da pessoa não nasce Chief | `server/default-bot.ts:126` | ledger (B5) | decisão `#respostas-antes-do-4b` |
+| Duas pessoas na mesma conversa privada: não existe | — | ledger | ADR 0011 |
+
+### (d) Em correção ou já registrada
+
+| Diferença | Id | Onde | Prova |
+| --- | --- | --- | --- |
+| Meta de sala e trabalho repassado sem pessoa | 16-07 (entregue) | — | e2e meu |
+| Rotina, controle e itens de conversa ou sala apagada ficam de ninguém | 16-08 | ledger D1, D2, D10 | ledger |
+| Troca de modelo em vários bots dá 409 (e o `PATCH` de um bot com várias conversas, C6) | 16-09 (C6 só em parte) | `server/routes/bot-settings.ts:122` | ledger |
+| Nome vazio na saudação e avisos | 16-10 | D4, D6, D11 | ledger |
+| CSV de uso e auditoria mascarados | 16-11 | D5, D8 | ledger |
+| Reordenar departamento vazio | 16-12 | D3 | ledger |
+| Excluir conversas em massa dá 404 | 16-13 | `server/bot-visibility.ts:456` | ledger |
+| Subida falha com `section-contexts.json` ilegível | 16-14 | A3 | ledger |
+| Captura pendente e arrumação da memória da pessoa e da sala | 16-15 | B8, B3b, A10 | ledger |
+| Lista de fatos aprendidos no perfil | 16-16 | `AboutMeSettings.tsx:46` | ledger |
+| Galeria e edição de avatar desligadas | 16-17 | `server/identity/service.ts:173` | lido no ledger |
+| `dmzbot send` em bot sem dono | 16-18 | B2 | ledger |
+| Publicar página (`publish_page`) | 16-19 (não bloqueia o 4b) | `server/pages/access.ts` | ledger |
+| Preparo do motor ao abrir a conversa; lista de motores lenta | 16-20 | `server/engine-prestart.ts` | ledger |
+| Avisos do DmzBot; folga do teto de gasto | 16-21, 16-22 (entregues) | — | registro |
+| Fim de chamada com bot excluído | 16-23 | A11 | ledger |
+| Diagnóstico, tema e ajustes pedidos ao bot | 17-01 | `server/app-settings/host.ts:103` | ledger (C2) |
+| Notas por conversa | 17-02 | `server/index.ts` (`createThreadScope`) | ledger (C5) |
+| Parar sala cancela a fila dos outros; repasse perde a pessoa no reinício | 17-03 | `server/index.ts:4214` | lido |
+| Rotina e webhook agem sem pessoa | 14-28 | `server/host/turn-actor.ts` | ledger (A8) |
+| Assinaturas e outros provedores no broker; login do plano ChatGPT a partir do código-fonte (A4) | 14-27 (A4 só no ledger) | Q306, Q357 | registro |
+| agent-browser e logins salvos | 14-23 | — | ledger |
+| Conectores de rede | 14-25 | — | registro |
+| Conexões próprias e webhooks sem `bots.manage` | 13-12 | `shared/identity/permissions.ts` (`effectivePermissions`) | lido |
+| Composer visível para quem gerencia sem ler | 14-30 | `ChatView.tsx:742` | registro |
+
+### Itens que o pedido mandou conferir
+
+- "Sobre você" em salas: (b).
+- Histórico e desfazer da memória: C-10.
+- Resumo do dia: C-08; dispensar e abrir: (b) Q351.
+- Publicar página: (d) 16-19.
+- Cartão do X: C-02.
+- Foto: C-06.
+- Backup do workspace: (a) Q305.
+- Importação: C-15 (a de pacotes de bot e de modelos de equipe continua, com permissão).
+- Recuperação de conversa apagada: **não achei diferença**. Não encontrei no produto lixeira nem restauração de conversa em nenhum modo (busca no servidor e nos textos da tela; não é prova de ausência). O que existe é a 16-08 e a 15-12.
+- Vários Chiefs por departamento: C-09.
+- Preparo do motor: (d) 16-20.
+
+### Limites deste inventário
+
+- Nada visto na tela. A varredura de chamadas de `src/` erra o método em parte dos casos; só usei os vereditos reconferidos um a um.
+- "Membro comum" significa alguém sem as permissões administrativas; o que cada perfil da empresa recebe pode mudar o alcance de C-03, C-04 e C-11 a C-14.
+- Não conferi, uma a uma, todas as chaves da ponte `ogb` que saem nem as telas de sites autenticados e de anexos por arrastar.
+
+## Passo 4a.2: módulos usados pelo servidor saem de `electron/` (17/12)
+
+- `data-dir-lease`, `device-link-protocol`, `egress-addresses` e `skill-folder-plan` passam de `electron/` para `shared/`, com os testes; a leitura do endereço do servidor que os dois lados usam fica em `shared/server-origin.mjs`. Só muda o lugar: o desktop os importa de lá.
+- `scripts/testing/electron-import-ratchet.test.ts`: lista fechada dos imports de `electron/` vindos de `server/`, `shared/`, `src/` e `scripts/`; só diminui.
+- A guarda contra chamadas bloqueantes (`electron/cua-launch.test.mjs`) passa a cobrir também `shared/`.
+- Depois de juntar a `main` com o 4a.0: 372 testes em 10 arquivos (catraca, `ci-scope`, tamanho de arquivo, `safe-fetch`, portão de rede, vínculo de aparelhos, textos), limites de camada e typecheck sem erro. A suíte ampla fica no CI.
+- Limite: Windows não verificado (`docs/changes/decisions.md#windows-fora-do-ci`), inclusive os casos de Windows de `data-dir-lease`.
+
+## Passo 4a.1: auth próprio do turno (17/12)
+
+- `RequestAuth` ganha `{ kind: "turn" }`, sem `scopes` nem `trust`, devolvido só pelo ramo da regra `turn` (modo servidor). O portão o recusa (403) fora de `/api/internal/`, mesmo que a tabela e o juiz aceitem. O modo local não muda.
+- Quem o turno representa continua em `turnActors.turnActorOf`; o que ele pode, em `mayTurn`. Nenhuma fonte nova.
+- O filtro de visibilidade de pessoa, no portão do `index.ts`, fica explicitamente fora do turno, como antes: com `viewerFor` cego e sem a exceção, o turno recebia 404 ao ler a própria conversa e os bots das respostas internas ganhavam `yourAccess`.
+- Respondem "não" agora, e antes respondiam "sim" ao auth de serviço (nenhum alcançável por um turno): `trustRefusal`, `mayRunCommands`, `memberDeleteRefusal`, a continuação de trabalho parado (`limit-resume-access`), `PUT /api/config`, criar e alterar bot pelas rotas de pessoa, e a visão do X de quem administra provedores. `team-owners.viewer` deixa de dar `admin` ao turno e mantém `service`.
+- `github/git-credential.ts`: o turno é recusado. A rota não é interna (`server.manage` em `route-permissions.ts`), o turno nunca chega a ela, e ela não passa a usar `mayTurn`.
+- Lido e não corrigido (fora do plano, não testado): no modo servidor o helper de git sem caixa leva sempre 401, porque o segredo dele não é sessão (`server/github/git-credential.ts:55`, `server/identity/route-permissions.ts:347`, `enabled: () => !botBox.enabled()` no `index.ts`).
+
+### Leitores que seguem tratando o turno como o chamador local
+
+Perguntam só "é sessão?". Só rotas de pessoa os alcançam, e o portão não leva o turno a elas. Não endurecidos um a um (decisão da sessão Chefe):
+
+- portões que deixam passar: `host/bot-owner-gate.ts`, `host/bot-access-gate.ts` (chamado no portão também para o turno, e precisa continuar deixando), `host/team-routines.ts` (`justMe`), `routes/pairing-code.ts` (não confere quem pede);
+- sem efeito de permissão (chave, nome, filtro ou "não é pessoa"): `automation-authority`, `bot-delete-refusal`, `email-draft-host`, `mcp-sign-in-cards`, `own-dmzbot`, `own-home`, `person-bot-order`, `person-cards`, `private-records`, `room-reads`, `run-owner`, `team-messages`, `team-presence-host`, `vault-readers`, `voice-access`, `workspace-requester`, `live-call-controller`, `message-media-links`, `new-bot-sharing`, `setup-request`, `side-conversations`, `usage-ledger`, `workspace-backup-http`, e em `routes/`: `bot-link`, `bot-memory`, `bot-settings`, `browser-viewers`, `channels`, `chat-apps`, `computers`, `connectors`, `desktop-viewer`, `extension-login`, `github-sign-in`, `groups`, `identity-admin`, `identity-me`, `instances`, `jobs`, `mcp-servers`, `move-freeze`, `own-sign-in`, `phone-screen`, `pinned-client-thread`, `published-pages`, `routines`, `setup-import`, `setup-import-upload`, `share-computer`, `shared-computers`, `skills-for-all-bots`, `status`, `tasks`, `team-connections`, `threads`;
+- guardas que só restringem o chamador local com bot ocupado (`routes/bot-patch.ts`, `routes/tasks.ts`, `routes/bots-create.ts`) não se aplicariam ao turno;
+- `app-settings/registry.ts` monta um auth de loopback com `admin` para o `app_settings`; não vem do pedido e sai com o 4b.
+
+### Vermelho e verde
+
+- Antes: o auth do turno saía `loopback`/`service`; o portão falso respondia a `/api/config`.
+- Com só o tipo novo: `secretAnswerRefusal` devolvia `null` (liberava o segredo de conversa não compartilhada) e `placeInboxViewer` devolvia `owner`.
+- E2E com `viewerFor` cego e sem a exceção: 404 `no such conversation` em `session-read` da própria conversa.
+- Testes novos: `server/turn-auth.test.ts`, `server/turn-auth-gate.test.ts`, `server/turn-auth-internal.e2e.test.ts`.
+
+### Conferência final do 4a.1
+
+- `pnpm typecheck` limpo; `oxlint --deny-warnings` nos arquivos mudados; `server/index.ts` segue com as mesmas linhas.
+- Unidade: 204 arquivos (com catracas), 202 verdes na primeira corrida. As duas falhas eram a entrada ainda ausente em `ci-scope` e a expectativa antiga do turno; corrigidas e reexecutadas.
+- Ponta a ponta: 79 arquivos antigos e o novo, em lotes. `server/surface-pins.e2e.test.ts` falha nos mesmos 3 testes na base ff8294367e. `group-local-vm` e `prepared-threads` falharam em corridas carregadas e passam sozinhos.
+- Testes antigos alterados: em `request-auth-identity.test.ts`, o turno em modo servidor passa a esperar `{ kind: "turn" }` (o de modo local segue `loopback`). Os demais mudaram só o tipo ou a comparação das montagens, porque `scopes` deixou de existir em todos os membros de `RequestAuth`.
+
+### 4a.1: junção com a main (17/12)
+
+Junção com #107, #111, #112, #114 e #115, sem conflitos; `server/index.ts` segue em 14505 linhas. Leitores de auth que chegaram:
+
+- Recusam o turno por exigirem `session`: `email-draft-host`, `server-connections.pageViewer`, `routes/team-connections.sessionPerson` (e, por ele, `mcp-servers` e `settings-own-apps`), o dono do cartão de login MCP (`mayAuthorize`), `vault-readers.viewer` (sem pessoa e sem time).
+- Ainda o tratam como chamador local, atrás do bloqueio do portão: `routes/mcp-servers.ts` (dono `"loopback"` do login MCP) e `mcp-sign-in-cards.browserFor`.
+- Nenhuma rota `/api/internal/*` lê o auth.
+
+Verde depois da junção: typecheck, lint, `i18n:check`, 46 arquivos direcionados (698 testes, 1 pulado) e catracas e guardas (39 arquivos, 123 testes, 3 todo).
+
+## Passo 4a, lote A: meetbot e extensão do Chrome (17/12)
+
+Branch `dev/2026-12-14-26-p4a-lote-a`, saída da `main` em `795fedeb17`. Commits: `b73f79b999` (meetbot), `d9f041f0a8` (extensão), `cd22ea597b` (skill de documentação) e o que traz este texto. Produto +37/−2726 linhas, testes +45/−1177.
+
+### O que saiu (conferido com `git diff --diff-filter=D`)
+
+- `server/meetings/` (13 arquivos), `server/host/meetings-host.ts`, `server/drivers/agents-meeting-tools.ts`; as 5 linhas `off` internas, as 5 rotas em `outside-fence.ts`, o meetbot no `bundle-server.mjs` e nas catracas.
+- `server/routes/extension-login.ts` e `pair-extension.ts`, com os testes; as linhas `off` `/pair/extension` e `/api/auth/extension-login/*`; o `renew` em `DMZBOT_ROUTES`; a entrada `extensionLogin` de `environment.ts` (o descritor segue com `login: false`).
+
+### Desvios do plano (aceitos pela Chefe)
+
+- `meetings/prompt.ts` era usado no modo servidor: a linha foi para `server/meetings-unavailable.ts`, vale com ou sem Boat e diz que não há notas de reunião neste servidor (antes pedia chave Boat ou DmzBot Cloud). Orçamento do prompt: 296 → 206 bytes; com Boat configurado o turno ganha esses 206.
+- `DMZ_MEETINGS` (`profile.meetings`, `host.meetings`) fica: monta `reset_cloud_computer`. O nome muda no passo 5, com a configuração e o deploy.
+- `shared/meetings.ts` reduzido aos links (`connected-reads.ts` usa `findMeetingLink`).
+- O grupo `meetings` segue em `shared/` e na tela até o 7; o servidor não o oferece, não o cita em "ferramentas desligadas" e ele não tem ferramenta.
+- O plano dizia que a extensão só quebrava o `index.ts`. Quebraram também, e foram ajustados com o que cobriam: `email-signin.test.ts` (saiu o bloco "the one-click page for DmzBot"), `identity/server-mode.e2e.test.ts` (linha `GET /pair/extension`), `environment.test.ts` (casos de `extensionLogin`), `request-auth.test.ts` (linha do `renew`).
+- Fora do plano: `skills/dmzbot-docs/SKILL.md` roteava para `meeting-notes.md` e fazia o bot prometer a função.
+- Testes de `src/` que quebraram: nenhum (typecheck limpo).
+
+### Verificação
+
+- Linha A antes: `turn-prompt-budget` e `browser/extensions`, 5/5; depois, 6/6 (um caso novo, da linha do prompt).
+- Base antes, 9 arquivos tocados: 203/203. Depois: meetbot 19 arquivos (um vermelho só no orçamento, corrigido e reexecutado); extensão 11 e depois 3 arquivos; catracas 15 arquivos, 50/50; skill 4 arquivos, 37/37. `typecheck`, `lint` e `i18n:check` verdes. `server/index.ts`: 14505 → 14504.
+- Vermelho visto: import de `meetings-unavailable.ts` ausente; "Meetings" em "ferramentas desligadas"; rota para `meeting-notes.md` na skill.
+
+### Fica para depois
+
+- Passo 7: `ToolGroupsCard` (grupo `meetings`), chaves `server.meetings.*`, `docs/meeting-notes.md`, `apps/docs`, `ExtensionLoginCard`. `src/lib/ready-bots.ts` (`meeting-notes`) só fala de transcrição e fica como está.
+- Passo 6a: `electron/extension-*` chama as rotas retiradas (modo local).
+- Lote C: `/api/browser/extension-link/*`.
+- `third_party/openmausbot/NOTICE:115` ainda cita `server/meetings/meetbot.ts`; atribuição de licença, não mexi.
+- Sobras sem efeito: a pasta `meetings` em `perf/disk-categories.ts`, o sinônimo "meetings" em `app-settings/registry-bots.ts`.

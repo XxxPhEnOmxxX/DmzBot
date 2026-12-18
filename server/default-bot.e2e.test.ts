@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { childEnv } from "./testing/dmz-env.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type McpServer = { command: string; args: string[]; env: Record<string, string> };
 type Answer = { id: number; result?: { content?: Array<{ text: string }>; isError?: boolean }; error?: { code: number; message: string } };
@@ -31,18 +32,23 @@ async function callTool(server: McpServer, name: string, args: unknown): Promise
 }
 
 it("makes DmzBot a new install's first bot, never deleted, hidden by its switch, with a Chief's tools after the Chief moves on", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const bots = async () => (await api("GET", "/api/bots")).body.bots as any[];
   try {
-    const [maus] = await bots();
-    // The fixture renames its starter; it is still the new install's DmzBot.
-    expect(maus).toMatchObject({ color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    const maus = (await bots()).find((bot) => bot.defaultBot);
+    // The fixture's ownerless starter is a Chief of its own; only the person's bots are under test.
+    const starter = (await bots()).find((bot) => !bot.defaultBot);
+    expect((await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false })).status).toBe(200);
+    // In server mode each person has their own DmzBot, not born as Chief (finding B5): the person makes it Chief.
+    expect(maus).toMatchObject({ color: "chrome", defaultBot: { person: expect.any(String) } });
+    expect(maus.chiefOfStaff).toBeFalsy();
+    expect((await api("PATCH", `/api/bots/${maus.id}`, { chiefOfStaff: true })).status).toBe(200);
     expect(maus.messages.map((message: any) => [message.kind, message.helperIntro])).toEqual([["options", true]]);
 
     const refused = await api("DELETE", `/api/bots/${maus.id}`);
@@ -92,8 +98,10 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
   }
 }, 120_000);
 
+// Local block, leaves with the local mode: the whole feed of a personal install. Server mode is proved in
+// identity/own-dmzbot-notifications.e2e.test.ts.
 it("lets DmzBot read the unread notifications and mark finished work read, not once sign-in members share the workspace, and gives no other bot the tools", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const api = async (path: string) => (await (await fetch(`${fixture.info.url}${path}`, { signal: AbortSignal.timeout(10_000) })).json()) as any;
   const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
   const launch = async (botId: string) => {
@@ -119,7 +127,7 @@ it("lets DmzBot read the unread notifications and mark finished work read, not o
     expect((await callTool(agents, "mark_notifications_read", { ids: "all" })).result?.isError).toBe(true);
 
     // Sign-in members make the workspace shared: the app filters the feed per viewer, which the bot cannot be.
-    const shared = await fetch(`${fixture.info.url}/api/config`, { method: "PUT", headers: { "content-type": "application/json" },
+    const shared = await fetch(`${fixture.info.url}/api/config`, { method: "PUT", headers: { "content-type": "application/json", origin: fixture.info.url },
       body: JSON.stringify({ signIn: { admins: ["boss@example.test"], members: ["ada@example.test"] } }), signal: AbortSignal.timeout(10_000) });
     expect(shared.status, await shared.text()).toBe(200);
     const refused = await callTool(agents, "list_unread_notifications", {});

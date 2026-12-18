@@ -4,10 +4,11 @@
 // turn: whoever asked for a turn stays the same until it ends, whoever else writes in it or answers its cards.
 import type { WorkOrigin } from "../peer-provenance.ts";
 
-/** An author is the person whose routine or webhook started the turn. */
+/** An author is the person whose routine or webhook started the turn; null when it has none now, and the turn is still
+ * the automation's, never a person's request. */
 export type TurnOrigin =
   | { kind: "person"; person: string }
-  | { kind: "author"; person: string }
+  | { kind: "author"; person: string | null }
   | { kind: "handoff"; from: TurnOrigin }
   | { kind: "none" };
 
@@ -42,6 +43,12 @@ export interface TurnRecords {
   root(workId: string): { id: string; threadId: string } | undefined;
   /** Whom the work was handed on for, as saved with it (HandedPeople): all a restart leaves of the chain's first turn. */
   handedFor(workId: string): string | undefined;
+  /** Whoever the routine, webhook or app event behind this run belongs to now (host/automation-authority.ts). */
+  runAuthor?(runId: string): string | undefined;
+  /** The routine whose run began this handed-on work, as the coordinator saved it with it. */
+  routineOfWork?(workId: string): string | undefined;
+  /** Whoever that routine belongs to now. */
+  routineAuthor?(routineId: string): string | undefined;
 }
 
 /** A one-on-one conversation's latest request (index.ts directRequestOwners). */
@@ -49,26 +56,38 @@ type DirectRequest = { generations: ReadonlySet<string>; messageId?: string; aut
 
 export function createTurnActors(records: TurnRecords) {
   const turns = new Map<string, TurnOrigin>();
+  const latest = new Map<string, TurnOrigin>();
   const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
+  /** Who asked for each ended turn, by the engine's own turn id: read after the next turn may have begun. */
+  const ended = new Map<string, string>();
   const handedOn = (person: string | undefined): TurnOrigin =>
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
+
+  const ofRoutine = (routineId: string): TurnOrigin =>
+    ({ kind: "handoff", from: { kind: "author", person: actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })) } });
 
   /** Security invariant: work in a chain acts for whoever the chain's first turn acted for, whatever its own conversation says. */
   function chainOrigin(workId: string): TurnOrigin {
     const root = records.root(workId);
     const from = root && turns.get(keyOf(root.threadId, root.id));
-    if (!from) return handedOn(records.handedFor(workId));
+    if (!from) {
+      // A routine's work stays its routine's after a restart, whatever person was saved with it (2026-12-17-30).
+      const routine = records.routineOfWork?.(workId);
+      return routine ? ofRoutine(routine) : handedOn(records.handedFor(workId));
+    }
     return root.id === workId ? from : { kind: "handoff", from };
   }
 
   function directOrigin(threadId: string, request: DirectRequest, joined: readonly string[]): TurnOrigin {
-    // A routine's or webhook's turn is its author's, and neither records one yet: nobody's.
-    if (request.automation !== undefined || request.automationRunId) return NOBODY;
+    // A routine's, webhook's or app event's turn is its author's; a run with none is nobody's.
+    if (request.automationRunId) return authorOrigin({ createdBy: records.runAuthor?.(request.automationRunId) });
+    if (request.automation !== undefined) return NOBODY;
     for (const earlier of request.generations) {
       const kept = turns.get(keyOf(threadId, earlier));
       if (kept) return kept;
     }
     if (request.origin?.kind === "user" && request.origin.person) return handedOn(request.origin.person);
+    if (request.origin?.kind === "outside" && request.origin.routine) return ofRoutine(request.origin.routine);
     if (!request.messageId) return NOBODY;
     const lines = records.lines(threadId);
     return personOrigin([request.messageId, ...joined].map((id) => lines.find((line) => line.id === id)));
@@ -79,11 +98,34 @@ export function createTurnActors(records: TurnRecords) {
     const key = keyOf(threadId, generation);
     if (!records.enabled || turns.has(key)) return;
     turns.set(key, origin);
+    latest.set(threadId, origin);
     if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
   }
 
   return {
     registerTurnActor,
+    turnEnded(threadId: string, generation: string, turnId: string): void {
+      const origin = turns.get(keyOf(threadId, generation)), person = origin && actorOf(origin);
+      if (!person) return;
+      ended.set(keyOf(threadId, turnId), person);
+      if (ended.size > MAX_TURNS) ended.delete(ended.keys().next().value!);
+    },
+    /** Exactly that turn's asker, or nobody: never a later turn's. */
+    endedTurnActor: (threadId: string, turnId: string | undefined): string | null =>
+      (turnId ? ended.get(keyOf(threadId, turnId)) : undefined) ?? null,
+    /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
+    lastActorOf(threadId: string): string | null {
+      if (!records.enabled) return null;
+      return actorOf(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
+    },
+    /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
+    workActorOf: (workId: string): string | null => (records.enabled ? actorOf(chainOrigin(workId)) : null),
+    /** A turn a routine, webhook or app event began, however many hand-offs later. */
+    byAutomation(threadId: string, generation: string): boolean {
+      let origin = turns.get(keyOf(threadId, generation));
+      while (origin?.kind === "handoff") origin = origin.from;
+      return origin?.kind === "author";
+    },
     turnActorOf(threadId: string, generation: string): string | null {
       const origin = turns.get(keyOf(threadId, generation));
       return origin ? actorOf(origin) : null;

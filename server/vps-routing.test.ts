@@ -21,6 +21,10 @@ import { loadEnvironmentId } from "./environment.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import type { RoutineSchedule } from "../shared/routines.ts";
 import { workerPort } from "./testing/worker-port.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+
+let owner: FixtureOwner | undefined;
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -172,11 +176,12 @@ posixOnly("VPS turn routing e2e (fake ACP fleet + fake docker over SSH)", () => 
   type ApiBody = Record<string, string | boolean | null | RoutineSchedule | { instanceId: string; model: string } | { sshAlias: string } | { timeoutMinutes: number }>;
 
   const api = async (method: string, path: string, body?: ApiBody): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${BASE}${path}`, {
+    const init = {
       method,
       headers: body ? { "content-type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-    });
+    };
+    const res = owner ? await fixtureFetch(`${BASE}${path}`, init, owner.auth) : await fetch(`${BASE}${path}`, init);
     return { status: res.status, body: await res.json() };
   };
 
@@ -192,7 +197,7 @@ posixOnly("VPS turn routing e2e (fake ACP fleet + fake docker over SSH)", () => 
     }
   };
 
-  beforeAll(async () => {
+  async function boot(server: boolean) {
     chmodSync(FAKE_CLI, 0o755);
     home = mkdtempSync(join(tmpdir(), "dmz-vps-routing-"));
     mkdirSync(join(home, ".dmzbot"), { recursive: true });
@@ -248,6 +253,7 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       HOME: home,
       USERPROFILE: home,
+      ...(server ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}),
       DMZ_PORT: String(PORT),
       DMZ_EXTRA_PATH: fakeBin,
       FAKE_DOCKER_DIR: fakeBin,
@@ -277,50 +283,16 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
-  }, 40_000);
+    owner = server ? seedOwner(join(home, ".dmzbot"), BASE) : undefined;
+  }
+  beforeAll(() => boot(true), 40_000);
 
-  afterAll(async () => {
+  const shutDown = async () => {
     await waitForExit(child, { signal: "SIGTERM" });
     await removeTempDir(home);
-  });
+  };
+  afterAll(shutDown);
 
-  it("closes the old viewer on a server switch, opens a fresh tunnel, and renews the idle window when the viewer drops", async () => {
-    const dir = dirname(dockerLog);
-    const template = join(dir, "container.json.tpl");
-    const original = readFileSync(template, "utf8");
-    const container = JSON.parse(original);
-    container[0].Config.Labels[VPS_ENVIRONMENT_LABEL] = loadEnvironmentId(join(home, ".dmzbot"));
-    const unreachable = join(dir, "unreachable.production-vps");
-    try {
-      writeFileSync(template, JSON.stringify(container));
-      expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-      expect((await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: TEST_IDLE_MINUTES } })).status).toBe(200);
-      const { bot } = (await api("POST", "/api/bots")).body;
-      const path = `/api/bots/${bot.id}`;
-      expect((await api("PATCH", path, { computer: "cloud", cloudBackend: "vps" })).status).toBe(200);
-      const oldJoin = await api("POST", `${path}/computer/join?threadId=${bot.threadId}`, {});
-      expect(oldJoin.status).toBe(200);
-      writeFileSync(unreachable, "");
-      expect((await api("PATCH", path, { vpsAlias: "alpha-vps" })).status).toBe(200);
-      const newJoin = await api("POST", `${path}/computer/join?threadId=${bot.threadId}`, {});
-      expect(newJoin.status).toBe(200);
-      expect(newJoin.body.joinUrl).not.toBe(oldJoin.body.joinUrl);
-      const stopped = () => {
-        const log = readFileSync(dockerLog, "utf8");
-        const stopAt = log.lastIndexOf(`ssh://alpha-vps stop ${CONTAINER_ID}`);
-        return stopAt >= 0 && log.slice(stopAt).includes(`ssh://alpha-vps inspect ${vpsContainerName(bot.id)}`);
-      };
-      await new Promise(resolve => setTimeout(resolve, VIEWER_OPEN_MS));
-      const droppedAt = performance.now();
-      process.kill(Number(readFileSync(join(dir, "viewer.pid"), "utf8")));
-      await until(async () => stopped(), "idle stop on the new server", 8000);
-      expect(performance.now() - droppedAt).toBeGreaterThanOrEqual(TEST_IDLE_MS);
-    } finally {
-      rmSync(unreachable, { force: true });
-      writeFileSync(template, original);
-      await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: 480 } });
-    }
-  }, 25_000);
 
   it("idle-stops an already-running desktop on the new server after a per-bot or default-server switch", async () => {
     const dir = dirname(dockerLog);
@@ -469,64 +441,6 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
     }
   }, 30_000);
 
-  it("shares a canceled preview with retries and opens control without racing destructive actions", async () => {
-    expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" });
-    const fixtureDir = dirname(dockerLog);
-    const hold = join(fixtureDir, "hold-capture");
-    const started = join(fixtureDir, "capture-started");
-    const failed = join(fixtureDir, "fail-capture");
-    const captures = () => readFileSync(dockerLog, "utf8").split("\n").filter(line => line.includes("--screenshot-out-file")).length;
-    const path = `/api/bots/${bot.id}/computer`;
-    let retries: Array<Promise<{ status: number; body: any }>> = [];
-    try {
-      writeFileSync(hold, "hold");
-      rmSync(started, { force: true });
-      const before = captures();
-      const cancel = new AbortController();
-      const first = fetch(`${BASE}${path}/screenshot`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: cancel.signal,
-      });
-      await until(async () => existsSync(started), "the pending preview");
-      cancel.abort();
-      await expect(first).rejects.toThrow();
-      retries = [api("POST", `${path}/screenshot`, {}), api("POST", `${path}/screenshot`, {})];
-
-      for (const action of ["provision", "sleep", "remove"]) {
-        const blocked = await api("POST", `${path}/${action}`, {});
-        expect(blocked.status, action).toBe(409);
-        expect(blocked.body.error).toMatch(/preview.*refreshing/);
-      }
-      expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(409);
-      expect((await api("PUT", "/api/config", { vps: { sshAlias: "other-vps" } })).status).toBe(409);
-
-      expect((await api("POST", `${path}/control`, { action: "take" })).status).toBe(200);
-      const joined = await api("POST", `${path}/join`, {});
-      expect(joined.status, JSON.stringify(joined.body)).toBe(200);
-      expect(joined.body.joinUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/vnc\.html#/);
-      expect(captures() - before).toBe(1);
-      rmSync(hold, { force: true });
-      for (const result of await Promise.all(retries)) {
-        expect(result.status).toBe(200);
-        expect(result.body).toMatchObject({ format: "png", png: expect.any(String) });
-      }
-      expect(captures() - before).toBe(1);
-
-      writeFileSync(failed, "fail");
-      const failure = await api("POST", `${path}/screenshot`, {});
-      expect(failure.status).toBe(500);
-      expect(failure.body.error).toMatch(/fixture capture failed/);
-      rmSync(failed, { force: true });
-      expect((await api("POST", `${path}/screenshot`, {})).status).toBe(200);
-    } finally {
-      rmSync(hold, { force: true });
-      rmSync(failed, { force: true });
-      await Promise.allSettled(retries);
-      await api("POST", `${path}/viewer-close`, {});
-      await api("POST", `${path}/control`, { action: "release" });
-    }
-  }, 30_000);
 
   it.each(["cloud", null] as const)("starts a %s turn after a slow preview without reporting preparation failure", async computer => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
@@ -1020,4 +934,109 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       await api("DELETE", `/api/bots/${leaving.id}`);
     }
   }, 30_000);
+
+  it("shares a canceled preview with retries and opens control without racing destructive actions", async () => {
+    expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" });
+    const fixtureDir = dirname(dockerLog);
+    const hold = join(fixtureDir, "hold-capture");
+    const started = join(fixtureDir, "capture-started");
+    const failed = join(fixtureDir, "fail-capture");
+    const captures = () => readFileSync(dockerLog, "utf8").split("\n").filter(line => line.includes("--screenshot-out-file")).length;
+    const path = `/api/bots/${bot.id}/computer`;
+    let retries: Array<Promise<{ status: number; body: any }>> = [];
+    try {
+      writeFileSync(hold, "hold");
+      rmSync(started, { force: true });
+      const before = captures();
+      const cancel = new AbortController();
+      const first = fixtureFetch(`${BASE}${path}/screenshot`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: cancel.signal,
+      }, owner!.auth);
+      await until(async () => existsSync(started), "the pending preview");
+      cancel.abort();
+      await expect(first).rejects.toThrow();
+      retries = [api("POST", `${path}/screenshot`, {}), api("POST", `${path}/screenshot`, {})];
+
+      for (const action of ["provision", "sleep", "remove"]) {
+        const blocked = await api("POST", `${path}/${action}`, {});
+        expect(blocked.status, action).toBe(409);
+        expect(blocked.body.error).toMatch(/preview.*refreshing/);
+      }
+      expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(409);
+      expect((await api("PUT", "/api/config", { vps: { sshAlias: "other-vps" } })).status).toBe(409);
+
+      expect((await api("POST", `${path}/control`, { action: "take" })).status).toBe(200);
+      const joined = await api("POST", `${path}/join`, {});
+      expect(joined.status, JSON.stringify(joined.body)).toBe(200);
+      expect(joined.body.joinUrl).toMatch(/^\/desktop-viewer#target=vps%2F/);
+      expect(captures() - before).toBe(1);
+      rmSync(hold, { force: true });
+      for (const result of await Promise.all(retries)) {
+        expect(result.status).toBe(200);
+        expect(result.body).toMatchObject({ format: "png", png: expect.any(String) });
+      }
+      expect(captures() - before).toBe(1);
+
+      writeFileSync(failed, "fail");
+      const failure = await api("POST", `${path}/screenshot`, {});
+      expect(failure.status).toBe(500);
+      expect(failure.body.error).toMatch(/fixture capture failed/);
+      rmSync(failed, { force: true });
+      expect((await api("POST", `${path}/screenshot`, {})).status).toBe(200);
+    } finally {
+      rmSync(hold, { force: true });
+      rmSync(failed, { force: true });
+      await Promise.allSettled(retries);
+      await api("POST", `${path}/viewer-close`, {});
+      await api("POST", `${path}/control`, { action: "release" });
+    }
+  }, 30_000);
+
+  // Local mode: the viewer's address there is the tunnel on this machine; in server mode the server relays it at /desktop-viewer.
+  describe("in local mode", () => {
+    beforeAll(async () => {
+      await shutDown();
+      await boot(false);
+    }, 60_000);
+
+    it("closes the old viewer on a server switch, opens a fresh tunnel, and renews the idle window when the viewer drops", async () => {
+      const dir = dirname(dockerLog);
+      const template = join(dir, "container.json.tpl");
+      const original = readFileSync(template, "utf8");
+      const container = JSON.parse(original);
+      container[0].Config.Labels[VPS_ENVIRONMENT_LABEL] = loadEnvironmentId(join(home, ".dmzbot"));
+      const unreachable = join(dir, "unreachable.production-vps");
+      try {
+        writeFileSync(template, JSON.stringify(container));
+        expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
+        expect((await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: TEST_IDLE_MINUTES } })).status).toBe(200);
+        const { bot } = (await api("POST", "/api/bots")).body;
+        const path = `/api/bots/${bot.id}`;
+        expect((await api("PATCH", path, { computer: "cloud", cloudBackend: "vps" })).status).toBe(200);
+        const oldJoin = await api("POST", `${path}/computer/join?threadId=${bot.threadId}`, {});
+        expect(oldJoin.status).toBe(200);
+        writeFileSync(unreachable, "");
+        expect((await api("PATCH", path, { vpsAlias: "alpha-vps" })).status).toBe(200);
+        const newJoin = await api("POST", `${path}/computer/join?threadId=${bot.threadId}`, {});
+        expect(newJoin.status).toBe(200);
+        expect(newJoin.body.joinUrl).not.toBe(oldJoin.body.joinUrl);
+        const stopped = () => {
+          const log = readFileSync(dockerLog, "utf8");
+          const stopAt = log.lastIndexOf(`ssh://alpha-vps stop ${CONTAINER_ID}`);
+          return stopAt >= 0 && log.slice(stopAt).includes(`ssh://alpha-vps inspect ${vpsContainerName(bot.id)}`);
+        };
+        await new Promise(resolve => setTimeout(resolve, VIEWER_OPEN_MS));
+        const droppedAt = performance.now();
+        process.kill(Number(readFileSync(join(dir, "viewer.pid"), "utf8")));
+        await until(async () => stopped(), "idle stop on the new server", 8000);
+        expect(performance.now() - droppedAt).toBeGreaterThanOrEqual(TEST_IDLE_MS);
+      } finally {
+        rmSync(unreachable, { force: true });
+        writeFileSync(template, original);
+        await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: 480 } });
+      }
+    }, 25_000);
+  });
 });

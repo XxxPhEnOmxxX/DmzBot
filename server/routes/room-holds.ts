@@ -7,6 +7,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface RoomHoldRouteDeps {
   group(id: string): { dm?: unknown; memberIds: readonly string[] } | undefined;
   setHold(groupId: string, botId: string, held: boolean): WireGroup | null;
+  /** Why this person may not stop what the member is doing now; null when they may. */
+  refusal?(auth: RequestAuth, groupId: string, botId: string): string | null;
   /** A room as this person has read it (a Team Cloud); the room itself anywhere else. */
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
 }
@@ -24,6 +26,9 @@ export function createRoomHoldRoutes(deps: RoomHoldRouteDeps): RouteHandler {
     if (!group) return json(res, 404, { error: "no such room" });
     if (group.dm) return json(res, 400, { error: "members of a bot-to-bot channel cannot be held" });
     if (!group.memberIds.includes(parsed.data.botId)) return json(res, 404, { error: "that bot is not a member of this room" });
+    // Holding ends the member's running turn, so it takes the right to stop that work.
+    const refused = parsed.data.held ? deps.refusal?.(auth, m[1]!, parsed.data.botId) : null;
+    if (refused) return json(res, 403, { error: refused });
     const updated = deps.setHold(m[1]!, parsed.data.botId, parsed.data.held);
     if (!updated) return json(res, 404, { error: "no such room" });
     return json(res, 200, { ok: true, group: deps.groupFor?.(auth, updated) ?? updated });

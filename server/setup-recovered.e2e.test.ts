@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type Task = { threadId: string; activity?: string; busy?: boolean };
 type Bot = { id: string; activity?: string; busy?: boolean; tasks?: Task[] };
@@ -19,7 +20,7 @@ let url = "";
 const signedOut = () => join(script, "signed-out");
 
 const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
   return { status: response.status, body: await response.json() as any };
 };
 const bot = async (id: string) => ((await api("GET", "/api/bots")).body.bots as Bot[]).find((entry) => entry.id === id)!;
@@ -47,7 +48,7 @@ beforeAll(async () => {
     ...process.env,
     FAKE_CLAUDE_SIGNED_OUT_FILE: signedOut(),
     FAKE_CLAUDE_REPLY_FILE: join(script, "reply.txt"),
-  });
+  }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   url = fixture.info.url;
   // A turn that fails would otherwise be carried on by another engine; this test is about the mark itself.
   expect((await api("PUT", "/api/config", { automaticRecovery: { enabled: false } })).status).toBe(200);

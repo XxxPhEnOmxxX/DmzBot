@@ -2,20 +2,33 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import type { TraceDetail, TraceList, TraceNode, TraceTool, TraceTurn } from "../shared/usage-trace.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
+  const response = await fixtureFetch(url + path, { ...options, headers: { "content-type": "application/json" } }, auth);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 const turnsOf = (node: TraceNode): TraceTurn[] => node.kind === "turn" ? [node, ...node.children.flatMap(turnsOf)] : [];
 const toolsOf = (turn: TraceTurn): TraceTool[] => turn.children.flatMap((child) =>
   child.kind === "tool" ? [child] : child.kind === "group" ? child.children.filter((inner): inner is TraceTool => inner.kind === "tool") : []);
 
 it("traces a person's message to the Chief through the teammate it delegated to and the tools that teammate used", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url) as Promise<any>;
+  // A department is not the verbs' to set in server mode.
+  const made = async (name: string, section: string) => {
+    const { bot } = await api("/api/bots", { name, section });
+    return { ...bot, activeTaskId: bot.threadId };
+  };
   try {
-    const chief = (await cli("new-bot", "--name", "Clive", "--section", "Leadership")).bot;
-    const researcher = (await cli("new-bot", "--name", "Researcher", "--section", "Engineering")).bot;
+    const chief = await made("Clive", "Leadership");
+    const researcher = await made("Researcher", "Engineering");
     await api(`/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({
       [chief.id]: { steps: [{ arguments: { bot_ids: [researcher.id], message: "Compare the pricing pages" } }], reply: "Assigned", resumeReply: "Pricing compared" },
@@ -28,7 +41,7 @@ it("traces a person's message to the Chief through the teammate it delegated to 
       const list: TraceList = await api(`/api/usage/traces?from=${today}&to=${today}`, undefined, "GET");
       // A teammate's reply can cost its requester a one-word check (runtime/status-reply.ts), booked like any side job as a root
       // of its own: the person's message is the one root they started.
-      const own = list.roots.filter((one) => one.source === "owner");
+      const own = list.roots.filter((one) => one.source === "person");
       const root = own.length === 1 && !own[0]!.running ? own[0]! : null;
       if (!root) return null;
       const detail: TraceDetail = await api(`/api/usage/traces/${encodeURIComponent(root.id)}?at=${root.startedAt}`, undefined, "GET");
@@ -40,7 +53,7 @@ it("traces a person's message to the Chief through the teammate it delegated to 
     await expect.poll(settled, { timeout: 20_000, interval: 250 }).toBeTruthy();
     const { list, root, detail } = (await settled())!;
     expect(root).toMatchObject({
-      title: "Launch the new pricing page by Friday", source: "owner", timed: true, running: false, errors: 0,
+      title: "Launch the new pricing page by Friday", source: "person", timed: true, running: false, errors: 0,
       bots: [{ id: chief.id, name: "Clive" }, { id: researcher.id, name: "Researcher" }],
     });
     for (const other of list.roots.filter((one) => one.id !== root.id)) expect(other).toMatchObject({ source: "bot", tools: 0, bots: [{ id: chief.id, name: "Clive" }] });

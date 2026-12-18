@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ async function start(extra: NodeJS.ProcessEnv): Promise<{ code: number | null; s
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: dir, USERPROFILE: dir, DMZ_DATA_DIR: join(dir, "data"), DMZ_PORT: String(await freePortBlock([0, 1])),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       ...extra,
     },
     stdio: ["ignore", "ignore", "pipe"],

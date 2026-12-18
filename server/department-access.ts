@@ -85,7 +85,7 @@ export function inDepartment(email: string | undefined | null, section: string |
 /** Who may open a department's own group: the owner and admins, and anyone on that department's list; never someone who
  * only sees a bot filed there. */
 export function mayOpenDepartmentGroup(auth: RequestAuth, section: string): boolean {
-  if (auth.kind === "loopback") return auth.trust !== "service";
+  if (auth.kind !== "session") return auth.kind === "loopback" && auth.trust !== "service";
   if (may(auth, "bots.manage")) return true;
   return auth.session.membershipAuthority === "team" && inDepartment(auth.session.email, section);
 }
@@ -132,7 +132,7 @@ export function withDepartmentLevel(shared: BotAccessLevel, bot: DepartmentBot, 
  * Security: the routes this guards are client-scoped (request-auth.ts), so this is their only gate. General ("") has no
  * Lead, and nothing wider (renaming or deleting a department, the coordination policy) is ever a Lead's. */
 export function mayManageDepartment(auth: RequestAuth, section: string): boolean {
-  if (auth.kind === "loopback") return auth.trust !== "service";
+  if (auth.kind !== "session") return auth.kind === "loopback" && auth.trust !== "service";
   if (may(auth, "bots.manage")) return true;
   return auth.session.membershipAuthority === "team" && leadsDepartment(auth.session.email, section);
 }

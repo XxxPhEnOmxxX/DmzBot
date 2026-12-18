@@ -1,5 +1,6 @@
 // MCP servers from the chat: the mcp_server route for one bot in one conversation, the card a change waits on below Full
 // access, the Sign in card, and the servers as Settings lists them.
+import { parseStoredMcpServer } from "../mcp-registry.ts";
 import { existsSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 
@@ -16,7 +17,7 @@ import { applyMcpChange, otherBotsGiven, showMcpActivity, type InternalMcpDeps }
 import type { BotRecord, Store } from "../store.ts";
 import { workspaceDir } from "../workspace.ts";
 import type { McpConfig } from "./mcp-config.ts";
-import { McpRequestService } from "./mcp-requests.ts";
+import { McpRequestService, type McpCardAnswer } from "./mcp-requests.ts";
 import type { McpServersHost } from "./mcp-servers-host.ts";
 import { createMcpSignInCards } from "./mcp-sign-in-cards.ts";
 import type { SecretCards } from "./secret-cards.ts";
@@ -52,6 +53,11 @@ export function createMcpChat(deps: McpChatDeps) {
   const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, managedPolicy, threadLanguage, answerCardNode, fullAccessForSource, cloudGuestDriven, liveTurnByThread, broadcast } = deps;
   const mcpRequests = new McpRequestService({
     store, language: threadLanguage,
+    // A server on a lent computer is its lender's own answer (routes/internal-mcp.ts act); every other one is the company's.
+    needsManager: ({ name }) => {
+      const parsed = Object.hasOwn(cfg.mcpServers ?? {}, name) ? parseStoredMcpServer(name, cfg.mcpServers![name]) : null;
+      return !(parsed?.ok && parsed.server.runsOn);
+    },
     apply: async (request, fields) => {
       const bot = store.bot(request.botId);
       return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields) : { state: "failed", text: "This bot no longer exists." };
@@ -63,7 +69,10 @@ export function createMcpChat(deps: McpChatDeps) {
   const mcpSignInCards = createMcpSignInCards({
     store, cfg: () => cfg, mcpOAuth,
     personal: () => teamConnections.personMcp(),
-    turnPerson: (threadId) => teamConnections.turnPerson(threadId),
+    // A private chat's card doesn't name its bot; the chat is that bot's.
+    turnPerson: (threadId, botId) => teamConnections.turnPerson(threadId, undefined, botId ?? store.botByThread(threadId)?.id),
+    ownSignInUrl: (name, url) => teamConnections.ownTargets(name, url).signIn,
+    ownPlace: () => (teamConnections.rules ? "in the Apps screen, under My connections" : undefined),
     oauthFor: (person) => teamConnections.people.oauth(person),
     personName: (person) => teamConnections.nameOf(person),
     publicOrigins: deps.publicOrigins,
@@ -74,7 +83,7 @@ export function createMcpChat(deps: McpChatDeps) {
     changed: () => broadcast({ kind: "mcp.changed" }),
   });
 
-  async function resolveAndSendMcp(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean> {
+  async function resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer, ownerReview: boolean): Promise<boolean> {
     const outcome = await mcpRequests.respond(args, ownerReview);
     if (!outcome) return false;
     json(res, outcome.status, outcome.body);
@@ -96,10 +105,18 @@ export function createMcpChat(deps: McpChatDeps) {
       managedBy: mcpManagedBy, policyRefusal: mcpPolicyRefusal, addRefusal: () => managedPolicy.botMcpRefusal(),
       signOut: async (name, url) => { await mcpOAuth.signOut(name, url); broadcast({ kind: "mcp.changed" }); },
       testAs: (name, url) => {
-        const person = teamConnections.turnPerson(threadId, generation);
+        const person = teamConnections.turnPerson(threadId, generation, sender.id);
         return person ? teamConnections.people.connection(person, name, url) : null;
       },
-      redeem: (body, server) => deps.secretCards().redeemMcpServer(body, sender.id, threadId, server),
+      redeem: (body, server, own) => deps.secretCards().redeemMcpServer(body, sender.id, threadId, server, own),
+      ownKey: (name, { person, item, header }) => {
+        // Security: theirs only while this turn is theirs, in their chat, with a bot they let use their connections.
+        if (teamConnections.turnPerson(threadId, generation, sender.id) !== person) return null;
+        return (url) => {
+          teamConnections.scopes.set("mcp", name, "person");
+          teamConnections.people.putKey(person, teamConnections.people.emailOf(person) ?? "", name, { url: teamConnections.ownTargets(name, url).key, header, value: "", vaultItem: item });
+        };
+      },
       addToBotList: (name) => { const bot = store.bot(sender.id); if (bot?.mcpServers) store.patchBot(bot.id, { mcpServers: [...new Set([...bot.mcpServers, name])] }); },
       botAdd: (current, body) => mcpServersHost.botAdd(current, body, sender.id),
       botKeep: (server) => mcpServersHost.botKeep(server, sender.id),

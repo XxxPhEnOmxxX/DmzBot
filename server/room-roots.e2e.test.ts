@@ -8,6 +8,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { createControlClient } from "./control-client.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
@@ -54,7 +55,7 @@ type Responder = { kind: "member"; botId: string } | { kind: "mentions" } | { ki
 
 async function scenario(test: (f: any) => Promise<void>, options: { fake?: Record<string, string>; scripted?: boolean } = {}) {
   const parentEnv: NodeJS.ProcessEnv = { ...process.env, ...options.fake };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: options.scripted !== false });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: options.scripted !== false }, undefined, undefined, undefined, undefined, { serverMode: true });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
   let server: ChildProcess = session.child;
@@ -63,7 +64,7 @@ async function scenario(test: (f: any) => Promise<void>, options: { fake?: Recor
   const restart = async (signal: NodeJS.Signals, extraEnv: Record<string, string> = {}, before?: () => void) => {
     await waitForExit(server, { signal });
     before?.();
-    const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port)), ...extraEnv };
+    const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true }), ...extraEnv };
     const log = openSync(session.info.logPath, "a", 0o600);
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     restarted = true;
@@ -74,15 +75,21 @@ async function scenario(test: (f: any) => Promise<void>, options: { fake?: Recor
   };
   try {
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+      // As the fixture's owner through the proxy: the server takes nobody's request.
+      const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) }, session.auth!);
       const raw = await response.text();
       let parsed: any = raw;
       try { parsed = JSON.parse(raw); } catch {}
       return { status: response.status, body: parsed };
     };
-    const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
-    const bot = async (name: string, section: string) => (await cli("new-bot", "--name", name, "--section", section)).bot;
+    const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+    // A section is the administrator's to set, which the fixture's script token is not: the owner's session makes the bot.
+    const bot = async (name: string, section: string) => {
+      const made = await api("POST", "/api/bots", { name, section });
+      expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+      return { ...made.body.bot, activeTaskId: made.body.bot.threadId };
+    };
     const clive = await bot("Clive", "Leadership");
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, { script: unknown[] }> = { [clive.id]: { script: [] } };
@@ -283,6 +290,7 @@ it("R4 Stop in the room cancels the parked root and stops the card; providing af
   expect((await f.bots()).find((candidate: any) => candidate.id === f.clive.id).busy).toBe(false);
 }), hostTimeout(60_000));
 
+// serverMode: false. R5 is the computer's own seat, under a desktop parent: step 4 of the removal plan takes it.
 // The host desktop fallback exists on macOS and Windows only.
 const itHost = process.platform === "linux" ? it.skip : it;
 itHost("R5 queues a member's root on the computer seat at the wait ceiling, FIFO with a direct root, and continues it when the seat frees", async () => {

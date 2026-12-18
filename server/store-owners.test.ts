@@ -20,8 +20,8 @@ describe("a Team Cloud bot's owner", () => {
     expect(nameFromEmail("marie-claire.dupont@acme.test")).toBe("Marie Claire Dupont");
   });
 
-  it("keeps one Chief per person on a team and one per department everywhere else", () => {
-    expect(chiefScope({ section: "Work", createdBy: ADA })).toBe(`owner:${ADA}`);
+  it("keeps one Chief per department, each owner's apart", () => {
+    expect(chiefScope({ section: "Work", createdBy: ADA })).toBe(`owner:${ADA}|section:Work`);
     expect(chiefScope({ section: "Work" })).toBe("section:Work");
     const store = new Store(selection);
     const adas = store.createBot({ name: "Ada's Chief", createdBy: ADA });
@@ -37,7 +37,7 @@ describe("a Team Cloud bot's owner", () => {
     // Reported to Ada, Bob's Chief would be her second: refused, and nothing changes.
     expect(setReportsTo(store, [bobs.id], ADA)).toEqual({ ok: false, reason: "chief-conflict" });
     expect(store.bot(bobs.id)?.reportsTo).toBe(BOB);
-    // Moving departments never touches a person's Chief.
+    // A move to a department where the person has no Chief keeps the crown.
     expect(store.setBotsSection([another.id], "Product A").ok).toBe(true);
     expect(store.bot(another.id)?.chiefOfStaff).toBe(true);
     // Saved and read back the same way.

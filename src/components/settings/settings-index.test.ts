@@ -197,8 +197,10 @@ describe("search", () => {
 
   describe.each([["Simple", false], ["Advanced", true]] as const)("Import & export in %s", (_mode, advanced) => {
     const owner = fullContext({ advanced });
-    it.each(["grok", "grok bot", "move from"])("puts Move from Grok Bot first for “%s”, with no Advanced tag", (query) => {
-      expect(find(query, owner)[0]).toMatchObject({ entry: { id: "grok-move", page: "transfer", anchor: "grok-move" }, advanced: undefined });
+    it.each(["grok", "grok bot", "move from", "dmzbot mcp"])("finds no Grok Bot move and no DmzBot MCP for “%s”", (query) => {
+      const ids = find(query, owner).map((hit) => hit.entry.id);
+      expect(ids).not.toContain("grok-move");
+      expect(ids).not.toContain("dmzbot-mcp");
     });
 
     it.each(["import", "bring", "export", "backup", "restore"])("lands “%s” on Import & export", (query) => {
@@ -209,7 +211,7 @@ describe("search", () => {
 
     it("finds each row by its natural words", () => {
       const found = (query: string) => find(query, owner).map((hit) => hit.entry.id);
-      expect(found("import")).toEqual(expect.arrayContaining(["page:transfer", "grok-move", "ai-apps", "backup-import", "bring-in"]));
+      expect(found("import")).toEqual(expect.arrayContaining(["page:transfer", "ai-apps", "backup-import", "bring-in"]));
       expect(found("export")).toEqual(expect.arrayContaining(["page:transfer", "backup-export", "take-out"]));
       expect(found("backup")).toEqual(expect.arrayContaining(["backup-export", "backup-import"]));
       expect(first("restore", owner)?.id).toBe("backup-import");

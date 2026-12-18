@@ -1,5 +1,7 @@
 // The real server, the fake Claude CLI and a stub of the Admin's Boat relay, with the call wait and the start budget
 // shortened; disposable home, no network.
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server, type ServerResponse } from "node:http";
@@ -37,11 +39,12 @@ describe("a slow cloud computer start", () => {
   const hold = { provisioning: false, desktop: false, dropLists: 0, refuseCreate: false, limit: null as Record<string, unknown> | null };
   const held: ServerResponse[] = [];
 
+  let owner: FixtureOwner;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
+    const response = await fixtureFetch(base + path, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, owner.auth);
     const parsed = await response.json().catch(() => null) as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(parsed)}`).toBeLessThan(400);
     return parsed;
@@ -153,6 +156,7 @@ describe("a slow cloud computer start", () => {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         DMZ_BOAT_API: `${relayBase}/relay/api/box/v1`,
         DMZ_COMPUTER_CALL_WAIT_MS: String(CALL_WAIT_MS),
@@ -166,6 +170,7 @@ describe("a slow cloud computer start", () => {
       if (child!.exitCode !== null) throw new Error(`the server exited:\n${output}`);
       try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
     }, Boolean, 30_000);
+    owner = seedOwner(data, base);
   }, 60_000);
 
   afterAll(async () => {

@@ -1531,9 +1531,9 @@ which keeps its own activity log.
 **Settings → Usage → Monthly spend limit**
 caps the workspace: once the month's cost reaches it, no bot starts a turn,
 whether a person wrote, a routine fired, a peer asked or a webhook arrived,
-until an admin raises it. A warning shows at a configurable percentage, and
-admins get one in-app notification the first time each month crosses the
-warning and one when it reaches the limit (a new month or a new limit starts
+until someone with the **Usage and limits** permission raises it. A warning
+shows at a configurable percentage, and people with that permission get one
+in-app notification the first time each month crosses the warning and one when it reaches the limit (a new month or a new limit starts
 over).
 
 The figure is every cost in the usage ledger. Claude reports its own cost

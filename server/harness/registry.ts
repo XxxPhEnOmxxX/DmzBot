@@ -589,6 +589,8 @@ export class ProviderRegistry {
       const seed = options.known && this.unread?.has(instance.instanceId) ? this.seeds.get(instance.instanceId) : undefined;
       if (seed) return Promise.resolve(seed);
       const last = options.reuse && this.readsOf.get(instance);
+      // An engine no run has read yet, whose start-up probe is still out, does not hold the whole list.
+      if (options.known && options.reuse && !last && this.unread?.has(instance.instanceId)) return this.readOrChecking(instance, options.reuse.changed);
       if (!options.reuse || !last || last.generation !== this.snapshotGeneration) return this.read(instance);
       // A check that can wait does not run during a turn of this engine or while the machine is pressed: the last answer
       // stands, until it is STATUS_STALE_MS old.
@@ -601,6 +603,15 @@ export class ProviderRegistry {
       }
       return Promise.resolve(last.snapshot);
     });
+  }
+
+  /** The read when it ends within a step of the start-up read; else "still checking", and `changed` once it does end. */
+  private async readOrChecking(instance: ProviderInstance, changed: () => void): Promise<ProviderSnapshot> {
+    let snapshot: ProviderSnapshot | undefined, late = false;
+    await settledOrAfter(this.read(instance).then((read) => { snapshot = read; if (late) changed(); }), START_READ_STEP_MS);
+    if (snapshot) return snapshot;
+    late = true;
+    return { state: "unavailable", busy: true, reason: "Still checking this AI.", reasonCode: { code: "engine-checking", params: {} } };
   }
 
   private async read(instance: ProviderInstance): Promise<ProviderSnapshot> {

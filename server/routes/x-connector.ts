@@ -36,12 +36,14 @@ export function createXConnectorRoutes(deps: XConnectorDeps): RouteHandler {
     if (ctx.path !== X_STATUS_PATH) return PASS;
     if (ctx.method !== "GET") return void ctx.json(ctx.res, 405, { error: "Use GET." });
     const using = deps.credential(), included = deps.included();
-    const usage = included ? await usageFor(included, ctx.url.searchParams.get("refresh") === "1") : null;
+    // Security: on a server the plan's count and the provider's refusal are for who manages providers.
+    const full = ctx.auth?.kind !== "turn" && !(ctx.auth?.kind === "session" && ctx.auth.principal && !ctx.auth.principal.permissions.has("providers.manage"));
+    const usage = full && included ? await usageFor(included, ctx.url.searchParams.get("refresh") === "1") : null;
     const status: XConnectorStatus = {
       using: using ? (using.included ? "included" : "own") : null,
       ownKey: using?.included === false,
       included: included !== null,
-      ...(!included && deps.unavailable() ? { unavailable: true as const } : {}),
+      ...(full && !included && deps.unavailable() ? { unavailable: true as const } : {}),
       ...(usage ? { usage } : {}),
     };
     ctx.res.setHeader("cache-control", "no-store");

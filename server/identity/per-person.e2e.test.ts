@@ -224,8 +224,10 @@ describe("a member's own bot on a server", () => {
     }
   }, 60_000);
 
-  it("is deleted only by who manages bots", async () => {
-    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, diego)).status).toBe(403);
+  // Its owner deletes it too while nobody else uses it (delete-own-bot.e2e.test.ts).
+  it("is deleted by who manages bots, and not by a person who can't see it", async () => {
+    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, ana)).status).toBe(403);
+    expect(await sees(diego)).toBe(true);
     expect((await server.answer("DELETE", `/api/bots/${bot.id}`, carla)).status).toBe(200);
     expect(await sees(carla)).toBe(false);
   }, 60_000);
@@ -576,25 +578,29 @@ describe("a conversation nobody else is in", () => {
     expect(await readers(fromRoom)).toEqual([]);
   }, 180_000);
 
-  it("is the owner's when a routine starts it, and stays theirs when the bot changes hands", async () => {
+  it("is its creator's when a routine starts it, never the owner's, even after the bot changes hands", async () => {
     const mira = (await server.answer("POST", "/api/bots", ana, {}, { name: "Mira" })).body.bot as Bot;
     await useBy(server, manager, mira, { everyone: "chat", people: {} });
     const made = await server.answer("POST", "/api/routines", manager, {}, { name: "Morning", prompt: "Summarise the morning.", botId: mira.id, enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
-    const run = async (owner: string) => {
-      const known = new Set((await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId));
+    const threadsOf = async (cookie: string) => (await botFor(server, cookie, mira.id)).tasks.map((one) => one.threadId);
+    const run = async () => {
+      const known = new Set(await threadsOf(manager));
       const started = await server.answer("POST", `/api/routines/${(made.body.routine as { id: string }).id}/run`, manager);
       expect(started.status, JSON.stringify(started.body)).toBeLessThan(300);
-      const fresh = async () => (await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId).filter((id) => !known.has(id));
+      const fresh = async () => (await threadsOf(manager)).filter((id) => !known.has(id));
       await expect.poll(async () => (await fresh()).length, { timeout: 30_000 }).toBeGreaterThan(0);
       return (await fresh())[0]!;
     };
-    const first = await run(ana);
-    expect(await readers(first)).toEqual(["ana"]);
-    expect((await server.answer("POST", `/api/bots/${mira.id}/interrupt`, ana, {}, { threadId: first })).status).toBeLessThan(300);
+    const first = await run();
+    expect(await readers(first)).toEqual(["manager"]);
+    expect(await threadsOf(ana)).not.toContain(first);
+    expect((await server.answer("POST", `/api/bots/${mira.id}/interrupt`, manager, {}, { threadId: first })).status).toBeLessThan(300);
     await hand(mira, beto);
-    expect([await readers(first), await readers(mira.threadId)]).toEqual([["ana"], ["ana"]]);
-    expect(await readers(await run(beto))).toEqual(["beto"]);
+    expect([await readers(first), await readers(mira.threadId)]).toEqual([["manager"], ["ana"]]);
+    const second = await run();
+    expect(await readers(second)).toEqual(["manager"]);
+    expect(await threadsOf(beto)).not.toContain(second);
   }, 180_000);
 });
 
@@ -861,7 +867,7 @@ describe("Ana, Diego and Carla on one server", () => {
     const me = (who: Person, method = "GET", body: unknown = {}) => server.answer(method, "/api/me", who.cookie, {}, body);
     expect(await me(ana)).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "" } });
     expect(await me(ana, "PUT", { aboutMe: "I close the month." })).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." } });
-    for (const extra of [{ name: "Carla" }, { displayName: "Carla" }, { email: "carla@acme.test" }, { avatarUrl: "" }]) {
+    for (const extra of [{ name: "Carla" }, { displayName: "Carla" }, { email: "carla@acme.test" }, { avatarUrl: "https://example.test/a.png" }]) {
       expect([extra, (await me(ana, "PUT", { aboutMe: "Overwritten", ...extra })).status]).toEqual([extra, 400]);
     }
     expect((await me(ana)).body).toEqual({ name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." });

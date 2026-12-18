@@ -45,10 +45,11 @@ export function judgeRoute(method: string, path: string, caller: Caller): Verdic
   if (rule === "turn") return judgeTurn(method, path, caller, entry);
   if (caller.kind === "stranger" || caller.kind === "turn") return { allow: false, status: 401 };
   if (rule === "account") return caller.credential === "browser" ? { allow: true, entry } : { allow: false, status: 403, code: "permission" };
-  if (rule === "base") return { allow: true, entry };
+  if (rule === "base" || entry.ownerToo) return { allow: true, entry };
   const wanted = needed(rule)!;
-  if (wanted.some((permission) => caller.permissions.has(permission))) return { allow: true, entry };
-  return { allow: false, status: 403, code: "permission", permission: wanted[0] };
+  if (!wanted.some((permission) => caller.permissions.has(permission))) return { allow: false, status: 403, code: "permission", permission: wanted[0] };
+  if (entry.also && !caller.permissions.has(entry.also)) return { allow: false, status: 403, code: "permission", permission: entry.also };
+  return { allow: true, entry };
 }
 
 /** True when the route asks for an administrative permission: what `admin-audit-plan` records when it changes something. */

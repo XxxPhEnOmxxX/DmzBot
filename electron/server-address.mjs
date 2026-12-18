@@ -1,49 +1,14 @@
 // What a person types or pastes to reach a DmzBot server: a pairing link, an address, an address and a code typed
 // apart, or a code on its own. One reader for the desktop's Connect sheet, `dmzbot connect` and the MCP bridge.
+import { allowedServerOrigin, DEFAULT_PORT, EXAMPLE_ADDRESS, isLoopbackHost, isPrivateHost } from "../shared/server-origin.mjs";
 import { isTailnetHost, isTailnetName, sameTailnet, tailnetSuffix } from "./tailnet.mjs";
 
-export { tailnetSuffix };
+export { allowedServerOrigin, DEFAULT_PORT, EXAMPLE_ADDRESS, isLoopbackHost, isPrivateHost, tailnetSuffix };
 
 export const PAIRING_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const PAIRING_CODE_LENGTH = 12;
 const PAIRING_CREDENTIAL = /^dmz_pair_[A-Za-z0-9_-]{43}$/;
-/** The port `dmzbot serve` and the desktop app listen on. */
-export const DEFAULT_PORT = 8799;
-export const EXAMPLE_ADDRESS = `http://192.168.1.20:${DEFAULT_PORT}`;
-
 const bareHost = (host) => String(host ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-
-function ipv4(host) {
-  const parts = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!parts) return null;
-  const octets = parts.slice(1).map(Number);
-  return octets.some((octet) => octet > 255) ? null : octets;
-}
-
-export function isLoopbackHost(host) {
-  const name = bareHost(host);
-  const v4 = ipv4(name);
-  return name === "localhost" || name.endsWith(".localhost") || name === "::1" || (v4 !== null && v4[0] === 127);
-}
-
-/**
- * A host only this machine or a network the person runs can reach: loopback, RFC 1918, CGNAT 100.64/10 (Tailscale),
- * link-local, IPv6 unique-local, `*.ts.net`, `*.local`, `*.home.arpa` and single-label names. Plain http stays on
- * such a network; any other host is the open internet, where http would carry the session in clear.
- */
-export function isPrivateHost(host) {
-  const name = bareHost(host);
-  if (!name) return false;
-  const v4 = ipv4(name);
-  if (v4) {
-    const [a, b] = v4;
-    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
-  }
-  if (/^\d+(\.\d+){0,3}$/.test(name)) return false;
-  if (name.includes(":")) return name === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(name) || /^fe[89ab][0-9a-f]?:/.test(name);
-  if (isLoopbackHost(name) || [".ts.net", ".local", ".home.arpa"].some((suffix) => name.endsWith(suffix))) return true;
-  return !name.includes(".") && /^[a-z0-9-]+$/.test(name);
-}
 
 /** How a saved server is reached, for the line under its name. A MagicDNS name is Tailscale over http too: WireGuard
  * encrypts it. A bare 100.64/10 address may be carrier NAT or another VPN, so it is only a private address. */
@@ -69,17 +34,6 @@ export function tailnetMismatch(origin, activeTailnet) {
   const current = bareHost(activeTailnet);
   if (!targetTailnet || !current || sameTailnet(host, current)) return null;
   return { targetTailnet, activeTailnet: current };
-}
-
-/** An origin a client may talk to: https anywhere, http only on a private network. Everything else is refused. */
-export function allowedServerOrigin(origin) {
-  try {
-    const url = new URL(origin);
-    if (url.username || url.password) return false;
-    return url.protocol === "https:" || (url.protocol === "http:" && isPrivateHost(url.hostname));
-  } catch {
-    return false;
-  }
 }
 
 /**

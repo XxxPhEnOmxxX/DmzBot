@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const TOKEN = "external-runtime-timeout-fixture-0123456789abcdef";
 
@@ -13,14 +14,14 @@ it("answers an external caller's long ask at once and lets it poll the slow peer
   const gate = join(scratch, "finish-peer");
   let fixture: VerificationServer | undefined;
   try {
-    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     const session = fixture;
-    const control = (...args: string[]) => runControlDmz([...args, "--url", session.info.url]) as Promise<any>;
+    const control = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
     const api = async (method: string, path: string, body?: unknown, runtime = false): Promise<any> => {
-      const response = await fetch(session.info.url + path, {
-        method, headers: { "content-type": "application/json", ...(runtime ? { authorization: `Bearer ${TOKEN}` } : { origin: session.info.url }) },
+      const response = await fixtureFetch(session.info.url + path, {
+        method, headers: { "content-type": "application/json", ...(runtime ? { authorization: `Bearer ${TOKEN}` } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
+      }, session.auth!);
       const value = await response.json();
       expect(response.ok, `${method} ${path}: ${JSON.stringify(value)}`).toBe(true);
       return value;

@@ -3,14 +3,15 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import type { WireBot } from "../shared/wire.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("saves, reads and resets facial feature color through the isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const data = await response.json() as { bot: WireBot; bots: WireBot[] };
     expect(response.status, JSON.stringify(data)).toBe(status);
     return data;
@@ -36,12 +37,12 @@ it("saves, reads and resets facial feature color through the isolated HTTP route
 }, 60_000);
 
 it("saves, reads and clears a custom body color through the isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const data = await response.json() as { bot: WireBot; bots: WireBot[] };
     expect(response.status, JSON.stringify(data)).toBe(status);
     return data;
@@ -66,12 +67,12 @@ it("saves, reads and clears a custom body color through the isolated HTTP routes
 }, 60_000);
 
 it("saves, reads and clears each finish through the isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const data = await response.json() as { bot: WireBot; bots: WireBot[]; error?: string };
     expect(response.status, JSON.stringify(data)).toBe(status);
     return data;

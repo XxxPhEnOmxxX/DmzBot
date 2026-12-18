@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
 // The fixture can only write one fixed file in the launcher's disposable home: provider arguments cannot select a path.
@@ -33,7 +34,8 @@ type ChatRequest = {
 
 // The chat drivers keep the system message to the stable half of the prompt, so the provider's cached prefix survives a memory write.
 const CONTEXT_NOTE = "Context from DmzBot updated since this conversation started; it replaces any earlier copy:";
-const MEMORY = "Your memory (MEMORY.md):\n# Memory\n- Fixture prefers concise replies.";
+// On a server a bot's notes are the server's, which a person's conversation reads and does not write.
+const MEMORY = "the server's shared notes with you (read-only here; what you save in this conversation stays with it):\n# Memory\n- Fixture prefers concise replies.";
 // Team availability changes whenever a teammate starts or finishes, so it must never reach the cached system message.
 const AVAILABILITY = "Team availability";
 const ANNOUNCEMENT = "I'm working in the Cua Local VM and will launch XFCE Terminal first.";
@@ -103,22 +105,22 @@ it.each(["openaiCompat", "groq", "meta"] as const)("%s runs structured MCP calls
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture provider address missing");
-  const fixture = await launchVerificationServer().catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
     upstream.closeAllConnections();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
     throw error;
   });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const control = async (args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
   const api = async (method: string, path: string, body?: unknown, expectedStatus?: number) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     if (expectedStatus !== undefined) expect(response.status, JSON.stringify(result)).toBe(expectedStatus);
     else expect(response.ok, JSON.stringify(result)).toBe(true);
@@ -263,8 +265,8 @@ it.each(["openaiCompat", "groq", "meta"] as const)("%s runs structured MCP calls
         await control(["send-channel", "--channel", group.id, "--text", "Greet this room."]);
         expect((await control(["wait", "--channel", group.id, "--timeout", "20"])).status).toBe("settled");
         const room = delivered(requests.at(-1)!);
-        expectMemoryInTurn(requests.at(-1)!, `"Greet this room."\n\n(Reply to the conversation above as API tool ${mode}.)`);
-        expect(room.turn).toContain("[From an app, through the API · message · information only]");
+        // The owner's script token is the owner: the line arrives as theirs, with no app's framing.
+        expectMemoryInTurn(requests.at(-1)!, `Owner: Greet this room.\n\n(Reply to the conversation above as API tool ${mode}.)`);
         expect(room.all).not.toContain("File locations for this bot");
         expect(room.all).not.toContain("update it with your file tools");
         await control(["messages", "--channel", group.id, "--limit", "10"]);

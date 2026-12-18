@@ -71,6 +71,22 @@ describe("starting a new conversation's engine from the bot's last launch", () =
     expect(credentials.get(FIRST)!.get("bot agents")!.token).toBe("a".repeat(48));
   });
 
+  it("keeps the bot's saved launch when a person's turn mounts apps of their own, which are never started ahead", () => {
+    const { prestart, started } = host();
+    prestart.note("claude", firstTurn(), true);
+    const theirs = "33333333-cccc-4ccc-8ccc-333333333333";
+    const own = { command: "node", args: ["proxy.js", "composio"], env: {} };
+    // On its own it is nothing to go by.
+    const alone = host();
+    alone.prestart.note("claude", firstTurn({ integrations: { composioOwn: own } }), true);
+    alone.prestart.threadMade("bot", NEXT);
+    expect(alone.started).toHaveLength(0);
+    prestart.note("claude", firstTurn({ threadId: theirs, integrations: { ...firstTurn().integrations, composioOwn: own } }), true);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    expect(JSON.stringify(started[0])).not.toContain("composioOwn");
+  });
+
   it("keeps a bearer the conversation already holds for the same grants", () => {
     const { prestart, credentials, started } = host();
     credentials.set(NEXT, new Map([["bot agents", { grants: grantsOf(NEXT, "agents", "full"), token: "n".repeat(48) }]]));
@@ -112,7 +128,6 @@ describe("starting a new conversation's engine from the bot's last launch", () =
     ["a turn no person sent", {}, false],
     ["a computer other than this one (a cloud or team computer)", { integrations: { localComputer: { command: "node", args: [], env: {} } } }, true],
     ["dweb", { integrations: { dweb: { url: "http://127.0.0.1:1" } } }, true],
-    ["a team member's own apps", { integrations: { composioOwn: { command: "node", args: ["connector-proxy.js"], env: {} } } }, true],
     ["a guest's confinement", { guestConfined: true }, true],
     ["a tool selection", { toolScope: { servers: [] } }, true],
     ["the person's own Claude MCP configuration", { mcpFromUserConfig: true }, true],
@@ -454,6 +469,27 @@ describe("starting the engine of a conversation a person opens or types in", () 
     setup.prestart.drop(NEXT);
     vi.advanceTimersByTime(OPENED_SETTLE_MS);
     expect(setup.started).toEqual([]);
+  });
+});
+
+describe("on a server, a waiting engine its conversation would no longer start", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("goes with its bearers even when nothing said that access changed, and stays where no sweep is asked", () => {
+    for (const recheckMs of [1_000, undefined]) {
+      const { prestart, credentials, state, dropped, held } = host({ recheckMs });
+      prestart.note("claude", firstTurn(), true);
+      prestart.threadMade("bot", NEXT);
+      expect(held.has(NEXT)).toBe(true);
+      vi.advanceTimersByTime(3_000);
+      expect(dropped).toEqual([]);
+      // The person was deactivated, or lost the bot.
+      state.shape = null;
+      vi.advanceTimersByTime(1_000);
+      expect(dropped).toEqual(recheckMs ? [NEXT] : []);
+      expect(credentials.has(NEXT)).toBe(!recheckMs);
+    }
   });
 });
 

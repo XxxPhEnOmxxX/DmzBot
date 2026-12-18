@@ -4,17 +4,17 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireBot } from "../shared/wire.ts";
 import type { RoutineRun } from "./routines.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("ends a wait follow-up's paused cache window and keeps the person's next turn warm", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: "100000" },
-    undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: "100000" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]);
+  const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const api = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json();
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result as T;
@@ -58,15 +58,14 @@ it("ends a wait follow-up's paused cache window and keeps the person's next turn
 
 it("ends a check-back's cache window without a routine run and re-arms for the next person turn", async () => {
   // The check-backs' clock moves on a minute once the turn has settled (server/testing/check-back-clock-hooks.mjs).
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: "100000", DMZ_TEST_CHECK_BACK_CLOCK: "1" },
-    undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: "100000", DMZ_TEST_CHECK_BACK_CLOCK: "1" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]);
+  const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const api = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json();
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result as T;

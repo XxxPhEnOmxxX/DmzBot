@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { failedTurnTool } from "../../shared/failed-turn.ts";
-import { settingFix, SPEND_LIMIT_REFUSAL } from "../../shared/setting-fixes.ts";
+import { settingFix } from "../../shared/setting-fixes.ts";
 import { failedNoticeTool } from "../chat-notices.ts";
 import { engineFailure } from "../drivers/engine-errors.ts";
+import { AUTO_RETRY_LEAD } from "../incidents.ts";
 import type { Message } from "../store.ts";
 import { createSettingNudges, type NudgeTurn } from "./setting-nudges.ts";
 
@@ -18,7 +19,7 @@ afterEach(() => {
 
 const credits = () => failedTurnTool(engineFailure("OpenRouter", "HTTP 402: Payment Required")!.message);
 const signedOut = () => failedTurnTool("Claude is signed out. Sign in again in Settings → AI to keep using it.", { setup: true });
-const spend = () => failedTurnTool(`${SPEND_LIMIT_REFUSAL} of $5.00 — an admin can raise it under Settings → Spending`);
+const spend = () => failedNoticeTool("chat.notice.spendLimit", { limit: "$5.00" });
 const OWNER: NudgeTurn = { tools: true, owner: true, model: "openrouter/free" };
 
 function fixture(dataDir = mkdtempSync(join(tmpdir(), "nudges-"))) {
@@ -41,6 +42,8 @@ describe("the setting that fixes a failed turn", () => {
     expect(settingFix(failedNoticeTool("chat.notice.modelNoRouteUnnamed", { provider: "OpenCode" }))).toBe("model");
     expect(settingFix(signedOut())).toBe("sign-in");
     expect(settingFix(spend())).toBe("spend-limit");
+    // Only the key marks our own refusal: the English sentence alone, as rows stored before the key had it, is no longer read.
+    expect(settingFix(failedTurnTool("this workspace has reached its monthly spend limit of $5.00 — an admin can raise it under Settings → Spending"))).toBeNull();
     expect(settingFix(failedTurnTool("OpenAI stopped with an error (HTTP 400; OpenAI says: 'You have exceeded your monthly spend limit for this project')."))).toBeNull();
     expect(settingFix(failedTurnTool("the process running this turn's AI ended"))).toBeNull();
     expect(settingFix({ name: "Read a file", ok: false } as never)).toBeNull();
@@ -63,6 +66,15 @@ describe("setting nudges", () => {
     asks(); turn(); failed(credits());
     asks();
     expect(turn()).toBe("");
+  });
+
+  // decisions.md#dmzbot-contido
+  it("count the person's tries only: the automatic retry that failed is the same one again", () => {
+    const { add, asks, failed, turn } = fixture();
+    const retried = () => { add({ role: "user", text: `${AUTO_RETRY_LEAD}, once]` }); expect(turn({ tools: false })).toBe(""); failed(credits()); };
+    asks(); turn(); failed(credits()); retried();
+    asks(); expect(turn()).toBe(""); failed(credits()); retried();
+    asks(); expect(turn()).toContain("your last 2 turns");
   });
 
   it("stay quiet about failures the bot recovered from: a reply since the last failure ends them", () => {

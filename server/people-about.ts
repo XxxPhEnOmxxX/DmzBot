@@ -2,7 +2,7 @@
 // the name and picture they chose, and the address of their verified sign-in). Each is that person's own, read into their
 // own turns and shown to them as "you". The server's one profile (config.json's profile) describes the owner of a My
 // Cloud, and on a team never anyone.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { botAvatarUrlSchema } from "../shared/bot-avatar.ts";
@@ -39,6 +39,8 @@ export interface PeopleAbout {
   write(person: string, aboutMe: string): string;
   profile(person: string): PersonProfile;
   hasProfile(person: string): boolean;
+  /** The picture of every person who set one. */
+  pictures(): string[];
   saveProfile(person: string, patch: PersonProfilePatch): PersonProfile;
 }
 
@@ -77,6 +79,11 @@ export function createPeopleAbout(dataDir: string): PeopleAbout {
       return text;
     },
     profile: readProfile,
+    pictures() {
+      let names: string[] = [];
+      try { names = readdirSync(join(dataDir, "people")); } catch { /* nobody yet */ }
+      return names.filter((person) => PERSON.test(person)).flatMap((person) => readProfile(person).avatarUrl ?? []);
+    },
     hasProfile(person) {
       try {
         return existsSync(profilePath(person));

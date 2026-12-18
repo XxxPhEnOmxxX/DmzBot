@@ -8,6 +8,7 @@ import { afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: VerificationServer | undefined;
 afterEach(async () => {
@@ -17,7 +18,7 @@ afterEach(async () => {
 
 const client = (url: string) => {
   const call = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);
     return { status: response.status, body: await response.json().catch(() => ({})) as any };
   };
   const ok = async (method: string, path: string, body?: unknown) => {
@@ -31,16 +32,16 @@ const outside = async (endpoint: string, key: string, message: string) => {
   const response = await fetch(endpoint, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ message }) });
   return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() as any };
 };
-const newBot = async (url: string, name: string) => (await runControlDmz(["new-bot", "--name", name, "--url", url]) as { bot: { id: string; activeTaskId: string } }).bot;
+const newBot = async (name: string) => (await runControlDmz(["new-bot", "--name", name], { env: fixture!.auth!.env }) as { bot: { id: string; activeTaskId: string } }).bot;
 const replies = async (ok: ReturnType<typeof client>["ok"], threadId: string) =>
   ((await ok("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[]).filter((line) => line.role === "bot" && line.kind === "text").length;
 
 it("stops unattended work at a reached cap with one line each and one notice, keeps the owner's own message running, and resumes when raised", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, logPath } = fixture.info;
   const { call, ok } = client(url);
-  const scout = await newBot(url, "Scout");
-  const other = await newBot(url, "Other");
+  const scout = await newBot("Scout");
+  const other = await newBot("Other");
   const api = await ok("POST", `/api/bots/${scout.id}/bot-api`, { enabled: true });
   const hook = await ok("POST", "/api/webhooks", { name: "New lead", prompt: "Handle the lead.", botId: scout.id });
 
@@ -89,7 +90,7 @@ it("stops unattended work at a reached cap with one line each and one notice, ke
   // In a room too: the owner's line gets its answer from the capped bot.
   const room = (await ok("POST", "/api/groups", { name: "Desk", memberIds: [scout.id, other.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: scout.id } } })).group;
   expect((await call("POST", `/api/groups/${room.id}/messages`, { text: "Scout, are you there?" })).status).toBe(202);
-  await runControlDmz(["wait", "--channel", room.id, "--timeout", "60", "--url", url]);
+  await runControlDmz(["wait", "--channel", room.id, "--timeout", "60"], { env: fixture!.auth!.env });
   const roomLines = (await ok("GET", `/api/threads/${room.threadId}/messages?limit=50`)).messages as any[];
   expect(roomLines.filter((line) => line.role === "bot" && line.kind === "text" && line.from?.botId === scout.id)).toHaveLength(1);
   expect(roomLines.filter((line) => /usage cap/.test(line.tool?.name ?? ""))).toEqual([]);
@@ -111,7 +112,7 @@ it("stops unattended work at a reached cap with one line each and one notice, ke
   expect(stopped.body.error).toContain("Scout’s daily usage cap ($0.01) is reached");
 
   expect((await call("POST", `/api/groups/${room.id}/messages`, { text: "And in here?" })).status).toBe(202);
-  await runControlDmz(["wait", "--channel", room.id, "--timeout", "60", "--url", url]);
+  await runControlDmz(["wait", "--channel", room.id, "--timeout", "60"], { env: fixture!.auth!.env });
   const refusedInRoom = ((await ok("GET", `/api/threads/${room.threadId}/messages?limit=50`)).messages as any[]).filter((line) => /usage cap/.test(line.tool?.name ?? ""));
   expect(refusedInRoom).toHaveLength(1);
   expect(refusedInRoom[0].tool.name).toContain("Scout’s daily usage cap ($0.01) is reached");
@@ -130,10 +131,10 @@ it("stops unattended work at a reached cap with one line each and one notice, ke
 }, hostTimeout(300_000));
 
 it("takes a headless server's caps from the environment, and they win over the saved ones", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", DMZ_USAGE_CAP_DAILY_TOKENS: "1", DMZ_USAGE_CAP_STOPS: "unattended" });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", DMZ_USAGE_CAP_DAILY_TOKENS: "1", DMZ_USAGE_CAP_STOPS: "unattended" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
   const { ok } = client(url);
-  const scout = await newBot(url, "Scout");
+  const scout = await newBot("Scout");
   const api = await ok("POST", `/api/bots/${scout.id}/bot-api`, { enabled: true });
   expect(await ok("PUT", "/api/usage/caps", { stops: "everything", server: { dailyTokens: 1_000_000_000 } }))
     .toMatchObject({ stops: "unattended", server: { dailyTokens: 1_000_000_000 }, env: { stops: true, server: ["dailyTokens"] }, caps: [expect.objectContaining({ id: "server:day:tokens", limit: 1 })] });
@@ -145,11 +146,11 @@ it("takes a headless server's caps from the environment, and they win over the s
 }, hostTimeout(180_000));
 
 it("lets a run that already started carry on when its hand-off comes back after the cap is reached, and the owner's webhook test run", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const { ok } = client(url);
-  const pepper = await newBot(url, "Pepper");
-  const sam = await newBot(url, "Sam");
+  const pepper = await newBot("Pepper");
+  const sam = await newBot("Sam");
   const samGate = join(dataDir, "sam-counts");
   writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
     [pepper.id]: { script: [

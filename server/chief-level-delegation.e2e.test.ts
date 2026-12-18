@@ -4,22 +4,23 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readRegistry } from "./testing/registry.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("starts a thread a Chief opens with a teammate at the Chief's level, and a Chief on Ask raises nobody", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const plans: Record<string, { turns: any[] }> = {};
   const providerTurns = (): any[] => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
+    const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(status);
     return result;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
   const persistedTask = (botId: string, threadId: string) => readRegistry(dataDir).bots
     .find((bot: any) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId);
@@ -38,11 +39,16 @@ it("starts a thread a Chief opens with a teammate at the Chief's level, and a Ch
     expect((await cli("wait", "--bot", chief.id, "--task", threadId, "--timeout", "25")).status).toBe("settled");
     return providerTurns().find(turn => turn.botId === teammate.id)!;
   };
+  // A bot's department is an admin's to set, which the fixture's script token is not: the owner's session makes it.
+  const newBot = async (name: string) => {
+    const { bot } = await api("POST", "/api/bots", { name, section: "Operations" }, 201);
+    return { ...bot, activeTaskId: bot.threadId as string };
+  };
   try {
-    const chief = (await cli("new-bot", "--name", "Clive", "--section", "Operations")).bot;
+    const chief = await newBot("Clive");
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
-    const ada = (await cli("new-bot", "--name", "Ada", "--section", "Operations")).bot;
-    const bea = (await cli("new-bot", "--name", "Bea", "--section", "Operations")).bot;
+    const ada = await newBot("Ada");
+    const bea = await newBot("Bea");
     // Both teammates were set to Ask, below the Full access default.
     for (const teammate of [ada, bea]) await api("PATCH", `/api/bots/${teammate.id}`, { approvalMode: "ask" });
 

@@ -3,17 +3,18 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("a room whose folder was deleted names that folder when work handed there fails, not the bot's settings", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, ["codex"]);
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, ["codex"], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = session.info;
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: session.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
+    const response = await fixtureFetch(url + path, {
       method,
-      headers: { "content-type": "application/json", origin: url },
+      headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, session.auth!);
     const value = await response.json() as any;
     expect(response.ok, `${method} ${path} ${response.status}: ${JSON.stringify(value)}`).toBe(true);
     return value;
@@ -40,7 +41,12 @@ it("a room whose folder was deleted names that folder when work handed there fai
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
       [lead.id]: { steps: [{ arguments: { group_id: room.id, bot_ids: [cliff.id], message: "Draft the launch post.", request_key: "launch" } }], reply: "Assigned", resumeReply: "Done" },
     }));
-    await api("POST", `/api/bots/${lead.id}/messages`, { text: "Get Cliff drafting in the launch room." });
+    // Asked from another room: a private chat writes into no room on a server (PRIVATE_CHAT_ROOM_WRITE).
+    const { group: desk } = await api("POST", "/api/groups", {
+      name: "Desk", memberIds: [lead.id],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } },
+    });
+    await api("POST", `/api/groups/${desk.id}/messages`, { text: "Get Cliff drafting in the launch room." });
 
     const failure = async () => ((await api("GET", `/api/threads/${room.threadId}/messages?limit=100`)).messages as any[])
       .find((m) => m.kind === "activity" && m.tool?.ok === false && m.from?.botId === cliff.id)?.tool.name as string | undefined;

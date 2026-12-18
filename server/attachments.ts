@@ -14,10 +14,10 @@ import { link, open, readFile, stat, unlink } from "node:fs/promises";
 import type { ReadStream } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { FILE_MAX_BYTES, PREVIEW_MAX_BYTES } from "../shared/upload-limits.ts";
-import { placePath } from "./app-settings/places.ts";
 import { DATA_DIR } from "./config.ts";
 import { dropKeptOriginals, dropOrphanKeptOriginals, keepUploadedOriginal, keptOriginalsBytes } from "./attachment-originals.ts";
 import { boxUploadsDir } from "./bot-box/plan.ts";
+import { userErrorThrown, type UserErrorKey } from "./user-errors.ts";
 
 export { FILE_MAX_BYTES, PREVIEW_MAX_BYTES } from "../shared/upload-limits.ts";
 export const ATTACHMENTS_DIR = join(DATA_DIR, "attachments");
@@ -332,10 +332,8 @@ class AttachmentReservation {
       available = ATTACHMENTS_MAX_BYTES - committedBytes() - reservedAttachmentBytes;
     }
     if (available < required) {
-      throw statusError(
-        507,
-        `attachments storage is full (${formatStoreLimit(ATTACHMENTS_MAX_BYTES)} limit)${clearOffered ? `. Clear old attachments in ${placePath("storage")}.` : ""}`,
-      );
+      throw statusRefusal(507, clearOffered ? "serverError.attachments.storageFull" : "serverError.attachments.storageFullNoClear",
+        { limit: formatStoreLimit(ATTACHMENTS_MAX_BYTES) });
     }
     const granted = Math.min(preferred, available);
     reservedAttachmentBytes += granted;
@@ -425,6 +423,13 @@ function statusError(status: number, message: string): Error & { status: number 
   return Object.assign(new Error(message), { status });
 }
 
+/** A refusal a person reads: its English, and the key and values a client words it by in their language. */
+function statusRefusal(status: number, key: UserErrorKey, params: Record<string, string | number>): Error & { status: number } {
+  return Object.assign(userErrorThrown(key, params), { status });
+}
+
+const sizeLimit = (bytes: number) => ({ bytes });
+
 function normalizedMime(mime: string | undefined): string | null {
   const value = mime?.split(";")[0]?.trim().toLowerCase();
   return value || null;
@@ -481,7 +486,7 @@ export async function saveFile(
     throw statusError(400, "content-length must be a non-negative integer");
   }
   if (expectedBytes !== undefined && expectedBytes > FILE_MAX_BYTES) {
-    throw statusError(413, `file exceeds ${FILE_MAX_BYTES} bytes`);
+    throw statusRefusal(413, "serverError.attachments.fileTooLarge", sizeLimit(FILE_MAX_BYTES));
   }
 
   return withUploadLock(uploadId, async () => {
@@ -497,7 +502,7 @@ export async function saveFile(
           : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
         if (chunk.byteLength === 0) continue;
         if (bytes + chunk.byteLength > FILE_MAX_BYTES) {
-          throw statusError(413, `file exceeds ${FILE_MAX_BYTES} bytes`);
+          throw statusRefusal(413, "serverError.attachments.fileTooLarge", sizeLimit(FILE_MAX_BYTES));
         }
         incomingHash.update(chunk);
         bytes += chunk.byteLength;
@@ -528,7 +533,7 @@ export async function saveFile(
           : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
         if (chunk.byteLength === 0) continue;
         if (bytes + chunk.byteLength > FILE_MAX_BYTES) {
-          throw statusError(413, `file exceeds ${FILE_MAX_BYTES} bytes`);
+          throw statusRefusal(413, "serverError.attachments.fileTooLarge", sizeLimit(FILE_MAX_BYTES));
         }
         reservation.ensure(bytes + chunk.byteLength);
         let offset = 0;
@@ -577,7 +582,7 @@ export async function saveNamedAttachment(name: string, chunks: AsyncIterable<Ui
   if (!name || name === "." || name === ".." || name !== basename(name) || name.includes("/") || name.includes("\\")) {
     throw statusError(400, "name must be a filename, not a path");
   }
-  if (expectedBytes !== undefined && expectedBytes > FILE_MAX_BYTES) throw statusError(413, `attachments are limited to ${FILE_MAX_BYTES} bytes`);
+  if (expectedBytes !== undefined && expectedBytes > FILE_MAX_BYTES) throw statusRefusal(413, "serverError.attachments.limitedTo", sizeLimit(FILE_MAX_BYTES));
   ensureAttachmentsDir();
   const path = join(ATTACHMENTS_DIR, name);
   if (statSizeIfFile(path) !== null) {
@@ -585,7 +590,7 @@ export async function saveNamedAttachment(name: string, chunks: AsyncIterable<Ui
     let bytes = 0;
     for await (const chunk of chunks) {
       bytes += chunk.byteLength;
-      if (bytes > FILE_MAX_BYTES) throw statusError(413, `attachments are limited to ${FILE_MAX_BYTES} bytes`);
+      if (bytes > FILE_MAX_BYTES) throw statusRefusal(413, "serverError.attachments.limitedTo", sizeLimit(FILE_MAX_BYTES));
     }
     if (statSizeIfFile(path) === null) throw statusError(409, "The attachment was removed during the retry. Retry the upload.");
     return { stored: false };
@@ -601,7 +606,7 @@ export async function saveNamedAttachment(name: string, chunks: AsyncIterable<Ui
     let bytes = 0;
     for await (const value of chunks) {
       const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-      if (bytes + chunk.byteLength > FILE_MAX_BYTES) throw statusError(413, `attachments are limited to ${FILE_MAX_BYTES} bytes`);
+      if (bytes + chunk.byteLength > FILE_MAX_BYTES) throw statusRefusal(413, "serverError.attachments.limitedTo", sizeLimit(FILE_MAX_BYTES));
       reservation.ensure(bytes + chunk.byteLength);
       await file.write(chunk);
       bytes += chunk.byteLength;
@@ -631,7 +636,7 @@ export function saveImage(bytes: Buffer, mime: string, requestedUploadId?: strin
   if (!ext) throw Object.assign(new Error("unsupported image type"), { status: 400 });
   if (bytes.byteLength === 0) throw Object.assign(new Error("empty image"), { status: 400 });
   if (bytes.byteLength > IMAGE_MAX_BYTES) {
-    throw Object.assign(new Error(`image exceeds ${IMAGE_MAX_BYTES} bytes`), { status: 413 });
+    throw statusRefusal(413, "serverError.attachments.imageTooLarge", sizeLimit(IMAGE_MAX_BYTES));
   }
   const uploadId = validateAttachmentUploadId(requestedUploadId);
   ensureAttachmentsDir();

@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import type { AboutMe } from "./about-me.ts";
 import { parseMemoryEntries, passageMatcher } from "./memory-entries.ts";
-import { clearForgotten, rememberForgotten } from "./profile-learned.ts";
+import { scrubMemoryJournal } from "./memory-journal.ts";
+import { clearForgotten, forgetsPerAudience, rememberForgotten } from "./profile-learned.ts";
 import { isMemorySeed, listMemoryTopics, readMemoryText, updateMemory, workspaceDir, writeMemoryFile, writeMemoryTopic, type MemoryUpdate, type MemoryUpdateResult } from "./workspace.ts";
 
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
@@ -103,7 +104,7 @@ export function botMemoryUpdate(
       return { ok: false, code: "invalid", error: "Only work one person began with their own words can save their preference: ask them to say it in their own chat with you." };
     }
     // Said again now, it holds again, even after the person had it forgotten.
-    clearForgotten(text);
+    clearForgotten(text, layer);
     return { ok: true, preference: opts.prefer.save(text) > 0 ? "saved" : "known", ...(opts.prefer.person ? { person: opts.prefer.person } : {}) };
   }
   if (body.action === "forget") {
@@ -111,14 +112,16 @@ export function botMemoryUpdate(
     const mentions = passageMatcher(passage);
     if (!mentions) return { ok: false, code: "invalid", error: "forget needs old_text: a few words that name what to forget, at least three letters." };
     const forgotten = forgetInNotes(layer, mentions);
-    if (!opts.aboutMe) return { ok: true, forgotten, aboutMe: [] };
-    const aboutMe = opts.aboutMe.forget(layer, mentions);
-    rememberForgotten(passage, mentions);
+    // Server mode: undo must not bring the words back. This layer's journal only, where the forget just removed them.
+    const own = forgetsPerAudience(layer);
+    if (own) scrubMemoryJournal(layer, mentions);
+    const aboutMe = opts.aboutMe?.forget(layer, mentions) ?? [];
+    if (own || opts.aboutMe) rememberForgotten(passage, mentions, layer);
     return { ok: true, forgotten, aboutMe };
   }
   const result = updateMemory(layer, { action: body.action, text: body.text, oldText: body.oldText, ...(body.until !== undefined ? { until: body.until } : {}) } as MemoryUpdate, { source: opts.source });
   // Restore a fact only once it was saved: rejected arguments, a stale old_text,
   // or a failed file write must keep the person's forget request in force.
-  if ((body.action === "append" || body.action === "supersede") && result.ok && typeof body.text === "string") clearForgotten(body.text);
+  if ((body.action === "append" || body.action === "supersede") && result.ok && typeof body.text === "string") clearForgotten(body.text, layer);
   return result;
 }

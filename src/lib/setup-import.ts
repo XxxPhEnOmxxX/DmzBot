@@ -2,7 +2,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api } from "@/state/store";
 import {
-  detectionCount, detectionSources, type SetupDetection, type SetupImportRequest, type SetupImportResult, type SetupSource,
+  detectionCount, detectionSources, type SetupDetection, type SetupImportRequest, type SetupImportResult, type SetupSource, type SetupUploadPreview,
 } from "../../shared/setup-import";
 
 export interface SetupImportClient {
@@ -13,6 +13,17 @@ export interface SetupImportClient {
 export const setupImportApi: SetupImportClient = {
   detect: (signal) => api<SetupDetection>("/api/setup-import", { signal }),
   apply: (request) => api<SetupImportResult>("/api/setup-import", { method: "POST", body: JSON.stringify(request), timeoutMs: 120_000 }),
+};
+
+/** Server mode: the same import from an uploaded .zip, sent again to bring in what was chosen. */
+export interface SetupUploadClient {
+  preview(zip: string): Promise<SetupUploadPreview>;
+  apply(zip: string, chosen: { skills: string[]; botIds: string[]; tools: string[] }): Promise<SetupImportResult>;
+}
+
+export const setupUploadApi: SetupUploadClient = {
+  preview: (zip) => api<SetupUploadPreview>("/api/setup-import/preview", { method: "POST", body: JSON.stringify({ zip }), timeoutMs: 120_000 }),
+  apply: (zip, chosen) => api<SetupImportResult>("/api/setup-import/apply", { method: "POST", body: JSON.stringify({ zip, ...chosen }), timeoutMs: 120_000 }),
 };
 
 /** The desktop app's own window on its own server: never a hosted server, another server it connects to, or a browser. */

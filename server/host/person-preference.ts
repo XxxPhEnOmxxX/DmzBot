@@ -6,6 +6,7 @@
 import type { AboutMe } from "../about-me.ts";
 import { layerId, memberAudience } from "../audience.ts";
 import type { PreferenceTarget } from "../memory-forget.ts";
+import { clearForgotten } from "../profile-learned.ts";
 
 type Turn = { threadId: string; generation: string };
 
@@ -30,7 +31,11 @@ export function createPersonPreference<T extends Turn>(deps: PersonPreferenceDep
         const name = deps.personName(person);
         // Their own layer of this bot, which is how About me finds the person it belongs to.
         const layer = layerId(bot.id, memberAudience(person));
-        return { ...(name ? { person: name } : {}), save: (text) => deps.aboutMe.learn({ botId: layer, botName: bot.name }, [text]) };
+        return { ...(name ? { person: name } : {}), save: (text) => {
+          // Said again by them, wherever they said it, it may be learned about them again.
+          clearForgotten(text, layer);
+          return deps.aboutMe.learn({ botId: layer, botName: bot.name }, [text]);
+        } };
       }
       return deps.userStarted(turn) ? { save: (text) => deps.aboutMe.learn({ botId: bot.id, botName: bot.name }, [text]) } : null;
     },

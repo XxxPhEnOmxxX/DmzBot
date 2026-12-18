@@ -8,6 +8,7 @@ type Pair = (first: string, second: string) => string;
 export interface BriefWords {
   title: string;
   intro: string;
+  introInternal: string;
   needsYou: string;
   nothingNeedsYou: string;
   yourDay: string;
@@ -60,6 +61,7 @@ export interface BriefWords {
 const en: BriefWords = {
   title: "Your brief",
   intro: "I keep an eye on your calendar and email and put what needs you here, once a day and when you come back. Tell me to stop, or what to watch for.",
+  introInternal: "What waits for you and what your routines did. For email and calendar, connect them in Apps → My connections. Pause the routine to stop.",
   needsYou: "Needs you",
   nothingNeedsYou: "Nothing needs you right now.",
   yourDay: "Your day",
@@ -119,6 +121,7 @@ const en: BriefWords = {
 const ptBr: BriefWords = {
   title: "Seu resumo",
   intro: "Fico de olho na sua agenda e no seu e-mail e coloco aqui o que precisa da sua atenção, uma vez por dia e quando você volta. Peça para eu parar ou diga o que observar.",
+  introInternal: "O que espera por você e o que suas rotinas fizeram. Para e-mail e agenda, conecte em Apps → Minhas conexões. Para parar, pause a rotina.",
   needsYou: "Precisa da sua atenção",
   nothingNeedsYou: "Nada precisa da sua atenção agora.",
   yourDay: "Seu dia",

@@ -10,6 +10,7 @@ import type { NeedsYouItem } from "../../shared/today.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import { accountLimit, connectorAccessDecision } from "../../shared/connector-scopes.ts";
 import type { Notification } from "../../shared/notification.ts";
+import type { BrokerAccess } from "../composio.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import type { AppConfig } from "../config.ts";
@@ -29,8 +30,9 @@ import { createBrief, type BriefDeps, type MorningDeps } from "./brief.ts";
 import { WATCH_EVERY_MINUTES, WATCH_INSTRUCTIONS, WATCH_NAME } from "./default-watch.ts";
 import { createHelperSuggestion } from "./helper-suggestion.ts";
 import { createInboxTriage } from "./inbox-triage.ts";
+import { createPersonBriefs, type PeopleForBriefs } from "./person-briefs.ts";
 import { mainChief, proactiveOwner } from "./proactive-owner.ts";
-import { createRoutineChecks, type AccountsHere } from "./routine-checks.ts";
+import { createRoutineChecks, type AccountsHere, type CheckSource } from "./routine-checks.ts";
 import type { ValueKind } from "./value-ledger.ts";
 
 export { WATCH_INSTRUCTIONS, WATCH_NAME } from "./default-watch.ts";
@@ -59,8 +61,8 @@ export interface ProactiveDeps {
   cfg: AppConfig;
   composio: {
     configured(cfg: AppConfig): boolean;
-    connectedServices(cfg: AppConfig): Promise<Record<string, { connected: boolean; pending?: boolean; accounts?: ReadonlyArray<{ id: string; status: string; alias?: string }> }>>;
-    relayMcp(cfg: AppConfig, payload: never, transportSessionId?: string, beforeSend?: () => void, signal?: AbortSignal): Promise<{ status: number; bytes: Uint8Array; transportSessionId?: string }>;
+    connectedServices(cfg: AppConfig, as?: BrokerAccess): Promise<Record<string, { connected: boolean; pending?: boolean; accounts?: ReadonlyArray<{ id: string; status: string; alias?: string }> }>>;
+    relayMcp(cfg: AppConfig, payload: never, transportSessionId?: string, beforeSend?: () => void, signal?: AbortSignal, as?: BrokerAccess): Promise<{ status: number; bytes: Uint8Array; transportSessionId?: string }>;
     connectionChanges?(): number;
     connectionStartedAt?(): number | null;
   };
@@ -91,14 +93,27 @@ export interface ProactiveDeps {
   /** A new Cloud's first look, confined like a read-and-draft run. */
   look?: ReadAndDraftDeps["look"];
   morning?: MorningDeps;
+  /** Server mode: a brief for each person, and none shared by the place. */
+  people?: PeopleForBriefs;
+  /** Server mode: whose own connected apps a routine reads. Absent there, routines read no one's. */
+  own?: {
+    /** The author, when this routine is theirs to read with (host/own-routine.ts). */
+    person(routine: Routine, firedBy?: string): string | null;
+    /** How a request is made as that person, while their apps serve this bot; null otherwise. */
+    apps(person: string, botId: string): Installation | null;
+  };
 }
+
+/** The connected apps one request is made to: the place's, or a person's own. */
+type Installation = { cfg: AppConfig; as?: BrokerAccess };
 
 export function createProactive(deps: ProactiveDeps) {
   const { store, cfg, composio } = deps;
-  const reads = createConnectedReads({
+  const readsOver = (at: () => Installation | null) => createConnectedReads({
     connected: async () => {
-      if (!composio.configured(cfg)) return null;
-      const services = await composio.connectedServices(cfg);
+      const here = at();
+      if (!here) return null;
+      const services = await composio.connectedServices(here.cfg, here.as);
       return Object.fromEntries(READ_APPS.map((app) => [app, services[app]?.connected === true || (services[app]?.pending === true && "pending")])) as Record<ReadApp, boolean | "pending">;
     },
     // Several accounts of one app: read the newest active one, as Composio refuses a read that names none. A bot limited
@@ -106,7 +121,8 @@ export function createProactive(deps: ProactiveDeps) {
     // names the first anyway, so it is refused rather than run as another account, also while the lookup fails.
     accounts: async (botId) => {
       const scopes = botId ? store.bot(botId)?.connectorScopes : undefined;
-      const services = await composio.connectedServices(cfg);
+      const here = at();
+      const services = here ? await composio.connectedServices(here.cfg, here.as) : {};
       return Object.fromEntries(READ_APPS.flatMap((app) => {
         const active = (services[app]?.accounts ?? []).filter((one) => /^active$/i.test(one.status)).map((one) => one.id);
         const allowed = accountLimit(scopes, app);
@@ -121,14 +137,22 @@ export function createProactive(deps: ProactiveDeps) {
         return allowed ? [[app, allowed[0]!]] : [];
       }));
     },
-    relay: (payload, session, signal) => composio.relayMcp(cfg, payload as never, session, undefined, signal),
+    // Asked again at every request: what was someone's to read may no longer be.
+    relay: async (payload, session, signal) => {
+      const here = at();
+      if (!here) throw new Error("these connected apps are not read here");
+      return composio.relayMcp(here.cfg, payload as never, session, undefined, signal, here.as);
+    },
   });
+  const place = (): Installation | null => (composio.configured(cfg) ? { cfg } : null);
+  const reads = readsOver(place);
 
   /** Each read app's accounts here, as a routine's checks pick from them: the active ones newest first, every one, and the
    * bot's own account limit. */
-  const accountsHere = async (botId: string): Promise<Partial<Record<ReadApp, AccountsHere>>> => {
+  const accountsOver = (at: () => Installation | null) => async (botId: string): Promise<Partial<Record<ReadApp, AccountsHere>>> => {
     const scopes = store.bot(botId)?.connectorScopes;
-    const services = await composio.connectedServices(cfg);
+    const here = at();
+    const services = here ? await composio.connectedServices(here.cfg, here.as) : {};
     return Object.fromEntries(READ_APPS.map((app) => {
       const listed = services[app]?.accounts ?? [];
       const allowed = accountLimit(scopes, app);
@@ -138,15 +162,28 @@ export function createProactive(deps: ProactiveDeps) {
     }));
   };
 
-  /** Connected apps are on for this bot, and its own app switches and tool grants let it read this app. */
-  function mayRead(botId: string, app: ReadApp): boolean {
+  /** The bot's own app switches and tool grants let it read this app. */
+  function botAllows(botId: string, app: ReadApp): boolean {
     const bot = store.bot(botId);
-    if (!bot || bot.composio === false || !composio.configured(cfg)) return false;
+    if (!bot || bot.composio === false) return false;
     const slug = READ_SLUG[app];
     // Its reads name one of its allowed accounts (accounts above), so the check names one too.
     const account = accountLimit(bot.connectorScopes, app)?.[0];
     return connectorAccessDecision(bot.connectorScopes, [{ slug, ...(account ? { account } : {}) }], [...READ_APPS]).ok && evaluateConnectorTools([slug], bot.connectorTools, [...READ_APPS]).allowed;
   }
+  const mayRead = (botId: string, app: ReadApp): boolean => composio.configured(cfg) && botAllows(botId, app);
+  /** Security invariant: on a server a routine reads its author's apps or nobody's, never the place's. */
+  const sourceFor = (routine: Routine, firedBy?: string): CheckSource => {
+    const whose = () => {
+      const held = deps.routines();
+      const now = held ? held.routineById(routine.id) : routine;
+      return (now && deps.own?.person(now, firedBy)) ?? null;
+    };
+    const person = whose();
+    const at = () => (person && composio.configured(cfg) && whose() === person ? deps.own!.apps(person, routine.botId) : null);
+    return { owner: person, reads: readsOver(at), accounts: accountsOver(at), mayRead: (botId, app) => at() !== null && botAllows(botId, app),
+      dismissedFrom: () => (person ? people?.dismissedFrom(person) ?? [] : []), ...(person ? { timeZone: () => people?.timeZone(person) } : {}) };
+  };
   const fenced = (routine: Routine): boolean => {
     const bot = store.bot(routine.botId);
     const selection = bot && (deps.routineModel?.(routine) ?? bot.modelSelection);
@@ -179,6 +216,28 @@ export function createProactive(deps: ProactiveDeps) {
     prepped: () => deps.counted?.("prepped", 1),
     ...(deps.morning ? { morning: deps.morning } : {}),
   });
+  const people = deps.people && createPersonBriefs({
+    ...deps.people, dataDir: deps.dataDir, store, routines: deps.routines, runs, mainThread: deps.mainThread, everyMinutes: WATCH_EVERY_MINUTES,
+    ...(deps.ideas ? { ideas: deps.ideas } : {}),
+    own: (routine) => {
+      const source = sourceFor(routine);
+      const reads = () => READ_APPS.some((app) => source.mayRead(routine.botId, app));
+      return {
+        // A lookup that failed is not "nothing connected": the card does not ask them to connect again.
+        connected: () => source.reads.connected().then((found) => READ_APPS.some((app) => found?.[app] === true && source.mayRead(routine.botId, app)), reads),
+        session: () => (reads() ? source.reads.session(routine.botId, checks.inUse(routine.id)) : null),
+        address: () => checks.address(routine.id),
+      };
+    },
+    create: (own) => createBrief({
+      store, dataDir: deps.dataDir, threadBusy: deps.threadBusy, engineName: deps.engineName, hostTimeZone: deps.hostTimeZone, language: () => cfg.language,
+      notify: (bot, threadId, detail) => deps.notify(briefNotification(bot, threadId, detail)),
+      failRun: (runId, why) => deps.routines()?.rejectResult(runId, why),
+      keep: (key) => checks.commit(key),
+      items: (key) => checks.items(key),
+      ...own,
+    }),
+  });
   const inbox = deps.helpers ? createInboxTriage({ ...deps.helpers, config: () => cfg }) : undefined;
   const suggestion = createHelperSuggestion({
     store, dataDir: deps.dataDir, owner, mainThread: deps.mainThread, threadBusy: deps.threadBusy,
@@ -186,8 +245,9 @@ export function createProactive(deps: ProactiveDeps) {
     settled: () => deciderEnabled(cfg) || cfg.decider?.enabled === false || cfg.decider?.provider === "off",
   });
   const checks = createRoutineChecks({
-    dataDir: deps.dataDir, reads, accounts: accountsHere, mayRead, fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom,
+    dataDir: deps.dataDir, reads, accounts: accountsOver(place), mayRead, ...(deps.people ? { sourceFor } : {}), fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom,
     report: async (found) => {
+      if (people && found.routine.deliver === "brief") return people.report(found);
       await brief.report(found);
       if (found.gmail) suggestion.consider({ gmailConnected: found.gmail.connected, ...(found.gmail.address ? { inbox: found.gmail.address } : {}) });
     },
@@ -199,14 +259,14 @@ export function createProactive(deps: ProactiveDeps) {
     },
   });
   /** One brief, the main agent's: a briefing routine of any other bot finds nothing to do. */
-  const readsNothing = (routine: Routine): boolean => routine.deliver === "brief" && routine.botId !== owner()?.id;
+  const readsNothing = (routine: Routine): boolean => routine.deliver === "brief" && (people ? !people.owns(routine) : routine.botId !== owner()?.id);
   const routineChecks: RoutineChecks = {
     check: (routine, context) => (readsNothing(routine) ? Promise.resolve({}) : checks.check(routine, context)),
     sleepReads: (routine) => (readsNothing(routine) ? "nothing" : checks.sleepReads(routine)),
     release: checks.release,
     settled: (run) => {
       checks.settled(run);
-      if (run.deliver === "brief" && run.status === "failed") void brief.refresh();
+      if (run.deliver === "brief" && run.status === "failed") void (people ? people.failed(run.routineId) : brief.refresh());
     },
   };
   const fence = createReadAndDraft({
@@ -271,7 +331,8 @@ export function createProactive(deps: ProactiveDeps) {
   function ensureWatch(): Routine | null {
     const manager = deps.routines();
     const bot = owner();
-    if (deps.frozen?.() || !manager || !bot) return null;
+    // Server mode has no shared watch: it read the place's apps into a brief of everyone's routines.
+    if (people || deps.frozen?.() || !manager || !bot) return null;
     try {
       handOver(manager, bot);
     } catch (error) {
@@ -292,7 +353,10 @@ export function createProactive(deps: ProactiveDeps) {
 
   let timer: ReturnType<typeof setInterval> | null = null;
   return {
-    checks: routineChecks, fence, brief,
+    checks: routineChecks, fence, brief, people,
+    /** A press on a brief card: each person's own card on a server, the place's elsewhere. */
+    serverPress: (...press: Parameters<typeof brief.serverPress>) => (people ?? brief).serverPress(...press),
+    pressRecords: (...press: Parameters<typeof brief.pressRecords>) => (people ?? brief).pressRecords(...press),
     /** A call in a checked run's conversation to an app whose account its checks read, naming none or another: what the
      * run is told instead. Null when the call may go. */
     accountRefusal(threadId: string, calls: readonly ConnectorCall[]): string | null {
@@ -316,11 +380,12 @@ export function createProactive(deps: ProactiveDeps) {
     },
     ensureWatch,
     /** A routine run's turn ended: a briefing run's answer becomes the brief's rows. */
-    runSettled: (run: RoutineRun, turnId: string | undefined): void => void brief.consume(run, turnId).catch((error: unknown) => console.warn("brief: a run's answer was not kept", error)),
+    runSettled: (run: RoutineRun, turnId: string | undefined): void => void (people ?? brief).consume(run, turnId).catch((error: unknown) => console.warn("brief: a run's answer was not kept", error)),
     start(): void {
       if (timer) return;
       timer = setInterval(() => {
         brief.tick();
+        people?.tick();
         try { ensureWatch(); } catch (error) { console.warn("watch: not made yet", error); }
       }, 60_000);
       timer.unref?.();

@@ -12,6 +12,8 @@ import { SNAPSHOT_REUSE_MS } from "./harness/registry.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLI = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -19,7 +21,17 @@ const ENGINE_NAME = "Verification Claude";
 const REMOVED = "The Computer choice in the model list was removed.";
 const JPEG = Buffer.from("/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qqKKKAP/2Q==", "base64");
 
-function install(home: string, boatPort: () => number) {
+/** The one case that runs on a local server asks for it by name; every other one runs in server mode. */
+function localServer(base: string): FixtureOwner {
+  const api = async (method: string, path: string, body?: unknown) => {
+    const response = await fetch(base + path, { method, headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { status: response.status, body: await response.json() as any };
+  };
+  return { auth: { cookie: "", token: "", env: { DMZBOT_URL: base, DMZBOT_TOKEN: "" } }, api };
+}
+
+function install(home: string, boatPort: () => number, { serverMode }: { serverMode: boolean }) {
   const data = join(home, "data");
   const dumpFile = join(home, "dump.json");
   let child: ChildProcess | null = null;
@@ -30,19 +42,14 @@ function install(home: string, boatPort: () => number) {
   writeFileSync(join(home, "static", "index.html"), "<title>Computer engine removal</title>");
   writeFileSync(join(home, "static", "assets", "test.css"), "body{}");
 
+  let owner: FixtureOwner;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
-      method, headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const result = await response.json() as any;
-    expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBeLessThan(400);
+    const { status, body: result } = await owner.api(method, path, body);
+    expect(status, `${method} ${path}: ${JSON.stringify(result)}`).toBeLessThan(400);
     return result;
   };
-  const control = (args: string[]) => runControlDmz([...args, "--url", base]) as Promise<any>;
-  const send = (botId: string, threadId: string, text: string) => fetch(`${base}/api/bots/${botId}/messages`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, threadId }),
-  }).then(response => response.status);
+  const control = (args: string[]) => runControlDmz(args, { env: owner.auth.env }) as Promise<any>;
+  const send = async (botId: string, threadId: string, text: string) => (await owner.api("POST", `/api/bots/${botId}/messages`, { text, threadId })).status;
   const bots = async (): Promise<any[]> => (await api("GET", "/api/bots?messages=0")).bots;
   const bot = async (botId: string) => (await bots()).find(entry => entry.id === botId);
   const savedBots = (): any[] => readRegistry(data).bots;
@@ -90,6 +97,7 @@ function install(home: string, boatPort: () => number) {
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_STATIC_DIR: join(home, "static"),
         DMZ_BOAT_API: `http://127.0.0.1:${boatPort()}`,
         DMZ_USER_DATA: join(home, "user-data"),
+        ...(serverMode ? serverModeEnvironment(process.env) : {}),
       }, stdio: ["ignore", "pipe", "pipe"],
     });
     child = proc;
@@ -99,6 +107,7 @@ function install(home: string, boatPort: () => number) {
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
       try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
     }, { timeout: 20_000, interval: 50 }).toBe(true);
+    owner = serverMode ? seedOwner(data, base) : localServer(base);
   }
   async function stop() {
     if (!child) return;
@@ -129,10 +138,10 @@ describe("removing the Computer engine", () => {
   /** Calls to Boat's own agent: the place no turn may ever go. */
   const agentCalls: string[] = [];
   const boatPort = () => (boatServer.address() as { port: number }).port;
-  const fresh = () => {
+  const fresh = (mode = { serverMode: true }) => {
     const home = mkdtempSync(join(tmpdir(), "dmz-computer-engine-"));
     homes.push(home);
-    const server = install(home, boatPort);
+    const server = install(home, boatPort, mode);
     running.push(server);
     return { home, server };
   };
@@ -323,8 +332,9 @@ describe("removing the Computer engine", () => {
     await server.stop();
   }, 120_000);
 
+  // Local mode only: in server mode an unreadable teams file stops the server at start (finding A3, 2026-12-14-26).
   it("keeps serving when the move fails at start, and moves the bots on a later try", async () => {
-    const { server } = fresh();
+    const { server } = fresh({ serverMode: false });
     const teams = join(server.data, "section-contexts.json");
     server.editConfig(config => Object.assign(config, { box: { token: "box_verification_fixture" }, instances: { claude: claudeEntry(server.dumpFile) } }));
     await server.start();

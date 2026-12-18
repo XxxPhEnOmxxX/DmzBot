@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,6 +10,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+
+/** The server's owner, once it answers. */
+let owner: FixtureOwner;
+const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => fixtureFetch(url, init, owner.auth);
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
@@ -28,7 +34,7 @@ const reassignLeadReplies = [
 ];
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const response = await fetch(`${base}${path}`, {
+  const response = await asOwner(`${base}${path}`, {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -77,6 +83,7 @@ beforeAll(async () => {
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home,
       USERPROFILE: home,
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       DMZ_PORT: String(port),
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_STATIC_DIR: staticDir,
@@ -97,6 +104,7 @@ beforeAll(async () => {
     if (Date.now() >= deadline) throw new Error(`server never became healthy: ${stderr}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  owner = seedOwner(join(home, ".dmzbot"), base);
 });
 
 afterAll(async () => {

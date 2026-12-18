@@ -3,11 +3,13 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
-import { SessionRegistry } from "./sessions.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedIdentity } from "./testing/server-fixture.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 const key = "isolated-trust-capability";
 let fixture: VerificationServer;
@@ -29,11 +31,15 @@ const uploads: Array<{ request: unknown; bytes?: string }> = [];
 const evidence: unknown[] = [];
 let blockSession: (() => void) | undefined;
 let sessionEntered = false;
+let memberCookie = "";
 const api = async (method: string, path: string, body?: unknown, token = admin) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+  // People act in their own sessions; a turn's capability goes as the agent sends it.
+  const caller = localMode ? null : token === admin ? fixture.auth! : token === member ? { cookie: memberCookie } : null;
+  const init = {
+    method, headers: { "content-type": "application/json", ...(localMode && token === admin ? { origin: fixture.info.url } : caller ? {} : { authorization: `Bearer ${token}` }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000),
-  });
+  };
+  const response = caller ? await fixtureFetch(fixture.info.url + path, init, caller) : await fetch(fixture.info.url + path, init);
   const result = { status: response.status, body: await response.json() as any };
   evidence.push({ method, path, result });
   return result;
@@ -41,8 +47,17 @@ const api = async (method: string, path: string, body?: unknown, token = admin) 
 const bot = async (name: string) => {
   const created = await api("POST", "/api/bots", { name });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
-  expect((await api("PATCH", `/api/bots/${created.body.bot.id}`, { approvalMode: "ask" })).status).toBe(200);
+  // Seen by everyone, so what the member is refused is refused to someone who sees the bot.
+  expect((await api("PATCH", `/api/bots/${created.body.bot.id}`, { approvalMode: "ask", visibility: "everyone" })).status).toBe(200);
   return created.body.bot;
+};
+// A private chat cannot publish team facts in server mode, so these work in a room of the bot's own.
+const inRoom = async <B extends { id: string }>(created: B): Promise<B & { threadId: string }> => {
+  const room = await api("POST", "/api/groups", { name: `Desk of ${created.id}`, memberIds: [created.id] });
+  expect(room.status, JSON.stringify(room.body)).toBe(201);
+  expect((await api("POST", `/api/groups/${room.body.group.id}/messages`, { text: "Hello" })).status).toBe(202);
+  await expect.poll(async () => (await api("GET", "/api/bots")).body.bots.find((row: any) => row.id === created.id).busy, { timeout: 15_000 }).toBeFalsy();
+  return { ...created, threadId: room.body.group.threadId };
 };
 const mint = async (botId: string, threadId: string, kind = "connectors") => {
   const response = await fetch(fixture.info.url + "/api/testing/internal-capability", {
@@ -63,6 +78,24 @@ const pending = async (thread: string) => {
   }, { timeout: 5_000 }).toBe(true);
   return card;
 };
+
+let localMode = false;
+async function startServer(serverMode: boolean) {
+  const log = openSync(fixture.info.logPath, "a", 0o600);
+  child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
+    cwd: fileURLToPath(new URL("..", import.meta.url)),
+    env: { ...verificationServerEnvironment(COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode }),
+      DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" },
+    stdio: ["ignore", log, log],
+  });
+  closeSync(log);
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    try { if ((await fetch(fixture.info.url + "/api/health")).ok) return; } catch {}
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error("isolated trust server did not start");
+}
 
 beforeAll(async () => {
   broker = createServer(async (req, res) => {
@@ -108,24 +141,24 @@ beforeAll(async () => {
   await new Promise<void>(resolve => broker.listen(0, "127.0.0.1", resolve));
   const address = broker.address() as { port: number };
   brokerOrigin = `http://127.0.0.1:${address.port}`;
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer({ ...process.env, ...COMPANY_APPS }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   // Seed an already-granted Full task here only: the public API refuses operator grants outside the desktop channel.
-  const created = await fetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Existing Full grant" }) });
+  const created = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Existing Full grant" }) }, fixture.auth!);
   expect(created.status).toBe(201);
   fullBot = (await created.json() as any).bot;
-  const draftCreated = await fetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full Gmail draft fixture" }) });
+  const draftCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full Gmail draft fixture" }) }, fixture.auth!);
   expect(draftCreated.status).toBe(201);
   draftBot = (await draftCreated.json() as any).bot;
-  const helperCreated = await fetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full Gmail delegate fixture" }) });
+  const helperCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full Gmail delegate fixture" }) }, fixture.auth!);
   expect(helperCreated.status).toBe(201);
   draftHelper = (await helperCreated.json() as any).bot;
-  const policyCreated = await fetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full outbound policy fixture" }) });
+  const policyCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full outbound policy fixture" }) }, fixture.auth!);
   expect(policyCreated.status).toBe(201);
   outboundPolicyBot = (await policyCreated.json() as any).bot;
-  const noRuleCreated = await fetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full no sending rule fixture" }) });
+  const noRuleCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full no sending rule fixture" }) }, fixture.auth!);
   expect(noRuleCreated.status).toBe(201);
   noRuleBot = (await noRuleCreated.json() as any).bot;
-  const sandboxCreated = await fetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full sandbox fixture" }) });
+  const sandboxCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full sandbox fixture" }) }, fixture.auth!);
   expect(sandboxCreated.status).toBe(201);
   sandboxBot = (await sandboxCreated.json() as any).bot;
   await waitForExit(fixture.child, { signal: "SIGTERM" });
@@ -141,32 +174,20 @@ beforeAll(async () => {
   writeRegistry(fixture.info.dataDir, { bots });
   const configFile = join(fixture.info.dataDir, "config.json");
   const config = JSON.parse(readFileSync(configFile, "utf8"));
-  config.signIn = { admins: ["admin@fixture.test"], members: ["member@fixture.test"] };
   config.composio = { apiKey: "ak_isolated_fixture", userId: "fixture-user", sessionId: "fixture-session" };
   config.instances.activityFixture = { ...config.instances.claude, displayName: "Exact task activity fixture",
     environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: join(fixture.info.dataDir, "activity-release") } };
   config.instances.gmailFixture = { ...config.instances.claude, displayName: "Gmail continuation fixture",
     environment: { FAKE_CLAUDE_ROOM_PLAN: join(fixture.info.dataDir, "gmail-plan.json") } };
   writeFileSync(configFile, JSON.stringify(config));
-  const sessions = new SessionRegistry({ file: join(fixture.info.dataDir, "sessions.json"),
-    emailScopes: email => email === "admin@fixture.test" ? ["admin", "client"] : ["client"] });
-  admin = sessions.issue({ label: "isolated admin", email: "admin@fixture.test", scopes: ["admin", "client"] }).token;
-  member = sessions.issue({ label: "isolated member", email: "member@fixture.test", scopes: ["client"] }).token;
-  sessions.close();
-  const log = openSync(fixture.info.logPath, "a", 0o600);
-  child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-    cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
-      DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" },
-    stdio: ["ignore", log, log],
-  });
-  closeSync(log);
-  const deadline = Date.now() + 20_000;
-  while (Date.now() < deadline) {
-    try { if ((await fetch(fixture.info.url + "/api/health")).ok) return; } catch {}
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
-  throw new Error("isolated trust server did not start");
+  // The owner and a member of this server, each by their own session token.
+  admin = fixture.auth!.token;
+  const [invited] = seedIdentity({ dataDir: fixture.info.dataDir, people: [{ profile: "member", name: "Member", email: "member@fixture.test" }] });
+  member = invited!.token;
+  memberCookie = invited!.cookie;
+  await startServer(true);
+  // A new bot is its creator's alone in server mode: these are everyone's, as they were in local mode.
+  for (const made of [fullBot, draftBot, draftHelper, outboundPolicyBot, noRuleBot, sandboxBot]) expect((await api("PATCH", `/api/bots/${made.id}`, { visibility: "everyone" })).status).toBe(200);
 }, 40_000);
 
 afterAll(async () => {
@@ -182,6 +203,7 @@ afterAll(async () => {
 it("keeps activity, shared memory and policy changes admin-only", async () => {
   const b = await bot("Trust authority");
   expect((await api("GET", `/api/bots/${b.id}/activity`)).status).toBe(200);
+  expect((await api("GET", "/api/bots", undefined, member)).body.bots.map((row: any) => row.id)).toContain(b.id);
   expect((await api("GET", `/api/bots/${b.id}/activity`, undefined, member)).status).toBe(403);
   expect((await api("GET", "/api/team-memory?section=", undefined, member)).status).toBe(403);
   expect((await api("POST", "/api/team-memory?section=", { kind: "term", name: "Denied", detail: "not admin" }, member)).status).toBe(403);
@@ -208,7 +230,8 @@ it("honors outbound approval and Send without asking at Full access, and still r
   const allowedCard = await pending(b.threadId);
   expect(relayed).toHaveLength(before);
   await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: allowedCard.card.requestId, behavior: "allow" });
-  expect((await allowed).body.result.isError).not.toBe(true);
+  const redone = (await allowed).body;
+  expect(redone.result.isError, JSON.stringify(redone)).not.toBe(true);
   expect(relayed).toHaveLength(before + 1);
   // An older app still sends the daily cap with the rule: it is accepted, dropped, and limits nothing.
   expect((await api("PATCH", `/api/bots/${b.id}`, { outbound: { policy: "allow", dailyCap: 1 } })).status).toBe(200);
@@ -230,6 +253,9 @@ it("honors outbound approval and Send without asking at Full access, and still r
 it("honors Ask every time at Full access before the first send for any prompt language", async () => {
   const b = outboundPolicyBot;
   expect((await api("GET", "/api/bots")).body.bots.find((bot: any) => bot.id === b.id).outbound).toEqual({ policy: "ask" });
+  // Seen by everyone, the member included: the refusal below is theirs.
+  expect((await api("PATCH", `/api/bots/${b.id}`, { visibility: "everyone" })).status).toBe(200);
+  expect((await api("GET", "/api/bots", undefined, member)).body.bots.map((row: any) => row.id)).toContain(b.id);
   expect((await api("PATCH", `/api/bots/${b.id}`, { outbound: { policy: "invalid" } })).status).toBe(400);
   expect((await api("PATCH", `/api/bots/${b.id}`, { outbound: { policy: "allow" } }, member)).status).toBe(403);
   const before = relayed.length;
@@ -254,7 +280,8 @@ it("honors Ask every time at Full access before the first send for any prompt la
   const allowed = relay(token, "GMAIL_SEND_EMAIL", { to: "sam@example.test" });
   const card = await pending(b.threadId);
   await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
-  expect((await allowed).body.result.isError).not.toBe(true);
+  const redone = (await allowed).body;
+  expect(redone.result.isError, JSON.stringify(redone)).not.toBe(true);
   expect(relayed).toHaveLength(before + 1);
   const repeated = relay(token, "GMAIL_SEND_EMAIL", { to: "sam@example.test" });
   const repeatedCard = await pending(b.threadId);
@@ -473,42 +500,6 @@ it.each(["scope", "turn"])("rechecks %s revocation after project-session metadat
   expect(relayed).toHaveLength(before);
 });
 
-it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", async (revocation) => {
-  const b = await bot("File upload race " + revocation);
-  const file = join(fixture.info.dataDir, "workspaces", b.id, "board deck.pdf");
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, "%PDF-1.4 deck");
-  const token = await mint(b.id, b.threadId);
-  const before = relayed.length, uploaded = uploads.length;
-  const send = () => relay(token, "GMAIL_SEND_EMAIL", { to: "board@fixture.test", body: "y".repeat(600), attachment: file });
-  const held = send();
-  const card = await pending(b.threadId);
-  expect(card.card.subtitle).toContain(`Uploads board deck.pdf (${file}, 13 B)`);
-  expect(card.card.subtitle.indexOf(file)).toBeLessThan(card.card.subtitle.indexOf("[arguments truncated]"));
-  expect(uploads, "nothing is uploaded while the card waits").toHaveLength(uploaded);
-  sessionEntered = false;
-  blockSession = () => {};
-  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
-  await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
-  if (revocation === "scope") await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" } } });
-  else await mint(b.id, b.threadId);
-  blockSession();
-  blockSession = undefined;
-  const result = await held;
-  if (revocation === "scope") expect(result.body.result.isError).toBe(true);
-  else expect(result.status).toBe(401);
-  expect(uploads, "a revoked send uploads nothing").toHaveLength(uploaded);
-  expect(relayed).toHaveLength(before);
-  if (revocation === "turn") return;
-  await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: null });
-  const allowed = send();
-  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: (await pending(b.threadId)).card.requestId, behavior: "allow" });
-  expect((await allowed).body.result.isError).not.toBe(true);
-  expect(uploads).toHaveLength(uploaded + 1);
-  expect(uploads.at(-1)).toMatchObject({ request: { toolkit_slug: "gmail", tool_slug: "GMAIL_SEND_EMAIL", filename: "board deck.pdf", mimetype: "application/pdf" }, bytes: "%PDF-1.4 deck" });
-  expect((relayed.at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
-});
-
 it("does not consume a Gmail draft reservation when the fresh scope check refuses dispatch", async () => {
   const b = await bot("Draft scope race");
   const token = await mint(b.id, b.threadId);
@@ -645,7 +636,7 @@ it("tells a scoped bot its multi-execute arguments were unreadable, not that it 
 });
 
 it("applies a bot's team fact at Ask with an Undo only an admin may use, and still refuses restricted memory", async () => {
-  const b = await bot("Team facts");
+  const b = await inRoom(await bot("Team facts"));
   const token = await mint(b.id, b.threadId, "agents");
   const propose = (detail: string) => api("POST", "/api/internal/team-memory",
     { fromBotId: b.id, fromThreadId: b.threadId, kind: "person", name: "Alex", detail }, token);
@@ -666,7 +657,7 @@ it("applies a bot's team fact at Ask with an Undo only an admin may use, and sti
   await api("PATCH", `/api/bots/${b.id}`, { visibility: "admins" });
   expect((await propose("private")).status).toBe(403);
   const publicBot = await bot("Public room participant");
-  await api("PATCH", `/api/bots/${b.id}`, { visibility: null });
+  await api("PATCH", `/api/bots/${b.id}`, { visibility: "everyone" });
   const room = await api("POST", "/api/groups", { name: "Restricted room", memberIds: [publicBot.id, b.id] });
   expect(room.status, JSON.stringify(room.body)).toBe(201);
   const roomThread = room.body.group.threadId;
@@ -678,7 +669,7 @@ it("applies a bot's team fact at Ask with an Undo only an admin may use, and sti
 });
 
 it("puts a bot's fact into every teammate's prompt at once, and Undo takes it back out", async () => {
-  const b = await bot("Team context");
+  const b = await inRoom(await bot("Team context"));
   const token = await mint(b.id, b.threadId, "agents");
   const name = "Payroll drive";
   const detail = "APPLIED_PLACE_7Q: the shared payroll folder";
@@ -693,7 +684,7 @@ it("puts a bot's fact into every teammate's prompt at once, and Undo takes it ba
 });
 
 it("lets a bot forget a team fact it can write, takes it out of every prompt at once, and Undo brings it back", async () => {
-  const b = await bot("Team forget");
+  const b = await inRoom(await bot("Team forget"));
   const token = await mint(b.id, b.threadId, "agents");
   const name = "Wrong drive";
   const detail = "FORGET_PLACE_3K: saved in the wrong team";
@@ -718,7 +709,7 @@ it("lets a bot forget a team fact it can write, takes it out of every prompt at 
 
   await api("PATCH", `/api/bots/${b.id}`, { visibility: "admins" });
   expect((await forget({ kind: "place", name })).status).toBe(403);
-  await api("PATCH", `/api/bots/${b.id}`, { visibility: null });
+  await api("PATCH", `/api/bots/${b.id}`, { visibility: "everyone" });
   expect(await prompt()).toContain(detail);
 });
 
@@ -768,4 +759,62 @@ it("preserves accounts referenced by a fallback chain before delete or credentia
   expect((await api("PATCH", `/api/instances/${instanceId}`, { configDir: join(fixture.info.dataDir, "synthetic-account-directory") })).status).toBe(409);
   await api("PATCH", `/api/bots/${b.id}`, { fallback: [] });
   expect((await api("DELETE", `/api/instances/${instanceId}`)).status).toBe(200);
+});
+
+// `reach` is how far an allowed upload gets: whole here; in server mode only Composio's upload request, for the link it
+// answers is on loopback, which the server refuses. That request is what shows a revoked send started no upload.
+async function revokedUpload(revocation: string, reach: "file" | "request") {
+  const b = await bot("File upload race " + revocation);
+  const file = join(fixture.info.dataDir, "workspaces", b.id, "board deck.pdf");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "%PDF-1.4 deck");
+  const token = await mint(b.id, b.threadId);
+  const before = relayed.length, uploaded = uploads.length;
+  const send = () => relay(token, "GMAIL_SEND_EMAIL", { to: "board@fixture.test", body: "y".repeat(600), attachment: file });
+  const held = send();
+  const card = await pending(b.threadId);
+  expect(card.card.subtitle).toContain(`Uploads board deck.pdf (${file}, 13 B)`);
+  expect(card.card.subtitle.indexOf(file)).toBeLessThan(card.card.subtitle.indexOf("[arguments truncated]"));
+  expect(uploads, "nothing is uploaded while the card waits").toHaveLength(uploaded);
+  sessionEntered = false;
+  blockSession = () => {};
+  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
+  await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
+  if (revocation === "scope") await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" } } });
+  else await mint(b.id, b.threadId);
+  blockSession();
+  blockSession = undefined;
+  const result = await held;
+  if (revocation === "scope") expect(result.body.result.isError).toBe(true);
+  else expect(result.status).toBe(401);
+  expect(uploads, "a revoked send uploads nothing").toHaveLength(uploaded);
+  expect(relayed).toHaveLength(before);
+  if (revocation === "turn") return;
+  await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: null });
+  const allowed = send();
+  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: (await pending(b.threadId)).card.requestId, behavior: "allow" });
+  if (reach === "request") {
+    expect((await allowed).body.result.content[0].text).toContain("uploading board deck.pdf for Gmail failed");
+    expect(uploads).toHaveLength(uploaded + 1);
+    expect(relayed).toHaveLength(before);
+    return;
+  }
+  const redone = (await allowed).body;
+  expect(redone.result.isError, JSON.stringify(redone)).not.toBe(true);
+  expect(uploads).toHaveLength(uploaded + 1);
+  expect(uploads.at(-1)).toMatchObject({ request: { toolkit_slug: "gmail", tool_slug: "GMAIL_SEND_EMAIL", filename: "board deck.pdf", mimetype: "application/pdf" }, bytes: "%PDF-1.4 deck" });
+  expect((relayed.at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
+}
+
+it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "request"));
+
+// Local mode: in server mode the server's own requests to loopback are refused, so the fixture's upload link is never reached.
+describe("with uploads to this machine", () => {
+  beforeAll(async () => {
+    await waitForExit(child, { signal: "SIGTERM" });
+    await startServer(false);
+    localMode = true;
+  }, 40_000);
+
+  it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "file"));
 });

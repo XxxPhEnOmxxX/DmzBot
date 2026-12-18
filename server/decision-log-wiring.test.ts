@@ -1,5 +1,7 @@
 // Rows are written at the request.opened fold or in answerRequest, and both keep working (cards appear, approvals flow)
 // while logging silently rots, so these run the real server on the fake ACP CLI and assert the rows themselves.
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +12,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DecisionRow } from "./decision-log.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
+
+/** The server's owner, once it answers. */
+let owner: FixtureOwner;
+const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => fixtureFetch(url, init, owner.auth);
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -22,7 +28,7 @@ let home: string;
 let stderr = "";
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await asOwner(`${BASE}${path}`, {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -125,6 +131,7 @@ posixOnly("authorization decisions are logged", () => {
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home,
         USERPROFILE: home,
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
         DMZ_PORT: String(PORT),
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -139,6 +146,7 @@ posixOnly("authorization decisions are logged", () => {
       if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
+    owner = seedOwner(join(home, ".dmzbot"), BASE);
   }, 40_000);
 
   afterAll(async () => {
@@ -300,16 +308,16 @@ posixOnly("authorization decisions are logged", () => {
     const days = all.map((row) => row.at.slice(0, 10)).sort();
     const from = days[0];
     const to = days.at(-1);
-    const res = await fetch(`${BASE}/api/decisions.csv?from=${from}&to=${to}`);
+    const res = await asOwner(`${BASE}/api/decisions.csv?from=${from}&to=${to}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/^text\/csv/);
     expect(res.headers.get("content-disposition")).toBe(`attachment; filename="decisions-${from}-${to}.csv"`);
     const lines = (await res.text()).trim().split("\n");
     expect(lines[0]).toBe("time,decision,source,bot,tool,summary,rule,unattended,answered_by,thread,request");
     expect(lines).toHaveLength(all.length + 1);
-    // the owner answered the cards above from loopback
-    expect(lines.some((line) => line.includes(",user-approved,user,") && line.includes(",This computer,"))).toBe(true);
-    expect((await fetch(`${BASE}/api/decisions.csv?from=2026-13-01`)).status).toBe(400);
-    expect((await fetch(`${BASE}/api/decisions.csv?from=2025-01-01&to=2026-09-01`)).status).toBe(400);
+    // the owner answered the cards above, and server mode names them
+    expect(lines.some((line) => line.includes(",user-approved,user,") && line.includes(",Owner,"))).toBe(true);
+    expect((await asOwner(`${BASE}/api/decisions.csv?from=2026-13-01`)).status).toBe(400);
+    expect((await asOwner(`${BASE}/api/decisions.csv?from=2025-01-01&to=2026-09-01`)).status).toBe(400);
   });
 });

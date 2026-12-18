@@ -4,22 +4,32 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 
 const GB = 1024 ** 3, MB = 1024 ** 2;
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_MEMORY_GATE: "1" }, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_MEMORY_GATE: "1" }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
+  const sectionBot = async (name: string, section: string): Promise<any> => {
+    const made = await session.api!("POST", "/api/bots", { name, section });
+    if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
+    return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
+  };
+  const send = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
   const { dataDir } = session.info;
   const free = (bytes: number) => writeFileSync(join(dataDir, "host-memory.json"), JSON.stringify({ totalBytes: 2 * GB, availableBytes: bytes, swapFreeBytes: 0, oomKills: 0, fullStall10: 0 }));
   free(900 * MB);
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const api = (path: string, body?: unknown, method = "POST") => send(path, body === undefined ? {} : { method, body: JSON.stringify(body) }) as Promise<any>;
   const planPath = join(dataDir, "room-plan.json");
   /** The bots whose turns have ended, in the order they did. With room for one at a time that is the order they ran in. */
   const ended = (): string[] => existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line).botId) : [];
-  const bot = async (name: string) => (await cli("new-bot", "--name", name, "--section", "Team")).bot;
+  const bot = async (name: string) => (await sectionBot(name, "Team")).bot;
   const messages = async (threadId: string) => (await api(`/api/threads/${threadId}/messages`)).messages as any[];
   try { await test({ session, dataDir, cli, api, planPath, ended, bot, messages, free }); }
   finally { await session.close(); }

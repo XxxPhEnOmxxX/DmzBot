@@ -28,9 +28,11 @@ export interface ThreadAudiences {
   routineHome?(routine: RoutineRef): string | null;
   /** The two people a conversation shared with one person is read by (host/conversation-shares.ts), else null. */
   readers?(threadId: string): readonly string[] | null;
+  /** Server mode: a deleted room whose routines this person still has. */
+  roomGone?(groupId: string): boolean;
 }
 
-export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown };
+export type RoutineRef = { id?: unknown; botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown; /** Server mode: whose routine or run this is. */ createdBy?: unknown; /** Set on a run, not on a routine. */ routineId?: unknown };
 
 /** `all`: every bot and room. `person` and `manages` are server mode's: the signed-in person's key, and that they hold bots.manage, which gives the
  * settings of every bot and no conversation. */
@@ -386,13 +388,46 @@ export class VisibleSet {
     const shown = new Set<string>();
     for (const bot of this.bots.values()) if (this.bot(bot.id)) shown.add(key(bot.section));
     for (const group of this.groups.values()) if (this.group(group.id)) shown.add(key(group.section));
-    return all.filter((section) => shown.has(key(section)));
+    // Who manages bots also reads a department with nothing in it; one holding only what they may not see stays unnamed.
+    const used = this.viewer.manages ? new Set([...this.bots.values(), ...this.groups.values()].map((entry) => key(entry.section))) : null;
+    return all.filter((section) => shown.has(key(section)) || used?.has(key(section)) === false);
   }
 
-  /** A routine that lives in someone's private chat is theirs alone in server mode: no other member and no admin. */
+  /** A deleted room whose routines the viewer still has (host/deleted-owners.ts). */
+  goneRoom(groupId: string): boolean {
+    return this.audiences?.roomGone?.(groupId) ?? false;
+  }
+
+  is(person: unknown): boolean {
+    return typeof person === "string" && person === this.audiences?.person;
+  }
+
+  private ownDmzBot(botId: unknown): boolean {
+    const bot = typeof botId === "string" ? this.bots.get(botId) : undefined;
+    return Boolean(bot && defaultBotPerson(bot));
+  }
+
+  /** Server mode: a routine someone else made on a bot. A room's routines are the room's, whoever made them. */
+  anothersRoutine(routine: RoutineRef): boolean {
+    return this.viewer.kind === "member" && typeof routine.createdBy === "string" && !routine.groupId && routine.createdBy !== (this.audiences?.person ?? null);
+  }
+
+  /** Server mode: a webhook or app trigger someone made on a bot is theirs, and who manages bots'. A room's is the room's. */
+  automationShown(item: RoutineRef): boolean {
+    return !this.anothersRoutine(item) || (this.viewer.kind === "member" && this.viewer.manages === true);
+  }
+
+  /** Server mode. A routine is its author's; who manages bots sees it too, to pause it or take it over, and none of its
+   * runs. One in someone's private chat that they did not make is theirs alone: no other member and no admin. */
   routineShown(routine: RoutineRef): boolean {
+    const author = typeof routine.createdBy === "string" && !routine.groupId ? routine.createdBy : null;
+    if (author !== null && author === this.audiences?.person) return true;
     const home = this.audiences?.routineHome?.(routine) ?? null;
-    return home === null || home === this.audiences!.person;
+    const manages = typeof routine.routineId !== "string" && this.viewer.kind === "member" && this.viewer.manages === true;
+    // Someone else's chat keeps out who manages bots only for a routine made in a conversation (13-10): one made on the
+    // screen that came to report into a private chat is still theirs to pause. A person's own DmzBot stays theirs.
+    if (home !== null && home !== this.audiences!.person) return manages && author !== null && !routine.sourceThreadId && !this.ownDmzBot(routine.botId);
+    return author === null || manages;
   }
 
   /** Whether `attachment` answers yes before it asks which conversations name the file: everything is visible, or it is
@@ -452,10 +487,10 @@ export function pathSubject(path: string): PathSubject | null {
 }
 
 /** The conversations a request names outside `/api/threads/<id>` (pathSubject): a bot's or a room's task in the path,
- * and `?threadId=`. */
+ * and `?threadId=`. `tasks/delete` is the bulk route and names no conversation: its ids are in the body. */
 export function requestThreadIds(path: string, query: URLSearchParams): string[] {
   const ids = query.getAll("threadId").filter(Boolean);
-  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/([\w-]+)(?:\/|$)/.exec(path);
+  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/(?!delete(?:\/|$))([\w-]+)(?:\/|$)/.exec(path);
   return task ? [task[1]!, ...ids] : ids;
 }
 
@@ -493,11 +528,14 @@ export function notFoundFor(subject: PathSubject): string {
 export interface StreamSeen {
   bots: Set<string>;
   groups: Set<string>;
+  /** Live calls this stream was sent while it could see them, so it can be told they ended. */
+  calls?: Set<string>;
 }
 
 export interface FrameContext {
   visible: VisibleSet;
   webhook: (webhookId: string) => { botId: string; groupId?: string } | undefined;
+  appTrigger?(triggerId: string): RoutineRef | null | undefined;
   freshBot: (botId: string) => Record<string, unknown> | undefined;
   freshGroup: (groupId: string) => Record<string, unknown> | undefined;
 }
@@ -580,6 +618,13 @@ export function memberGroup<T extends object>(group: T): T {
   return rest as T;
 }
 
+/** A room as this viewer receives it: a member's without its floor, and a Chief it lacks named only to who sees that bot. */
+export function roomForViewer<T extends object>(group: T, visible: Pick<VisibleSet, "member" | "bot">): T {
+  const room = visible.member ? memberGroup(group) : group;
+  const chief = (room as { chiefAbsent?: { botId: string } | null }).chiefAbsent;
+  return chief && !visible.bot(chief.botId) ? { ...room, chiefAbsent: null } : room;
+}
+
 export function memberBody(body: unknown, visible: VisibleSet): unknown {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
   const narrow = (value: unknown, depth: number): unknown => {
@@ -587,16 +632,17 @@ export function memberBody(body: unknown, visible: VisibleSet): unknown {
     const record = value as Record<string, unknown>;
     let out: Record<string, unknown> | null = null;
     for (const [key, child] of Object.entries(record)) {
-      // A member who can see every bot and room, and an admin, are sent the rooms as they are; bots still narrow.
-      if ((visible.everything || !visible.member) && (key === "group" || key === "groups")) continue;
+      // Who can see every bot and room is sent the rooms as they are; bots still narrow.
+      if (visible.everything && (key === "group" || key === "groups")) continue;
       let next = child;
       if (key === "bot" && child && typeof child === "object" && !Array.isArray(child)) next = memberBot(child, visible);
       else if (key === "bots" && Array.isArray(child)) {
         const shown = child.map((bot) => (bot && typeof bot === "object" ? memberBot(bot as object, visible) : bot));
         if (shown.some((bot, index) => bot !== child[index])) next = shown;
-      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = memberGroup(child);
+      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = roomForViewer(child, visible);
       else if (key === "groups" && Array.isArray(child)) {
-        next = child.map((group) => (group && typeof group === "object" ? memberGroup(group as object) : group));
+        const rooms = child.map((group) => (group && typeof group === "object" ? roomForViewer(group as object, visible) : group));
+        if (rooms.some((group, index) => group !== child[index])) next = rooms;
       } else if (depth > 0 && key !== "messages" && child && typeof child === "object" && !Array.isArray(child)) next = narrow(child, depth - 1);
       if (next !== child) (out ??= { ...record })[key] = next;
     }
@@ -655,6 +701,21 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     }
     case "bot.deleted":
       return seen.bots.delete(str(payload.botId)) ? payload : undefined;
+    case "live.call": {
+      // A call is hung up after its bot or conversation is gone: whoever was on its stream still hears it end.
+      const call = field("call");
+      const callId = str(call.callId);
+      const ended = call.status === "ended";
+      if (visible.thread(str(payload.threadId)) && visible.bot(str(payload.botId))) {
+        if (ended) seen.calls?.delete(callId);
+        else (seen.calls ??= new Set()).add(callId);
+        return payload;
+      }
+      if (!ended && call.status !== "ending") return undefined;
+      const known = seen.calls?.has(callId);
+      if (ended) seen.calls?.delete(callId);
+      return known ? payload : undefined;
+    }
     case "thread.deleted": {
       const botId = str(payload.botId);
       if (!visible.bot(botId)) return undefined;
@@ -669,13 +730,13 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
         return { kind: "group.deleted", groupId: id };
       }
       // An admin's copy of a room keeps its audience floor.
-      const asSent = (record: Record<string, unknown>) => (visible.member ? memberGroup(record) : record);
       if (!seen.groups.has(id)) {
         seen.groups.add(id);
         const fresh = ctx.freshGroup(id);
-        if (fresh) return { ...payload, group: asSent({ ...fresh, ...group }) };
+        if (fresh) return { ...payload, group: roomForViewer({ ...fresh, ...group }, visible) };
       }
-      return visible.member && "audienceFloor" in group ? { ...payload, group: memberGroup(group) } : payload;
+      const shown = roomForViewer(group, visible);
+      return shown === group ? payload : { ...payload, group: shown };
     }
     case "group.deleted":
       return seen.groups.delete(str(payload.groupId)) ? payload : undefined;
@@ -687,7 +748,8 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     }
     case "routine": {
       const routine = field("routine");
-      if (!routineVisible(routine, visible)) return undefined;
+      // Whoever just stopped being its author has it on screen: they are told to drop it.
+      if (!routineVisible(routine, visible)) return visible.is(payload.formerAuthor) ? { kind: "routine.deleted", routineId: routine.id } : undefined;
       const shown = routineForViewer(routine, visible);
       return shown === routine ? payload : { ...payload, routine: shown };
     }
@@ -695,11 +757,25 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
       const run = field("run");
       return routineRunVisible(run, visible) ? payload : undefined;
     }
-    case "webhook":
-      return webhookVisible(field("webhook"), visible) ? payload : undefined;
+    case "webhook": {
+      const webhook = field("webhook");
+      if (!webhookVisible(webhook, visible)) return visible.is(payload.formerAuthor) ? { kind: "webhook.deleted", webhookId: webhook.id } : undefined;
+      return { ...payload, webhook: automationForViewer(webhook, visible) };
+    }
     case "webhook.attempt": {
+      // What came in and why it failed are its author's alone.
       const webhook = ctx.webhook(str(field("attempt").webhookId));
-      return webhook && webhookVisible(webhook, visible) ? payload : undefined;
+      return webhook && webhookVisible(webhook, visible) && !visible.anothersRoutine(webhook) ? payload : undefined;
+    }
+    case "app-trigger": {
+      const trigger = field("trigger");
+      if (!visible.bot(str(payload.botId))) return undefined;
+      if (!visible.automationShown(trigger)) return visible.is(payload.formerAuthor) ? { kind: "app-trigger.deleted", triggerId: trigger.id } : undefined;
+      return { ...payload, trigger: automationForViewer(trigger, visible) };
+    }
+    case "app-trigger.attempt": {
+      const trigger = ctx.appTrigger?.(str(field("attempt").triggerId));
+      return visible.bot(str(payload.botId)) && trigger && !visible.anothersRoutine(trigger) ? payload : undefined;
     }
     case "runtime":
       return visible.thread(str(field("event").threadId)) ? payload : undefined;
@@ -742,24 +818,42 @@ export function noteSeen(payload: Record<string, unknown>, seen: StreamSeen): vo
 }
 
 /** A room webhook's attempts preview what it posted there, so it is shown only to someone who sees the room as well as the bot. */
-export function webhookVisible(value: { botId?: unknown; groupId?: unknown }, visible: Pick<VisibleSet, "everything" | "bot" | "group">): boolean {
+export function webhookVisible(value: RoutineRef, visible: Pick<VisibleSet, "everything" | "bot" | "group" | "automationShown">): boolean {
+  if (!visible.automationShown(value)) return false;
   if (visible.everything) return true;
   if (typeof value.botId !== "string" || !visible.bot(value.botId)) return false;
   return typeof value.groupId !== "string" || !value.groupId || visible.group(value.groupId);
 }
 
+/** A webhook or app trigger as one person is sent it: when someone else made it, without what went wrong or came in,
+ * and without the id of a conversation they may not read. The same object when it is theirs. */
+export function automationForViewer<T extends RoutineRef>(item: T, visible: VisibleSet): T {
+  if (!visible.anothersRoutine(item)) return item;
+  const shown = { ...item } as Record<string, unknown> & { problem?: { text?: string }; remote?: { error?: string } };
+  delete shown.verificationSample;
+  if (shown.problem?.text !== undefined) shown.problem = { ...shown.problem, text: "" };
+  if (shown.remote?.error !== undefined) { const { error: _error, ...remote } = shown.remote; shown.remote = remote; }
+  for (const key of ["sourceThreadId", "preferredThreadId", "lastReportedThreadId"] as const) if (typeof shown[key] === "string" && visible.hides(shown[key] as string)) delete shown[key];
+  return shown as T;
+}
+
 export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean {
   if (visible.everything) return true;
   if (!visible.routineShown(value)) return false;
-  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId);
+  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId) || visible.goneRoom(value.groupId);
   return typeof value.botId === "string" && visible.bot(value.botId);
 }
 
+/** What a routine says went wrong or came out: its author's words, not for who only looks after the bot. */
+const AUTHORS_ONLY = ["checkTrouble", "scriptRun"] as const;
+
 /** A routine as one person is sent it: without the id of a conversation they may not read (the chat a teammate's
- * routine opened for its results). The same object when nothing is left out. */
-export function routineForViewer<T extends { sourceThreadId?: unknown; resultsThreadId?: unknown }>(routine: T, visible: VisibleSet): T {
-  if (!visible.filtersThreads) return routine;
-  const hidden = (["sourceThreadId", "resultsThreadId"] as const).filter((key) => typeof routine[key] === "string" && visible.hides(routine[key] as string));
+ * routine opened for its results), and, when someone else made it, without its error text. The same object when nothing
+ * is left out. */
+export function routineForViewer<T extends RoutineRef & { checkTrouble?: unknown; scriptRun?: unknown }>(routine: T, visible: VisibleSet): T {
+  const theirs = visible.anothersRoutine(routine) ? AUTHORS_ONLY.filter((key) => routine[key] !== undefined) : [];
+  if (!visible.filtersThreads && !theirs.length) return routine;
+  const hidden = [...theirs, ...(["sourceThreadId", "resultsThreadId"] as const).filter((key) => typeof routine[key] === "string" && visible.hides(routine[key] as string))];
   if (!hidden.length) return routine;
   const shown = { ...routine };
   for (const key of hidden) delete shown[key];

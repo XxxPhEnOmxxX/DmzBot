@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +9,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+
+/** The server's owner, once it answers. */
+let owner: FixtureOwner;
+const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => fixtureFetch(url, init, owner.auth);
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_GROK = join(ROOT, "server/testing/fake-grok-login-cli.ts");
@@ -18,7 +24,7 @@ let base: string;
 let logPath: string;
 
 async function api(method: string, path: string, body?: unknown) {
-  const response = await fetch(`${base}${path}`, {
+  const response = await asOwner(`${base}${path}`, {
     method, headers: { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(15_000),
@@ -42,7 +48,7 @@ describe.skipIf(process.platform === "win32")("Grok Build sign-in over HTTP", ()
     const log = openSync(logPath, "a", 0o600);
     try {
       child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-        cwd: ROOT, env: verificationServerEnvironment({}, home, port), stdio: ["ignore", log, log],
+        cwd: ROOT, env: verificationServerEnvironment({}, home, port, { serverMode: true }), stdio: ["ignore", log, log],
       });
     } finally { closeSync(log); }
     await vi.waitFor(async () => {
@@ -50,6 +56,7 @@ describe.skipIf(process.platform === "win32")("Grok Build sign-in over HTTP", ()
       const health = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(1_000) });
       expect(health.status).toBe(200);
     }, { timeout: 20_000, interval: 100 });
+    owner = seedOwner(home, base);
   }, 30_000);
 
   afterAll(async () => {

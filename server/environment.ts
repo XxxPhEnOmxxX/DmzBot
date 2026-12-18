@@ -130,8 +130,6 @@ export const OWNER_LENDING = Object.freeze({ sharedComputers: true, lendingDetai
 export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; sharedComputers?: boolean; ownHome?: boolean; botLink?: boolean; emailApp?: boolean; hostedApp?: boolean;
   /** DmzBot's browser link opens here: a place that lends the person's Chrome, never a hosted workspace. */
   link?: boolean;
-  /** DmzBot may sign in through this desktop app: it is one, and it trusts some extension ID (DMZ_EXTENSION_IDS). */
-  extensionLogin?: boolean;
   /** This place trusts some extension ID: a code DmzBot redeems here is bound to its copy. */
   extensionTrusted?: boolean }): EnvironmentDescriptor {
   return {
@@ -153,10 +151,10 @@ export function environmentDescriptor(input: { environmentId: string; desktopMan
       emailSignIn: input.emailSignIn === true,
       jobs: true,
       // Never advertised where no extension is trusted: DMZ_EXTENSION_IDS unset trusts none.
-      ...((input.desktopManaged && input.extensionLogin === true) || input.extensionTrusted === true || input.emailApp === true || input.hostedApp === true || input.link === true ? {
+      ...(input.extensionTrusted === true || input.emailApp === true || input.hostedApp === true || input.link === true ? {
         extension: {
           protocol: { ...EXTENSION_PROTOCOL }, minExtensionVersion: MIN_EXTENSION_VERSION,
-          login: input.desktopManaged && input.extensionLogin === true, link: input.link === true && input.hostedApp !== true,
+          login: false, link: input.link === true && input.hostedApp !== true,
           emailApp: input.emailApp === true, hostedApp: input.hostedApp === true, bind: input.extensionTrusted === true,
         },
       } : {}),

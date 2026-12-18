@@ -1,3 +1,4 @@
+// Stays in local mode: it is about the agent-browser daemons, and server mode keeps agent-browser off.
 // Real server, fake Claude CLI, and an agent-browser stub that logs each command it gets and lists the daemons the test marks running.
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

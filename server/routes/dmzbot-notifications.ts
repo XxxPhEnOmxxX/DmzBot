@@ -13,11 +13,13 @@ export interface DmzBotNotificationsContext {
   res: ServerResponse;
   json: typeof sendJson;
   botId: string;
+  threadId: string;
+  turn: { actor?: string };
   readBody: () => Promise<unknown>;
 }
 
 /** What the server supplies; the feed itself is read from and written to the message database. */
-export type LiveNotificationsDeps = Pick<NotificationsHost, "bot" | "team"> & { broadcast(payload: Record<string, unknown>): void };
+export type LiveNotificationsDeps = Pick<NotificationsHost, "bot" | "team" | "own"> & { broadcast(payload: Record<string, unknown>, options?: { person?: string }): void };
 
 const LIST = "/api/internal/notifications";
 const READ = "/api/internal/notifications/read";
@@ -26,18 +28,20 @@ export function createDmzBotNotificationRoutes(deps: LiveNotificationsDeps | Not
   const host: NotificationsHost = "recent" in deps ? deps : {
     bot: deps.bot,
     team: deps.team,
-    recent: () => recentNotificationLog(),
+    own: deps.own,
+    recent: (reader) => recentNotificationLog(undefined, reader),
     markRead: markNotificationLogRead,
-    announceRead: (threadId, ids) => deps.broadcast({ kind: "notifications.read", threadId, ids }),
+    announceRead: (threadId, ids, person) => deps.broadcast({ kind: "notifications.read", threadId, ids }, person === undefined ? {} : { person }),
     now: Date.now,
   };
   return async (ctx: DmzBotNotificationsContext): Promise<typeof PASS | void> => {
     if (!((ctx.method === "GET" && ctx.path === LIST) || (ctx.method === "POST" && ctx.path === READ))) return PASS;
+    const turn = { threadId: ctx.threadId, actor: ctx.turn.actor };
     let result;
-    if (ctx.path === LIST) result = listUnread(host, ctx.botId);
+    if (ctx.path === LIST) result = listUnread(host, ctx.botId, turn);
     else {
       const body = await ctx.readBody();
-      result = markRead(host, ctx.botId, body && typeof body === "object" ? (body as Record<string, unknown>).ids : undefined);
+      result = markRead(host, ctx.botId, turn, body && typeof body === "object" ? (body as Record<string, unknown>).ids : undefined);
     }
     if (result.ok) return void ctx.json(ctx.res, 200, { text: result.text });
     return void ctx.json(ctx.res, result.error.startsWith("Only DmzBot") ? 403 : 400, { error: result.error });

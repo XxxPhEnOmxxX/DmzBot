@@ -3,9 +3,8 @@ import { closeSync, openSync, readFileSync, rmSync, truncateSync, writeFileSync,
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { openSse } from "./testing/sse.ts";
-import { BASE, api, home, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, asPerson, BASE, events, home, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("message pages", () => {
   /** A mentions-only room posted to without a mention: nothing answers, so no bot turn races the assertions. */
@@ -142,7 +141,7 @@ describe("message pages", () => {
     const created = await api("POST", `/api/groups/${full.id}/tasks`, { title: "Second" });
     await api("POST", `/api/groups/${full.id}/tasks/${created.body.task.threadId}`);
 
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     try {
       const paged = await api("POST", `/api/groups/${full.id}/tasks/${full.threadId}?messages=5`);
       expect(paged.status).toBe(200);
@@ -166,15 +165,15 @@ describe("message pages", () => {
 
   it("404s an image on a message that has none", async () => {
     const full = await seedRoom(1);
-    const res = await fetch(`${BASE}/api/threads/${full.threadId}/messages/${full.messages[0].id}/image`);
+    const res = await serverFetch(`/api/threads/${full.threadId}/messages/${full.messages[0].id}/image`);
     expect(res.status).toBe(404);
   });
 
   it("downloads only a file linked by the exact stored bot message", async () => {
     const threadId = "test-linked-file-room-thread";
     const linkedFile = join(home, ".dmzbot", "workspaces", "test-bot-a", "phone report.md");
-    const response = await fetch(
-      `${BASE}/api/threads/${threadId}/messages/linked-file-message/file`,
+    const response = await serverFetch(
+      `/api/threads/${threadId}/messages/linked-file-message/file`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -199,7 +198,7 @@ describe("message pages", () => {
       `/api/threads/${threadId}/messages/linked-file-message/file`,
       { path: join(home, ".dmzbot", "workspaces", "test-bot-a", "other.md") },
     )).status).toBe(403);
-    expect((await fetch(`${BASE}/api/threads/${threadId}/messages/no-such-message/file`, {
+    expect((await serverFetch(`/api/threads/${threadId}/messages/no-such-message/file`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ path: linkedFile }),
@@ -214,7 +213,7 @@ describe("message pages", () => {
     const reel = 26 * 1024 * 1024;
     try {
       truncateSync(linkedFile, reel);
-      const download = await fetch(`${BASE}/api/threads/${threadId}/messages/linked-file-message/file`, {
+      const download = await serverFetch(`/api/threads/${threadId}/messages/linked-file-message/file`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: linkedFile }),
       });
       expect(download.status).toBe(200);
@@ -222,7 +221,7 @@ describe("message pages", () => {
       await download.body?.cancel();
 
       truncateSync(linkedImage, reel);
-      expect((await fetch(`${BASE}/api/threads/${threadId}/messages/linked-image-message/file?preview=1&ref=0`)).status).toBe(413);
+      expect((await serverFetch(`/api/threads/${threadId}/messages/linked-image-message/file?preview=1&ref=0`)).status).toBe(413);
 
       truncateSync(linkedFile, 500 * 1024 * 1024 + 1);
       expect((await api("POST", `/api/threads/${threadId}/messages/linked-file-message/file`, { path: linkedFile })).status).toBe(413);
@@ -234,7 +233,7 @@ describe("message pages", () => {
 
   it("downloads a structured generated image from an image-only reply", async () => {
     const image = join(home, ".dmzbot", "attachments", "generated.png");
-    const response = await fetch(`${BASE}/api/threads/test-linked-file-room-thread/messages/generated-image-message/file`, {
+    const response = await serverFetch(`/api/threads/test-linked-file-room-thread/messages/generated-image-message/file`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: image }),
     });
     expect(response.status).toBe(200);
@@ -254,7 +253,7 @@ describe("message pages", () => {
   it("downloads an image rendered by the exact stored bot message", async () => {
     const threadId = "test-linked-file-room-thread";
     const linkedImage = join(home, ".dmzbot", "workspaces", "test-bot-a", "preview.png");
-    const response = await fetch(`${BASE}/api/threads/${threadId}/messages/linked-image-message/file`, {
+    const response = await serverFetch(`/api/threads/${threadId}/messages/linked-image-message/file`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ path: linkedImage }),
@@ -266,8 +265,8 @@ describe("message pages", () => {
 
   it("streams an authorized message image directly into the preview", async () => {
     const threadId = "test-linked-file-room-thread";
-    const response = await fetch(
-      `${BASE}/api/threads/${threadId}/messages/linked-image-message/file?preview=1&ref=0`,
+    const response = await serverFetch(
+      `/api/threads/${threadId}/messages/linked-image-message/file?preview=1&ref=0`,
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/png");
@@ -277,25 +276,22 @@ describe("message pages", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.text()).toBe("png preview bytes");
 
-    expect((await fetch(
-      `${BASE}/api/threads/${threadId}/messages/linked-file-message/file?preview=1&ref=0`,
+    expect((await serverFetch(
+      `/api/threads/${threadId}/messages/linked-file-message/file?preview=1&ref=0`,
     )).status).toBe(400);
-    expect((await fetch(
-      `${BASE}/api/threads/${threadId}/messages/prose-file-message/file?preview=1&ref=0`,
+    expect((await serverFetch(
+      `/api/threads/${threadId}/messages/prose-file-message/file?preview=1&ref=0`,
     )).status).toBe(400);
 
-    const window = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-    const paired = await fetch(`${BASE}/api/auth/pair`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: window.body.code }),
-    });
-    const asChatOnly = { authorization: `Bearer ${((await paired.json()) as any).token as string}` };
-    const preview = await fetch(`${BASE}/api/threads/${threadId}/messages/linked-image-message/file?preview=1&ref=0`, { headers: asChatOnly });
+    // A member, who holds no administrative permission, previews the same image.
+    const member = asPerson();
+    const preview = await serverFetch(`/api/threads/${threadId}/messages/linked-image-message/file?preview=1&ref=0`, {}, member);
     expect(preview.status).toBe(200);
     expect(await preview.text()).toBe("png preview bytes");
-    expect((await fetch(`${BASE}/api/threads/${threadId}/messages/linked-file-message/file?preview=1&ref=0`, { headers: asChatOnly })).status).toBe(400);
-    expect((await fetch(`${BASE}/api/threads/${threadId}/messages/linked-image-message/file?preview=1`, { headers: asChatOnly })).status).toBe(400);
-    expect((await fetch(`${BASE}/api/threads/${threadId}/messages/no-such-message/file?preview=1&ref=0`, { headers: asChatOnly })).status).toBe(404);
-    expect((await fetch(`${BASE}/api/threads/${threadId}/messages/linked-image-message/file`, { headers: asChatOnly })).status).toBe(404);
+    expect((await serverFetch(`/api/threads/${threadId}/messages/linked-file-message/file?preview=1&ref=0`, {}, member)).status).toBe(400);
+    expect((await serverFetch(`/api/threads/${threadId}/messages/linked-image-message/file?preview=1`, {}, member)).status).toBe(400);
+    expect((await serverFetch(`/api/threads/${threadId}/messages/no-such-message/file?preview=1&ref=0`, {}, member)).status).toBe(404);
+    expect((await serverFetch(`/api/threads/${threadId}/messages/linked-image-message/file`, {}, member)).status).toBe(404);
   });
 
   it("streams a linked video through a viewer-bound media link with byte ranges", async () => {
@@ -303,7 +299,7 @@ describe("message pages", () => {
     const route = `/api/threads/${threadId}/messages/linked-video-message/file`;
     const video = join(home, ".dmzbot", "workspaces", "test-bot-a", "clip.mp4");
     const bytes = "0123456789".repeat(100);
-    const issued = await fetch(`${BASE}${route}`, {
+    const issued = await serverFetch(`${route}`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: pathToFileURL(video).href, media: true }),
     });
     expect(issued.status).toBe(200);
@@ -316,7 +312,7 @@ describe("message pages", () => {
     // The host path never enters the URL.
     expect(link.url).not.toContain("clip");
 
-    const whole = await fetch(`${BASE}${link.url}`);
+    const whole = await serverFetch(`${link.url}`);
     expect(whole.status).toBe(200);
     expect(whole.headers.get("content-type")).toBe("video/mp4");
     expect(whole.headers.get("accept-ranges")).toBe("bytes");
@@ -326,28 +322,24 @@ describe("message pages", () => {
     expect(whole.headers.get("cross-origin-resource-policy")).toBe("same-origin");
     expect(await whole.text()).toBe(bytes);
 
-    const part = await fetch(`${BASE}${link.url}`, { headers: { range: "bytes=10-19" } });
+    const part = await serverFetch(`${link.url}`, { headers: { range: "bytes=10-19" } });
     expect(part.status).toBe(206);
     expect(part.headers.get("content-range")).toBe("bytes 10-19/1000");
     expect(part.headers.get("content-length")).toBe("10");
     expect(await part.text()).toBe("0123456789");
-    const tail = await fetch(`${BASE}${link.url}`, { headers: { range: "bytes=995-" } });
+    const tail = await serverFetch(`${link.url}`, { headers: { range: "bytes=995-" } });
     expect(tail.status).toBe(206);
     expect(await tail.text()).toBe("56789");
-    const past = await fetch(`${BASE}${link.url}`, { headers: { range: "bytes=1000-" } });
+    const past = await serverFetch(`${link.url}`, { headers: { range: "bytes=1000-" } });
     expect(past.status).toBe(416);
     expect(past.headers.get("content-range")).toBe("bytes */1000");
 
     // Bound to this message and this viewer; a made-up id is refused like a missing one.
     const token = new URL(link.url, BASE).searchParams.get("media")!;
-    expect((await fetch(`${BASE}/api/threads/${threadId}/messages/linked-file-message/file?media=${token}`)).status).toBe(404);
-    expect((await fetch(`${BASE}${route}?media=${"A".repeat(43)}`)).status).toBe(404);
-    const window = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-    const paired = await fetch(`${BASE}/api/auth/pair`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: window.body.code }),
-    });
-    const otherViewer = { authorization: `Bearer ${((await paired.json()) as any).token as string}` };
-    expect((await fetch(`${BASE}${link.url}`, { headers: otherViewer })).status).toBe(404);
+    expect((await serverFetch(`/api/threads/${threadId}/messages/linked-file-message/file?media=${token}`)).status).toBe(404);
+    expect((await serverFetch(`${route}?media=${"A".repeat(43)}`)).status).toBe(404);
+    // The same owner signed in on another device is another viewer.
+    expect((await serverFetch(`${link.url}`, {}, asPerson({ email: "owner@acme.test" }))).status).toBe(404);
 
     // Only videos get a link, and only for files this message shares.
     expect((await api("POST", route, { path: pathToFileURL(join(home, ".dmzbot", "workspaces", "test-bot-a", "phone report.md")).href, media: true })).status).toBe(415);
@@ -356,7 +348,7 @@ describe("message pages", () => {
     // The file is opened and checked again on every request.
     try {
       rmSync(video);
-      expect((await fetch(`${BASE}${link.url}`)).status).toBe(404);
+      expect((await serverFetch(`${link.url}`)).status).toBe(404);
     } finally {
       writeFileSync(video, bytes);
     }
@@ -369,14 +361,7 @@ describe("message pages", () => {
     const original = readFileSync(video);
     const size = 30 * 1024 * 1024;
     const chunk = 8 * 1024 * 1024;
-    // What a Cloud's edge proxy hands the server: the browser is remote and signed in by its cookie alone.
-    const viaEdge = { "x-forwarded-for": "198.51.100.30", "x-forwarded-proto": "https" };
-    const pairing = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-    const paired = await fetch(`${BASE}/api/auth/pair`, {
-      method: "POST", headers: { ...viaEdge, "content-type": "application/json" }, body: JSON.stringify({ code: pairing.body.code, label: "Cloud browser", cookie: true }),
-    });
-    expect(paired.status).toBe(200);
-    const browser = { ...viaEdge, cookie: paired.headers.get("set-cookie")!.split(";", 1)[0]! };
+    // The owner's browser through the company's reverse proxy: remote, and signed in by its session cookie alone.
     try {
       truncateSync(video, size);
       const marks = openSync(video, "r+");
@@ -384,17 +369,17 @@ describe("message pages", () => {
       writeSync(marks, "TAIL", size - 4);
       closeSync(marks);
 
-      expect((await fetch(`${BASE}${route}`, {
-        method: "POST", headers: { ...viaEdge, "content-type": "application/json" }, body: JSON.stringify({ path: pathToFileURL(video).href, media: true }),
-      })).status).toBe(403);
-      const issued = await fetch(`${BASE}${route}`, {
-        method: "POST", headers: { ...browser, "content-type": "application/json" }, body: JSON.stringify({ path: pathToFileURL(video).href, media: true }),
+      expect((await serverFetch(`${route}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: pathToFileURL(video).href, media: true }),
+      }, null)).status).toBe(401);
+      const issued = await serverFetch(`${route}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: pathToFileURL(video).href, media: true }),
       });
       expect(issued.status).toBe(200);
       const link = (await issued.json()) as { url: string; bytes: number };
       expect(link.bytes).toBe(size);
 
-      const first = await fetch(`${BASE}${link.url}`, { headers: { ...browser, range: "bytes=0-" } });
+      const first = await serverFetch(`${link.url}`, { headers: { range: "bytes=0-" } });
       expect(first.status).toBe(206);
       expect(first.headers.get("content-range")).toBe(`bytes 0-${chunk - 1}/${size}`);
       expect(first.headers.get("content-length")).toBe(String(chunk));
@@ -402,48 +387,47 @@ describe("message pages", () => {
       expect(firstBytes.byteLength).toBe(chunk);
       expect(firstBytes.subarray(0, 4).toString()).toBe("HEAD");
 
-      const small = await fetch(`${BASE}${link.url}`, { headers: { ...browser, range: "bytes=2-3" } });
+      const small = await serverFetch(`${link.url}`, { headers: { range: "bytes=2-3" } });
       expect(small.status).toBe(206);
       expect(await small.text()).toBe("AD");
-      const last = await fetch(`${BASE}${link.url}`, { headers: { ...browser, range: "bytes=-4" } });
+      const last = await serverFetch(`${link.url}`, { headers: { range: "bytes=-4" } });
       expect(last.headers.get("content-range")).toBe(`bytes ${size - 4}-${size - 1}/${size}`);
       expect(await last.text()).toBe("TAIL");
-      const middle = await fetch(`${BASE}${link.url}`, { headers: { ...browser, range: `bytes=${chunk}-${size - 1}` } });
+      const middle = await serverFetch(`${link.url}`, { headers: { range: `bytes=${chunk}-${size - 1}` } });
       expect(middle.headers.get("content-range")).toBe(`bytes ${chunk}-${2 * chunk - 1}/${size}`);
       await middle.body?.cancel();
-      const past = await fetch(`${BASE}${link.url}`, { headers: { ...browser, range: `bytes=${size}-` } });
+      const past = await serverFetch(`${link.url}`, { headers: { range: `bytes=${size}-` } });
       expect(past.status).toBe(416);
       expect(past.headers.get("content-range")).toBe(`bytes */${size}`);
 
       // Save As sends no Range: the whole file streams, named for the download.
-      const whole = await fetch(`${BASE}${link.url}`, { headers: browser });
+      const whole = await serverFetch(`${link.url}`, {});
       expect(whole.status).toBe(200);
       expect(whole.headers.get("content-length")).toBe(String(size));
       expect(whole.headers.get("content-disposition")).toBe(`inline; filename="clip.mp4"; filename*=UTF-8''clip.mp4`);
       await whole.body?.cancel();
 
-      // The link is this browser's: the edge without its cookie, and this machine's own callers, get nothing.
-      expect((await fetch(`${BASE}${link.url}`, { headers: { ...viaEdge, range: "bytes=0-" } })).status).toBe(403);
-      expect((await fetch(`${BASE}${link.url}`, { headers: { range: "bytes=0-" } })).status).toBe(404);
+      // The link is this browser's: the proxy without its cookie, and the same owner signed in elsewhere, get nothing.
+      expect((await serverFetch(`${link.url}`, { headers: { range: "bytes=0-" } }, null)).status).toBe(401);
+      expect((await serverFetch(`${link.url}`, { headers: { range: "bytes=0-" } }, asPerson({ email: "owner@acme.test" }))).status).toBe(404);
     } finally {
       writeFileSync(video, original);
-      await fetch(`${BASE}/api/auth/logout`, { method: "POST", headers: browser }).catch(() => undefined);
     }
   });
 
   it("shows the copy a bot delivered of an outside picture, and says why one it never delivered is refused", async () => {
     const threadId = "test-linked-file-room-thread";
     const ref = "Heidi, 51 – Sideboard\n\n".length;
-    const refused = await fetch(`${BASE}/api/threads/${threadId}/messages/outside-image-message/file?preview=1&ref=${ref}`);
+    const refused = await serverFetch(`/api/threads/${threadId}/messages/outside-image-message/file?preview=1&ref=${ref}`);
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { code?: string }).code).toBe("outside_workspace");
 
-    const delivered = await fetch(`${BASE}/api/threads/${threadId}/messages/delivered-image-reply-message/file?preview=1&ref=${ref}`);
+    const delivered = await serverFetch(`/api/threads/${threadId}/messages/delivered-image-reply-message/file?preview=1&ref=${ref}`);
     expect(delivered.status).toBe(200);
     expect(delivered.headers.get("content-type")).toBe("image/png");
     expect(await delivered.text()).toBe("delivered photo bytes");
 
-    const saved = await fetch(`${BASE}/api/threads/${threadId}/messages/delivered-image-reply-message/file`, {
+    const saved = await serverFetch(`/api/threads/${threadId}/messages/delivered-image-reply-message/file`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ path: pathToFileURL(join(home, "Downloads", "sideboard.png")).href }),
@@ -455,7 +439,7 @@ describe("message pages", () => {
   it("saves a file attached to a hand-off result card, and only that file", async () => {
     const threadId = "test-linked-file-room-thread";
     const save = (id: string, path: string) => api("POST", `/api/threads/${threadId}/messages/${id}/file`, { path });
-    const attached = await fetch(`${BASE}/api/threads/${threadId}/messages/handoff-result-card/file`, {
+    const attached = await serverFetch(`/api/threads/${threadId}/messages/handoff-result-card/file`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ path: join(home, ".dmzbot", "attachments", "5e1dbd0a-7c3a-4f1e-9b2d-6a0c4f8e2b71.png") }),
@@ -469,8 +453,8 @@ describe("message pages", () => {
   it("downloads an exact user attachment only from the private attachment store", async () => {
     const threadId = "test-linked-file-room-thread";
     const shared = join(home, ".dmzbot", "attachments", "shared-notes.pdf");
-    const response = await fetch(
-      `${BASE}/api/threads/${threadId}/messages/user-attached-file-message/file`,
+    const response = await serverFetch(
+      `/api/threads/${threadId}/messages/user-attached-file-message/file`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -506,7 +490,7 @@ describe("message pages", () => {
   it("404s an image on a conversation that does not exist, without inventing one", async () => {
     // messagesFor caches a ThreadState for any id, so an unguarded route would let a client grow that map.
     const before = (await api("GET", "/api/bots")).body.bots.length;
-    const res = await fetch(`${BASE}/api/threads/not-a-thread/messages/not-a-message/image`);
+    const res = await serverFetch(`/api/threads/not-a-thread/messages/not-a-message/image`);
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: string }).error).toBe("no such conversation");
     expect((await api("GET", "/api/threads/not-a-thread/messages")).status).toBe(404);
@@ -526,7 +510,7 @@ describe("resumable event stream", () => {
     const { body } = await api("GET", "/api/bots");
     const botId = body.bots[0].id;
 
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     try {
       const hello = await stream.until((f) => f.kind === "hello");
       expect(hello.cursor).toMatch(/^[0-9a-f]{8}:\d+$/);
@@ -546,7 +530,7 @@ describe("resumable event stream", () => {
   it("sends browser-visible heartbeats without moving the replay cursor", async () => {
     const { body } = await api("GET", "/api/bots");
     const botId = body.bots[0].id;
-    const first = await openSse(`${BASE}/api/events`);
+    const first = await events();
     const hello = await first.until((frame) => frame.kind === "hello");
     try {
       expect(await first.until((frame) => frame.kind === "ping")).toEqual({ kind: "ping" });
@@ -558,7 +542,7 @@ describe("resumable event stream", () => {
     }
 
     const cursor = `${hello.cursor.split(":")[0]}:${Number(hello.cursor.split(":")[1]) + 1}`;
-    const resumed = await openSse(`${BASE}/api/events?since=${encodeURIComponent(cursor)}`);
+    const resumed = await events(`/api/events?since=${encodeURIComponent(cursor)}`);
     try {
       expect((await resumed.until((frame) => frame.kind === "hello")).resumed).toBe(true);
     } finally {
@@ -570,7 +554,7 @@ describe("resumable event stream", () => {
     const { body } = await api("GET", "/api/bots");
     const botId = body.bots[0].id;
 
-    const first = await openSse(`${BASE}/api/events`);
+    const first = await events();
     const hello = await first.until((f) => f.kind === "hello");
     await nudge(botId);
     const seen = await first.until((f) => f.kind === "bot");
@@ -582,7 +566,7 @@ describe("resumable event stream", () => {
     await nudge(botId);
     await nudge(botId);
 
-    const resumed = await openSse(`${BASE}/api/events?since=${encodeURIComponent(cursor)}`);
+    const resumed = await events(`/api/events?since=${encodeURIComponent(cursor)}`);
     try {
       const back = await resumed.until((f) => f.kind === "hello");
       expect(back.resumed).toBe(true);
@@ -598,13 +582,13 @@ describe("resumable event stream", () => {
     const { body } = await api("GET", "/api/bots");
     const botId = body.bots[0].id;
 
-    const first = await openSse(`${BASE}/api/events`);
+    const first = await events();
     const hello = await first.until((f) => f.kind === "hello");
     first.close();
     await nudge(botId);
 
     // the id: field is what a browser echoes back on its own reconnect
-    const resumed = await openSse(`${BASE}/api/events`, { "last-event-id": hello.cursor });
+    const resumed = await events(`/api/events`, { "last-event-id": hello.cursor });
     try {
       expect((await resumed.until((f) => f.kind === "hello")).resumed).toBe(true);
       await resumed.until((f) => f.kind === "bot");
@@ -617,7 +601,7 @@ describe("resumable event stream", () => {
     const { body } = await api("GET", "/api/bots");
     const botId = body.bots[0].id;
 
-    const first = await openSse(`${BASE}/api/events`);
+    const first = await events();
     const hello = await first.until((frame) => frame.kind === "hello");
     await nudge(botId);
     const seen = await first.until((frame) => frame.kind === "bot" && frame.bot?.id === botId);
@@ -625,8 +609,8 @@ describe("resumable event stream", () => {
     await nudge(botId);
 
     // Native EventSource reconnects reuse their original URL and add Last-Event-ID for the newest numbered frame.
-    const resumed = await openSse(
-      `${BASE}/api/events?since=${encodeURIComponent(hello.cursor)}`,
+    const resumed = await events(
+      `/api/events?since=${encodeURIComponent(hello.cursor)}`,
       { "last-event-id": `${hello.cursor.split(":")[0]}:${seen.seq}` },
     );
     try {
@@ -643,7 +627,7 @@ describe("resumable event stream", () => {
     const { body } = await api("GET", "/api/bots");
     const botId = body.bots[0].id;
 
-    const stream = await openSse(`${BASE}/api/events?screens=off`);
+    const stream = await events(`/api/events?screens=off`);
     try {
       expect((await stream.until((f) => f.kind === "hello")).resumed).toBe(false);
       await nudge(botId);
@@ -656,7 +640,7 @@ describe("resumable event stream", () => {
 
   it("refuses a cursor it cannot honour instead of replaying the wrong run", async () => {
     for (const cursor of ["deadbeef:1", "not-a-cursor", "12345678:999999"]) {
-      const stream = await openSse(`${BASE}/api/events?since=${encodeURIComponent(cursor)}`);
+      const stream = await events(`/api/events?since=${encodeURIComponent(cursor)}`);
       try {
         const hello = await stream.until((f) => f.kind === "hello");
         expect(hello.resumed).toBe(false);
@@ -760,7 +744,7 @@ describe("instance CLI override API", () => {
   });
 
   it("requires JSON before launching the Claude updater", async () => {
-    const res = await fetch(`${BASE}/api/instances/claude/claude-update`, { method: "POST" });
+    const res = await serverFetch(`/api/instances/claude/claude-update`, { method: "POST" });
     expect(res.status).toBe(415);
     expect(await res.json()).toEqual({ error: "content-type must be application/json" });
   });
@@ -789,7 +773,7 @@ describe("computer control API (who is driving)", () => {
   });
 
   it("take → held, broadcast on the wire, release → disengaged", async () => {
-    const sse = await openSse(`${BASE}/api/events`);
+    const sse = await events();
     try {
       const took = await api("POST", `/api/bots/${botId}/computer/control`, { action: "take" });
       expect(took.status).toBe(200);
@@ -855,7 +839,7 @@ describe("computer control API (who is driving)", () => {
   });
 
   it("refuses a form-shaped POST — control mutations are JSON-only", async () => {
-    const res = await fetch(`${BASE}/api/bots/${botId}/computer/control`, {
+    const res = await serverFetch(`/api/bots/${botId}/computer/control`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: "action=take",
@@ -864,7 +848,7 @@ describe("computer control API (who is driving)", () => {
   });
 
   it("keeps the internal who-is-driving endpoint behind the boot token", async () => {
-    const res = await fetch(`${BASE}/api/internal/computer-control?botId=${botId}`);
+    const res = await serverFetch(`/api/internal/computer-control?botId=${botId}`);
     expect(res.status).toBe(401);
   });
 });

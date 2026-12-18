@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { handleToolCall, request } from "../scripts/mcp-server.ts";
+import { handleToolCall } from "../scripts/mcp-server.ts";
 
 const told = (turn: any): string => {
   const content = turn.prompt?.message?.content;
@@ -13,12 +13,23 @@ const told = (turn: any): string => {
 const count = (text: string, part: string): number => Math.max(text.split(part).length, text.split(JSON.stringify(part).slice(1, -1)).length) - 1;
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
+  const sectionBot = async (name: string, section: string): Promise<any> => {
+    const made = await session.api!("POST", "/api/bots", { name, section });
+    if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
+    return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
+  };
+  const send = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const api = (path: string, body?: unknown, method = "POST") => send(path, body === undefined ? {} : { method, body: JSON.stringify(body) }) as Promise<any>;
   try {
-    const sender = (await cli("new-bot", "--name", "Clive", "--section", "Leadership")).bot;
-    const teammate = (await cli("new-bot", "--name", "Analyst", "--section", "Engineering")).bot;
+    const sender = (await sectionBot("Clive", "Leadership")).bot;
+    const teammate = (await sectionBot("Analyst", "Engineering")).bot;
     await api(`/api/bots/${sender.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
     const dataDir = session.info.dataDir as string;
     const planPath = join(dataDir, "room-plan.json");
@@ -104,14 +115,25 @@ it("refuses a file outside the sender's folders, an unsupported type and too man
 }), 60_000);
 
 it("passes a room handoff image as native input only to an image-capable agent", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, ["customAcp"]);
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, ["customAcp"], undefined, undefined, undefined, { serverMode: true });
+  // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
+  const sectionBot = async (name: string, section: string): Promise<any> => {
+    const made = await session.api!("POST", "/api/bots", { name, section });
+    if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
+    return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
+  };
+  const send = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => send(path, options)) as Promise<any>;
   try {
     const dataDir = session.info.dataDir as string;
-    const sender = (await cli("new-bot", "--name", "Director", "--section", "A")).bot;
-    const capable = (await cli("new-bot", "--name", "Vision", "--section", "A")).bot;
-    const textOnly = (await cli("new-bot", "--name", "Reader", "--section", "A")).bot;
+    const sender = (await sectionBot("Director", "A")).bot;
+    const capable = (await sectionBot("Vision", "A")).bot;
+    const textOnly = (await sectionBot("Reader", "A")).bot;
     await cli("set-model", "--bot", textOnly.id, "--instance", "myAgent", "--model", "agent-default");
     const source = (await tool("create_channel", { name: "Planning", member_ids: [sender.id] })).channel;
     const destination = (await tool("create_channel", { name: "Review", member_ids: [capable.id, textOnly.id] })).channel;

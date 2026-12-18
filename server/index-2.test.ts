@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { BASE, api, chiefRoomRequest, delayedJsonBody, drainSharedServer, fakeClaudeDump, fakeClaudeRelease, home, mintTestCapability, oneShotTextDump, oneShotTextFile, readJsonFileWhenReady, releaseTurn, storedTitle, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, fakeClaudeDump, fakeClaudeRelease, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, readJsonFileWhenReady, releaseTurn, serverFetch, storedTitle, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("only updates a generated title on follow-up when enabled, and keeps a manual rename", async () => {
@@ -170,7 +170,7 @@ describe("harness HTTP API", () => {
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
         "base64",
       );
-      const uploaded = await fetch(`${BASE}/api/attachments`, {
+      const uploaded = await serverFetch(`/api/attachments`, {
         method: "POST",
         headers: { "content-type": "image/png" },
         body: new Uint8Array(png),
@@ -407,7 +407,7 @@ describe("harness HTTP API", () => {
 
       const createOperator = async (fromThreadId: string, name: string, fromBotId = chief.id) => {
         const token = await mintTestCapability(BASE, fromBotId, fromThreadId);
-        const response = await fetch(`${BASE}/api/internal/create-bot`, {
+        const response = await serverFetch(`/api/internal/create-bot`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({
@@ -441,8 +441,10 @@ describe("harness HTTP API", () => {
       const rootThreadId = channel.threadId;
       const channelTask = await api("POST", `/api/groups/${channel.id}/tasks`, { title: "Research task" });
       expect(channelTask.status).toBe(201);
+      await ownerAsks({ groupId: channel.id }, rootThreadId);
       const rootTask = await createOperator(rootThreadId, "Channel Root Operator");
       expect(rootTask.status).toBe(201);
+      await ownerAsks({ groupId: channel.id }, channelTask.body.task.threadId);
       const nestedTask = await createOperator(channelTask.body.task.threadId, "Channel Task Operator");
       expect(nestedTask.status).toBe(201);
 
@@ -451,6 +453,7 @@ describe("harness HTTP API", () => {
         memberIds: [outsider.id],
         setup: { bulletin: "", defaultResponder: { kind: "member", botId: outsider.id } },
       })).body.group;
+      await ownerAsks({ groupId: outsiderChannel.id }, outsiderChannel.threadId);
       const nonChief = await createOperator(outsiderChannel.threadId, "Non-Chief Operator", outsider.id);
       expect(nonChief).toEqual({
         status: 403,
@@ -485,6 +488,7 @@ describe("harness HTTP API", () => {
     const roomIds: string[] = [];
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const create = (body: unknown) => chiefRoomRequest(BASE, token, "create-room", body);
       const managed = await create({ name: "Managed room", memberIds: [peer.id, peer.id], bulletin: "A short brief." });
@@ -572,6 +576,7 @@ describe("harness HTTP API", () => {
     let held: Awaited<ReturnType<typeof delayedJsonBody>> | undefined;
     try {
       await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+      await ownerAsks({ botId: peer.id }, peer.threadId);
       const nonChiefToken = await mintTestCapability(BASE, peer.id, peer.threadId);
       for (const route of ["create-room", "manage-room"] as const) {
         const body = route === "create-room" ? { name: "Must not exist", memberIds: [peer.id] }
@@ -581,6 +586,7 @@ describe("harness HTTP API", () => {
         const forged = await chiefRoomRequest(BASE, nonChiefToken, route, { ...body, fromBotId: chief.id, fromThreadId: chief.threadId });
         expect(forged.status).toBe(403);
         expect(forged.body.error).toMatch(/different bot/);
+        await ownerAsks({ botId: chief.id }, chief.threadId);
         let token = await mintTestCapability(BASE, chief.id, chief.threadId);
         expect((await chiefRoomRequest(BASE, token, route, { ...body, fromThreadId: peer.threadId })).status).toBe(403);
         held = await delayedJsonBody("POST", `/api/internal/${route}`, body, { authorization: `Bearer ${token}` });
@@ -600,7 +606,9 @@ describe("harness HTTP API", () => {
       const groups = (await api("GET", "/api/bots?messages=0")).body.groups;
       expect(groups.find((group: { id: string }) => group.id === room.id).name).toBe("Guarded room");
       expect(groups.some((group: { name: string }) => group.name === "Must not exist")).toBe(false);
-      expect((await fetch(`${BASE}/api/internal/move-bot`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ targetBotId: peer.id, section: "Elsewhere" }) })).status).toBe(404);
+      // Server mode refuses an internal route its table does not declare, before any 404.
+      const moved = await serverFetch(`/api/internal/move-bot`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ targetBotId: peer.id, section: "Elsewhere" }) });
+      expect({ status: moved.status, code: ((await moved.json()) as { code?: string }).code }).toEqual({ status: 403, code: "route_undeclared" });
     } finally {
       held?.close();
       await api("DELETE", `/api/groups/${room.id}`);
@@ -618,6 +626,7 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/bots/${chief.id}`, {
         chiefOfStaff: true,
       })).status).toBe(200);
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       held = await delayedJsonBody(
         "POST",
@@ -656,9 +665,10 @@ describe("harness HTTP API", () => {
     let createdId: string | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const create = async (name: string, cwd: unknown) => {
-        const response = await fetch(`${BASE}/api/internal/create-bot`, {
+        const response = await serverFetch(`/api/internal/create-bot`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({ fromBotId: chief.id, fromThreadId: chief.threadId, name, role: "Ops", instructions: "Work.", cwd }),
@@ -688,9 +698,10 @@ describe("harness HTTP API", () => {
     let createdId: string | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const create = async (name: string, instructions: string) => {
-        const response = await fetch(`${BASE}/api/internal/create-bot`, {
+        const response = await serverFetch(`/api/internal/create-bot`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({ fromBotId: chief.id, fromThreadId: chief.threadId, name, role: "Analyst", instructions }),
@@ -711,41 +722,15 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("tells the Chief, and the bot in its own chat, when a bot it adds takes the person's own name", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
-    const profile = (await api("GET", "/api/config")).body.profile as { name?: string } | undefined;
-    let createdId: string | undefined;
-    try {
-      expect((await api("PUT", "/api/config", { profile: { name: "Dana Reyes" } })).status).toBe(200);
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
-      const token = await mintTestCapability(BASE, chief.id, chief.threadId);
-      const response = await fetch(`${BASE}/api/internal/create-bot`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ fromBotId: chief.id, fromThreadId: chief.threadId, name: "dana reyes", role: "Ops", instructions: "Work." }),
-      });
-      const body = await response.json() as { id?: string; warning?: string };
-      expect(response.status, JSON.stringify(body)).toBe(201);
-      createdId = body.id;
-      expect(body.warning).toBe('Dana Reyes is also a person here, so "@dana reyes" reaches Dana Reyes, not this bot. Rename the bot to keep them apart.');
-      const made = ((await api("GET", "/api/bots?messages=20")).body.bots as Array<{ id: string; messages: Array<{ tool?: { name?: string } }> }>)
-        .find((bot) => bot.id === createdId)!;
-      expect(made.messages.filter((message) => message.tool?.name?.startsWith("notice: Dana Reyes is also a person here"))).toHaveLength(1);
-    } finally {
-      await api("PUT", "/api/config", { profile: { name: profile?.name ?? "" } });
-      if (createdId) await api("DELETE", `/api/bots/${createdId}`);
-      await api("DELETE", `/api/bots/${chief.id}`);
-    }
-  });
-
   it("adds a specialist the Chief chose itself at once, at Ask too, with an Undo and no card, up to four a turn", async () => {
     const chief = (await api("POST", "/api/bots")).body.bot;
     const created: string[] = [];
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const add = async (name: string) => {
-        const response = await fetch(`${BASE}/api/internal/create-bot`, {
+        const response = await serverFetch(`/api/internal/create-bot`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           // suggestion: true marks the Chief's own pick; it takes the same path as a requested one.
@@ -779,7 +764,7 @@ describe("harness HTTP API", () => {
     const helper = (await api("POST", "/api/bots")).body.bot;
     try {
       const token = await mintTestCapability(BASE, helper.id, helper.threadId);
-      const response = await fetch(`${BASE}/api/internal/team-library`, { headers: { authorization: `Bearer ${token}` } });
+      const response = await serverFetch(`/api/internal/team-library`, { headers: { authorization: `Bearer ${token}` } });
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({ error: "Only an active Chief may plan team setup" });
     } finally {
@@ -799,7 +784,7 @@ describe("harness HTTP API", () => {
       ] as const;
       for (const [method, path] of routes) {
         for (const body of ["null", "[]"]) {
-          const response = await fetch(`${BASE}${path}`, {
+          const response = await serverFetch(`${path}`, {
             method,
             headers: { "content-type": "application/json" },
             body,
@@ -847,6 +832,7 @@ describe("harness HTTP API", () => {
     const chief = state.bots.find((bot: { id: string }) => bot.id === "test-bot-a");
     expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true })).status).toBe(200);
     try {
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const changed = await chiefRoomRequest(BASE, token, "manage-room", {
         roomId: room.id, action: "set_bulletin", bulletin: "Changed during approval",
@@ -913,5 +899,38 @@ describe("harness HTTP API", () => {
       driverKind: "claudeAgent",
       displayName: "Fixture Claude",
     }));
+  });
+});
+
+// Local mode until step 4: in server mode the bot-name clash reads no person (server/index.ts passes people: () => [] and the per-person profile is not cfg.profile), so this warning is only reachable here. Reported to the orchestrator.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  it("tells the Chief, and the bot in its own chat, when a bot it adds takes the person's own name", async () => {
+    const chief = (await api("POST", "/api/bots")).body.bot;
+    const profile = (await api("GET", "/api/config")).body.profile as { name?: string } | undefined;
+    let createdId: string | undefined;
+    try {
+      expect((await api("PUT", "/api/config", { profile: { name: "Dana Reyes" } })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      const token = await mintTestCapability(BASE, chief.id, chief.threadId);
+      const response = await serverFetch(`/api/internal/create-bot`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ fromBotId: chief.id, fromThreadId: chief.threadId, name: "dana reyes", role: "Ops", instructions: "Work." }),
+      });
+      const body = await response.json() as { id?: string; warning?: string };
+      expect(response.status, JSON.stringify(body)).toBe(201);
+      createdId = body.id;
+      expect(body.warning).toBe('Dana Reyes is also a person here, so "@dana reyes" reaches Dana Reyes, not this bot. Rename the bot to keep them apart.');
+      const made = ((await api("GET", "/api/bots?messages=20")).body.bots as Array<{ id: string; messages: Array<{ tool?: { name?: string } }> }>)
+        .find((bot) => bot.id === createdId)!;
+      expect(made.messages.filter((message) => message.tool?.name?.startsWith("notice: Dana Reyes is also a person here"))).toHaveLength(1);
+    } finally {
+      await api("PUT", "/api/config", { profile: { name: profile?.name ?? "" } });
+      if (createdId) await api("DELETE", `/api/bots/${createdId}`);
+      await api("DELETE", `/api/bots/${chief.id}`);
+    }
   });
 });

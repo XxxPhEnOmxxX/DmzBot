@@ -40,7 +40,7 @@ async function setup(options: { auth?: RequestAuth; owner?: () => string | null;
   const jobs = new PhoneJobs();
   const auth = options.auth ?? ADMIN;
   const routes = [createPhoneRoutes({
-    registry, jobs, owner: options.owner ?? (() => "owner"), isAdmin: (a) => a.scopes.includes("admin"), live: options.live ?? (() => true),
+    registry, jobs, owner: options.owner ?? (() => "owner"), isAdmin: (a) => a.kind !== "turn" && a.scopes.includes("admin"), live: options.live ?? (() => true),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");

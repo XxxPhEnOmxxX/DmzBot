@@ -4,7 +4,6 @@ import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -328,41 +327,5 @@ describe("DmzBot's app sign-in for a self-hosted member", () => {
       writeFileSync(configPath, JSON.stringify({ ...config, signIn: { ...config.signIn, members: [] } }));
       await expect.poll(async () => (await call("/api/bots", { headers: bearer(token) })).body.code, { timeout: 5_000 }).toBe("session_revoked");
     } finally { writeFileSync(configPath, JSON.stringify(config)); }
-  });
-});
-
-describe("the one-click page for DmzBot", () => {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const query = new URLSearchParams({ challenge, id: EXTENSION_ID, installation: MBX }).toString();
-  const form = (cookie: string, body: string, origin = `https://${HOST}`) => new Promise<Reply>((resolve, reject) => {
-    const req = httpRequest({ hostname: "127.0.0.1", port: PORT, path: "/pair/extension", method: "POST", headers: {
-      host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", origin, cookie, "content-type": "application/x-www-form-urlencoded",
-    } }, (res) => { let raw = ""; res.on("data", (c) => (raw += c)); res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: raw })); });
-    req.on("error", reject); req.end(body);
-  });
-
-  it("asks a signed-in person, then sends a code bound to the challenge to DmzBot's own address", async () => {
-    expect((await call(`/pair/extension?${query}`)).status).toBe(401);
-    expect((await call(`/pair/extension?${new URLSearchParams({ challenge, id: "a".repeat(32), installation: MBX })}`)).status, "an extension ID not let in").toBe(400);
-    const cookie = await signIn("her@example.test");
-    const shown = await call(`/pair/extension?${query}`, { headers: { cookie } });
-    expect(shown.status).toBe(200);
-    expect(shown.body).toContain("Connect DmzBot?");
-    expect(String(shown.headers["content-security-policy"])).toContain("frame-ancestors 'none'");
-    expect((await form(cookie, `${query}&answer=connect`, "https://evil.test")).status, "a cross-site form").toBe(403);
-    const target = (reply: Reply) => String(reply.body).match(/http-equiv="refresh" content="0;url=([^"]+)"/)?.[1]?.replace(/&#35;/g, "#") ?? "";
-    expect(target(await form(cookie, `${query}&answer=cancel`))).toBe(`https://${EXTENSION_ID}.chromiumapp.org/#error=denied`);
-    const sent = await form(cookie, `${query}&answer=connect`);
-    expect(sent.status).toBe(200);
-    expect(String(sent.headers["content-security-policy"])).toContain(`form-action 'self' https://${EXTENSION_ID}.chromiumapp.org/`);
-    const location = new URL(target(sent));
-    expect(location.origin).toBe(`https://${EXTENSION_ID}.chromiumapp.org`);
-    const code = new URLSearchParams(location.hash.slice(1)).get("code")!;
-    const without = await call("/api/auth/pair", { body: { code, label: "DmzBot (Chrome)", installation: MBX }, from: "198.51.100.90" });
-    expect(without.status, "no verifier, no session").toBe(401);
-    const traded = await call("/api/auth/pair", { body: { code, label: "DmzBot (Chrome)", installation: MBX, verifier }, from: "198.51.100.90" });
-    expect(traded.status).toBe(200);
-    expect(traded.body.session).toMatchObject({ label: "DmzBot (Chrome)", installation: MBX, scopes: ["admin", "client"] });
   });
 });

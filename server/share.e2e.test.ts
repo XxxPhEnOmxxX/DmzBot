@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { TEMPLATE_SHARE_MESSAGE } from "../shared/share-card.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const KEY = "sk-ant-api03-SHAREFIXTUREKEY000000000000000000";
 const MEMORY_MARKER = "MEMORY_FIXTURE_Acme_contact_jane";
@@ -17,7 +18,7 @@ let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 let work: string;
 let calls: string;
 let api: (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>;
-const command = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+const command = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
 const toolCalls = (list: unknown[]) => writeFileSync(calls, JSON.stringify(list));
 const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).body.messages as any[];
 async function say(botId: string, text: string) {
@@ -39,12 +40,12 @@ beforeAll(async () => {
   work = mkdtempSync(join(tmpdir(), "dmz-share-e2e-"));
   calls = join(work, "calls.json");
   toolCalls([]);
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   console.log(JSON.stringify({ fixture: fixture.info }));
   api = async (method, path, body) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }, fixture.auth!);
     const text = await response.text();
     let parsed: unknown = text;
     try {
@@ -123,7 +124,7 @@ describe("templates on a throwaway server", () => {
     for (const kept of [KEY, MEMORY_MARKER, CHAT_MARKER, MCP_TOKEN, "crm.example.com", "modelSelection", "approval", "/Users/", "dana@", "555-0132"]) expect(everything).not.toContain(kept);
     expect(files["bot.md"]).toContain("Quotes live in ~/Clients/quotes and <workspace>/out.md; ask <email> or <phone>.");
     expect(files["bot.md"]).toContain("enabledAfterInstall: false");
-    const zip = await fetch(`${fixture.info.url}/api/share/${card.id}/download`, { headers: { origin: fixture.info.url } });
+    const zip = await fixtureFetch(`${fixture.info.url}/api/share/${card.id}/download`, { headers: {} }, fixture.auth!);
     expect(zip.headers.get("content-type")).toBe("application/zip");
     expect(Buffer.from(await zip.arrayBuffer()).subarray(0, 2).toString()).toBe("PK");
 

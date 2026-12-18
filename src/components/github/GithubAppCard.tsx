@@ -19,7 +19,7 @@ export function GithubRowAction({ view, store, className = PILL }: { view: Githu
   if (view.phase === "error") return <button type="button" onClick={() => void store.refresh()} className={className}>{t("connectors.action.retry")}</button>;
   const state = view.status?.state;
   // Start was refused: starting again gets the same answer, so the token's Connect is the one action.
-  if ((state === "signed-out" || state === "invalid") && view.refused) return null;
+  if ((state === "signed-out" || state === "invalid") && (view.refused || view.status?.unavailable)) return null;
   if (state === "signed-out" || state === "invalid") {
     return (
       <button type="button" data-github-connect disabled={view.busy !== null} onClick={() => void store.start()} className={className}>

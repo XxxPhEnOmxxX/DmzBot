@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mayRead, type Audience } from "../audience.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { appendUsage, type UsageRow } from "../usage-ledger.ts";
-import { createBotUsageRoute } from "./bot-usage.ts";
+import { createBotUsageRoute, readsExactCaps } from "./bot-usage.ts";
 
 const now = new Date("2026-11-18T14:00:00Z");
 let dataDir: string;
@@ -19,6 +19,8 @@ const row = (fields: Partial<UsageRow> = {}): UsageRow => ({
   driverKind: "claude", model: "test-model", input: 10, cachedInput: 3, output: 2, costUsd: null,
   trigger: { kind: "user", email: "private@example.test" }, ...fields,
 });
+
+const TURN = { actor: `p_${"a".repeat(22)}`, holds: () => false };
 
 const audiences = new Map<string, Audience>([["here", "team"], ["older", "team"], ["private", "member:other"], ["peer", "team"]]);
 const readableFrom = (threadId: string) => (otherThreadId: string) => {
@@ -34,7 +36,7 @@ async function query(args: string, deps: Partial<Parameters<typeof createBotUsag
     canReadCapTotals: () => false, onPlan: () => false, ...deps });
   const url = new URL(`http://localhost${path}${args}`);
   url.searchParams.set("scope", "bot");
-  await route({ method: "GET", path, url, res: {} as ServerResponse, json, botId, threadId: "here", requireActive() {} });
+  await route({ method: "GET", path, url, res: {} as ServerResponse, json, botId, threadId: "here", turn: TURN, requireActive() {} });
   const [, status, body] = json.mock.calls[0]!;
   return { status, body, result: body.text ? JSON.parse(body.text) : null };
 }
@@ -77,21 +79,43 @@ it("uses enforcement's cap totals for a reply authorized to read the entire cap 
   expect(own.result.totals).toMatchObject({ turns: 1, costUsd: 0.01 });
 });
 
-it("keeps cap output stable for hidden usage until the cap that would block work is reached", async () => {
+it("tells a conversation without the exact totals how full each cap is, in steps of ten and without amounts", async () => {
   await appendUsage(dataDir, row({ costUsd: 0.01 }));
   const caps = () => ({ bots: { scout: { dailyTokens: 20, monthlyTokens: 28 } } });
+  const share = (period: "day" | "month", percentUsed: number) => ({ scope: "bot", period, unit: "tokens", percentUsed, reached: false,
+    resetsAt: Date.parse(period === "day" ? "2026-11-19T00:00:00Z" : "2026-12-01T00:00:00Z") });
   const initial = await query("", { caps });
-  expect(initial.result).toMatchObject({ caps: [], capsComplete: false, stops: null, totals: { turns: 1, costUsd: 0.01 } });
-  await appendUsage(dataDir, row({ threadId: "private", input: 9, output: 0, cachedInput: 0 }));
-  const read = (seconds: number) => query("", { caps, now: () => new Date(now.getTime() + seconds * 1000) });
-  expect((await read(20)).result).toEqual(initial.result);
+  expect(initial.result).toMatchObject({ capsComplete: false, stops: "unattended", totals: { turns: 1, costUsd: 0.01 } });
+  expect(initial.result.caps).toEqual([share("day", 40), share("month", 30)]);
 
-  await appendUsage(dataDir, row({ at: "2026-11-18T13:00:00Z", threadId: "private", input: 20, output: 0, cachedInput: 0 }));
-  const reached = await read(40);
+  const read = (seconds: number) => query("", { caps, now: () => new Date(now.getTime() + seconds * 1000) });
+  await appendUsage(dataDir, row({ threadId: "private", input: 1, output: 0, cachedInput: 0 }));
+  expect((await read(20)).result.caps).toEqual([share("day", 50), share("month", 30)]);
+  await appendUsage(dataDir, row({ at: "2026-11-18T12:30:00Z", threadId: "private", input: 1, output: 0, cachedInput: 0 }));
+  expect((await read(40)).result.caps).toEqual([share("day", 50), share("month", 30)]);
+
+  await appendUsage(dataDir, row({ at: "2026-11-18T13:00:00Z", threadId: "private", input: 9, output: 0, cachedInput: 0 }));
+  const reached = await read(60);
   expect(reached.result.caps).toEqual([
-    { scope: "bot", period: "month", unit: "tokens", limit: 28, reached: true, resetsAt: Date.parse("2026-12-01T00:00:00Z") },
+    { scope: "bot", period: "day", unit: "tokens", limit: 20, reached: true, resetsAt: Date.parse("2026-11-19T00:00:00Z") },
+    share("month", 70),
   ]);
   expect(reached.result).toMatchObject({ capsComplete: false, stops: "unattended", totals: { turns: 1, costUsd: 0.01 } });
+});
+
+it("asks for the exact totals with the conversation and the turn's own authority", async () => {
+  const canReadCapTotals = vi.fn(() => false);
+  await query("", { caps: () => ({ server: { dailyTokens: 20 } }), canReadCapTotals });
+  expect(canReadCapTotals).toHaveBeenCalledWith("here", TURN);
+});
+
+it("reads the exact totals only in the private conversation of whoever asked, with usage.manage", () => {
+  const me = `p_${"a".repeat(22)}`, other = `p_${"b".repeat(22)}`;
+  const manages = { actor: me, holds: (permission: string) => permission === "usage.manage" };
+  expect(readsExactCaps(`member:${me}`, manages)).toBe(true);
+  expect(readsExactCaps(`member:${me}`, { actor: me, holds: (permission) => permission === "bots.manage" })).toBe(false);
+  expect(readsExactCaps(`member:${me}`, { holds: () => true })).toBe(false);
+  for (const audience of ["team", "room:r1", `member:${other}`] as const) expect(readsExactCaps(audience, manages)).toBe(false);
 });
 
 it("keeps the current conversation's latest context across the UTC month boundary", async () => {

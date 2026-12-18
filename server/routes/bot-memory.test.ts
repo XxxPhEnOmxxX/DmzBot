@@ -10,6 +10,8 @@ import { requiredScope } from "../request-auth.ts";
 import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import { createBotMemoryRoutes, type BotMemoryRouteDeps } from "./bot-memory.ts";
 import { dispatchRoutes } from "./table.ts";
+import { fixtureFetch } from "../testing/fixture-fetch.ts";
+import { seedFixturePerson } from "../testing/server-fixture.ts";
 
 const BOTS: Record<string, { id: string }> = { "bot-123": { id: "bot-123" } };
 const servers: Server[] = [];
@@ -263,6 +265,42 @@ describe("the bot-memory family behind the gate on a real server", () => {
     for (const [method, path, body] of arms) {
       const status = await call(method, path, body, { authorization: `Bearer ${token}`, origin: fixture.info.url });
       expect(status, `${method} ${path}`).toBe(403);
+    }
+  });
+});
+
+describe("the bot-memory family on a server", () => {
+  let fixture: VerificationServer;
+  beforeAll(async () => {
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
+  afterAll(async () => {
+    await fixture?.close();
+  });
+
+  it("refuses every arm of a bot's memory without a session, and to a member who does not manage the bot", async () => {
+    const created = await fixture.api!("POST", "/api/bots", { name: "Keeper", visibility: "everyone" });
+    expect(created.status).toBe(201);
+    const bot = (created.body as { bot: { id: string } }).bot.id;
+    const member = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "member" });
+    const arms: Array<[string, string, unknown?]> = [
+      ["GET", `/api/bots/${bot}/memory`],
+      ["PUT", `/api/bots/${bot}/memory`, { text: "x" }],
+      ["GET", `/api/bots/${bot}/memory/file`],
+      ["PUT", `/api/bots/${bot}/memory/file`, { text: "x" }],
+      ["DELETE", `/api/bots/${bot}/memory/file`],
+      ["GET", `/api/bots/${bot}/memory/journal`],
+      ["POST", `/api/bots/${bot}/memory/journal/e1/revert`],
+      ["GET", `/api/bots/${bot}/memory/upkeep`],
+      ["POST", `/api/bots/${bot}/memory/tidy`],
+      ["POST", `/api/bots/${bot}/memory/open`, { target: "folder" }],
+    ];
+    for (const [method, path, body] of arms) {
+      const init = { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) };
+      const anonymous = await fetch(`${fixture.info.url}${path}`, { ...init, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), origin: "https://elsewhere.example.test" } });
+      expect([401, 403], `${method} ${path}`).toContain(anonymous.status);
+      const asMember = await fixtureFetch(`${fixture.info.url}${path}`, init, { cookie: member.cookie });
+      expect(asMember.status, `${method} ${path}`).toBe(403);
     }
   });
 });

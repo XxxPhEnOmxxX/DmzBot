@@ -5,8 +5,8 @@ import { failedTurnCause, type FailedTurnTool } from "./failed-turn.ts";
 
 export type SettingFix = "model" | "sign-in" | "spend-limit";
 
-/** How our own spend-cap refusal (server/spend.ts) begins; no provider's words about its own limits begin this way. */
-export const SPEND_LIMIT_REFUSAL = "this workspace has reached its monthly spend limit";
+/** Our own spend-cap refusal (server/spend.ts), known by its notice key in any language and never by its words. */
+const SPEND_LIMIT_NOTICE = "chat.notice.spendLimit";
 
 const MODEL_NOTICES = /^chat\.notice\.(?:usageLimit|usageLimitResets|claudeExtraUsage|claudeLimit\w*|toolCount\w*|modelNoRoute\w*)$/;
 /** engine-errors.ts's own sentences for an AI that is out of credits, limited, overloaded or failing. */
@@ -16,7 +16,7 @@ const SIGNED_OUT = /\b(?:is signed out|isn't signed in|sign in again|sign-in has
 export function settingFix(tool: Pick<FailedTurnTool, "name" | "nameCode" | "setup">): SettingFix | null {
   const cause = failedTurnCause(tool.name);
   if (cause === null) return null;
-  if (cause.toLowerCase().includes(SPEND_LIMIT_REFUSAL)) return "spend-limit";
+  if (tool.nameCode === SPEND_LIMIT_NOTICE) return "spend-limit";
   if (tool.nameCode && MODEL_NOTICES.test(tool.nameCode)) return "model";
   if (MODEL_WORDS.test(cause)) return "model";
   if (tool.setup && SIGNED_OUT.test(cause)) return "sign-in";

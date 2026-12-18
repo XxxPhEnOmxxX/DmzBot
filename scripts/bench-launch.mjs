@@ -56,6 +56,8 @@ function stage() {
   rmSync(paths.stage, { recursive: true, force: true });
   const appDir = join(paths.stage, "app"), resources = join(paths.stage, "resources");
   cpSync(join(appRoot, "electron"), join(appDir, "electron"), { recursive: true, filter: (source) => !/\.test\.|node-test\.|[\\/]node_modules([\\/]|$)/.test(source) });
+  mkdirSync(join(appDir, "shared"), { recursive: true });
+  for (const file of ["data-dir-lease.mjs", "device-link-protocol.mjs", "egress-addresses.mjs", "server-origin.mjs", "skill-folder-plan.mjs"]) cpSync(join(appRoot, "shared", file), join(appDir, "shared", file));
   mkdirSync(join(appDir, "src", "locales"), { recursive: true });
   for (const file of readdirSync(join(appRoot, "src", "locales"))) if (file.endsWith(".json") && file !== "source-hashes.json") cpSync(join(appRoot, "src", "locales", file), join(appDir, "src", "locales", file));
   const manifest = JSON.parse(readFileSync(join(appRoot, "package.json"), "utf8"));
@@ -99,7 +101,7 @@ function seed() {
   return seeded;
 }
 
-const STORAGE = { "dmz-analytics-opt-out": "1", "dmz-email-gate": "skipped", "dmz-simple-mode-prompt": "1", "grok-move-2026-11": "1", "teams-2026-11b": "1", "modelgo-offer-2026-11": "1", "whats-new-2026-11b": "1", "whats-new-2026-11c": "1", "whats-new-2026-12": "1", "modelgo-offer-2026-12": "1", "dmz-advanced-mode": "0" };
+const STORAGE = { "dmz-analytics-opt-out": "1", "dmz-email-gate": "skipped", "dmz-simple-mode-prompt": "1", "teams-2026-11b": "1", "modelgo-offer-2026-11": "1", "whats-new-2026-11b": "1", "whats-new-2026-11c": "1", "whats-new-2026-12": "1", "modelgo-offer-2026-12": "1", "dmz-advanced-mode": "0" };
 const electron = require("electron");
 const DEV_PAGE_PORT = BENCH_PORTS[0] - 3600;
 const fixtureEnv = () => ({

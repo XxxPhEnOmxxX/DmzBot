@@ -39,10 +39,11 @@ export interface BurgerTurn extends Pick<ExecutorContext, "internal" | "connecte
   publish(event: StepEvent): void;
   /** Saved burgers are everyone's: whether a bot's own turn may change one (not on a Team Cloud, where only whoever saved
    * it, or an admin, does). */
-  mayEditBurgers: boolean;
+  mayEditBurgers: boolean | ((name: string) => boolean);
 }
 
 const CANT_EDIT = "On a Team Cloud a bot can't change a saved Skill Burger: whoever saved it, or an admin, can.";
+const mayEdit = (turn: BurgerTurn, name: string) => (typeof turn.mayEditBurgers === "function" ? turn.mayEditBurgers(name) : turn.mayEditBurgers);
 const runBody = z.object({ name: z.string().min(1).max(64), args: z.record(z.string(), z.unknown()).optional() }).strict();
 const resumeBody = z.object({ run: z.string().min(1).max(64), response: z.string().max(20_000) }).strict();
 const undoBody = z.object({ undo: z.string().min(1).max(64) }).strict();
@@ -168,7 +169,7 @@ export function createSkillBurgerRuns(deps: {
       if (!kept) return json(res, 404, { error: "There is nothing to undo with that id." });
       const found = findWorkflowSkill(turn.botId, kept.name, deps.root);
       if (!found) return json(res, 404, { error: "That Skill Burger is gone." });
-      if (!turn.mayEditBurgers) return json(res, 403, { error: CANT_EDIT });
+      if (!mayEdit(turn, kept.name)) return json(res, 403, { error: CANT_EDIT });
       const restored = replaceWorkflowSkill({ name: kept.name, workflow: kept.previous, sha256: kept.sha256, root: deps.root });
       if ("stale" in restored) return json(res, 409, { error: "The Skill Burger changed since; undo isn't safe now." });
       return "error" in restored ? json(res, 422, restored) : json(res, 200, { skill: restored });
@@ -180,7 +181,7 @@ export function createSkillBurgerRuns(deps: {
     if (!name || !edit.success) return json(res, 400, { error: `workflow_edit needs name and a change: ${edit.success ? "name" : edit.error.issues[0]?.message ?? ""}` });
     const found = findWorkflowSkill(turn.botId, name, deps.root);
     if (!found) return json(res, 404, { error: `No Skill Burger named "${name}" here.` });
-    if (!turn.mayEditBurgers) return json(res, 403, { error: CANT_EDIT });
+    if (!mayEdit(turn, name)) return json(res, 403, { error: CANT_EDIT });
     const next = applyEdit(found.workflow, edit.data);
     if ("error" in next) return json(res, 422, next);
     const saved = replaceWorkflowSkill({ name, workflow: next, sha256: found.sha256, root: deps.root });
