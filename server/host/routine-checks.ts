@@ -11,7 +11,6 @@ import { writeFileAtomic } from "../atomic.ts";
 import { READ_APPS, SourceError, type AppAccounts, type CalendarEvent, type ConnectedReads, type EmailHeader, type ReadApp, type ReadSession } from "../connected-reads.ts";
 import type { Routine, RoutineCheckResult, RoutineChecks, RoutineRun } from "../routines.ts";
 import type { RoutineCheck } from "../../shared/routines.ts";
-import type { CheckHold } from "../routine-check-pacing.ts";
 import type { SleepReads } from "../routine-due.ts";
 import {
   clashes, emailSince, fingerprint, keepNewest, LOOKAHEAD_MS, mergeMeetings, nextMeetingDue, planMail, planMeetings, pruneMeetings, type MeetingRecord,
@@ -55,6 +54,8 @@ const routineStateSchema = z.object({
   judged: z.array(id).max(MAX_JUDGED).optional(),
   meetings: z.record(id, z.object({ start: at, fingerprint: z.string().max(64), prepStartedAt: at.optional(), preppedAt: at.optional(), remindedAt: at.optional() })).optional(),
   runsCursor: at.optional(),
+  /** Server mode: the person whose apps what is kept here came from. */
+  owner: z.string().max(64).optional(),
   address: z.string().max(320).optional(),
   /** The Gmail account `address` was read from: another account in use reads it again. */
   addressAccount: accountId.optional(),
@@ -114,6 +115,18 @@ export function pickAccount(here: AccountsHere | null, chosen: string | undefine
   return id === undefined ? undefined : { id, strict: usable.length > 1 || here.allowed !== undefined };
 }
 
+/** Where one routine's checks read: `owner` is the person whose apps they are, null for nobody's. */
+export interface CheckSource {
+  owner: string | null;
+  reads: ConnectedReads;
+  accounts?: RoutineChecksDeps["accounts"];
+  mayRead: RoutineChecksDeps["mayRead"];
+  /** The time zone this owner's meetings are worded in; absent, the place's. */
+  timeZone?(): string | undefined;
+  /** The owner's own recent dismissals, in place of the place's. */
+  dismissedFrom?(): string[];
+}
+
 export interface RoutineChecksDeps {
   dataDir: string;
   reads: ConnectedReads;
@@ -122,8 +135,9 @@ export interface RoutineChecksDeps {
   now?: () => number;
   /** Connected apps are on for this bot and its app switches let it read this app. */
   mayRead(botId: string, app: ReadApp): boolean;
-  /** This bot is one person's own, whose mail and calendar no routine reads yet. */
-  personsOwn?(botId: string): boolean;
+  /** Server mode: whose apps this routine's checks read, in place of `reads`, `accounts`, `mayRead` and `dismissedFrom`,
+   * which are then never used. `firedBy`: who pressed Run now ("" for nobody named); absent on the schedule. */
+  sourceFor?(routine: Routine, firedBy?: string): CheckSource;
   /** The AI this routine's run works on refuses every tool outside a run's allowlist, so a read-and-draft run is safe on it. */
   fenced(routine: Routine): boolean;
   timeZone(): string | undefined;
@@ -172,8 +186,8 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
   items(key: string): { mail: EmailHeader[]; prep: Array<{ key: string; event: CalendarEvent }> } | null;
   pendingKeys(): string[];
   forget(routineId: string): void;
-  /** The person's own Gmail address, once a check has read it. */
-  address(): string | undefined;
+  /** The person's own Gmail address, once a check has read it: of this routine, when one is named. */
+  address(routineId?: string): string | undefined;
   /** The account each app's calls in the run with this key must name; null when it holds no items. */
   accountsOf(key: string): AppAccounts | null;
   /** Those accounts' aliases, which a call may name instead. */
@@ -261,8 +275,20 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     if (entry.failures?.[app]) delete entry.failures[app];
   };
 
-  async function check(routine: Routine, context: { manual: boolean; hold?: CheckHold }): Promise<RoutineCheckResult> {
+  async function check(routine: Routine, context: Parameters<RoutineChecks["check"]>[1]): Promise<RoutineCheckResult> {
     const checks = routine.checks ?? [];
+    const source = deps.sourceFor?.(routine, context.manual ? context.firedBy ?? "" : undefined) ?? { owner: null, reads: deps.reads, accounts: deps.accounts, mayRead: deps.mayRead };
+    // Security invariant: one person's dismissals never sort another's mail.
+    const dismissedFrom = (): string[] => (deps.sourceFor ? source.dismissedFrom?.() ?? [] : deps.dismissedFrom());
+    // What was kept from one person's mail and calendar is never read as another's.
+    if (source.owner) {
+      const kept = state.routines[routine.id];
+      if (kept?.owner && kept.owner !== source.owner) {
+        for (const key of Object.keys(kept.pending ?? {})) handed.delete(key);
+        delete state.routines[routine.id];
+      }
+      of(routine.id).owner = source.owner;
+    }
     const entry = of(routine.id);
     const at = now();
     for (const [key, pending] of Object.entries(entry.pending ?? {})) {
@@ -283,13 +309,13 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     const held = new Set(Object.values(entry.pending ?? {}).flatMap((one) => [...one.mail, ...one.prep]));
     let wakeAt: number | undefined;
     const before = changes();
-    const lookup = checks.includes("calendar") || checks.includes("mail") ? await deps.reads.connected().then((found) => ({ found }), () => null) : null;
-    if (lookup?.found) lookedUp = { apps: lookup.found, changes: before };
+    const lookup = checks.includes("calendar") || checks.includes("mail") ? await source.reads.connected().then((found) => ({ found }), () => null) : null;
+    if (lookup?.found && !deps.sourceFor) lookedUp = { apps: lookup.found, changes: before };
     const apps = lookup?.found ?? null;
     // Each app reads one account, the same one tick after tick: the routine's choice, else the one read last.
-    const here = lookup && deps.accounts ? await deps.accounts(routine.botId).catch(() => null) : null;
+    const here = lookup && source.accounts ? await source.accounts(routine.botId).catch(() => null) : null;
     const picked: AppAccounts = {}, named: AppAccounts = {}, refused = new Set<ReadApp>();
-    for (const app of deps.accounts && lookup ? READ_APPS : []) {
+    for (const app of source.accounts && lookup ? READ_APPS : []) {
       const chosen = routine.accounts?.[app];
       const pick = pickAccount(here ? here[app] ?? NO_ACCOUNTS : null, chosen, entry.accounts?.[app]);
       if (pick === "refused") {
@@ -317,9 +343,9 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
       const { [app]: _was, ...others } = entry.named ?? {};
       entry.named = named[app] !== undefined ? { ...others, [app]: named[app] } : others;
     };
-    const session = deps.reads.session(routine.botId, named);
+    const session = source.reads.session(routine.botId, named);
     report.session = session;
-    const mayCheck = (app: ReadApp): boolean => apps?.[app] === true && deps.mayRead(routine.botId, app) && (context.manual || !readsBackOff(entry, app));
+    const mayCheck = (app: ReadApp): boolean => apps?.[app] === true && source.mayRead(routine.botId, app) && (context.manual || !readsBackOff(entry, app));
     for (const app of refused) {
       if (checked(app) && mayCheck(app)) trouble.push(failed(entry, app, new SourceError(app, CHOSEN_UNREADABLE), true));
     }
@@ -350,7 +376,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
         }
         if (brief) {
           report.meetings = meetings;
-          report.clashes = clashes(meetings, { now: at, timeZone: deps.timeZone() });
+          report.clashes = clashes(meetings, { now: at, timeZone: (source.timeZone ?? deps.timeZone)() });
           report.remind = jobs.filter((job) => job.kind === "remind").map((job) => job.event);
           for (const event of report.remind) record(event).remindedAt = at;
         }
@@ -405,8 +431,8 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
             mailFailed = true;
           }
         }
-        const skippedMail = (apps?.gmail === true && deps.mayRead(routine.botId, "gmail") && !readGmail)
-          || (apps?.outlook === true && deps.mayRead(routine.botId, "outlook") && typeof session.outlookEmails === "function" && !readOutlook);
+        const skippedMail = (apps?.gmail === true && source.mayRead(routine.botId, "gmail") && !readGmail)
+          || (apps?.outlook === true && source.mayRead(routine.botId, "outlook") && typeof session.outlookEmails === "function" && !readOutlook);
         if (mailRead) {
           read.push("mail");
           const emails = [...new Map(found.map((email) => [email.id, email])).values()].sort((a, b) => b.at - a.at);
@@ -416,7 +442,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
           const advanced = waiting || more || mailFailed || skippedMail ? undefined : at;
           const helpers = brief && deps.inbox?.ready() === true;
           if (helpers) report.helpersSort = true;
-          const picked = helpers && plan.batch.length ? await deps.inbox!.triage(plan.batch, deps.dismissedFrom()) : null;
+          const picked = helpers && plan.batch.length ? await deps.inbox!.triage(plan.batch, dismissedFrom()) : null;
           if (picked) {
             // Sorted with no AI turn: every email of the batch is judged, and the picks become brief rows.
             report.picked = picked.flatMap((pick) => {
@@ -472,15 +498,15 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
       run = {
         key,
         prompt: brief
-          ? watchPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), dismissedFrom: deps.dismissedFrom(), accounts: runAccounts })
-          : checkedPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), accounts: runAccounts }),
+          ? watchPrompt({ instructions: routine.prompt, items, timeZone: (source.timeZone ?? deps.timeZone)(), dismissedFrom: dismissedFrom(), accounts: runAccounts })
+          : checkedPrompt({ instructions: routine.prompt, items, timeZone: (source.timeZone ?? deps.timeZone)(), accounts: runAccounts }),
       };
     }
     save();
     if (brief) await deps.report(report);
     const sentence = troubleSentence(trouble);
     // Said rather than "nothing new", which would read as an empty mailbox.
-    const needsAccount = !run && (checks.includes("mail") || checks.includes("calendar")) && deps.personsOwn?.(routine.botId);
+    const needsAccount = !run && (checks.includes("mail") || checks.includes("calendar")) && deps.sourceFor && !READ_APPS.some((app) => checked(app) && apps?.[app] === true && source.mayRead(routine.botId, app));
     return { ...(needsAccount ? { quiet: { output: routineLine("routines.server.needsAccount"), outputCode: "routines.server.needsAccount" as const } } : {}), ...(run ? { run } : {}), ...(sentence ? { trouble: sentence } : {}), ...(wakeAt !== undefined ? { wakeAt } : {}), ...(read.length && !report.unfenced && !unjudged ? { read } : {}) };
   }
 
@@ -497,7 +523,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
   function sleepReads(routine: Routine): SleepReads {
     const checks = routine.checks ?? [];
     const apps = [...(checks.includes("calendar") ? ["googlecalendar" as const] : []), ...(checks.includes("mail") ? ["gmail" as const, "outlook" as const] : [])]
-      .filter((app) => deps.mayRead(routine.botId, app));
+      .filter((app) => (deps.sourceFor?.(routine)?.mayRead ?? deps.mayRead)(routine.botId, app));
     if (!apps.length) return checks.includes("runs") ? "local" : "nothing";
     if (!lookedUp || lookedUp.changes !== changes()) return "connected";
     const started = deps.connectionStartedAt?.() ?? null;
@@ -522,7 +548,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     accountsOf: (key) => ownerOf(key)?.[1].accounts ?? null,
     aliasesOf: (key) => ownerOf(key)?.[1].aliases ?? null,
     inUse: (routineId) => ({ ...state.routines[routineId]?.named }),
-    address: () => Object.values(state.routines).find((entry) => entry.address)?.address,
+    address: (routineId) => (routineId ? state.routines[routineId]?.address : Object.values(state.routines).find((entry) => entry.address)?.address),
     pendingKeys: () => Object.values(state.routines).flatMap((entry) => Object.keys(entry.pending ?? {})),
     forget(routineId) {
       if (!state.routines[routineId]) return;

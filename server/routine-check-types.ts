@@ -24,7 +24,7 @@ export interface RoutineCheckResult {
 
 export interface RoutineChecks {
   /** Runs a routine's checks. With `hold` they may do only what needs no AI, and their items wait. */
-  check(routine: Routine, context: { manual: boolean; hold?: CheckHold }): Promise<RoutineCheckResult>;
+  check(routine: Routine, context: { manual: boolean; hold?: CheckHold; /** Who pressed Run now, when a person did. */ firedBy?: string }): Promise<RoutineCheckResult>;
   /** Items handed to a run that was never queued. */
   release(key: string): void;
   /** A run holding checked items ended. Called again on later changes to that run. */

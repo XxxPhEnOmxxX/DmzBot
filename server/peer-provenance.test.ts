@@ -172,6 +172,12 @@ describe("requestWorkOrigin: settled once, when a request is admitted", () => {
     expect(requestWorkOrigin({ continued: OUTSIDE, line: person })).toEqual(OUTSIDE);
   });
 
+  it("marks a routine's own run with its routine, which lends nothing", () => {
+    for (const trigger of ["schedule", "manual", "startup"] as const) expect(requestWorkOrigin({ trigger, routine: "r1", handed: user, line: person })).toEqual({ kind: "outside", routine: "r1" });
+    expect(requestWorkOrigin({ trigger: "webhook", routine: "r1" })).toEqual(OUTSIDE);
+    expect(requestWorkOrigin({ trigger: "schedule", routine: "r1", event: true })).toEqual({ kind: "outside", event: true });
+  });
+
   it.each(["schedule", "manual", "webhook", "startup"] as const)("never makes a %s run the user's, whatever it continues or was handed", trigger => {
     expect(requestWorkOrigin({ trigger, line: person })).toEqual(OUTSIDE);
     expect(requestWorkOrigin({ trigger, handed: user, continued: user, line: person })).toEqual(OUTSIDE);

@@ -1,6 +1,7 @@
 // Server mode: the day's brief is one per person, in their own DmzBot's chat (2026-12-17-16). It is made of what they
-// may read at the moment it is made, from internal sources alone. Security invariant: nothing here keeps what a person
-// may see; every build asks visibility and identity.db again. The routine that switches it on is theirs, so the
+// may read at the moment it is made, with mail and calendar from their own connected apps or none (2026-12-17-21).
+// Security invariant: nothing here keeps what a person may see; every build asks visibility and identity.db again, and
+// only they press on their brief. The routine that switches it on is theirs, so the
 // automation authority (ADR 0012) pauses it as it does any other.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,9 +9,13 @@ import { join } from "node:path";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { NeedsYouItem } from "../../shared/today.ts";
+import type { WidgetAction } from "../../shared/widget.ts";
 import type { AskViewer } from "../ask-routing.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { routineVisible, type VisibleSet } from "../bot-visibility.ts";
+import type { ReadSession } from "../connected-reads.ts";
+import { personKey } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import type { Routine, RoutineInput, RoutineManager, RoutineRun } from "../routines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { TodayViewer } from "../today.ts";
@@ -22,9 +27,15 @@ const FOLDER = "brief";
 const MADE_FILE = "routines.json";
 const CHANGES_SETTLE_MS = 200;
 
+const CHECKS: RoutineInput["checks"] = ["calendar", "mail", "runs"];
 const NAMES = {
-  pt: { name: "Resumo do seu dia", prompt: "Junta o que espera por você e o que suas rotinas fizeram. Não consulta e-mail nem agenda." },
-  en: { name: "Your day at a glance", prompt: "Gathers what is waiting for you and what your routines did. It consults no email and no calendar." },
+  pt: { name: "Resumo do seu dia", prompt: "Junta o que espera por você, o que suas rotinas fizeram e, com seus apps conectados, o seu e-mail e a sua agenda." },
+  en: { name: "Your day at a glance", prompt: "Gathers what is waiting for you, what your routines did and, with your apps connected, your email and calendar." },
+};
+/** The instructions a routine of runs alone was made with, by language: one still worded so is brought up to date. */
+const RUNS_ALONE: Record<string, keyof typeof NAMES> = {
+  "Junta o que espera por você e o que suas rotinas fizeram. Não consulta e-mail nem agenda.": "pt",
+  "Gathers what is waiting for you and what your routines did. It consults no email and no calendar.": "en",
 };
 
 /** What the server knows of its people, asked at each use. */
@@ -49,8 +60,15 @@ export interface PersonBriefsDeps extends PeopleForBriefs {
   mainThread(botId: string): string | undefined;
   everyMinutes: number;
   ideas?(botId: string): { ideas: string[]; conversations: number; threads?: string[] };
+  /** What a person's brief reads back of their routine's checks: from their own apps, or nothing. */
+  own(routine: Routine): {
+    /** A mail or calendar app of theirs is connected and serves this bot. */
+    connected(): Promise<boolean>;
+    session(): ReadSession | null;
+    address(): string | undefined;
+  };
   /** A brief over the shared dependencies, with this person's own in their place. */
-  create(own: Pick<BriefDeps, "file" | "bot" | "internalOnly" | "watching" | "mainThread" | "runs" | "needsYou" | "ideas">): Brief;
+  create(own: Pick<BriefDeps, "file" | "bot" | "internalOnly" | "presser" | "keeps" | "session" | "address" | "watching" | "mainThread" | "runs" | "needsYou" | "ideas">): Brief;
 }
 
 export function createPersonBriefs(deps: PersonBriefsDeps) {
@@ -93,7 +111,20 @@ export function createPersonBriefs(deps: PersonBriefsDeps) {
     if (brief) return brief;
     brief = deps.create({
       file: `${FOLDER}/${person}.json`,
-      internalOnly: true,
+      internalOnly: async () => {
+        const routine = routineOf(person);
+        return !routine || !(await deps.own(routine).connected());
+      },
+      presser: (auth) => auth.kind === "session" && deps.isActive(person) && personKey(auth.session) === person,
+      keeps: (threadId) => deps.privateTo(threadId) === person,
+      session: () => {
+        const routine = routineOf(person);
+        return routine ? deps.own(routine).session() : null;
+      },
+      address: () => {
+        const routine = routineOf(person);
+        return routine && deps.own(routine).address();
+      },
       bot: () => botOf(person),
       watching: () => watching(person),
       mainThread: (botId) => {
@@ -120,16 +151,24 @@ export function createPersonBriefs(deps: PersonBriefsDeps) {
   /** Their routine, made as theirs the first time they arrive holding the permission one takes. */
   function ensure(person: string, language: string | undefined): void {
     const manager = deps.routines(), bot = botOf(person);
-    if (made[person] || !manager || !bot || !deps.isActive(person) || !deps.may(person, "routines.create")) return;
+    if (!manager || !bot || !deps.isActive(person) || !deps.may(person, "routines.create")) return;
+    if (made[person]) return upgrade(manager, person);
     const words = language?.startsWith("pt") ? NAMES.pt : NAMES.en;
     const input: RoutineInput = {
       name: words.name, prompt: words.prompt, botId: bot.id, enabled: true, timeoutMinutes: 15,
       schedule: { type: "interval", everyMinutes: deps.everyMinutes, anchorAt: Date.now() + deps.everyMinutes * 60_000 },
-      checks: ["runs"], access: "read-and-draft", deliver: "brief",
+      checks: CHECKS, access: "read-and-draft", deliver: "brief",
     };
     const routine = routineOf(person) ?? manager.create(input, undefined, { person });
     made = { ...made, [person]: routine.id };
     writeFileAtomic(madeFile, `${JSON.stringify(made)}\n`, { mode: 0o600 });
+  }
+
+  /** A routine made when the brief read runs alone, with its instructions untouched, is changed as its author would. */
+  function upgrade(manager: RoutineManager, person: string): void {
+    const routine = routineOf(person), language = routine && RUNS_ALONE[routine.prompt];
+    if (!routine || !language || routine.checks?.join() !== "runs") return;
+    manager.update(routine.id, { checks: CHECKS, prompt: NAMES[language].prompt }, undefined, { person });
   }
 
   const known = (): string[] => deps.active().filter((person) => made[person]);
@@ -173,6 +212,24 @@ export function createPersonBriefs(deps: PersonBriefsDeps) {
     async report(found: CheckReport): Promise<void> {
       const person = found.routine.createdBy;
       if (person && personOf(found.routine.botId) === person && deps.isActive(person)) await briefOf(person).report(found);
+    },
+    /** A briefing run's answer becomes rows of its own person's card. */
+    async consume(run: RoutineRun, turnId: string | undefined): Promise<void> {
+      const person = deps.routines()?.routineById(run.routineId)?.createdBy;
+      if (person && personOf(run.botId) === person && deps.isActive(person)) await briefOf(person).consume(run, turnId);
+    },
+    /** The addresses whose mail this person dismissed from their own card. */
+    dismissedFrom: (person: string): string[] => briefOf(person).dismissedFrom(),
+    /** The time zone their last visit named, or the server's. */
+    timeZone: (person: string): string | undefined => briefOf(person).timeZone(),
+    /** A press on a person's card is answered by that card's brief. */
+    serverPress(bot: Pick<BotRecord, "id">, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | "someone-elses" | null {
+      const person = personOf(bot.id);
+      return person ? briefOf(person).serverPress(bot, threadId, messageId, action, auth) : null;
+    },
+    pressRecords(bot: Pick<BotRecord, "id">, action: WidgetAction): string | null {
+      const person = personOf(bot.id);
+      return person ? briefOf(person).pressRecords(bot, action) : null;
     },
     /** A check of a person's briefing routine failed: their card says so now, while it is on. It calls no model, so no cap holds it. */
     async failed(routineId: string): Promise<void> {
