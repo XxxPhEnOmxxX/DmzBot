@@ -375,10 +375,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // The phones those codes opened: a member lists and removes their own only (routes/team-phone.ts visiblePhones).
   { methods: ["GET"], path: /^\/api\/team\/phones$/ },
   { methods: ["DELETE"], path: /^\/api\/team\/phones\/[\w-]+$/ },
-  // This phone's own apps, keyed by its session (routes/phones.ts): register, poll, lease, answer.
-  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/phones\/self$/ },
-  { methods: ["GET"], path: /^\/api\/phones\/self\/jobs$/ },
-  { methods: ["POST"], path: /^\/api\/phones\/self\/jobs\/[\w-]+\/(?:lease|result)$/ },
   { methods: ["GET"], path: /^\/api\/health$/ },
   { methods: ["GET"], path: /^\/api\/brand$/ },
   { methods: ["GET"], path: /^\/api\/events$/ },
@@ -609,7 +605,7 @@ export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: Re
 /** A chat device's routes DmzBot never reaches: each makes a code, a sign-in or a link of its own (its member code is only
  * ever for its own copy: routes/member-code.ts). */
 export const DMZBOT_NEVER: readonly RegExp[] = [
-  /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/, /^\/api\/phones\/self(?:\/|$)/,
+  /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/,
   // A bot's API key: a credential of its own that would outlive removing DmzBot.
   /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/,
 ];

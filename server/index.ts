@@ -96,10 +96,7 @@ import { cloudComputerRpc } from "./cloud-computer-tools.ts"; import { createBoa
 import { chartRenderer, compileChart, dataEngine, validateVegaLite } from "./data/deps.ts";
 import { DATA_INTERNAL_MCP_PATH, dataRpc, dataToolsList, isDataToolsList } from "./data/rpc.ts";
 import { removeRetiredAppFiles } from "./retired-apps.ts"; import { createEmailRoutes } from "./routes/email.ts"; import { createPersonEmail } from "./email/people.ts"; import { cardMailbox } from "./email/cards.ts"; import { createEmailHost, EMAIL_INTERNAL_MCP_PATH } from "./email/host.ts"; import { createEmailService } from "./email/service.ts"; import { createPostizRoutes } from "./routes/postiz.ts"; import { createPostiz } from "./postiz/service.ts"; import { createInternalAddressHost } from "./host/internal-addresses.ts";
-import { createPhones } from "./host/phones.ts";
-import { NOT_THE_OWNER } from "./phones/owner.ts";
-import { PHONE_INTERNAL_MCP_PATH } from "./phones/rpc.ts";
-import { phoneKey } from "./routes/phones.ts";
+import { createDesktopOwner, NOT_THE_OWNER } from "./host/desktop-owner.ts";
 import { createDataRoutes } from "./data/routes.ts";
 import { DataSheetRegistry } from "./data/sheet.ts";
 import { DataFailure } from "./data/types.ts";
@@ -816,7 +813,7 @@ function withRoutineWriter<T>(writer: string, work: () => T): T {
   try { return work(); } finally { routineWriterInFlight = previous; }
 }
 function cloudRoutineRunIsOwners(run: RoutineRun | null | undefined, botId: string, threadId: string): boolean {
-  const authors = phones.routineAuthors;
+  const authors = desktopOwner.routineAuthors;
   if (!run || run.threadId !== threadId || store.taskByThread(botId, threadId)?.routineRunId !== run.id || !authors) return false;
   const routine = routines?.routineHeld(run.routineId);
   return Boolean(routine) && authors.authored(run.routineId, {
@@ -1364,7 +1361,7 @@ type InternalCapability = {
   threadId: string;
   generation: string;
   depth: number;
-  kind: "agents" | "connectors" | "computer" | "browser" | "hooks" | "phone" | "data" | "email" | "device";
+  kind: "agents" | "connectors" | "computer" | "browser" | "hooks" | "phone" | "data" | "email";
   skillAuthoring: boolean;
   createdBots: number;
   createdRooms?: number;
@@ -2534,13 +2531,9 @@ const skillsHost = createSkillsLibraryHost({ store, cfg, appendSkillRequestCard,
 const { listBotSkills, readBotSkillFile } = skillsHost;
 const skillBatchHost = createSkillBatchHost({ store, dataDir: DATA_DIR, editable: (botId, name) => skillsHost.editable(botId, name), read: (bot, name) => readBotSkillFile(bot, name), noteSkillChange: (botId, threadId) => skillReview.noteSkillChange(botId, threadId), answerCardNode });
 const emailHost = createEmailHost({ service: emailService, people: personEmail && { of: personEmail.of, person: teamConnections.turnPerson, available: () => teamConnections.rules?.available() === true }, dataDir: DATA_DIR, bot: (id) => store.bot(id), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), appendMessage: (threadId, message) => { store.appendMessage(threadId, message as Parameters<typeof store.appendMessage>[1]); }, appAllowed: () => managedPolicy.appAllowed("email"), onChange: (listener) => store.onChange(listener as never) });
-const phones = createPhones({
-  dataDir: DATA_DIR, shared: false,
-  loopbackTrust: LOOPBACK.trust, sharedMembership, store, sessions, routines: () => routines, ownerOrAdmin,
-  cloudLendingTurn, originIsUser: (turn) => turnOrigin(turn).kind === "user", request: (threadId) => directRequestOwners.get(threadId),
-  nudge: (frame) => broadcast(frame, { permission: "server.manage" }), harnessUrl: `http://127.0.0.1:${PORT}`,
-  mint: (botId, turn) => mintInternalCapability({ botId, ...turn, kind: "device", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }),
-  active: (turn) => internalCapabilityIsActive(turn as InternalCapability),
+const desktopOwner = createDesktopOwner({
+  dataDir: DATA_DIR, loopbackTrust: LOOPBACK.trust, sharedMembership, store, sessions, routines: () => routines, ownerOrAdmin,
+  cloudLendingTurn, originIsUser: (turn) => turnOrigin(turn).kind === "user",
 });
 engineMemory.useCap({ most: () => undefined, waitsOnOthers: (threadId) => coordinator.outstandingFor(threadId).length > 0, laneOwned: (threadId) => burst.laneOwned(threadId) }); const botHolds = createBotHolds({ dataDir: DATA_DIR, bots: () => store.bots, line: (language, key, params) => serverLine(language, key, params), changed: () => { broadcast({ kind: "config", ...configStatus() }); } });
 const teamComputers = new TeamComputers(join(DATA_DIR, "team-computers.json"), ENVIRONMENT_ID);
@@ -2678,7 +2671,6 @@ function previewSystemPrompt(bot: BotRecord) {
     
     { id: "composio", label: "Connected apps", text: caps?.composioMcp && bot.composio !== false && composio.configured(cfg) ? composioSystemPrompt(bot.connectorTools) + describeConnectorScopes(bot.connectorScopes) : "" },
     { id: "email", label: "Email", text: caps?.emailMcp === true ? emailHost.prompt(bot) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: agentsMounted }) }, toolsOffPart(bot), engineImages.part(instance, { model: bot.modelSelection.model, toolScope: toolScopeForTurn(bot.id), toolsOff: bot.toolsOff }, agentsMounted),
-    ...phones.previewParts(bot, caps?.deviceMcp === true),
     { id: "mcp", label: "MCP servers", text: caps?.customMcp ? customMcpPrompt(Object.keys(engineMcpServers(bot)), mcpServersHost.off(bot), toolGrants.ownOf(bot)) : "" },
     { id: "browser", label: "Browser", text: previewPlan.browser ? browserPromptFor(bot, agentsMounted) : "" },
     { id: "coordination", label: "Team", text: agentsMounted && coordination ? ` ${coordination}` : "" },
@@ -4318,7 +4310,7 @@ interface SseClient extends EventWriter, StreamAuthority {
   /** On a Team Cloud, who the stream is for: its config frames carry that person's own profile. */
   person?: SessionRecord;
   screens: boolean; /** Takes bot frames that carry only the changed thread (`?frames=thread`). */ threadFrames: boolean;
-  appWindow: boolean; /** The phone behind this stream, as routes/phones.ts keys it. */ phone?: string;
+  appWindow: boolean;
   /** Revoking or expiring this session must end the stream, not just future requests. */
   sessionId?: string;
   viewer: Viewer;
@@ -5218,7 +5210,7 @@ const automationReports = createAutomationReports({ store, routines: () => routi
   notify: (kind, bot, threadId, detail, run) => notify(buildNotification(kind, bot, threadId, detail, { avatarUrl: bot.avatarUrl, routine: isScheduledRun(run) }), { routine: true }) });
 const proactive = createProactive({ store, cfg, composio, ...(PER_PERSON ? { own: { person: ownRoutine.ofRoutine, apps: (person: string, botId: string) => { const access = teamConnections.serves(person, botId) ? teamConnections.people.appsAccess(person) : null; if (!access) return null; const [own, as] = teamConnections.via(access); return { cfg: own, ...(as ? { as } : {}) }; } } } : {}), registry, dataDir: DATA_DIR, ideas: (botId) => memoryUpkeep.ideas(botId), routines: () => routines, routineModel: (routine) => routineRunModel(routine, { ...routineModelChecks, threadModel: turnSelection, givesWay: modelGivesWay, continued: (r) => { const thread = previousEventThread(routines?.listRuns() ?? [], { id: "", routineId: r.id, botId: r.botId }); return thread && store.taskByThread(r.botId, thread) ? thread : null; } }), mainThread: botMainThread, threadBusy, notify, helpers: { decider, extractor },
   engineName: (instanceId) => engineName(instanceId), hostTimeZone: () => hostTimeZone(), decide: (row) => appendDecision(DATA_DIR, row), stale: shouldIgnoreProviderEvent, release: (threadId) => watchdog.setWaitingOnHuman(threadId, false),
-  owned: (routine) => { phones.routineAuthors?.record(routine.id, routine); }, people: PER_PERSON && identity ? { active: () => identity.people.active().map((one) => one.key), may: (person, permission) => identity.people.permissionsOf(person)?.has(permission) === true, isActive: (person) => identity.people.isActive(person), visible: (person) => visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person, ...(identity.people.canManageBots(person) ? { manages: true as const } : {}) }), asks: teamOwners.asksAs, privateTo: (threadId) => teamHost.privateTo(threadId), maySpend: (botId) => spendState(cfg, DATA_DIR)?.exceeded !== true && usageCapGate.refusal(botId, false) === null, needsYou: (viewer) => needsYouNow({ bots: store.bots, groups: store.groups, routines, parked: coordinator.active(), webhooks, engines: registry.instances().map((instance) => ({ instanceId: instance.instanceId, snapshot: registry.lastSnapshot(instance.instanceId) })) }, viewer) } : undefined, needsYou: () => needsYouNow({ bots: store.bots, groups: store.groups, routines, parked: coordinator.active(), webhooks, engines: registry.instances().map((instance) => ({ instanceId: instance.instanceId, snapshot: registry.lastSnapshot(instance.instanceId) })) }, { admin: true, thread: () => true, routine: () => true }) }); if (proactive.people) { const again = () => proactive.people!.changed(); identity!.onPermissionsChanged(again); identity!.onPersonChanged(again); store.onChange((change) => { if (change.type === "bot") proactive.people!.botChanged(store.bot(change.botId)); }); }
+  owned: (routine) => { desktopOwner.routineAuthors.record(routine.id, routine); }, people: PER_PERSON && identity ? { active: () => identity.people.active().map((one) => one.key), may: (person, permission) => identity.people.permissionsOf(person)?.has(permission) === true, isActive: (person) => identity.people.isActive(person), visible: (person) => visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person, ...(identity.people.canManageBots(person) ? { manages: true as const } : {}) }), asks: teamOwners.asksAs, privateTo: (threadId) => teamHost.privateTo(threadId), maySpend: (botId) => spendState(cfg, DATA_DIR)?.exceeded !== true && usageCapGate.refusal(botId, false) === null, needsYou: (viewer) => needsYouNow({ bots: store.bots, groups: store.groups, routines, parked: coordinator.active(), webhooks, engines: registry.instances().map((instance) => ({ instanceId: instance.instanceId, snapshot: registry.lastSnapshot(instance.instanceId) })) }, viewer) } : undefined, needsYou: () => needsYouNow({ bots: store.bots, groups: store.groups, routines, parked: coordinator.active(), webhooks, engines: registry.instances().map((instance) => ({ instanceId: instance.instanceId, snapshot: registry.lastSnapshot(instance.instanceId) })) }, { admin: true, thread: () => true, routine: () => true }) }); if (proactive.people) { const again = () => proactive.people!.changed(); identity!.onPermissionsChanged(again); identity!.onPersonChanged(again); store.onChange((change) => { if (change.type === "bot") proactive.people!.botChanged(store.bot(change.botId)); }); }
 let calendarCalls: CalendarCallManager | null = null;
 const autoVmClaims: AutoVmClaimTable = new Map();
 const COMPUTER_CALL_WAIT_MS = Math.min(CONTROL_WAIT_MS, Math.max(500, Number(process.env.DMZ_COMPUTER_CALL_WAIT_MS) || CONTROL_WAIT_MS));
@@ -7483,8 +7475,6 @@ async function beginTurn(
         if (data) integrations.data = data;
       }
       if (liveBot && instance.adapter.capabilities.emailMcp === true) { const mail = emailIntegration(liveBot, { threadId, generation: dispatchClaimId }); if (mail) integrations.email = mail; }
-      const phone = liveBot && instance.adapter.capabilities.deviceMcp === true ? phones.integration(liveBot, { threadId, generation: dispatchClaimId }) : null;
-      if (phone) integrations.device = phone;
       const mountedComputer = surfaceOfComputerKind(computerKind);
       if (
         liveBot &&
@@ -7553,10 +7543,6 @@ async function beginTurn(
         { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
         { id: "data", label: "Data", text: integrations.data ? dataPrompt(bot.id, threadId, providerText) : "" },
         { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt(liveBot ?? bot, { threadId, generation: dispatchClaimId }) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: Boolean(integrations.agents) }) }, toolsOffPart(liveBot ?? bot), engineImages.part(instance, { model, toolScope, toolsOff: (liveBot ?? bot).toolsOff }, Boolean(integrations.agents)),
-        ...phones.promptParts(liveBot ?? bot, {
-          mounted: Boolean(integrations.device), offered: instance.adapter.capabilities.deviceMcp === true, turn: { botId: bot.id, threadId, generation: dispatchClaimId },
-          place: phones.place(threadId, !(commsDepth > 0 || opts?.automationSource !== undefined || opts?.unattended || opts?.peerAsk || opts?.coordination)),
-        }),
         { id: "coordination", label: "Team and who is speaking", text: PROVENANCE_PROMPT + (coordinationPrompt && !apiFenced ? ` ${coordinationPrompt}` : "") }, teamRosterPart(coordinationPrompt && !apiFenced ? teamPrompt.roster : ""),
         { id: "assignment", label: "Teammate task", text: coordinationNode?.parentId ? `\n${[coordinationSystemInstructions(), roomJobs.laneBulletin(coordinationNode)].filter(Boolean).join("\n")}` : "" },
         { id: "outstanding", label: "Outstanding teammate work", text: teammatePrompts.outstanding(threadId) },
@@ -7612,7 +7598,7 @@ async function beginTurn(
         threadId,
         botId: bot.id,
         startupRecovery,
-        text: withTurnClock(clock, withRecalled(recalled, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: (serverTurn ? serverTurn.may({ botId: bot.id, threadId, generation: dispatchClaimId }) : phones.turnOwner({ botId: bot.id, threadId, generation: dispatchClaimId }) !== null) && !cloudGuestDriven(threadId), model: `${instanceId}/${model}` }))),
+        text: withTurnClock(clock, withRecalled(recalled, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: (serverTurn ? serverTurn.may({ botId: bot.id, threadId, generation: dispatchClaimId }) : desktopOwner.turnOwner({ botId: bot.id, threadId, generation: dispatchClaimId }) !== null) && !cloudGuestDriven(threadId), model: `${instanceId}/${model}` }))),
         ...(recalled ? { recalled } : {}),
         images: dispatchContext.images, videos: dispatchContext.videos,
         approvalMode: approvalModeForTurn(bot, commsDepth > 0, threadId),
@@ -8059,8 +8045,8 @@ routines = new RoutineManager({ authority: automationAuthority,
     const noticeBot = routineSourceOwner(run)?.bot ?? bot, noticeThread = routineSourceThread(run) ?? bot.threadId; tellDeferredRun(routineAuthorDeps(), { kept: runAudience.keptFromOwner(run, noticeBot.id, noticeThread), routine: routines?.routineById(run.routineId) ?? automationAuthority?.item(run.routineId), bot: noticeBot, threadId: noticeThread, detail });
   },
 });
-/** What start does with the routines once they are made, done again when routines.json could not be read at start and can be now. */ function routinesReadable() { phones.adoptRoutines(); tellTurnedBackOn(store, routines!.takeTurnedBackOn()); routines!.clearFrozenResultsThreads(); broadcast({ kind: "config", ...configStatus() }); }
-phones.adoptRoutines(); tellTurnedBackOn(store, routines.takeTurnedBackOn());
+/** What start does with the routines once they are made, done again when routines.json could not be read at start and can be now. */ function routinesReadable() { desktopOwner.adoptRoutines(); tellTurnedBackOn(store, routines!.takeTurnedBackOn()); routines!.clearFrozenResultsThreads(); broadcast({ kind: "config", ...configStatus() }); }
+desktopOwner.adoptRoutines(); tellTurnedBackOn(store, routines.takeTurnedBackOn());
 // Only now: an earlier owner key is the owner's once settled.
 routines.clearFrozenResultsThreads(); proactive.ensureWatch();
 orgLibrary = new OrgLibrary({
@@ -9038,8 +9024,6 @@ async function runClaimedGroupMemberTurn(
     if (data) integrations.data = data;
   }
   if (instance.adapter.capabilities.emailMcp === true) { const mail = emailIntegration(readyBot, { threadId, generation: internalGeneration }); if (mail) integrations.email = mail; }
-  const phone = instance.adapter.capabilities.deviceMcp === true ? phones.integration(readyBot, { threadId, generation: internalGeneration }) : null;
-  if (phone) integrations.device = phone;
   if (roomPlan.browser && !(roomPlan.computer === undefined && roomTeamComputer)) {
     const roomComputer = roomTeamComputer ? "cloud" : roomPlan.computer === "off" ? null : roomPlan.computer ?? null;
     const browser = await openBrowserBeside(() => browserIntegration(readyBot.id, readyBot.browserProfile, { threadId, generation: internalGeneration }), roomComputer, (error) => console.warn(`[browser] room thread ${threadId}: left out beside ${roomComputer} (${redactSecretsInText(String(error), readyBot.id)})`));
@@ -9201,10 +9185,6 @@ async function runClaimedGroupMemberTurn(
     { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
     { id: "data", label: "Data", text: integrations.data ? dataPrompt(readyBot.id, threadId, `${roomContext}\n${latestUser?.text ?? ""}`) : "" },
     { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt(readyBot, { threadId, generation: internalGeneration }) : "" }, toolsOffPart(readyBot), engineImages.part(instance, { model: readyBot.modelSelection.model, toolScope: toolScopeForTurn(readyBot.id), toolsOff: readyBot.toolsOff }, Boolean(integrations.agents)),
-    ...phones.promptParts(readyBot, {
-      mounted: Boolean(integrations.device), offered: instance.adapter.capabilities.deviceMcp === true,
-      turn: { botId: readyBot.id, threadId, generation: internalGeneration }, place: "computer",
-    }),
     { id: "recall", label: "Recall", text: integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" }, { id: "tool-cues", label: "When to use tools", text: integrations.agents ? toolCues(availableTools(catalogProfileFromEnv(integrations.agents.env))) : "" }, { id: "just-do-it", label: "Full access", text: preparedApprovalMode === "full" && !isUnattended(bot.id, threadId) ? JUST_DO_IT_PROMPT : "" },
     teamAvailabilityPart(outsideRoom),
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
@@ -10917,7 +10897,7 @@ ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstal
 ROUTES.push(createBotMessageRoutes({
   store, registry, handoffs, liveTurn: (threadId) => liveTurns.running(threadId), directTurnDispatchClaims, groupSpeakers,
   routines: () => routines, reviewSkillsNow: (botId, threadId, focus, later) => skillReviewEnabled(cfg) ? skillReview.reviewNow(botId, threadId, focus, later) : null, reviewSkillsLine: (botId, threadId, state) => { store.appendMessage(threadId, { role: "bot", kind: "text", text: serverLine(threadLanguage(threadId), state === "started" ? "server.skillReview.started" : state === "nothing" ? "server.skillReview.nothing" : state === "queued" ? "server.skillReview.queued" : "server.skillReview.failed"), from: { botId, name: store.bot(botId)?.name ?? "" } } as Parameters<typeof store.appendMessage>[1]); },
-  fromPhone: phones.fromPhone, notePhoneSend: phones.noteSend, ownConversation: createOwnConversation({ store, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), privateTo: teamHost.privateTo, actorKey, starters: threadStarters, startsOn: (bot) => ownThreads.startsOn(bot), startable: (selection) => checkedModelSelection(selection).ok }),
+  ownConversation: createOwnConversation({ store, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), privateTo: teamHost.privateTo, actorKey, starters: threadStarters, startsOn: (bot) => ownThreads.startsOn(bot), startable: (selection) => checkedModelSelection(selection).ok }),
   desktopManaged: DESKTOP_MANAGED, DirectSendRefused,
   acceptDirectSend, directSendRefusal, startTurn, botApiRetry: botApi.retry, usageTriggerFor, messageSender, runOwners, runActor, relayRefusal: undefined,
   skipBotForPersonMention: undefined, cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
@@ -10982,7 +10962,6 @@ ROUTES.push(createBotLifecycleRoutes({
 }));
 const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing, team: PER_PERSON, person: (auth) => (PER_PERSON && auth.kind === "session" ? personKey(auth.session) : null) }); ROUTES.push(createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
 ROUTES.push(createEmailRoutes({ service: emailService, people: personEmail }));
-ROUTES.push(phones.routes);
 ROUTES.push(createSkillShareRoutes({ enabled: () => skillsHost.mode() !== "off", botExists: (id) => Boolean(store.bot(id)),
   cardRefusal: (auth, threadId, requestId) => cardAnswerRefusal(auth, threadId, requestId, "allow"), shareFromReceipt: skillsHost.shareFromReceipt, shareFromBot: skillsHost.shareFromBot }));
 ROUTES.push(createTeamContextRoutes({ store, teamMemory, mayManage: mayManageDepartment })); if (PER_PERSON) ROUTES.push(createMemoryHistoryRoutes({ nameOf: (person) => identity?.people.nameOf(person) || undefined, upkeep: memoryUpkeep, upkeepOn: (layer) => upkeepEnabled(store.bot(teamHost.baseBotId(layer)) ?? undefined), threadTitle: (layer, threadId) => store.taskByThread(teamHost.baseBotId(layer), threadId)?.title, ofRoom: (groupId, threadId) => store.groupByThread(threadId)?.id === groupId, assertWithinLimit: (layer) => { const botId = teamHost.baseBotId(layer), language = threadLanguage(store.bot(botId)?.threadId ?? ""); assertWithinBudget(cfg, DATA_DIR, undefined, language); usageCapGate.assertTurn(botId, false, language); }, ownLayer: (auth, botId) => auth.kind === "session" && store.bot(botId) && visibleTo(viewerFor(auth)).bot(botId) ? layerId(botId, memberAudience(personKey(auth.session))) : null, roomLayer: (auth, groupId, botId) => auth.kind === "session" && store.group(groupId)?.memberIds.includes(botId) && visibleTo(viewerFor(auth)).group(groupId) ? layerId(botId, roomAudience(groupId)) : null }));
@@ -11175,7 +11154,7 @@ const instanceRoutes = createInstanceRoutes({
   providerConfigBusy: { get: () => providerConfigBusy, set: (busy) => { providerConfigBusy = busy; } },
   providerInstancesChanging, describeInstances, persistProviderInstance, configStatus, broadcast, testCliBinary,
   cliProbeEnvironment, threadBusy, botForThread, activeGroupTurnForBot, checkInstance: testedAi.check,
-}); ROUTES.push(createCustomDomainRoutes({ desktopManaged: DESKTOP_MANAGED, status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, ownerOrAdmin, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (_person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, { permission: "server.manage" as const }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (may(auth, "server.manage") ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: (turn) => ((serverTurn ? serverTurn.may(turn) : phones.turnOwner(turn) !== null) ? "owner" : null), sources: (turn) => ({ roots: messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), attachmentsDir: ATTACHMENTS_DIR, attachments: conversationAttachments(store.messagesFor(turn.threadId)) }) }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: false }), guide: () => availableSkills().find((skill) => skill.manifest.id === "dmzbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => !cloudGuestDriven(turn.threadId) && (serverTurn ? serverTurn.may(turn) : phones.turnOwner(turn) !== null), places: () => [], computers: () => [] }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, themes: themeTool, cards: { here: (id) => id === "ai-sign-in" || DESKTOP_MANAGED, on: () => (tailnetShare.origin() !== null ? true : null) }, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, sections: sidebarRoutes, instances: instanceRoutes, skills: skillsRoutes }, order: botOrders && { list: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) }, providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs }), turnOwner: (turn) => phones.turnOwner(turn), ...(serverTurn ? { server: serverTurn } : {}), ownerRefusal: (turn) => phones.turnOwnerRefusal(turn), guestDriven: cloudGuestDriven, automated: (turn) => { const request = directRequestOwners.get(turn.threadId); return Boolean(request?.automation) && (request!.generation === turn.generation || request!.generations.has(turn.generation)); }, requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
+}); ROUTES.push(createCustomDomainRoutes({ desktopManaged: DESKTOP_MANAGED, status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, ownerOrAdmin, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (_person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, { permission: "server.manage" as const }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (may(auth, "server.manage") ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: (turn) => ((serverTurn ? serverTurn.may(turn) : desktopOwner.turnOwner(turn) !== null) ? "owner" : null), sources: (turn) => ({ roots: messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), attachmentsDir: ATTACHMENTS_DIR, attachments: conversationAttachments(store.messagesFor(turn.threadId)) }) }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: false }), guide: () => availableSkills().find((skill) => skill.manifest.id === "dmzbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => !cloudGuestDriven(turn.threadId) && (serverTurn ? serverTurn.may(turn) : desktopOwner.turnOwner(turn) !== null), places: () => [], computers: () => [] }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, themes: themeTool, cards: { here: (id) => id === "ai-sign-in" || DESKTOP_MANAGED, on: () => (tailnetShare.origin() !== null ? true : null) }, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, sections: sidebarRoutes, instances: instanceRoutes, skills: skillsRoutes }, order: botOrders && { list: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) }, providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs }), turnOwner: (turn) => desktopOwner.turnOwner(turn), ...(serverTurn ? { server: serverTurn } : {}), ownerRefusal: (turn) => desktopOwner.turnOwnerRefusal(turn), guestDriven: cloudGuestDriven, automated: (turn) => { const request = directRequestOwners.get(turn.threadId); return Boolean(request?.automation) && (request!.generation === turn.generation || request!.generations.has(turn.generation)); }, requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
 ROUTES.push(createMcpServerRoutes({
   cfg, bot: (id) => store.bot(id), sessions, mcpOAuth, teamConnections,
   fallbackPublicUrl: FALLBACK_PUBLIC_URL,
@@ -11247,7 +11226,7 @@ const liveCalls = new LiveCallController({
     if (!liveSignedIn(auth, threadId)) throw new LiveCallSignedOutError();
     const receipt = await acceptDirectSend({
       botId, threadId, text,
-      sendId: phones.sendIdFor(auth),
+      sendId: randomUUID().replaceAll("-", ""),
       sender: messageSender(auth),
       trigger: usageTriggerFor(auth),
       via: "call",
@@ -11334,8 +11313,8 @@ ROUTES.push(
     cloudNobodyKey: CLOUD_NOBODY_KEY,
     cloudOwnerSession,
     ownerOrAdmin,
-    phonesRoutineAuthors: phones.routineAuthors,
-    phonesRoutineEdited: (auth, routine, ownerPrompt) => phones.routineEdited(auth, routine, ownerPrompt),
+    phonesRoutineAuthors: desktopOwner.routineAuthors,
+    phonesRoutineEdited: (auth, routine, ownerPrompt) => desktopOwner.routineEdited(auth, routine, ownerPrompt),
     recordOwnerStartedRun: (runId) => {
       if (ownerStartedRoutineRuns.size >= 2_000) ownerStartedRoutineRuns.delete(ownerStartedRoutineRuns.values().next().value!);
       ownerStartedRoutineRuns.add(runId);
@@ -11352,7 +11331,7 @@ ROUTES.push(
   createConnectorRoutes({
     cfg: () => cfg,
     composio,
-    nativeTools: () => ({ ...emailHost.toolListing(), ...phones.toolListing() }),
+    nativeTools: () => ({ ...emailHost.toolListing() }),
     connectCardSettle,
     settingsApps,
     appRefusal: (slug) => managedPolicy.appRefusal(slug) ?? null,
@@ -11372,7 +11351,7 @@ const mintTestCapability = async (req: IncomingMessage, res: ServerResponse): Pr
   const parsed = z.object({
     botId: z.string().regex(/^[\w-]{1,128}$/),
     threadId: z.string().regex(/^[\w-]{1,128}$/),
-    kind: z.enum(["agents", "connectors", "computer", "data", "email", "device"]).default("agents"),
+    kind: z.enum(["agents", "connectors", "computer", "data", "email"]).default("agents"),
     depth: z.number().int().min(0).max(MAX_COMMS_DEPTH).default(0),
     skillAuthoring: z.boolean().default(false),
     deliversSavedFiles: z.boolean().default(false),
@@ -11636,8 +11615,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         : path === DATA_INTERNAL_MCP_PATH
         ? "data"
         : path === EMAIL_INTERNAL_MCP_PATH ? "email"
-        : path === PHONE_INTERNAL_MCP_PATH
-        ? "device"
         : path === "/api/internal/phone/claim"
         ? "phone"
         : path.startsWith("/api/internal/connectors/")
@@ -11871,9 +11848,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       }
       // The mail passwords stay here; the agent process holds only the turn's capability, and every call gets the live bot's verdict.
       if (method === "POST" && path === EMAIL_INTERNAL_MCP_PATH) { return json(res, 200, { result: await emailHost.handle(await readInternalBody(), internalCapability, requireActiveInternalCapability, undefined, async (path) => readBotFile(turnFile(internalCapability, internalSender.id, path))) }); }
-      if (method === "POST" && path === PHONE_INTERNAL_MCP_PATH) {
-        const body = await readInternalBody(); return json(res, 200, { result: await phones.handle(body, internalCapability, requireActiveInternalCapability) });
-      }
       if (await phoneGate.internal({ method, path, res, json, turn: internalCapability, requireActive: requireActiveInternalCapability, readBody: readInternalBody, signal: callSignal }) !== PASS) return;
       if (method === "GET" && path === "/api/internal/agents") {
         const sender = internalSender;
@@ -13212,11 +13186,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
 
     if (method === "GET" && path === "/api/events") {
-      const phone = phoneKey(auth);
       let active: SseClient | undefined;
       return openEventFeed(req, res, auth, writer => {
         const client: SseClient = {
-          ...writer, ...streamView(auth, viewer), ...(phone ? { phone } : {}),
+          ...writer, ...streamView(auth, viewer),
           sessionId: auth.kind === "session" ? auth.session.id : undefined,
           ...(auth.kind === "session" && auth.principal ? { personId: auth.principal.personId } : {}),
           screens: url.searchParams.get("screens") !== "off", threadFrames: url.searchParams.get("frames") === "thread", appWindow: url.searchParams.get("window") === "1",
@@ -13665,7 +13638,6 @@ const gracefulShutdown = createGracefulShutdown({
       // Invalidate turn bearers before any cleanup reaches an await: child MCP processes and the listener may outlive it.
       revokeAllInternalCapabilities();
       networkLinks.close();
-      phones.close();
       browserLive.closeAll({ stopping: true });
       desktopViewer.closeAll();
       upgrades.close();

@@ -1,10 +1,17 @@
-// Whose turn may use the desktop owner's phones, off a Cloud home: the Cloud lending test with
+// Whose turn is the desktop owner's own, off a Cloud home: the Cloud lending test with
 // the desktop's owner in place of the Cloud owner. The owner is whoever works at this machine or holds an admin session;
 // a bot's ask counts only as this turn's own request, and only while the work it carries came from the user; a routine's
 // run and its reports are the owner's only while the owner wrote it and nobody else has changed it since; a webhook's
 // payload and an outside event's run stay someone else's words.
-import type { CloudLendingTurn } from "../cloud-lending.ts";
-import type { LoopbackTrust } from "../request-auth.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { cloudHomeLendingRefusal, createCloudRoutineAuthors, type CloudLendingRefusal, type CloudLendingTurn } from "../cloud-lending.ts";
+import { personKey } from "../person-key.ts";
+import type { LoopbackTrust, RequestAuth } from "../request-auth.ts";
+import type { Routine } from "../routines.ts";
+import type { SessionRegistry } from "../sessions.ts";
+import type { Store } from "../store.ts";
 
 type Line = CloudLendingTurn["thread"][number];
 /** The lines as the store keeps them: what they say about where their words came from, beyond the lending test's fields. */
@@ -86,6 +93,70 @@ export function desktopLendingTurn(base: DesktopTurn, deps: DesktopOwnerDeps): C
     routineRun: () => {
       const run = base.routineRun();
       return run && { ...run, ownerStarted: run.triggerSource === "manual" ? run.ownerStarted : run.triggerSource !== "webhook" };
+    },
+  };
+}
+
+type Turn = { botId: string; threadId: string; generation: string };
+
+/** The owner of a desktop: whoever works at this machine or holds an admin session. */
+const DESKTOP_OWNER = "owner";
+
+/** Why a turn is not the owner's own: a server several people share, a service-trust machine, or the lent-computer verdict. */
+export type TurnOwnerRefusal = "shared" | "service" | CloudLendingRefusal | "memory-changed" | "memory-changed-here";
+
+export interface DesktopOwnerHostDeps {
+  dataDir: string;
+  loopbackTrust: LoopbackTrust;
+  sharedMembership(): boolean;
+  store: Pick<Store, "messagesFor">;
+  sessions: Pick<SessionRegistry, "list">;
+  routines(): { listRoutines(): Routine[]; routineHeld?(id: string): Readonly<Routine> | undefined } | null;
+  ownerOrAdmin(auth: RequestAuth): boolean;
+  cloudLendingTurn(turn: Turn): CloudLendingTurn;
+  originIsUser(turn: Turn): boolean;
+}
+
+/** Whose turn is the desktop owner's own where one person uses this server, and who wrote which routine. */
+export function createDesktopOwner(deps: DesktopOwnerHostDeps) {
+  const ownerRoutinesFile = join(deps.dataDir, "owner-routines.json");
+  const routineRecordsExisted = existsSync(ownerRoutinesFile);
+  /** The routines the desktop owner wrote, so their runs and reports keep the owner's. */
+  const routineAuthors = createCloudRoutineAuthors(ownerRoutinesFile);
+  const offered = () => desktopPhonesOffered({ sharedMembership: deps.sharedMembership(), loopbackTrust: deps.loopbackTrust });
+
+  /** Null when the turn is the owner's own (turnOwner); otherwise why not. */
+  function turnOwnerRefusal(turn: Turn): TurnOwnerRefusal | null {
+    if (!offered()) return deps.sharedMembership() ? "shared" : "service";
+    const lending = desktopLendingTurn({ ...deps.cloudLendingTurn(turn), thread: deps.store.messagesFor(turn.threadId) }, {
+      adminPersons: () => new Set(deps.sessions.list().filter((session) => session.scopes.includes("admin")).map((session) => personKey(session))),
+      originIsUser: () => deps.originIsUser(turn),
+      ownerWrote: (id) => {
+        const manager = deps.routines(), routine = manager?.routineHeld ? manager.routineHeld(id) : manager?.listRoutines().find((candidate) => candidate.id === id);
+        return Boolean(routine && routineAuthors.authored(routine.id, routine));
+      },
+    });
+    return cloudHomeLendingRefusal(lending);
+  }
+
+  return {
+    routineAuthors,
+    /** Whose turn it is when it is the owner's own; null otherwise. */
+    turnOwner: (turn: Turn): string | null => (turnOwnerRefusal(turn) === null ? DESKTOP_OWNER : null),
+    turnOwnerRefusal,
+    /** Routines written before records were kept are the owner's on a single-person desktop: record them once. */
+    adoptRoutines() {
+      adoptExistingRoutines({
+        recordsExisted: routineRecordsExisted, offered: offered(),
+        otherPeople: deps.sessions.list().some((session) => !session.scopes.includes("admin")),
+        routines: deps.routines()?.listRoutines() ?? [],
+        record: (routine) => routineAuthors.record(routine.id, routine), persist: () => routineAuthors.persist(),
+      });
+    },
+    /** Anyone else's edit makes the routine no longer the owner's; the owner's keeps or renews it. */
+    routineEdited(auth: RequestAuth, routine: Routine, ownersAgain: boolean) {
+      if (!deps.ownerOrAdmin(auth)) routineAuthors.forget(routine.id);
+      else if (ownersAgain) routineAuthors.record(routine.id, routine);
     },
   };
 }

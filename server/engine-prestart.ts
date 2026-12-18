@@ -87,7 +87,7 @@ export interface EnginePrestartDeps {
 
 /** What a launch started ahead may mount: DmzBot's own servers (the browser's lists through the harness and opens no
  * browser until a turn calls it), connected apps, the person's own apps (their private conversations only: launchBelongsTo), and the bot's own MCP servers. Not a computer. */
-const STARTS_AHEAD = new Set(["agents", "phone", "data", "device", "email", "hooks", "custom", "customResultBudgets", "mcpApps", "browser",
+const STARTS_AHEAD = new Set(["agents", "phone", "data", "email", "hooks", "custom", "customResultBudgets", "mcpApps", "browser",
   "composio", "composioOwn"]);
 
 /** The people a launch's bearers were made for (`connectorsFor`): the one whose own apps its connector bridge reaches. */

@@ -14,7 +14,7 @@ describe("automatic recovery capabilities", () => {
   });
   it("lets a limited Claude bot carry on with an engine that has every tool but a USB phone", () => {
     const claude = { driverKind: "claudeAgent", capabilities: { sessionModelSwitch: "in-session" as const, agentsMcp: true, customMcp: true,
-      computerMcp: true, composioMcp: true, phoneMcp: true, browserMcp: true, dataMcp: true, emailMcp: true, deviceMcp: true, images: true } };
+      computerMcp: true, composioMcp: true, phoneMcp: true, browserMcp: true, dataMcp: true, emailMcp: true, images: true } };
     const { phoneMcp: _phone, ...rest } = claude.capabilities;
     const opencode = { driverKind: "opencodeAgent", capabilities: { ...rest, sessionModelSwitch: "unsupported" as const, localComputerMcp: true } };
     expect(recoveryCapabilityError(claude, opencode)).toBeUndefined();

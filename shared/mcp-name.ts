@@ -7,7 +7,6 @@ export const RESERVED_MCP_NAMES: ReadonlySet<string> = new Set([
   "data",
   "browser",
   "email",
-  "device",
   "phone",
   "dweb",
   "dmzbot_connectors",

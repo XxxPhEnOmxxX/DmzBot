@@ -387,7 +387,6 @@ describe("Chat MCP session", () => {
     it.each([
       ["browser", "browser"],
       ["email", "email"],
-      ["device", "device"],
       ["data", "data"],
     ] as const)("%s is left out and the turn says so, while the others still mount", async (server, key) => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1121,22 +1120,21 @@ describe("Chat MCP tool limit", () => {
   it("reaches built-ins that overflow through the tool search instead of leaving them out, keeping the agents server whole", async () => {
     const { session, names } = await mount(windowsTurn(51, {
       composio: catalog(syntheticToolNames("router", 14)),
-      email: catalog(syntheticToolNames("mail", 20)),
-      device: catalog(syntheticToolNames("phone", 23)),
+      email: catalog(syntheticToolNames("mail", 23)),
     }));
     const signal = controllers.at(-1)!.signal;
     expect(names).toHaveLength(127);
     expect(names).toEqual(expect.arrayContaining(syntheticToolNames("agents_agent", 51)));
     expect(names).toEqual(expect.arrayContaining(CORE_COMPUTER.map((tool) => `computer_${tool}`)));
     expect(names.slice(-3)).toEqual(["mcp_search_tools", "mcp_describe_tool", "mcp_call_tool"]);
-    expect(names.filter((name) => /^(?:data|email|device)_/.test(name))).toEqual([]);
+    expect(names.filter((name) => /^(?:data|email)_/.test(name))).toEqual([]);
     expect(session.skipped).toEqual([]);
-    expect(session.trimmed).toEqual([{ server: "composio", listed: 13, of: 14 }, { server: "data", listed: 0, of: 5 }, { server: "email", listed: 0, of: 20 }, { server: "device", listed: 0, of: 23 }]);
-    expect(trimmedToolsNotice(session.trimmed)).toBe(`"composio" listed 13 of 14 tools, "data" listed 0 of 5 tools, "email" listed 0 of 20 tools, "device" listed 0 of 23 tools up front this turn; the rest are reached through the tool search.`);
+    expect(session.trimmed).toEqual([{ server: "composio", listed: 13, of: 14 }, { server: "data", listed: 0, of: 5 }, { server: "email", listed: 0, of: 23 }]);
+    expect(trimmedToolsNotice(session.trimmed)).toBe(`"composio" listed 13 of 14 tools, "data" listed 0 of 5 tools, "email" listed 0 of 23 tools up front this turn; the rest are reached through the tool search.`);
     expect(trimmedToolsNotice([])).toBeUndefined();
-    const found = JSON.parse((await session.execute("mcp_search_tools", { query: "phone 23" }, signal)).text);
-    expect(found.matches.map((match: { name: string }) => match.name)).toContain("device_phone_23");
-    await expect(session.execute("mcp_call_tool", { name: "device_phone_23", arguments: {} }, signal)).resolves.toEqual({ ok: true, text: "ran phone_23" });
+    const found = JSON.parse((await session.execute("mcp_search_tools", { query: "mail 23" }, signal)).text);
+    expect(found.matches.map((match: { name: string }) => match.name)).toContain("email_mail_23");
+    await expect(session.execute("mcp_call_tool", { name: "email_mail_23", arguments: {} }, signal)).resolves.toEqual({ ok: true, text: "ran mail_23" });
     await expect(session.execute("mcp_call_tool", { name: "composio_router_14", arguments: {} }, signal)).resolves.toEqual({ ok: true, text: "ran router_14" });
   });
 

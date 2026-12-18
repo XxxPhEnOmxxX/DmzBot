@@ -1,12 +1,11 @@
-// Server mode never has a phone: a bot's turn sent by a signed-in person is a send at the computer, never from a phone,
-// and its tools and prompt carry nothing of the phone. Written before the phone leaves the server, to pass before and after.
+// Server mode never has a paired phone: a bot's turn sent by a signed-in person is a send at the computer, never from a
+// phone, and its prompt carries nothing of the phone app. Written before the phone app left the server.
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
-import { PHONE_PROMPT, PHONE_WITHHELD_PROMPT } from "./phones/instructions.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 let fixture: VerificationServer | undefined;
@@ -29,7 +28,7 @@ it("sends a person's message with its sendId and gives the turn no phone prompt,
   const launch = dumped();
   // The turn's system prompt has no phone section at all: not the phone's tools, not the note that its apps are withheld.
   const system = JSON.stringify(launch.systemPrompt);
-  for (const phoneText of [PHONE_PROMPT, PHONE_WITHHELD_PROMPT]) expect(system).not.toContain(JSON.stringify(phoneText.slice(0, 60)).slice(1, -1));
+  for (const phoneText of ["The person's own phone is reachable through the PHONE tools", "The person has paired a phone, but its apps are not available"]) expect(system).not.toContain(phoneText);
   expect(system).not.toContain("PHONE tools");
   expect(system).not.toContain("has paired a phone");
   expect(system).not.toContain("Paired:");

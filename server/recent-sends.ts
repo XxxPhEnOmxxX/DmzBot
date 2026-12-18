@@ -1,10 +1,10 @@
-// The sends a paired phone made, by sendId: a turn whose request line carries one was asked from the phone.
-export interface PhoneSends {
+// Sends noted by key, oldest forgotten first: the lines the app's own window and typed sends proved (own-window-sends.ts, typed-sends.ts).
+export interface RecentSends {
   note(sendId: string): void;
   has(sendId: string | undefined): boolean;
 }
 
-export function createPhoneSends(limit = 500): PhoneSends {
+export function createRecentSends(limit = 500): RecentSends {
   const ids = new Set<string>();
   return {
     note(sendId) {
