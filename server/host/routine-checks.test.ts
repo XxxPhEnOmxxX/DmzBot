@@ -545,3 +545,13 @@ describe("on a server, each routine reads its author's own accounts (2026-12-17-
     expect(place.checks.address("watch"), "Ana's address").toBeUndefined();
   });
 });
+
+describe("a server's dismissals", () => {
+  it("come from the source's own person, never from the place's", async () => {
+    const own = setup();
+    own.mail("a1", 5);
+    const place = setup({ sourceFor: () => ({ owner: "ana", reads: own.reads, mayRead: () => true, dismissedFrom: () => ["ana-dismissed@x.test"] }) });
+    const prompt = (await place.checks.check(place.routine(), { manual: false })).run!.prompt;
+    expect(prompt).toContain("ana-dismissed@x.test");
+  });
+});

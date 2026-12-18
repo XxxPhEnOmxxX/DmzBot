@@ -144,7 +144,7 @@ export interface BriefFacts {
   /** The language set in Settings; absent, the brief is in English. */
   language?: string;
   intro: boolean;
-  /** No email and no calendar is consulted: the intro says so. */
+  /** No email and no calendar is consulted: every card says so, in place of the intro. */
   internalOnly?: boolean;
   /** Things only the person can fix: failed routines, clashes, a read that failed, a signed-out AI, a question waiting. */
   needs: NeedRow[];
@@ -234,7 +234,7 @@ export function briefCard(facts: BriefFacts): BuiltCard {
   const ideaRows = (facts.ideas ?? []).map((row) => rowBeside(row.text, row.note, [], row.said));
   const children: Node[] = [
     ...(facts.overnight ? [{ type: "Text", value: clip(facts.overnight, BRIEF_TEXT.note * 2), weight: "medium" }] : []),
-    ...(facts.intro ? [facts.internalOnly ? caption(w.introInternal, words("brief.card.introInternal")) : caption(w.intro, words("brief.card.intro"))] : []),
+    ...(facts.internalOnly ? [caption(w.introInternal, words("brief.card.introInternal"))] : facts.intro ? [caption(w.intro, words("brief.card.intro"))] : []),
     ...section([w.needsYou, "brief.card.needsYou"], needRows, w, [w.nothingNeedsYou, "brief.card.nothingNeedsYou"]),
     ...(facts.meetings === null ? [] : section([w.yourDay, "brief.card.yourDay"], meetingRows, w, [w.noMoreMeetings, "brief.card.noMeetings"])),
     ...(importantRows.length || waitingNotice.length ? section([w.importantEmails, "brief.card.importantEmails"], importantRows, w, undefined, waitingNotice) : []),

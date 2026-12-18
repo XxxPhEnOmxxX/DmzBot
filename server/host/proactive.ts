@@ -181,7 +181,8 @@ export function createProactive(deps: ProactiveDeps) {
     };
     const person = whose();
     const at = () => (person && composio.configured(cfg) && whose() === person ? deps.own!.apps(person, routine.botId) : null);
-    return { owner: person, reads: readsOver(at), accounts: accountsOver(at), mayRead: (botId, app) => at() !== null && botAllows(botId, app) };
+    return { owner: person, reads: readsOver(at), accounts: accountsOver(at), mayRead: (botId, app) => at() !== null && botAllows(botId, app),
+      dismissedFrom: () => (person ? people?.dismissedFrom(person) ?? [] : []) };
   };
   const fenced = (routine: Routine): boolean => {
     const bot = store.bot(routine.botId);
@@ -218,10 +219,22 @@ export function createProactive(deps: ProactiveDeps) {
   const people = deps.people && createPersonBriefs({
     ...deps.people, dataDir: deps.dataDir, store, routines: deps.routines, runs, mainThread: deps.mainThread, everyMinutes: WATCH_EVERY_MINUTES,
     ...(deps.ideas ? { ideas: deps.ideas } : {}),
+    own: (routine) => {
+      const source = sourceFor(routine);
+      const reads = () => READ_APPS.some((app) => source.mayRead(routine.botId, app));
+      return {
+        // A lookup that failed is not "nothing connected": the card does not ask them to connect again.
+        connected: () => source.reads.connected().then((found) => READ_APPS.some((app) => found?.[app] === true && source.mayRead(routine.botId, app)), reads),
+        session: () => (reads() ? source.reads.session(routine.botId, checks.inUse(routine.id)) : null),
+        address: () => checks.address(routine.id),
+      };
+    },
     create: (own) => createBrief({
       store, dataDir: deps.dataDir, threadBusy: deps.threadBusy, engineName: deps.engineName, hostTimeZone: deps.hostTimeZone, language: () => cfg.language,
       notify: (bot, threadId, detail) => deps.notify(briefNotification(bot, threadId, detail)),
-      session: () => null, address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null,
+      failRun: (runId, why) => deps.routines()?.rejectResult(runId, why),
+      keep: (key) => checks.commit(key),
+      items: (key) => checks.items(key),
       ...own,
     }),
   });
@@ -341,6 +354,9 @@ export function createProactive(deps: ProactiveDeps) {
   let timer: ReturnType<typeof setInterval> | null = null;
   return {
     checks: routineChecks, fence, brief, people,
+    /** A press on a brief card: each person's own card on a server, the place's elsewhere. */
+    serverPress: (...press: Parameters<typeof brief.serverPress>) => (people ?? brief).serverPress(...press),
+    pressRecords: (...press: Parameters<typeof brief.pressRecords>) => (people ?? brief).pressRecords(...press),
     /** A call in a checked run's conversation to an app whose account its checks read, naming none or another: what the
      * run is told instead. Null when the call may go. */
     accountRefusal(threadId: string, calls: readonly ConnectorCall[]): string | null {
@@ -364,7 +380,7 @@ export function createProactive(deps: ProactiveDeps) {
     },
     ensureWatch,
     /** A routine run's turn ended: a briefing run's answer becomes the brief's rows. */
-    runSettled: (run: RoutineRun, turnId: string | undefined): void => void brief.consume(run, turnId).catch((error: unknown) => console.warn("brief: a run's answer was not kept", error)),
+    runSettled: (run: RoutineRun, turnId: string | undefined): void => void (people ?? brief).consume(run, turnId).catch((error: unknown) => console.warn("brief: a run's answer was not kept", error)),
     start(): void {
       if (timer) return;
       timer = setInterval(() => {

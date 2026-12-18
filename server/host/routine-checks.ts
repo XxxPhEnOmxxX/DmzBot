@@ -121,6 +121,8 @@ export interface CheckSource {
   reads: ConnectedReads;
   accounts?: RoutineChecksDeps["accounts"];
   mayRead: RoutineChecksDeps["mayRead"];
+  /** The owner's own recent dismissals, in place of the place's. */
+  dismissedFrom?(): string[];
 }
 
 export interface RoutineChecksDeps {
@@ -131,8 +133,8 @@ export interface RoutineChecksDeps {
   now?: () => number;
   /** Connected apps are on for this bot and its app switches let it read this app. */
   mayRead(botId: string, app: ReadApp): boolean;
-  /** Server mode: whose apps this routine's checks read, in place of `reads`, `accounts` and `mayRead` above, which are
-   * then never used. `firedBy`: who pressed Run now ("" for nobody named); absent on the schedule. */
+  /** Server mode: whose apps this routine's checks read, in place of `reads`, `accounts`, `mayRead` and `dismissedFrom`,
+   * which are then never used. `firedBy`: who pressed Run now ("" for nobody named); absent on the schedule. */
   sourceFor?(routine: Routine, firedBy?: string): CheckSource;
   /** The AI this routine's run works on refuses every tool outside a run's allowlist, so a read-and-draft run is safe on it. */
   fenced(routine: Routine): boolean;
@@ -274,6 +276,8 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
   async function check(routine: Routine, context: Parameters<RoutineChecks["check"]>[1]): Promise<RoutineCheckResult> {
     const checks = routine.checks ?? [];
     const source = deps.sourceFor?.(routine, context.manual ? context.firedBy ?? "" : undefined) ?? { owner: null, reads: deps.reads, accounts: deps.accounts, mayRead: deps.mayRead };
+    // Security invariant: one person's dismissals never sort another's mail.
+    const dismissedFrom = (): string[] => (deps.sourceFor ? source.dismissedFrom?.() ?? [] : deps.dismissedFrom());
     // What was kept from one person's mail and calendar is never read as another's.
     if (source.owner) {
       const kept = state.routines[routine.id];
@@ -436,7 +440,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
           const advanced = waiting || more || mailFailed || skippedMail ? undefined : at;
           const helpers = brief && deps.inbox?.ready() === true;
           if (helpers) report.helpersSort = true;
-          const picked = helpers && plan.batch.length ? await deps.inbox!.triage(plan.batch, deps.dismissedFrom()) : null;
+          const picked = helpers && plan.batch.length ? await deps.inbox!.triage(plan.batch, dismissedFrom()) : null;
           if (picked) {
             // Sorted with no AI turn: every email of the batch is judged, and the picks become brief rows.
             report.picked = picked.flatMap((pick) => {
@@ -492,7 +496,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
       run = {
         key,
         prompt: brief
-          ? watchPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), dismissedFrom: deps.dismissedFrom(), accounts: runAccounts })
+          ? watchPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), dismissedFrom: dismissedFrom(), accounts: runAccounts })
           : checkedPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), accounts: runAccounts }),
       };
     }

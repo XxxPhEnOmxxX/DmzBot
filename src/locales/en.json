@@ -8838,7 +8838,7 @@
   "brief.card.title": "Your brief",
   "brief.card.date": "{date}",
   "brief.card.intro": "I keep an eye on your calendar and email and put what needs you here, once a day and when you come back. Tell me to stop, or what to watch for.",
-  "brief.card.introInternal": "Here is what is waiting for you and what your routines did. I don't consult email or a calendar here. Pause the routine to stop it.",
+  "brief.card.introInternal": "What waits for you and what your routines did. For email and calendar, connect them in Apps → My connections. Pause the routine to stop.",
   "brief.card.needsYou": "Needs you",
   "brief.card.nothingNeedsYou": "Nothing needs you right now.",
   "brief.card.yourDay": "Your day",

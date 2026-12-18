@@ -137,10 +137,10 @@ describe("a brief of one's own", () => {
     for (const other of [bia, manager, owner]) expect((await server.answer("GET", `/api/threads/${threadId}/messages`, other)).status).toBe(404);
   });
 
-  it("is a routine of their own, with internal sources alone, that no one else sees", async () => {
+  it("is a routine of their own, reading their own apps and nobody else's, that no one else sees", async () => {
     await arrive(ana);
     const mine = (await briefRoutine(ana))!;
-    expect(mine).toMatchObject({ createdBy: await keyOf(ana), checks: ["runs"], enabled: true });
+    expect(mine).toMatchObject({ createdBy: await keyOf(ana), checks: ["calendar", "mail", "runs"], enabled: true });
     for (const other of [bia, manager, owner]) expect((await routines(other)).map((one) => one.id)).not.toContain(mine.id);
   });
 

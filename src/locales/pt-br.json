@@ -8808,7 +8808,7 @@
   "brief.card.title": "Seu resumo",
   "brief.card.date": "{date}",
   "brief.card.intro": "Fico de olho na sua agenda e no seu e-mail e coloco aqui o que precisa da sua atenção, uma vez por dia e quando você volta. Peça para eu parar ou diga o que observar.",
-  "brief.card.introInternal": "Aqui fica o que espera por você e o que suas rotinas fizeram. E-mail e agenda não são consultados. Para parar, pause a rotina.",
+  "brief.card.introInternal": "O que espera por você e o que suas rotinas fizeram. Para e-mail e agenda, conecte em Apps → Minhas conexões. Para parar, pause a rotina.",
   "brief.card.needsYou": "Precisa da sua atenção",
   "brief.card.nothingNeedsYou": "Nada precisa da sua atenção agora.",
   "brief.card.yourDay": "Seu dia",
