@@ -1,7 +1,7 @@
 import { BOT_PACKAGE_MAX_SKILLS } from "./bot-package.ts";
 import type { SkillsLibraryHost } from "./host/skills-library.ts";
 import type { ExportablePackageSkill, TeamExportSkip } from "./package-export.ts";
-import { isSkillName } from "./skills.ts";
+import { isSkillName, ownedSkillNames, ownedSkillRefusal } from "./skills.ts";
 import type { BotRecord } from "./store.ts";
 
 /** The skill side of bot and team package export: which names may be exported, and each bot's exportable copies. */
@@ -10,8 +10,14 @@ export function skillExport(host: Pick<SkillsLibraryHost, "listBotSkills" | "rea
   // A skill that lives in a folder of the person's (their ~/.claude/skills, a project's) is never packed.
   const listBotSkills = (bot: BotRecord) => host.listBotSkills(bot).filter((skill) => {
     const origin = (skill as { origin?: string }).origin;
-    return origin !== "native" && origin !== "project";
+    return origin !== "native" && origin !== "project" && !ownedSkillNames(bot.id).has(skill.name);
   });
+  // A skill from a person's own MCP server stays with that person: a package goes to others, so it is never packed, whoever exports.
+  const ownedName = (bots: readonly BotRecord[], names: Iterable<string>): string | undefined => {
+    const wanted = new Set(names);
+    for (const bot of bots) for (const name of ownedSkillNames(bot.id)) if (wanted.has(name)) return name;
+    return undefined;
+  };
   function checkedExportSkillNames(
     value: unknown,
     bots: readonly BotRecord[],
@@ -23,6 +29,8 @@ export function skillExport(host: Pick<SkillsLibraryHost, "listBotSkills" | "rea
     const names = [...value] as string[];
     if (new Set(names).size !== names.length) return { ok: false, error: "skillIds must not contain duplicates" };
     if (names.length > BOT_PACKAGE_MAX_SKILLS) return { ok: false, error: `skillIds must contain at most ${BOT_PACKAGE_MAX_SKILLS} names` };
+    const owned = ownedName(bots, names);
+    if (owned !== undefined) return { ok: false, error: ownedSkillRefusal(owned) };
     const available = new Set(bots.flatMap((bot) => listBotSkills(bot).map((skill) => skill.name)));
     const unknown = names.find((name) => !available.has(name));
     if (unknown) return { ok: false, error: `skillIds contains unknown imported skill "${unknown}"` };
@@ -67,6 +75,10 @@ export function skillExport(host: Pick<SkillsLibraryHost, "listBotSkills" | "rea
     const available = [...new Set(bots.flatMap((bot) => listBotSkills(bot).map((skill) => skill.name)))].sort();
     if (!all && (!Array.isArray(selection) || selection.some((name) => typeof name !== "string" || !isSkillName(name)))) {
       return { ok: false, error: "skills must be \"all\" or a list of skill names", available };
+    }
+    if (!all) {
+      const owned = ownedName(bots, selection as string[]);
+      if (owned !== undefined) return { ok: false, error: ownedSkillRefusal(owned), available };
     }
     const chosen = new Set(all ? available : selection as string[]);
     const unknown = [...chosen].find((name) => !available.includes(name));
