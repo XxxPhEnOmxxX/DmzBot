@@ -5,8 +5,8 @@ import { effectiveToolName, isOutboundTool } from "../shared/outbound.ts";
 
 /** The app's own bridges: their launch carries a token for one turn, so a grant names the bridge instead. */
 const BUILTIN_SERVERS: ReadonlySet<string> = new Set(["composio", "own_apps", "agents", "browser", "data", "email", "dweb"]);
-/** Tools that drive a computer or a phone: each use is asked, never remembered. */
-const CONTROLS_A_DEVICE: ReadonlySet<string> = new Set(["computer", "phone", "dmzbot_phone"]);
+/** Tools that drive a computer: each use is asked, never remembered. */
+const CONTROLS_A_DEVICE: ReadonlySet<string> = new Set(["computer"]);
 const CONTROL_TOOLS: ReadonlySet<string> = new Set<string>();
 
 /** Engines that ask about servers from their own config, which the app cannot read (Hermes: its config.yaml). */

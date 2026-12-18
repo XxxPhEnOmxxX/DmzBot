@@ -444,7 +444,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const mountedNames = new Set<string>();
         const selectedMcp = new Map<string, StdioMcpSpec>();
         const selectedApprovals = new Map<string, McpApprovalMode>();
-        const directoryMounts = new Set<string>(), searchOf = codexToolSearch(turn, plan || !!config.endpoint, [...Object.keys(turn.integrations?.custom ?? {}), "data", "email", "phone"]);
+        const directoryMounts = new Set<string>(), searchOf = codexToolSearch(turn, plan || !!config.endpoint, [...Object.keys(turn.integrations?.custom ?? {}), "data", "email"]);
         const directMounts: string[] = [];
         const literalEnvs = new Map<string, Record<string, string>>(), customMcpConfig: Record<string, unknown> = {};
         const scopedServer = (name: string, mountName: string, server: McpServerSpec): StdioMcpSpec | null => {
@@ -494,29 +494,12 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         for (const name of ["data", "email"] as const) if (turn.integrations?.[name]) mountSelected(name, name, turn.integrations[name]);
         // A `-c` override merges with a same-named server in config.toml, and stdio over url is
         // "invalid configuration" that kills the turn, so such a server mounts under its own name.
-        const takenMcpNames = new Set([...declaredInCodexConfig, ...selectedMcp.keys(), ...(turn.integrations?.phone ? ["dmzbot_phone"] : [])]);
+        const takenMcpNames = new Set([...declaredInCodexConfig, ...selectedMcp.keys()]);
         for (const [name, server] of Object.entries(turn.integrations?.custom ?? {}).filter(([name, server]) => turn.toolScope !== undefined || !codexConfigRunsServer(codexConfig, name, server))) {
           const mountName = mountedMcpServerName(name, takenMcpNames);
           takenMcpNames.add(mountName);
           if (mountName !== name) noteRenamedMcpServer(name, mountName);
           mountSelected(name, mountName, server, "prompt", turn.toolScope === undefined && !("url" in server) ? boxProxyEnvNames() : [], turn.toolScope === undefined ? customMcpConfig : appServerArgs);
-        }
-        if (turn.integrations?.phone) {
-          if (turn.toolScope !== undefined) {
-            mountSelected("phone", "dmzbot_phone", turn.integrations.phone);
-          } else {
-          const bridge = turn.integrations.phone;
-          Object.assign(env, bridge.env);
-          for (const name of Object.keys(bridge.env)) mountedNames.add(name);
-          const prefix = "mcp_servers.dmzbot_phone";
-          directMounts.push("dmzbot_phone");
-          appServerArgs.push(
-            "-c", `${prefix}.command=${JSON.stringify(bridge.command)}`,
-            "-c", `${prefix}.args=${JSON.stringify(bridge.args)}`,
-            "-c", `${prefix}.env_vars=${JSON.stringify(Object.keys(bridge.env))}`,
-            "-c", `${prefix}.default_tools_approval_mode="auto"`,
-          );
-          }
         }
 
         // Codex hands MCP children its shell environment, so mounted variables (and box-admitted custom env) leave that shell.
@@ -1520,7 +1503,6 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         composioMcp: true,
         agentsMcp: true,
       customMcp: true,
-        phoneMcp: true,
         browserMcp: true,
         dataMcp: true, emailMcp: true,
         images: true,

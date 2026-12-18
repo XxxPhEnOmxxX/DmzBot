@@ -64,8 +64,8 @@ export function signatureOf(kind: string, ...parts: Array<string | undefined>): 
 
 // Reserved: people cannot name their own MCP servers after these.
 const HARNESS_SERVERS = new Set([
-  "ogb", "computer", "agents", "composio", "data", "browser", "phone", "dweb",
-  "dmzbot", "dmzbot_connectors", "dmzbot_phone",
+  "ogb", "computer", "agents", "composio", "data", "browser", "dweb",
+  "dmzbot", "dmzbot_connectors",
 ]);
 const SHELL_TOOLS = new Set(["bash", "shell", "exec", "exec_command", "local_shell", "run_command", "terminal"]);
 

@@ -227,9 +227,8 @@ describe("server mode: who reaches a bot's internal routes", () => {
     expect(ask(path, { authorization: `Bearer ${token}` })).toMatchObject({ auth: null, status: 401 });
   });
 
-  it("refuses a turn an internal route without a line (403), and one that is off (404)", () => {
+  it("refuses a turn an internal route without a line (403)", () => {
     expect(ask("/api/internal/made-up", { authorization: TURN_BEARER }, { method: "POST", from: HERE })).toMatchObject({ auth: null, status: 403, refusal: { code: "route_undeclared" } });
-    expect(ask("/api/internal/phone/claim", { authorization: TURN_BEARER }, { method: "POST", from: HERE })).toMatchObject({ auth: null, status: 404, refusal: { code: "server_mode" } });
   });
 
   it("opens no other route with a turn's bearer from outside this machine", () => {
@@ -245,7 +244,7 @@ describe("server mode: who reaches a bot's internal routes", () => {
 
 describe("local mode", () => {
   it("never asks the table of internal routes: the handler checks the bearer, as before", () => {
-    for (const path of ["/api/internal/threads", "/api/internal/made-up", "/api/internal/phone/claim"]) {
+    for (const path of ["/api/internal/threads", "/api/internal/made-up"]) {
       expect(ask(path, {}, { method: "POST", identity: false, from: HERE })).toMatchObject({ auth: { kind: "loopback", trust: "service" } });
     }
   });

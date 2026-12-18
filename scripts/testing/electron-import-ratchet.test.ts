@@ -10,7 +10,6 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const ALLOWED = {
   server: [
-    "android-transport.mjs",
     "boat-sign-in-store.mjs",
     "browser-pane-wire.mjs",
     "cloud-sync-rules.mjs",

@@ -23,7 +23,7 @@ export const RESTART_SECTIONS: ReadonlySet<string> = new Set([
   "customDomain", "cliStartup", // read when the server starts
 ]);
 /** features.* flags whose change closes something that is open (a viewer, a lent computer, a phone being watched). */
-const RESTART_FEATURES = ["browser", "sharedComputers", "usbPhoneTakeover"] as const;
+const RESTART_FEATURES = ["browser", "sharedComputers"] as const;
 
 const NAME = "config.json";
 

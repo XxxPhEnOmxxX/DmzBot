@@ -34,9 +34,6 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST team-memory", "POST bot-deletion-requests",
   ]],
   [["routines.create", "webhooks.create"], ["POST trigger-requests"]],
-  ["off", [
-    "POST device/mcp", "POST phone/claim",
-  ]],
 ];
 
 const split = (route: string) => { const [method, path] = route.split(" "); return [method as Method, `/api/internal/${path}`] as const; };

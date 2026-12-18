@@ -437,7 +437,7 @@ describe("Windows on a pull request", () => {
     "scripts/testing/rail-preview.tsx", "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
     // The desktop app's other code, a workflow the Windows jobs do not run, the macOS smokes and a package.json alone.
     "electron/main.mjs", "electron/chrome-rail.d.mts", ".github/workflows/package-win.yml", "scripts/smoke-approval-modes.cjs",
-    "scripts/prepare-android-tools.mjs", "scripts/ci-import-graph.mjs", "package.json",
+    "scripts/ci-import-graph.mjs", "package.json",
   ])("waits for main for %s alone", (file) => {
     expect(reason([file])).toBeNull();
   });

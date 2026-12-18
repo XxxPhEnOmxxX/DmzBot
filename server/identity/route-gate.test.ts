@@ -89,9 +89,6 @@ describe("each rule against each caller", () => {
     expect(judgeRoute("POST", "/api/internal/made-up", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
     expect(judgeRoute("DELETE", "/api/internal/threads", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
     expect(judgeRoute("POST", "/api/internal/made-up", OWNER)).toEqual({ allow: false, status: 401 });
-    for (const caller of [TURN, OWNER, STRANGER]) {
-      expect(judgeRoute("POST", "/api/internal/phone/claim", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
-    }
   });
 
   it("gives a turn's bearer nothing outside the internal routes but what is public", () => {

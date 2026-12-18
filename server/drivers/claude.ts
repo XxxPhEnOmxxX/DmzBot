@@ -756,10 +756,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         mcpServers.agents = claudeAgentsMount(turn.integrations.agents, toolSearch);
         allowed.push("mcp__agents");
       }
-      if (turn.integrations?.phone) {
-        mcpServers.phone = { ...turn.integrations.phone };
-        allowed.push("mcp__phone");
-      }
       if (turn.integrations?.browser) {
         // Behind tool search, the first browser action costs a ToolSearch model step.
         mcpServers.browser = turn.preloadBrowserTools
@@ -1693,7 +1689,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         customMcp: true,
           computerMcp: true,
           composioMcp: true, mcpToolsFoundByName: true,
-          phoneMcp: true,
           browserMcp: true,
           dataMcp: true, emailMcp: true,
           images: true,

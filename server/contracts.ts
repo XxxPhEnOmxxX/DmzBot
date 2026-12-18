@@ -208,8 +208,6 @@ export interface SendTurnInput {
     hooks?: { url: string; token: string };
     /** Peer-agent MCP proxy (list_bots / coordinate_bots); the harness owns turns, permissions and recursion limits. */
     agents?: { command: string; args: string[]; env: Record<string, string> };
-    /** Physical Android phone tools over authorized USB debugging. */
-    phone?: { command: string; args: string[]; env: Record<string, string> };
     /** The built-in browser's MCP proxy: one tab per bot, in its own persistent partition. */
     browser?: { command: string; args: string[]; env: Record<string, string> };
     /** The Data tools' MCP proxy: DuckDB on this bot's own database. */
@@ -277,15 +275,12 @@ export interface ProviderAdapter {
     /** The engine's tool search finds an MCP tool by the name its server gives it, dots and all (Claude Code's
      * `select:`), so the connected-app tools are offered as gmail.search_emails rather than gmail_search_emails. */
     mcpToolsFoundByName?: boolean;
-    /** True when the driver can mount the first-party physical-phone MCP. */
-    phoneMcp?: boolean;
     /** The driver can mount the built-in browser MCP. */
     browserMcp?: boolean;
     /** The driver can mount the Data tools MCP. */
     dataMcp?: boolean;
     /** The driver can mount the Email tools MCP. */
     emailMcp?: boolean;
-    /** The driver can mount the phone apps MCP. */
     /** The engine accepts images in the prompt (gates composer paste). */
     images?: boolean;
     /** sendTurn consumes `images` as structured input, so dispatch strips the attachment path from `text`. */

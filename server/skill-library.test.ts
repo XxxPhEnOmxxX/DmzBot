@@ -17,35 +17,35 @@ const instructionsFor = (text: string, capabilities: string[], skills: BundledSk
   renderSkillInstructions(selectBundledSkills(text, capabilities, skills), options);
 
 const phone: BundledSkill = {
-  directory: "/skills/phone-harness",
-  instructions: "---\nname: phone-harness\ndescription: test\n---\nUse phone tools.",
+  directory: "/skills/sample-skill",
+  instructions: "---\nname: sample-skill\ndescription: test\n---\nUse phone tools.",
   manifest: {
-    id: "phone-harness",
+    id: "sample-skill",
     name: "Phone Harness",
     version: "0.1.0",
     description: "Control a phone",
     defaultEnabled: true,
     triggerTerms: ["android", "phone"],
-    requiredCapabilities: ["phoneMcp"],
+    requiredCapabilities: ["dataMcp"],
   },
 };
 
 describe("bundled skill library", () => {
   it("selects a skill only when both its trigger and capability are present", () => {
-    const rendered = instructionsFor("Open Uber on my Android", ["phoneMcp"], [phone]);
+    const rendered = instructionsFor("Open Uber on my Android", ["dataMcp"], [phone]);
     expect(rendered).toContain("Use phone tools");
-    expect(rendered).not.toContain('root="/skills/phone-harness"');
-    expect(instructionsFor("Open Uber on my Android", ["phoneMcp"], [phone], { includeRoot: true }))
-      .toContain('root="/skills/phone-harness"');
+    expect(rendered).not.toContain('root="/skills/sample-skill"');
+    expect(instructionsFor("Open Uber on my Android", ["dataMcp"], [phone], { includeRoot: true }))
+      .toContain('root="/skills/sample-skill"');
     expect(instructionsFor("Open Uber on my Android", [], [phone])).toBe("");
-    expect(instructionsFor("Write a poem", ["phoneMcp"], [phone])).toBe("");
+    expect(instructionsFor("Write a poem", ["dataMcp"], [phone])).toBe("");
   });
 
   it("requires the manifest id to match its isolated folder", () => {
     expect(() => parseSkillManifest({
       ...phone.manifest,
       id: "other-skill",
-    }, "/skills/phone-harness")).toThrow(/invalid id/);
+    }, "/skills/sample-skill")).toThrow(/invalid id/);
   });
 
   it("loads a user skill without letting a broken sibling disable it", () => {
