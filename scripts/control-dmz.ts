@@ -162,6 +162,9 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     TMPDIR: fixtureTemp,
     HERMES_HOME: join(dataDir, ".hermes"),
     DMZ_DATA_DIR: dataDir,
+    // A machine whose tests run as root (a VM, a container) passes its operator's explicit DMZ_BROWSER_SANDBOX=0 on, or
+    // Chrome refuses to start; CI never sets it, so its Chrome keeps the sandbox.
+    ...(parentEnv.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}),
     DMZ_PORT: String(port),
     DMZ_WEBHOOK_PORT: String(port + 1),
     // A caller's FAKE_CLAUDE_MODE overrides this below to drive failure paths.

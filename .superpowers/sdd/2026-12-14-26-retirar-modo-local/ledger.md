@@ -1035,3 +1035,36 @@ Junção com #107, #111, #112, #114 e #115, sem conflitos; `server/index.ts` seg
 - Nenhuma rota `/api/internal/*` lê o auth.
 
 Verde depois da junção: typecheck, lint, `i18n:check`, 46 arquivos direcionados (698 testes, 1 pulado) e catracas e guardas (39 arquivos, 123 testes, 3 todo).
+
+## Passo 4a, lote A: meetbot e extensão do Chrome (17/12)
+
+Branch `dev/2026-12-14-26-p4a-lote-a`, saída da `main` em `795fedeb17`. Commits: `b73f79b999` (meetbot), `d9f041f0a8` (extensão), `cd22ea597b` (skill de documentação) e o que traz este texto. Produto +37/−2726 linhas, testes +45/−1177.
+
+### O que saiu (conferido com `git diff --diff-filter=D`)
+
+- `server/meetings/` (13 arquivos), `server/host/meetings-host.ts`, `server/drivers/agents-meeting-tools.ts`; as 5 linhas `off` internas, as 5 rotas em `outside-fence.ts`, o meetbot no `bundle-server.mjs` e nas catracas.
+- `server/routes/extension-login.ts` e `pair-extension.ts`, com os testes; as linhas `off` `/pair/extension` e `/api/auth/extension-login/*`; o `renew` em `DMZBOT_ROUTES`; a entrada `extensionLogin` de `environment.ts` (o descritor segue com `login: false`).
+
+### Desvios do plano (aceitos pela Chefe)
+
+- `meetings/prompt.ts` era usado no modo servidor: a linha foi para `server/meetings-unavailable.ts`, vale com ou sem Boat e diz que não há notas de reunião neste servidor (antes pedia chave Boat ou DmzBot Cloud). Orçamento do prompt: 296 → 206 bytes; com Boat configurado o turno ganha esses 206.
+- `DMZ_MEETINGS` (`profile.meetings`, `host.meetings`) fica: monta `reset_cloud_computer`. O nome muda no passo 5, com a configuração e o deploy.
+- `shared/meetings.ts` reduzido aos links (`connected-reads.ts` usa `findMeetingLink`).
+- O grupo `meetings` segue em `shared/` e na tela até o 7; o servidor não o oferece, não o cita em "ferramentas desligadas" e ele não tem ferramenta.
+- O plano dizia que a extensão só quebrava o `index.ts`. Quebraram também, e foram ajustados com o que cobriam: `email-signin.test.ts` (saiu o bloco "the one-click page for DmzBot"), `identity/server-mode.e2e.test.ts` (linha `GET /pair/extension`), `environment.test.ts` (casos de `extensionLogin`), `request-auth.test.ts` (linha do `renew`).
+- Fora do plano: `skills/dmzbot-docs/SKILL.md` roteava para `meeting-notes.md` e fazia o bot prometer a função.
+- Testes de `src/` que quebraram: nenhum (typecheck limpo).
+
+### Verificação
+
+- Linha A antes: `turn-prompt-budget` e `browser/extensions`, 5/5; depois, 6/6 (um caso novo, da linha do prompt).
+- Base antes, 9 arquivos tocados: 203/203. Depois: meetbot 19 arquivos (um vermelho só no orçamento, corrigido e reexecutado); extensão 11 e depois 3 arquivos; catracas 15 arquivos, 50/50; skill 4 arquivos, 37/37. `typecheck`, `lint` e `i18n:check` verdes. `server/index.ts`: 14505 → 14504.
+- Vermelho visto: import de `meetings-unavailable.ts` ausente; "Meetings" em "ferramentas desligadas"; rota para `meeting-notes.md` na skill.
+
+### Fica para depois
+
+- Passo 7: `ToolGroupsCard` (grupo `meetings`), chaves `server.meetings.*`, `docs/meeting-notes.md`, `apps/docs`, `ExtensionLoginCard`. `src/lib/ready-bots.ts` (`meeting-notes`) só fala de transcrição e fica como está.
+- Passo 6a: `electron/extension-*` chama as rotas retiradas (modo local).
+- Lote C: `/api/browser/extension-link/*`.
+- `third_party/openmausbot/NOTICE:115` ainda cita `server/meetings/meetbot.ts`; atribuição de licença, não mexi.
+- Sobras sem efeito: a pasta `meetings` em `perf/disk-categories.ts`, o sinônimo "meetings" em `app-settings/registry-bots.ts`.
