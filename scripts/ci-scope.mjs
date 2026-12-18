@@ -49,6 +49,7 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/places.test.ts",
+  "server/app-settings/server-profile.e2e.test.ts",
   "server/app-settings/server-secret.e2e.test.ts",
   "server/bot-box/test-box-hook.test.ts",
   "server/browser/chrome/host-setup.test.ts",

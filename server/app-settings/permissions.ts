@@ -22,6 +22,11 @@ const AREAS = new Map<string, Permission>([
 export const OWNER_SETTINGS: ReadonlySet<string> = new Set(["bots.order", "bots.pinned", "bots.name", "bots.color", "bots.model", "bots.archived",
   "bots.tools", "bots.settings", "bots.picture", "bots.skills"]);
 
+/** The rows each person sets about themself by asking, in their own private conversation, with no permission beyond being
+ * signed in (2026-12-18-07, item 11): the screen asks nothing more for the same change. The address is the account's and
+ * is only read; it is listed so that the refusal says so, not that a permission is missing. */
+export const SELF_SETTINGS: ReadonlySet<string> = new Set(["profile.name", "profile.email", "profile.aboutMe", "profile.photo"]);
+
 export const settingPermission = (id: string): Permission => AREAS.get(id) ?? "server.manage";
 
 /** What giving a setting this value takes: its area, and `bots.trust` when the value lets a bot reach further. */

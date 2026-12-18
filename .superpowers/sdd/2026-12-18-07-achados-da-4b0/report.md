@@ -8,3 +8,5 @@ Nove achados da exec-4b0, cada um conferido na `origin/main`. Detalhe e provas n
 - **Já decidido na retirada do Cloud e dos serviços:** itens 3 (hospedagem incluída e demais relés) e 9 (rota `guarded` do worker de Slack); a limpeza do código morto é tarefa à parte.
 
 Cada correção tem teste que falhou antes; os de permissão usam duas pessoas.
+- **Parte 2:** pedir ao bot que mude o nome, a foto ou o "sobre você" passa a funcionar, só para quem pede na conversa privada dela, pelas mesmas funções da tela (item 11).
+- **Item 9** (rota `guarded`): foi para a 2026-12-14-26, Tarefa 4b.4, com a exec-4b0; não há parte 3.
