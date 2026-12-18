@@ -106,8 +106,8 @@ const SETTLE_CAP_MS = 1_500;
 const FRAME_WAIT_MS = 300;
 /** Headless full Chrome on macOS (Chrome for Testing 152) sometimes stalls 10-20 s on a fresh browser's first capture. */
 const SCREENSHOT_MS = 12_000;
-const JPEG_QUALITY = 70;
-const CODE_LATCH_MS = 60_000;
+export const JPEG_QUALITY = 70;
+export const CODE_LATCH_MS = 60_000;
 const FRESH_IMAGE_MS = 2_000;
 
 const RELAUNCHED = "The browser had stopped and was started again during this call: pages, refs and form input from before are gone. Take a snapshot before acting on refs.";
@@ -212,14 +212,14 @@ function typedLanded(geometry: Geometry | null, raw: unknown): boolean | null {
   return typeof typed === "boolean" ? typed : null;
 }
 
-const FRAME_SCRIPT = "new Promise((r) => { const t = setTimeout(() => r(0), 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(1); })); })";
+export const FRAME_SCRIPT = "new Promise((r) => { const t = setTimeout(() => r(0), 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(1); })); })";
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 const finite = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 
-function parseGeometry(value: unknown): Geometry | null {
+export function parseGeometry(value: unknown): Geometry | null {
   let parsed: unknown = value;
   for (let depth = 0; depth < 2 && typeof parsed === "string"; depth++) {
     try { parsed = JSON.parse(parsed); } catch { return null; }
@@ -241,7 +241,7 @@ function parseGeometry(value: unknown): Geometry | null {
   };
 }
 
-function pageKey(href: string): string | null {
+export function pageKey(href: string): string | null {
   try { const url = new URL(href); return `${url.origin}${url.pathname}${url.search}`; } catch { return null; }
 }
 
@@ -280,7 +280,7 @@ export class RefIndex {
   }
 }
 
-const SECRET_TARGET = /pass|pwd|otp|one.?time|2fa|mfa|security.?code|verif\w*.?code|cvc|cvv|card.?num|cc.?num|\bpin\b|ssn|secret|token/iu;
+export const SECRET_TARGET = /pass|pwd|otp|one.?time|2fa|mfa|security.?code|verif\w*.?code|cvc|cvv|card.?num|cc.?num|\bpin\b|ssn|secret|token/iu;
 
 /** Typed text is scrubbed of held secrets and masked outright for any field that looks secret. */
 export function stepLabel(tool: string, args: Record<string, unknown>, ref?: { role: string; name: string }, focus?: Focus | null, botId?: string): string {
@@ -345,7 +345,7 @@ export function markerFor(box: Box | null, before: Geometry | null, after: Geome
 }
 
 /** Secret when either focus looks secret: typing lands in the field the call named, which may only have taken focus during it. */
-function labelFocus(before: Focus | null, after: Focus | null): Focus | null {
+export function labelFocus(before: Focus | null, after: Focus | null): Focus | null {
   const focus = before ?? after;
   return focus && !focus.secret && after?.secret ? { ...focus, secret: true } : focus;
 }
@@ -362,7 +362,7 @@ interface SessionSteps {
 }
 
 /** Held secrets and key-shaped text out of every text in a step: a title, console line or label can echo them. */
-function clean(entry: StepRecord): StepRecord {
+export function clean(entry: StepRecord): StepRecord {
   const { v, step, at, threadId, generation, image, botId, turnId, ...rest } = entry;
   return { ...(scrubBrowserResult(rest, redactSecretsInText) as Record<string, unknown>), v, step, at, threadId, generation, image, botId, turnId };
 }
