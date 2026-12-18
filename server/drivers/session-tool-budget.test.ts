@@ -269,10 +269,10 @@ describe("the session's tool budget over every server", () => {
     expect(logged).toContain(`[mcp] notes: not relayed by DmzBot, so not fitted to the session's tool budget (${UNKNOWN_LIST_RESERVE} bytes set aside each)`);
   });
 
-  it("sizes the computer's bridge wherever the computer runs (this computer, Local VM, VPS), from source or the built app", () => {
+  it("sizes the computer's bridge wherever the computer runs (a VPS), from source or the built app", () => {
     const recordsDir = mkdtempSync(join(tmpdir(), "stb-"));
     const built = (name: string) => `C:\\Program Files\\DmzBot\\resources\\server\\${name}.js`;
-    const bridges = [SPAWNED_PROXIES.localComputer, SPAWNED_PROXIES.containerMcp, SPAWNED_PROXIES.vpsContainerMcp, built("container-mcp"), built("vps-container-mcp")];
+    const bridges = [SPAWNED_PROXIES.vpsContainerMcp, built("vps-container-mcp")];
     for (const script of bridges) {
       const { planned, logged } = plan([agents, { ...relay("computer", script), args: [script, "docker", "dmz-local-vm"] }], recordsDir);
       const env = envOf(planned[1]!);

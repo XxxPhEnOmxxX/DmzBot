@@ -8,6 +8,9 @@ export interface PrestartPersonDeps {
   /** The person the conversation is private to; null when it is nobody's own. */
   privateTo(threadId: string): string | null;
   active(person: string): boolean;
+  /** Whether the person's own apps would serve a turn of theirs on this bot now: the host's own answer for a turn
+   * (team-connections-host.ts ownAppsServe), so an engine started ahead with them never outlives what the turn would use. */
+  ownApps?(person: string, botId: string): boolean;
   /** Whether that person reads the conversation now, and what they may do with the bot. */
   view(person: string): { thread(threadId: string): boolean; level(botId: string): BotAccessLevel | "none" };
 }
@@ -22,6 +25,6 @@ export function createPrestartPerson(deps: PrestartPersonDeps) {
       const view = deps.view(person), level = view.level(botId);
       if (!deps.active(person) || !view.thread(threadId) || level === "none" || level === "view") return null;
     }
-    return [deps.audienceOf(threadId)];
+    return [deps.audienceOf(threadId), ...(person !== null && deps.ownApps ? [deps.ownApps(person, botId) ? "own-apps" : "no-own-apps"] : [])];
   };
 }

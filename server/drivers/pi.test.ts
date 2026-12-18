@@ -237,16 +237,6 @@ describe("buildMcpServers", () => {
     expect(JSON.parse(JSON.parse(scoped.env.DMZ_GATE_UPSTREAM).env.DMZ_REMOTE_MCP_DIRECTORY)).toEqual({ name: "whop", toolScope });
   });
 
-  it("marks a host computer with scope so the extension gates its tools", () => {
-    const servers = buildMcpServers({
-      threadId: "t",
-      text: "hi",
-      integrations: {
-        localComputer: { command: "node", args: ["mcp"], env: {}, scope: "local-computer" },
-      },
-    });
-    expect(servers?.computer).toMatchObject({ scope: "local-computer" });
-  });
 });
 
 describe("PiDriver config + install", () => {
@@ -1154,22 +1144,10 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(recorder.events.some((e) => e.type === "request.resolved")).toBe(true);
   });
 
-  it("per-bot Ask restores host approval on a legacy full-auto instance", async () => {
+  it("per-bot Ask restores approval cards on a legacy full-auto instance", async () => {
     await create("permission", {}, true);
     expect(instance.adapter.capabilities.localComputerMcp).toBe(true);
-    const localComputer = {
-      command: "/cua-driver",
-      args: ["mcp"],
-      env: {},
-      platform: "linux" as const,
-      scope: "local-computer" as const,
-    };
-
-    await expect(instance.adapter.sendTurn({
-      threadId: "t-pi-legacy-full-auto",
-      text: "go",
-      integrations: { localComputer },
-    })).rejects.toThrow(/interactive approval broker/);
+    const localComputer = { command: "/cua-driver", args: ["mcp"], env: {} };
 
     await instance.adapter.sendTurn({
       threadId: "t-pi-ask-override",

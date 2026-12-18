@@ -269,8 +269,6 @@ describe("CI outputs", () => {
       "scripts/testing/upstream-ref-ratchet.test.ts",
       "server/host/brief-words.test.ts",
       "server/parked-cards.e2e.test.ts",
-      "server/shared-computers.e2e.test.ts",
-      "server/shared-computers.gate.test.ts",
       "scripts/server-locale-plugin.test.ts",
       "server/server-lines.test.ts",
       "server/host/devs-reports.test.ts",

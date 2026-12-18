@@ -58,7 +58,7 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("bots.manage", "team-memory", "bot-deletion-requests"),
 
   // ── A computer, and a saved sign-in typed into a page (Q198) ────────────────────────────────────────────────────────
-  ...post("bots.trust", "vm-exec", "computer/mcp", "computer/select", "computer/journal", "computer-asks", "cloud-computer/reset", "fill-login"),
+  ...post("bots.trust", "vm-exec", "computer/mcp", "computer/select", "computer/journal", "cloud-computer/reset", "fill-login"),
   ...get("bots.trust", "computer/select", "computer-control"),
 
   // ── Where the body decides ───────────────────────────────────────────────────────────────────────────────────────────
@@ -73,8 +73,6 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...byBody("chat", "the asker's own notes are theirs; the bot's common ones and a room's reach everyone", "memory", "memory/log"),
 
   // ── Not in server mode (Q201, Q202) ──────────────────────────────────────────────────────────────────────────────────
-  ...off("a lent computer, going away with Cloud", ["GET", "POST"], "shared-computers"),
-  ...off("an MCP server on a lent computer, going away with Cloud", ["GET", "POST", "PUT", "PATCH", "DELETE"], "lent/mcp/:name"),
   ...off("a paired phone, going away with Cloud", ["POST"], "device/mcp", "phone/claim"),
 ];
 

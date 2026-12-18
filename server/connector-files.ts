@@ -192,13 +192,13 @@ export function connectorFileScope(input: {
   messages: ReadonlyArray<{ attachments?: ReadonlyArray<{ path: string }> | undefined }>;
   appData: ReadonlyArray<string | undefined>;
   vm?: { workspaceDir: string } | undefined;
-  guestRoot: string;
+  guestRoot?: string;
 }): BotFileScope {
   return {
     roots: input.roots.filter((root) => root !== input.attachmentStore),
     attachments: input.messages.flatMap((message) => (message.attachments ?? []).map((file) => file.path)),
     refuse: input.appData.filter((dir): dir is string => Boolean(dir)),
-    ...(input.vm ? { guest: { root: input.guestRoot, host: input.vm.workspaceDir } } : {}),
+    ...(input.vm && input.guestRoot ? { guest: { root: input.guestRoot, host: input.vm.workspaceDir } } : {}),
   };
 }
 

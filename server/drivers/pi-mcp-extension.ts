@@ -18,7 +18,7 @@ interface McpServerDef {
   command: string;
   args?: string[];
   env?: Record<string, string>;
-  /** "local-computer" marks the user's real desktop: every tool on it is gated behind a permission card. */
+  /** "custom" marks a server the person configured: its tools ask unless the turn has Full access. */
   scope?: string;
   directory?: boolean;
   /** How long a command server gets to start; MCP_STARTUP_TIMEOUT_MS when absent. */
@@ -731,9 +731,9 @@ export default async function (pi: PiExtensionApi): Promise<void> {
       throw new Error("Tool selection excludes this tool");
     }
     // Host tools ask first through pi's native card (ctx.ui.confirm → extension_ui_request).
-    if ((def.scope === "local-computer" || (def.scope === "custom" && config.approvalMode !== "full")) && target !== undefined) {
+    if (def.scope === "custom" && config.approvalMode !== "full" && target !== undefined) {
       const allowed = await ctx.ui.confirm(
-        def.scope === "local-computer" ? `Allow ${target} on your computer?` : `Allow ${serverName}:${target}?`,
+        `Allow ${serverName}:${target}?`,
         summarizeParams(input) || `Run ${serverName}:${target}`,
       );
       if (!allowed) return { content: [{ type: "text" as const, text: "Blocked by the user." }], details: {} };

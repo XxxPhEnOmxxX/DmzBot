@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Audience } from "../audience.ts";
-import type { CloudLendingRefusal } from "../cloud-lending.ts";
 import type { AppConfig } from "../config.ts";
 import { browserEngineAttachCdpUrl, browserProfilePartitionId, browserProfilePartitionTarget, builtInBrowserEnabled, DATA_DIR } from "../config.ts";
 import { BrowserRuntime, TransportError, attachesToChrome, browserRuntimeEnv, formatBrowserTiming, type BrowserSpawnSpec } from "../browser-runtime.ts";
@@ -57,8 +56,6 @@ import { cookieRequests } from "../browser/cookies/requests.ts";
 import { keyStoreFor, systemFiles } from "../browser/cookies/sources.ts";
 import { sweep as sweepCookieCopies } from "../browser/cookies/snapshot.ts";
 import { passkeyAnnotation } from "../browser/passkey-notice.ts";
-import { LentChromeDoors, lentChromeGuidance, type ChromeLender } from "../browser/lent-chrome.ts";
-import type { ChromeRoute } from "../device-links.ts";
 import type { EngineBrowsers } from "../engine-memory.ts";
 import { createBrowserReclaim, reclaimable } from "./browser-reclaim.ts";
 import { userError, type UserError } from "../user-errors.ts";
@@ -69,7 +66,7 @@ import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import type { LoginBrowserInput } from "../login-fill.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
 import type { Store } from "../store.ts";
-import type { TurnOwner, TurnResources } from "../turn-resources.ts";
+import type { TurnResources } from "../turn-resources.ts";
 
 export interface BrowserHostDeps {
   cfg: AppConfig;
@@ -77,7 +74,7 @@ export interface BrowserHostDeps {
   language?(): string | undefined;
   /** The store is built after this host, so it is read when used. */
   store(): Pick<Store, "bots" | "bot" | "botByThread">;
-  turnResources: Pick<TurnResources, "free" | "holder" | "onClaim">;
+  turnResources: Pick<TurnResources, "free" | "holder">;
   activeInternalGenerationByThread: ReadonlyMap<string, string>;
   mintInternalCapability(capability: {
     botId: string; threadId: string; generation: string; browserSession: string; kind: "browser";
@@ -86,11 +83,6 @@ export interface BrowserHostDeps {
   DESKTOP_MANAGED: boolean;
   /** A shared company workspace: the server's network is the operator's, so the stored local-sites switch and allow-list are ignored. */
   PORT: number;
-  /** Why a turn may not use the person's lent computer (cloud-lending.ts plus the memory check), or null when it may.
-   * Without it, no browser a turn holds may. */
-  lendRefusal?(turn: TurnOwner): LendRefusal | null;
-  /** My Cloud's way to the person's own Chrome on the computer that lends it, and which computer that is. */
-  lentChrome?: { route(turn?: TurnOwner): ChromeRoute | null; lender(turn?: TurnOwner): ChromeLender | null };
   /** The engine memory guard, told which browsers each thread's turn starts or holds. */
   /** `selfHosted`: turns wait for room on this server, under its pids limit, and so do its bots' browsers. */
   engineMemory?: { useBrowsers(browsers: EngineBrowsers): void; selfHosted?(): boolean; roomFactor?(): number; reclaimIdle?(): Promise<boolean>; memoryShort?(times?: number): boolean; stopForBrowser?(threadId: string): boolean };
@@ -105,7 +97,6 @@ export interface BrowserHostDeps {
 }
 
 type Spec = { command: string; args?: readonly string[]; env: Record<string, string> };
-type LendRefusal = CloudLendingRefusal | "memory-changed" | "memory-changed-here";
 /** However short of room the server is, a bot's browser stays this long after its last use: a turn's next browser call is
  * seldom further apart. */
 const BROWSER_IDLE_FLOOR_MS = 60_000;
@@ -176,39 +167,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     log: (line) => console.warn(line),
   });
   noteAgentBrowserRefusal(cfg, (line) => console.warn(line));
-  const lendRefusal = deps.lendRefusal ?? ((): LendRefusal => "unproven");
-  const lentChrome = deps.lentChrome;
-  const chromeRefusals = new Map<string, LendRefusal | null>();
-  const chromeTurns = new Map<string, TurnOwner>();
-  function chromeTurn(session: string): TurnOwner | undefined {
-    const turn = turnResources.holder(`browser:${session}`);
-    if (turn) chromeTurns.set(session, turn);
-    return chromeTurns.get(session);
-  }
-  /** The rule for the lent Chrome: the last holder's verdict, and a browser no turn has held is the person's own. */
-  function chromeRefusal(session: string): LendRefusal | null {
-    const turn = chromeTurn(session);
-    if (turn) chromeRefusals.set(session, lendRefusal(turn));
-    return chromeRefusals.get(session) ?? null;
-  }
-  const lentChromeAllowed = (session: string) => chromeRefusal(session) === null;
-  /** Each refusal has its own way out: a new conversation can't undo a memory change, for one. */
-  const refusedAs = (session: string) => chromeRefusals.get(session) ?? "not-allowed";
-  // The desktop's idle time: each reconnect may make Chrome ask the person to Allow again.
-  const doors = lentChrome ? new LentChromeDoors({ route: (session) => lentChrome.route(chromeTurn(session)), allowed: lentChromeAllowed, idleMs: () => browserIdleMs(cfg) }) : undefined;
-  const doorUrls = new Map<string, string>();
   const leftovers = new Map<string, Promise<boolean>>();
-  async function lentChromeDoor(session: string): Promise<string | undefined> {
-    if (!doors) return undefined;
-    // A browser already running when this server first opens the session's door was told another address: an earlier
-    // server's door, gone after a restart, or none. An attached browser is never swept or idle-closed, so it is closed
-    // before anything uses the new door.
-    if (!doors.owns(session)) leftovers.set(session, closeLeftover(session));
-    const url = await doors.door(session);
-    await leftovers.get(session);
-    doorUrls.set(session, url);
-    return url;
-  }
   async function closeLeftover(session: string): Promise<boolean> {
     const engine = browserEngineStatus();
     if (engine.kind !== "ready" || !browserRunning(session, undefined)) return true;
@@ -228,48 +187,13 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       throw new Error("Could not disconnect the previous My Chrome session. Reopen the browser to try again.");
     }
   }
-  /** A profile switched back to the built-in browser keeps its session name and its door, but its calls no longer use it. */
-  function viaDoor(session: string, spec: { env: NodeJS.ProcessEnv }): boolean {
-    const url = doorUrls.get(session);
-    return url !== undefined && spec.env.AGENT_BROWSER_CDP === url;
-  }
-  // My Chrome is the person's own, outside the egress gate; on My Cloud a call that can't reach it now says why instead.
   const browserRuntime = new RuntimeRouter(agentBrowserRuntime, chromeEngine, {
     // The opt-in engine's browsers wait for the server's room here; agent-browser's wait in browserRoom above. The
     // person's own Chrome runs outside this server, and a close frees room.
     room: (session, spec, params) => (!processRoom || attachesToChrome(spec.env) || (params as { name?: unknown } | null)?.name === "agent_browser_close"
       ? Promise.resolve(null) : processRoom.enter(session)),
-    // After beforeDispatch's claim the holder is this call's own turn, so the verdict is the caller's, not the last
-    // holder's. Only a caller who may use the computer learns whether it lends Chrome or is online.
-    afterClaim: (session, spec) => {
-      if (!viaDoor(session, spec)) return null;
-      const lender = lentChrome?.lender(chromeTurn(session)) ?? null;
-      if (!lentChromeAllowed(session)) return lentChromeGuidance(refusedAs(session), lender);
-      if (!lender) return lentChromeGuidance("not-lent", null);
-      return lender.online ? null : lentChromeGuidance("offline", lender);
-    },
     annotate: (spec, result) => passkeyAnnotation(chromeEngine.onPane(spec) ? "pane" : DESKTOP_MANAGED ? "desktop" : "server")(spec, result),
-    // agent-browser's own error names only the CDP connection; the door knows what went wrong on the way.
-    afterCall: async (session, spec, answer) => {
-      const result = withCeilingNote(session, answer);
-      const failed = result as { isError?: unknown; content?: unknown };
-      const found = failed?.isError === true && viaDoor(session, spec) ? doors?.problem(session) : null;
-      // A door refused under an earlier holder says nothing about a caller that may use it.
-      const problem = found === "not-allowed" && lentChromeAllowed(session) ? null : found;
-      if (!problem) return result;
-      const content = Array.isArray(failed.content) ? failed.content : [];
-      return { ...failed, content: [...content, { type: "text", text: lentChromeGuidance(problem === "not-allowed" ? refusedAs(session) : problem, lentChrome?.lender(chromeTurn(session)) ?? null) }] };
-    },
-  });
-  // agent-browser keeps its Chrome connection across turns, so a turn that may not lend must not inherit an open one.
-  if (doors) turnResources.onClaim((resource, owner) => {
-    const session = resource.startsWith("browser:") ? resource.slice("browser:".length) : null;
-    if (session === null || !doors.owns(session)) return;
-    const previous = chromeTurns.get(session);
-    chromeTurns.set(session, owner);
-    const refused = lendRefusal(owner);
-    if (refused !== null) { chromeRefusals.set(session, refused); doors.drop(session); return; }
-    if (previous && previous.generation !== owner.generation && lentChrome?.lender(previous)?.name !== lentChrome?.lender(owner)?.name) doors.drop(session);
+    afterCall: async (session, _spec, answer) => withCeilingNote(session, answer),
   });
   const browserLive = new LiveRouter(agentBrowserLive, chromeEngine);
   const usedBrowserSessions = new Map<string, Spec>();
@@ -326,8 +250,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     closeAll: () => {
       clearInterval(gateTimer);
       ceilingLoop?.stop();
-      doors?.close();
-      doorUrls.clear();
       leftovers.clear();
       return agentBrowserSweep.closeAll();
     },
@@ -457,29 +379,17 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return cfg.browserProfiles?.find((profile) => profile.id === profileId && profile.browser === "chrome")?.cdpUrl;
   }
   function myChromeAvailable(): boolean {
-    return DESKTOP_MANAGED || browserEngineAttachCdpUrl(cfg) !== null || Boolean(lentChrome?.lender());
+    return DESKTOP_MANAGED || browserEngineAttachCdpUrl(cfg) !== null;
   }
   function browserProfilesForStatus() {
     return (cfg.browserProfiles ?? []).map(({ cdpUrl, ...profile }) => ({ ...profile, ...(cdpUrl && profileCdpUrl(profile.id) ? { attachedChrome: true as const } : {}) }));
   }
-  /** A My Chrome profile on My Cloud: the person's lent Chrome, through this session's door. */
-  function lentChromeSession(profileId: string | undefined): boolean {
-    return !DESKTOP_MANAGED && !profileCdpUrl(profileId) && browserEngineAttachCdpUrl(cfg) === null && doors !== undefined && usesMyChrome(profileId);
-  }
-  /** Where My Chrome is on My Cloud: the computer that lends it, or that one could. */
-  function lentChromeSummary(): { myChromeOn?: ChromeLender; myChromeLendable?: true } {
-    const lender = lentChrome?.lender() ?? null;
-    if (lender) return { myChromeOn: lender };
-    return lentChrome ? { myChromeLendable: true } : {};
-  }
-  /** On My Cloud a My Chrome profile stays the person's Chrome while no computer lends it: its calls say so, and never
-   * fall back to the built-in browser, whose sign-ins differ. */
   function usesMyChrome(profileId: string | undefined): boolean {
-    return Boolean(profileId) && (Boolean(profileCdpUrl(profileId)) || myChromeAvailable() || lentChrome !== undefined)
+    return Boolean(profileId) && (Boolean(profileCdpUrl(profileId)) || myChromeAvailable())
       && cfg.browserProfiles?.some((profile) => profile.id === profileId && profile.browser === "chrome") === true;
   }
-  function browserSessionSpec(binaryPath: string, session: string, profile: string | undefined, egressPort?: number, cdpUrl?: string) {
-    const attachCdpUrl = cdpUrl ?? profileCdpUrl(profile) ?? browserEngineAttachCdpUrl(cfg);
+  function browserSessionSpec(binaryPath: string, session: string, profile: string | undefined, egressPort?: number) {
+    const attachCdpUrl = profileCdpUrl(profile) ?? browserEngineAttachCdpUrl(cfg);
     const locale = browserLanguage(process.env, deps.language?.());
     return agentBrowserIntegration({
       binaryPath, session, encryptionKey: browserEngineEncryptionKey(), persistent: profile !== "guest", egressPort,
@@ -556,9 +466,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     }
     const session = currentBrowserSession(botId, profile, audience);
     await prepareProfileChrome(browserProfileId, session);
-    const lent = lentChromeSession(browserProfileId);
-    const cdpUrl = lent ? await lentChromeDoor(session) : undefined;
-    const spec = browserSessionSpec(status.binaryPath, session, browserProfileId, usesMyChrome(browserProfileId) ? undefined : await browserEgress.open(session), cdpUrl);
+    const spec = browserSessionSpec(status.binaryPath, session, browserProfileId, usesMyChrome(browserProfileId) ? undefined : await browserEgress.open(session));
     usedBrowserSessions.set(session, spec);
     await prepareBrowserSessionState(status.binaryPath, session, { env: spec.env, persistent: profile !== "guest" && !attachesToChrome(spec.env), isCurrent: () => {
       const current = store.bot(botId);
@@ -579,8 +487,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     if (used) return { session, spec: used };
     const profileId = browserProfileIdOf(profile);
     await prepareProfileChrome(profileId, session);
-    const cdpUrl = lentChromeSession(profileId) ? await lentChromeDoor(session) : undefined;
-    return { session, spec: browserSessionSpec(engine.binaryPath, session, profileId, usesMyChrome(profileId) ? undefined : await browserEgress.open(session), cdpUrl) };
+    return { session, spec: browserSessionSpec(engine.binaryPath, session, profileId, usesMyChrome(profileId) ? undefined : await browserEgress.open(session)) };
   }
   /** fill_login's reads and typing, on whichever engine runs the session. */
   function loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv): LoginBrowserInput {
@@ -799,7 +706,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const proxyConfigured = builtInBrowserEnabled(cfg) && parseSocks5Proxy(proxyValue) !== null;
     const idleTimeoutMinutes = cfg.browserEngine?.idleTimeoutMinutes;
     return {
-      ...(engine === "chrome" ? { ...chromeEngine.summary(), myChrome: agentBrowser.myChrome, ...lentChromeSummary(), engine } : { ...agentBrowser, engine }),
+      ...(engine === "chrome" ? { ...chromeEngine.summary(), myChrome: agentBrowser.myChrome, engine } : { ...agentBrowser, engine }),
       ...(paneLink?.available && browserPaneWanted(cfg) ? { pane: true as const } : {}),
       ...(paneLink?.available && engine === "chrome" ? { cookieImport: true as const } : {}),
       ...(engine !== "chrome" && agentBrowser.kind === "engine" && chromeLauncher.runsShellForWantOfChrome() ? { noChrome: true as const } : {}),
@@ -811,7 +718,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
 
   return {
     browserRuntime, browserLive, browserRoom, usedBrowserSessions, browserSweep, temporaryBrowserSessions, browserIdleMs: idleMs,
-    currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, browserProfilesForStatus, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
+    currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, browserProfilesForStatus, usesMyChrome, browserSessionSpec, browserIntegration,
     browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, browserEngineSwitched,
     eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, uploadPaths,
     eraseAudienceBrowsers, browserOwners, closeCapBrowsers, browserPageUrl, browserFrame,

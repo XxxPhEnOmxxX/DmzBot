@@ -53,7 +53,7 @@ function setup() {
     store: store as never, cfg: {} as AppConfig, botLogins: { credentialConfig: (config) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null },
     vaultStore: new VaultStore({ dataDir }), vaultReader: () => TEAM_READER, vaultKeeper: (threadId) => THREADS[threadId] ?? null,
     phoneSecrets: {} as never, phoneSecretSubmissions: { has: () => false } as never,
-    connectorThread: () => ({ bot, group: undefined }), answerCardNode: () => true, followCard: () => {}, dataDir, layerFolder: () => dataDir, turnVm: () => undefined,
+    connectorThread: () => ({ bot, group: undefined }), answerCardNode: () => true, followCard: () => {}, dataDir, layerFolder: () => dataDir,
     email: cardMailbox({
       service, people, keeper: (threadId) => THREADS[threadId] ?? null,
       turnPerson: (threadId, botId) => (acting[threadId] && released.has(`${acting[threadId]}:${botId}`) ? acting[threadId]! : null),

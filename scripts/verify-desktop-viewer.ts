@@ -26,7 +26,7 @@ try {
   writeFileSync(join(bin, "docker"), `#!${process.execPath}
 let args = process.argv.slice(2);
 if (args[0] === "-H") args = args.slice(2);
-const labels = ${JSON.stringify({ "com.dmzbot.local-vm": "1", "com.dmzbot.cua-driver": CUA_DRIVER_VERSION, "com.dmzbot.cua-base": BASE_IMAGE_DIGEST, "com.dmzbot.image-layer": IMAGE_LAYER_VERSION, "com.dmzbot.workspace": "1" })};
+const labels = ${JSON.stringify({ "com.dmzbot.local-vm": "1", "com.dmzbot.cua-driver": CUA_DRIVER_VERSION, "com.dmzbot.cua-base": BASE_IMAGE_DIGEST, "com.dmzbot.image-layer": IMAGE_LAYER_VERSION })};
 let result;
 const imageId = 'sha256:' + 'a'.repeat(64);
 if (args[0] === 'inspect' && /^dmzbot-vps-/.test(args[1])) result = [{
@@ -42,12 +42,6 @@ else if (args[0] === 'exec') result = args.includes('--version') ? 'cua-driver $
   : args.includes('health_report') ? {schema_version:'1',overall:'ok',checks:[]} : {};
 else if (args[0] === 'info') result = 'fixture';
 else if (args[0] === 'image' && args[1] === 'inspect') result = [{Id:imageId,Config:{Labels:labels}}];
-else if (args[0] === 'inspect' && args[1] === 'dmzbot-computer') result = [{
-  Config:{Image:${JSON.stringify(IMAGE)},Labels:labels,Env:['VNC_PW=fixture-password']},
-  State:{Running:true},Image:imageId,
-  HostConfig:{PortBindings:{'6901/tcp':[{HostIp:'127.0.0.1',HostPort:'${desktop.port}'}]}},
-  NetworkSettings:{Ports:{'6901/tcp':[{HostIp:'127.0.0.1',HostPort:'${desktop.port}'}]}}
-}];
 else if (args[0] === 'ps') result = '';
 else process.exit(1);
 process.stdout.write(typeof result === 'string' ? result : JSON.stringify(result));
@@ -74,13 +68,26 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   });
   console.log(JSON.stringify(fixture.info));
   const api = fixtureApi(fixture.info.url);
+  await api("PATCH", "/api/config", { vps: { sshAlias: "viewer-fixture" } });
+  const vpsBot = async (name: string) => {
+    await runControlDmz(["new-bot", "--name", name, "--url", fixture!.info.url]);
+    const { bots } = await api("GET", "/api/bots?messages=0");
+    const bot = bots.find((candidate: { name: string }) => candidate.name === name);
+    await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" });
+    return bot as { id: string };
+  };
+  const first = await vpsBot("VPS fixture");
+  const second = await vpsBot("Second VPS fixture");
+  // The viewer of a VPS desktop answers once a join has opened its tunnel.
+  await api("POST", `/api/bots/${first.id}/computer/join`, {});
+  const viewerPath = `/api/desktop-viewer/vps/${first.id}`;
   const pairing = await api("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
   const { binary, chrome } = await ensureUiBrowser(process.env);
   const env = sessionEnv({ home: scratch, session: `viewer-${process.pid}`, chrome });
   browser = { binary, env };
   const command = (...args: string[]) => agentBrowser(binary, env, args);
   const evaluate = async <T = unknown>(js: string) => (await command("eval", js)).result as T;
-  await command("open", `${fixture.info.url}/desktop-viewer#target=local%2Fshared`);
+  await command("open", `${fixture.info.url}/desktop-viewer#target=vps%2F${first.id}`);
   // Pair through the actual HTTP endpoint in this disposable browser. The
   // resulting cookie forces both status and upgrades through session auth.
   assert.equal(await evaluate(`(async () => (await fetch('/api/auth/pair', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:${JSON.stringify(pairing.code)},cookie:true,label:'Viewer fixture'})})).status)()`), 200);
@@ -92,9 +99,6 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   assert.equal(await evaluate("document.querySelector('canvas').width"), 16);
   await command("wait", "--fn", "document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[0] === 255");
   assert.equal(await evaluate("document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[0]"), 255);
-  const status = await evaluate<{ viewer_url: string }>("fetch('/api/local-computer').then(r=>r.json())");
-  assert.equal(status.viewer_url, "/desktop-viewer#target=local%2Fshared");
-  assert.equal(status.viewer_url.includes("password"), false);
   const matchingBackgrounds = "getComputedStyle(document.querySelector('#screen > div')).backgroundColor === getComputedStyle(document.querySelector('main')).backgroundColor";
   assert.equal(await evaluate(matchingBackgrounds), true);
   const evidenceDir = process.env.DMZ_UI_EVIDENCE_DIR ? resolve(root, process.env.DMZ_UI_EVIDENCE_DIR) : dirname(fixture.info.logPath);
@@ -135,7 +139,6 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   assert.equal(await evaluate("document.getElementById('keyboard').title"), "Keyboard");
   assert.equal(await evaluate("document.getElementById('viewer-notice').title"), "noVNC licenses and source");
   assert.equal(await evaluate("document.getElementById('viewer-notice').target"), "_blank");
-  assert.ok((await api("GET", "/api/local-computer")).viewer_url);
   const notice = await fetch(await evaluate<string>("document.getElementById('viewer-notice').href"));
   assert.equal(notice.status, 200);
   assert.equal(notice.headers.get("content-type"), "text/plain; charset=utf-8");
@@ -218,7 +221,7 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   await evaluate(`(() => {
     const fetch = window.fetch;
     window.fetch = async (input, init) => {
-      if (input !== '/api/desktop-viewer/local/shared') return fetch(input, init);
+      if (input !== ${JSON.stringify(viewerPath)}) return fetch(input, init);
       window.fetch = fetch;
       window.viewerSignal = init.signal;
       const response = await fetch(input, init);
@@ -234,18 +237,13 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   await evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
   await nextConnection;
   await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
-  // Exercise the real VPS join route, SSH process lifecycle and the same UI.
-  await runControlDmz(["new-bot", "--name", "VPS fixture", "--url", fixture.info.url]);
-  const { bots } = await api("GET", "/api/bots?messages=0");
-  const vpsBot = bots.find((bot: { name: string }) => bot.name === "VPS fixture");
-  await api("PATCH", "/api/config", { vps: { sshAlias: "viewer-fixture" } });
-  await api("PATCH", `/api/bots/${vpsBot.id}`, { computer: "cloud", cloudBackend: "vps" });
+  // Exercise the real VPS join route, SSH process lifecycle and the same UI, on another bot's desktop.
   // Two tabs opening at once share one join instead of the second being refused.
-  const [joined] = await evaluate<{joinUrl:string}[]>(`Promise.all([0, 1].map(() => fetch('/api/bots/${vpsBot.id}/computer/join',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(async r=>{if(!r.ok)throw new Error(await r.text());return r.json()})))`);
+  const [joined] = await evaluate<{joinUrl:string}[]>(`Promise.all([0, 1].map(() => fetch('/api/bots/${second.id}/computer/join',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(async r=>{if(!r.ok)throw new Error(await r.text());return r.json()})))`);
   const viewer = new URL(joined.joinUrl, fixture.info.url);
   assert.equal(viewer.pathname, "/desktop-viewer");
   const target = new URLSearchParams(viewer.hash.slice(1));
-  assert.equal(target.get("target"), `vps/${vpsBot.id}`);
+  assert.equal(target.get("target"), `vps/${second.id}`);
   assert.ok(target.get("threadId"));
   assert.equal(target.has("password"), false);
   await command("click", "#clipboard");
@@ -264,13 +262,14 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   await command("click", "#retry");
   await nextConnection;
   await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
-  assert.equal(readFileSync(join(scratch, "tunnels.log"), "utf8").split("open").length - 1, 1);
+  // One tunnel for each bot's desktop.
+  assert.equal(readFileSync(join(scratch, "tunnels.log"), "utf8").split("open").length - 1, 2);
   const beforeLogout = desktop.connections();
   assert.equal(await evaluate("fetch('/api/auth/session').then(r=>r.json()).then(s=>s.kind)"), "session");
   assert.equal(await evaluate("fetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.status)"), 200);
   await command("wait", "--fn", "document.getElementById('status').textContent.includes('disconnected')");
   assert.ok(beforeLogout >= 2);
-  console.log(JSON.stringify({ ok: true, checks: ["built noVNC renders RFB pixels", "paired status uses app URL", "keyboard, Unicode and Ctrl-Alt-Del", "clipboard sync without Send, including clearing", "matching desktop backgrounds in both themes", "Daylight accent text", "95% fit, full-height fullscreen and fit restoration", "balanced collapsed margins and compact panel header", "native tooltips and reduced-motion panels", "phone and landscape viewports", "reconnect", "page exit aborts pending connection and restore reconnects", "VPS join, synthetic SSH forward and reconnect", "logout closes socket"], logPath: fixture.info.logPath, screenshots: [desktopScreenshot, clipboardScreenshot, phoneScreenshot, lightScreenshot, daylightScreenshot] }));
+  console.log(JSON.stringify({ ok: true, checks: ["built noVNC renders RFB pixels", "keyboard, Unicode and Ctrl-Alt-Del", "clipboard sync without Send, including clearing", "matching desktop backgrounds in both themes", "Daylight accent text", "95% fit, full-height fullscreen and fit restoration", "balanced collapsed margins and compact panel header", "native tooltips and reduced-motion panels", "phone and landscape viewports", "reconnect", "page exit aborts pending connection and restore reconnects", "VPS join, synthetic SSH forward and reconnect", "logout closes socket"], logPath: fixture.info.logPath, screenshots: [desktopScreenshot, clipboardScreenshot, phoneScreenshot, lightScreenshot, daylightScreenshot] }));
 } catch (error) {
   if (browser) console.error(await agentBrowser(browser.binary, browser.env, ["eval", "document.body.innerText"]).catch(() => "Browser unavailable"));
   throw error;

@@ -22,11 +22,15 @@ const SECRET_VALUE = /\b[a-f0-9]{40,}\b|\bsk-[A-Za-z0-9_-]{16,}|\bBearer\s+(?!dm
 /** An environment entry named like a credential, unless its value is a placeholder or a file's path. */
 const SECRET_NAME = /"(?:[A-Z0-9]+_)*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|AUTH|AUTHORIZATION|CREDENTIALS?|COOKIE)(?:_[A-Z0-9]+)*":"(?!dmz-bearer-|\/|[A-Za-z]:\\\\)[^"]+"/;
 const PLACEHOLDER = /^dmz-bearer-[a-f0-9]{16}-\d{1,3}$/;
-const MOST = 32;
+const MOST = 256;
+
+/** A launch's key: the bot and whose launch it is (the conversation's audience on a server, nothing in local mode). */
+export const launchKey = (botId: string, owner: string): string => `${botId}|${owner}`;
+const KEY = /^[\w-]{1,64}\|(?:[\w:-]{1,208})?$/;
 
 /** The bot's own MCP servers: their launch carries the person's own keys after the Vault lookup, in names and shapes no
  * pattern can know (NOTION_KEY, a database URL with its password, an x-api-key header), so a launch that mounts any is
- * never kept. Connected apps and this computer carry only DmzBot's own bearers, which become placeholders. */
+ * never kept. Connected apps carry only DmzBot's own bearers, which become placeholders. */
 const KEYED_SERVERS = ["custom"] as const;
 
 function mountsKeyedServer(input: string): boolean {
@@ -77,7 +81,7 @@ export function savedLaunches(file: string | undefined, saveDelayMs = 1_000) {
           // A file an earlier build wrote may hold a launch of the bot's own MCP servers with its keys: never use it,
           // and write the file again at once without it.
           if (launch && mountsKeyedServer(launch.input)) { dropped = true; continue; }
-          if (launch && /^[\w-]{1,64}$/.test(botId)) out.set(botId, launch);
+          if (launch && KEY.test(botId)) out.set(botId, launch);
         }
         if (dropped) {
           const kept: Record<string, SavedLaunch> = {};

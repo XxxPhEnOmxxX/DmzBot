@@ -50,8 +50,8 @@ export function ownScreenMounts(mounted: Iterable<string>): Set<string> {
  * screenshots; the chat gets none of them (the bot sends one with attach_file when asked). A same-named server from
  * the engine's own config or the project folder keeps its images.
  */
-export function isOwnScreenTool(server: unknown, tool: unknown, own: ReadonlySet<string>): boolean {
-  return typeof server === "string" && own.has(server) && (server !== "agents" || tool === "shared_computer");
+export function isOwnScreenTool(server: unknown, _tool: unknown, own: ReadonlySet<string>): boolean {
+  return typeof server === "string" && own.has(server) && server !== "agents";
 }
 
 /** The same check for a namespaced tool name, `mcp__<server>__<tool>`. */

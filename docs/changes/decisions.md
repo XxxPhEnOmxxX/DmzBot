@@ -2798,6 +2798,8 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **C:** "Executar agora" disparado por outra pessoa não usa as contas da autora; só o horário marcado e a própria autora usam, e a execução guarda quem a disparou.
 - **Complemento (2026-12-18):** pergunta "Aprova liberar que a rotina da própria pessoa, no DmzBot dela, passe trabalho a outros bots com que ela pode conversar, com estes limites: só a rotina dela, disparada pelo horário marcado ou por ela mesma; o trabalho rodando numa conversa privada dela; e nunca para uma sala?", citação "Aprovo":
   - **D:** a rotina própria (a regra de A e C) no DmzBot da pessoa pode passar trabalho a outro bot com que ela pode conversar, como um pedido dela; o trabalho roda numa conversa privada dela e nunca vai para uma sala; webhook, gatilho de app, rotina de outra pessoa e "Executar agora" de outra pessoa continuam barrados.
+- **Complemento (2026-12-18):** pergunta "Aprova que o DmzBot da pessoa continue podendo passar trabalho a um bot de outro setor com que ela já pode conversar?", citação "Aprovo":
+  - **E:** o DmzBot da pessoa, que não é de setor, pode passar trabalho a um bot de qualquer setor com que ela pode conversar, como um pedido dela; o muro entre setores vale só entre bots que têm setor. Comportamento que já está na main, sem correção.
 
 <a id="team-no-servidor"></a>
 

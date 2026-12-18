@@ -28,15 +28,14 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
   ["rooms.create", ["POST create-room", "POST manage-room"]],
   ["bots.trust", [
     "POST vm-exec", "POST computer/mcp", "GET computer/select", "POST computer/select", "POST computer/journal", "GET computer-control",
-    "POST computer-asks", "POST cloud-computer/reset", "POST fill-login",
+    "POST cloud-computer/reset", "POST fill-login",
   ]],
   ["bots.manage", [
     "POST team-memory", "POST bot-deletion-requests",
   ]],
   [["routines.create", "webhooks.create"], ["POST trigger-requests"]],
   ["off", [
-    "GET shared-computers", "POST shared-computers", "POST device/mcp", "POST phone/claim",
-    "GET lent/mcp/files", "POST lent/mcp/files", "PUT lent/mcp/files", "PATCH lent/mcp/files", "DELETE lent/mcp/files",
+    "POST device/mcp", "POST phone/claim",
   ]],
 ];
 

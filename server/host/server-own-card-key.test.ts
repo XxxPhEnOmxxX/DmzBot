@@ -53,7 +53,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
     botLogins: { credentialConfig: (config: Record<string, unknown>) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null } as never,
     phoneSecrets: { provide: async () => {}, open: () => {} } as never, phoneSecretSubmissions: { has: () => false } as never,
     connectorThread: () => ({ bot: bot as never, group: undefined }), answerCardNode: (_thread, _id, text) => { resumed.push(text); return true; }, followCard: () => {}, dataDir,
-    layerFolder: () => dataDir, turnVm: () => undefined,
+    layerFolder: () => dataDir,
   });
   const mcpOAuth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") });
   const host = createTeamConnectionsHost({
