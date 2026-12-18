@@ -1286,7 +1286,7 @@ describe("the record of the operator's access (2026-12-12-09, Q64)", () => {
     expect(result.calls).toContain("augenrules --load");
     expect(result.calls).toContain("systemctl enable --now auditd");
     expect(result.calls.indexOf("augenrules --load")).toBeLessThan(result.calls.indexOf("docker compose up -d --remove-orphans"));
-    expect(result.stdout).toContain("Each SSH sign-in is kept in the journal for 180 days (journalctl -u ssh), and auditd records every docker command run on this server (sudo ausearch -k dmzbot-docker -i).");
+    expect(result.stdout).toContain("Each SSH sign-in is kept in the journal for 180 days (journalctl -u ssh), and auditd records every docker command run on this server (sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i).");
   });
 
   // systemd-journald switches the kernel's audit off whenever it stops (audit_enabled=0, seen in the e2e on 22.04 and 24.04): a

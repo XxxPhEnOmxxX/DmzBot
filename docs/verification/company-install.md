@@ -112,7 +112,7 @@ The user reads this report, checks it on the VM, and says so. Only then does the
 
 1. **Data file system.** `findmnt /opt/dmzbot/data` shows the data on its own file system of the quota's size. Fill it in a test install past 80 %: the server warns whoever manages it. Past 95 %, an upload is refused with a translated message.
 2. **Operator access.**
-   - A `docker exec` into the `dmz` container appears in `sudo ausearch -k dmzbot-docker -i`.
+   - A `docker exec` into the `dmz` container appears in `sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i`.
    - `journalctl -u ssh` shows your own SSH sign-in, and `/etc/systemd/journald.conf.d/dmzbot.conf` keeps the journal on disk for 180 days, at most 1 GB.
 
 ## Not proven outside the real VM
@@ -125,7 +125,7 @@ The e2e in Actions and the tests on the development machine cannot prove these. 
 4. **The client's real address at the edge.** From the client's own address, over IPv4 and over IPv6, the audit shows that address and not Docker's. If Docker hides it, the edge cannot limit by address: Caddy must use the host's network, and this install must not go to a client before that.
 5. **The browser inside the box on Ubuntu 24.04.** With `kernel.apparmor_restrict_unprivileged_userns=1` as Ubuntu ships it, open a page in a bot's browser. It must work with no `No usable sandbox!` and no AppArmor `DENIED` for `userns` in `sudo journalctl -k --since -10m`. If it fails, keep the `DENIED` line; `deploy/box/prepare-host.sh` is where the fix goes. The development machine has a different kernel (26.04) and runs a system container, so it cannot prove this.
 6. **A mailbox the server can reach.** The server runs in a container, so the VM's `127.0.0.1` is not its own. With a real SMTP address, a sign-in code and an invitation reach a real mailbox. A local mailbox is not documented until a way for the container to reach it is proven.
-7. **The record of the operator's access.** The development machine has no `auditctl`, so only the VM proves the rule. After the install, `sudo auditctl -l` lists the `dmzbot-docker` rule, and `sudo ausearch -k dmzbot-docker -i` shows a `docker compose exec`.
+7. **The record of the operator's access.** The development machine has no `auditctl`, so only the VM proves the rule. After the install, `sudo auditctl -l` lists the `dmzbot-docker` rule, and `sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i` shows a `docker compose exec`.
 8. **The daily backup on its own.** The day after the install, `/var/backups/dmzbot/daily/` has a new file the timer made and `journalctl -u dmzbot-backup.service` shows no failure. Restore it as section 4 says.
 9. **The Update server button.** In Settings, as an admin, **Update server** under **Updates** updates to the second test release, and a bad release rolls back.
 10. **Full disk.** The check "Disk space and operator access" fills the data file system to 80 % and 95 %; the backups' partition must still have room for `backup.sh`'s own check.

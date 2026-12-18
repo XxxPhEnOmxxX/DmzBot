@@ -61,6 +61,18 @@ describe("the e2e's contract with the VM", () => {
     expect(step.indexOf("enabled 1")).toBeLessThan(step.indexOf("audit_rules=$(sudo auditctl -l)"));
   });
 
+  // ausearch reads standard input, not the log, when its input is not a terminal: the e2e's run found no line for the key the log
+  // held 315 times. The one command, with the file named, is what the installer says, the guide and the e2e use.
+  it("reads the audit log by naming the file, the same command in the installer, the guides and the e2e", () => {
+    const command = "ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i";
+    expect(installer).toContain(`(sudo ${command})`);
+    expect(code(run)).toContain(`sudo ${command} -ts recent`);
+    for (const file of [["docs", "deploy-vps.md"], ["apps", "docs", "content", "docs", "self-hosting", "deploy-vps.mdx"], ["docs", "verification", "company-install.md"]]) {
+      expect(read(...file), file.join("/")).toContain(`sudo ${command}`);
+    }
+    for (const [name, text] of [["run.sh", code(run)], ["install.sh", code(installer)]]) expect(text.replace(command, ""), name).not.toMatch(/ausearch -k/);
+  });
+
   it("proves the edge's ports by the process that listens on them: Caddy's, in the host's network, of this install", () => {
     expect(run).toContain("ss -Hltnp");
     expect(run).toContain("{{.State.Pid}}");
@@ -146,7 +158,7 @@ describe("the e2e's contract with the VM", () => {
   });
 
   it("does backup and restore with the host's scripts, the update with its way back, and the audit record", () => {
-    for (const word of ['"$DIR/backup.sh"', '"$DIR/restore.sh"', "--identity-file -", "age-encryption.org/v1", "expect 401", "Every session was ended", "--rollback --yes", "auditctl -l", "ausearch -k dmzbot-docker", "MaxRetentionSec=180day"]) {
+    for (const word of ['"$DIR/backup.sh"', '"$DIR/restore.sh"', "--identity-file -", "age-encryption.org/v1", "expect 401", "Every session was ended", "--rollback --yes", "auditctl -l", "ausearch -if /var/log/audit/audit.log -k dmzbot-docker", "MaxRetentionSec=180day"]) {
       expect(run, word).toContain(word);
     }
     expect(code(run)).not.toContain("tar -czf");

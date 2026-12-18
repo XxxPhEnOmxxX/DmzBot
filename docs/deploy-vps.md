@@ -265,7 +265,7 @@ An update needs free disk for that copy of the data: see [The data's own disk sp
 Mega Dmz operates the VM, so it has technical access to the VM and therefore to the company's data. The installer sets up the record of that access before it starts the server, and `--uninstall` leaves it in place, because it is the VM's record and not DmzBot's:
 
 - **Every SSH sign-in**, in the SSH server's log. The installer keeps the journal on disk (`/etc/systemd/journald.conf.d/dmzbot.conf`: `Storage=persistent`), for 180 days and at most 1 GB. Read it with `journalctl -u ssh`.
-- **Every `docker exec`**, and every `docker compose exec`, by an `auditd` rule under the key `dmzbot-docker` (`/etc/audit/rules.d/dmzbot.rules`, which the installer loads and which watches each run of the `docker` client). Read it with `sudo ausearch -k dmzbot-docker -i`.
+- **Every `docker exec`**, and every `docker compose exec`, by an `auditd` rule under the key `dmzbot-docker` (`/etc/audit/rules.d/dmzbot.rules`, which the installer loads and which watches each run of the `docker` client). Read it with `sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i`.
 
 Use `docker exec` only to run DmzBot's own commands, such as `dmzbot owner create`.
 

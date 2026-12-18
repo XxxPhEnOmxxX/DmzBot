@@ -1417,7 +1417,7 @@ finish() {
   say ""
   say "The data is backed up every day, encrypted, to $BACKUP_DIR (see: systemctl list-timers dmzbot-backup.timer)."
   say "To restore one, with the private key brought only for it: sudo $INSTALL_DIR/restore.sh FILE --identity-file -"
-  say "Each SSH sign-in is kept in the journal for $ACCESS_RETENTION_SAID (journalctl -u ssh), and auditd records every docker command run on this server (sudo ausearch -k dmzbot-docker -i)."
+  say "Each SSH sign-in is kept in the journal for $ACCESS_RETENTION_SAID (journalctl -u ssh), and auditd records every docker command run on this server (sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i)."
   say ""
   if [ -x "$INSTALL_DIR/update.sh" ]; then
     say "To update later, with a backup first and a way back:  sudo $INSTALL_DIR/update.sh"

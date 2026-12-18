@@ -694,14 +694,15 @@ audit_diagnosis() {
   echo "--- the docker the rule watches, and the docker this run calls"
   echo "command -v docker: $(command -v docker); as root: $(sudo sh -c 'command -v docker'); readlink -f: $(readlink -f "$(command -v docker)")"
   sudo stat -c '%n inode %i, changed %z, modified %y' "$(readlink -f "$(command -v docker)")" 2>&1 || true
-  echo "lines with the key in audit.log: $(sudo grep -c dmzbot-docker /var/log/audit/audit.log 2>&1 || true); in ausearch with no time limit: $(sudo ausearch -k dmzbot-docker 2>&1 | grep -c '^type=' || true)"
+  echo "lines with the key in audit.log: $(sudo grep -c dmzbot-docker /var/log/audit/audit.log 2>&1 || true); in ausearch with no time limit: $(sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker 2>&1 | grep -c '^type=' || true)"
+  echo "this step's standard input, which ausearch reads when it is not a terminal: $(readlink /proc/self/fd/0)"
   echo "--- a probe: does this kernel audit an execve at all? (a rule of its own, taken away after)"
   sudo auditctl -a always,exit -F arch=b64 -S execve -k dmzbot-probe 2>&1 || true
   sudo "$(readlink -f "$(command -v docker)")" --version >/dev/null 2>&1 || true
   sudo /bin/true
   sleep 2
-  sudo ausearch -k dmzbot-probe -i 2>&1 | tail -n 6 || true
-  echo "the watched docker, run just now, in the audit log: $(sudo ausearch -k dmzbot-docker -i -ts recent 2>&1 | grep -c '^type=' || true) records"
+  sudo ausearch -if /var/log/audit/audit.log -k dmzbot-probe -i 2>&1 | tail -n 6 || true
+  echo "the watched docker, run just now, in the audit log: $(sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i -ts recent 2>&1 | grep -c '^type=' || true) records"
   sudo auditctl -d always,exit -F arch=b64 -S execve -k dmzbot-probe 2>&1 || true
   echo "--- the audit log's end, and the kernel's lines about audit"
   sudo tail -n 15 /var/log/audit/audit.log 2>&1 || true
@@ -716,7 +717,8 @@ audit_status=$(sudo auditctl -s)
 grep -qx 'enabled 1' <<<"$audit_status" || { audit_diagnosis; fail "the kernel's audit is not enabled (auditctl -s: $(grep '^enabled' <<<"$audit_status"))"; }
 audit_rules=$(sudo auditctl -l)
 grep -q dmzbot-docker <<<"$audit_rules" || fail "the audit rule for docker is not loaded"
-audit_log=$(sudo ausearch -k dmzbot-docker -i -ts recent 2>&1 || true)
+# The file is named: ausearch reads standard input, and not the log, when that is not a terminal (a CI step's).
+audit_log=$(sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i -ts recent 2>&1 || true)
 grep -q 'docker' <<<"$audit_log" || audit_diagnosis
 grep -q 'docker' <<<"$audit_log" || fail "docker exec left no line in the audit log: $(tail -n 5 <<<"$audit_log")"
 sudo grep -qx "MaxRetentionSec=180day" /etc/systemd/journald.conf.d/dmzbot.conf || fail "the journal's retention is not 180 days"
