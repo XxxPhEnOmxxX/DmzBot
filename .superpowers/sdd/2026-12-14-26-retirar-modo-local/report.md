@@ -246,3 +246,14 @@ As duas branches, com a etapa final de cada executora, entraram em `dev/2026-12-
 - **Seguem para depois:** C2 migra com a 2026-12-17-01; `notification-routing` muda com a 2026-12-17-07; `openai-boat` espera a autoria de rotinas (2026-12-14-28).
 - **Pendência de segurança nova:** o servidor não tem teste para a pessoa que perde o acesso enquanto o corpo de `POST /api/attachments` ainda chega; não verificado se ele confere de novo.
 - **Verificação da junção:** catraca, `ci-scope`, coordenação em sala e porta tomada, 273/273; a suíte e o build rodam no CI do PR.
+
+## Passo 4a, lote D — celular (tarefa 4a.6)
+
+Branch `dev/2026-12-14-26-p4a-lote-d`. Detalhes no ledger, seção "Lote D".
+
+- **O que saiu:** o app de celular pareado (`companion/`, `server/phones/`, `host/phones`, `routes/phones`, `phone-secret`, kind MCP `device` e `deviceMcp`, `phoneApps` no PATCH do bot, o token do companion em `request-auth`) e, pela decisão de 18/12 ("Não quero controle de android por USB"), o Phone Harness (`phone-proxy`, `phone-screen/`, skill `phone-harness`, MCP `phone`, adb, scrcpy). Build, CI e `electron-builder.yml` perdem os passos do companion e do adb.
+- **O "phone" não monta:** antes, o `mcpConfig` do turno de um bot no servidor trazia `phone`, mesmo sem celular nenhum; o e2e `phones-absent-server-mode` agora afirma que `phone` e `mcp__phone` não estão no turno e que o prompt não tem texto de celular.
+- **Bytes iguais:** os goldens de catálogo e orçamento (194 testes) não mudaram e as fatias de sessão de browser, data, email e computer seguem em `[28915, 8328, 10852, 6904]`, 42147 bytes; o prompt e as ferramentas só encolheram.
+- **`server/index.ts`:** 13772 → 13660 linhas (−112).
+- **Fica, reduzido:** `host/desktop-owner.ts` (modo local, sai no 4b), `recent-sends.ts`, `team-phone.ts` só com `sessionMember`, `usbPhoneTakeover` e `phoneApps` no esquema (`.strict()`, dados intactos), `off` das rotas até o 7; `electron/` intocado (sai no passo 6).
+- **Verificação:** typecheck, lint e `i18n:check` limpos; linha D 619/619 antes e 841/841 depois; catracas verdes. Falhas da VM fora do lote: `skill-library` (`chmod` com root) e `chat-direct-mcp` (`execPath`).
