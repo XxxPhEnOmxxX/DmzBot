@@ -22,7 +22,6 @@ import type { RequestAuth } from "./request-auth.ts";
 import { PASS } from "./routes/table.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startFakeBoat, type FakeBoat } from "./testing/fake-boat-oauth.ts";
-import { excludedWorkspaceAuthPath } from "./workspace-backup-policy.ts";
 
 const PORT = 18799;
 const REDIRECTS = BOAT_SIGN_IN_PORTS.map((port) => `http://127.0.0.1:${port}${BOAT_SIGN_IN_CALLBACK_PATH}`);
@@ -562,14 +561,13 @@ describe("where the connection is kept", () => {
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-boat-sign-in-")); });
   afterEach(async () => { await removeTempDir(dir); });
 
-  it("an app run from source keeps it in an owner-only file that no backup carries", async () => {
+  it("an app run from source keeps it in an owner-only file", async () => {
     const store = createBoatSignInStore({ dataDir: dir, env: {}, post: () => false });
     expect(store.persistence.read()).toBeNull();
     await store.persistence.write("{\"v\":1}");
     expect(readFileSync(join(dir, BOAT_SIGN_IN_FILE), "utf8")).toBe("{\"v\":1}");
     if (process.platform !== "win32") expect(statSync(join(dir, BOAT_SIGN_IN_FILE)).mode & 0o777).toBe(0o600);
     expect(await store.persistence.latest()).toBe("{\"v\":1}");
-    expect(excludedWorkspaceAuthPath(BOAT_SIGN_IN_FILE)).toBe(true);
     await store.persistence.write(null);
     expect(store.persistence.read()).toBeNull();
   });

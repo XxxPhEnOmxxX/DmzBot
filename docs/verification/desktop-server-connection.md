@@ -180,7 +180,7 @@ IDs/names, not local absolute paths. A bot's turn capability must still be live
 when a request is delivered and while it runs. Offline or uncertain operations
 are never automatically replayed, and never fall back to the server filesystem.
 Server restart clears the in-memory queue; the desktop reconnects without
-replaying actions. Polls do not hold the workspace-backup maintenance gate.
+replaying actions.
 
 Access persists across workspace switches while the desktop is open. **Stop
 sharing**, **Forget**, revoked pairing, or closing the desktop stops the

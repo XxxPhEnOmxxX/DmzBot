@@ -47,12 +47,12 @@ describe("a person's own DmzBot reaching the team's bots", () => {
       expect(unreachableTeammate(bots, dmzbot, hidden.name, (bot) => world().hides(dmzbot, bot))?.id).not.toBe(hidden.id);
     }
     const wider = (reach = world()) => ({ reaches: (bot: RosterMember) => reach.listed(dmzbot, bot, "mine"), hides: (bot: RosterMember) => reach.hides(dmzbot, bot), refusal: (bot: RosterMember) => reach.refusal(dmzbot, bot, "mine") });
-    const unknown = resolveTeammate(bots, dmzbot, "Nobody", undefined, undefined, wider());
-    expect(resolveTeammate(bots, dmzbot, "Payroll", undefined, undefined, wider())).toEqual({ error: (unknown as { error: string }).error.replaceAll("Nobody", "Payroll") });
-    expect(resolveTeammate(bots, dmzbot, "payroll", undefined, undefined, wider())).not.toEqual({ id: "payroll", byName: false });
+    const unknown = resolveTeammate(bots, dmzbot, "Nobody", undefined, wider());
+    expect(resolveTeammate(bots, dmzbot, "Payroll", undefined, wider())).toEqual({ error: (unknown as { error: string }).error.replaceAll("Nobody", "Payroll") });
+    expect(resolveTeammate(bots, dmzbot, "payroll", undefined, wider())).not.toEqual({ id: "payroll", byName: false });
     // "Sales" is this bot's id in another case, which names it as its id would (byName false).
-    expect(resolveTeammate(bots, dmzbot, "Sales", undefined, undefined, wider())).toEqual({ id: "sales", byName: false });
-    expect(resolveTeammate(bots, dmzbot, "@sales", undefined, undefined, wider())).toEqual({ id: "sales", byName: true });
+    expect(resolveTeammate(bots, dmzbot, "Sales", undefined, wider())).toEqual({ id: "sales", byName: false });
+    expect(resolveTeammate(bots, dmzbot, "@sales", undefined, wider())).toEqual({ id: "sales", byName: true });
   });
 
   it("refuses a bot its person can only view, and says so", () => {

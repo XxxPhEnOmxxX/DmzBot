@@ -53,7 +53,6 @@ const ENTRY_POINTS = [
   // the `dmzbot` command
   "dmzbot.ts",
   "pair-cli.ts",
-  "workspace-backup.worker.ts",
   // the stall watch's thread (perf/stall-watch.ts)
   "stall-watch.worker.ts",
   // the doctor's check of messages.db once a server listens (doctor/quick-check-thread.ts)

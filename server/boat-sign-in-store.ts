@@ -4,7 +4,6 @@
 //    dropped from the environment at once; later reads and writes go over the private parent port and a write counts
 //    only when the main process says it is saved.
 //  - Anywhere else (the app run from source): boat-sign-in.json in the data folder, owner-only like config.json.
-// Neither is in a backup or a move: backups carry no credential (server/workspace-backup-policy.ts).
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";

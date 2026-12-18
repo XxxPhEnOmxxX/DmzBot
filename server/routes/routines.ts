@@ -1,7 +1,6 @@
 import { editorOf } from "../host/automation-authority.ts";
 import type { IncomingMessage } from "node:http";
 import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
-import { standInAmong } from "../host/stand-in-guard.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { routineModelRefusal, type RoutineModelChecks } from "../routine-input.ts";
 import { routineRunLimits } from "../routine-run-limits.ts";
@@ -23,7 +22,6 @@ export interface RoutineRouteDeps {
     bodyRefusal(auth: RequestAuth, body: unknown): { status: number; error: string } | null;
     justMe(auth: RequestAuth, body: unknown, existingId?: string): unknown;
   };
-  standIns(): ReadonlyMap<string, { name: string }>;
   routineModelChecks: RoutineModelChecks;
   withRoutineWriter<T>(writer: string, work: () => T): T;
   actorKey(auth: Extract<RequestAuth, { kind: "session" }>): string;
@@ -32,7 +30,6 @@ export interface RoutineRouteDeps {
   ownerOrAdmin(auth: RequestAuth): boolean;
   phonesRoutineAuthors: RoutineAuthors | null;
   phonesRoutineEdited(auth: RequestAuth, routine: Routine, ownerPrompt: boolean): void;
-  moveFrozen(): boolean;
   recordOwnerStartedRun(runId: string): void;
 }
 
@@ -51,8 +48,6 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     const routineBodyRefusal = (body: unknown, existing?: Routine): { status: number; error: string } | null => {
       const hidden = deps.hiddenRoutineTarget(body, visible);
       const notYours = deps.teamRoutines.bodyRefusal(auth, body);
-      const elsewhere = standInAmong(deps.standIns(), [(body as { botId?: unknown } | null)?.botId]);
-      if (elsewhere) return { status: 409, error: elsewhere.error };
       return hidden ? { status: 404, error: hidden } : notYours ?? routineModelRefusal(body, deps.routineModelChecks, existing);
     };
     if (path === "/api/routines" && method === "POST") {
@@ -65,7 +60,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       return json(res, 201, { routine });
     }
     if (path === "/api/routines/wake" && method === "GET") {
-      return json(res, 200, deps.moveFrozen() ? { hold: false } : routines.wakeHold());
+      return json(res, 200, routines.wakeHold());
     }
     // Someone else's routine does not exist for who may not see it, whatever id they kept.
     const named = path.match(/^\/api\/routines\/([\w-]+)(?:\/run)?$/)?.[1];

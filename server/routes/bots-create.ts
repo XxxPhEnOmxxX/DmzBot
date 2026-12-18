@@ -1,9 +1,7 @@
 import { editorOf } from "../host/automation-authority.ts";
-import { z } from "zod";
 
 import type { BotCreateResponse, WireBot } from "../../shared/wire.ts";
 import { freshLook, NEW_BOT_FINISH } from "../bot-look.ts";
-import { LINK_PREFIX } from "../bot-link/protocol.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
 import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-access.ts";
@@ -19,7 +17,7 @@ import type { DepartmentBotDefaults } from "../../shared/departments.ts";
 import { mergeBotCreationDefaults } from "../department-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
-import { adminOnlyBotSetting, may, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
+import { adminOnlyBotSetting, may, memberBotCreateViolation } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
 import type { RoutineManager } from "../routines.ts";
 import { installOrgSkill, installSkill, parseSkillMd, setSkillEnabled } from "../skills.ts";
@@ -28,7 +26,6 @@ import { writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { refusalBody, userError } from "../user-errors.ts";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
 import { botLimitRefusal } from "../bot-limit.ts";
-import { arrivalMark, personalTeam } from "../bot-moves.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type ModelSelectionCheck = { ok: true; selection: ModelSelection } | ({ ok: false; status: number } & ServerErrorBody);
@@ -56,14 +53,7 @@ export interface BotCreateRouteDeps {
   chiefChanged?(changed: readonly BotRecord[]): void;
   /** Optional per-department defaults inherited by newly created bots in that department. */
   departmentDefaults?(section: string): DepartmentBotDefaults | undefined;
-  /** The request may make a bot that arrives by a move (`arriving`): the app's own main process on this computer, or My
-   * Cloud's owner on My Cloud (index.ts cloudSendOwner); never on a team's Cloud. */
-  movesIn?(auth: RequestAuth): boolean;
-  /** Why a move makes no bot from that place here now, or null (bot-moves.ts arrivalRefusal). */
-  arrivalRefusal?(teamId: string): string | null;
 }
-
-const arrivingSchema = z.object({ team: z.object({ id: z.string().regex(/^[\w-]{1,128}$/u).refine(personalTeam), name: z.string().trim().min(1).max(80) }) }).strict();
 
 const OWN_ID = /^[\w-]{8,128}$/;
 
@@ -76,12 +66,6 @@ export function keptBotIds(body: Record<string, unknown>, store: Pick<Store, "bo
   if (id === undefined && threadId === undefined) return {};
   if (typeof id !== "string" || !OWN_ID.test(id) || (threadId !== undefined && (typeof threadId !== "string" || !OWN_ID.test(threadId)))) {
     return { error: "id and threadId must be ids of letters, digits, - and _ (8 to 128)" };
-  }
-  // This place admits no id shaped like another place's address (`link-<place key>-<id there>`): everything that settles
-  // an address reads such an id as a bot elsewhere, so no bot here may carry one. In any case, as this route compares
-  // ids case-insensitively too.
-  if (id.toLowerCase().startsWith(LINK_PREFIX)) {
-    return { error: `id must not begin with "${LINK_PREFIX}": that is how a bot in another place is addressed here` };
   }
   if (store.bot(id) || store.botByThread(id) || store.groupByThread(id)) return { error: "a bot with this id already exists here" };
   const folded = id.toLowerCase();
@@ -111,21 +95,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       let body = await readBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return json(res, 400, { error: "bot must be a JSON object" });
-      }
-      // A bot arriving by a move (bot-moves.ts) is made held, hidden and taking no turn, so it is never live here beside
-      // the place it comes from, not even until the move holds it.
-      const { arriving: askedArrival, ...unmarked } = body as Record<string, unknown>;
-      body = unmarked;
-      let arriving: z.infer<typeof arrivingSchema> | null = null;
-      if (askedArrival !== undefined) {
-        if (!deps.movesIn?.(auth)) return json(res, 403, { error: "forbidden: only a move makes a bot that arrives" });
-        const parsed = arrivingSchema.safeParse(askedArrival);
-        if (!parsed.success || typeof unmarked.id !== "string") return json(res, 400, { error: "send arriving: { team: { id, name } } with the bot's own id" });
-        const refusal = deps.arrivalRefusal?.(parsed.data.team.id);
-        if (refusal) return json(res, 409, { error: refusal });
-        arriving = parsed.data;
-        // It brings its own settings; nothing of this place's New bot defaults (a routine, say) is added to it.
-        body = { ...unmarked, useDefaults: false };
       }
       if (req.headers["x-dmzbot-companion"] === "1") {
         const field = adminOnlyBotSetting(askedSettings(body));
@@ -248,7 +217,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           browserProfile: ordinary.browserProfile || undefined,
           voiceNoteEveryReply: ordinary.voiceNoteEveryReply ?? undefined,
           autoApprove: ordinary.approvalMode === "auto",
-          ...(arriving ? { movedTo: arrivalMark(arriving.team, Date.now()), hidden: true } : {}),
         } as Partial<BotRecord>);
       } });
       const createdRoutines: Array<{ id: string; enabled: boolean }> = [];

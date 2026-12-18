@@ -1,17 +1,16 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DATA_DIR, ensureDirs, instanceConfigs, type AppConfig } from "../config.ts";
+import { ensureDirs, instanceConfigs, type AppConfig } from "../config.ts";
 import { type ProviderInstance } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { claudeHookSettings } from "./claude-hooks.ts";
-import { ClaudeDriver, hookTokenFile, claudeCostSnapshot, restoredCostBase, turnCostFromRunningTotal } from "./claude.ts";
+import { ClaudeDriver, claudeCostSnapshot, restoredCostBase, turnCostFromRunningTotal } from "./claude.ts";
 import { spawnContractDiff } from "./claude-spawn-contract.ts";
 import { sumNativeTurnResults } from "./claude-turn-result.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { rebuiltSessionNotice } from "../resume-recovery.ts";
-import { ephemeralWorkspaceTokenPath } from "../workspace-backup-policy.ts";
 import { FAKE_CLI } from "../testing/claude-driver-turns.ts";
 
 // The turn tests on the fake CLI are in claude-turns.test.ts and its numbered siblings.
@@ -42,12 +41,6 @@ describe("ClaudeDriver.decodeConfig", () => {
       ["SessionStart", "compact", false],
     ]);
     expect(settings.PostToolUse![0]!.hooks[0]!.timeout).toBeGreaterThan(30);
-  });
-
-  it("keeps the per-turn hook token where workspace backups never look", () => {
-    const path = relative(DATA_DIR, hookTokenFile("thread", "bot")).replaceAll("\\", "/");
-    expect(ephemeralWorkspaceTokenPath(path)).toBe(true);
-    expect(ephemeralWorkspaceTokenPath(path.split("/")[0]!)).toBe(true);
   });
 
   it("defaults to the claude binary with acceptEdits", () => {

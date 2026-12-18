@@ -168,8 +168,6 @@ Use only mapped, tested commands:
 - [The organization library](org-library.md)
 - [Preset bots](presets.md)
 - [Teams and shared instructions](teams.md)
-- [Full workspace backups](workspace-backups.md)
-- [Optional company cloud backups](company-backups.md)
 - [Organization library: the desktop channel](desktop-library.md)
 - [Fleet: many workspaces on one server](fleet.md)
 - [Workspaces screen and the fleet agent](workspaces.md)
@@ -196,11 +194,6 @@ The [talk shortcut recipe](talk-shortcut.md) checks hold-to-talk from any app, t
 reply box and the Quick asks chat by hand on a packaged side-by-side build; the
 control surface cannot drive a global shortcut or the microphone, so it is not
 in the map above.
-
-The [server of the person's own as home fixture](own-home.md) runs this
-computer's server and servers of the person's own with main's wiring for
-**Make <server> my home**: the move, routines that run once, this computer then
-lent to that server by itself, and none of it for a server shared with others.
 
 The [MCP sign-in fixture](mcp-sign-in.md) checks remote sign-in, callback URL
 paste-back, MCP tools and logout cancellation through the real settings panel
@@ -400,8 +393,6 @@ The [persistence responsiveness benchmark](persistence-performance.md) measures
 synthetic message/log bursts and history scans, with isolated chat, visibility
 and packaged-worker checks. It is not a production capacity qualification.
 
-The [backup responsiveness benchmark](backup-responsiveness.md) compares in-process
-and worker exports using synthetic data, with isolated backup workflow checks.
 
 The optional [Podman full-stack acceptance recipe](podman-self-hosting.md)
 checks the Compose deployment with a fresh home and fake engine, through
