@@ -1,5 +1,5 @@
 // Server mode never has a paired phone: a bot's turn sent by a signed-in person is a send at the computer, never from a
-// phone, and its prompt carries nothing of the phone app. Written before the phone app left the server.
+// phone, and its prompt and tools carry nothing of a phone. Written before the phone left the server.
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -34,5 +34,8 @@ it("sends a person's message with its sendId and gives the turn no phone prompt,
   expect(system).not.toContain("Paired:");
   // DmzBot's own tools are still mounted, as before.
   expect(Object.keys(launch.mcpConfig.mcpServers)).toEqual(expect.arrayContaining(["agents", "browser", "data"]));
+  // No phone server at all, neither the paired phone's nor a USB Android: the bot no longer drives one.
+  expect(Object.keys(launch.mcpConfig.mcpServers)).not.toContain("phone");
+  expect(JSON.stringify(launch.allowedTools ?? launch.args ?? launch)).not.toContain("mcp__phone");
   await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.threadId });
 }, hostTimeout(120_000));
