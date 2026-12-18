@@ -378,13 +378,13 @@ it("the person's own name changes by chat on a server, with the card Undo hangs 
   expect(await newest("profile.name")).toMatchObject({ autoApplied: true });
 }, 90_000);
 
-// FINDING (to confirm with the product): on a server the setting reads the earlier name from the server-wide config
-// (registry-config.ts `cfg().profile?.name`), not from the person's own profile, so it says "from not set" and Undo asks to put an
-// empty name back, which the person's profile refuses (409 "Your name takes 1 to 80 characters"). Expected: Undo restores the name.
-it.fails("Undo of the person's own name by chat puts the earlier name back", async () => {
-  await api("PATCH", "/api/config", { profile: { name: "Owner" } });
+// The earlier name is the account's own (2026-12-18-07, parte 3): the card shows it and Undo puts it back. It is set here the way the
+// person's own screen renames the account, since the server-wide profile of PATCH /api/config is not the person's name.
+it("Undo of the person's own name by chat puts the earlier name back", async () => {
+  await api("POST", "/api/identity/me/name", { name: "Owner" });
   await start("PROFILE-NAME-UNDO", [step({ action: "set", id: "profile.name", value: "Ada" })], 60_000);
   await finished("PROFILE-NAME-UNDO");
+  expect((await api("GET", "/api/config")).profile.name).toBe("Ada");
   await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.name")).requestId });
   expect((await api("GET", "/api/config")).profile.name).toBe("Owner");
 }, 90_000);
