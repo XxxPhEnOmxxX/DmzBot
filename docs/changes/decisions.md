@@ -2798,3 +2798,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **C:** "Executar agora" disparado por outra pessoa não usa as contas da autora; só o horário marcado e a própria autora usam, e a execução guarda quem a disparou.
 - **Complemento (2026-12-18):** pergunta "Aprova liberar que a rotina da própria pessoa, no DmzBot dela, passe trabalho a outros bots com que ela pode conversar, com estes limites: só a rotina dela, disparada pelo horário marcado ou por ela mesma; o trabalho rodando numa conversa privada dela; e nunca para uma sala?", citação "Aprovo":
   - **D:** a rotina própria (a regra de A e C) no DmzBot da pessoa pode passar trabalho a outro bot com que ela pode conversar, como um pedido dela; o trabalho roda numa conversa privada dela e nunca vai para uma sala; webhook, gatilho de app, rotina de outra pessoa e "Executar agora" de outra pessoa continuam barrados.
+
+<a id="https-first-do-navegador-do-bot"></a>
+
+## 2026-12-18 — O navegador do bot volta a abrir sites que só têm http
+
+- **Pergunta:** "Aprova desligar o "HTTPS-First" do Chrome no navegador do bot, para ele voltar a abrir sites que só têm http?"
+- **Citação:** "Aprovo" (dada na sessão do Chefe e confirmada na sessão da 2026-12-14-26, passo 3d)
+- **Escopo:** o Chrome do navegador do bot em modo servidor (`server/browser/chrome/flags.ts`); o Chrome da pessoa não muda.
+- **Validade:** permanente; vale enquanto o Chrome do bot ligar o HTTPS-First sozinho.
+- **Efeito:**
+  - o Chrome 159 liga o modo "HTTPS-First balanceado" por conta própria; para uma página só http ele tenta a porta 443, é recusado e a navegação acaba em `ERR_BLOCKED_BY_CLIENT`, sem enviar nenhum pedido;
+  - `HttpsFirstBalancedModeAutoEnable` entra no `--disable-features=` do navegador do bot e ele volta a abrir sites só http, como a prévia do site que o próprio bot monta;
+  - a saída de rede continua passando pelo portão do DmzBot e pela política de rede do agente; o que o bot pode alcançar não muda, só o aviso do Chrome deixa de bloquear antes de o pedido sair.
