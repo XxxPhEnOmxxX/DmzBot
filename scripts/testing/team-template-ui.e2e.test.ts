@@ -84,7 +84,8 @@ describe("additive template imports in the real renderer", () => {
         await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog] input[type=file]'))"), { timeout: 10_000 }).toBe(true);
         await evaluate(`(() => { const input = document.querySelector('[role=dialog] input[type=file]'); const transfer = new DataTransfer(); transfer.items.add(new File([JSON.stringify(window.templateFixture)], 'team.dmzbot.json', { type: 'application/json' })); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
         await expect.poll(snapshot, { timeout: 10_000 }).toContain("Outreach writer");
-        await click("Add");
+        // The page behind the dialog has an "Add" of its own: the dialog's button is the one asked for.
+        expect(await evaluate("(() => { const add = document.querySelector('[role=dialog] [data-import-add]'); add?.click(); return Boolean(add); })()")).toBe(true);
       }
       const section = source === "library" ? "Sales crew" : "Sales crew 2";
       await expect.poll(snapshot, { timeout: 10_000 }).toContain(`button "${section}"`);
