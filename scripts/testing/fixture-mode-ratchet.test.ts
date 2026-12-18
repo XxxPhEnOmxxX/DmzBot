@@ -11,7 +11,8 @@
 // What counts as starting a server is the inventory's rule, by call site rather than by mention: a call of one of the
 // launchers, or a spawn of node on the server's entry (`server/index.ts`, `dist-server/index.js`), on `serve` or on
 // `launch`. A file that starts one some other way (an entry in a variable, a preview script) escapes the count. A file
-// counts as moved once it says `serverMode: true`, calls startIdentityServer or sets `DMZ_MODE: "server"`.
+// counts as moved once it says `serverMode: true`, calls startIdentityServer, sets `DMZ_MODE: "server"` or hands
+// `"--server-mode"` to `control-dmz ui launch`.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -21,7 +22,7 @@ const SELF = new URL(import.meta.url);
 
 const LAUNCHER = /\b(?:launchVerificationServer|launchRestartableServer|useIndexServer|launchOwnHomeFixture|launchUi|verificationServerArgs)\(/;
 const SPAWN = /spawn(?:Sync)?\(\s*process\.execPath\s*,\s*\[[^\]]*?(?:["'/]index\.ts["']|server\/index\.ts|dist-server\/index\.js|["'](?:serve|launch)["'])/;
-const SERVER_MODE = /serverMode:\s*true|\bstartIdentityServer\(|DMZ_MODE:\s*["']server["']/;
+const SERVER_MODE = /serverMode:\s*true|\bstartIdentityServer\(|DMZ_MODE:\s*["']server["']|["']--server-mode["']/;
 
 const startsServer = (source: string): boolean => LAUNCHER.test(source) || SPAWN.test(source);
 
@@ -275,6 +276,8 @@ describe("what counts as starting a local server", () => {
     expect(startsLocalServer(`await launchVerificationServer(env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });`)).toBe(false);
     expect(startsLocalServer(`const server = await startIdentityServer();`)).toBe(false);
     expect(startsLocalServer(`spawn(process.execPath, [join(SERVER_DIR, "index.ts")], { env: { DMZ_MODE: "server" } })`)).toBe(false);
+    expect(startsLocalServer(`spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", "--server-mode"])`)).toBe(false);
+    expect(startsLocalServer(`await launchUi(["--entry", "settings", "--server-mode"]);`)).toBe(false);
   });
 });
 
