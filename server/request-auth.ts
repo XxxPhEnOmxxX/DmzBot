@@ -223,6 +223,11 @@ export function isProxied(req: IncomingMessage): boolean {
   return PROXY_HEADERS.some((name) => req.headers[name] !== undefined);
 }
 
+/** Security (2026-12-17-42): the operator credential is good only on the channel the CLI uses inside the container: the
+ * server's own TCP listener, a loopback peer, no proxy header. The Caddy socket, a published port (the docker-proxy
+ * peer is the bridge address) and any forwarded request are refused, whatever the Host header says. */
+export const operatorChannel = (req: IncomingMessage): boolean => !isProxied(req);
+
 /** A paired phone's request. The companion marks everything it forwards and the mark only narrows, so this also
  * covers the standalone companion, which has no desktop token and so never sets `companionDevice`. */
 export function fromPairedDevice(req: IncomingMessage, auth: RequestAuth): boolean {
@@ -727,6 +732,8 @@ export function clientGroupPatchViolation(body: unknown): string | null {
 export interface IdentityGate {
   session(token: string): { record: SessionRecord; mustChangePassword: boolean; principal?: Principal } | null;
   scriptToken(token: string): (SessionRecord & { principal?: Principal }) | null;
+  /** The credential `dmzbot team apply|export --as` makes inside the container (2026-12-17-42). */
+  operatorCredential?(token: string): (SessionRecord & { principal?: Principal }) | null;
   sessionEnd(token: string): SessionEndCode;
   renew(sessionId: string): void;
   /** Redeems a stream ticket. */
@@ -869,6 +876,10 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   if (serverMode) {
     if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_")) {
       session = identity?.scriptToken(bearer) ?? null;
+      principal = session?.principal;
+      via = "bearer";
+    } else if (bearer?.startsWith("dmzo_")) {
+      session = operatorChannel(req) ? identity?.operatorCredential?.(bearer) ?? null : null;
       principal = session?.principal;
       via = "bearer";
     } else if (ticket) {
