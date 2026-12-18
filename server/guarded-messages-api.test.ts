@@ -66,7 +66,7 @@ describe("guarded external messages through an isolated runtime", () => {
 
   beforeEach(async () => {
     evidence = [];
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const wrapper = join(fixture.info.dataDir, "guarded-fake-claude.mjs");
     writeFileSync(wrapper, [
       "#!/usr/bin/env node",
@@ -236,7 +236,7 @@ describe("guarded external messages through an isolated runtime", () => {
 });
 
 it("refuses a parked conversation after its own provider settles while its teammate is still working", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${fixture.info.url}${path}`, {

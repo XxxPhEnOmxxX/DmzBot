@@ -12,7 +12,7 @@ import { launchVerificationServer, runControlDmz, verificationServerEnvironment,
 import { fixtureApi } from "../server/testing/fixture-fetch.ts";
 import { prepareUiFixture } from "./testing/control-dmz-ui.ts";
 
-const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100);
+const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100, { serverMode: false });
 
 describe("a fixture driven from a real browser", () => {
   it("trusts this machine's browsers as `pnpm dev` does, unless the caller tests the sign-in", () => {

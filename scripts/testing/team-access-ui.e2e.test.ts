@@ -6,12 +6,14 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
 
 (enabled ? it : it.skip)("lets an owner select and revoke exactly the Chief's additional teams in the real settings UI", async () => {
-  const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/control-dmz.ts", "ui", "launch"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/control-dmz.ts", "ui", "launch", "--server-mode"], {
     cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -26,9 +28,9 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
       try { info = JSON.parse(output); return Boolean(info.ui); } catch { return false; }
     }, { timeout: 180_000, interval: 250 }).toBe(true);
     const api = async (path: string, body?: unknown, method = "PATCH") => {
-      const response = await fetch(info.url + path, body === undefined ? {} : {
+      const response = await fixtureFetch(info.url + path, body === undefined ? {} : {
         method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      });
+      }, asOwner(info));
       const result = await response.json();
       if (!response.ok) throw new Error(JSON.stringify(result));
       return result;
@@ -83,8 +85,13 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     expect((await saved()).managedSections?.toSorted()).toEqual(["Empty delivery", "Research"]);
     await api("/api/sidebar-sections?section=Empty%20delivery", { name: "Empty launch" });
     await expect.poll(async () => (await saved()).managedSections, { timeout: 10_000 }).toEqual(["Research"]);
-    await toggleTeams();
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
+    // The list remounts closed when the screen hears of the rename, which may be after the server saved it: open it
+    // again on each look rather than toggling once.
+    const openTeams = async () => {
+      await ui("eval", "--js", "document.querySelector('[data-bot-settings-section=permissions] details').open = true; true");
+      return snapshot();
+    };
+    await expect.poll(openTeams, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
     expect(await snapshot()).not.toContain('checkbox "Empty delivery"');
     // A new empty team appears in an already-open selector through SSE.
     await api("/api/sidebar-sections", { name: "Empty delivery" }, "POST");

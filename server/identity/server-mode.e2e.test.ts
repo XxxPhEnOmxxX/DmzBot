@@ -32,7 +32,7 @@ async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<str
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
   }));
   const port = await freePortBlock([0, 1]);
-  const env = { ...verificationServerEnvironment(process.env, dataDir, port), ...extra };
+  const env = { ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }), ...extra };
   const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
   child.stdin?.end(stdin);
   let output = "";
@@ -154,6 +154,19 @@ describe("a server in server mode", () => {
     for (const headers of [{}, { "x-dmzbot-test-capability": "made-up" }] as Record<string, string>[]) {
       expect(await here("POST", "/api/testing/internal-capability", headers)).toEqual({ status: 404, body: { error: "not found" } });
     }
+  });
+});
+
+describe("a server in server mode told to trust loopback as a service", () => {
+  let server: Server;
+  beforeAll(async () => {
+    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_LOOPBACK_TRUST: "service" }));
+  }, 60_000);
+  afterAll(() => stop(server));
+
+  it("gives this machine no scope without a session", async () => {
+    for (const path of ["/api/config", "/api/bots", "/api/auth/sessions"]) expect([path, (await fetch(`${server.url}${path}`)).status]).toEqual([path, 401]);
+    expect((await post(server, "/api/bots", { name: "From this machine" })).status).toBe(401);
   });
 });
 

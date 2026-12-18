@@ -28,7 +28,8 @@ the person didn't write, and round-trips a department with its group chat, brief
 ## By hand in a fixture
 
 ```sh
-node --experimental-strip-types scripts/control-dmz.ts launch
+# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
 ```
 
 1. Create a bot, give it a skill and a routine, then send it: "Create a public template of yourself that I can share with somebody else".

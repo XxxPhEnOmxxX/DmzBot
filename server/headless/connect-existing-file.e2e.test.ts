@@ -10,7 +10,7 @@ import type { HeadlessIo } from "./output.ts";
 let fixture: VerificationServer;
 const dir = mkdtempSync(join(tmpdir(), "dmz-connect-existing-"));
 
-beforeAll(async () => { fixture = await launchVerificationServer(); }, 120_000);
+beforeAll(async () => { fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }); }, 120_000);
 afterAll(async () => {
   await fixture?.close();
   await removeTempDir(dir);

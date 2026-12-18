@@ -66,7 +66,7 @@ async function boot(home: string, { serverMode }: { serverMode: boolean } = { se
 
 function doctor(home: string, ...args: string[]) {
   const done = spawnSync(process.execPath, ["--experimental-strip-types", join(ROOT, "server/dmzbot.ts"), "doctor", "--data", "--json", ...args], {
-    cwd: ROOT, env: verificationServerEnvironment(process.env, home, 1), encoding: "utf8", timeout: 120_000,
+    cwd: ROOT, env: verificationServerEnvironment(process.env, home, 1, { serverMode: false }), encoding: "utf8", timeout: 120_000,
   });
   return { code: done.status, report: JSON.parse(done.stdout) as { ok: boolean; checks: { id: string; status: string; fixable: boolean }[]; backup: string | null } };
 }

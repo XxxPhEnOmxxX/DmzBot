@@ -6,6 +6,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -18,9 +19,10 @@ describe("dictation in the isolated real browser", () => {
     let output = "";
     let errors = "";
     let info: { ui: string; url: string; botId: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(root, "scripts/control-dmz.ts"), "ui", "launch", "--entry", "dictation"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(root, "scripts/control-dmz.ts"), "ui", "launch", "--local-mode", "--entry", "dictation"], {
       cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", chunk => { output += String(chunk); });
     child.stderr!.on("data", chunk => { errors += String(chunk); });
     child.on("error", error => { errors += error.message; });

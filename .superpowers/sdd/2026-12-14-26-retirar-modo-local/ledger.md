@@ -986,6 +986,41 @@ Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada
 - "Membro comum" significa alguém sem as permissões administrativas; o que cada perfil da empresa recebe pode mudar o alcance de C-03, C-04 e C-11 a C-14.
 - Não conferi, uma a uma, todas as chaves da ponte `ogb` que saem nem as telas de sites autenticados e de anexos por arrastar.
 
+## 3d: o que o L10 e o L9 deixaram sem prova (17/12)
+
+### Scripts que ficam locais e esperam decisão
+
+- `scripts/verify-mcp-sign-in.ts` e `scripts/verify-postiz.ts`: esperam o PR 2 da 17-21, que muda o login e a chave de MCP.
+- `scripts/verify-whop.ts`: prova hoje, com sessão pareada, o cartão do Whop e do Agentcard conectando por OAuth com o endereço colado de volta (falha ao salvar, cancelar, negar, repetir, revogar, o token nunca chega ao navegador). No modo servidor: a sessão do dono pelo proxy, o retorno pelo endereço público em vez da caixa de colar, e as mesmas asserções.
+- `scripts/verify-websocket-feed.ts`: prova hoje que uma sessão pareada de escopo `client` recebe o mesmo por SSE e WebSocket (perfil sem e-mail, repetição, batimento) e que revogá-la fecha o socket e recusa a reconexão. No modo servidor: a sessão de um membro pelo proxy, com o que ele não pode ver ausente, e o fim da sessão dele fechando o socket.
+
+### Não provados por inteiro na VM
+
+| Script | Motivo |
+| --- | --- |
+| `verify-data`, `verify-connected-apps`, `verify-provider-setup` | rodam até o primeiro comando de navegador; agent-browser não instalado |
+| `verify-organization-settings` | Electron sem tela |
+| `verify-bot-contact-cards`, `verify-x-connector` | sem playwright; param no import depois da fixture |
+| `verify-codex-browser-acceptance`, `verify-codex-search-acceptance`, `verify-codex-surface-live` | motor real e cota; só typecheck |
+| `verify-browser-live` | binários de navegador informados à mão; só typecheck |
+| `verify-live-reply`, `testing/team-computers-preview` | precisam de agent-browser; só typecheck |
+| `verify-pi-shell-timeouts` | precisa do Pi CLI; só typecheck |
+| `evals/live/*`, `evals/tool-choice`, `evals/tool-cues` | motor real; só typecheck |
+
+Os 35 e2e de UI migrados no L9 não rodaram na VM (precisam de agent-browser). Do L9 só `team-computers-fixture.test.ts` rodou. A prova é o ui-smoke do CI, num commit a reverter antes do merge.
+
+### Fica local por regra do modo servidor
+
+- `scripts/testing/key-readback.e2e.test.ts`: o Postiz falso está em `127.0.0.1`, e o `safeFetch` do modo servidor nunca alcança a própria máquina (`server/safe-fetch.ts`). O cartão ainda aceita o endereço (`server/index.ts:11853`, `loopback: true`) e só na checagem responde que não alcançou.
+
+### Portão da virada (Q318), antes de mudar o padrão
+
+- Pareamento → sessão: `server/identity/server-mode.e2e.test.ts`, "has no %s %s" (o pareamento dá 404) e "opens only the public routes…"; a pessoa entra pela sessão semeada em todo teste da fixture.
+- `DMZ_LOOPBACK_TRUST=service`: mesmo arquivo, "gives this machine no scope without a session" (novo na 3d). Não caiu com só `request-auth.ts:928` desligada: o portão de rotas nega por cima. As duas recusas por variável ("exits for an unknown mode", "without a public address") caem com `serverModeRefusal` desligada.
+- Token de mutação do desktop: `server/identity/desktop-token.e2e.test.ts`, "gives the desktop's owner header no authority".
+
+A regra "todo lançamento diz o modo" saiu da catraca na virada: o padrão agora é o modo servidor, e a lista conta quem pede o local pelo nome.
+
 ## Passo 4a.2: módulos usados pelo servidor saem de `electron/` (17/12)
 
 - `data-dir-lease`, `device-link-protocol`, `egress-addresses` e `skill-folder-plan` passam de `electron/` para `shared/`, com os testes; a leitura do endereço do servidor que os dois lados usam fica em `shared/server-origin.mjs`. Só muda o lugar: o desktop os importa de lá.
@@ -993,6 +1028,20 @@ Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada
 - A guarda contra chamadas bloqueantes (`electron/cua-launch.test.mjs`) passa a cobrir também `shared/`.
 - Depois de juntar a `main` com o 4a.0: 372 testes em 10 arquivos (catraca, `ci-scope`, tamanho de arquivo, `safe-fetch`, portão de rede, vínculo de aparelhos, textos), limites de camada e typecheck sem erro. A suíte ampla fica no CI.
 - Limite: Windows não verificado (`docs/changes/decisions.md#windows-fora-do-ci`), inclusive os casos de Windows de `data-dir-lease`.
+
+## Sobras para o passo de limpeza (rodada de UI do passo 3d)
+
+- Slack hospedado: a rota `GET /api/bots/:id/slack-management` não tem handler desde a 2026-12-10-07 (`ef3b45cbee`), mas continua em `server/request-auth.ts` e `server/identity/route-permissions.ts`, e o cliente ainda a chama (`src/components/bot-settings/useSlackManagement.ts`, `SlackSection`). Não afeta respostas.
+- Hospedagem incluída: `scripts/testing/included-hosting-ui.e2e.test.ts` saiu, porque a 2026-12-09-10 retirou os serviços incluídos. A lista e a exclusão de app publicado seguem em `published-apps-ui`. Ficam `scripts/control-dmz.ts` repassando `DMZ_CLOUD_HOSTING_*` à fixture e o código e os testes de unidade de `server/host/included-hosting.ts` e `app-publisher.ts`.
+
+- Biblioteca da organização: o usuário deixou a função sair com o modo local (decisão `#navegador-e-biblioteca`). Sai o
+  teste de tela `org-library-ui.e2e.test.ts`; o código do produto sai no passo próprio.
+- `routine-run-feedback-ui`: procurava a lista antiga (`article`) e um diálogo com o resultado exato. Reescrito contra o
+  painel da página Automações, que é o mesmo nos dois modos, então não é perda da retirada. O diálogo (`EventDetails`)
+  só abre para chamadas: no calendário, clicar numa rotina abre o mesmo painel (`AutomationsCalendar.tsx`, `openItem`).
+  Não executado na VM, que não tem Chrome.
+- Falha da VM, fora deste passo: `server/control-dmz.test.ts:261` vê um motor `deepseek` a mais em `availableEngines`.
+  Acontece igual na `origin/main` pura nesta VM (17/12); causa não investigada.
 
 ## Passo 4a.1: auth próprio do turno (17/12)
 
@@ -1350,3 +1399,13 @@ Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclad
 
 - `server/headless/login.e2e.test.ts` (2 casos: `dmzbot login` contra o servidor do app com "Allow in the app", e contra um `serve` com a conta do dono): provavam o login do CLI e, em volta dele, `status`, `bots delete`/`pause`/`resume`, `threads list`/`archive`/`clear`, `computers start`, `whoami` e `logout`. Reposto em `server/identity/headless-cli-commands.e2e.test.ts` (token de script contra o servidor da fixture): `whoami`, `status`, `threads list/archive/unarchive/clear`, `bots delete --team` (com `--dry-run` e `--yes`) e `computers start`. **Achados para o passo 5:** (1) `bots pause`, `bots resume` e `stop --all` são recusados a um token (`/api/paused` exige `server.manage`, que `TOKEN_PERMISSIONS` exclui, também do dono); o teste prova a recusa; (2) um token não define o departamento de um bot (`section` é de admin); (3) `send` + `wait` contra o motor com roteiro dá `provider_error` na fixture com `scripted: true`, então a prova de `wait` fica em outros e2e.
 - `server/people-invite.test.ts` (5 casos): admin e membro entrando pela lista de e-mails e pelo código por e-mail, promoção na entrada seguinte, remoção que revoga cookies e tickets, e entrada de domínio (`@acme.test`). Equivalentes no servidor: convite e entrada em `identity/routes.e2e.test.ts` "lets an invited person create the account and enter" e `identity/authorization.e2e.test.ts` "a finance profile, from the first invite to the area added later"; sessões que acabam com a pessoa em `identity/routes.e2e.test.ts` "closes the stream of a session that ends…". Sem equivalente: entrada por domínio e por lista de e-mails (o recurso saiu na 8b).
+
+## 3d: roteiro de automações e fecho dos commits temporários (18/12)
+
+- As asserções do painel de automação nunca rodaram no CI, porque o `automations-journey` estava fora das listas do ui-smoke (achado da exec-ci-telas). O painel mostra o nome quando ele existe (`src/components/AutomationPanel.tsx:57`), então a 3d afirma o horário e as instruções; a frase continua afirmada na linha da lista.
+- Uma rotina que ainda não rodou mostra "First run…"; depois de rodar, mostra "next: …".
+- A linha do bot abre primeiro a conversa marcada (resposta não lida), por desenho (`thread-navigation.ts`, `openBotRow`). O roteiro chega à conversa principal como a pessoa: um segundo clique, ou a árvore desdobrada.
+- Na janela de celular (390 px), Automations fica no menu do botão redondo "Tools" da barra inferior (`SidebarPhoneBar.tsx`), não na barra lateral. O roteiro abre por ali, com prova na VM (Chrome 159).
+- O tamanho da imagem gravada pelo navegador do servidor é a área visível do Chrome (1265x800 no CI, 1280x720 na VM). `browser-evidence` compara com o viewport que o passo registrou.
+- Commits temporários revertidos: `dc1c9cd5a7` reverte `4baf459d84` e `d3b42707f2` reverte `de65245c04`; `9612340ac1` repõe a retirada do `org-library-ui` da lista do ui-smoke. O `ci.yml` ficou igual ao da main. Os testes de tela passam a rodar sempre pelo PR do ci-telas.
+- CI com os testes de tela ligados: verde em `0c74baefcf`.

@@ -26,7 +26,7 @@ const speakerOf = async (api: ReturnType<typeof client>, headers: Record<string,
 
 describe("speaker labels on a self-hosted server without an email allow-list", () => {
   it("counts two admins named in Settings as two people, though neither has paired yet", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const api = client(fixture);
     try {
       expect(await speakerOf(api)).toBeUndefined();

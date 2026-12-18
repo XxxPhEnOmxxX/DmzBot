@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { launchVerificationServer, runControlDmz, type VerificationServer } from "../../scripts/control-dmz.ts";
+import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import type { Scenario, Step } from "../types.ts";
 import { buildScriptedPlan } from "../providers/mock/scripted-plan.ts";
 import { BaseWorld, type WorldContext } from "./base-world.ts";
@@ -19,18 +19,18 @@ export class CoordinationWorld extends BaseWorld {
   private latestRuns = new Map<string, string>();
 
   override async boot(scenario: Scenario): Promise<void> {
-    this.session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+    this.session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
     this.dataDir = this.session.info.dataDir;
     this.planPath = join(this.dataDir, "room-plan.json");
-    await this.initBase(this.session.info.url, this.planPath + ".evidence.jsonl", join(this.dataDir, "eval-gates"));
+    await this.initBase(this.session.info.url, this.planPath + ".evidence.jsonl", join(this.dataDir, "eval-gates"), this.session.auth);
     // Create every bot first, then patch: a Chief's managedSections can only
     // name a team that already exists, and teams materialize when a member is
     // created with --section (the same order the e2e fixtures use).
     for (const bot of scenario.bots) {
-      const argv = ["new-bot", "--name", bot.name];
-      if (bot.section !== undefined) argv.push("--section", bot.section);
-      const created = (await runControlDmz(argv, { env: { DMZBOT_URL: this.session.info.url } })) as { bot: { id: string; activeTaskId: string } };
-      this.bots.set(bot.key, { id: created.bot.id, threadId: created.bot.activeTaskId });
+      // The owner's session, not their script token: putting a bot in a team is an admin's act.
+      const created = await this.api.post("/api/bots", { name: bot.name, ...(bot.section === undefined ? {} : { section: bot.section }) });
+      if (created.status >= 300) throw new Error("bot creation failed: " + JSON.stringify(created.body));
+      this.bots.set(bot.key, { id: created.body.bot.id, threadId: created.body.bot.threadId });
     }
     for (const bot of scenario.bots) {
       const patch: Record<string, unknown> = {};

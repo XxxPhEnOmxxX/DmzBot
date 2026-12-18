@@ -117,13 +117,13 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
 
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   const configFile = join(fixture.info.dataDir, "config.json");
   const decider = { baseUrl: `${origin}/jev`, openrouterBaseUrl: `${origin}/openrouter`, workersAiBaseUrl: `${origin}/cf` };
   writeFileSync(configFile, JSON.stringify({ ...JSON.parse(readFileSync(configFile, "utf8")), decider }));
   const env = {
-    ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
+    ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: false }),
     DMZ_BOAT_API: origin, DMZ_COMPOSIO_API: `${origin}/composio`, DMZ_COMPOSIO_TOOLKITS_API: `${origin}/composio`,
     DMZ_GEMINI_TTS_API: `${origin}/gemini`, DMZ_DEEPSEEK_SPEECH_API: `${origin}/deepseek`,
     DMZ_ELEVENLABS_API: `${origin}/eleven`, DMZ_FISH_AUDIO_API: `${origin}/fish`, DMZ_POSTIZ_CLOUD_URL: `${origin}/postiz`,

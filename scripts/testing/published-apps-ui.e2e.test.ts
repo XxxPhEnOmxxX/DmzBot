@@ -20,6 +20,8 @@ import { publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -57,7 +59,7 @@ for (const [name, attempt] of Object.entries(tries)) {
 </script></body></html>`;
 
 async function launch(env: NodeJS.ProcessEnv): Promise<{ child: ReturnType<typeof spawn>; info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } }> {
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
   });
   let stdout = "", stderr = "";
@@ -92,7 +94,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
   const fake = await startFakeNetlify(TOKEN);
   const { child, info } = await launch({ ...process.env, DMZ_NETLIFY_API_URL: fake.url, FAKE_CLAUDE_REPLY_FILE: replyFile });
   try {
-    const api = fixtureApi(info.url, { headers: { origin: info.url } });
+    const api = fixtureApi(previewOf(info));
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
@@ -136,6 +138,13 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     expect(await publish(["--check", "--project", rota.project, "--token-file", tokenFile], rota.env, { pollMs: 50, privateAfterMs: 200, linkWaitMs: 2_000 })).toMatchObject({ access: "private" });
     expect(JSON.parse(readFileSync(join(rota.project, SITE_FILE), "utf8"))).toMatchObject({ access: "private", botId: info.botId });
 
+    // An app is listed to whoever reads the conversation where its bot published it (server/host/published-apps.ts):
+    // the bot says both links in its own chat.
+    writeFileSync(replyFile, `Published: ${bakery.url} and ${rota.url}`);
+    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
+    await control("send", "--bot", info.botId, "--text", "publish both sites");
+    expect(await control("wait", "--bot", info.botId, "--timeout", "60")).toMatchObject({ status: "settled" });
+
     const listed = await until(async () => { const { apps } = await api("GET", "/api/published-apps"); return apps.length === 2 ? apps as Array<Record<string, any>> : null; }, "both sites to be listed");
     expect(listed.map((app) => [app.title, app.source, app.bot.name, app.access, app.url, app.canDelete]).sort()).toEqual([
       ["Bakery order page", "netlify", "Pepper", "public", bakery.url, true],
@@ -154,6 +163,9 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
       .toEqual([["allow-scripts allow-same-origin", "-1", "none"]]);
     expect(await evaluate(`[document.querySelector('${card(bakery.siteId)} [data-app-access]').textContent, document.querySelector('${card(rota.siteId)} [data-app-access]').textContent]`))
       .toEqual(["Public", "Only your Netlify team"]);
+    expect(await evaluate(`document.querySelector('${card(bakery.siteId)} [data-app-source]').textContent`)).toBe("Your Netlify");
+    expect(await evaluate(`[...document.querySelectorAll('${card(bakery.siteId)} button')].map((one) => one.getAttribute("aria-label") ?? one.textContent.trim())`))
+      .toEqual(["Preview Bakery order page", "Preview", "Open", "Copy link", "Ask Pepper to change it", "Manage on Netlify", "Delete Bakery order page"]);
     await shot("page-desktop");
 
     // The same page chrome as Automations and its calendar: the sidebar stays, and the header is the one they share.
@@ -278,11 +290,13 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     expect(fake.requests.filter((request) => request.startsWith("DELETE"))).toEqual([`DELETE /api/v1/sites/${rota.siteId}`]);
     expect(fake.refused).toEqual([]);
     expect(existsSync(join(rota.project, SITE_FILE))).toBe(false);
+    // Deleting takes the site off Netlify and forgets its record; the bot's own files stay.
+    expect(existsSync(join(rota.project, "dist", "index.html"))).toBe(true);
     expect(existsSync(join(bakery.project, SITE_FILE))).toBe(true);
     expect(((await api("GET", "/api/published-apps")).apps as unknown[]).length).toBe(1);
 
     // The token went to the stand-in and nowhere else: not into an answer, the page or the server's log.
-    const answer = await fetch(`${info.url}/api/published-apps/delete`, { method: "POST", headers: { "content-type": "application/json", origin: info.url }, body: JSON.stringify({ id: `netlify-${info.botId}-${rota.siteId}` }) });
+    const answer = await fixtureFetch(`${info.url}/api/published-apps/delete`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: `netlify-${info.botId}-${rota.siteId}` }) }, asOwner(info));
     expect({ status: answer.status, body: await answer.json() }).toEqual({ status: 404, body: { error: "No such published app.", code: "gone" } });
     expect(await evaluate("document.documentElement.outerHTML.includes(" + JSON.stringify(TOKEN) + ")")).toBe(false);
     expect(readFileSync(info.logPath, "utf8")).not.toContain(TOKEN);

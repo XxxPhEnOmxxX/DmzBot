@@ -10,7 +10,7 @@ import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv } from "./testing/control-dmz-ui.ts";
 import { mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let preview: MountedPreview | undefined;
 let closeBrowser: (() => Promise<unknown>) | undefined;
 let authorizationServer: ReturnType<typeof createServer> | undefined;
@@ -30,7 +30,7 @@ const pauseAuthorize = (fail = false) => {
   hold = new Promise<void>((done) => { release = done; });
 };
 try {
-  await runControlDmz(["doctor", "--url", fixture.info.url]);
+  await runControlDmz(["doctor", "--url", fixture.info.url], { env: fixture.auth!.env });
   // All native popups use this dedicated test hostname mapped to loopback.
   // Its ephemeral certificate and ignored trust live only in this fixture.
   const key = join(fixture.info.dataDir, "oauth-fixture.key");
