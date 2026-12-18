@@ -1,0 +1,219 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+// What the VM's e2e (deploy/e2e/run.sh, 2026-12-12-09 Task 8) is held to here, where only the GitHub runner can run it: that it
+// goes by the installer's contract (a package, signed images, the owner's link, no pairing), that what it changes in the
+// scripts it runs is exactly what it says, and that the workflow gives it what it needs.
+const ROOT = join(import.meta.dirname, "..", "..");
+const read = (...path: string[]) => readFileSync(join(ROOT, ...path), "utf8");
+const run = read("deploy", "e2e", "run.sh");
+const signing = read("deploy", "e2e", "signing.sh");
+const cosign = read("deploy", "e2e", "test-cosign.sh");
+const mailbox = read("deploy", "e2e", "mailbox.cjs");
+const update = read("deploy", "e2e", "update.sh");
+const installer = read("deploy", "install.sh");
+const verify = read("deploy", "lib", "verify.sh");
+const workflow = read(".github", "workflows", "server-installer.yml");
+const parsed = parse(workflow) as { on: { pull_request: { paths: string[] } }; jobs: { e2e: { steps: Array<{ name?: string; run?: string; env?: Record<string, string> }> } } };
+const code = (text: string) => text.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+const posix = process.platform !== "win32";
+const work = mkdtempSync(join(tmpdir(), "dmz-e2e-package-"));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+describe("the e2e's contract with the VM", () => {
+  it("uses only the dmzbot commands the VM has, and no pairing", () => {
+    const allowed = ["owner create", "owner recover", "identity audit verify", "token create", "doctor", "config backups", "config restore", "browser install", "browser status"];
+    for (const [name, text] of [["run.sh", run], ["update.sh", update], ["signing.sh", signing]] as const) {
+      const used = [...code(text).matchAll(/\bdmzbot (owner|identity|token|doctor|config|browser|pair|login|connect|access|devices|sessions|service|setup|start)\b( [a-z]+( [a-z]+)?)?/g)].map((found) => found[0].trim());
+      for (const command of used) expect(allowed.some((ok) => command.startsWith(`dmzbot ${ok}`)), `${name} runs ${command}`).toBe(true);
+    }
+    for (const gone of ["pair-cli", "/api/auth/pair", "dmzbot pair", "DMZ_INSTALL_IMAGE", "OLD_IMAGE", "DMZ_INSTALL_GITHUB_TOKEN", "--no-sandbox", "DMZ_BOT_BOX=0"]) {
+      expect(code(run), gone).not.toContain(gone);
+    }
+    expect(code(run)).toContain("dmzbot owner create --email");
+    expect(code(run)).toContain("identity audit verify");
+  });
+
+  it("installs from the package, by version, with the token in a file, and never by an image of its own naming", () => {
+    expect(code(run)).toContain('e2e_stage_package "$STAGE"');
+    expect(code(run)).toContain('"DMZ_INSTALL_SOURCE=file://$STAGE"');
+    expect(code(run)).toContain('"$STAGE/deploy/install.sh"');
+    expect(code(run)).not.toContain('"$ROOT/deploy/install.sh"');
+    expect(code(run)).toContain("--version");
+    expect(code(run)).toContain('--ghcr-token-file "$GHCR_TOKEN_FILE"');
+    expect(code(run)).toContain("--owner-email");
+    expect(code(run)).toContain("--age-recipient");
+    expect(code(run)).toContain("--smtp-url-file");
+    // The checks that must find the DNS record missing run without the setting that skips it.
+    expect(run).toMatch(/CHECK=\(.*\n.*--check --domain "\$DOMAIN" --version "\$V1"/);
+  });
+
+  it("refuses an image nobody signed, and pins the digests that were verified", () => {
+    expect(run).toContain("is not signed by this repository's docker.yml at v$version");
+    expect(run).toContain("so nothing was started");
+    expect(run).toContain('[ "$(env_get DMZ_IMAGE)" = "$E2E_REPO@$server_digest" ]');
+    expect(run).toContain('[ "$(env_get CADDY_IMAGE)" = "$E2E_REPO-caddy@$edge_digest" ]');
+    expect(run).toContain("--certificate-identity $(e2e_identity");
+    expect(run).toContain("--certificate-oidc-issuer $E2E_ISSUER");
+    expect(run).toContain("asked for a signature again");
+  });
+
+  it("makes the owner by the link, with a code from a mailbox on the container's loopback, and keeps secrets out of arguments", () => {
+    expect(code(run)).toContain('"https://$DOMAIN/configurar#"');
+    for (const path of ["/api/identity/links/check", "/api/identity/setup", "/api/identity/setup/smtp", "/api/identity/setup/code", "/api/identity/sign-in"]) expect(run).toContain(path);
+    expect(run).toContain("smtp://127.0.0.1:2525");
+    expect(mailbox).toContain('.listen(2525, "127.0.0.1")');
+    // The token, the code and the password go by the environment and standard input, never as an argument of jq or curl.
+    expect(code(run)).not.toMatch(/--arg [a-z]+ "\$(TOKEN|CODE|OWNER_PASSWORD|LINK)"/);
+    expect(code(run)).not.toMatch(/--data(-binary)? "?\$\{?(TOKEN|CODE|LINK)/);
+    expect(code(run)).not.toMatch(/^\s*set -x|^\s*bash -x/m);
+    expect(run).toContain("--data-binary @-");
+    expect(run).toContain("__Host-dmz_session");
+    expect(run).toContain("Path=/; HttpOnly; Secure; SameSite=Lax");
+    expect(run).toContain("--cacert");
+    expect(code(run)).not.toMatch(/curl[^\n]* -k\b|curl[^\n]* --insecure/);
+  });
+
+  it("tests the edge: the IP list in both families, the limit on writes, the WAF by route, HSTS, a forged X-Forwarded-For, the stream", () => {
+    for (const word of ["--allowed-ips", "CLIENT4_OK", "CLIENT6_OK", "SERVER6", "403", "429 0", "X-Forwarded-For", "strict-transport-security", "--get --data-urlencode", "/hooks/e2e", "/api/identity/me", "text/event-stream", "^event: hello", "/api/events"]) {
+      expect(run, word).toContain(word);
+    }
+    // Only the identity's writes have the tight limit: reads are shown not to be stopped by it.
+    expect(run).toContain("the limit on writes stopped a read");
+  });
+
+  it("proves the quota on the real file system, not by the test hook, which a release build does not have", () => {
+    expect(run).toContain("DATA_QUOTA_GB=10");
+    expect(run).toContain("fallocate");
+    expect(run).toContain("/api/server/disk");
+    expect(run).toContain("expect 507");
+    expect(code(run)).not.toContain("DMZ_TEST_DISK_READING");
+    for (const level of ["warn", "full", "ok"]) expect(run).toContain(`wait_level ${level}`);
+  });
+
+  it("does backup and restore with the host's scripts, the update with its way back, and the audit record", () => {
+    for (const word of ['"$DIR/backup.sh"', '"$DIR/restore.sh"', "--identity-file -", "age-encryption.org/v1", "expect 401", "Every session was ended", "--rollback --yes", "auditctl -l", "ausearch -k dmzbot-docker", "MaxRetentionSec=180day"]) {
+      expect(run, word).toContain(word);
+    }
+    expect(code(run)).not.toContain("tar -czf");
+  });
+
+  it("keeps the CI host's port handling as the main branch has it", () => {
+    for (const word of ["STOPPED_UNITS=()", 'HOST_KEEPS_PORT=""', "start_stopped_units() {", "free_the_ports() {", "egress-outbound-proxy", "decisions.md#porta-443-no-ci", "trap cleanup EXIT"]) {
+      expect(run, word).toContain(word);
+    }
+    expect(run).toMatch(/cleanup\(\) \{\n {2}start_stopped_units\n/);
+  });
+});
+
+describe("what the e2e changes in the scripts it runs", () => {
+  // The only lines of the repository's scripts that differ in what the e2e runs: the stand-in's checksum and the runner's
+  // registry in verify.sh, and the two image names in install.sh. Everything else is the file as the repository has it.
+  it("patches lines that exist in the repository, and nothing else", () => {
+    expect(verify).toMatch(/^VERIFY_COSIGN_SHA256=[0-9a-f]{64}$/m);
+    expect(verify).toContain("docker login ghcr.io -u");
+    expect(installer).toContain('IMAGE="ghcr.io/$IMAGE_REPO:v$VERSION"');
+    expect(installer).toContain('CADDY_IMAGE="ghcr.io/$IMAGE_REPO-caddy:v$VERSION"');
+    expect(signing).toContain('[ "$(e2e_changed_lines "$original" "$1")" = 2 ]');
+  });
+
+  it("makes a package whose copies differ from the repository's in exactly those lines", () => {
+    if (!posix) return;
+    const stage = join(work, "package");
+    const made = spawnSync(
+      "bash",
+      ["-c", 'E2E_ROOT="$1"; . "$1/deploy/e2e/signing.sh"; e2e_cosign_sha() { printf "%064d" 7; }; e2e_stage_package "$2"', "bash", ROOT, stage],
+      { encoding: "utf8" },
+    );
+    expect(made.status, made.stderr).toBe(0);
+    const diffOf = (file: string) => spawnSync("diff", [join(ROOT, file), join(stage, file)], { encoding: "utf8" }).stdout.split("\n").filter((line) => /^[<>]/.test(line)).map((line) => line.replace(/^([<>])\s+/, "$1 "));
+    const verifyDiff = diffOf("deploy/lib/verify.sh");
+    expect(verifyDiff).toHaveLength(4);
+    expect(verifyDiff.filter((line) => line.startsWith(">")).map((line) => line.trim())).toEqual([
+      `> VERIFY_COSIGN_SHA256=${"0".repeat(63)}7`,
+      expect.stringContaining('> docker login localhost:5000 -u "$VERIFY_USER" --password-stdin'),
+    ]);
+    const installerDiff = diffOf("deploy/install.sh");
+    expect(installerDiff.filter((line) => line.startsWith(">")).map((line) => line.trim())).toEqual([
+      '> IMAGE="localhost:5000/dmzbot:v$VERSION"',
+      '> CADDY_IMAGE="localhost:5000/dmzbot-caddy:v$VERSION"',
+    ]);
+    for (const file of ["deploy/update.sh", "deploy/update-runner.sh", "deploy/backup.sh", "deploy/restore.sh", "deploy/lib/caddyfile.sh", "deploy/caddy/Caddyfile.template", "deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml"]) {
+      expect(readFileSync(join(stage, file), "utf8"), file).toBe(readFileSync(join(ROOT, file), "utf8"));
+    }
+  });
+
+  it("stages every file the installer downloads, and no other", () => {
+    const fetched = [...installer.matchAll(/\bfetch "?(deploy\/[A-Za-z0-9_./$-]+)"? /g)].map((found) =>
+      found[1]!.replace("$SECCOMP", "seccomp-dmz-home.json").replace("$APPARMOR_PROFILE", "dmz-home-narrow"));
+    expect(installer).toContain("SECCOMP=seccomp-dmz-home.json");
+    expect(installer).toContain("APPARMOR_PROFILE=dmz-home-narrow");
+    const listed = [...signing.matchAll(/^ {2}(deploy\/[\w./-]+)$/gm)].map((found) => found[1]!);
+    expect(new Set(listed)).toEqual(new Set([...fetched, "deploy/install.sh"]));
+  });
+});
+
+describe("the stand-in for cosign", () => {
+  it("is as strict as the VM's call: only verify with an identity and an issuer, by a signature over exactly those and the digest", () => {
+    expect(cosign).toContain('[ "${1:-}" = verify ]');
+    expect(cosign).toContain("a flag the VM never passes");
+    expect(cosign).toContain("openssl dgst -sha256 -verify");
+    expect(cosign).toContain("no matching signatures");
+    // The signer signs the same three lines it checks, and the identity it signs as is written out in the e2e itself.
+    expect(signing).toContain("docker.yml@refs/tags/v%s");
+    expect(signing).toContain("openssl dgst -sha256 -sign");
+    expect(signing).toContain("https://token.actions.githubusercontent.com");
+    // The VM's checker, for its part, has the same identity and issuer as the signer.
+    expect(verify).toContain("/.github/workflows/docker.yml@refs/tags/v$iv_version");
+    expect(verify).toContain("VERIFY_ISSUER=https://token.actions.githubusercontent.com");
+    expect(verify).toContain("VERIFY_REPOSITORY=XxxPhEnOmxxX/DmzBot");
+  });
+
+  it("has no way to turn the checks off in what it places: nothing of deploy/ is given a setting for the test", () => {
+    expect(code(run) + code(update)).not.toMatch(/DMZ_[A-Z_]*(VERIFY|COSIGN|SIGNATURE)[A-Z_]*=/);
+    expect(verify).not.toMatch(/\$\{(VERIFY|DMZ)_[A-Z_]*:-/);
+  });
+});
+
+describe("the workflow that runs it", () => {
+  const step = (name: RegExp) => parsed.jobs.e2e.steps.find((candidate) => name.test(candidate.name ?? ""));
+  it("is run for what the e2e uses", () => {
+    const paths = parsed.on.pull_request.paths;
+    for (const path of ["deploy/caddy/**", "deploy/lib/**", "deploy/backup.sh", "deploy/restore.sh", "deploy/e2e/**", "deploy/install.sh", "deploy/update.sh"]) expect(paths, path).toContain(path);
+    expect(paths).not.toContain("deploy/Caddyfile");
+    expect(paths).not.toContain("deploy/caddy/Caddyfile.template");
+  });
+
+  it("shellchecks every script the e2e runs or places", () => {
+    const line = step(/shellcheck/)?.run ?? "";
+    for (const file of ["deploy/install.sh", "deploy/backup.sh", "deploy/restore.sh", "deploy/lib/caddyfile.sh", "deploy/lib/verify.sh", "deploy/update-runner.sh", "deploy/e2e/run.sh", "deploy/e2e/signing.sh", "deploy/e2e/test-cosign.sh", "deploy/box/prepare-host.sh"]) {
+      expect(line, file).toContain(file);
+    }
+    expect(line).toMatch(/^shellcheck -x /);
+  });
+
+  it("builds this checkout's server and edge images under the five versions, and serves them from a registry on the runner", () => {
+    const text = step(/images, served from a registry/)?.run ?? "";
+    expect(text).toContain("registry:2");
+    expect(text).toContain("127.0.0.1:5000:5000");
+    expect(text).toContain("docker build -q -t localhost:5000/dmzbot:base .");
+    expect(text).toContain("deploy/caddy");
+    for (const version of ["0.0.1", "0.0.2", "0.0.3", "0.0.4", "0.0.5"]) expect(text).toContain(version);
+    expect(text).toContain("ENV DMZ_APP_VERSION=");
+    expect(text).toContain("ENV DMZ_SERVER_IMAGE=0");
+    expect(text).toContain("dmzbot-caddy:v$version");
+    const e2e = step(/Install, make the owner/);
+    expect(e2e?.env?.E2E_REPO).toBe("localhost:5000/dmzbot");
+    expect(e2e?.run).toBe("bash deploy/e2e/run.sh");
+    expect(JSON.stringify(e2e?.env)).not.toMatch(/DMZ_INSTALL|OLD_IMAGE|token/i);
+    expect(workflow).not.toContain("ghcr.io");
+  });
+
+  it("leaves room for the data's file system, an update's copy and a backup", () => {
+    expect(step(/Leave the room/)?.run).toContain("-lt 45");
+  });
+});

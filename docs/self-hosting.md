@@ -354,7 +354,7 @@ To configure the connection:
 1. Point your chosen name's DNS **A** record at the server's public IPv4 address.
    Add **AAAA** only when IPv6 routes to the same server.
 2. Configure HTTPS with a reverse proxy such as Caddy. The Settings example uses
-   your actual app and webhook ports; the [supplied Caddyfile](../deploy/Caddyfile)
+   your actual app and webhook ports; the [supplied Caddyfile](../deploy/caddy/Caddyfile.template)
    is the reference. Keep DMZ listening on loopback, forward the original Host
    and proxy headers, and keep event streams unbuffered. Caddy needs incoming
    ports 80/443 for its usual certificate setup. For containers, follow the
@@ -1189,7 +1189,7 @@ Then start with `serve --public-url https://your.domain` (or set
 `DMZ_PUBLIC_URL=https://your.domain`) so pairing links, and
 `DMZ_WEBHOOK_PUBLIC_URL=https://your.domain` so hook URLs, are printed with
 the public address. `serve` checks the address answers as this server and
-says so on its Reach line. [`deploy/Caddyfile`](../deploy/Caddyfile)
+says so on its Reach line. [`deploy/caddy/Caddyfile.template`](../deploy/caddy/Caddyfile.template)
 is the reference implementation.
 
 ## Opening a desktop from another device

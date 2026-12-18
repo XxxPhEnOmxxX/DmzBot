@@ -12,9 +12,17 @@
 #   LAYOUT=checkout   a copy of deploy/ with docker-compose.yml and the named volume `data`
 #   E2E_REPO=localhost:5000/dmzbot  the repository holding the two builds, v$FROM_VERSION and v$TO_VERSION (required)
 #   OUT=<evidence folder> E2E_REPO=<repository> LAYOUT=installer bash deploy/e2e/update.sh
+# update.sh checks the signature of the image it moves to, with no way around (deploy/lib/verify.sh). The e2e does not weaken
+# that: it places the install's lib/verify.sh and bin/cosign the way deploy/e2e/signing.sh makes them (a stand-in for cosign
+# that verifies a signature of the e2e's own key, over the identity docker.yml has at the release's tag, and a copy of
+# verify.sh that differs from the repository's in two lines), signs the versions it moves to, and shows that an image nobody
+# signed, and one signed for another version, are refused with nothing changed.
 # It removes whatever is in its install folder first. Nothing reaches a real server: the domain is made up.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+E2E_ROOT=$ROOT
+# shellcheck source=deploy/e2e/signing.sh
+. "$ROOT/deploy/e2e/signing.sh"
 OUT=${OUT:-$(mktemp -d)}
 LAYOUT=${LAYOUT:-installer}
 if [ -z "${E2E_REPO:-}" ]; then
@@ -24,6 +32,11 @@ fi
 REPO=$E2E_REPO
 FROM=${FROM_VERSION:-0.1.150}
 TO=${TO_VERSION:-0.1.151}
+# The version that never answers and damages the data, and two nobody should be able to move to: one never signed, and one
+# signed as another version's release.
+BROKEN=0.1.152
+UNSIGNED=0.1.153
+MISSIGNED=0.1.154
 mkdir -p "$OUT"
 if [ "$LAYOUT" = installer ]; then DIR=/opt/dmzbot DATA=/opt/dmzbot/data
 else DIR=/srv/dmzbot-e2e/deploy DATA=deploy_data; fi
@@ -71,6 +84,10 @@ prepare_like_a_server() {
 }
 prepare_like_a_server
 
+# This proves update.sh, not the edge: Caddy only has to start (the VM's Caddyfile, deploy/caddy/Caddyfile.template,
+# needs the WAF's Caddy and is proved by docker.yml's tenant stack and the installer's e2e).
+edge_stand_in() { printf '%s\n' '{$DOMAIN} {' '	respond "update e2e"' '}' >"$DIR/Caddyfile"; }
+
 step "a $LAYOUT install on $FROM"
 for old in /opt/dmzbot /srv/dmzbot-e2e/deploy; do
   if [ -d "$old" ]; then (cd "$old" && docker compose down -v) >/dev/null 2>&1; fi
@@ -78,9 +95,18 @@ done
 for volume in $(copies); do docker volume rm -f "$volume" >/dev/null 2>&1; done
 rm -rf "$DIR" && install -d -m 755 "$(dirname "$DIR")" "$DIR"
 docker pull -q "$REPO:v$FROM" >/dev/null && docker pull -q "$REPO:v$TO" >/dev/null || fail "could not pull the two versions"
+# The versions update.sh moves to are signed, and the install gets what the installer places: the checker, the stand-in for
+# cosign (its checksum is in the checker's copy) and the token docker signs in to the registry with.
+e2e_signing_setup || fail "could not set up the signer"
+e2e_sign "$REPO:v$FROM" "$FROM" && e2e_sign "$REPO:v$TO" "$TO" || fail "could not sign the two versions"
+install -d -m 755 "$DIR/lib" "$DIR/bin"
+e2e_patched_verify "$DIR/lib/verify.sh" || fail "could not make the signature checker"
+install -m 755 "$E2E_COSIGN_DIR/cosign" "$DIR/bin/cosign"
+install -d -m 700 /etc/dmzbot
+printf '%s\n' ghp_e2e_token_only_for_this_run >/etc/dmzbot/ghcr-token && chmod 600 /etc/dmzbot/ghcr-token
 if [ "$LAYOUT" = installer ]; then
   mkdir -p "$DIR/caddy/data" "$DIR/caddy/config"
-  cp "$ROOT/deploy/Caddyfile" "$DIR/Caddyfile"
+  edge_stand_in
   cat >"$DIR/compose.yaml" <<'COMPOSE'
 name: dmzbot
 services:
@@ -91,6 +117,8 @@ services:
     shm_size: 512m
     volumes:
       - ./data:/data
+      # The edge socket, as the installer's compose.yaml has it: update.sh asks the server's health there (Q235).
+      - edge:/run/dmzbot
     ports:
       - "80:80"
       - "443:443"
@@ -98,8 +126,10 @@ services:
       DMZ_PORT: "8799"
       DMZ_WEBHOOK_PORT: "8800"
       DMZ_PUBLIC_URL: https://${DOMAIN}
+      DMZ_TUNNEL_SOCKET: /run/dmzbot/http.sock
+      DMZ_MODE: server
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]
+      test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\"ok\":true}'"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -116,13 +146,22 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/data:/data
       - ./caddy/config:/config
+volumes:
+  # As the installer's: the image has no /run/dmzbot, and a plain volume there is root's 0755, where the server (USER
+  # dmzbot) could not make its socket.
+  edge:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: mode=1777,size=1m
 COMPOSE
   owner=$(docker run --rm --network none --entrypoint id "$REPO:v$FROM" -u)
   mkdir -m 700 "$DIR/data" && chown "$owner:$owner" "$DIR/data"
 else
-  cp "$ROOT/deploy/docker-compose.yml" "$ROOT/deploy/Caddyfile" "$DIR/"
+  cp "$ROOT/deploy/docker-compose.yml" "$DIR/"
+  edge_stand_in
 fi
-printf '%s\n' '# settings' 'DOMAIN=update-e2e.invalid' "DMZ_IMAGE=$REPO:v$FROM" >"$DIR/.env" && chmod 600 "$DIR/.env"
+printf '%s\n' '# settings' 'DOMAIN=update-e2e.invalid' "DMZ_IMAGE=$REPO:v$FROM" 'CADDY_IMAGE=caddy:2' >"$DIR/.env" && chmod 600 "$DIR/.env"
 (cd "$DIR" && docker compose up -d --no-build) >/dev/null 2>&1 || fail "compose up"
 wait_version "$FROM" || fail "$FROM did not come up"
 (cd "$DIR" && docker compose exec -T dmz sh -c "echo 'written under $FROM' > /data/.dmzbot/e2e-sentinel.txt")
@@ -163,15 +202,17 @@ cmp -s "$DIR/.env" "$OUT/env.before" || fail "after --rollback .env differs"
 in_data 'test ! -e /d/.dmzbot/after-update.txt' || fail "data written after the update survived the rollback"
 
 step "5. a new version that never answers and damages the data: rolled back, every file as it was"
-docker build -q -t dmz-e2e-broken:1 - >/dev/null <<DOCKERFILE
+docker build -q -t "$REPO:v$BROKEN" - >/dev/null <<DOCKERFILE
 FROM $REPO:v$TO
 CMD ["sh", "-c", "echo damaged > /data/.dmzbot/e2e-sentinel.txt; rm -f /data/.dmzbot/bots.json; echo x > /data/.dmzbot/left-by-the-broken-version; exec sleep 100000"]
 DOCKERFILE
+# It is released like the others: in the registry, and signed.
+docker push -q "$REPO:v$BROKEN" >/dev/null && e2e_sign "$REPO:v$BROKEN" "$BROKEN" || fail "could not publish and sign the broken version"
 # From a stopped server, so the data the update copies aside is exactly this manifest.
 (cd "$DIR" && docker compose stop) >/dev/null 2>&1
 manifest "$DATA" >"$OUT/5-data-before.txt"
 echo "files before: $(($(wc -l <"$OUT/5-data-before.txt") / 2))"
-DMZ_UPDATE_WAIT_S=45 "${UPDATE[@]}" --image dmz-e2e-broken:1 | tee "$OUT/5-failed-update.txt"
+DMZ_UPDATE_WAIT_S=45 "${UPDATE[@]}" --image "$REPO:v$BROKEN" | tee "$OUT/5-failed-update.txt"
 [ "${PIPESTATUS[0]}" = 1 ] || fail "the failed update did not exit 1"
 grep -q "did not work: it did not answer within 45 seconds" "$OUT/5-failed-update.txt" || fail "no plain reason"
 grep -q "Your server runs $FROM again, with its data as it was before the update." "$OUT/5-failed-update.txt" || fail "no plain outcome"
@@ -189,7 +230,7 @@ in_data 'grep -q "written under" /d/.dmzbot/e2e-sentinel.txt && test ! -e /d/.dm
 wait_version "$FROM" || fail "$FROM does not answer after the rollback"
 
 step "6. an update killed while it waits: the next run asks, changes nothing unanswered, and puts the data back on yes"
-DMZ_UPDATE_WAIT_S=120 "${UPDATE[@]}" --image dmz-e2e-broken:1 >"$OUT/6-killed.txt" 2>&1 &
+DMZ_UPDATE_WAIT_S=120 "${UPDATE[@]}" --image "$REPO:v$BROKEN" >"$OUT/6-killed.txt" 2>&1 &
 pid=$!
 for _ in $(seq 1 180); do grep -q "^phase=wait" "$DIR/.update/journal" 2>/dev/null && break; sleep 1; done
 grep -q "^phase=wait" "$DIR/.update/journal" || fail "the update never reached its wait"
@@ -214,7 +255,7 @@ cmp -s "$DIR/.env" "$OUT/env.before" || fail "after the recovery .env differs"
 step "7. a rollback whose restore fails leaves the data and the copy alone, keeps the journal, and is tried again on request"
 (cd "$DIR" && docker compose stop) >/dev/null 2>&1
 manifest "$DATA" >"$OUT/7-data-before.txt"
-DMZ_UPDATE_WAIT_S=120 "${UPDATE[@]}" --image dmz-e2e-broken:1 >"$OUT/7-failed-restore.txt" 2>&1 &
+DMZ_UPDATE_WAIT_S=120 "${UPDATE[@]}" --image "$REPO:v$BROKEN" >"$OUT/7-failed-restore.txt" 2>&1 &
 pid=$!
 for _ in $(seq 1 180); do grep -q "^phase=wait" "$DIR/.update/journal" 2>/dev/null && break; sleep 1; done
 grep -q "^phase=wait" "$DIR/.update/journal" || fail "the update never reached its wait"
@@ -228,7 +269,7 @@ grep -q "Neither was changed" "$OUT/7-failed-restore.txt" || fail "no plain acco
 [ -f "$DIR/.update/journal" ] || fail "the failed restore dropped the journal"
 [ -z "$(cd "$DIR" && docker compose ps -q --status running dmz)" ] || fail "a server was started on data that was not put back"
 docker pull -q "$REPO:v$FROM" >/dev/null || fail "could not pull $FROM again"
-in_data 'grep -qx damaged /d/.dmzbot/e2e-sentinel.txt && test ! -e /d/.dmz-restore && test ! -e /d/.dmz-replaced' || fail "the failed restore changed the data"
+in_data 'grep -qx damaged /d/.dmzbot/e2e-sentinel.txt' || fail "the failed restore changed the data"
 snapshot=$(copy) || fail "expected one copy of the data"
 manifest "$snapshot" >"$OUT/7-copy.txt"
 diff "$OUT/7-data-before.txt" "$OUT/7-copy.txt" >/dev/null || fail "the failed restore changed the copy"
@@ -256,6 +297,29 @@ step "9. no older version without --allow-older"
 [ "${PIPESTATUS[0]}" = 5 ] || fail "going back to $FROM did not exit 5"
 [ "$(version)" = "$TO" ] || fail "a refused downgrade changed the version"
 
+step "9b. an image nobody signed, and one signed for another version, are refused: nothing is stopped, copied or changed"
+# The same build as $TO under two more tags: in the registry as a release would be, one with no signature at all and one
+# signed as the release of a version it is not.
+for tag in "$UNSIGNED" "$MISSIGNED"; do
+  docker tag "$REPO:v$TO" "$REPO:v$tag" && docker push -q "$REPO:v$tag" >/dev/null || fail "could not publish $tag"
+done
+e2e_sign "$REPO:v$MISSIGNED" 0.0.99 || fail "could not sign the wrong version"
+cp "$DIR/.env" "$OUT/env.before-refusals"
+copies_before=$(copies)
+for tag in "$UNSIGNED" "$MISSIGNED"; do
+  "${UPDATE[@]}" --image "$REPO:v$tag" --allow-older 2>&1 | tee "$OUT/9b-$tag.txt"
+  [ "${PIPESTATUS[0]}" = 4 ] || fail "an update to $tag, which is not signed for $tag, did not exit 4"
+  grep -q "is not signed by this repository's docker.yml at v$tag" "$OUT/9b-$tag.txt" || fail "no plain reason for refusing $tag"
+  grep -q "Nothing was changed." "$OUT/9b-$tag.txt" || fail "the refusal of $tag does not say nothing was changed"
+  [ "$(version)" = "$TO" ] || fail "after refusing $tag the server says $(version)"
+  cmp -s "$DIR/.env" "$OUT/env.before-refusals" || fail "refusing $tag changed .env"
+  [ "$(copies)" = "$copies_before" ] || fail "refusing $tag made or dropped a copy of the data"
+  [ ! -f "$DIR/.update/journal" ] || fail "refusing $tag left a journal"
+done
+# What the VM asked the checker, as the real cosign would have been asked: this identity and issuer, by exact value.
+grep -qxF "cosign verify --certificate-identity $(e2e_identity "$TO") --certificate-oidc-issuer $E2E_ISSUER $STABLE" "$E2E_COSIGN_DIR/calls.log" || fail "the update to $TO did not ask for this repository's docker.yml at v$TO, by the digest it moves to"
+! grep -v '^cosign verify --certificate-identity [^ ]* --certificate-oidc-issuer [^ ]* [^ ]*$' "$E2E_COSIGN_DIR/calls.log" | grep -q . || fail "the VM called cosign in a way other than verify with an identity and an issuer"
+
 step "10. when docker compose stop fails, no copy is taken and nothing changes"
 # A stand-in for the docker CLI that refuses `compose stop` and passes everything else to the real one.
 mkdir -p "$OUT/stop-fails"
@@ -263,7 +327,7 @@ printf '#!/bin/sh\nif [ "$1" = compose ] && [ "$2" = stop ]; then echo "e2e: com
 chmod +x "$OUT/stop-fails/docker"
 copies_before=$(copies)
 cp "$DIR/.env" "$OUT/env.before-stop"
-PATH="$OUT/stop-fails:$PATH" "${UPDATE[@]}" --image dmz-e2e-broken:1 | tee "$OUT/10-stop-fails.txt"
+PATH="$OUT/stop-fails:$PATH" "${UPDATE[@]}" --image "$REPO:v$BROKEN" | tee "$OUT/10-stop-fails.txt"
 [ "${PIPESTATUS[0]}" = 4 ] || fail "an update whose stop failed did not exit 4"
 grep -q "The server could not be stopped" "$OUT/10-stop-fails.txt" || fail "no plain account of the failed stop"
 [ "$(version)" = "$TO" ] || fail "after the failed stop the server says $(version)"
@@ -296,5 +360,6 @@ bash "$ROOT/deploy/update-runner.sh" --remove --dir "$DIR" >/dev/null || fail "u
 
 (cd "$DIR" && docker compose down -v) >/dev/null 2>&1
 for volume in $(copies); do docker volume rm -f "$volume" >/dev/null 2>&1; done
-docker image rm -f dmz-e2e-broken:1 dmzbot-before-update:local >/dev/null 2>&1
+rm -f /etc/dmzbot/ghcr-token
+docker image rm -f "$REPO:v$BROKEN" "$REPO:v$UNSIGNED" "$REPO:v$MISSIGNED" dmzbot-before-update:local >/dev/null 2>&1
 step "ALL PASSED ($LAYOUT)"

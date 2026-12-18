@@ -73,7 +73,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 
 ### Parâmetros da instalação e o Caddyfile
 
-- **Arquivo de parâmetros:** `/opt/dmzbot/install.env` (modo 600, dono root), com `DOMAIN`, `ACME_EMAIL`, `ALLOWED_IPS` (opcional), limites, `AGE_RECIPIENT`, `BACKUP_COPY_COMMAND` (opcional) e as variáveis do SMTP (opcional). O `install.sh` o grava; o `update.sh` o lê e nunca o reescreve.
+- **Arquivo de parâmetros:** `/opt/dmzbot/install.env` (modo 600, dono root), com `DOMAIN`, `ACME_EMAIL`, `ALLOWED_IPS` (opcional), limites, `AGE_RECIPIENT` e `BACKUP_COPY_SCRIPT` (opcional, só o caminho do script de cópia). O `install.sh` o grava; o `update.sh` o lê e nunca o reescreve. O SMTP não fica aqui: a URL e o remetente vão só para o `.env` (600), de onde o servidor os lê, para que a senha tenha um só lugar.
 - **Modelo único:** `deploy/caddy/Caddyfile.template`, a única cópia no repositório. `install.sh` e `update.sh` montam o `Caddyfile` do host a partir dele e do arquivo de parâmetros (a montagem é uma função compartilhada pelos dois scripts). Saem as cópias em `deploy/Caddyfile`, `install.sh` e `update.sh`.
 - **Conteúdo do modelo:** bloco global com `admin off`, `email {$ACME_EMAIL}` e `servers { trusted_proxies static }` vazio (B2); o site `{$DOMAIN}` com:
   - `header Strict-Transport-Security "max-age=31536000"` (Q26);
@@ -92,7 +92,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 
 ### Provisionamento
 
-- `install.sh --domain … --acme-email … --ghcr-token-file … --age-recipient … --owner-email … [--allowed-ips …] [--smtp-url-file … --smtp-from …] [--backup-copy-command …]`.
+- `install.sh --domain … --acme-email … --ghcr-token-file … --age-recipient … --owner-email … [--allowed-ips …] [--smtp-url-file … --smtp-from …] [--backup-copy-command-file …]`. O comando de cópia do backup vem de um arquivo de modo 600, como o SMTP, e o `install.sh` o guarda byte a byte num script do root ao lado do `backup.sh` (`/opt/dmzbot/backup-copy.sh`, modo 700), porque pode levar credencial: nem um argumento do instalador nem o backup o põem no `ps`. Uma credencial fica num arquivo que o comando nomeia (por exemplo, o `--config` do `rclone`), nunca na linha de comando do programa que ele chama, que o `ps` mostra.
 - Confere a VM (Docker, CPU, memória, disco, 80 e 443 livres), grava o arquivo de parâmetros, faz o login no GHCR, verifica e baixa as imagens, prepara a caixa, sobe, espera a saúde e confere o HTTPS.
 - **Primeiro dono (Q236, M1):** roda `dmzbot owner create --email <--owner-email>` pelo `docker compose exec` e mostra o link só no terminal (nunca em log), com validade de 1 hora. É o único caminho para o primeiro admin: não há `--email`, `access add`, `dmzbot pair` nem lista `DMZ_SIGNIN_EMAILS` (ADR 0016 §1.3, E2).
 - **SMTP:** com os parâmetros, grava `DMZ_SIGNIN_SMTP_URL` no `.env` (600) a partir de arquivo, nunca de argumento; sem eles, a Olga configura em `/configurar`.
@@ -107,7 +107,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
   - para cada banco SQLite do volume de dados (`identity.db` e os bancos do servidor), `sqlite3 .backup` online pelo `docker compose exec`;
   - junta com os demais arquivos do volume num tar, cifra com `age` para `AGE_RECIPIENT` e grava em `/var/backups/dmzbot` (700, root);
   - mantém 7 diárias e 4 semanais;
-  - se houver `BACKUP_COPY_COMMAND`, chama-o com o caminho do arquivo cifrado; a falha da cópia é registrada e não apaga o local.
+  - se houver `BACKUP_COPY_SCRIPT`, roda `sh <script> <arquivo cifrado>`, pelo caminho, de modo que o argv mostra só os dois caminhos; o script é recusado se não for do root ou se outro usuário puder lê-lo ou mudá-lo; a falha da cópia é registrada e não apaga o local.
 - `deploy/restore.sh <arquivo> --identity-file <chave privada>`: para o servidor, decifra, restaura o volume, revoga todas as sessões restauradas (comando novo `identity sessions revoke --all`, em `server/identity/cli.ts`, direto no `identity.db` com o servidor parado; a identidade não tem comando assim, e o `sessions revoke` do modo local sai da 14-26, E8) e sobe. A chave privada nunca fica na VM depois do restore.
 - O backup do workspace (`/api/workspace-backup/*`) sai com o modo local no passo 4a.3 da 14-26; este backup é o do host. O `backup.sh` descobre os `*.db` do volume em vez de uma lista fixa, porque o passo 4a retira módulos com banco próprio (E8).
 
@@ -142,7 +142,7 @@ As versões e checksums são fixados na Tarefa 0 e listados no ledger; nenhuma e
 
 ## Segurança e operação
 
-- Nenhum segredo (token do GHCR, SMTP, chave privada do `age`, link do dono) passa por argumento de processo, log ou commit.
+- Nenhum segredo (token do GHCR, SMTP, comando de cópia do backup, chave privada do `age`, link do dono) passa por argumento de processo, log ou commit.
 - A verificação de assinatura não tem fallback: sem cosign ou com assinatura que não confere, o script para e mostra o motivo.
 - O `update.sh` mantém a volta (dados e imagem anteriores) e passa a verificar a assinatura da imagem nova antes de parar a atual.
 - A VM real com domínio é o portão antes do primeiro cliente (Q238), e a ADR 0005 §5 continua: nenhuma instalação vai à internet antes da 07, da 08 e desta.

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { parseRun, parseRunner } from "../../server/server-update.ts";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
+import { COSIGN_IDENTITY, COSIGN_ISSUER, FAKE_COSIGN, signature, verifyLibFor, writeSignatures } from "./fake-cosign.ts";
 
 const DEPLOY = join(import.meta.dirname, "..", "..", "deploy");
 const RUNNER = join(DEPLOY, "update-runner.sh");
@@ -46,6 +47,13 @@ function install(options: { stable?: Image; running?: Image; updater?: "real" | 
   writeFileSync(join(data, ".dmzbot", "bots.json"), '[{"name":"Mira"}]');
   writeFileSync(join(deploy, "docker-compose.yml"), "services: {}\n");
   writeFileSync(join(deploy, ".env"), "DOMAIN=bots.example.test\n");
+  // The VM's signature check (deploy/lib/verify.sh): the stand-in cosign at the checksum the lib pins, the releases' signatures, a token.
+  mkdirSync(join(deploy, "lib"));
+  mkdirSync(join(deploy, "bin"));
+  writeFileSync(join(deploy, "lib", "verify.sh"), verifyLibFor());
+  writeFileSync(join(deploy, "bin", "cosign"), FAKE_COSIGN, { mode: 0o755 });
+  writeFileSync(join(root, "ghcr-token"), "ghp_f4k3t0k3nf0rth3runn3r0123456789\n", { mode: 0o600 });
+  const signed = join(fake, "cosign-signed");
   const argv = join(root, "update-sh-argv");
   // A stand-in that says what a plain run would take, and notes every real run's arguments.
   const recorder = `[ "\${3:-}" = --print-target ] && { echo "${NEW.refs[0]} 0.1.151"; exit 0; }\nprintf '%s\\n' "$#:$*:\${DMZ_UPDATE_BY_RUNNER:-}" >> "${argv}"\n`;
@@ -69,6 +77,8 @@ exec /usr/bin/stat "$@"
 `);
   for (const name of ["docker", "id", "getent", "stat"]) chmodSync(join(bin, name), 0o755);
   const images = [running, stable, NEW, NEXT, OLDER].filter((image, at, all) => all.findIndex((other) => other.id === image.id) === at).map((image) => ({ ...image, local: image === running || image.local }));
+  // Every image a test names was signed by its own release's workflow, by its digest: only what a test breaks on purpose is not.
+  writeSignatures(signed, images.filter((image) => image.refs.some((ref) => ref.includes("@sha256:"))).map((image) => signature(COSIGN_IDENTITY(image.version), COSIGN_ISSUER, `${REPO}:v${image.version}`, image.refs.find((ref) => ref.includes("@sha256:"))!.split("@")[1]!)));
   const labels: Record<string, string[]> = {};
   if (options.earlierCopy) {
     mkdirSync(join(fake, "volumes", EARLIER_COPY), { recursive: true });
@@ -99,7 +109,8 @@ exec /usr/bin/stat "$@"
       // The unit's own environment, as --install writes it, and nothing from the request.
       PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, FAKE_DOCKER_DIR: fake, DMZ_INSTALL_DIR: deploy, DMZ_UPDATE_STATE_DIR: state,
       DMZ_UPDATE_POLICY: policy, DMZ_STABLE_URL: `file://${join(root, "stable.json")}`, DMZ_NEWEST_URL: `file://${join(root, "newest.json")}`,
-      DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1", DMZ_RUNNER_QUIET_S: "0", DMZ_RUNNER_IDLE_S: "0", ...env,
+      DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1", DMZ_RUNNER_QUIET_S: "0", DMZ_RUNNER_IDLE_S: "0",
+      DMZ_GHCR_TOKEN_FILE: join(root, "ghcr-token"), FAKE_COSIGN_SIGNED: signed, FAKE_COSIGN_LOG: join(fake, "cosign.log"), ...env,
     },
   });
   const fakeState = () => JSON.parse(readFileSync(join(fake, "state.json"), "utf8"));
@@ -121,7 +132,8 @@ exec /usr/bin/stat "$@"
       encoding: "utf8", input: "", timeout: 60_000,
       env: {
         PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, FAKE_DOCKER_DIR: fake, DMZ_UPDATE_STATE_DIR: state, DMZ_STABLE_URL: `file://${join(root, "stable.json")}`,
-        DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1", ...env,
+        DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1",
+        DMZ_GHCR_TOKEN_FILE: join(root, "ghcr-token"), FAKE_COSIGN_SIGNED: signed, FAKE_COSIGN_LOG: join(fake, "cosign.log"), ...env,
       },
     }),
   };

@@ -9,7 +9,10 @@
 # one, leaving Caddy in the old one with HTTPS refused while both looked
 # healthy; a socket path is the same file again as soon as the server is back.
 #
-#   cp .env.example .env   # set DOMAIN
+#   cp .env.example .env   # set DOMAIN, DMZ_IMAGE and CADDY_IMAGE
+#   # The Caddyfile, from the one template and install.env (DOMAIN, ACME_EMAIL, optional ALLOWED_IPS), as the installer
+#   # writes it; CADDY_IMAGE is the Caddy built from caddy/Dockerfile (docker build -t dmzbot-caddy caddy):
+#   sh -c '. lib/caddyfile.sh && caddyfile_write caddy/Caddyfile.template install.env Caddyfile'
 #   docker compose pull dmz && docker compose up -d     # prebuilt image
 #   docker compose up -d --build                        # or build from source
 #   ./update.sh                                         # later: the stable version, with a way back
@@ -27,6 +30,10 @@ services:
     # init collects the browser processes whose parents exit, and Chrome
     # gets the shared memory DMZ's desktop containers give it.
     init: true
+    # Memory, CPU and process limits (ADR 0005 §1.2): set them in .env for this server's size.
+    mem_limit: ${DMZ_MEM_LIMIT:-3g}
+    cpus: ${DMZ_CPUS:-2}
+    pids_limit: ${DMZ_PIDS_LIMIT:-4096}
     shm_size: 512m
     volumes:
       - data:/data
@@ -34,32 +41,33 @@ services:
     environment:
       DMZ_PORT: "8799"
       DMZ_WEBHOOK_PORT: "8800"
-      # What Caddy connects to (deploy/Caddyfile).
+      # What Caddy connects to (deploy/caddy/Caddyfile.template).
       DMZ_TUNNEL_SOCKET: /run/dmzbot/http.sock
       DMZ_WEBHOOK_SOCKET: /run/dmzbot/hooks.sock
       # what the app prints as hook URLs — Caddy passes /hooks/* straight through
       DMZ_WEBHOOK_PUBLIC_URL: https://${DOMAIN}
-      # pairing links for remote clients point here (docs/self-hosting.md)
+      # the server's own address: sign-in links and invitations point here
       DMZ_PUBLIC_URL: https://${DOMAIN}
       DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
-      # Who may sign in with an emailed code at /pair (docs/self-hosting.md,
-      # "Sign in with your email"), and your own mail server for the codes.
-      # With no value here, each is passed only when .env sets it. A list
-      # .env leaves empty is Settings → Remote access's to manage; one that
-      # names someone decides that list, and Settings refuses to change it.
-      DMZ_SIGNIN_EMAILS:
-      DMZ_SIGNIN_MEMBER_EMAILS:
+      # Leaves at step 5.2 of 2026-12-14-26: a dead variable after its step 4b.1.
+      DMZ_MODE: server
+      # Your own mail server for the sign-in codes. With no value here, each
+      # is passed only when .env sets it.
       DMZ_SIGNIN_SMTP_URL:
       DMZ_SIGNIN_SMTP_FROM:
+    # Through Caddy's socket, as Caddy asks: only there the server answers {"ok":true} (Q235), so healthy proves that way in.
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]
+      test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\"ok\":true}'"]
       interval: 30s
       timeout: 5s
       retries: 3
 
   caddy:
-    image: caddy:2
+    image: ${CADDY_IMAGE:?set CADDY_IMAGE in .env to the edge's image}
     restart: unless-stopped
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    cpus: ${CADDY_CPUS:-1}
+    pids_limit: ${CADDY_PIDS_LIMIT:-256}
     ports:
       - "80:80"
       - "443:443"
@@ -69,8 +77,6 @@ services:
     depends_on:
       dmz:
         condition: service_started
-    environment:
-      DOMAIN: ${DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - edge:/run/dmzbot

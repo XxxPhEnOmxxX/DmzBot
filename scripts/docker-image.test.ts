@@ -587,11 +587,44 @@ esac
     expect(step.run).not.toContain(":latest");
   });
 
+  // E6 (2026-12-12-09, Q319): deploy/docker-compose.yml runs in server mode, where pairing is off. The step proves what a
+  // stranger sees through Caddy; a real session, authenticated SSE and the __Host- cookie are the VM e2e's (Tarefa 8).
+  it("runs the tenant stack in server mode and proves it without pairing", () => {
+    const step = workflow.jobs["build-and-smoke"].steps.find((s: { name?: string }) => s.name?.startsWith("Run the tenant stack"));
+    for (const gone of ["pair-cli", "/api/auth/pair", "-b \"$jar\"", "/api/events", "/api/webhooks"]) expect(step.run, gone).not.toContain(gone);
+    for (const kept of [
+      "/.well-known/dmzbot/environment", // the descriptor is public
+      "grep -q '^{\"ok\":true}$' <<<\"$(body $H/api/health)\"", // through Caddy a request is remote: the probe says only ok
+      "/configurar", // the owner's setup page is served
+      "test \"$(code http://localhost/)\" = 308", // HTTP redirects to HTTPS
+      "/hooks/wh_nope", // hooks reach the receiver without a session
+    ]) expect(step.run, kept).toContain(kept);
+    expect(step.run).toMatch(/case "\$\(code \$H\/api\/bots\)" in 401 \| 403\)/);
+  });
+
+  // 2026-12-12-09, Task 3: the stack runs the VM's own Caddy (deploy/caddy/Dockerfile) on the Caddyfile the installer
+  // writes, from the one template and the same function, so CI proves the template with the WAF and the limit loaded.
+  it("runs the tenant stack on the VM's Caddy and the Caddyfile written from the template", () => {
+    const step = workflow.jobs["build-and-smoke"].steps.find((s: { name?: string }) => s.name?.startsWith("Run the tenant stack"));
+    expect(step.run).toContain("docker build -q -t dmzbot-caddy:ci deploy/caddy");
+    expect(step.run).toMatch(/printf '[^']*CADDY_IMAGE=dmzbot-caddy:ci[^']*' > deploy\/\.env/);
+    expect(step.run).toContain(". deploy/lib/caddyfile.sh && caddyfile_write deploy/caddy/Caddyfile.template");
+    expect(step.run).toContain(" deploy/Caddyfile");
+    expect(step.run).toContain("grep -qi '^strict-transport-security: max-age=31536000'");
+    expect(step.run.indexOf("docker build -q -t dmzbot-caddy:ci")).toBeLessThan(step.run.indexOf("docker compose -f deploy/docker-compose.yml up"));
+  });
+
   // Caddy in the server's network (network_mode: service:dmz) stayed in the old, dead one whenever the server's
   // container restarted alone, and HTTPS was refused while both looked healthy. It reaches the server over sockets in
   // a volume both mount instead, and the Caddyfile names the paths the server listens on.
+  it("adds no mount with the bots' sandbox: its settings never reach the edge sockets", () => {
+    const box = parse(readFileSync(new URL("../deploy/box/compose.box.yaml", import.meta.url), "utf8"));
+    for (const [name, service] of Object.entries(box.services as Record<string, Record<string, unknown>>)) expect(service.volumes, name).toBeUndefined();
+    expect(box.volumes).toBeUndefined();
+  });
+
   it("runs Caddy in its own container, reaching the server's sockets, never in the server's network", () => {
-    for (const [file, caddyfile] of [["../compose.yaml", "../deploy/local/Caddyfile"], ["../deploy/docker-compose.yml", "../deploy/Caddyfile"]]) {
+    for (const [file, caddyfile] of [["../compose.yaml", "../deploy/local/Caddyfile"], ["../deploy/docker-compose.yml", "../deploy/caddy/Caddyfile.template"]]) {
       const { services, volumes } = parse(readFileSync(new URL(file, import.meta.url), "utf8"));
       expect(services.caddy.network_mode, file).toBeUndefined();
       expect(services.dmz.ports, file).toBeUndefined();
@@ -599,11 +632,14 @@ esac
       expect(services.dmz.volumes, file).toContain("edge:/run/dmzbot");
       expect(services.caddy.volumes, file).toContain("edge:/run/dmzbot");
       expect(volumes.edge.driver_opts.type, file).toBe("tmpfs");
+      // The sockets are open to every user (server/edge-socket.ts), so only the server and Caddy may mount their volume.
+      const mounting = Object.entries(services as Record<string, { volumes?: string[] }>).filter(([, service]) => service.volumes?.some((volume) => volume.startsWith("edge:"))).map(([name]) => name);
+      expect(mounting.sort(), file).toEqual(["caddy", "dmz"]);
       const { DMZ_TUNNEL_SOCKET: api, DMZ_WEBHOOK_SOCKET: hooks } = services.dmz.environment;
       expect([api, hooks], file).toEqual(["/run/dmzbot/http.sock", "/run/dmzbot/hooks.sock"]);
       // The local Caddyfile proxies the API twice: once for the trusted TLS terminator, once for everyone else.
       const proxied = [...new Set([...readFileSync(new URL(caddyfile, import.meta.url), "utf8").matchAll(/reverse_proxy (\S+)/g)].map((m) => m[1]))];
-      expect(proxied, caddyfile).toEqual([`unix/${hooks}`, `unix/${api}`]);
+      expect(proxied.sort(), caddyfile).toEqual([`unix/${hooks}`, `unix/${api}`].sort());
     }
   });
 });

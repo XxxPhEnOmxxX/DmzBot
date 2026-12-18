@@ -1,11 +1,12 @@
 #!/bin/bash
 # The host's backup of a company's VM, run as root by the installer's daily systemd timer, or by hand. Contract:
-#  - reads AGE_RECIPIENT and, if set, BACKUP_COPY_COMMAND from install.env in the install's folder (KEY=value, one per
+#  - reads AGE_RECIPIENT and, if set, BACKUP_COPY_SCRIPT from install.env in the install's folder (KEY=value, one per
 #    line, the value optionally in single or double quotes);
 #  - writes daily/dmzbot-YYYY-MM-DD.tar.age under /var/backups/dmzbot, keeps 7 of them and, in weekly/, the last one of
 #    each of the 4 latest ISO weeks;
-#  - runs BACKUP_COPY_COMMAND with the encrypted file's path added as its last argument; a failed copy exits non-zero
-#    and keeps the local file;
+#  - runs the script BACKUP_COPY_SCRIPT names (the installer's backup-copy.sh, root's alone) as sh SCRIPT FILE, with
+#    the encrypted file's path as $1: by its path, so what it says, a credential included, is in no process's command
+#    line; a failed copy exits non-zero and keeps the local file;
 #  - guards its own space: it writes nothing, exits non-zero and keeps the backups it has unless the backups' partition
 #    has free at least what data/ uses plus 5 GiB.
 # Inside the archive: data/ is the data folder without its SQLite databases, databases/ holds each one as sqlite3
@@ -33,7 +34,7 @@ done
 
 PARAMS="$INSTALL_DIR/install.env"
 [ -f "$PARAMS" ] || fail "There is no $PARAMS. Run the installer first."
-# BACKUP_COPY_COMMAND runs as root: a file someone else can change would choose what root runs.
+# The copy script runs as root: a file someone else can change would choose what root runs.
 read -r params_owner params_mode < <(stat -c '%u %a' "$PARAMS")
 if [ "$params_owner" != "$(id -u)" ] || [ $((8#$params_mode & 8#022)) -ne 0 ]; then
   fail "$PARAMS must belong to $(id -un) and be writable by no one else, because it names the command this backup runs. Fix it with: chown $(id -un) $PARAMS && chmod 600 $PARAMS"
@@ -50,8 +51,16 @@ param() {
   printf '%s' "$value"
 }
 RECIPIENT=$(param AGE_RECIPIENT)
-COPY_COMMAND=$(param BACKUP_COPY_COMMAND)
+COPY_SCRIPT=$(param BACKUP_COPY_SCRIPT)
 [ -n "$RECIPIENT" ] || fail "AGE_RECIPIENT is not set in $PARAMS: the backup has no one to be encrypted to."
+# Root runs it, and it may hold a credential: no one else may read or change it.
+if [ -n "$COPY_SCRIPT" ]; then
+  [ -f "$COPY_SCRIPT" ] || fail "BACKUP_COPY_SCRIPT in $PARAMS names $COPY_SCRIPT, which is not a file. Run the installer again with --backup-copy-command-file FILE, or with \"\" to stop copying."
+  read -r copy_owner copy_mode < <(stat -c '%u %a' "$COPY_SCRIPT")
+  if [ "$copy_owner" != "$(id -u)" ] || [ $((8#$copy_mode & 8#077)) -ne 0 ]; then
+    fail "$COPY_SCRIPT must belong to $(id -un) and be read or changed by no one else, because this backup runs it and it may hold a credential. Fix it with: chown $(id -un) $COPY_SCRIPT && chmod 700 $COPY_SCRIPT"
+  fi
+fi
 DATA="$INSTALL_DIR/data"
 [ -d "$DATA" ] || fail "There is no data folder in $INSTALL_DIR."
 command -v age >/dev/null || fail "age is not installed here: apt-get install age"
@@ -116,11 +125,11 @@ prune "$BACKUP_DIR/daily" 7
 prune "$BACKUP_DIR/weekly" 4
 say "Written: $OUT (${#databases[@]} databases)."
 
-if [ -n "$COPY_COMMAND" ]; then
-  if sh -c "$COPY_COMMAND"' "$1"' dmzbot-backup-copy "$OUT"; then
+if [ -n "$COPY_SCRIPT" ]; then
+  if sh "$COPY_SCRIPT" "$OUT"; then
     say "Copied off this host."
   else
     status=$?
-    fail "The copy off this host (BACKUP_COPY_COMMAND in $PARAMS) failed (exit $status). The backup stays here: $OUT"
+    fail "The copy off this host ($COPY_SCRIPT, which BACKUP_COPY_SCRIPT in $PARAMS names) failed (exit $status). The backup stays here: $OUT"
   fi
 fi
