@@ -12,7 +12,6 @@ const HISTORY = ["docs/", ".superpowers/", "announcements/releases.json"];
 /** Names left on purpose, by file: a test that checks the name is gone, or a word that only looks like one. */
 const LEFT_ON_PURPOSE: Record<string, readonly string[]> = {
   "src/components/settings/settings-index.test.ts": ["dmzbot-mcp"],
-  "server/routes/setup-import.test.ts": ["/api/setup-import/grok"],
   "src/lib/notices.test.ts": ["grok-move-2026-11"],
   // The retired id stays accepted from an older page, and the test of that list says so.
   "electron/desktop-prefs.mjs": ["grok-move-2026-11"],

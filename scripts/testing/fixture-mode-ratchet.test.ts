@@ -158,7 +158,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/self-hosted-lent-pc.e2e.test.ts",
   "server/self-hosted-speaker-labels.e2e.test.ts",
   "server/session-credentials.e2e.test.ts",
-  "server/setup-import.e2e.test.ts",
   "server/shared-computers.e2e.test.ts",
   "server/shared-computers.gate.test.ts",
   "server/sign-in-code.e2e.test.ts",
