@@ -2745,3 +2745,5 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Complemento (mesmo dia):** pergunta "Aprova as cinco recomendações, A, B, C, 1 e 2…?", citação "Aprovo" (A a C em `#rotinas-com-a-conta-da-pessoa`):
   - **1:** listar e ler as skills de um servidor "de cada pessoa" vale na conversa privada dela; importar só em bot que só ela usa;
   - **2:** por ora, "sempre permitir" de um servidor "de cada pessoa" só se desfaz desconectando o servidor em Minhas conexões; a lista por ferramenta fica para depois.
+- **Complemento (2026-12-18):** pergunta "Aprova que uma skill importada do servidor de uma pessoa fique escondida dos outros enquanto o bot for compartilhado?", citação "Aprovo":
+  - **3:** a skill que a pessoa importou do servidor dela, num bot que só ela usava, fica escondida de todos os outros enquanto o bot for compartilhado (com outra pessoa, numa sala ou num setor); volta a aparecer só para ela se o bot voltar a ser só dela. Ela continua vendo e usando a skill nas conversas privadas dela.
