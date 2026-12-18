@@ -7,7 +7,7 @@
 // a spawn that would hold a credential is refused too (brokered-spawn.ts, CredentialRefusedError).
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { engineInstallRoots } from "../engine-roots.ts";
@@ -230,7 +230,7 @@ export class BoxRunner {
       const vouched = (request.allowEnv ?? []).filter((name) => /(?:KEY|TOKEN|SECRET)$/.test(name) && brokered.env[name] !== undefined && brokered.env[name] === request.env[name]);
       const unbrokered = [...new Set([...brokered.unbrokered, ...vouched])];
       if (seccomp) extraFds.push(openSync(seccomp, "r"));
-      const release = preview ? this.previewed(preview, given, botId, threadId, brokered.release) : brokered.release;
+      const release = preview ? this.previewed(preview, botId, threadId, brokered.release) : brokered.release;
       return { command: this.options.bwrap, args: [...bwrapArgs(plan), "--", inner.command, ...inner.args], env: brokered.env, plan, token: brokered.token, release, unbrokered, extraFds };
     } catch (error) {
       for (const fd of extraFds) { try { closeSync(fd); } catch {} }
@@ -241,18 +241,17 @@ export class BoxRunner {
   }
 
   /** Server mode: the relay an engine's box dials, for its conversation's preview (preview.ts). Only where one
-   * conversation, or one person's shared process, runs it: the other boxes have no dev server to show. */
+   * conversation runs it (a process several share, as OpenCode's, has no preview): the other boxes have no dev server to show. */
   private previewRelay(request: BoxRequest, threadId: string | null): BoxRelay | null {
-    const mine = request.botThreads ? basename(request.home ?? "").startsWith("member-") : threadId !== null;
-    if (!this.options.serverMode || !request.engine || request.relay || (request.net ?? "isolated") !== "isolated" || !mine) return null;
+    if (!this.options.serverMode || !request.engine || request.relay || request.botThreads || (request.net ?? "isolated") !== "isolated" || threadId === null) return null;
     return listenBoxRelay(join(this.options.setup.dataDir, "box", `preview-${randomBytes(6).toString("hex")}.sock`));
   }
 
   /** Registers the box for previews until it ends. */
-  private previewed(relay: BoxRelay, request: BoxRequest, botId: string | null, threadId: string | null, release: () => void): () => void {
+  private previewed(relay: BoxRelay, botId: string | null, threadId: string | null, release: () => void): () => void {
     if (!botId) { relay.close(); return release; }
     const remove = previewBoxes.add({
-      botId, threadId: request.botThreads ? null : threadId, home: request.botThreads ? basename(request.home!) : null,
+      botId, threadId, home: null,
       reserved: new Set(this.options.setup.bridges.map((bridge) => bridge.port)),
     }, relay);
     return () => { remove(); release(); };

@@ -33,6 +33,9 @@ export interface GateOptions {
   /** Server mode: the agents' network policy for a destination `decide` allowed, asked once per connection before it is
    * made, and told through `reached` once the connection is open. */
   admit?(target: GateTarget, addresses: readonly ResolvedAddress[]): { refused: string } | { reached(): void };
+  /** Server mode: a loopback destination (`localhost`, an address on this machine) the fixed blocks refused, reached
+   * instead inside the bot's own box (the preview of what it builds); null when there is no such port to show. */
+  preview?(target: GateTarget): Promise<Socket | null>;
   /** A configured unauthenticated SOCKS5 proxy for public destinations after the local destination policy passes. */
   upstreamProxy?: () => { host: string; port: number } | null;
   /** This machine's own addresses, which never go upstream: its interfaces unless a test passes them. */
@@ -276,6 +279,9 @@ export function connectChecked(port: number, checked: readonly ResolvedAddress[]
 }
 
 /** Listens on an ephemeral loopback port until closed; a gate that is not running fails every connection. */
+/** `localhost`, a name under it, or a loopback address: the names a dev server in the bot's box answers to. */
+const boxLoopback = (host: string): boolean => isIP(host) !== 0 ? addressClass(host) === "loopback" : namesThisMachine(host);
+
 export function openGate(options: GateOptions): Promise<EgressGate> {
   const resolve = options.resolve ?? resolveTarget;
   const sockets = new Set<Socket>();
@@ -339,7 +345,22 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
         const reached = () => { if (admitted && "reached" in admitted) admitted.reached(); };
         if (client.destroyed) return;
         if (refusal !== null) {
+          // Only what the fixed blocks refused, never what a bot's own list did: the box's loopback is the bot's own.
+          const shown = options.preview && (admitted === null || !("refused" in admitted)) && boxLoopback(target.host)
+            ? await options.preview(target).catch(() => null) : null;
+          if (client.destroyed) return void shown?.destroy();
           client.off("data", holdEarly);
+          if (shown) {
+            track(shown);
+            client.write(reply(SUCCEEDED));
+            for (const chunk of early) shown.write(chunk);
+            shown.pipe(client);
+            client.pipe(shown);
+            shown.on("error", () => client.destroy());
+            client.on("close", () => shown.destroy());
+            shown.on("close", () => client.destroy());
+            return;
+          }
           options.onRefusal?.(target, refusal);
           return refuse(client, NOT_ALLOWED);
         }

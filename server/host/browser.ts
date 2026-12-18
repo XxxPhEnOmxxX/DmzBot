@@ -1,6 +1,7 @@
 // The bots' browser as the server hosts it: the engine's runtime and live view, which session a bot's browser is, and
 // the integration a turn mounts. browserEngine.engine picks agent-browser (the default) or the new Chrome engine; a
 // person's own Chrome (My Chrome) stays on agent-browser either way.
+import { previewBoxes } from "../bot-box/preview.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -277,7 +278,15 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
   // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
   const network = deps.agentNetwork;
-  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)) } : {}) });
+  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)),
+    preview: async (session: string, port: number) => {
+      const who = network.who(session, browserRuntime.driver(session));
+      if (!who?.threadId) return null;
+      const socket = await previewBoxes.connect(who.bot, who.threadId, null, port);
+      // The engine of that conversation stays while a person looks at the page (half an hour at most).
+      if (socket) previewBoxes.hold(who.threadId, () => browserRuntime.watched(session));
+      return socket;
+    } } : {}) });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)

@@ -1,6 +1,6 @@
 // DmzBot's own listening ports, which no bot's browser may reach, and one egress gate per running browser.
 import { subscribe } from "node:diagnostics_channel";
-import type { Server } from "node:net";
+import type { Server, Socket } from "node:net";
 
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
 import { sanitizePageText } from "../../browser-page-health.ts";
@@ -94,6 +94,9 @@ export interface EgressSetup {
   who?(session: string): { bot: string; person: string | null } | null;
   /** Server mode: the agents' network policy, read at each new connection; null refuses every connection. */
   agentNetwork?(): AgentNetworkSource | null;
+  /** Server mode: `port` of the bot's own box, for the preview of what it builds (server/bot-box/preview.ts); null when
+   * the bot has no such port open or `session` has no conversation. */
+  preview?(session: string, port: number): Promise<Socket | null>;
 }
 
 const releasedSite = (target: GateTarget, addresses: readonly string[]) => released("browser", target, addresses);
@@ -103,7 +106,7 @@ interface Blocked { target: string; reason: Refusal }
 /** One gate per running browser session, so a Chrome keeps the port it launched with; released once that browser has
  * ended, and opened again on the same port where it is still free. */
 export class BrowserEgress {
-  private setup: Required<Omit<EgressSetup, "who" | "agentNetwork">> & Pick<EgressSetup, "who" | "agentNetwork"> | null = null;
+  private setup: Required<Omit<EgressSetup, "who" | "agentNetwork" | "preview">> & Pick<EgressSetup, "who" | "agentNetwork" | "preview"> | null = null;
   private readonly gates = new Map<string, Promise<EgressGate>>();
   private readonly ports = new Map<string, number>();
   private readonly blocked = new Map<string, Blocked[]>();
@@ -143,6 +146,7 @@ export class BrowserEgress {
       gate = openGate({
         decide: (target, addresses) => refusalFor(target, addresses, this.rules()),
         ...(this.setup.serverMode ? { admit: (target: GateTarget, addresses: readonly ResolvedAddress[]) => this.admit(session, target, addresses) } : {}),
+        ...(this.setup.serverMode && this.setup.preview ? { preview: (target: GateTarget) => this.setup?.preview?.(session, target.port) ?? Promise.resolve(null) } : {}),
         onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
         resolve: this.setup.resolve,
         upstreamProxy: () => parseSocks5Proxy(this.setup?.config()?.proxy),
