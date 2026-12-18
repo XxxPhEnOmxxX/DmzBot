@@ -35,6 +35,9 @@ release
 
 # per-tenant deploy settings (see deploy/.env.example)
 deploy/.env
+# written from deploy/caddy/Caddyfile.template and install.env (deploy/lib/caddyfile.sh)
+deploy/install.env
+deploy/Caddyfile
 # update.sh's journal, log and the settings it keeps for a rollback
 deploy/.update/
 deploy/podman/.env

@@ -69,7 +69,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/cli.test.ts",
   "server/email-signin.test.ts",
   "server/guarded-messages-api.test.ts",
-  "server/headless-cli.e2e.test.ts",
   "server/headless/connect-existing-file.e2e.test.ts",
   "server/headless/login.e2e.test.ts",
   "server/independent-threads-api.test.ts",

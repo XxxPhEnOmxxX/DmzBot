@@ -39,7 +39,8 @@ export function showNotification(
 ) {
   if (typeof Notification === "undefined") return;
   if (frame.kind === "done" && !(frame.routine ? reportNotificationsEnabled() : finishedNotificationsEnabled())) return;
-  const spend = frame.kind === "spend";
+  // A spend or disk alert is the admins' own stack, shown whatever is open.
+  const spend = frame.kind === "spend" || frame.kind === "disk";
   if (!spend && document.hasFocus() && visibleThreadId === frame.threadId) return;
   if (Notification.permission !== "granted") return;
 
@@ -49,7 +50,7 @@ export function showNotification(
   const options: NotificationOptions = {
     body,
     ...buildNotificationOptions({ id: frame.botId, avatarUrl }),
-    ...(spend ? { tag: "dmzbot:spend", icon: undefined } : {}),
+    ...(spend ? { tag: `dmzbot:${frame.kind}`, icon: undefined } : {}),
     ...(notificationSoundsEnabled() ? {} : { silent: true }),
   };
   const shownByPage = () => {

@@ -4,8 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { COSIGN_IDENTITY, COSIGN_ISSUER, FAKE_COSIGN, signature, verifyLibFor, writeSignatures } from "./fake-cosign.ts";
 
-const SCRIPT = join(import.meta.dirname, "..", "..", "deploy", "update.sh");
+
+const ROOT = join(import.meta.dirname, "..", "..");
+const SCRIPT = join(ROOT, "deploy", "update.sh");
 const FAKE = join(import.meta.dirname, "fake-compose-docker.mjs");
 const REPO = "ghcr.io/xxxphenomxxx/dmzbot";
 const posix = process.platform !== "win32";
@@ -17,6 +20,9 @@ const ENV = "DOMAIN=bots.example.test\nDMZ_SIGNIN_EMAILS=owner@example.test\n";
 /** .env after a rollback: as it was, with the version that ran before pinned by its digest, so a tag that moved since
  * (the installer's `stable`) cannot bring the undone version back on a later run of the installer. */
 const ROLLED_BACK = `${ENV}DMZ_IMAGE=${OLD.refs[1]}\n`;
+
+/** A made-up GHCR token: the tests look for it in every argument and every line of output. */
+const GHCR_SECRET = "ghp_f4k3t0k3nf0rth3upd4t3r0123456789";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -75,9 +81,21 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
   writeFileSync(join(deploy, ".env"), ENV);
   writeFileSync(join(root, "bin", "docker"), client(fakeDockerPort));
   chmodSync(join(root, "bin", "docker"), 0o755);
+  // The VM's checks (deploy/lib/verify.sh): the stand-in cosign at the checksum the lib pins, a token, and no way to download another cosign.
+  mkdirSync(join(deploy, "lib"));
+  mkdirSync(join(deploy, "bin"));
+  writeFileSync(join(deploy, "lib", "verify.sh"), verifyLibFor());
+  writeFileSync(join(deploy, "bin", "cosign"), FAKE_COSIGN, { mode: 0o755 });
+  writeFileSync(join(root, "ghcr-token"), `${GHCR_SECRET}\n`, { mode: 0o600 });
+  writeFileSync(join(root, "bin", "curl"), '#!/bin/sh\ncase "$*" in *sigstore*) echo "curl: the network is not here" >&2; exit 22 ;; esac\nexec /usr/bin/curl "$@"\n', { mode: 0o755 });
   const next = { ...NEW, ...target };
+  const digestOf = (image: { refs: string[] }) => image.refs.find((ref) => ref.includes("@sha256:"))?.split("@")[1] ?? "";
+  const signedFile = join(fake, "cosign-signed");
+  /** What the release's workflow signed: the image by its tag and its digest, at the tag of its version. */
+  const signedAsReleased = () => signature(COSIGN_IDENTITY(next.version), COSIGN_ISSUER, `${REPO}:v${next.version}`, digestOf(next));
+  writeSignatures(signedFile, [signedAsReleased()]);
   // A version that never answers is waited for; two seconds of that is enough here.
-  const wait = next.behaviour === "silent" ? { DMZ_UPDATE_WAIT_S: "2" } : {};
+  const wait = ["silent", "no-edge", "edge-other"].includes(next.behaviour ?? "") ? { DMZ_UPDATE_WAIT_S: "2" } : {};
   writeFileSync(join(fake, "state.json"), JSON.stringify({
     serial: 1, composeReadsPin: true, defaultImage: `${REPO}:latest`, dataVolume: "deploy_data", images: [OLD, next],
     containers: { dmz: { id: "dmz-1", image: OLD.id, status: "running", restarts: 0 }, caddy: { id: "caddy-1", status: "running" } },
@@ -94,7 +112,8 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
         // sbin: sha256sum is /sbin/sha256sum on macOS.
         PATH: `${join(root, "bin")}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, FAKE_DOCKER_DIR: fake,
         DMZ_STABLE_URL: `file://${join(root, "stable.json")}`, DMZ_NEWEST_URL: `file://${join(root, "newest.json")}`,
-        DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1", ...wait, ...options.env,
+        DMZ_UPDATE_POLL_S: "0", DMZ_UPDATE_WAIT_S: "120", DMZ_UPDATE_ENGINE_WAIT_S: "1", ...wait,
+        DMZ_GHCR_TOKEN_FILE: join(root, "ghcr-token"), FAKE_COSIGN_SIGNED: signedFile, FAKE_COSIGN_LOG: join(fake, "cosign.log"), ...options.env,
       },
     });
     return { ...result, said: result.stdout.trim().split("\n") };
@@ -102,8 +121,9 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
   const calls = () => (existsSync(join(fake, "calls.log")) ? readFileSync(join(fake, "calls.log"), "utf8").trim().split("\n") : []);
   /** The copies of the data an update made, oldest first: one Docker volume each. */
   const copies = () => readdirSync(join(fake, "volumes")).filter((name) => name.startsWith("deploy_data-before-update-")).sort();
+  const cosign = () => (existsSync(join(fake, "cosign.log")) ? readFileSync(join(fake, "cosign.log"), "utf8").trim().split("\n") : []);
   return {
-    root, deploy, fake, data, state, run, calls, copies,
+    root, deploy, fake, data, state, run, calls, copies, cosign, signedFile, signedAsReleased,
     setState: (patch: Record<string, unknown>) => writeFileSync(join(fake, "state.json"), JSON.stringify({ ...state(), ...patch })),
     env: () => readFileSync(join(deploy, ".env"), "utf8"),
     backup: () => {
@@ -127,6 +147,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const done = box.run();
     expect(done.status, done.stdout + done.stderr).toBe(0);
     expect(done.said).toEqual([
+      "Checking the signature of 0.1.151…",
       "Downloading 0.1.151…",
       "Stopping the server and copying its data aside…",
       "Starting 0.1.151…",
@@ -156,6 +177,23 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(calls.slice(calls.indexOf("compose stop"), calls.findIndex((call) => call.includes("--entrypoint cp"))).some((call) => call.includes("{{.State.Running}}"))).toBe(true);
   });
 
+  // The bots always run in the sandbox (2026-12-12-09, Q62): an install that opted out is put back by the installer first.
+  it("refuses an install whose bots were taken out of the sandbox, and changes nothing", () => {
+    for (const nobox of [
+      "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.nobox.yaml\n",
+      "DOMAIN=bots.example.test\nDMZ_BOT_BOX=0\n",
+    ]) {
+      const refused = install();
+      writeFileSync(join(refused.deploy, ".env"), nobox);
+      const run = refused.run([]);
+      expect(run.status, run.stdout + run.stderr).toBe(4);
+      expect(run.said.at(-1)).toBe("This install runs its bots without the sandbox. Run the install command again, which puts them in it, then run this again. Nothing was changed.");
+      expect(refused.env()).toBe(nobox);
+      expect(refused.copies()).toEqual([]);
+      expect(refused.calls()).not.toContain("compose stop");
+    }
+  });
+
   it("never moves an install whose bots run in the sandbox to an image without it, --allow-older or not", () => {
     const boxed = "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n";
     const refused = install();
@@ -163,7 +201,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     for (const args of [[], ["--image", NEW.refs[1]!, "--allow-older"]]) {
       const run = refused.run(args);
       expect(run.status, run.stdout + run.stderr).toBe(4);
-      expect(run.said.at(-1)).toBe("This install runs its bots in the sandbox, and 0.1.151 has none, so it would run them without it. Nothing was changed. To move to it anyway, first take the sandbox away: run the install command again with --no-sandbox (only on a server you alone sign in to), then run this again.");
+      expect(run.said.at(-1)).toBe("This install runs its bots in the sandbox, and 0.1.151 has none, so it would run them without it. Nothing was changed.");
     }
     expect(refused.env()).toBe(boxed);
     expect(refused.copies()).toEqual([]);
@@ -180,16 +218,17 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(plain.run().status).toBe(0);
   });
 
-  it("takes the sandbox's settings out of .env when a rollback puts back a version without the sandbox", () => {
+  // The bots always run in the sandbox (2026-12-12-09, Q62): a rollback to a version without it leaves the server stopped.
+  it("puts back a version without the sandbox, never starts it, and says to run the installer again", () => {
     const box = install({ env: ["PATH=/usr/bin", "DMZ_SERVER_IMAGE=1"] });
-    writeFileSync(join(box.deploy, ".env"), "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
+    const boxed = "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n";
+    writeFileSync(join(box.deploy, ".env"), boxed);
     expect(box.run().status).toBe(0);
     const back = box.run(["--rollback", "--yes"]);
-    expect(back.status, back.stdout + back.stderr).toBe(0);
-    expect(back.said).toContain("0.1.150 has no bots' sandbox, so its settings (compose.box.yaml) were taken out of .env: its bots run beside the server, as they did before. Run the install command again once you update to a version with the sandbox.");
-    expect(box.env()).not.toContain("compose.box.yaml");
-    expect(box.env()).toContain("COMPOSE_FILE=docker-compose.yml\n");
-    expect(box.state().containers.dmz).toMatchObject({ image: OLD.id, status: "running" });
+    expect(back.status, back.stdout + back.stderr).toBe(2);
+    expect(back.said).toContain("0.1.150 has no bots' sandbox, so it was not started: it would run them without it. The server stays stopped. Run the install command again, which installs a version with the sandbox.");
+    expect(box.env()).toContain("COMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
+    expect(box.state().containers.dmz?.status).not.toBe("running");
     // A version with the sandbox keeps its settings when it is the one put back.
     const kept = install({ env: ["PATH=/usr/bin", "DMZ_SERVER_IMAGE=1"] }, {});
     const state = kept.state();
@@ -207,9 +246,31 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const calls = box.calls().length;
     const again = box.run();
     expect(again.status).toBe(0);
-    expect(again.said).toEqual(["Downloading 0.1.151…", "This server already runs 0.1.151. Nothing to do."]);
+    expect(again.said).toEqual(["Checking the signature of 0.1.151…", "Downloading 0.1.151…", "This server already runs 0.1.151. Nothing to do."]);
     expect(box.calls().slice(calls).some((call) => /^(compose (stop|up)|run|volume (create|rm))/.test(call))).toBe(false);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
+  });
+
+  // Q235 (2026-12-12-09): the server's health is asked as Caddy reaches it, through the edge socket, and only
+  // {"ok":true} counts; a version that answers only on its own machine has lost the way in.
+  it("asks the new version's health through Caddy's socket, and takes nothing but {\"ok\":true}", () => {
+    const box = install();
+    expect(box.run().status).toBe(0);
+    const asked = box.calls().filter((call) => call.includes("/api/health\""));
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((call) => call.includes('--unix-socket "${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}" "http://localhost/api/health"'))).toBe(true);
+  });
+
+  it.each([["its edge socket is not there", "no-edge"], ["its edge socket answers something else", "edge-other"]])("rolls back a version when %s", (_, behaviour) => {
+    const box = install({ behaviour });
+    const failed = box.run();
+    expect(failed.status).toBe(1);
+    expect(failed.said.slice(-3)).toEqual([
+      "The update to 0.1.151 did not work: it did not answer within 2 seconds.",
+      "Putting back the version and the data from before the update…",
+      "Your server runs 0.1.150 again, with its data as it was before the update.",
+    ]);
+    expect(box.env()).toBe(ROLLED_BACK);
   });
 
   it("puts back the old image, its settings and the data when the new version never answers", () => {
@@ -266,6 +327,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const done = box.run();
     expect(done.status, done.stdout + done.stderr).toBe(0);
     expect(done.said).toEqual([
+      "Checking the signature of 0.1.151…",
       "Downloading 0.1.151…",
       "Stopping the server and copying its data aside…",
       "Starting 0.1.151…",
@@ -520,35 +582,54 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(kept.state().containers.dmz.image).toBe(NEW.id);
   });
 
-  it("moves an install the installer made with Caddy in the server's network to the current files, and back on rollback", () => {
+  // An install the installer made (2026-12-12-09, Q225): its Caddyfile is written again from install.env at each update,
+  // with the installer's own template and function, so the domain and the list of addresses survive it.
+  const installerInstall = (params = 'DOMAIN=bots.example.test\nACME_EMAIL=ops@example.test\nALLOWED_IPS="203.0.113.7 198.51.100.0/24"\nEDGE_AUTH_RATE_EVENTS=30\nEDGE_AUTH_RATE_WINDOW=1m\nEDGE_PAGE_RATE_EVENTS=1200\nEDGE_PAGE_RATE_WINDOW=1m\n') => {
     const box = install();
-    const oldCompose = `# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs.
-name: dmzbot
-services:
-  dmz:
-    image: \${DMZ_IMAGE:?run the installer again}
-  caddy:
-    image: caddy:2
-    network_mode: "service:dmz"
-`;
-    const oldCaddyfile = "{$DOMAIN} {\n\treverse_proxy 127.0.0.1:8799\n}\n";
-    writeFileSync(join(box.deploy, "compose.yaml"), oldCompose);
-    writeFileSync(join(box.deploy, "Caddyfile"), oldCaddyfile);
-    expect(box.run(["--check"]).stdout).toContain("It would also move Caddy to its own container");
-    // Under umask 000, as a root shell may have it: the files root starts from are still the owner's alone to change.
+    rmSync(join(box.deploy, "docker-compose.yml"));
+    writeFileSync(join(box.deploy, "compose.yaml"), "# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs.\nname: dmzbot\nservices: {}\n");
+    writeFileSync(join(box.deploy, "install.env"), params, { mode: 0o600 });
+    mkdirSync(join(box.deploy, "lib"), { recursive: true });
+    copyFileSync(join(ROOT, "deploy", "lib", "caddyfile.sh"), join(box.deploy, "lib", "caddyfile.sh"));
+    copyFileSync(join(ROOT, "deploy", "caddy", "Caddyfile.template"), join(box.deploy, "Caddyfile.template"));
+    writeFileSync(join(box.deploy, "Caddyfile"), "bots.example.test {\n}\n");
+    return box;
+  };
+
+  it("writes an installer's Caddyfile again from install.env, which it never writes, while Caddy is stopped with the server", () => {
+    const box = installerInstall();
+    const params = readFileSync(join(box.deploy, "install.env"), "utf8");
+    // Under umask 000, as a root shell may have it: the file root starts Caddy from is still the owner's alone to change.
     const done = box.run([], { umask: "000" });
     expect(done.status, done.stdout).toBe(0);
-    expect(done.said).toContain("Caddy moves to its own container, so HTTPS stays up whenever the server restarts on its own.");
-    for (const file of ["compose.yaml", "Caddyfile"]) expect((statSync(join(box.deploy, file)).mode & 0o777).toString(8), file).toBe("644");
-    expect((statSync(join(box.deploy, ".update")).mode & 0o777).toString(8)).toBe("700");
-    const compose = readFileSync(join(box.deploy, "compose.yaml"), "utf8");
-    expect(compose).not.toContain("network_mode");
-    expect(compose).toContain("- edge:/run/dmzbot");
-    expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toContain("reverse_proxy unix//run/dmzbot/http.sock");
+    const caddyfile = readFileSync(join(box.deploy, "Caddyfile"), "utf8");
+    expect(caddyfile).toContain("\nbots.example.test {\n");
+    expect(caddyfile).toContain("@blocked not remote_ip 203.0.113.7 198.51.100.0/24\n");
+    expect((statSync(join(box.deploy, "Caddyfile")).mode & 0o777).toString(8)).toBe("644");
+    expect(readFileSync(join(box.deploy, "install.env"), "utf8")).toBe(params);
+    expect((statSync(join(box.deploy, "install.env")).mode & 0o777).toString(8)).toBe("600");
+    // `compose stop` stops Caddy with the server, and `up` starts it on the new file: its admin API is off, so it reads it
+    // only when it starts.
+    expect(box.calls()).toContain("compose stop");
+    expect(box.calls()).not.toContain("compose restart caddy");
+    // A rollback puts back the Caddyfile from before, as it does the rest.
     expect(box.run(["--rollback", "--yes"]).status).toBe(0);
-    expect(readFileSync(join(box.deploy, "compose.yaml"), "utf8")).toBe(oldCompose);
-    expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toBe(oldCaddyfile);
-    expect(box.env()).toBe(ROLLED_BACK);
+    expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toBe("bots.example.test {\n}\n");
+  });
+
+  it("refuses an installer's install without its parameters or with one the Caddyfile cannot take, before stopping anything", () => {
+    for (const [prepare, says] of [
+      [(deploy: string) => rmSync(join(deploy, "install.env")), "This install has no install.env, lib/caddyfile.sh or Caddyfile.template beside it. Run the install command again, which writes them, then run this again. Nothing was changed."],
+      [(deploy: string) => writeFileSync(join(deploy, "install.env"), "DOMAIN=bots.example.test\nACME_EMAIL=ops@example.test\nALLOWED_IPS=203.0.113.7,198.51.100.0/24\n"), "ALLOWED_IPS in install.env is not a list of addresses like 203.0.113.7 198.51.100.0/24."],
+    ] as const) {
+      const box = installerInstall();
+      prepare(box.deploy);
+      const refused = box.run();
+      expect(refused.status, refused.stdout).toBe(4);
+      expect(refused.stdout + refused.stderr).toContain(says);
+      expect(box.calls()).not.toContain("compose stop");
+      expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toBe("bots.example.test {\n}\n");
+    }
   });
 
   it("says how to move this repository's docker-compose.yml when it still has Caddy in the server's network", () => {
@@ -603,6 +684,70 @@ services:
     expect(box.journal()).toBe(false);
   });
 
+  // 2026-12-12-09, NC-1 of Task 1: the data folder is a file system of DATA_QUOTA_GB. A restore that first copied the
+  // copy into a folder inside the data needed room for both, and failed from about half the quota on.
+  it("puts the data back over the data, so a rollback fits a data folder at about 70 % of its quota", () => {
+    const box = install({ behaviour: "silent" }, { quotaKb: 1000 });
+    writeFileSync(join(box.data, "attachments.bin"), "x".repeat(700 * 1024));
+    const before = tree(box.data);
+    const back = box.run();
+    expect(back.status, back.stdout).toBe(1);
+    expect(back.said.at(-1)).toBe("Your server runs 0.1.150 again, with its data as it was before the update.");
+    expect(tree(box.data)).toEqual({ ...before, "started-by.txt": "0.1.150\n0.1.150\n" });
+    expect(tree(box.backup())).toEqual(before);
+  });
+
+  it("when putting the data back stops partway: keeps the whole copy outside the quota, leaves the server stopped, and names --rollback", () => {
+    const box = install({ behaviour: "silent" });
+    writeFileSync(join(box.data, "attachments.bin"), "x".repeat(700 * 1024));
+    const before = tree(box.data);
+    // The copy does not fit once the data is gone (a disk that filled meanwhile): it stops partway.
+    box.setState({ quotaKb: 500 });
+    const failed = box.run();
+    expect(failed.status).toBe(2);
+    expect(failed.stdout).toContain(`Putting the data back from the Docker volume ${box.copies()[0]} stopped partway`);
+    expect(failed.said.at(-1)).toBe("Once the cause is fixed, ./update.sh --rollback puts the whole copy back again.");
+    expect(failed.stdout).not.toContain("To run the server on the data as it is");
+    expect(tree(box.backup())).toEqual(before);
+    expect(box.state().containers.dmz.status).toBe("exited");
+    expect(box.journal()).toBe(true);
+
+    box.setState({ quotaKb: 1000 });
+    const again = box.run(["--rollback", "--yes"]);
+    expect(again.status, again.stdout).toBe(0);
+    expect(again.said.at(-1)).toBe("Your server runs 0.1.150 again, with its data as it was before the update.");
+    expect(tree(box.data)).toEqual({ ...before, "started-by.txt": "0.1.150\n0.1.150\n" });
+  });
+
+  // The restore deletes the data before it copies: only a copy read whole and not empty may stand in for it.
+  it("puts nothing back from an empty copy: the data stays as it is, the server stays stopped, and the journal is kept", () => {
+    const box = install({ behaviour: "silent" }, { failRestore: true });
+    expect(box.run().status).toBe(2);
+    const left = tree(box.data);
+    for (const name of readdirSync(box.backup())) rmSync(join(box.backup(), name), { recursive: true, force: true });
+    box.setState({ failRestore: false });
+    const again = box.run(["--rollback", "--yes"]);
+    expect(again.status).toBe(2);
+    expect(again.stdout).toContain(`The data could not be put back from the Docker volume ${box.copies()[0]}`);
+    expect(again.stdout).toContain("Neither was changed: the data is as 0.1.151 left it, and the volume still holds the copy. The server is stopped.");
+    expect(tree(box.data)).toEqual(left);
+    expect(box.state().containers.dmz.status).toBe("exited");
+    expect(box.journal()).toBe(true);
+  });
+
+  it("leaves the data file system's lost+found where it is when it puts the data back over the data", () => {
+    const box = install({ behaviour: "silent" }, { failRestore: true, quotaKb: 1000 });
+    const before = tree(box.data);
+    expect(box.run().status).toBe(2);
+    // What e2fsck recovered after the copy was made: not the server's data, and not the restore's to delete.
+    mkdirSync(join(box.data, "lost+found"));
+    writeFileSync(join(box.data, "lost+found", "#1234"), "recovered");
+    box.setState({ failRestore: false });
+    const back = box.run(["--rollback", "--yes"]);
+    expect(back.status, back.stdout).toBe(0);
+    expect(tree(box.data)).toEqual({ ...before, "lost+found/#1234": "recovered", "started-by.txt": "0.1.150\n0.1.150\n" });
+  });
+
   it("names no version itself without a channel: it refuses and changes nothing", () => {
     const box = install();
     // A closed local proxy: were a default channel ever looked up, nothing would leave this machine.
@@ -619,9 +764,11 @@ services:
     const box = install();
     box.setState({ images: [{ ...OLD, refs: [`${own}@${id("1")}`] }, { ...NEW, refs: [`${own}@${id("2")}`, `${own}:v0.1.151`] }] });
     writeFileSync(join(box.deploy, ".env"), `${ENV}DMZ_IMAGE=${own}@${id("1")}\n`, { mode: 0o600 });
+    writeSignatures(box.signedFile, [signature(COSIGN_IDENTITY("0.1.151"), COSIGN_ISSUER, `${own}:v0.1.151`, id("2"))]);
     const done = box.run(["--version", "0.1.151"]);
     expect(done.status, done.stdout).toBe(0);
-    expect(box.calls()).toContain(`pull -q ${own}:v0.1.151`);
+    // The version asked for is verified as the tag it names, and what is downloaded is the digest that was verified.
+    expect(box.calls()).toContain(`pull -q ${own}@${id("2")}`);
     expect(box.calls().some((call) => call.includes(REPO))).toBe(false);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${own}@${id("2")}\n`);
   });
@@ -631,9 +778,10 @@ services:
     const box = install();
     box.setState({ images: [{ ...OLD, refs: [`${own}@${id("1")}`, "dmzbot-before-update:local"] }, { ...NEW, refs: [`${own}@${id("2")}`, `${own}:v0.1.151`] }] });
     writeFileSync(join(box.deploy, ".env"), `${ENV}DMZ_IMAGE=dmzbot-before-update:local\n`, { mode: 0o600 });
+    writeSignatures(box.signedFile, [signature(COSIGN_IDENTITY("0.1.151"), COSIGN_ISSUER, `${own}:v0.1.151`, id("2"))]);
     const done = box.run(["--version", "0.1.151"]);
     expect(done.status, done.stdout).toBe(0);
-    expect(box.calls()).toContain(`pull -q ${own}:v0.1.151`);
+    expect(box.calls()).toContain(`pull -q ${own}@${id("2")}`);
   });
 
   it("updates to a named version, and --check changes nothing", () => {
@@ -644,7 +792,7 @@ services:
     expect(existsSync(join(box.deploy, ".update"))).toBe(false);
     const done = box.run(["--version", "v0.1.151"]);
     expect(done.status, done.stdout).toBe(0);
-    expect(box.calls()).toContain(`pull -q ${REPO}:v0.1.151`);
+    expect(box.calls()).toContain(`pull -q ${NEW.refs[0]}`);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
   });
 
@@ -686,7 +834,7 @@ services:
     expect(stopped.said.slice(-2)).toEqual(["Interrupted.", "Nothing was changed."]);
     expect(box.journal()).toBe(true);
     expect(tree(box.data)).toEqual(since);
-    expect(box.calls().some((call) => call.includes(".dmz-restore"))).toBe(false);
+    expect(box.calls().some((call) => call.includes("cp -a /from/. /to/"))).toBe(false);
   });
 
   it("keeps the server as it is when an earlier update is left unfinished and the owner says keep", () => {
@@ -758,6 +906,7 @@ services:
     const [first] = box.copies();
     box.setState({ images: [...box.state().images, NEWER] });
     writeFileSync(join(box.root, "stable.json"), stableRecord("0.1.152", NEWER.refs[0]!, ["0.1.151"]));
+    writeSignatures(box.signedFile, [box.signedAsReleased(), signature(COSIGN_IDENTITY("0.1.152"), COSIGN_ISSUER, `${REPO}:v0.1.152`, id("3"))]);
     box.setState({ corruptCopy: true });
     expect(box.run().status).toBe(4);
     expect(box.copies()).toEqual([first]);
@@ -776,7 +925,7 @@ services:
     const done = box.run();
     expect(done.status, done.stdout).toBe(0);
     expect(done.said[0]).toBe("No version has been made stable yet, so this takes the newest release, 0.1.151.");
-    expect(box.calls()).toContain(`pull -q ${REPO}:v0.1.151`);
+    expect(box.calls()).toContain(`pull -q ${NEW.refs[0]}`);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
 
     const unreachable = install();
@@ -796,5 +945,117 @@ services:
     } finally {
       chmodSync(box.deploy, 0o755);
     }
+  });
+
+  // The VM only runs an image whose signature checked (2026-12-12-09, Task 5): by digest, against docker.yml at the tag of its
+  // release, and before the running server is touched. There is nothing to fall back to.
+  describe("the signature of the image it moves to", () => {
+    const unchanged = (box: ReturnType<typeof install>, run: ReturnType<ReturnType<typeof install>["run"]>) => {
+      expect(run.status, run.stdout + run.stderr).toBe(4);
+      expect(run.said.at(-1)).toMatch(/Nothing was changed\.$/);
+      expect(box.calls().some((call) => /^(pull|compose (stop|up)|run|volume create)/.test(call))).toBe(false);
+      expect(box.copies()).toEqual([]);
+      expect(box.env()).toBe(ENV);
+      expect(box.journal()).toBe(false);
+      expect(box.state().containers.dmz).toMatchObject({ image: OLD.id, status: "running" });
+    };
+
+    it("signs in, verifies the digest at the release's tag, and only then downloads and stops, never with the token in an argument", () => {
+      const box = install();
+      const done = box.run();
+      expect(done.status, done.stdout + done.stderr).toBe(0);
+      expect(box.cosign()).toEqual([`cosign verify --certificate-identity ${COSIGN_IDENTITY("0.1.151")} --certificate-oidc-issuer ${COSIGN_ISSUER} ${NEW.refs[0]}`]);
+      const calls = box.calls();
+      const login = calls.indexOf("login ghcr.io -u dmzbot --password-stdin");
+      expect(login).toBeGreaterThanOrEqual(0);
+      expect(login).toBeLessThan(calls.findIndex((call) => call.startsWith("pull")));
+      expect(calls.findIndex((call) => call.startsWith("pull"))).toBeLessThan(calls.indexOf("compose stop"));
+      expect(calls.find((call) => call.startsWith("pull"))).toContain(NEW.refs[0]);
+      expect([done.stdout, done.stderr, ...calls, ...box.cosign(), readFileSync(join(box.deploy, ".update", "update.log"), "utf8")].some((text) => text.includes(GHCR_SECRET))).toBe(false);
+    });
+
+    it("takes a version named by its number as the digest the tag has, never as the tag", () => {
+      const box = install();
+      const done = box.run(["--version", "0.1.151"]);
+      expect(done.status, done.stdout + done.stderr).toBe(0);
+      expect(box.cosign()).toEqual([`cosign verify --certificate-identity ${COSIGN_IDENTITY("0.1.151")} --certificate-oidc-issuer ${COSIGN_ISSUER} ${REPO}:v0.1.151`]);
+      expect(box.calls().find((call) => call.startsWith("pull"))).toContain(NEW.refs[0]);
+      expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
+    });
+
+    it("takes an image named by digest only with the version its signature is at, and checks it the same way", () => {
+      const box = install();
+      const nameless = box.run(["--image", NEW.refs[0]!]);
+      expect(nameless.status).toBe(4);
+      expect(nameless.said.at(-1)).toBe("An image named by digest needs the version it was released as: ./update.sh --image <image> --version X.Y.Z. Nothing was changed.");
+      expect(box.cosign()).toEqual([]);
+      const named = box.run(["--image", NEW.refs[0]!, "--version", "0.1.151"]);
+      expect(named.status, named.stdout + named.stderr).toBe(0);
+      expect(box.cosign()).toEqual([`cosign verify --certificate-identity ${COSIGN_IDENTITY("0.1.151")} --certificate-oidc-issuer ${COSIGN_ISSUER} ${NEW.refs[0]}`]);
+    });
+
+    it.each([
+      ["another release's workflow run (an older tag)", signature(COSIGN_IDENTITY("0.1.150"), COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["another workflow of this repository", signature("https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/release.yml@refs/tags/v0.1.151", COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["another repository's docker.yml", signature("https://github.com/someone-else/DmzBot/.github/workflows/docker.yml@refs/tags/v0.1.151", COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["a branch, not the release's tag", signature("https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/heads/main", COSIGN_ISSUER, `${REPO}:v0.1.151`, id("2"))],
+      ["another issuer", signature(COSIGN_IDENTITY("0.1.151"), "https://accounts.google.com", `${REPO}:v0.1.151`, id("2"))],
+      ["another digest", signature(COSIGN_IDENTITY("0.1.151"), COSIGN_ISSUER, `${REPO}:v0.1.151`, id("3"))],
+    ])("refuses an image signed with %s, and changes nothing", (_name, signedInstead) => {
+      const box = install();
+      writeSignatures(box.signedFile, [signedInstead]);
+      const refused = box.run();
+      unchanged(box, refused);
+      expect(refused.said.join("\n")).toContain("is not signed by this repository's docker.yml at v0.1.151, so it is not used.");
+      expect(refused.stdout).toContain("no matching signatures");
+      // Nothing is tried instead: not the tag, not another digest.
+      expect(box.cosign()).toHaveLength(1);
+    });
+
+    it("refuses an unsigned image named by tag as well, and --allow-older or --replace-local-build do not lift it", () => {
+      const box = install();
+      writeSignatures(box.signedFile, []);
+      for (const args of [["--version", "0.1.151"], ["--image", NEW.refs[1]!, "--allow-older"], ["--replace-local-build"]]) {
+        const refused = box.run(args);
+        unchanged(box, refused);
+      }
+    });
+
+    it("refuses when Docker is not given the token, or the token's file is not there, before checking anything", () => {
+      const box = install();
+      box.setState({ failLogin: true });
+      const denied = box.run();
+      unchanged(box, denied);
+      expect(denied.stdout).toContain("ghcr.io did not accept the token");
+      expect(box.cosign()).toEqual([]);
+      const missing = install();
+      const none = missing.run([], { env: { DMZ_GHCR_TOKEN_FILE: join(missing.root, "no-such-token") } });
+      unchanged(missing, none);
+      expect(none.stdout).toContain("There is no GHCR token at");
+      expect(missing.cosign()).toEqual([]);
+    });
+
+    it("does not use a cosign that is not the approved one, and cannot download another here", () => {
+      const box = install();
+      writeFileSync(join(box.deploy, "bin", "cosign"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const refused = box.run();
+      unchanged(box, refused);
+      expect(refused.stdout).toContain("could not be downloaded");
+      expect(readFileSync(join(box.deploy, "bin", "cosign"), "utf8")).toBe("#!/bin/sh\nexit 0\n");
+    });
+
+    it("refuses an install that has no lib/verify.sh, which the installer places, and does not skip the check", () => {
+      const box = install();
+      rmSync(join(box.deploy, "lib", "verify.sh"));
+      const refused = box.run();
+      unchanged(box, refused);
+      expect(refused.said.at(-1)).toContain("lib/verify.sh");
+    });
+
+    it("has no way to switch the check off, and leaves the Podman branch out of it", () => {
+      const script = readFileSync(SCRIPT, "utf8");
+      expect(script).not.toMatch(/DMZ_[A-Z_]*(NO|SKIP|DISABLE)[A-Z_]*VERIF/);
+      expect(script).toContain("sai no passo 5.2 da 14-26");
+    });
   });
 });

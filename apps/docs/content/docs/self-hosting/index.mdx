@@ -21,15 +21,9 @@ Today this does not work: the install step downloads the `dmzbot` package from n
 
 Running it again repairs the install. The server's row in **Devices** has **Update** (goes back to the old version if the new one doesn't start), **Uninstall** (your data stays) and **Reconnect**. On Linux, if the last screen asks for it, run `sudo loginctl enable-linger <you>` once on that machine so the server keeps running when neither you nor this app is signed in there. [Self-hosting in the repository](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/docs/self-hosting.md#from-the-desktop-app-with-no-terminal) lists every file it writes.
 
-## On a server, with one command
+## For a company, on a VM
 
-On a fresh Ubuntu 22.04 or 24.04 server (x86-64) with a domain name pointing at it, the installer checks the server, installs DmzBot with Docker under `/opt/dmzbot` and ends with HTTPS on your domain:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain bots.example.com
-```
-
-Add `--check` to only check the server; it changes nothing. Run the command again to update or repair, and `--uninstall` to stop the server while keeping your data. [Deploy on a VPS](/docs/self-hosting/deploy-vps#quick-start-one-command-on-your-own-domain) lists every check, the files it writes and how the first admin signs in.
+A company's DmzBot runs in server mode on a VM of its own. The company has its own address and an HTTPS edge with a web application firewall, the installer checks every image's signature, and the data is backed up encrypted every day. The installer comes as a signed package with each release. [Install for a company on a VM](/docs/self-hosting/deploy-vps) goes from a blank Ubuntu 24.04 VM to the owner's first sign-in.
 
 **Who needs it:** you need no licence to self-host for yourself or to run the core. A team or company needs the Server plan's licence only to run the business features in production: Installations and hosted sign-in, budgets, your own prices, your brand and seats (company sign-in is planned). The plan also connects your server to DmzBot for updates and backups. See [Who needs it](/docs/self-hosting/server-plan#who-needs-it).
 
@@ -50,7 +44,7 @@ Add `--check` to only check the server; it changes nothing. Run the command agai
 
 A code works once, for 10 minutes. `pnpm dmz pair` makes another, and `pnpm dmz devices` lists the paired devices. See [Deploy on a VPS](/docs/self-hosting/deploy-vps) for a server from scratch, and [Networking](/docs/self-hosting/networking).
 
-For a Linux service, the VPS guide covers [account setup](/docs/self-hosting/deploy-vps#before-you-start), [browser installation](/docs/self-hosting/deploy-vps#give-the-bots-a-browser-optional), and [unattended startup](/docs/self-hosting/deploy-vps#keep-it-running). Installing browser libraries as administrator still requires installing the browser in the service user's home. The service runs an installed, chosen release; upgrading it is an explicit step.
+To run DmzBot on a server for a company, use [Install for a company on a VM](/docs/self-hosting/deploy-vps).
 
 Stop the server before a filesystem backup. Application state under `.dmzbot` is only part of a complete backup: preserve the service user's engine credentials, browser state, and external workspaces too. See [Data and backups](/docs/self-hosting/data-and-backups).
 

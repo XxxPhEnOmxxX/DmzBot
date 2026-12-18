@@ -19,6 +19,14 @@ DmzBot under **＋ → Connect to another computer**.
 For server feature switches, defaults and configuration-file instructions, see
 [Feature switches](feature-flags.md).
 
+## For a company, on a VM
+
+A company's DmzBot runs in server mode on a VM of its own, installed from the
+release's signed package, behind its own HTTPS edge, with a daily encrypted
+backup: see [Install for a company on a VM](deploy-vps.md). That is the only way to run
+DmzBot on a server for a company. The ways in below are for your own computer
+and for development.
+
 ## From the desktop app, with no terminal
 
 If this computer can already sign in to the machine with SSH (a key in your
@@ -154,54 +162,11 @@ same way. If the Reach line says
 `✗ https://bots.example.com doesn't reach this server`, the tunnel points
 somewhere else. Fix that, then run `pnpm dmz account status` to check again.
 
-### Docker on your computer or home network
-
-From a checkout of the repository:
-
-```sh
-docker compose up -d --build                  # http://localhost:8080 on this machine
-docker compose exec dmz dmzbot pair      # a code, and a sign-in link for this machine's browser
-```
-
-To pair from other devices on the same network, publish the port there and
-name the address they use:
-
-```sh
-DMZ_BIND_ADDRESS=0.0.0.0 DMZ_PUBLIC_URL=http://192.168.1.20:8080 docker compose up -d
-docker compose exec dmz dmzbot pair      # Link http://192.168.1.20:8080/pair#code=…
-```
-
-Do this only on a machine behind your router. A machine with a public address
-would answer the whole internet over plain http. More options are in
-[the local Compose setup](../deploy/local/README.md).
-
 ### Docker with your own domain
 
-On a fresh Ubuntu 22.04 or 24.04 server (x86-64), one command checks the
-server, installs DmzBot under `/opt/dmzbot` and ends with HTTPS on your
-domain:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain bots.example.com
-cd /opt/dmzbot && sudo docker compose exec dmz dmzbot pair   # Link https://<DOMAIN>/pair#code=…
-```
-
-Add `--check` to only check the server. Running it again repairs;
-`sudo /opt/dmzbot/update.sh` updates, with a copy of the data first;
-`--uninstall` stops the server and keeps your data. The checks, the files it
-writes and what it contacts are in
-[Deploy on a VPS](deploy-vps.md#quick-start-one-command-on-your-own-domain).
-
-By hand, on any system with Docker:
-
-```sh
-git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot/deploy
-cp .env.example .env                          # set DOMAIN (and ENGINES)
-docker compose pull dmz && docker compose up -d
-docker compose exec dmz dmzbot pair      # Link https://<DOMAIN>/pair#code=…
-```
-
-Caddy gets the certificate. See [Docker (with HTTPS on your own domain)](#docker-with-https-on-your-own-domain).
+For a company, use [Install for a company on a VM](deploy-vps.md): Docker, a Caddy
+edge with a web application firewall, signed images and a daily encrypted
+backup, in server mode.
 
 ### Keep it running (a service)
 
@@ -217,149 +182,6 @@ shows a code. Get one with:
 ```sh
 pnpm dmz pair
 ```
-
-### Podman (rootless, as a service)
-
-> **Warning: this install isolates less than the Docker install.** The
-> server shares the machine's network (Podman's host network), so:
->
-> - Any port a bot or a tool opens on `0.0.0.0` is open on every interface
->   of the machine, including a VPS's public IP, whatever `--local` says.
->   Bots run unboxed, beside the data folder that holds the engines' logins.
-> - Bots can reach every loopback service on the machine: databases, other
->   apps' admin ports.
-> - Every local account and process on the machine counts as the owner on
->   the server's port, and can attach to Chrome's debugging port.
->
-> Use it on a machine only you sign in to, and put a host firewall in front
-> (`ufw`, `firewalld`) that lets in only what you mean to serve.
-
-It needs Linux and Podman 4.9 or newer. One command run as your own user,
-without `sudo`, installs the published server image as your user's systemd
-service:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/podman/install.sh | sh
-podman exec -it dmzbot dmzbot pair      # a code, and a sign-in link for this machine's browser
-```
-
-It writes a Quadlet unit, `~/.config/containers/systemd/dmzbot.container`,
-that runs the image pinned by its digest. systemd starts it again when it
-fails or stops answering its health check. It starts at boot once your user
-may run services without being logged in. The installer checks this and
-prints the one line to run as an administrator; it never runs `sudo` itself:
-
-```sh
-sudo loginctl enable-linger "$USER"
-```
-
-The server uses the host's network, as `pnpm dmz serve` does. It
-listens on `127.0.0.1:8799` only, and a program on this machine counts as its
-owner ([Loopback trust](#loopback-trust-owner-or-service)). Nothing is
-forwarded into a container. `--local` and `--lan` decide only which
-addresses the server's own port answers; they do not limit other ports (see
-the warning above). Options, given after `sh -s --`:
-
-| Option | Does |
-|---|---|
-| `--lan` | The server's port also answers other devices on this network, over plain http, and only from private addresses. Each device pairs. |
-| `--local` | Back to this machine only (the default). |
-| `--port N` | Another port, when 8799 is taken (webhooks use the next one). |
-| `--public-url URL` | The HTTPS address a tunnel or proxy in front of it serves, for pairing links. |
-| `--dir PATH` | Another folder for the data and settings (not a Docker install's folder). |
-| `--local-vm` | Also runs per-bot Linux desktops (**Local VM**) through your user's Podman (x86-64). See [Local VM desktops](#local-vm-desktops-on-the-podman-service). |
-| `--no-local-vm` | No Local VM desktops again (the default). |
-| `--uninstall` | Stops and removes the service. Keeps the data. |
-
-Running the command again repairs the install and keeps the version, the
-folder, the data and your settings. It restarts the server only when
-something changed. Without `--dir` it keeps the folder the service already
-uses; a `--dir` that names another folder is refused. It also refuses while
-`update.sh` is running, or after an update that did not finish: run
-`update.sh` first.
-
-| | Where |
-|---|---|
-| Data (chats, settings, engine logins) | `~/.local/share/dmzbot/data`, owned by your user on the host |
-| The server's settings | `~/.local/share/dmzbot/server.env`. Apply a change with `systemctl --user restart dmzbot` |
-| Log | `journalctl --user -u dmzbot -f` |
-| Status | `systemctl --user status dmzbot` |
-
-**Update.** `~/.local/share/dmzbot/update.sh` updates to the stable
-version (`--version X.Y.Z` for another, `--check` to only look). It is
-`deploy/update.sh`, as for Docker installs: it downloads the image by digest,
-stops the service, copies the data into a Podman volume and checks the copy,
-points the unit at the new image and restarts the service. Then it waits until
-the server answers and can still start bots. If it cannot, the old image and
-the copy of the data go back. `update.sh --rollback` goes back after an update
-that worked. Run it as your user, without `sudo`. The app's **Update server**
-button does not run it on this install yet: run `update.sh` yourself.
-When a rollback cannot find the old version by its digest, it names the
-copy it kept on this machine, `dmzbot-before-update:local`, in the
-unit and in `.env`. Running the installer again never downloads that name:
-it pins the copy by the digest it came with, or, when it has none, keeps
-it as it is and says so, until the next `update.sh`.
-
-**Uninstall.** Run the same command with `--uninstall`. The data stays.
-Some of its files can belong to the container's other user ids, so remove
-it through Podman: `podman unshare rm -rf ~/.local/share/dmzbot`. The
-copy of the data the last update kept is a Podman volume:
-`podman volume ls --filter label=com.dmzbot.role=update-backup`.
-
-**What rootless does not do.**
-
-- The bots' sandbox (bubblewrap) is off. The published server image does
-  not include bubblewrap, so bots run in the server's container, beside its
-  data, as with the Docker image. Use this install on a machine only you
-  sign in to. Bubblewrap itself can run in a rootless container, with the
-  repository's seccomp profile (`deploy/box/profiles/seccomp-dmz-home.json`)
-  and `/proc` left uncovered (`--security-opt unmask=/proc/*`). There the
-  box's self-check passes 31 of 32 checks; the kernel keyring stays
-  reachable. This install sets neither.
-- Chrome runs with `--no-sandbox` inside the container, as in every
-  container install, and the container is the boundary. It needs no other
-  flag: the built-in browser starts and loads pages.
-- No HTTPS of its own: put Caddy, a tunnel or Tailscale in front and pass
-  `--public-url`.
-- Per-bot Linux desktops (**Local VM**) need `--local-vm` (below). Without
-  it the server has no container runtime, and **Settings → Local VM** says
-  "Install a supported container runtime first" even with Podman running on
-  the machine. [deploy/podman](../deploy/podman/README.md) runs the full
-  stack, Caddy included, from a checkout.
-
-#### Local VM desktops on the Podman service
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/podman/install.sh | sh -s -- --local-vm
-```
-
-It starts your user's Podman socket (`systemctl --user enable --now
-podman.socket`), places the Podman client the server uses
-(`podman-remote` 5.8.3, checksum-pinned, in `~/.local/share/dmzbot/bin`)
-and mounts both into the service. Each bot's desktop is then a container of
-your user's Podman, beside the server's, and its folder stays in the data
-folder. It needs a DmzBot version that has `--local-vm` (update first), and
-does not work on SELinux hosts yet. Later runs keep it on; `--no-local-vm`
-takes it out and prints how to remove desktops still running. On a machine
-without outbound HTTPS to GitHub, name a copy of that client with
-`DMZ_INSTALL_PODMAN_REMOTE=/path/to/podman-remote`.
-
-The socket controls every container of your user, so run the service as a
-user that runs nothing else. Then, in **Settings → Local VM**, prepare the
-desktop image. Its base is pinned by digest
-(`docker.io/trycua/xfce-cua`); another image, such as
-`ghcr.io/trycua/linux`, cannot be swapped in. When Podman answers
-`rejected by policy` while preparing it, the machine's
-`/etc/containers/policy.json` (or `~/.config/containers/policy.json`) refuses
-images from `docker.io`: allow that registry there, then prepare again.
-
-Tested on Ubuntu 24.04 (x86-64, Podman 4.9.3), with
-`kernel.apparmor_restrict_unprivileged_userns=1`, and nowhere else yet.
-Other distributions with Podman 4.9 or newer (RHEL 9.4, or Podman 5 on
-Debian 13 and Fedora), SELinux hosts and ARM64 have not been tried.
-`--local-vm` was tried on that Ubuntu machine up to the server finding
-Podman (**Settings → Local VM** asks to prepare the image); preparing the
-image and opening a desktop through it have not been run there yet.
 
 ## Troubleshooting
 
@@ -423,8 +245,8 @@ the choices. DmzBot does not include engine CLIs (`claude`,
 `codex`, …); setup can install and sign in the supported ones. Run setup,
 engine sign-ins and the server as the same unprivileged user: engine
 credentials live in that user's home, not all under `.dmzbot`. For a
-Linux service, the [VPS guide](deploy-vps.md#before-you-start) covers the
-account, engines and browser libraries. After installing browser libraries
+company's VM, [Install for a company on a VM](deploy-vps.md) covers the engines and the
+browser. After installing browser libraries
 as administrator, run `pnpm dmz browser install` as the service user
 too.
 
@@ -464,8 +286,7 @@ too.
 Later: `pnpm dmz pair --label "Kitchen iPad"` for another device
 (`--phone` for one that may chat but not change settings), and
 `pnpm dmz devices` to see or sign them out. `dmzbot serve` is a
-plain foreground process. For unattended use, run `service install` (above)
-or follow the [systemd example](deploy-vps.md#keep-it-running). Restarting a
+plain foreground process. For unattended use, run `service install` (above). Restarting a
 service never downloads a new release on its own.
 
 ## External access without DmzBot services
@@ -533,7 +354,7 @@ To configure the connection:
 1. Point your chosen name's DNS **A** record at the server's public IPv4 address.
    Add **AAAA** only when IPv6 routes to the same server.
 2. Configure HTTPS with a reverse proxy such as Caddy. The Settings example uses
-   your actual app and webhook ports; the [supplied Caddyfile](../deploy/Caddyfile)
+   your actual app and webhook ports; the [supplied Caddyfile](../deploy/caddy/Caddyfile.template)
    is the reference. Keep DMZ listening on loopback, forward the original Host
    and proxy headers, and keep event streams unbuffered. Caddy needs incoming
    ports 80/443 for its usual certificate setup. For containers, follow the
@@ -554,86 +375,9 @@ app's managed phone endpoint.
 
 ## Docker (with HTTPS on your own domain)
 
-For a single rootless Podman engine running the server, Caddy, and per-bot
-desktops, see the optional [Podman full-stack recipe](../deploy/podman/README.md)
-for Windows/WSL2 and Linux x64. It is separate from the Docker deployment below.
-
-For local Docker Desktop or private Tailscale access without a public domain,
-use the [local Compose setup](../deploy/local/README.md). It defaults to
-`http://localhost:8080` and supports optional `.env` overrides.
-
-On Ubuntu, the [installer](deploy-vps.md#quick-start-one-command-on-your-own-domain)
-sets this up with one command, keeping the data in `/opt/dmzbot/data`.
-The rest of this section is the same setup by hand.
-
-One tenant = one container for the server plus Caddy for HTTPS.
-Requirements: Docker with Compose, a DNS name pointing at the machine, and
-ports 80/443 open.
-
-```sh
-git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot/deploy
-cp .env.example .env            # set DOMAIN
-docker compose pull dmz && docker compose up -d
-```
-
-That starts the image CI publishes on every `main` push
-(`ghcr.io/xxxphenomxxx/dmzbot:latest`; each release is also tagged `v…`,
-and the one our own Clouds have run for 48 hours is `stable`). Move to the
-stable version right away with `./update.sh`, which pins it by digest in
-`.env`. To build from your checkout instead: `docker compose up -d --build`. The
-build needs about 6 GB of memory: on a smaller server, add swap first or use
-the published image.
-
-Then sign the engine CLIs in **inside the container** (their logins live on
-the `data` volume, so they survive restarts and image upgrades) and mint a
-pairing code for your first device:
-
-```sh
-docker compose exec dmz claude                       # each CLI you listed in ENGINES
-docker compose exec dmz dmzbot pair             # prints a code, a link and a QR
-```
-
-Paste the link (`https://<DOMAIN>/pair#code=…`) into DmzBot under **＋ →
-Connect to another computer**, or open it in a browser, and it is paired; see "Using it from your computer" for what a session is. Webhook
-URLs (`https://<DOMAIN>/hooks/wh_…`) work without a session, and that is the
-base the app prints on new hooks because the stack sets
-`DMZ_WEBHOOK_PUBLIC_URL`.
-
-What the stack does, so you can adapt it:
-
-- [`Dockerfile`](../Dockerfile) builds the UI and the self-contained
-  server bundle, and runs them as an unprivileged user with `HOME=/data`.
-  `--build-arg ENGINES="…"` (or `ENGINES=` in `.env`) bakes engine CLIs
-  into the image.
-- [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) runs Caddy
-  in its own container. It reaches the server over two Unix sockets in a
-  shared in-memory volume (`DMZ_TUNNEL_SOCKET`, `DMZ_WEBHOOK_SOCKET`), so the
-  server never binds anything but loopback, and a request that comes through
-  Caddy is a remote one, as one through any proxy is. Caddy used to share the
-  server's network instead; then a server container restarted on its own (a
-  crash, `docker compose restart`, `stop dmz`) came back in a new network and
-  left Caddy refusing HTTPS in the old one while both showed healthy.
-- [`deploy/Caddyfile`](../deploy/Caddyfile) terminates TLS and forwards
-  the real `Host` plus `X-Forwarded-For`/`X-Forwarded-Proto`; the server's
-  own pairing is the login. It adds no password: a Caddy password would
-  refuse clients that send their own `Authorization` header. For a second
-  wall, use a tailnet or a firewall.
-
-Update with `git pull && ./update.sh`: it copies the data aside, starts the
-stable version, and puts the old version and the data back if the new one
-does not come up healthy ([what it does, step by step](deploy-vps.md#update)).
-A build from source updates with `git pull && docker compose up -d --build`.
-State (chats, routines, engine logins, paired sessions) is on the `data`
-volume; back that up.
-
-The published image installs the current Chrome for Testing whenever a new
-Stable ships. A build from source keeps the Chrome (and any `ENGINES`) it
-installed first, because those layers sit beneath the app and stay cached
-across code changes. To pick up the current ones, rebuild with a new tag:
-
-```sh
-docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) dmz && docker compose up -d
-```
+On a VM, DmzBot runs with Docker only for a company, in server mode: see
+[Install for a company on a VM](deploy-vps.md). It covers the files the installer writes,
+the edge, the data's own disk space, backups and updates.
 
 ## Running on a container platform (Railway, Render, Kubernetes, Cloud Run)
 
@@ -1445,7 +1189,7 @@ Then start with `serve --public-url https://your.domain` (or set
 `DMZ_PUBLIC_URL=https://your.domain`) so pairing links, and
 `DMZ_WEBHOOK_PUBLIC_URL=https://your.domain` so hook URLs, are printed with
 the public address. `serve` checks the address answers as this server and
-says so on its Reach line. [`deploy/Caddyfile`](../deploy/Caddyfile)
+says so on its Reach line. [`deploy/caddy/Caddyfile.template`](../deploy/caddy/Caddyfile.template)
 is the reference implementation.
 
 ## Opening a desktop from another device
@@ -2120,15 +1864,13 @@ own Clouds have run for 48 hours, named by the image tag `stable` and by
 server with the stable version; `DMZ_UPDATE_CHANNEL=newest` makes it follow
 every release instead.
 
-A server installed with the [installer](deploy-vps.md#quick-start-one-command-on-your-own-domain)
+A server installed with the [installer](deploy-vps.md#update)
 updates with `sudo /opt/dmzbot/update.sh`, which the installer puts there.
 Its admins can also press **Update server** under **Updates** on the server's own page in Settings (the first one, named after the server), which runs
 that same script on the server; a Docker checkout gets the button with
-`sudo deploy/update-runner.sh --install`. Until the bots' sandbox is on for
-self-hosted servers, a bot can ask for the same update, so the runner allows only
-the standard forward update, once per stable release, and never removes your own
-copy of the data. [How it works and
-what it can and cannot do](deploy-vps.md#from-the-app-update-server).
+`sudo deploy/update-runner.sh --install`. Anything that runs as the server's user
+can ask for the same update, so the runner allows only the standard forward
+update, once per stable release, and never removes your own copy of the data.
 
 ```sh
 cd deploy && git pull && ./update.sh                                    # Docker: copy the data, update, roll back on failure
@@ -2145,8 +1887,7 @@ is newer than the one it reports), and asks before it puts back data from an
 update an earlier run left unfinished.
 [Every step, the rollback and the exit codes](deploy-vps.md#update).
 
-The [fixed-prefix Linux npm service](deploy-vps.md#paths-a-and-c-unavailable-npm-service)
-is unavailable, because the project does not publish an npm package. For a foreground run
+The project does not publish an npm package. For a foreground run
 from a checkout, check out the tag of the release you want, then
 `pnpm install --frozen-lockfile && pnpm dmz serve`.
 

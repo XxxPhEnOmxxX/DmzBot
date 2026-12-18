@@ -11,7 +11,8 @@ import type { AppConfig } from "../config.ts";
 import { browserEngineAttachCdpUrl, browserProfilePartitionId, browserProfilePartitionTarget, builtInBrowserEnabled, DATA_DIR } from "../config.ts";
 import { BrowserRuntime, TransportError, attachesToChrome, browserRuntimeEnv, formatBrowserTiming, type BrowserSpawnSpec } from "../browser-runtime.ts";
 import { RelayTimeout, relay, relayCommand, relayFrame, relayInput } from "../browser-relay.ts";
-import { browserSteps } from "../browser-steps.ts";
+import { browserEvidence, browserSteps } from "../browser-steps.ts";
+import { ServerSteps } from "../browser/steps.ts";
 import { BrowserLive } from "../browser-live.ts";
 import { browserEgress } from "../browser/egress/registry.ts";
 import type { AgentNetworkHost } from "./agent-network.ts";
@@ -160,6 +161,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     egressPort: (key) => browserEgress.open(key),
     releaseEgress: (key, options) => browserEgress.release(key, options),
     egressNotice: (key) => browserEgress.takeNotice(key),
+    steps: new ServerSteps({ evidence: browserEvidence }),
     idleMs,
     language: deps.language,
     cloudDisplay: () => cloudDisplayWanted(cfg, host),

@@ -1,732 +1,334 @@
-# Deploy DmzBot on a VPS
+# Install for a company on a VM
 
-To keep DmzBot and its agents on your current computer and use a VPS only as a
-bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
-[published setup guide](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/apps/docs/content/docs/computers/byo-vps.mdx).
+Each company gets its own VM, and DmzBot runs there in **server mode**:
 
-From a blank Linux server to DmzBot running on it around the clock, reachable from your laptop, the desktop app and your phone, with your bots working while every laptop is closed. It assumes nothing beyond being able to open a terminal and paste commands. About twenty minutes, most of it waiting.
+- people sign in with their email address and password;
+- the owner invites the team;
+- everyone uses the web app at the company's `https://` address.
 
-## Quick start: one command on your own domain
+There is no pairing and no other way in, and you never install by piping a script from the internet into `sudo sh`.
 
-For a fresh Ubuntu 22.04 or 24.04 server (x86-64, at least 2 CPUs, 4 GB of memory and 20 GB of free disk) and a domain name whose A record already points at it:
+> **What protects the install**
+>
+> - A Caddy edge built for DmzBot: a web application firewall (Coraza with the OWASP Core Rule Set), a limit on attempts per address, HSTS, and an optional list of allowed addresses.
+> - Images published by this project and signed, and checked on the VM before they run.
+> - The bots, each in its box.
+> - An encrypted backup every day.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain bots.example.com
-```
+## What you need
 
-The installer ([`deploy/install.sh`](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/deploy/install.sh)) does path B below for you and ends with DmzBot answering at `https://bots.example.com`.
+- **A VM for the company.**
+  - Ubuntu 24.04 on x86-64, with at least 2 CPU cores and 3.5 GB of memory.
+  - Free disk for the data: at least 35 GB for the smallest data size (10 GB), or three times the data's size plus 5 GB. See [The data's own disk space](#the-datas-own-disk-space).
+  - Ports 80 and 443 free, and root on the VM.
+  - The installer checks all of this before it changes anything. When Docker or its Compose plugin is missing, `--install-docker` installs them.
+- **A domain name** for the company, such as `dmz.acme.example`, with an `A` record that points at the VM. On Cloudflare, set the record to **DNS only**: the edge gets its own certificate and must see each visitor's real address.
+- **An email address for the certificate authority** (`--acme-email`). The certificate authority writes there about certificate problems.
+- **A token to pull the images**, one per VM.
+  - Make it a classic GitHub token with only `read:packages`, from the account that can read this project's packages, and give it an expiry date.
+  - Write down when it expires: the VM stops getting updates on that day.
+  - Revoke it when you retire the VM.
+- **An `age` key pair for the backups.** The public key goes on the VM. The private key stays off it, with whoever will restore. To make one on your own computer, run `age-keygen -o dmzbot-acme.key`; it prints the public key, `age1…`.
+- **The owner's email address**: the first person to sign in.
+- **Optional:** the company's list of allowed addresses, and its mail server (SMTP) for sign-in codes and invitations.
 
-**It checks the server first, and changes nothing while it checks.** Each check that fails prints one sentence saying what to fix, and nothing is installed until all pass:
+## Download and check the package
 
-| Check | Passes when |
-|---|---|
-| Operating system | Ubuntu 22.04 or 24.04 |
-| Processor | x86-64, 2 cores or more |
-| Memory | 4 GB or more (8 GB suggested) |
-| Free disk | 20 GB or more, where the install and Docker keep their files |
-| Docker | Docker 24 or newer with the Compose plugin, running, not rootless |
-| Ports | 80 and 443 are free |
-| DNS | the domain resolves to this server's public address |
-| Outbound | HTTPS reaches the image registries (`ghcr.io`, `pkg-containers.githubusercontent.com`, Docker Hub), Let's Encrypt and `raw.githubusercontent.com` |
-| User namespaces | switched on, for the bots' sandbox |
-| Bots' sandbox | AppArmor is on with its tools, as it is on a stock Ubuntu |
-| Clock | within five minutes of the internet's |
-| Version | a DmzBot release to install was found |
+The installer comes as a package attached to each release, `dmzbot-deploy-<version>.tar.gz`. Its signature comes with it, `dmzbot-deploy-<version>.tar.gz.sigstore.json`, and the release's `SHA256SUMS.txt` lists both.
 
-To run only the checks, add `--check`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --check --domain bots.example.com
-```
-
-If Docker is missing, the installer asks before installing it with Docker's official script (`get.docker.com`); `--install-docker` says yes ahead of time. It installs nothing else on the server.
-
-**Then it installs** everything under one folder, `/opt/dmzbot` (`--dir` picks another):
-
-| Path | What |
-|---|---|
-| `compose.yaml`, `Caddyfile` | the same server-plus-Caddy setup as path B, Caddy in its own container reaching the server over a socket; written again on every run |
-| `.env` | your settings: `DOMAIN`, the pinned version (`DMZ_IMAGE`) and anything you add, such as [who may sign in with an email](self-hosting.md#sign-in-with-your-email). The installer keeps your lines |
-| `data/` | everything DmzBot stores: chats, bots, engine sign-ins, paired devices. Never touched once it exists |
-| `caddy/` | the HTTPS certificates |
-| `update.sh` | the update command, once this repository has it (see below) |
-| `compose.box.yaml`, `box/` | the sandbox's settings and the files that prepare the server for it |
-
-`update.sh` and the sandbox's files are this repository's own, taken from the tag of the version being installed so they match it, and from `main` only when that tag does not have them. The installer says which it used.
-
-It runs the newest release, pinned by its version; once a `stable` channel is published it follows that instead. If that version has no bots' sandbox, the checks (`--check` too) say so before anything is downloaded. It never runs `latest`, which follows every commit. It then waits until the server reports healthy and `https://bots.example.com` answers with a valid certificate, and prints the address.
-
-**The bots' sandbox.** A DmzBot version with the hardened profile runs every bot in a sandbox, away from the server's settings, keys and other bots' files, and Docker's defaults do not let a container build one. For such a version the installer prepares the server (a seccomp profile in `/etc/dmzbot` and an AppArmor profile in `/etc/apparmor.d`, the two the DmzBot connector installs), starts the server with the four security settings in `compose.box.yaml` (no `--privileged`, no added capability), and then runs the server's own self-check, which among other things confirms that a bot cannot read `config.json`. If a check fails that means a bot could reach something it must not, or that bots would not work, the installer names it and does not report success; so does a self-check that gives no answer, or a check the installer has never heard of. Five checks that are about neither (the kernel keyring, the sandbox's host name, the CPU list, a hosting provider's address, and reaching the public internet) only print a note. For a version without the hardened profile it says the sandbox is not there yet; run the install command again after updating to one that has it. `--no-sandbox` skips all of this, for a server only you sign in to on a host without AppArmor.
-
-**Sign in as the first admin** with a one-time link made on the server. Run in a terminal, the installer makes one and prints it when it finishes. It does not when its output goes anywhere else, such as a log, because whoever reads the link can sign in as the admin until it is used or expires. To make one yourself:
-
-```sh
-cd /opt/dmzbot && sudo docker compose exec dmz dmzbot pair --label "First admin"
-```
-
-Open the link it prints, or paste it into the desktop app under **＋ → Connect to another computer**. To sign in with an emailed code instead, run the installer with `--email you@example.com`.
-
-- **Update:** `sudo /opt/dmzbot/update.sh`, which backs the data up, checks the new version's health and puts the old one back if it fails. The installer places it once this repository has it and prints the command when it finishes; until then, running the install command again moves to the newest release. `update.sh` pins the version by digest in `.env`, and a later run of the installer keeps that pin.
-- **Repair:** run the install command again. It checks the server, rewrites its own files and leaves `.env` and `data/` alone. That also moves an install made before Caddy got its own container: Caddy then shared the server's network, and HTTPS went down whenever the server restarted without it.
-- **Stop:** `--uninstall` stops the server and removes its containers. It deletes nothing: your data stays in `/opt/dmzbot/data`.
-- **Every other command in this guide** that starts `docker compose` for path B works from `/opt/dmzbot`.
-- **What the installer contacts:** the registries and Let's Encrypt from the table, GitHub's release list, this repository's files on `raw.githubusercontent.com`, and `cloudflare.com/cdn-cgi/trace` to learn the server's public address for the DNS check. It sends no telemetry.
-- **Behind a load balancer or NAT** that forwards ports 80 and 443 to the server, set `DMZ_INSTALL_SKIP_DNS=1` to skip the DNS check.
-
-The installer also accepts the one-time code of a server connected to DmzBot. That offering is not available yet.
-
-Not on Ubuntu, or prefer to do it by hand? Use one of the three ways below.
-
-## Three ways in, by hand
-
-Three ways to make the server reachable are covered. Pick one; the rest of the guide is the same. The short version of every path, including `--lan` and your own cloudflared or proxy (`--public-url`), is at the top of [Self-hosting](self-hosting.md#pick-a-way-in); this guide adds the server setup around it.
-
-| | You need | Who can reach it | Best for |
-|---|---|---|---|
-| **A. Your own proxy or tunnel** (`serve --public-url https://…`) | HTTPS in front already (Caddy, nginx, your own `cloudflared`) | anyone with a pairing code, over HTTPS | a server behind a proxy or tunnel you run |
-| **B. Your own domain** (Docker + Caddy) | a domain name, ports 80/443 | anyone with a pairing code, over HTTPS | a permanent address you own |
-| **C. Your Tailscale network** (`serve --tailscale`) | Tailscale on the server and your devices | only your tailnet | the most private; nothing public at all |
-
-
-Whichever you pick, the login is the same: you **pair** each device once with a short code and it stays signed in. A session lasts 30 days; using it with half that or less left renews it to a full 30, up to 180 days from pairing (`DMZ_SESSION_TTL_DAYS` and `DMZ_SESSION_MAX_DAYS` change both numbers). There is no password.
-
-## Hetzner launch check (2026-09-07)
-
-The Hetzner check was done on a blank Hetzner CX43 (x86-64, Ubuntu 24.04), using
-Node 24.20.0 and Codex 0.153.4. The published 0.1.60 baseline was followed by
-local candidate fixes from this change; these results do not certify the
-unmodified published 0.1.60 package.
-
-The paired web UI completed a real GPT-6-Astra chat, two automatically
-scheduled routine runs, and a browser title/screenshot test. The browser
-needed the Ubuntu sandbox setup below. A full reboot restored the service
-and managed tunnel automatically; the existing paired device, bots, chats,
-and paused schedule remained available. A new real chat turn also succeeded.
-
-A stopped application-data backup restored with matching file hashes and
-SQLite integrity. The restored copy was not started; provider reauthentication
-and browser-login migration were not tested. Docker, Tailscale, ARM64, other
-providers, and capacity limits were outside this run.
-
-## What runs on a server, and what does not
-
-Runs fully on the server: every engine (Claude Code, Codex, Grok Build, custom ACP engines), chats, rooms, bot-to-bot coordination, routines, connected apps and custom MCP servers, webhooks, Company Brain, computer use on cloud or container computers, text-to-speech, and the web UI (the server serves it itself).
-
-Needs the desktop app instead: dictation and controlling the server's own desktop. Bots browse on a server too, once the browser engine is installed (below).
-
-## Before you start
-
-1. **A server.** Any Linux VPS: Ubuntu 22.04 or 24.04, 2 CPUs and 4 GB of RAM is plenty. You need `sudo` or root. Hetzner, DigitalOcean, Lightsail, a Mac mini in a cupboard: all fine.
-2. **Node 24 or newer, pnpm and a checkout of the repository** for paths A and C (`node --version`). DmzBot is not published on npm, so the `dmzbot` command is `pnpm dmz`, run in the checkout (`git clone https://github.com/XxxPhEnOmxxX/DmzBot`, then `pnpm install --frozen-lockfile`). On Ubuntu:
+1. Install cosign 3.1.6, checked against its published checksum:
 
    ```sh
-   curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs
+   curl -fsSLO https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+   echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  cosign-linux-amd64" | sha256sum --check
+   sudo install -m 755 cosign-linux-amd64 /usr/local/bin/cosign
    ```
 
-   Path B uses Docker instead and needs no Node on the host.
-3. **Your engine accounts.** Bots run on the same engine CLIs you use on your laptop, with your subscriptions. You sign them in on the server once, the same way.
-
-Connect to the server for everything below:
-
-```sh
-ssh root@YOUR_SERVER_IP
-```
-
-For paths A and C, use the same unprivileged Linux account for setup and the
-running service. The examples below use `dmzbot` with home `/home/dmzbot`. From an
-administrator shell, create it if it does not already exist, then switch to it:
-
-```sh
-sudo useradd --create-home --shell /bin/bash dmzbot
-sudo -iu dmzbot
-```
-
-The login shell also changes into `/home/dmzbot`; run setup there, not from `/root`.
-Run the `pnpm dmz` commands and engine sign-ins below in this account. Keep a separate
-administrator shell for system packages and systemd. If you already signed in as
-root, sign in again as `dmzbot`; those accounts have different homes and credentials.
-
-## Path A: your own proxy or tunnel
-
-You already have HTTPS in front of the machine: Caddy or nginx on the same host, or a tunnel you run yourself (for example your own `cloudflared`). Point it at `127.0.0.1:8799` and tell the server the address it is reached at. DmzBot provides no address, tunnel or account for this.
-
-```sh
-pnpm dmz setup          # once: choose AI access, connect, and choose a model
-pnpm dmz serve --public-url https://bots.example.com   # runs the server and prints the pairing link with a QR code
-```
-
-`setup` connects an AI provider. Use Codex's device-code option over SSH, or enter a hidden API key for a
-chat-only connection. More engines can be added later. See [CLI setup](cli-onboarding.md).
-
-The proxy must forward the real `Host` and `X-Forwarded-For`, so the server treats the traffic as remote: it still has to pair.
-
-Skip to "Install and sign the engines in".
-
-## Path B: your own domain, with Docker
-
-One container for the server plus Caddy for HTTPS at `https://bots.example.com`.
-
-The [installer](#quick-start-one-command-on-your-own-domain) does these steps for you on Ubuntu. Do them by hand on another system, to build your own image with `ENGINES`, or to see what it does.
-
-1. **Point a name at the server.** In your DNS provider add an **A record** (name `bots`, value the server's public IP). After a few minutes `ping bots.example.com` should answer with that IP. Ports 80 and 443 must be open; most providers open them by default.
-2. **Install Docker:**
+2. On the VM, download the package, its signature and `SHA256SUMS.txt` from the release.
+3. Check them before you run anything:
 
    ```sh
-   curl -fsSL https://get.docker.com | sh
-   docker compose version   # prints a version; if "command not found", log out and back in
+   sha256sum --check --ignore-missing SHA256SUMS.txt
+   cosign verify-blob \
+     --bundle dmzbot-deploy-<version>.tar.gz.sigstore.json \
+     --certificate-identity https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/release.yml@refs/heads/main \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+     dmzbot-deploy-<version>.tar.gz
    ```
 
-3. **Get the deploy files and set the name:**
+   cosign must answer `Verified OK`: DmzBot's own release workflow, run from its `main` branch, signed this package. If either check fails, do not run the package.
 
-   ```sh
-   git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot/deploy
-   cp .env.example .env
-   nano .env                # DOMAIN=bots.example.com ; ENGINES=@anthropic-ai/claude-code @openai/codex
-   ```
+The installer installs cosign 3.1.6 itself, after checking its checksum, and uses it on each image, `dmz` and `caddy`, before it starts them. The image is used only by the digest cosign checked, and only when this project's `docker.yml` workflow, at the release's tag, signed it (`https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/tags/v<version>`, issued by `https://token.actions.githubusercontent.com`). It refuses any other image, and no setting turns the check off.
 
-   `ENGINES` lists the engine CLIs baked into your image, separated by spaces. Change it later and rebuild if you add one.
+## Install
 
-4. **Start it:**
-
-   ```sh
-   docker compose pull dmz && docker compose up -d
-   ./update.sh              # move to the stable version (see "Update")
-   docker compose ps        # dmz "healthy", caddy "running"
-   ```
-
-   Caddy requests the certificate on its own; give it a minute. Then `https://bots.example.com` shows a page asking for a pairing code. That is correct: nothing works until you pair.
-
-In this path, every `pnpm dmz …` command below is run as `docker compose exec dmz dmzbot …` instead:
+Unpack the package and run the installer as root:
 
 ```sh
-docker compose exec dmz dmzbot pair --label "My MacBook"
+tar -xzf dmzbot-deploy-<version>.tar.gz && cd dmzbot-deploy-<version>
+sudo ./install.sh \
+  --domain dmz.acme.example \
+  --acme-email ops@example.com \
+  --ghcr-token-file ./ghcr-token \
+  --age-recipient age1… \
+  --owner-email owner@acme.example
 ```
 
-## Path C: only your Tailscale network
+The first install needs all five, plus `--domain`. A later run reads them from `install.env`, so it needs only what you want to change. Optional flags:
 
-From the administrator shell, install Tailscale on the server and sign in (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`). Enable HTTPS certificates for your tailnet once at https://login.tailscale.com/admin/dns (HTTPS Certificates), then run this from the `dmzbot` shell:
+- `--allowed-ips "203.0.113.0/24 198.51.100.7"`: only these addresses reach DmzBot. `--allowed-ips ""` lets everyone in again.
+- `--smtp-url-file ./smtp-url --smtp-from "DmzBot <dmz@acme.example>"`: they go together. The file holds one line, like `smtps://user:PASSWORD@smtp.example.com:465`. Write a `'` in the password as `%27` and a `\` as `%5C`.
+- `--backup-copy-command-file ./copy-command`, explained in [Back up](#back-up). `--backup-copy-command-file ""` stops copying.
+- `--install-docker` installs Docker when it is missing, without asking.
+- `--dir /opt/dmzbot` is where the install lives, and `/opt/dmzbot` is what this guide uses.
 
-```sh
-pnpm dmz serve --tailscale
-```
+Secrets never go on the command line, where any user of the VM can read them:
 
-Tailscale terminates HTTPS with its own certificate and the pairing link uses the server's MagicDNS name (`https://bots.tail1234.ts.net`). `serve` runs `tailscale serve` in the foreground, so the share ends when it stops. Only devices on your tailnet can reach it, which is a very good property for a server that can run tools.
+- The installer reads the token from a file (`--ghcr-token-file -` reads it from standard input), and the SMTP address and the copy command from files. It refuses a file that others on the VM can read: run `chmod 600` on it first. You can delete those files afterwards.
+- It keeps the token in `/etc/dmzbot/ghcr-token`, readable only by root, and signs in to `ghcr.io` with it through standard input.
+- It refuses an `age` private key (`AGE-SECRET-KEY-…`) without repeating it: only the public key, `age1…`, goes on the VM.
 
-## Give the bots a browser (optional)
+The installer does this, in order:
 
-Bots can browse on a server. Docker (path B) ships the engine and Chrome in
-the image. For paths A and C, install Linux system libraries once from the
-administrator shell:
+1. checks the VM, and changes nothing when a check fails;
+2. writes the installation's settings. `/opt/dmzbot/install.env` holds the domain, the certificate email, the list of allowed addresses, the edge's limits, the `age` public key and the name of the copy script. `/opt/dmzbot/.env` holds the images, the server's memory and CPU limits, the data's size and the SMTP address. Both are readable only by root;
+3. signs in to the image registry, then checks and pulls the images;
+4. prepares the host for the bots' box and writes the edge's `Caddyfile`;
+5. gives the data folder its own file system;
+6. sets up the record of the operator's access and the daily backup;
+7. starts the server and its edge;
+8. waits for the server to answer `{"ok":true}`, waits for the HTTPS address, and prints the owner's link.
 
-```sh
-sudo -H pnpm dmz browser install --with-deps
-```
+To repair an install, run the installer again with `--domain`. To only check the VM, add `--check`. To stop the server and keep the data, the settings and the backups, run `sudo ./install.sh --uninstall`.
 
-Then install the browser in the service account's home, from the `dmzbot` shell:
+### The data's own disk space
 
-```sh
-pnpm dmz browser install
-```
+The data folder is a file system of its own, of a fixed size, so a company that fills it cannot fill the VM. Whoever manages the server gets a warning at 80 %, and new uploads are refused at 95 %.
 
-The administrator's browser download is in a different home; it does not install
-the service account's browser. Both commands must finish successfully.
-
-On Ubuntu 24.04, AppArmor may also require [administrator sandbox setup](#ubuntu-2404-browser-sandbox).
-The one-click installer downloads the browser; it does not grant these OS permissions.
-
-Then turn the browser on under Settings → Computers, and per bot. Each bot
-gets its own isolated session whose logins persist across restarts.
-
-## Install and sign the engines in
-
-DmzBot does not install model engine CLIs. For paths A and C,
-install the engine you use in the service account, then sign it in. For example,
-from the `dmzbot` shell, for Claude:
-
-```sh
-npm install --global --prefix "$HOME/.local" @anthropic-ai/claude-code
-export PATH="$HOME/.local/bin:$PATH"
-claude
-```
-
-For Codex, use `@openai/codex` as the npm package and run `codex login --device-auth`
-to sign in from a headless server. Complete the CLI's account flow in your browser. Repeat only for the
-engines you use. For path B, run the installed CLI inside the container, for
-example `docker compose exec dmz claude`.
-
-Engine logins belong to the service user's home (for example `~/.codex` and
-`~/.claude`), separately from DmzBot's `~/.dmzbot`. Keep that home when
-restarting or upgrading. The systemd example below includes `~/.local/bin` in PATH.
-
-## Pair your first device
-
-`serve` already printed a pairing block when it started in a terminal (a service prints none into its log). For another device later:
-
-```sh
-pnpm dmz pair --label "Kitchen iPad"
-```
-
-```
-Pairing code   RR8Y-BLR6-H939   works once, until 10:59 · everything
-Link           https://bots.example.com/pair#code=RR8Y-BLR6-H939
-
-  Desktop app   ＋ → Connect to another computer, paste the link
-  Phone         scan with your camera or the DmzBot app
-```
-
-- **A browser:** open the link. The code is filled in; press **Connect**. That browser is paired for 30 days, renewed on use as above.
-- **The desktop app:** choose **＋ → Connect to another computer** and paste the link, or type the address and the code. The rail at the window's left edge switches between your own machine and every server you added.
-- **The phone:** scan the QR code from the iOS app's pairing screen, or paste the whole link into its address field. A code from `pair --phone` can chat, approve, and read; creating bots, changing models, and connecting apps stay with you in the server's UI.
-
-Worth knowing: a code works **once**, for **10 minutes** (`--ttl 24h` keeps it open up to a day, for a device you set up later; it is still single use, and a server restart ends every open code); the link only works on that address (typing the code by hand: open `…/pair` and enter it); five wrong codes in five minutes from one address lock pairing there for five minutes; `--phone` mints a code for a device that may chat and approve but not change settings or pair others.
-
-## Manage devices
-
-Every paired device is a session:
-
-```sh
-pnpm dmz devices               # id, device, scope, last seen, expires
-pnpm dmz devices revoke ID     # signs that device out and closes its stream at once
-pnpm dmz account status                # the address others use, and whether it answers as this server
-```
-
-## Keep it running
-
-`pnpm dmz serve` is a plain foreground process. **The hand-written systemd service of paths A and C is unavailable today:** it ran a `dmzbot` installed from npm, and the project does not publish that package. From a checkout, `pnpm dmz service install --public-url https://bots.example.com` (or `--tailscale` for path C) writes a systemd unit that runs the checkout and prints the `sudo` lines that install it; keep the checkout where it is. For a server that restarts on its own, use path B: the [one-command installer](#quick-start-one-command-on-your-own-domain) or Docker, which restarts on its own (`restart: unless-stopped`). A service is not a terminal, so `serve` writes no pairing code into the journal; mint one with `pnpm dmz pair` when you need it.
-
-**A start that stops and asks for a choice (exit code 78).** The unit that `service install` writes does not start it again
-(`RestartPreventExitStatus=78`), and neither does the unit the Podman installer writes. Docker Compose has no setting
-that leaves one exit code alone: under `restart: unless-stopped` it starts the container again, waiting longer each
-time (up to a minute). Each of those starts changes nothing and ends with the same line. To answer it on path B:
-
-```sh
-docker compose stop dmz
-docker compose run --rm dmz dmzbot doctor --data --recover registry-keep-rows   # the choice the log line names
-docker compose up -d
-```
-
-## Update
-
-A self-hosted server follows the **stable** channel: a released version that
-DmzBot's own Clouds have run for 48 hours first. The image tag `stable` and
-[`stable.json`](https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/channels/stable.json)
-name it. The tag `latest` follows every change on `main`; it is for trying
-things out, not for a server you rely on. **Check for updates** in the app
-compares your server with the stable version. To hear of every release as soon
-as it is published instead, set `DMZ_UPDATE_CHANNEL=newest` in the server's
-environment.
-
-### From the app: Update server
-
-On a Docker install, the server's admins can update it from **Settings →
-Updates → Update server**, in the desktop app or a browser. It runs the
-`update.sh` described below: the stable version, a copy of the data first, and
-the old version and its data back when the new one is not healthy. The app asks
-first (the server restarts, so anything running stops, and it says how many
-chats have a bot answering), shows "Updating the server…" while the server is
-away, reconnects by itself, then says which version it runs now, or that it
-went back and why. After 15 minutes without the server it says so, with the
-commands to see its log and to go back. In the desktop app, once the server is
-newer than the app, the same row offers the app's own update. With
-`DMZ_UPDATE_CHANNEL=newest` the app shows the command instead, because
-`update.sh` takes the stable version. A server on a build of main (the `latest`
-image, which a checkout runs when `.env` names no `DMZ_IMAGE`) gets no button:
-the app says so, with `sudo ./update.sh`, which moves it to the stable version
-once that is newer than the build.
-
-The installer sets this up, and every run of the installer refreshes it. In a
-checkout of this repository, add it from `DmzBot/deploy` (it needs
-systemd, and restarts the server once), and run the same command again after
-each `git pull`: until you do, the button runs nothing and the app shows this
-command.
-
-```sh
-git pull && sudo ./update-runner.sh --install
-```
-
-That places `/usr/local/sbin/dmzbot-update-runner`, the systemd units
-`dmzbot-update.path` and `dmzbot-update.service`, and root's folder
-`/var/lib/dmzbot-update`: root's own copy of `update.sh`, which is what
-the button runs, `request`, which the server's container writes, and `status`,
-which it reads and cannot write. One install per server: a second folder is
-refused until `--remove` on the first, and `--remove` for any other folder
-removes nothing. A checkout gets
-`docker-compose.override.yml` to mount the two (an override of your own, or a
-link, is left alone, and the script says what to add). `sudo
-./update-runner.sh --remove` takes it all away.
-
-**A checkout's owner decides what root runs.** The button's update runs as
-root, but in your checkout: its Compose files and `.env` decide what `docker
-compose up` starts. So whoever owns that folder can change what root runs
-when the app asks for an update. `--install` accepts a folder owned by root or
-by someone in the `docker` group (who can run anything as root through Docker
-already), and anyone else only with `--trust-folder-owner`. The folder, and
-every folder above it, may be changed by root and that owner only: not by
-everyone (unless it has its sticky bit, as `/tmp` does), and not by a group
-other than root's or the owner's own private group (the one Ubuntu and Fedora
-give each user, which their default umask makes new folders writable by). The
-runner checks all this again at every run, and runs nothing when it no longer
-holds; the refusal names the folder, its owner, group and mode, and the app
-shows it with the `--install` command. A fresh server installed with the
-installer passes as it is. On an update the
-app asked for, `update.sh` writes nothing through a link there (`.update`,
-`.env`, the Compose files and its temporary files), nor into a `.update` that
-belongs to anyone but you or the folder's owner; your own run of
-`./update.sh` uses links there as before.
-
-**Who can ask.** Only an admin's own signed-in session sees and presses the
-button; members never see it, and Clouds that DmzBot runs never show it. The
-request itself is a file in a folder of the server's user, and until the bots'
-sandbox is on for self-hosted servers, bots run as that user: anything running
-on the server as that user, a bot or a prompt injection included, can leave the
-same file. So the runner treats whoever asks as hostile. What any number of
-requests can cause:
-
-- For each stable image that is out, at most one update: the server stops, its
-  data is copied, the new version starts, and if it is not healthy the old
-  version and the copy come back. That stable image is then not tried again
-  from the app on this server until you run `./update.sh` yourself or another
-  stable image is out. So a compromised server can keep one stable release from
-  being tried from the app, by making it fail on purpose; whoever presses the
-  button is told, with the command to try it by hand. It is taken only when
-  the running image's own label is
-  not newer (never by the version the server says it runs; when the two
-  disagree nothing changes); a stable image that names the same version as the
-  running one under a new digest (a re-published image) is taken too.
-- At most three copies of the data: the two newest that updates from the app
-  made, and the last one your own run of `./update.sh` made, which an update
-  from the app never removes. While the next copy is made and checked, that is
-  about three times the data plus the new copy; `update.sh` refuses to start
-  when the disk has no room for it, and the app then says so, with the commands
-  to list and remove old copies (below).
-- Updates that stop the server at most once every four minutes. A run with
-  nothing to do stops nothing and does not count, and for five minutes the
-  same answer is given without asking GitHub or the registry again (when the
-  server's own check knows of a newer version, only GitHub is asked whether
-  the stable image changed); any two runs are at least 30 seconds apart. A run during which the server restarts
-  by itself counts as one that stopped it, so it can delay an admin's press by
-  up to four minutes.
-- Nothing while `/etc/dmzbot/policy.json` holds updates
-  (`"updates": "hold"`).
-
-It cannot choose a version, image, URL, flag or path, cannot downgrade or roll
-back (an update an earlier run left unfinished waits for you at a terminal), and
-cannot write the runner's status, `update.sh`, `.env` or the Compose files. So
-the most it can cause is one stop, copy and restart (and rollback, when the
-version fails here) per stable release, which the admins would have pressed for
-anyway.
-
-**Copies of the data.** An update asked for from the app keeps your own last
-copy and its own two newest ones. A run of `./update.sh` at a terminal removes all
-but its own once that one has been checked, as above. To see them:
-`docker volume ls --filter label=com.dmzbot.role=update-backup`; to remove one
-yourself: `docker volume rm <name>`.
-
-Without the runner (no systemd, a checkout, Podman) the app shows the
-command to run on the server instead.
-
-### Path B (Docker): one command, with a way back
-
-From `DmzBot/deploy`:
-
-```sh
-git pull && ./update.sh
-```
-
-`git pull` brings the current `update.sh` and `docker-compose.yml`; the server
-image comes from the stable channel, not from your checkout. An install that
-has no checkout, with its `compose.yaml`, `.env` and `data/` in one folder such
-as `/opt/dmzbot`, runs the same script on that folder:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/update.sh -o update.sh
-sudo bash update.sh --dir /opt/dmzbot
-```
-
-An install made with the installer (`deploy/install.sh`) already has `update.sh` in
-its folder: `sudo /opt/dmzbot/update.sh`.
-
-Until a first version has been made stable, `./update.sh` takes the newest
-release instead, as **Check for updates** does then.
-
-The data may be a Docker volume or a folder on the server; the copy keeps
-every file's owner and mode either way. The script then:
-
-1. Downloads the stable image, by its digest. If that fails it stops, and
-   nothing has changed. It also stops, changing nothing, when that version is
-   older than the one your server says it runs (see "From `latest` to stable"
-   below).
-2. Checks there is room for a copy of your data where Docker keeps its
-   volumes, stops the server, checks that it has stopped, and copies
-   everything under `/data` into a new Docker volume named for the update
-   (`deploy_data-before-update-20261110T120000Z`;
-   `dmzbot_data-before-update-…` for `/opt/dmzbot`). It then
-   compares the copy with the data, every file by checksum; a copy that does
-   not match is thrown away, the server is started again, and nothing has
-   changed. The copy from the update before is removed only after this one
-   has matched. The server is down from here until step 4; how long depends
-   on how much data there is.
-3. Writes the image into `.env` (`DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot@sha256:…`)
-   and starts it. An install the installer made while Caddy still shared the
-   server's network gets the installer's current `compose.yaml` and
-   `Caddyfile` here, as a run of the installer would write them (the rollback
-   puts the old ones back). For this repository's `docker-compose.yml`,
-   `git pull` brings the current one; `--check` says when it is needed.
-4. Waits, up to two minutes (`DMZ_UPDATE_WAIT_S` for longer), until the new server answers `/api/health`
-   steadily, says it is the new version, can still start a bot if it could
-   before (the server's own count of ready engines, `GET /api/health/engines`,
-   which a hardened server answers too; `dmzbot doctor` on a version
-   without it), and Caddy runs again.
-   If it does not, the new version's doctor runs on the data
-   (`dmzbot doctor --data --fix`: in the server's container while it is up,
-   else in a one-off one with the server stopped). When the doctor repaired
-   something, the new version is started once more and step 4 is tried again.
-   [What the doctor checks and repairs](self-hosting.md#the-doctor-checking-and-repairing-the-data).
-5. If any of that fails: puts back the data from the copy, `.env` and the old
-   image, starts the old version, and tells you what went wrong. Your server
-   is as it was before step 1, `.env` included, byte for byte. Only when `.env`
-   named a tag that moves (the installer's `stable`, `latest`, or no image at
-   all) does it now name the old version by its digest instead: that tag may
-   have moved since, and a later run of the installer would otherwise follow
-   it. `--rollback` does the same. The copy is put into a new folder inside the
-   data and checked there before it takes the data's place, so a restore that
-   fails (a full disk, say) leaves both the data and the copy as they were:
-   the server stays stopped, the update's journal is kept, and
-   `./update.sh --rollback` tries again once the cause is fixed.
-
-A closed terminal or a dropped SSH session does not stop an update: it carries
-on, and `deploy/.update/update.log` says how it ended. Each step is written to
-`deploy/.update/journal` before it starts. Ctrl-C undoes the update at once:
-before the new version starts, nothing has changed; after, the old version and
-its data are put back. When an update was cut short some other way (a reboot,
-a killed process), the next `./update.sh` keeps the new version if that is up
-and healthy. If it is not, it says which version and data going back would put
-back, and that everything made on the server since that update would be lost,
-and asks: `yes` goes back, `keep` leaves the server as it is (the copy stays
-for `--rollback`), and anything else, or no answer at all, changes nothing.
-Run again after a finished update, it says there is nothing to do. Two runs at
-once are refused.
-
-```sh
-./update.sh --check            # what would change; changes nothing
-./update.sh --version 0.1.151  # one released version instead of the stable one
-./update.sh --rollback         # the version and the data from before the last update
-./update.sh --allow-older      # go ahead although that version is not newer than the one running
-```
-
-`--rollback` is for an update that passed its checks and still turned out
-wrong. It asks first, because everything made since the update (chats, files,
-settings) is replaced by the copy; `--yes` answers for you. The copy is kept
-until the next update has made and checked its own. The script's own log is
-`deploy/.update/update.log`.
-
-| The script ends with | Meaning |
+| Setting | What it does |
 | --- | --- |
-| `0` | Updated, or already on that version |
-| `1` | The update failed; the old version and its data are back |
-| `2` | The old version or its data could not be brought back; read the last lines it printed, then `./update.sh --rollback` |
-| `3` | Another update is running |
-| `4` | Nothing was changed (could not download, not enough disk, the folder cannot be written, a question not answered `yes`, refused) |
-| `5` | Nothing was changed: the version asked for is older than the one running, or one of the two versions cannot be told; `--allow-older` goes ahead |
-| `130` | Interrupted with Ctrl-C before the new version started: nothing was changed, and the server was started again |
+| `DATA_QUOTA_GB` | The size of the data's file system, in GB: an ext4 image at `/var/lib/dmzbot/data.img`, mounted by systemd. When it is not set: the smaller of 50 and a third of the free disk after 5 GB, rounded down. Never below 10. |
+| `DATA_DISK` | A whole disk for the data instead, such as `/dev/sdb`. The installer formats **only an empty disk**, with no file system and no partitions. It refuses any other disk and says why. With `DATA_DISK`, the data's size is the disk's size, and `DATA_QUOTA_GB` is not used. |
 
-### From `latest` to stable
+Set them in the installer's environment, for example `sudo DATA_QUOTA_GB=80 ./install.sh …`. The installer writes the one it used to `/opt/dmzbot/.env`, and later runs use it.
 
-A server started from the `latest` image runs a build of `main`. Its image is
-labelled with the branch, not a version, so `update.sh` goes by the version the
-server itself reports, which is that of the release it was built after, or of
-the next one. Such a build may already hold changes made after that release,
-and may have written data in ways the release does not read. So `update.sh`
-moves it to stable only once the stable version is newer than the version the
-server reports; until then it says so and changes nothing (exit `5`). Nothing
-else is needed: the first `./update.sh` after a newer version is made stable
-moves the server onto it and pins it by digest. To move now anyway, run
-`./update.sh --allow-older`; the data is copied first, and `--rollback` puts
-the `latest` build and its data back.
+The installer refuses when the VM cannot hold the data:
 
-If you built the image yourself (`docker compose up -d --build`, with
-`ENGINES` baked in), `update.sh` refuses to replace it without being told to:
-keep updating with `git pull && docker compose up -d --build`, or move to the
-published image with `./update.sh --replace-local-build`. Building needs about 6 GB of memory:
-on a smaller server, add swap first or use the published image. Engines you install
-from **Settings → AI → Providers** live on the data volume and survive either way.
+- **With `DATA_QUOTA_GB`:** it needs free disk for **three times the data's size, plus 5 GB**. That covers the file system itself, the copy an update makes first, and a backup.
+- **With `DATA_DISK`:** it needs twice the disk's size, plus 5 GB, free beside the disk.
 
-### Paths A and C (unavailable: npm service)
+## The owner
 
-The fixed-prefix systemd service, `deploy/update-npm.sh` and the manual npm steps updated a `dmzbot` package from npm, and the project does not publish one, so they are unavailable today. For a checkout, update with `git pull && pnpm install --frozen-lockfile`, then restart the service or run `pnpm dmz serve` again. For a server that updates with a way back, use path B (above).
+At the end, the installer runs `dmzbot owner create --email` with the address you gave in `--owner-email`, and prints the owner's set-up link. The link appears **only in the terminal**, never in a log, and it works once, for one hour. The owner opens it, chooses a password, and is in.
 
-### How far behind a server may fall
+When the installer's output goes to a file or a pipe, it does not make the link, because a log must not hold a link that signs in as the owner. It prints the command below and says why.
 
-The desktop and phone apps are built to work with any server version that was
-the stable one within the last 90 days. An older server keeps running, but the
-app tells you it is behind, and newer features may not work until you update
-it. Update at least every 90 days.
+If the link expires or is lost before the owner signs in, make another one on the VM:
 
-Routines and queued work survive a restart. A teammate turn running at that moment runs again once at the next start, told to check what it already did, and the bot that asked for it is told. A person's own turn and a running routine are not run again: the conversation says it was interrupted. Update between runs where you can.
+```sh
+cd /opt/dmzbot && sudo docker compose exec dmz dmzbot owner create --email owner@acme.example
+```
+
+After the owner has signed in once, `owner create` refuses. Use `owner recover` instead, which gives the owner a one-hour link to set a new password:
+
+```sh
+cd /opt/dmzbot && sudo docker compose exec dmz dmzbot owner recover
+```
+
+## Email
+
+People get a code by email when they sign in, and invitations go by email too. Either give the installer the company's SMTP address (`--smtp-url-file` with `--smtp-from`), or let the owner set it up at `https://<domain>/configurar`. The installer keeps the address in `/opt/dmzbot/.env` and nowhere else, because it holds a password. The server sends mail only over TLS, except to a mail server on its own machine.
+
+### A local mailbox for tests
+
+A test install can use a local mailbox instead of a real mail server. A local mailbox is a program, such as [Mailpit](https://mailpit.axllent.org/), that accepts every message, delivers none, and shows them on a page. You read the codes and invitation links there and pass them on by hand.
+
+- The server accepts plain `smtp://`, with no TLS and no account, only for a loopback address.
+- The server runs in a container, where `127.0.0.1` is the container's own loopback and not the VM's. A mailbox listening on the VM's `127.0.0.1` is therefore not at `smtp://127.0.0.1:1025` for the server, and this guide gives no recipe that reaches it until the check on a real VM proves one. The [check by hand](verification/company-install.md#not-proven-outside-the-real-vm) lists it.
+- If you run a mailbox, read its page through an SSH tunnel, such as `ssh -L 8025:127.0.0.1:8025 <vm>`, and never open its port.
+- Never use it for a company's real install: no one would receive their codes.
+
+## Invite the team
+
+The owner invites people from **Settings → People** and chooses what each person may do with a profile from **Settings → Profiles**. The owner also decides who sees which bots. An invited person sets a password from the emailed link, then signs in with that password and the emailed code whenever DmzBot asks for one.
+
+## The edge
+
+Caddy holds the HTTPS certificate and runs in its own container. It is the only thing that listens on the internet; the server itself listens only inside its container, and Caddy reaches it over two sockets that the two containers share.
+
+The installer writes `/opt/dmzbot/Caddyfile` from this project's one template, `/opt/dmzbot/Caddyfile.template`, and `install.env`. `update.sh` writes it the same way, so the domain and the list of addresses survive an update.
+
+This project builds the Caddy image, with two modules at fixed versions:
+
+- **A web application firewall** (Coraza with the OWASP Core Rule Set). It blocks on sign-in, on webhooks (`/hooks/*`), on the public routes and on the pages, only records on the signed-in API, and stays off for the event stream, the app's files and the health check.
+- **A limit on requests per address**, with two levels. Sign-in, its code, recovery, unlock, accepting an invitation and the set-up links get the tight one. Everything else, except the app's files, gets a wide one against floods.
+
+Caddy runs in the host's network, so it sees each client's real address, IPv6 included, which the list of addresses and the limits need. Nothing is published by Docker: ports 80 and 443 obey the host's firewall (`ufw`, for example), which Docker no longer goes around. Allow both ports there, and 80 as well as 443, because the certificate is issued over 80.
+
+The limits are lines of `/opt/dmzbot/install.env`. Change a line and run the installer again with `--domain`: it writes the `Caddyfile` again and restarts Caddy.
+
+| Line in `install.env` | Default | What it limits |
+| --- | --- | --- |
+| `EDGE_AUTH_RATE_EVENTS` and `EDGE_AUTH_RATE_WINDOW` | `30` per `1m` | The tight level, per address. |
+| `EDGE_PAGE_RATE_EVENTS` and `EDGE_PAGE_RATE_WINDOW` | `1200` per `1m` | The wide level, per address. |
+| `ALLOWED_IPS` | none | The list of allowed addresses, in quotes and separated by spaces. Set it with `--allowed-ips`. |
+
+A company behind one shared address is one address to the edge, so size the limits for the whole company.
+
+The edge also:
+
+- sends HSTS;
+- ignores an `X-Forwarded-For` header sent from outside;
+- keeps Caddy's admin endpoint off;
+- when you give a list of allowed addresses, answers `403` to any address outside it.
+
+## Engines
+
+Install and update engines from **Settings → AI → Providers**, with **Install … here**. The engines go to the data folder, where the bots' box keeps them read-only, and they survive updates.
+
+Never install an engine under the service's home, for example with `npm install --prefix ~/.local`. While the bots' box is on, the server does not run programs from its home folder, because a bot can write there.
+
+On a server that runs outside Docker, install an engine as root under `/usr` instead, and put that `bin` folder on the service's `PATH`. For example:
+
+```sh
+sudo npm install --global --prefix /usr/local/lib/dmzbot-engines @anthropic-ai/claude-code
+```
 
 ## Back up
 
-Stop the server before copying its SQLite database: Ctrl-C for a foreground
-process, or `sudo systemctl stop dmzbot` from the administrator shell for
-the service above. Stop any engine processes and managed desktops still writing
-files you intend to back up.
+The installer puts `backup.sh` and `restore.sh` in `/opt/dmzbot`, installs `age` when it is missing, and turns on `dmzbot-backup.timer`. The timer runs `dmzbot-backup.service` as root once a day, at a random time within an hour, and a day the VM was off is made up at boot. See it with `systemctl list-timers dmzbot-backup.timer`.
 
-For paths A and C, this backs up application state (bots, chats, routines, tunnel
-credentials, and paired sessions). Run it from the service account's shell:
+Every day, `backup.sh` copies the company's data to `/var/backups/dmzbot`, readable only by root, encrypted to the `age` public key you gave at install:
 
-```sh
-umask 077
-backup_dir=$(mktemp -d "$PWD/dmzbot-backup.XXXXXX")
-tar czf "$backup_dir/dmzbot-data.tgz" -C "$HOME" .dmzbot
-chmod 600 "$backup_dir/dmzbot-data.tgz"
-```
+- **SQLite databases:** it copies each one with `sqlite3 .backup` from the running server, so the copy is whole even while people use it. It copies the other files as they are.
+- **Encryption:** it encrypts the archive with `age` before the archive touches the disk. The VM cannot read its own backups.
+- **What it keeps:** **7 daily** copies and, for each of the last **4 weeks**, the last copy of that week.
+- **Disk space:** before writing, it checks that the backups' partition has free space for at least what the data uses, plus 5 GB. If not, it writes nothing, keeps the copies it has, and fails with a message in the journal (`journalctl -u dmzbot-backup.service`).
+- **A copy off the VM:** with `--backup-copy-command-file FILE`, the installer keeps what the file says, byte for byte, as a script of root's alone, `/opt/dmzbot/backup-copy.sh`. After each backup, `backup.sh` runs it with the new file's path as `$1`, for example an `rclone copy "$1"` to the company's storage. A credential goes in a file the commands name, such as rclone's `--config`, never on their command line, where `ps` would show it. If the copy fails, the local file stays, and the run fails so you see it.
 
-A full backup also needs your engine credential/configuration paths, such as
-`~/.codex`, `~/.claude` and `~/.claude.json`, and browser session state under
-`~/.agent-browser` if used. Include the paths that exist for your installed CLIs,
-any configured home/data-directory overrides, and workspaces outside the app
-directory. These are not included in the command above.
-
-For path B, the whole `/data` volume includes the container's CLI homes. From
-`DmzBot/deploy`, stop the whole project before archiving, and start it
-again after; `deploy_data` is the default volume name, so use your actual
-volume name if you changed the Compose project:
+To run a backup by hand at any time:
 
 ```sh
-docker compose stop
-backup_dir=$(mktemp -d "$PWD/dmzbot-backup.XXXXXX")
-docker run --rm -v deploy_data:/data:ro -v "$backup_dir":/b alpine sh -c 'umask 077; tar czf /b/dmzbot-data.tgz -C /data . && chmod 600 /b/dmzbot-data.tgz'
-docker compose start
+sudo /opt/dmzbot/backup.sh
 ```
 
-To restore that archive, with the project stopped, replace what is in the
-volume with it (`dmzbot-backup.XXXXXX` is the folder the backup made):
+## Restore
+
+Bring the private key to the VM only for the restore. Pass it through standard input, so it never lands on the disk:
 
 ```sh
-docker compose stop
-docker run --rm -v deploy_data:/data -v "$PWD/dmzbot-backup.XXXXXX":/b:ro alpine sh -c 'find /data -mindepth 1 -delete && tar xzpf /b/dmzbot-data.tgz -C /data'
-docker compose start
+sudo /opt/dmzbot/restore.sh /var/backups/dmzbot/daily/dmzbot-2026-12-14.tar.age --identity-file - < dmzbot-acme.key
 ```
 
-With the installer, the data is the folder `/opt/dmzbot/data`. This backs
-it up, with `.env`, into an archive in `/opt/dmzbot/backups`, the whole
-project stopped and started again around it. The folder is `700` and the archive
-`600` whatever the server's umask or the folder's default ACLs, since the archive
-holds every chat, key and session:
+`--identity-file KEY` takes the key as a file instead. With `-`, the key is read from standard input and held only in memory.
+
+The restore does this, in order:
+
+1. Decrypts and checks the backup. A wrong key, or a file that is not a backup, changes nothing.
+2. Stops the server and puts the backup's data in place.
+3. **Ends every session the backup holds**, so everyone signs in again.
+4. Starts the server.
+
+The data it replaced is kept beside it, in `/opt/dmzbot/data.before-restore-<time>`. Remove that folder once all is well.
+
+If you give the key as a file, the restore deletes the file from the VM when it ends, whether it worked or not.
+
+If the sessions could not be ended, the server stays stopped, and the message gives the command that finishes the job.
+
+The workspace export in **Settings** is a different thing: it moves one workspace between servers, not the whole install.
+
+## Update
 
 ```sh
-cd /opt/dmzbot && sudo docker compose stop && sudo sh -c 'set -e; install -d -m 700 backups; f="backups/backup-$(date -u +%Y%m%dT%H%M%SZ).tgz"; (umask 077; tar --warning=no-file-ignored -czf "$f" data .env); chmod 600 "$f"'; sudo docker compose start
+sudo /opt/dmzbot/update.sh
 ```
 
-Copy the archive to another machine and keep it private.
-`--warning=no-file-ignored` keeps tar from listing the sockets in the data
-folder, which are not data: the server makes them again when it starts.
+The installer puts `update.sh` there. It takes the stable version, or one you name:
 
-To restore an archive, replace `backups/backup-20261110T153000Z.tgz` with its name.
-The data as it is now is moved aside to `data.before-restore`, and the archive's
-data takes its place, with its owner and permissions. An archive without a
-`data/` folder changes nothing:
+- `--version X.Y.Z` updates to that released version;
+- `--check` says what would change and changes nothing;
+- `--rollback` puts back the version and the data from before the last update. It asks first; `--yes` answers for you. What people wrote after that update is lost.
 
-```sh
-cd /opt/dmzbot && sudo docker compose stop && sudo sh -c 'set -e; tar -tzf backups/backup-20261110T153000Z.tgz data/ >/dev/null; rm -rf data.before-restore; mv data data.before-restore; tar -xzpf backups/backup-20261110T153000Z.tgz data'; sudo docker compose start
-```
+An update:
 
-Once DmzBot runs on the restored data, remove the old copy:
-`sudo rm -rf /opt/dmzbot/data.before-restore`. The restore leaves `.env` as
-it is. On a new server, install first with the same `--domain`, then restore.
+- checks the new image's signature, as the installer does, before it stops the running version;
+- changes only the server's image. The edge's image (`caddy`) changes when you run the installer again with `--version X.Y.Z`, which checks its signature too;
+- copies the data aside first, and checks the copy file by file;
+- reads `install.env` and writes the `Caddyfile` again from it, and never changes `install.env`;
+- starts the new version and waits until it answers and can still start bots;
+- goes back to the previous version and data when the new version does not answer.
 
-Each path B backup creates a fresh private folder in the current directory, so it
-cannot overwrite an older archive with more permissive access. Keep the
-archive inside that folder privately on another machine. Restore paths A and C
-with the server stopped, using the same paths and original ownership. After
-backup or restore, start the service with `sudo systemctl start dmzbot`.
-Stop and start the Docker project as a whole, as above, rather than `dmz` on
-its own.
+An update needs free disk for that copy of the data: see [The data's own disk space](#the-datas-own-disk-space). The **Update server** button under **Updates** in Settings runs this same script.
 
-## The rules the setup relies on
+## Operator access
 
-Read this before putting anything else in front of the server.
+Mega Dmz operates the VM, so it has technical access to the VM and therefore to the company's data. The installer sets up the record of that access before it starts the server, and `--uninstall` leaves it in place, because it is the VM's record and not DmzBot's:
 
-- The server only ever listens on loopback (`127.0.0.1:8799`). Never publish that port yourself. The tunnel, Caddy and Tailscale each reach it from the same machine; path B's Caddy, in its own container, reaches it over a Unix socket (`DMZ_TUNNEL_SOCKET`), and a request on that socket always counts as a remote one.
-- A request that arrives through a proxy or the tunnel is treated as remote and needs a session, whatever headers it carries. A proxy of your own (nginx, Traefik, Cloudflare Tunnel) must forward the real `Host` and add `X-Forwarded-For` and `X-Forwarded-Proto`, must not buffer the event stream, and must **not** rewrite `Host` to `127.0.0.1`.
-- Pairing is the login. Caddy adds no password: a `basic_auth` block would need variables neither Compose file passes to Caddy, the installer rewrites its `Caddyfile` on every run, and a password at Caddy would also refuse clients that send their own `Authorization` header. For a second wall, use path C or a firewall.
-- The session cookie is marked `Secure`; do not serve this over plain HTTP on the public internet.
-- The one thing a stranger can read is `/.well-known/dmzbot/environment` (the server's id, label, version, capabilities) and `/api/health` (only the app name). Everything else answers "pair this device".
+- **Every SSH sign-in**, in the SSH server's log. The installer keeps the journal on disk (`/etc/systemd/journald.conf.d/dmzbot.conf`: `Storage=persistent`), for 180 days and at most 1 GB. Read it with `journalctl -u ssh`.
+- **Every `docker exec`**, and every `docker compose exec`, by an `auditd` rule under the key `dmzbot-docker` (`/etc/audit/rules.d/dmzbot.rules`, which the installer loads and which watches each run of the `docker` client). Read it with `sudo ausearch -if /var/log/audit/audit.log -k dmzbot-docker -i`.
+
+Use `docker exec` only to run DmzBot's own commands, such as `dmzbot owner create`.
 
 ## Troubleshooting
 
+**The page never loads, or shows a certificate error.** Caddy could not get a certificate. Check that the name resolves to the VM, that the record is **DNS only**, and that ports 80 and 443 are open. For the reason, run `cd /opt/dmzbot && sudo docker compose logs caddy`.
 
-**The server does not start and says its data "was written by a newer DmzBot".** An older version was started on data a newer one had already changed, which happens when a version is put back without its data. Nothing was changed. Install the version the message names (or a newer one), or put back the copy of the data from before that update.
+**Everyone gets `403`.** The list of allowed addresses does not include the addresses people come from. Check the list in `/opt/dmzbot/install.env`.
 
+**The server does not start and says its data "was written by a newer DmzBot".** An older version was started on data that a newer version had already changed. Nothing was changed. Install the version the message names, or restore a backup made before that update.
 
-**Path B: the page never loads or shows a certificate error.** Caddy could not get a certificate. Check that the name resolves to the server and that ports 80 and 443 are open; `docker compose logs caddy` shows the reason.
-
-**"forbidden: pair this device to use the server remotely" / "this request came through a proxy".** Expected before pairing, and for tools that call the API without a session. Pair the device. Scripts send `Authorization: Bearer <token>` with the token from the pairing response instead of a cookie.
-
-**Pairing code refused.** It expired (10 minutes, or its `--ttl`) or was used. Mint a new one. "Too many wrong codes. Try again at 11:19." means wait until then.
-
-**More errors** (from the desktop's Connect to another computer sheet and the CLI's Reach line) are in the [troubleshooting table](self-hosting.md#troubleshooting).
-
-**A bot says the engine is not signed in.** Sign that engine in again on the server.
-
-**What does the server think it is?** `https://<address>/.well-known/dmzbot/environment` is public and shows its id, label, version and capabilities; `pnpm dmz account status` prints the same on the server.
-
-**Something else.** `journalctl -u dmzbot --since -10m` (or `docker compose logs dmz --tail 100`) shows the server's startup lines. Paste them with your question in the community channel.
+**Something else.** Run `cd /opt/dmzbot && sudo docker compose logs dmz --tail 100` to see the server's startup lines.
 
 ### Ubuntu 24.04 browser sandbox
 
-If Chrome reports `No usable sandbox!` and `sudo journalctl -k --since -10m`
-shows an AppArmor `DENIED` for `userns`, the browser download is installed but
-Ubuntu is blocking its sandbox. [Chromium documents this restriction](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md).
-Do not add `--no-sandbox` or disable `kernel.apparmor_restrict_unprivileged_userns` globally.
+In the installation this guide describes, the bots and their browser run inside the server's container, in the bots' box. The installer prepares the host for it with `deploy/box/prepare-host.sh`: it installs two profiles, a seccomp one (`/etc/dmzbot/seccomp-dmz-home.json`) and an AppArmor one (`dmz-home-narrow`, in `/etc/apparmor.d`), which let the container build the box's sandbox and nothing more. It changes no kernel setting and no Docker setting.
 
-For paths A and C, an administrator can allow only a trusted, root-owned Chrome
-copy. Find the service user's downloaded executable:
+If Chrome reports `No usable sandbox!` and `sudo journalctl -k --since -10m` shows an AppArmor `DENIED` for `userns`, Ubuntu is blocking the browser's sandbox. [Chromium documents this restriction](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md). Run `sudo sh /opt/dmzbot/box/prepare-host.sh` again and keep the `DENIED` line: the browser inside the box on Ubuntu 24.04 with `kernel.apparmor_restrict_unprivileged_userns=1` is [not yet proven on a real VM](verification/company-install.md#not-proven-outside-the-real-vm).
 
-```sh
-find /home/dmzbot/.agent-browser/browsers -type f -name chrome -executable
-```
+Do not add `--no-sandbox`, and do not turn `kernel.apparmor_restrict_unprivileged_userns` off for the whole VM.
 
-Use its actual `chrome-VERSION` directory in every path below; `VERSION` is a
-placeholder, not a fixed Chrome release. Copy the whole directory, including its
-libraries, to a new location that the service user cannot modify:
+On a server that runs outside Docker, an administrator can allow only a trusted copy of Chrome, owned by root:
 
-```sh
-sudo install -d -o root -g root -m 0755 /opt/dmzbot-browser
-sudo cp -R /home/dmzbot/.agent-browser/browsers/chrome-VERSION /opt/dmzbot-browser/
-sudo chown -R root:root /opt/dmzbot-browser/chrome-VERSION
-sudo chmod -R go-w /opt/dmzbot-browser/chrome-VERSION
-```
+1. Find the service user's downloaded executable:
 
-Save this as the root-owned `/etc/apparmor.d/dmzbot-chrome`, replacing
-`VERSION` with the same value. Keep the exact executable path: a wildcard under
-the writable service home would also allow replacement executables.
+   ```sh
+   find /home/dmzbot/.agent-browser/browsers -type f -name chrome -executable
+   ```
 
-```text
-abi <abi/4.0>,
-include <tunables/global>
+   Use its actual `chrome-VERSION` folder in every path below.
 
-profile dmzbot-chrome /opt/dmzbot-browser/chrome-VERSION/chrome flags=(unconfined) {
-  userns,
-}
-```
+2. Copy the whole folder, with its libraries, to a place the service user cannot change:
 
-Load the profile:
+   ```sh
+   sudo install -d -o root -g root -m 0755 /opt/dmzbot-browser
+   sudo cp -R /home/dmzbot/.agent-browser/browsers/chrome-VERSION /opt/dmzbot-browser/
+   sudo chown -R root:root /opt/dmzbot-browser/chrome-VERSION
+   sudo chmod -R go-w /opt/dmzbot-browser/chrome-VERSION
+   ```
 
-```sh
-sudo apparmor_parser -r /etc/apparmor.d/dmzbot-chrome
-```
+3. Save this as `/etc/apparmor.d/dmzbot-chrome`, owned by root, with the same `VERSION`. Keep the exact path: a wildcard under the service's home would also allow a replaced executable.
 
-Add the following line under `[Service]` in the systemd unit that `service install` writes, again using
-the exact installed version, then run `sudo systemctl daemon-reload` and
-`sudo systemctl restart dmzbot`:
+   ```text
+   abi <abi/4.0>,
+   include <tunables/global>
 
-```ini
-Environment=AGENT_BROWSER_EXECUTABLE_PATH=/opt/dmzbot-browser/chrome-VERSION/chrome
-```
+   profile dmzbot-chrome /opt/dmzbot-browser/chrome-VERSION/chrome flags=(unconfined) {
+     userns,
+   }
+   ```
 
-For a foreground server, export `AGENT_BROWSER_EXECUTABLE_PATH` to that same
-path in the `dmzbot` shell before starting `serve`. After a Chrome update, copy the
-new version and update both the AppArmor profile and service environment; the
-root-owned copy is not updated by the browser installer. Keep
-`kernel.apparmor_restrict_unprivileged_userns=1`.
+4. Load the profile:
+
+   ```sh
+   sudo apparmor_parser -r /etc/apparmor.d/dmzbot-chrome
+   ```
+
+5. Add this line under `[Service]` in the server's systemd unit:
+
+   ```ini
+   Environment=AGENT_BROWSER_EXECUTABLE_PATH=/opt/dmzbot-browser/chrome-VERSION/chrome
+   ```
+
+6. Run `sudo systemctl daemon-reload` and `sudo systemctl restart dmzbot`.
+
+After a Chrome update, copy the new version, then update both the profile and the unit.

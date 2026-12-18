@@ -1,7 +1,8 @@
 # Assembles a release by hand (ADR 0009, docs/releasing.md): from ONE commit it
 # requires green CI, builds and proves the Windows installer and the server
-# image, and leaves a draft prerelease. It never publishes: a person does, on
-# GitHub, and publishing creates the tag and starts docker.yml's image publish.
+# image, signs the provisioning package, and leaves a draft prerelease. It never
+# publishes: a person does, on GitHub, and publishing creates the tag and starts
+# docker.yml's image publish.
 name: Release
 
 on:
@@ -163,18 +164,54 @@ jobs:
   image:
     name: Server image
     needs: prepare
-    # docker.yml's publish job asks for packages: write, and GitHub refuses the
-    # call unless it is granted here. That job runs only on a published release.
+    # docker.yml's publish job asks for packages: write and id-token: write, and
+    # GitHub refuses the call unless they are granted here. That job runs only on
+    # a published release.
     permissions:
       contents: read
       packages: write
+      id-token: write
     uses: ./.github/workflows/docker.yml
     with:
       ref: ${{ needs.prepare.outputs.sha }}
 
+  deploy:
+    name: Provisioning package
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # cosign's keyless signature: the certificate names this workflow at the ref it ran from.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Pack, sign and check the provisioning package
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/deploy"
+          bash scripts/pack-deploy.sh "$VERSION" "$RUNNER_TEMP/deploy"
+          package="$RUNNER_TEMP/deploy/dmzbot-deploy-$VERSION.tar.gz"
+          cosign sign-blob --yes --bundle "$package.sigstore.json" "$package"
+          cosign verify-blob --bundle "$package.sigstore.json" --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$package"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: deploy-package
+          path: ${{ runner.temp }}/deploy/*
+          if-no-files-found: error
+          retention-days: 1
+
   assemble:
     name: Assemble the draft
-    needs: [prepare, ci, windows, image]
+    needs: [prepare, ci, windows, image, deploy]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -195,13 +232,18 @@ jobs:
         with:
           name: windows-release
           path: assets
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: deploy-package
+          path: assets
       - name: Refuse an unexpected file set, and write the checksums
         run: |
           cd assets
-          expected=$(printf '%s\n' "DmzBot-$VERSION-setup.exe" DmzBot-setup.exe | sort)
+          expected=$(printf '%s\n' "DmzBot-$VERSION-setup.exe" DmzBot-setup.exe "dmzbot-deploy-$VERSION.tar.gz" "dmzbot-deploy-$VERSION.tar.gz.sigstore.json" | sort)
           test "$(find . -type f -size +0 -printf '%P\n' | sort)" = "$expected" || {
             echo "::error::unexpected release files"; find . -type f -ls; exit 1; }
-          sha256sum "DmzBot-$VERSION-setup.exe" DmzBot-setup.exe | tee SHA256SUMS.txt
+          mapfile -t files <<<"$expected"
+          sha256sum "${files[@]}" | tee SHA256SUMS.txt
       - name: Create or update the draft
         env:
           SHA: ${{ needs.prepare.outputs.sha }}
