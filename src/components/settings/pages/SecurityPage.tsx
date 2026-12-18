@@ -1,9 +1,13 @@
-// Settings → Security (admin, server mode): who is asked for a code, which invitations are accepted, and the mail server.
+// Settings → Security (server mode): who is asked for a code, which invitations are accepted and the mail server (with
+// security.manage), and the released internal addresses (with agents.network).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { InternalAddresses } from "@/components/settings/InternalAddresses";
 import { SettingsGroup } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
+import { useIdentity } from "@/identity/use-identity";
+import { useCan, useServerGrants } from "@/lib/use-permission";
 import type { PolicyResponse, SmtpResponse, SmtpSettingsInput } from "../../../../shared/identity/types";
 import { identityGet, identityPatch, identityPost, identityPut } from "@/identity/identity-api";
 import { Panel } from "@/identity/Panel";
@@ -84,5 +88,10 @@ function MailServer({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
 
 export function SecurityPage() {
   const { ask, dialog } = useReauth();
-  return <><Policy ask={ask} /><MailServer ask={ask} />{dialog}</>;
+  // Hidden only where server mode says this person lacks it; the page itself only exists in server mode.
+  const identity = useIdentity();
+  const holdsSecurity = useCan("security.manage");
+  const security = identity.status !== "server" || holdsSecurity === true;
+  const network = useServerGrants("agents.network");
+  return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <InternalAddresses />}{dialog}</>;
 }

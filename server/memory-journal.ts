@@ -218,6 +218,11 @@ function enqueue(botId: string, entry: MemoryJournalEntry): void {
   });
 }
 
+/** Whether a change to this memory is recorded but its row has not reached the disk yet. */
+export function memoryJournalPending(botId: string): boolean {
+  return writeQueues.has(botId);
+}
+
 export async function flushMemoryJournal(botId: string): Promise<void> {
   await writeQueues.get(botId);
 }

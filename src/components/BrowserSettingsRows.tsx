@@ -107,32 +107,6 @@ export function BrowserIdleTimeoutRow() {
   );
 }
 
-/** Self-hosted servers only, for the owner: browserEngine.egress.localNetwork lets bots' browsers open this server's
- * own sites and its local network. DmzBot's own ports, cloud metadata and link-local addresses stay closed. */
-export function ServerSitesRow() {
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const owner = useCan("bots.trust", "server.manage");
-  const on = state.config?.browserEngine?.serverSites;
-  const { saving, error, save } = useConfigSave();
-  if (on === undefined || owner !== true || !builtInBrowserEnabled(state.config)) return null;
-
-  return (
-    <SettingRow
-      title={t("settings.browser.localSites")}
-      subtitle={t("settings.browser.localSitesPlain")}
-      message={error ? <p role="alert" className="text-danger">{error}</p> : null}
-    >
-      <Switch
-        checked={on}
-        aria-label={t("settings.browser.serverSites")}
-        disabled={saving}
-        onClick={() => void save({ browserEngine: { egress: { localNetwork: !on } } })}
-        className="disabled:cursor-wait disabled:opacity-50"
-      />
-    </SettingRow>
-  );
-}
-
 /** Owner-only unauthenticated SOCKS5 upstream for public destinations. The endpoint is write-only in the UI. */
 export function BrowserProxyRow() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);

@@ -91,3 +91,24 @@ describe("a room's queue names where a waiting member is busy", () => {
       .toEqual({ threadId: "own-chat" });
   });
 });
+
+describe("a room job's thread and who asked for it", () => {
+  const tasks = new Map<string, { laneAskedBy?: string }>();
+  const store = {
+    createTask: (_bot: string, title: string) => { const task = { threadId: `t${tasks.size}`, title }; tasks.set(task.threadId, {}); return task; },
+    workThread: () => undefined,
+    pinGroupCwd: () => undefined,
+    patchTask: (_bot: string, threadId: string, patch: { laneAskedBy?: string }) => { Object.assign(tasks.get(threadId)!, patch); },
+    botByThread: () => ({ id: "bot" }),
+    taskByThread: (_bot: string, threadId: string) => tasks.get(threadId),
+  } as unknown as Store;
+  const jobs = createRoomJobs({ store, coordinator: { active: () => [] }, cfg: {} as AppConfig, operations: () => [], speakerOf: () => undefined, laneRoomThread: () => undefined });
+  const room = { id: "r", name: "Studio" } as never;
+
+  it("remembers the person whose request opened it, and nobody when none is traced", () => {
+    const asked = jobs.openLane(room, "room-thread", "bot", { id: "lead", name: "Lead" }, "cut", "p_ana");
+    const untraced = jobs.openLane(room, "room-thread", "bot", { id: "lead", name: "Lead" }, "cut");
+    expect(jobs.laneAsker(asked.threadId)).toBe("p_ana");
+    expect(jobs.laneAsker(untraced.threadId)).toBeUndefined();
+  });
+});

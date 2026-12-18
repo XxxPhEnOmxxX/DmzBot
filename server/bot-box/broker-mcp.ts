@@ -11,6 +11,8 @@ import { listNames } from "../../shared/place-view.ts";
 import { onConfigSaved } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
 import type { McpServerApp } from "../mcp-server-app.ts";
+import { mcpConnector } from "../postiz/release.ts";
+import type { Connector } from "../safe-fetch.ts";
 import { serverLine } from "../server-lines.ts";
 import { botBox, type BoxBroker } from "./box.ts";
 import { brokerUrl } from "./broker.ts";
@@ -80,13 +82,14 @@ export function brokerRemoteMcp(
   // A turn starting on this conversation keeps its earlier grants alive (a long-lived engine process reuses them).
   broker.touchThread(turn.threadId);
   const out: Record<string, McpServerSpec> = {};
-  const grants: Record<string, { upstream: string; headers: Record<string, string>; mcpServer: string; mcpApp?: McpServerApp; allowed?: () => boolean; guarded?: true }> = {};
+  const grants: Record<string, { upstream: string; headers: Record<string, string>; mcpServer: string; mcpApp?: McpServerApp; allowed?: () => boolean; guarded?: true; connector?: Connector }> = {};
   const brokered: string[] = [];
   for (const [name, server] of Object.entries(custom)) {
     if (!("url" in server) || typeof server.url !== "string" || !NAME.test(name)) { Object.assign(out, withoutGuarded({ [name]: server })); continue; }
     const app = Object.values(server.headers ?? {}).some((value) => value !== "") ? null : appFor?.(name, server.url);
     const allowed = (server as GuardedMcp)[MCP_CALL_CHECK];
-    grants[mcpGrantName(name)] = { upstream: server.url, headers: { ...server.headers }, mcpServer: name, ...(app ? { mcpApp: app } : {}), ...(allowed ? { allowed, guarded: true as const } : {}) };
+    const connector = mcpConnector(name);
+    grants[mcpGrantName(name)] = { upstream: server.url, headers: { ...server.headers }, mcpServer: name, ...(connector ? { connector } : {}), ...(app ? { mcpApp: app } : {}), ...(allowed ? { allowed, guarded: true as const } : {}) };
     brokered.push(name);
   }
   const key = conversation(turn);

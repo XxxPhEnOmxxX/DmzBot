@@ -2,6 +2,8 @@
 
 > **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 3.2 (“o app local continua funcionando em todos eles”). O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
 
+> **Emendada em 2026-12-18** (mudanças 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54): o item 5.1 ganha duas exceções por endereço exato e a prévia do bot na própria caixa (itens 5.5 a 5.8). Origem: [endereços internos liberados](../../changes/decisions.md#enderecos-internos-liberados) e [prévia do bot](../../changes/decisions.md#previa-do-bot).
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -63,10 +65,16 @@ Vale só no modo servidor (`DMZ_MODE=server`). O modo local não muda.
 
 ### 5. Rede dos agentes
 
-1. Um agente nunca alcança loopback, rede privada, link-local, metadados de nuvem ou endereço reservado, no egress-gate da caixa, no gate do navegador e nas URLs que o servidor busca por pedido de conteúdo de fora. Nenhuma política abre um bloqueio fixo.
+1. Um agente nunca alcança loopback, rede privada, link-local, metadados de nuvem ou endereço reservado, no egress-gate da caixa, no gate do navegador e nas URLs que o servidor busca por pedido de conteúdo de fora. Nenhuma política abre um bloqueio fixo; só os itens 5.5 a 5.8 abrem, e só o que descrevem.
 2. A política “Acesso à internet dos agentes” tem dois modos, **Livre** (padrão, com registro dos destinos por 90 dias) e **Só destinos permitidos**, e exige `agents.network`. A lista por bot só restringe, e uma lista nunca amplia.
 3. A política vale para o que o agente faz. As buscas do servidor têm só os bloqueios fixos.
 4. A mudança da política e cada negação vão para a Auditoria, no grupo novo `agents`.
+5. Quem tem `agents.network` pode liberar um **endereço exato** (esquema, host e porta), sem faixa nem curinga, em uma de duas listas, ambas vazias no começo. Cada inclusão, troca e retirada vai para a Auditoria, no grupo `agents`. Ao salvar, o servidor resolve o nome e grava os endereços IP; a cada conexão e a cada redirecionamento, todos os endereços resolvidos têm de estar entre os gravados, senão a conexão é recusada até alguém salvar a entrada de novo. A lista é lida a cada conexão.
+   - **Aplicativos:** vale só para a entrada `postiz` que o cartão do administrador gerencia, com o login ou a chave de quem for, no endereço configurado nela, nas buscas do servidor e no broker. Nunca vale para outro servidor MCP, inclusive o próprio de uma pessoa no mesmo endereço, nem para o navegador, o e-mail ou o vídeo.
+   - **Sites para o navegador dos bots:** vale só no portão do navegador. O portão é SOCKS e vê host e porta, não o esquema; o esquema da entrada só é conferido em Aplicativos.
+6. A exceção abre apenas as classes rede privada, loopback e própria máquina. Nunca se liberam: metadados de nuvem, link-local, endereços reservados, `fdaa::/16` (a rede privada de outros clientes do Fly), as portas do próprio DmzBot e as portas 2375, 2376 (Docker), 5432, 3306, 6379, 27017, 9200 (bancos de dados) e 2019 (Caddy). Um banco em porta incomum não se detecta; a proteção é o endereço exato.
+7. O egress-gate da caixa (o shell do bot) não recebe exceção nenhuma.
+8. **Prévia do bot** (2026-12-17-54): no portão do navegador, `localhost:porta` alcança a caixa do próprio bot, pela conversa do turno ou do visor de quem tem o controle, por um canal interno. Nunca alcança o servidor nem a internet, não abre porta no host, só vale para as portas 1024 a 65535 menos as que a caixa usa, e fica de fora do navegador dividido entre bots e do OpenCode usado por várias pessoas. Uma entrada da lista de Sites do mesmo `localhost:porta` vale mais que a prévia.
 
 ### 6. Rotinas e webhooks têm autor
 
@@ -80,6 +88,8 @@ Rotinas e webhooks gravam `createdBy` (a chave `p_` da ADR 0011) e rodam com a a
 - **Caixa opcional no modo servidor, com aviso.** Deixaria o shell do bot ler `identity.db` e as chaves. Contradiz a Q62.
 - **Servidor em Windows e macOS, sem caixa.** Recusada pela Q62: sem a caixa não há como separar as pessoas que usam o mesmo servidor.
 - **Aceitar login por assinatura na caixa.** O arquivo de login é legível pelo shell do bot, e a conta é de uma pessoa usada por todas. Recusada pela Q115.
+- **Uma lista única de endereços liberados.** Abriria o Postiz a qualquer página e a qualquer conector. Recusada na decisão de 2026-12-17.
+- **Publicar o Postiz num endereço público com login, sem exceção.** Continua possível, mas obriga a expor um serviço interno.
 - **Política de rede só por lista, sem modo Livre.** Quebraria os bots de quem ainda não sabe o que precisa alcançar. O modo Livre registra os destinos para que a lista possa ser feita depois.
 - **Migrar rotinas e webhooks sem autor para o dono do bot.** Daria a um item antigo a autoridade de quem nunca o pediu. Como não há instalação no modo servidor (Q122), nasce pausado e alguém o assume.
 
@@ -94,6 +104,8 @@ Rotinas e webhooks gravam `createdBy` (a chave `p_` da ADR 0011) e rodam com a a
   - O token do broker vale à vontade para o shell do próprio bot até o fim do processo ou do turno. O limite por pessoa é da 2026-12-14-02.
   - Uma recusa acumulada no turno se perde se o processo morrer antes de gravar a linha.
   - No modo Livre, um agente alcança qualquer endereço público.
+  - Uma página pública aberta no navegador de um bot pode mandar requisições a um site liberado na lista de Sites (CSRF). O usuário aceitou o risco em 2026-12-17.
+  - Um bot induzido pode agir no site liberado; uma entrada em loopback fica aberta a quem ocupar a porta depois; um site https de CA interna é recusado sem `NODE_EXTRA_CA_CERTS`.
   - O conteúdo de fora que induz uma ação é da 2026-12-13-13. Até lá, o limite é a autoridade do turno e o cartão de aprovação.
   - Um cliente que lia o servidor pelo loopback sem sessão deixa de ler. O único conhecido é o conector DmzBot de `GET /api/seats`, cuja retirada é da 06.
 - **Segurança:** fecha os riscos que a ADR 0010 deixou para a 05 (a regra `service` e a escalada pelo agente) e a C1 da 07. A Auditoria ganha o grupo `agents`, sem conteúdo de conversa, chave, e-mail nem caminho de URL.

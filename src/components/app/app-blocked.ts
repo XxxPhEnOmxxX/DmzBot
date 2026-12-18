@@ -9,6 +9,8 @@ const BLOCKED_KEY: Record<AppBlockedReason, LocaleKey> = {
   "apps-off": "app.blocked.appsOff",
   "too-large": "app.blocked.tooLarge",
   unavailable: "app.blocked.unavailable",
+  "not-yours": "app.blocked.notYours",
+  disconnected: "app.blocked.disconnected",
 };
 
 export function appBlockedLine(reason: AppBlockedReason, server?: string, sent?: string): string {

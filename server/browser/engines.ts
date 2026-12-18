@@ -377,6 +377,11 @@ export class RuntimeRouter {
     return this.#chrome.service.driver(session);
   }
 
+  /** Whether a person has a view of a Chrome-engine session's browser open now. */
+  watched(session: string): boolean {
+    return this.#chrome.service.watched(session);
+  }
+
   working(session: string): boolean {
     return this.#chrome.service.working(session) || this.#old.working(session);
   }

@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROOM_VIEW_ONLY, type AppPayload } from "../../shared/app.ts";
 import { BOT_HTML_CSP } from "../../shared/app-frame/csp.ts";
 import { CSP_META_PREFIX } from "../../shared/app-frame/document.ts";
-import { createChatApps, type ChatApps } from "../chat-apps.ts";
+import { createChatApps, type AppViewer, type ChatApps } from "../chat-apps.ts";
+import { personKey } from "../person-key.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -59,8 +60,8 @@ async function fixture(extra: Partial<ChatAppRouteDeps> = {}) {
     const response = await fetch(url);
     return { status: response.status, text: await response.text() };
   };
-  const post = async (path: string, body: unknown) => {
-    const response = await fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const post = async (path: string, body: unknown, session?: string) => {
+    const response = await fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(session ? { "x-session": session } : {}) }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() as Record<string, any> };
   };
   const page = (threadId = bot.threadId) => {
@@ -231,6 +232,27 @@ describe("an app shown in a room", () => {
   });
 });
 
+describe("GET /api/threads/:threadId/messages/:messageId/app for a server of each person's own", () => {
+  it("asks the MCP side with the session's person, so another person's screen is blocked and the owner's is not", async () => {
+    const { chatApps, bot, get, mcpRow } = await fixture();
+    const ada = personKey({ id: "ada", email: "ada@example.com" });
+    const mcpAccess = vi.fn((_row: unknown, _thread: string, viewer: AppViewer) => viewer.person === ada
+      ? { can: { serverTools: true, serverResources: true, message: true, openLinks: true, modelContext: true } }
+      : { can: { serverTools: false, serverResources: false, message: true, openLinks: true, modelContext: true },
+        blocked: { reason: "not-yours" as const, text: "This screen uses someone else's own account on basic" } });
+    chatApps.mcpAccess = mcpAccess;
+    const id = mcpRow();
+    const path = `/api/threads/${bot.threadId}/messages/${id}/app`;
+    expect((await get(path, "ada")).body).toMatchObject({ can: { serverTools: true } });
+    expect((await get(path, "ada")).body).not.toHaveProperty("blocked");
+    const ben = (await get(path, "ben")).body;
+    expect(ben).toMatchObject({ can: { serverTools: false }, blocked: { reason: "not-yours" } });
+    expect(mcpAccess.mock.calls.map((call) => call[2])).toEqual([{ person: ada }, { person: ada }, { person: personKey({ id: "ben", email: "ben@example.com" }) }]);
+    await get(path);
+    expect(mcpAccess).toHaveBeenLastCalledWith(expect.anything(), bot.threadId, { person: null });
+  });
+});
+
 describe("POST /api/bots/:botId/apps/:messageId/rpc", () => {
   it("refuses a bot page: it has no server (404)", async () => {
     const mcpRpc = vi.fn();
@@ -266,6 +288,23 @@ describe("POST /api/bots/:botId/apps/:messageId/rpc", () => {
     expect(await post(`/api/bots/${bot.id}/apps/${id}/rpc`, { threadId: bot.threadId, method: "tools/list", confirmed: true })).toMatchObject({ status: 200 });
     expect(mcpRpc.mock.calls.at(-1)![0]).not.toHaveProperty("confirmed");
     expect(mcpRpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("names who clicked: the session's person, never the bot's owner, and nobody on this computer's own window", async () => {
+    const mcpRpc = vi.fn(async (_request: McpRpcRequest) => ({ status: 200, body: {} }));
+    const { bot, post, mcpRow } = await fixture({ mcpRpc });
+    const id = mcpRow();
+    const call = { threadId: bot.threadId, method: "tools/list" };
+    await post(`/api/bots/${bot.id}/apps/${id}/rpc`, call, "ada");
+    await post(`/api/bots/${bot.id}/apps/${id}/rpc`, call, "ben");
+    await post(`/api/bots/${bot.id}/apps/${id}/rpc`, call);
+    const viewers = mcpRpc.mock.calls.map(([request]) => request.viewer);
+    expect(viewers).toEqual([
+      { person: personKey({ id: "ada", email: "ada@example.com" }) },
+      { person: personKey({ id: "ben", email: "ben@example.com" }) },
+      { person: null },
+    ] satisfies AppViewer[]);
+    expect(viewers[0]!.person).not.toBe(viewers[1]!.person);
   });
 
   it("leaves every other path to the next handler", async () => {

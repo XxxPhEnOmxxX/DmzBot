@@ -261,9 +261,6 @@ export interface BrowserEngineSummary {
   desktopView?: true;
   /** The person can import a site's sign-in from their own browsers into a bot's (the desktop app, Chrome engine). */
   cookieImport?: true;
-  /** Self-hosted servers only: whether bots' browsers may open this server's own sites and its local network
-   * (browserEngine.egress.localNetwork, off by default). Absent on the desktop and on DmzBot Cloud. */
-  serverSites?: boolean;
   /** Whether an owner-configured SOCKS5 upstream is active; the endpoint is never exposed in config status. */
   proxyConfigured?: boolean;
   /** Whether an owner-configured SOCKS5 upstream is saved, even if the current browser engine cannot use it. */

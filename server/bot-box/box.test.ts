@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BotBox, BoxRequiredError, runningBoxes, BoxRunner, BOX_EGRESS_PORT, boxGateOptions, flyApiPrivate, writeSeccompFile } from "./box.ts";
 import { keyringDenied, KEYRING_PROBES, processStart, seesProcess } from "./box-probe.ts";
 import { procHidepid } from "./hidepid.ts";
+import { previewBoxes } from "./preview.ts";
 import { boxUploadsDir, visibleInBox } from "./plan.ts";
 import { DENIED_SYSCALLS, seccompBytes, seccompSupported } from "./seccomp.ts";
 import { engineInstallRoots, npmEnginesPrefix } from "../engine-roots.ts";
@@ -622,6 +623,31 @@ describe("BoxRunner.wrap: the process's token in the proxy address", () => {
     const wrapped = runner.wrap({ command: "/usr/local/bin/claude", args: [], cwd: "/data/.dmzbot/task-workspaces/b1/t1", engine: "claudeAgent", env: { PATH: "/usr/bin", HOME: "/data", ANTHROPIC_API_KEY: "sk-ant-fixture" }, allowEnv: ["ANTHROPIC_API_KEY"] });
     expect(wrapped.env.ANTHROPIC_API_KEY).toMatch(/^dmz_t0_/);
     expect(wrapped.env.HTTP_PROXY).toBe(`http://dmz:${wrapped.env.ANTHROPIC_API_KEY}@127.0.0.1:${BOX_EGRESS_PORT}`);
+  });
+
+  it.skipIf(process.platform === "win32")("server mode: an engine's box can be reached for its conversation's preview, and no longer once it ends", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-preview-box-"));
+    const dataDir = join(dir, "data");
+    mkdirSync(join(dataDir, "box"), { recursive: true });
+    try {
+      const options = { bwrap: "/usr/bin/bwrap", bridge, setup: { ...setup, dataDir }, denyEnv: new Set<string>() };
+      const runner = new BoxRunner({ ...options, broker: broker(), serverMode: true });
+      const spawn = { command: "/usr/bin/sh", args: ["-c", "true"], cwd: join(dataDir, "task-workspaces", "b9", "p1"), env: { PATH: "/usr/bin", HOME: "/data" } };
+      const engine = runner.wrap({ ...spawn, engine: "claudeAgent" });
+      expect(previewBoxes.has("b9", "p1", null)).toBe(true);
+      expect(engine.args).toContain("--relay=/run/dmz/relay.sock");
+      // Neither a server a bot configured, nor another conversation, nor local mode.
+      const other = runner.wrap({ ...spawn, cwd: join(dataDir, "task-workspaces", "b9", "p2") });
+      const local = new BoxRunner({ ...options, broker: broker() }).wrap({ ...spawn, cwd: join(dataDir, "task-workspaces", "b9", "p3"), engine: "claudeAgent" });
+      for (const wrapped of [other, local]) expect(wrapped.args.join(" ")).not.toContain("--relay");
+      expect(previewBoxes.has("b9", "p2", null)).toBe(false);
+      expect(previewBoxes.has("b9", "p3", null)).toBe(false);
+      engine.release();
+      expect(previewBoxes.has("b9", "p1", null)).toBe(false);
+      other.release(); local.release();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("local mode: the proxy address carries no credential", () => {
