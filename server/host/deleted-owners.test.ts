@@ -77,7 +77,7 @@ describe("whose a deleted conversation was", () => {
     });
     const as = (email: string) => ({ kind: "session", scopes: ["admin", "client"], session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
     const line = { at: "2026-12-18T10:00:00.000Z", threadId: "rui-chat-of-gone-bot", botId: "gone-bot", botName: "Gone", tool: "mcp__composio__SEND", summary: "send a mail to Bob", summaryCode: "notice.ran",
-      summaryParams: { to: "Bob" }, rule: "composio", requestId: "req-1", decision: "allowed", source: "user" } as DecisionRow;
+      summaryParams: { to: "Bob" }, rule: "composio", requestId: "req-1", decision: "user-approved", source: "user" } as DecisionRow;
     expect(records.decisionRow(as(RUI))(line), "Rui, who made it, reads the line whole").toBe(line);
     const seen = records.decisionRow(as(ANA))(line);
     expect(seen).toMatchObject({ botId: "private", threadId: "" });
