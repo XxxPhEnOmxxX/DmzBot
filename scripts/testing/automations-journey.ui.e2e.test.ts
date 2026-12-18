@@ -167,24 +167,28 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); if (!row) document.querySelector('button[aria-label="Open bot list"]')?.click(); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => evaluate("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
     if (!thread) return;
-    // Simple mode: a bot's main conversation is the bot's own row, not a row in its thread list. When the request is in the
-    // chat that row opened, that is the conversation.
-    // The request may be scrolled out of the rendered messages, so the automations' cards the conversation carries count too.
-    const inMain = await expect.poll(async () => (await text()).includes(thread) || Number(await evaluate("document.querySelectorAll('[data-trigger-card]').length")) > 0, { timeout: 8_000, interval: 300 }).toBe(true).then(() => true, () => false);
-    if (inMain) return;
-    await evaluate(`document.querySelector('button[aria-label="Expand ${bot} threads"]')?.click(); true`);
-    const openThread = () => evaluate(`(() => { const botRow = document.querySelector('[data-sidebar-bot-row="${id}"]'); const row = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === ${JSON.stringify(thread)} && (botRow.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)); row?.click(); return Boolean(row); })()`);
-    try {
-      await expect.poll(openThread, { timeout: 15_000 }).toBe(true);
-    } catch (error) {
-      // What the sidebar did show, for whoever reads the failure.
-      const rows = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-sidebar-bot-row], [data-sidebar-thread-row], button[aria-label*=' threads']")].map((row) => (row.getAttribute("aria-label") ?? "") + "|" + row.textContent.trim().slice(0, 80)))`);
+    // What a person does. The bot's row opens the conversation marked for them (a result they have not read); once it is
+    // read, pressing the row again opens the bot's main one. Failing that, they unfold the bot's threads and press "Main".
+    // The request may be scrolled out of the rendered messages, so the automations' cards the conversation carries count.
+    const inMain = (timeout: number) => expect.poll(async () => (await text()).includes(thread) || Number(await evaluate("document.querySelectorAll('[data-trigger-card]').length")) > 0, { timeout, interval: 300 }).toBe(true).then(() => true, () => false);
+    const pressRow = () => evaluate(`document.querySelector('[data-sidebar-bot-row="${id}"]')?.click(); true`);
+    if (await inMain(5_000)) return;
+    await pressRow();
+    if (await inMain(5_000)) return;
+    const tree = () => evaluate(`JSON.stringify({ folded: document.querySelector('[data-bot-threads-fold="${id}"]')?.getAttribute('aria-expanded') === 'false', labels: [...document.querySelectorAll('[data-thread-labels="${id}"] [data-thread-label]')].map((row) => row.textContent.trim().slice(0, 60)) })`) as Promise<string>;
+    const before = await tree();
+    await evaluate(`(() => { const fold = document.querySelector('[data-bot-threads-fold="${id}"]'); if (fold?.getAttribute('aria-expanded') === 'false') fold.click(); return true; })()`);
+    const pressMain = () => evaluate(`(() => { const row = [...document.querySelectorAll('[data-thread-labels="${id}"] [data-thread-label]')].find((item) => [${JSON.stringify(thread)}, "Main"].includes(item.textContent.trim())); row?.click(); return Boolean(row); })()`);
+    const found = await expect.poll(pressMain, { timeout: 10_000, interval: 300 }).toBe(true).then(() => true, () => false);
+    if (!found || !(await inMain(15_000))) {
+      // What the sidebar showed, for whoever reads the failure.
+      const after = await tree();
       const chat = String(await text());
       const cards = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-trigger-card]")].map((item) => item.innerText.slice(0, 80)))`);
       const served = options.diagnose ? await options.diagnose(bot).catch((failure: unknown) => `not read: ${String(failure)}`) : "";
-      throw new Error(`${served ? `${served}. ` : ""}${bot} has no "${thread}" conversation in the sidebar; it shows ${rows}. The open chat starts "${chat.slice(0, 300)}" and ends "${chat.slice(-300)}"; its automation cards: ${cards}`, { cause: error });
+      throw new Error(`${served ? `${served}. ` : ""}${bot} has no "${thread}" conversation a person can reach; its threads before unfolding: ${before}, after: ${after}. The open chat starts "${chat.slice(0, 300)}" and ends "${chat.slice(-300)}"; its automation cards: ${cards}`);
     }
-    await expect.poll(() => text(), { timeout: 15_000 }).toContain(thread);
+    return;
   };
   const say = async (bot: string, message: string, thread?: string) => { await openChat(bot, thread); await ui("type", "--name", `Message ${bot}`, "--text", message); await ui("press", "--keys", "Enter"); };
   const noOverflow = async (where: string) => expect(await evaluate("document.scrollingElement.scrollWidth - window.innerWidth"), `horizontal overflow on ${where}`).toBeLessThanOrEqual(1);
