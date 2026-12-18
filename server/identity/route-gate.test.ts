@@ -148,7 +148,7 @@ describe("what the table does not know", () => {
     expect(findRoute("POST", "/api/identity/invites/x/resend")?.rule).toBe("people.manage");
     expect(findRoute("GET", "/api/bots/x/browser/live")?.rule).toBe("base");
     expect(findRoute("GET", "/api/bots/x/memory")?.rule).toBe("bots.manage");
-    expect(findRoute("GET", "/api/bots/x/local-computer")?.rule).toBe("bots.trust");
+    expect(findRoute("GET", "/api/bots/x/computer")?.rule).toBe("bots.trust");
     expect(findRoute("POST", "/api/bots")?.rule).toBe("bots.create");
     expect(findRoute("GET", "/api/bots")?.rule).toBe("base");
     expect(findRoute("GET", "/api/bots/x/bot-api")?.rule).toBe("base");

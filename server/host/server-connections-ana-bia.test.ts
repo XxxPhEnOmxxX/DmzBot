@@ -166,3 +166,25 @@ describe("a room's work handed to a private chat", () => {
     expect(host.handOnFor("room", "g")).toBeNull();
   });
 });
+
+describe("whether an engine started ahead may carry a person's own apps", () => {
+  it("answers as a turn of theirs would mount them: Ana yes on her bot, Bia no until she has apps and allows it, nobody once deactivated", async () => {
+    const { host, disabled } = await setup();
+    const turnMounts = async (botId: string, threadId: string) => Boolean((await host.appsIntegrations({ id: botId, name: botId }, threadId, "g")).composioOwn);
+    expect(host.ownAppsServe(ANA, "anas")).toBe(true);
+    expect(await turnMounts("anas", "ana-chat")).toBe(true);
+    expect(host.ownAppsServe(BIA, "bias"), "Bia has connected nothing").toBe(false);
+    expect(host.ownAppsServe(BIA, "anas"), "nor does Ana's bot serve her").toBe(false);
+    await host.people.ensureAppsAccess(BIA, "bia@acme.test");
+    expect(host.ownAppsServe(BIA, "anas"), "Ana's bot is not Bia's until Bia allows it").toBe(false);
+    host.people.setBot(BIA, "anas", ANA, true);
+    expect(host.ownAppsServe(BIA, "anas")).toBe(true);
+    host.people.setBot(ANA, "anas", ANA, false);
+    expect(host.ownAppsServe(ANA, "anas"), "Ana took her own bot away").toBe(false);
+    expect(await turnMounts("anas", "ana-chat")).toBe(false);
+    host.people.setBot(ANA, "anas", ANA, true);
+    disabled.add(ANA);
+    expect(host.ownAppsServe(ANA, "anas"), "deactivated").toBe(false);
+    expect(await turnMounts("anas", "ana-chat")).toBe(false);
+  });
+});

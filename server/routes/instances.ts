@@ -49,8 +49,6 @@ import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
 import { fromPairedDevice, isLoopbackHost, isProxied, may } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { isLoopback, keySafeUrl } from "../provider-key-check.ts";
-import { claudeSignInForRequest } from "../claude-sign-in-viewer.ts";
-import { engineHomes } from "../engine-homes/engine-homes.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { Store } from "../store.ts";
 import type { BusyFlag, ConfigStatus } from "./config.ts";
@@ -82,10 +80,6 @@ export interface InstanceRouteDeps {
   ownSignIns?: OwnSignInRouteDeps;
   /** The bots' sandbox is required here and did not start, so no engine can start a bot (bot-box/box.ts); replaced in tests. */
   boxRefusing?(): boolean;
-  /** The server's environment, for whether it is a Cloud home; process.env by default. */
-  env?: NodeJS.ProcessEnv;
-  /** Whether this server is a Team Cloud (engine-homes.ts); replaced in tests. */
-  teamHomes?(): boolean;
 }
 
 /** GET /api/health/engines: how many engines could start a bot now, never which. The check an update makes that the new
@@ -122,6 +116,10 @@ const PAIRED_DEVICE_REFUSAL = {
 /** A paired device sends its own key or token with the address it names, so that address may be https anywhere, or plain
  * http only to this computer itself. */
 const phoneMayName = (url: string): boolean => keySafeUrl(url, "") !== null;
+
+/** The Claude sign-in a viewer is offered: always the page's own two steps. The Terminal way left with the local mode
+ * (ADR 0016), so no viewer reaches a terminal from here. */
+const CLAUDE_SIGN_IN = "in-app" as const;
 
 export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const {
@@ -175,20 +173,19 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const claudeUpdatesInFlight = new Set<string>();
   return async (ctx) => {
     const { req, res, url, path, method, auth, json, readBody } = ctx;
-    const claudeSignIn = () => claudeSignInForRequest(req, auth, deps.env ?? process.env, (deps.teamHomes ?? (() => engineHomes.ownSignIns()))());
     if (method === "GET" && path === "/api/instances/hidden") {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
       return json(res, 200, { instances: hidden.map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, displayName: entry.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === entry.driver)?.metadata.displayName ?? instanceId })) });
     }
     if (method === "GET" && path === "/api/instances") {
       // A member reads what picking a model and steering a turn need; a rescan and a fresh read stay the admin's.
-      if (auth.kind === "session" && !may(auth, "providers.manage")) return json(res, 200, { instances: memberInstances(await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns)), claudeSignIn: claudeSignIn() });
+      if (auth.kind === "session" && !may(auth, "providers.manage")) return json(res, 200, { instances: memberInstances(await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns)), claudeSignIn: CLAUDE_SIGN_IN });
       // Rescan PATH: Windows never pushes PATH changes into a live process, so a CLI installed since launch stays invisible.
       resetPathCache();
       if (url.searchParams.get("fresh") === "1") registry.forgetSnapshots();
       // Whatever this download brings shows on the next open; the answer does not wait for it.
       void modelManifest().refreshOnDemand().catch(() => {});
-      return json(res, 200, { instances: await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns), claudeSignIn: claudeSignIn() });
+      return json(res, 200, { instances: await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns), claudeSignIn: CLAUDE_SIGN_IN });
     }
     if (method === "GET" && path === "/api/instances/ollama") {
       if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });
@@ -412,19 +409,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       if (registry.get(installStep[1])?.driverKind !== "antigravityAgent") return json(res, 404, { error: "unknown instance" });
       return json(res, 200, { installing: antigravityInstallRunning(), ...(antigravityInstallStep() ? { step: antigravityInstallStep() } : {}) });
     }
-    // While a Terminal sign-in runs, the page asks only whether the engine's CLI is signed in yet (`claude auth status`),
-    // never re-reading every engine; once it is, the engines are read again.
-    const terminalStatus = /^\/api\/instances\/([\w.-]+)\/auth\/terminal$/.exec(path);
-    if (method === "GET" && terminalStatus) {
-      res.setHeader("cache-control", "no-store");
-      const instance = registry.get(terminalStatus[1]);
-      if (!instance?.readTerminalSignIn) return json(res, 404, { error: "unknown instance" });
-      if (claudeSignIn() !== "terminal") return json(res, 403, { error: `Signing in with Terminal works only in the ${productName()} app on the computer it runs on.` });
-      const signedIn = await instance.readTerminalSignIn();
-      if (signedIn) { instance.forgetAuthentication?.(); registry.forgetSnapshots(); }
-      return json(res, 200, { signedIn });
-    }
-    const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out|auth\/terminal)$/.exec(path);
+    const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);
     if (method === "POST" && instanceAction) {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
@@ -482,18 +467,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
             return json(res, 401, { error: "Your session ended. Start a new sign-in." });
           }
           return json(res, 200, { auth: started });
-        }
-        if (action === "auth/terminal") {
-          const instance = registry.get(instanceId);
-          if (!instance) return json(res, 404, { error: "unknown instance" });
-          if (claudeSignIn() !== "terminal") {
-            return json(res, 403, { error: `Signing in with Terminal works only in the ${productName()} app on the computer it runs on. Use the sign-in steps shown here instead.` });
-          }
-          if (!instance.openSignInTerminal) return json(res, 400, { error: "This account does not sign in with Terminal." });
-          await readBody(req, 4096);
-          await instance.openSignInTerminal();
-          registry.forgetSnapshots();
-          return json(res, 200, { ok: true });
         }
         if (action === "auth/sign-out") {
           const instance = registry.get(instanceId);

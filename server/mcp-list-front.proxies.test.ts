@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { gatedLocalComputer } from "./local-computer.ts";
 import { LIST_CACHE_ENV, LIST_WAIT_ENV, writeListRecord, type ListRecord } from "./mcp-list-front.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 
@@ -206,23 +205,5 @@ describe("connected apps' proxy", () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(cli.frames.some((one) => one.method === "notifications/tools/list_changed")).toBe(false);
     expect(readFileSync(file, "utf8")).toBe(before);
-  });
-});
-
-describe("this computer's bridge", () => {
-  it("lists the driver's tools at once from the saved answers and runs a call once the driver is up", async () => {
-    http = createServer((_request, response) => { response.writeHead(200, { "content-type": "application/json" }); response.end(JSON.stringify({ held: false, helpOpen: false })); });
-    await new Promise<void>((resolve) => http!.listen(0, "127.0.0.1", resolve));
-    const file = join(dir, "lists", "bot", "e.f.json");
-    writeListRecord(file, record(["screenshot"], { name: "cua-driver", version: "1" }), []);
-    const connection = gatedLocalComputer({ command: process.execPath, args: ["-e", HELD_SERVER], env: { FRAMES: join(dir, "frames"), RELEASE: join(dir, "release"), TOOLS: "screenshot" }, platform: "darwin", scope: "local-computer" },
-      { url: `http://127.0.0.1:${(http.address() as AddressInfo).port}/control`, token: "control-bearer-0123456789" });
-    const cli = client(connection.command, connection.args, { ...connection.env, [LIST_CACHE_ENV]: file });
-    expect(await cli.handshake()).toEqual(["screenshot"]);
-    cli.send({ id: 2, method: "tools/call", params: { name: "screenshot", arguments: {} } });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(cli.frames.some((one) => one.id === 2)).toBe(false);
-    writeFileSync(join(dir, "release"), "");
-    expect((await cli.frame((one) => one.id === 2)).result.content[0].text).toBe("ran screenshot cache-env:false");
   });
 });

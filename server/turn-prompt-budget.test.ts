@@ -77,7 +77,7 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "memory-rules": 2338,
   "setup": 2396,
   "meetings": 206,
-  "computer-selection": 1269,
+  "computer-selection": 1191,
   "credential": 895,
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
   "routine": 2932,

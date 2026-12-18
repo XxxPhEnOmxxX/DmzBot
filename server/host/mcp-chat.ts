@@ -1,6 +1,5 @@
 // MCP servers from the chat: the mcp_server route for one bot in one conversation, the card a change waits on below Full
 // access, the Sign in card, and the servers as Settings lists them.
-import { parseStoredMcpServer } from "../mcp-registry.ts";
 import { existsSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 
@@ -10,7 +9,6 @@ import { appendDecision } from "../decision-log.ts";
 import { json } from "../harness/http.ts";
 import type { ManagedDesktopPolicy } from "../managed-policy.ts";
 import { mcpOAuthRedirectUri, type McpOAuthManager } from "../mcp-oauth.ts";
-import type { LentMcp } from "../lent-mcp.ts";
 import { listMcpServers } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { applyMcpChange, otherBotsGiven, showMcpActivity, type InternalMcpDeps } from "../routes/internal-mcp.ts";
@@ -43,8 +41,6 @@ export interface McpChatDeps {
   broadcast(payload: Record<string, unknown>): void;
   publicOrigins(): ReadonlyArray<string | null | undefined>;
   threadVisible(auth: RequestAuth, threadId: string): boolean;
-  /** MCP servers that run on a computer lent here. Built after this module, so read when used. */
-  lending?(): Pick<LentMcp, "place" | "principal" | "given">;
 }
 
 const mcpServerUrl = (server: object) => ("url" in server && typeof server.url === "string" ? server.url : undefined);
@@ -53,11 +49,7 @@ export function createMcpChat(deps: McpChatDeps) {
   const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, managedPolicy, threadLanguage, answerCardNode, fullAccessForSource, cloudGuestDriven, liveTurnByThread, broadcast } = deps;
   const mcpRequests = new McpRequestService({
     store, language: threadLanguage,
-    // A server on a lent computer is its lender's own answer (routes/internal-mcp.ts act); every other one is the company's.
-    needsManager: ({ name }) => {
-      const parsed = Object.hasOwn(cfg.mcpServers ?? {}, name) ? parseStoredMcpServer(name, cfg.mcpServers![name]) : null;
-      return !(parsed?.ok && parsed.server.runsOn);
-    },
+    needsManager: () => true,
     apply: async (request, fields) => {
       const bot = store.bot(request.botId);
       return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields) : { state: "failed", text: "This bot no longer exists." };
@@ -124,23 +116,10 @@ export function createMcpChat(deps: McpChatDeps) {
       decide: (summary, applied) => appendDecision(DATA_DIR, { threadId, botId: sender.id, botName: sender.name, tool: "mcp_server", summary, decision: "auto-approved", source: applied }),
       activity: (label, call) => showMcpActivity(store, { threadId, turnId: liveTurnByThread.get(threadId), ...(from ? { from } : {}) }, call, label),
       language: () => threadLanguage(threadId),
-      usedBy: (name) => {
-        const lent = deps.lending?.();
-        return otherBotsGiven(store.bots, sender, (bot) =>
-          (mcpServersHost.given(bot).includes(name) || Boolean(lent?.given(bot).includes(name))) && canUseMcpServer(bot.toolScope, name));
-      },
+      usedBy: (name) => otherBotsGiven(store.bots, sender, (bot) => mcpServersHost.given(bot).includes(name) && canUseMcpServer(bot.toolScope, name)),
       requestApproval: ({ action, name, subtitle, targetHash, fields }) => mcpRequests.propose({ action, name, botId: sender.id, threadId, targetHash }, subtitle, fields, from),
       requestSignIn: (name, server) => mcpSignInCards.request({ bot: sender, threadId, ...(from ? { from } : {}) }, name, server),
-      ...lentDeps(sender, threadId, generation),
     };
-  }
-
-  /** In a live turn, whose lent computers it may use, and where a server it adds that needs the person's computer runs. */
-  function lentDeps(sender: BotRecord, threadId: string, generation: string | undefined): Pick<InternalMcpDeps, "lender" | "place"> {
-    const lending = deps.lending?.();
-    if (!lending || !generation) return {};
-    const lender = () => lending.principal({ botId: sender.id, threadId, generation });
-    return { lender, place: (server, computer) => lending.place(server, { principal: lender(), ...(computer ? { computer } : {}) }) };
   }
 
   function mcpServerResponse() {

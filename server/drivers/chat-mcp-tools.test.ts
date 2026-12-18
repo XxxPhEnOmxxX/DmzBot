@@ -425,16 +425,6 @@ describe("Chat MCP session", () => {
       await vi.waitFor(() => expect(alive(other.read().pid)).toBe(false));
     });
 
-    it("goes on without this desktop's own computer when it fails during a call", async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        const failing = fixture(`if (message.method === "tools/call") { process.exit(3); }`), other = fixture();
-        const session = await mountChatTools({ localComputer: { ...failing.server, scope: "local-computer" }, data: other.server } as SendTurnInput["integrations"], failing.controller.signal, true);
-        sessions.push(session);
-        await expect(session.execute("computer_write", { value: "x" }, failing.controller.signal)).resolves.toMatchObject({ ok: false });
-        await expect(session.execute("data_write", { value: "y" }, failing.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
-      } finally { warn.mockRestore(); }
-    });
   });
 
   describe("a server that fails during a turn", () => {
@@ -987,17 +977,17 @@ describe("Chat MCP shutdown verdict", () => {
 const grantFor = (server: string, tool: string) => expect.stringMatching(new RegExp(`^\\["${server}","[0-9a-f]{64}","${tool}"\\]$`));
 
 describe("Chat MCP approvals by server", () => {
-  it("asks nothing for DmzBot's agents server, and grants no session-wide allow on the person's computer", async () => {
+  it("asks nothing for DmzBot's agents server, and grants the computer and configured servers by tool", async () => {
     const agents = fixture(); const audit = fixture(); const computer = fixture();
     const session = await mountChatTools({
       agents: agents.server, custom: { audit: audit.server },
-      localComputer: { ...computer.server, scope: "local-computer" },
+      localComputer: computer.server,
     }, agents.controller.signal, true);
     sessions.push(session);
     expect(session.definitions.map((tool) => tool.function.name).sort()).toEqual(["agents_write", "audit_write", "computer_write"]);
     expect(session.view("agents_write", { value: "x" })).toEqual({ title: "agents_write", input: { value: "x" }, ask: false });
     expect(session.view("audit_write", { value: "x" })).toEqual({ title: "audit_write", permissionTool: "mcp__audit__write", input: { value: "x" }, ask: true, grant: grantFor("audit", "write") });
-    expect(session.view("computer_write", { value: "x" })).toEqual({ title: "computer_write", permissionTool: "mcp__computer__write", input: { value: "x" }, ask: true });
+    expect(session.view("computer_write", { value: "x" })).toEqual({ title: "computer_write", permissionTool: "mcp__computer__write", input: { value: "x" }, ask: true, grant: grantFor("computer", "write") });
   });
 
   it("ties an allow to the server as launched: the same server keeps it, a changed one under the same name does not", async () => {
@@ -1102,7 +1092,7 @@ describe("Chat MCP tool limit", () => {
     return { session, names: session.definitions.map((tool) => tool.function.name) };
   }
   const windowsTurn = (agents: number, more: Partial<NonNullable<Parameters<typeof mountChatTools>[0]>> = {}) => ({
-    localComputer: { ...catalog(CUA_DRIVER_WINDOWS_TOOLS), scope: "local-computer" as const },
+    localComputer: catalog(CUA_DRIVER_WINDOWS_TOOLS),
     browser: catalog(syntheticToolNames("agent_browser", 32)),
     agents: catalog(syntheticToolNames("agent", agents)),
     composio: catalog(syntheticToolNames("router", 7)),
@@ -1123,7 +1113,7 @@ describe("Chat MCP tool limit", () => {
   });
 
   it("lists the computer's own browser tools when the turn has no built-in browser", async () => {
-    const { names } = await mount({ localComputer: { ...catalog(CUA_DRIVER_WINDOWS_TOOLS), scope: "local-computer" } });
+    const { names } = await mount({ localComputer: catalog(CUA_DRIVER_WINDOWS_TOOLS) });
     expect(names).toEqual(expect.arrayContaining(["computer_browser_navigate", "computer_get_browser_state", "computer_click"]));
     expect(names).not.toContain("computer_install_ffmpeg");
   });
@@ -1666,7 +1656,7 @@ describe("Chat MCP tool limit, fairly shared", () => {
     const closeRemotes = async () => { await reason.close(); await executor.close(); };
     try {
       const session = await mountChatTools({
-        localComputer: { ...catalog(CUA_DRIVER_WINDOWS_TOOLS), scope: "local-computer" },
+        localComputer: catalog(CUA_DRIVER_WINDOWS_TOOLS),
         browser: catalog(syntheticToolNames("agent_browser", 32)),
         agents: catalog(syntheticToolNames("agent", 42)),
         custom,

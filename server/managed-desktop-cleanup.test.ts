@@ -44,10 +44,9 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
   const groups = new Map<string, { id: string; busyBotId: string | null }>();
   const owners = new Map<string, Owner>(), generations = new Map<string, string>();
   const directBots = new Map<string, Bot>(), speakers = new Map<string, Speaker>();
-  const vmLeases = new Map<string, object>(), approvals = new Set<string>(), screens = new Set<string>(), watched = new Set<string>();
+  const approvals = new Set<string>(), screens = new Set<string>(), watched = new Set<string>();
   const autoVmClaims = new Map<string, { owner: { threadId: string; generation: string } }>();
   // An open "may I use your computer?" question, by thread, for the generation that asked it.
-  const yourComputerAsks = new Map<string, string>();
   const started = new Map<string, ReturnType<typeof deferred>>(), interrupted = new Map<string, ReturnType<typeof deferred>>();
   const interruptCalls: string[] = [], cancelled: string[] = [], revoked: string[] = [], messages: string[] = [], settled: string[] = [], detached: string[] = [];
   const roomStops: Array<{ threadId: string; status: string; detail: string; byHarness?: boolean }> = [];
@@ -64,9 +63,8 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     generations.set(threadId, `company-${threadId}`);
     if (kind === "direct") directBots.set(threadId, bot);
     else { speakers.set(threadId, { botId: threadId, name: "Company turn" }); groups.set(threadId, { id: threadId, busyBotId: threadId }); }
-    vmLeases.set(threadId, {}); approvals.add(threadId); screens.add(threadId); watched.add(threadId);
+    approvals.add(threadId); screens.add(threadId); watched.add(threadId);
     autoVmClaims.set(threadId, { owner: { threadId, generation: `company-${threadId}` } });
-    yourComputerAsks.set(threadId, `company-${threadId}`);
     started.set(threadId, deferred()); interrupted.set(threadId, deferred());
   }
   const context = vm.createContext({
@@ -96,9 +94,6 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     activeGroupSpeaker: (groupId: string) => speakers.get(groupId),
     directRequestOwners,
     autoVmClaims,
-    cancelYourComputerAsks: (threadId: string, generation?: string) => {
-      if (generation === undefined || yourComputerAsks.get(threadId) === generation) yourComputerAsks.delete(threadId);
-    },
     turnResources: { release() {} }, cloudComputerPower: { released() {} }, settlingResourceOwners: new Map(), turnComputerResources: new Map(), teamComputerTurns: new Map(),
     coordinator: { stopAwaitingDirect: (threadId: string) => { stopAwaiting.push(threadId); } },
     stopParkedCards: (threadId: string) => stoppedCards.push(threadId),
@@ -108,7 +103,6 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
       if (outcome) roomStops.push({ threadId, ...outcome });
     },
     revokeInternalCapabilitiesForThread: (threadId: string) => revoked.push(threadId),
-    releaseLocalVmThread: (threadId: string) => vmLeases.delete(threadId),
     stopScreenPoller: (_botId: string, threadId: string) => screens.delete(threadId),
     watchdog: { settle: (threadId: string) => watched.delete(threadId) },
     closeOpenApprovals: (threadId: string) => approvals.delete(threadId),
@@ -118,8 +112,8 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
   context.runningTurnInstance = (bot: Bot) => context.registry.get(bot.modelSelection.instanceId);
   vm.runInContext(code, context, { filename: "index.ts (Company cleanup ownership fixture)" });
   return {
-    bots, tasks, groups, owners, directBots, speakers, vmLeases, approvals, screens, watched,
-    autoVmClaims, yourComputerAsks,
+    bots, tasks, groups, owners, directBots, speakers, approvals, screens, watched,
+    autoVmClaims,
     interruptCalls, cancelled, revoked, messages, settled, detached, roomStops, causes,
     directRequestOwners, stopAwaiting, patched, toolTurnMessages,
     context,
@@ -135,7 +129,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
       generations.set(threadId, `personal-${threadId}`);
       if (kind === "direct") directBots.set(threadId, bot);
       else if (replaceSpeaker) speakers.set(threadId, { botId: threadId, name: "Personal turn" });
-      vmLeases.set(threadId, {}); approvals.add(threadId); screens.add(threadId); watched.add(threadId);
+      approvals.add(threadId); screens.add(threadId); watched.add(threadId);
       autoVmClaims.set(threadId, { owner: { threadId, generation: `personal-${threadId}` } });
     },
   };
@@ -144,7 +138,6 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
 function expectPersonalResources(f: ReturnType<typeof fixture>, threadId: string) {
   expect(f.owners.get(threadId)?.generation).toBe(`personal-${threadId}`);
   expect(f.autoVmClaims.get(threadId)?.owner?.generation).toBe(`personal-${threadId}`);
-  expect(f.vmLeases.has(threadId)).toBe(true);
   expect(f.approvals.has(threadId)).toBe(true);
   expect(f.screens.has(threadId)).toBe(true);
   expect(f.watched.has(threadId)).toBe(true);
@@ -221,9 +214,7 @@ for (const kind of ["direct", "group"] as const) {
     const f = fixture(kind), stopping = f.stop();
     await f.started("first"); f.finish("first"); await stopping;
     expect(f.owners.has("first")).toBe(false);
-    expect(f.vmLeases.has("first")).toBe(false);
     expect(f.autoVmClaims.has("first")).toBe(false);
-    expect(f.yourComputerAsks.has("first")).toBe(false);
     expect(f.approvals.has("first")).toBe(false);
     expect(f.watched.has("first")).toBe(false);
     if (kind === "direct") {
@@ -336,7 +327,7 @@ function reloadFixture() {
     liveTurnByThread: new Map(),
     stoppedTurnText: (threadId: string, _turnId: string | undefined, cause: string) => `${cause} (${threadId})`,
     stoppedTurnOutcome: ({ reason }: { reason: string }) => reason,
-    stopScreenPoller() {}, releaseLocalVmThread() {}, releaseTurnResources() {}, endForeignTurns() {}, vpsThreadEnded() {},
+    stopScreenPoller() {}, releaseTurnResources() {}, endForeignTurns() {}, vpsThreadEnded() {},
     watchdog: { settle() {} }, closeOpenApprovals() {}, directTurnBots: new Map(),
     finalizeDelegationWatch: (_threadId: string, _ok: boolean, _reply: string, why: string) => log.push(`delegation:${why}`),
     routines: { failThread() {} }, failedTurnTool: (name: string) => ({ name, ok: false }),

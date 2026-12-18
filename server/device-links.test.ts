@@ -1,59 +1,41 @@
-// The device link end to end in one process: the real shared-computers routes behind a real HTTP server's upgrades,
-// My Cloud's DeviceLinks, and the computer's own link client with its own check on each connection.
+// The device link end to end in one process: DeviceLinks behind a real HTTP server's upgrades, and the computer's own
+// link client with its own check on each connection.
 import { randomUUID } from "node:crypto";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import { connect as tcpConnect, createServer as createTcpServer, type AddressInfo, type Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runDeviceLink } from "../electron/device-link.mjs";
 import { LINK_ENDED, linkPath } from "../shared/device-link-protocol.mjs";
-import { DeviceLinks } from "./device-links.ts";
-import { json, readBody } from "./harness/http.ts";
-import { createSharedComputerRoutes } from "./routes/shared-computers.ts";
-import { createUpgrades } from "./routes/upgrades.ts";
-import { LentComputers, SharedComputers } from "./shared-computers.ts";
-import type { RequestAuth } from "./request-auth.ts";
+import { DeviceLinks, type LinkedComputer } from "./device-links.ts";
 
-const secret = "a".repeat(64);
-const PERSON = "cloud-home";
+const PERSON = "owner-person";
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-/** My Cloud's HTTP side for lending: a bearer of `session-<id>` is that paired session. */
+/** The server's side of the link: it accepts the computers registered here, each on its own path. */
 async function cloud() {
   const live = new Set(["owner", "other"]);
   const links = new DeviceLinks({ pingMs: 100 });
-  const lent = new LentComputers(`/nonexistent-${randomUUID()}/lent-computers.json`);
-  const computers = new SharedComputers((id) => live.has(id), lent, links);
-  const upgrades = createUpgrades();
-  const route = createSharedComputerRoutes({
-    enabled: () => true, computers, sessionLive: (id) => live.has(id), environmentId: "11111111-1111-4111-8111-111111111111",
-    cloudHomeLender: PERSON, principal: () => PERSON, personKey: () => PERSON,
-    links, upgrades,
+  const computers = new Map<string, LinkedComputer>();
+  const used: string[] = [];
+  const server = createServer();
+  const sockets = new Set<Duplex>();
+  server.on("upgrade", (req, socket, head) => {
+    const computer = computers.get(req.url ?? "");
+    if (!computer) return void socket.destroy();
+    sockets.add(socket);
+    links.accept({ req, socket: socket as Socket, head }, computer);
   });
-  const handle = async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? "/", "http://cloud.test");
-    const bearer = /^Bearer session-(\w+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
-    if (!bearer || !live.has(bearer)) return json(res, 401, { error: "unauthorized" });
-    const auth = { kind: "session", session: { id: bearer }, scopes: ["admin", "client"], via: "bearer" } as unknown as RequestAuth;
-    try {
-      await route({ req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
-    } catch (error) {
-      json(res, (error as { status?: number }).status ?? 500, { error: String(error) });
-    }
-  };
-  const server: Server = createServer((req, res) => void handle(req, res));
-  upgrades.attach(server, handle);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  cleanups.push(() => new Promise<void>((resolve) => { computers.close(); links.close(); upgrades.close(); server.closeAllConnections(); server.close(() => resolve()); }));
+  cleanups.push(() => new Promise<void>((resolve) => { links.close(); for (const socket of sockets) socket.destroy(); server.closeAllConnections(); server.close(() => resolve()); }));
   const register = async (session = "owner", internet = true, id: string = randomUUID(), chrome = false) => {
-    const response = await fetch(`${base}/api/shared-computers/connect`, { method: "POST", headers: { authorization: `Bearer session-${session}`, "content-type": "application/json", "x-dmz-computer-secret": secret },
-      body: JSON.stringify({ id, name: "Ash's MacBook", environmentId: "11111111-1111-4111-8111-111111111111", folders: [], terminal: false, computer: false, platform: "darwin", internet, ...(chrome ? { chrome } : {}) }) });
-    expect(response.status, await response.clone().text()).toBe(200);
+    computers.set(linkPath(id), { key: `${session}:${id}`, person: PERSON, computerId: id, session, internet, chrome, live: () => live.has(session), seenAs: "127.0.0.1", used: () => used.push(id) });
     return id;
   };
-  return { base, links, computers, lent, live, register };
+  return { base, links, live, used, register };
 }
 
 /** A web server standing in for the public internet, reached only through the computer's own connect. */
@@ -66,13 +48,12 @@ async function website() {
 }
 
 /** The computer's link: names resolve only here, to a public address the test routes to `website`. */
-function link(base: string, id: string, websitePort: number, options: { session?: string; secret?: string } = {}) {
+function link(base: string, id: string, websitePort: number) {
   const stop = new AbortController();
   const outgoing: number[] = [];
   let opens = 0;
   const ended = runDeviceLink({
     url: `${base.replace("http", "ws")}${linkPath(id)}`, signal: stop.signal, onOpen: () => opens++,
-    headers: { authorization: `Bearer session-${options.session ?? "owner"}`, "x-dmz-computer-secret": options.secret ?? secret },
     egress: {
       interfaces: () => ({}),
       resolve: async (host: string) => (host.endsWith(".example") ? [{ address: "93.184.215.14", family: 4 }] : host === "router.example.net" ? [{ address: "192.168.1.1", family: 4 }] : []),
@@ -122,7 +103,6 @@ describe("the device link", () => {
     expect(site.seen.map((entry) => entry.remotePort), "the website saw the computer's own connection").toEqual(mac.outgoing);
     expect(await home.links.route(PERSON)!.open({ host: "router.example.net", port: 443 })).toEqual({ refused: "home-network" });
     expect(await home.links.route(PERSON)!.open({ host: "www.instagram.example", port: 25 })).toEqual({ refused: "port" });
-    expect(home.computers.known(PERSON)[0]!.scopes.internet).toBe(true);
   });
 
   it("marks the computer used when a page opens through it, at most once a minute, and not for a refusal", async () => {
@@ -131,36 +111,24 @@ describe("the device link", () => {
     const id = await home.register();
     link(home.base, id, site.port);
     await until(() => home.links.route(PERSON) !== null, "the link to be offered as a way out");
-    let marks = 0;
-    const used = home.lent.used.bind(home.lent);
-    home.lent.used = (person, computer) => { marks++; used(person, computer); };
     expect(await home.links.route(PERSON)!.open({ host: "router.example.net", port: 443 })).toEqual({ refused: "home-network" });
-    expect(marks, "a refusal is not a use").toBe(0);
-    expect(home.computers.known(PERSON)[0]!.lastUsedAt).toBeNull();
+    expect(home.used, "a refusal is not a use").toEqual([]);
     await fetchThrough(home.links.route(PERSON)!, "www.instagram.example");
-    expect(marks).toBe(1);
-    expect(home.computers.known(PERSON)[0]!.lastUsedAt).toEqual(expect.any(Number));
+    expect(home.used).toEqual([id]);
     await fetchThrough(home.links.route(PERSON)!, "www.youtube.example");
-    expect(marks, "a page's many connections are one use a minute").toBe(1);
+    expect(home.used, "a page's many connections are one use a minute").toEqual([id]);
   });
 
-  it("opens only for the session and secret that registered the computer, and never for one that does not lend its connection", async () => {
+  it("offers no internet route for a computer that lends none", async () => {
     const home = await cloud();
     const site = await website();
-    const id = await home.register();
-    for (const wrong of [{ secret: "b".repeat(64) }, { session: "other" }]) {
-      const attempt = link(home.base, id, site.port, wrong);
-      expect((await attempt.ended).code).toBe(1006);
-      expect(attempt.opens()).toBe(0);
-    }
-    expect((await link(home.base, randomUUID(), site.port).ended).code, "a computer that never registered").toBe(1006);
-    const folderOnly = await home.register("owner", false);
-    const notLent = link(home.base, folderOnly, site.port);
+    const id = await home.register("owner", false);
+    const notLent = link(home.base, id, site.port);
     await until(() => notLent.opens() === 1, "the link of a computer that lends folders only");
-    expect(home.links.route(PERSON), "its link exists, but My Cloud never sends browsing through it").toBeNull();
+    expect(home.links.route(PERSON), "its link exists, but no browsing goes through it").toBeNull();
   });
 
-  it("ends the link when lending stops, when the session ends, and when a newer link replaces it; the route goes with it", async () => {
+  it("ends the link when it is dropped, and when a newer link replaces it; the route goes with it", async () => {
     const home = await cloud();
     const site = await website();
     const id = await home.register();
@@ -169,7 +137,7 @@ describe("the device link", () => {
     const second = link(home.base, id, site.port);
     expect((await first.ended).code, "the newer link replaces the older").toBe(1000);
     await until(() => second.opens() === 1 && home.links.route(PERSON) !== null, "the second link");
-    await fetch(`${home.base}/api/shared-computers/${id}/disconnect`, { method: "POST", headers: { authorization: "Bearer session-owner", "content-type": "application/json", "x-dmz-computer-secret": secret }, body: "{}" });
+    home.links.drop(`owner:${id}`);
     expect((await second.ended).code).toBe(LINK_ENDED);
     expect(home.links.route(PERSON)).toBeNull();
   });
@@ -185,23 +153,6 @@ describe("the device link", () => {
     expect((await mac.ended).code).toBe(LINK_ENDED);
   });
 
-  it("ends the link when the computer registers again without its internet connection, and keeps it through any other registration", async () => {
-    const home = await cloud();
-    const site = await website();
-    const id = await home.register();
-    const mac = link(home.base, id, site.port);
-    let ended = false;
-    void mac.ended.then(() => { ended = true; });
-    await until(() => home.links.route(PERSON) !== null, "the link");
-    await home.register("owner", true, id);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(ended, "the same grant registered again keeps its link").toBe(false);
-    expect(home.links.route(PERSON)).not.toBeNull();
-    await home.register("owner", false, id);
-    expect(home.links.route(PERSON), "no page goes through a computer that stopped lending its connection").toBeNull();
-    expect((await mac.ended).code).toBe(LINK_ENDED);
-  });
-
   it("a Chrome stream goes only to a computer that lends Chrome, through its own door", async () => {
     const home = await cloud();
     const echo = createTcpServer((socket) => socket.pipe(socket));
@@ -211,7 +162,6 @@ describe("the device link", () => {
     const stop = new AbortController();
     const ended = runDeviceLink({
       url: `${home.base.replace("http", "ws")}${linkPath(id)}`, signal: stop.signal,
-      headers: { authorization: "Bearer session-owner", "x-dmz-computer-secret": secret },
       lends: () => ({ internet: false, chrome: true }),
       chrome: { open: async () => ({ socket: tcpConnect((echo.address() as AddressInfo).port, "127.0.0.1") }) },
     });
@@ -249,7 +199,7 @@ describe("the device link", () => {
     const socket = tcpConnect(Number(url.port), "127.0.0.1");
     socket.on("error", () => {});
     await new Promise((resolve) => socket.once("connect", resolve));
-    socket.write(`GET ${url.pathname} HTTP/1.1\r\nhost: ${url.host}\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-version: 13\r\nsec-websocket-key: ${Buffer.from(randomUUID().slice(0, 16)).toString("base64")}\r\nauthorization: Bearer session-owner\r\nx-dmz-computer-secret: ${secret}\r\n\r\n`);
+    socket.write(`GET ${url.pathname} HTTP/1.1\r\nhost: ${url.host}\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-version: 13\r\nsec-websocket-key: ${Buffer.from(randomUUID().slice(0, 16)).toString("base64")}\r\n\r\n`);
     await until(() => home.links.route(PERSON) !== null, "the silent link to be accepted");
     socket.pause();
     await until(() => home.links.route(PERSON) === null, "the silent link to be dropped", 2_000);
@@ -261,11 +211,11 @@ describe("the device link", () => {
     const siteA = await website();
     const siteB = await website();
     const idA = await home.register("owner", true, randomUUID(), true);
-    link(home.base, idA, siteA.port, { session: "owner" });
+    link(home.base, idA, siteA.port);
     await until(() => home.links.activeLinks(PERSON).length === 1, "first link");
     await new Promise((resolve) => setTimeout(resolve, 15));
     const idB = await home.register("other", true, randomUUID(), true);
-    link(home.base, idB, siteB.port, { session: "other" });
+    link(home.base, idB, siteB.port);
     await until(() => home.links.activeLinks(PERSON).length === 2, "second link");
 
     const active = home.links.activeLinks(PERSON);
