@@ -94,6 +94,15 @@ describe("CLI startup lifecycle", () => {
     expect(mocks.spawn).not.toHaveBeenCalled();
   });
 
+  it("never spawns a server when SIGINT arrives while the guided start is still preparing", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+    const log = vi.fn((line: string) => { if (line.includes("Starting your workspace")) interrupt(); });
+    expect(await runServe(options, log)).toBe(130);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Startup cancelled. No server was started"));
+    expect(mocks.spawn).not.toHaveBeenCalled();
+    expect(process.listeners("SIGINT").filter((handler) => !signalListeners.get("SIGINT")?.has(handler))).toHaveLength(0);
+  });
+
   it("stops its server after SIGINT during the final readiness response", async () => {
     let healthRequests = 0;
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => {
