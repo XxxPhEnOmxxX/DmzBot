@@ -205,6 +205,12 @@ describe("the key of a call through Azure, on a server", () => {
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   };
   const config = async () => (await call("GET", "/api/config")).body;
+  // What is on disk, which is where the key's tie to its host lives. Reading it takes the server's restart on the same folder.
+  const savedLive = async () => {
+    let folder = "";
+    await azure.restart((dataDir) => { folder = dataDir; });
+    return JSON.parse(readFileSync(join(folder, "config.json"), "utf8")).live as Record<string, unknown>;
+  };
   beforeAll(() => { hold = mkdtempSync(join(tmpdir(), "dmz-live-azure-")); fetches = join(hold, "fetches.log"); });
   afterEach(async () => { await azure?.stop(); rmSync(fetches, { force: true }); });
   afterAll(() => rmSync(hold, { recursive: true, force: true }));
@@ -233,6 +239,7 @@ describe("the key of a call through Azure, on a server", () => {
     expect(afterMove).toMatchObject({ provider: "azure", configured: false });
     expect(afterMove).not.toHaveProperty("keySource");
     await asksForKey(LIVE_NEEDS_AZURE);
+    expect(await savedLive()).toMatchObject({ key: "", keyFor: "nowhere" });
     expect(((await config()).savedKeys as { openaiLiveKey: { configured: boolean } }).openaiLiveKey.configured).toBe(false);
     await changed({ azureEndpoint: ENDPOINT });
     await asksForKey(LIVE_NEEDS_AZURE);
@@ -273,6 +280,7 @@ describe("the key of a call through Azure, on a server", () => {
     expect((await call("PATCH", "/api/live/settings", { provider: "azure" })).status).toBe(200);
     expect(await call("PUT", "/api/config", { live: { key: "too-soon" } })).toMatchObject({ status: 400, body: { error: LIVE_KEY_NEEDS_ENDPOINT } });
     expect(((await config()).savedKeys as { openaiLiveKey: { configured: boolean } }).openaiLiveKey.configured).toBe(false);
+    expect((await savedLive()).key ?? "").toBe("");
 
     expect((await call("PUT", "/api/config", { live: { azureEndpoint: ENDPOINT } })).status).toBe(200);
     await saveKey("key-for-fixture");
@@ -283,6 +291,7 @@ describe("the key of a call through Azure, on a server", () => {
     await asksForKey(LIVE_NEEDS_AZURE);
     expect((await call("PUT", "/api/config", { live: { keyFor: "azure:other.openai.azure.com" } })).status).toBe(200);
     await asksForKey(LIVE_NEEDS_AZURE);
+    expect((await savedLive()).keyFor).toBe("nowhere");
     expect((await call("PATCH", "/api/live/settings", { keyFor: "azure:other.openai.azure.com" })).status).toBe(400);
   }, 90_000);
 
