@@ -18,17 +18,14 @@
 ## Driving it
 
 ```sh
-pnpm exec vitest run server/people-invite.test.ts src/components/PeopleSection.test.ts src/lib/session.test.ts
+pnpm exec vitest run server/identity/routes.e2e.test.ts server/identity/authorization.e2e.test.ts src/components/PeopleSection.test.ts src/lib/session.test.ts
 ```
 
-`server/people-invite.test.ts` boots the real server with no sign-in list and a
-stubbed control plane, then walks the card's own requests: the owner adds the
-first admin, the admin signs in with the emailed code and invites a user,
-the user's link serves the sign-in page, the user gets a chat-only cookie
-session and cannot change the list, a promotion applies to the next sign-in
-while the device already issued keeps its scopes, a removal refuses new
-sign-ins and revokes all old account cookies and tickets, and a `@domain` entry
-welcomes everyone there and nobody at a look-alike domain.
+`server/identity/routes.e2e.test.ts` ("lets an invited person create the account and enter") and
+`server/identity/authorization.e2e.test.ts` ("a finance profile, from the first invite to the area added later") boot
+the real server in server mode and walk the invitation: the owner invites, the link opens the account page, the person
+creates the account and enters with the profile they were invited into, and a change of profile ends their sessions
+and tickets.
 
 In the served UI, on a server with a public address: open Settings → People
 (the profile menu at the bottom of the sidebar, then Settings), type an
