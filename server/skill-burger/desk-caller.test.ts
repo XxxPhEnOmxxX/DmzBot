@@ -1,27 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { gatedLocalComputer } from "../local-computer.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { cloudOutcome, deskReach, placeOf } from "./desk-caller.ts";
 
-const control = { url: "http://127.0.0.1:1/api/internal/computer-control?botId=b", token: "turn-token" };
-const host = gatedLocalComputer({ command: "/x/cua-driver", args: ["mcp"], env: {}, platform: "darwin", scope: "local-computer" }, control, "desk");
-const vm = { command: process.execPath, args: [SPAWNED_PROXIES.containerMcp, "docker", "dmz-vm", "/run/user/1000/s.sock"], env: { DMZ_CONTROL_URL: control.url, DMZ_CONTROL_TOKEN: control.token } };
-const vps = { command: process.execPath, args: [SPAWNED_PROXIES.vpsContainerMcp, "x"], env: { DMZ_CONTROL_URL: control.url, DMZ_CONTROL_TOKEN: control.token } };
+const vps = { command: process.execPath, args: [SPAWNED_PROXIES.vpsContainerMcp, "x"], env: { DMZ_CONTROL_URL: "http://127.0.0.1:1/api/internal/computer-control?botId=b", DMZ_CONTROL_TOKEN: "turn-token" } };
 const cloud = { command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "computer"], env: { DMZ_HARNESS_URL: "http://127.0.0.1:9", DMZ_MCP_TOKEN_COMPUTER: "turn-cloud" } };
 
 describe("a run's reach into its turn's computer", () => {
   it("knows each computer a turn can mount, and none it can't drive", () => {
-    expect(placeOf(host)).toBe("yourComputer");
-    expect(placeOf(vm)).toBe("localVm");
     expect(placeOf(cloud)).toBe("cloud");
     expect(placeOf(vps)).toBeNull();
-    expect(placeOf({ ...host, env: { ...host.env, DMZ_CONTROL_URL: "" } })).toBeNull();
+    expect(placeOf({ ...cloud, env: { ...cloud.env, DMZ_MCP_TOKEN_COMPUTER: "" } })).toBeNull();
   });
 
   it("allows a replay only at full access and within the turn's tool scope", () => {
     let full = true;
-    const reach = deskReach({ generation: "g", computer: host, toolScope: { deny: ["mcp:computer:hotkey"] }, approvalFull: () => full })!;
+    const reach = deskReach({ generation: "g", computer: cloud, toolScope: { deny: ["mcp:computer:hotkey"] }, approvalFull: () => full })!;
     expect(reach.allowed(["list_apps", "click"])).toBe(true);
     expect(reach.allowed(["list_apps", "hotkey"])).toBe(false);
     full = false;
@@ -31,17 +25,9 @@ describe("a run's reach into its turn's computer", () => {
   });
 
   it("reaches the turn's computer with a replay token the server minted from the turn's own, or not at all", async () => {
-    const opened: Array<Record<string, string>> = [];
-    const openDriver = async (computer: { env: Record<string, string> }) => {
-      opened.push(computer.env);
-      return { tools: null, call: async () => ({ ok: true as const, structured: {} }), close: async () => {} };
-    };
-    const mint = (token: string) => (token === "turn-token" ? "replay-token" : null);
-    await deskReach({ generation: "g", computer: vm, approvalFull: () => true, replay: mint }, { openDriver })!.open(new AbortController().signal);
-    expect(opened).toEqual([{ ...vm.env, DMZ_CONTROL_TOKEN: "replay-token" }]);
-    const refused = deskReach({ generation: "g", computer: vm, approvalFull: () => true, replay: () => null }, { openDriver })!;
-    await expect(refused.open(new AbortController().signal)).rejects.toThrow(/could not be reached/);
-    expect(opened).toHaveLength(1);
+    const signal = new AbortController().signal;
+    const refused = deskReach({ generation: "g", computer: cloud, approvalFull: () => true, replay: () => null })!;
+    await expect(refused.open(signal)).rejects.toThrow(/could not be reached/);
     const sent: string[] = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
       sent.push(String((init.headers as Record<string, string>).authorization));

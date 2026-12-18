@@ -3,17 +3,17 @@ import { describe, expect, it } from "vitest";
 import { attachNotFound } from "./attach-file-hint.ts";
 
 describe("attach_file's hint when no file is at the path", () => {
-  it("names this turn's own working folder, never the Local VM's on a Mac", () => {
+  it("names this turn's own working folder, never a Local VM's", () => {
     expect(attachNotFound("/tmp/report.pdf", "/Users/sam/.dmzbot/task-workspaces/bot/thread")).toBe("No file was found at /tmp/report.pdf. Save it under /Users/sam/.dmzbot/task-workspaces/bot/thread (your working folder) and pass its exact path.");
     expect(attachNotFound("C:\\tmp\\a.pdf", "D:\\dmz\\task-workspaces\\bot")).toContain("D:\\dmz\\task-workspaces\\bot");
     expect(attachNotFound("/x", undefined)).toBe("No file was found at /x. Save it under your working folder and pass its exact path.");
     expect(attachNotFound("/x", "/Users/sam/w")).not.toContain("/home/cua");
   });
 
-  it("the server builds it from the turn's own folders: the VM's workspace only for a turn on the Local VM", async () => {
+  it("the server builds it from the turn's own folders, never from a Local VM's workspace", async () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
     expect(source).not.toContain("Save it under /home/cua/workspace");
-    expect(source).toMatch(/attachNotFound\(requestedPath, localVmThreadTargets\.has\(threadId\) \? VM_WORKSPACE_GUEST : messageFileRootsForThread\(from\.id, threadId\)\.find\(\(root\) => root !== ATTACHMENTS_DIR\)\)/u);
+    expect(source).toMatch(/attachNotFound\(requestedPath, messageFileRootsForThread\(from\.id, threadId\)\.find\(\(root\) => root !== ATTACHMENTS_DIR\)\)/u);
   });
 });

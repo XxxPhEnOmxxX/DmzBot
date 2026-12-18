@@ -169,12 +169,12 @@ const AGENTS_PROXY_FILE = /^agents-proxy\.(?:ts|js|mjs)$/u;
 const HARNESS_PROXY_FILE = /^harness-mcp-proxy\.(?:ts|js|mjs)$/u;
 
 /** Returns an in-process DirectPiMcp client for DmzBot's own agents and harnessMcp built-in proxies, or null for
- * custom servers, localComputer, composio, or test fixtures so Pi falls back to StdioMcp. */
+ * custom servers, composio, or test fixtures so Pi falls back to StdioMcp. */
 export function tryCreateDirectPiMcp(
   def: PiMcpServerSpec,
   truncateText: (text: string) => string,
 ): DirectPiMcp | null {
-  if (def.scope === "custom" || def.scope === "local-computer") return null;
+  if (def.scope === "custom") return null;
   const args = def.args ?? [];
   const env: NodeJS.ProcessEnv = { ...process.env, ...def.env };
   if (!env.DMZ_HARNESS_URL) return null;

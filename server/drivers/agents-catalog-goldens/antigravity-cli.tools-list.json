@@ -161,8 +161,6 @@
             "enum": [
               "auto",
               "cloud",
-              "vm",
-              "local",
               "browser"
             ]
           }

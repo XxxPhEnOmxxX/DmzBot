@@ -65,13 +65,6 @@
       "since": "2026-12-04"
     },
     {
-      "file": "server/host-lazy-claim.e2e.test.ts",
-      "test": "lazy host claim and pin on use (issue #1650) > holds no computer:host claim and records no pin until a screen tool runs",
-      "owner": "XxxPhEnOmxxX",
-      "reason": "The server was not yet healthy when the boot wait ended, on Linux (main CI) and Windows (0.1.195 release lane); passes locally.",
-      "since": "2026-12-04"
-    },
-    {
       "file": "server/room-coordination.e2e.test.ts",
       "test": "keeps genuinely different room briefs separate",
       "owner": "XxxPhEnOmxxX",
