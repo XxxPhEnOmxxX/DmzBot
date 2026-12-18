@@ -17,7 +17,7 @@ function installedPython(): string | null {
 const python = installedPython();
 
 it.skipIf(!python)("saves a portable Hermes CLI and probes version and ACP models in an isolated server", async () => {
-  const fixture = await launchVerificationServer({});
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const { dataDir, url, logPath } = fixture.info;
   const root = join(dataDir, "portable Hermes & 测试");
   const home = join(dataDir, ".hermes");

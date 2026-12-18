@@ -24,7 +24,13 @@ export interface PersonOrder {
   told(person: string, botIds: string[]): void;
 }
 
-export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[], order: PersonOrder | null): RegistryDeps {
+/** What a person's own name, "about you" and photo are, and how each is saved: by the same functions their own screen uses. */
+export interface OwnProfile {
+  read(person: string): { name: string; aboutMe: string; avatarUrl: string };
+  save(person: string, patch: { name?: string; aboutMe?: string; avatarUrl?: string }): Promise<string | null>;
+}
+
+export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[], order: PersonOrder | null, profiles: OwnProfile | null = null): RegistryDeps {
   const theirs = (person: string, id: string) => records().some((bot) => bot.id === id && botOwner(bot) === person);
   /** Null to let the write through: the bot is theirs as of now and every field is one an owner sets. */
   const refusal = (id: string, body: Record<string, unknown>): string | null => {
@@ -38,6 +44,12 @@ export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[]
     (settingsAs.getStore()?.ownOnly ? Promise.resolve(NOT_THEIR_BOT) : write(...args));
   return {
     ...deps,
+    // Server mode: the profile is the person's own, never the one profile of the server's owner (2026-12-18-07, item 11).
+    ...(profiles ? { ownProfile: true as const } : {}),
+    cfg: () => {
+      const as = settingsAs.getStore();
+      return profiles ? { ...deps.cfg(), profile: as ? profiles.read(as.person) : undefined } : deps.cfg();
+    },
     bots: () => {
       const as = settingsAs.getStore();
       if (!as) return deps.bots();
@@ -59,7 +71,12 @@ export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[]
       const id = route === "skills" && method === "PUT" ? /^\/api\/bots\/([\w-]+)\/skills-library$/.exec(path)?.[1] : undefined;
       return as?.ownOnly && !(id && theirs(as.person, decodeURIComponent(id))) ? Promise.resolve(NOT_THEIR_BOT) : deps.call(route, method, path, body);
     },
-    saveConfig: refused(deps.saveConfig),
+    saveConfig: (patch) => {
+      const as = settingsAs.getStore(), keys = Object.keys(patch);
+      if (!profiles || !as || keys.length !== 1 || keys[0] !== "profile") return refused(deps.saveConfig)(patch);
+      const { email: _account, ...own } = patch.profile as { email?: string; name?: string; aboutMe?: string; avatarUrl?: string };
+      return profiles.save(as.person, own);
+    },
     groupBots: refused(deps.groupBots),
     addEngine: refused(deps.addEngine),
     removeEngine: refused(deps.removeEngine),

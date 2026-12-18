@@ -64,9 +64,18 @@ export function createServerTurn(deps: ServerTurnDeps) {
     return actor && deps.ownerOf(turn.botId) === actor && deps.active(actor) && askedHere(turn, actor) ? actor : null;
   };
 
+  /** The person, when they asked for this themselves in their own private conversation, owning the bot or not; else null
+   * (2026-12-18-07). What they may then do is the permission check's own; a colleague, a room, a routine and a webhook are
+   * each null. */
+  const asker = (turn: Turn): string | null => {
+    const actor = reader(turn);
+    return actor && askedHere(turn, actor) ? actor : null;
+  };
+
   return {
     refusal,
     ownBot,
+    asker,
     /** Whose turn it is, when the conversation is theirs alone. */
     person: reader,
     may: (turn: Turn): boolean => refusal(turn) === null,

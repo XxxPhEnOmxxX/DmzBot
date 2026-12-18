@@ -11,7 +11,7 @@ import { freePortBlock } from "./testing/ports.ts";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 it("restores a terminal-only update through the real engine API before the startup probe finishes", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const release = join(fixture.info.dataDir, "release-codex-probe");
   let child: ChildProcess | undefined;
   try {
@@ -41,7 +41,7 @@ if (process.argv[2] === "--version") {
 
     const port = await freePortBlock([0, 1]);
     const url = `http://127.0.0.1:${port}`;
-    const env = verificationServerEnvironment(process.env, dataDir, port);
+    const env = verificationServerEnvironment(process.env, dataDir, port, { serverMode: false });
     const log = openSync(logPath, "a");
     child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     closeSync(log);

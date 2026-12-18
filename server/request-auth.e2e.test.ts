@@ -29,7 +29,7 @@ const navigation = { "sec-fetch-site": "none", "sec-fetch-mode": "navigate", "se
 
 describe("a browser on a self-hosted server's own machine", () => {
   it("is refused until it signs in once with a pairing code, while the CLI keeps working", async () => {
-    const fixture = await launchVerificationServer({ DMZ_DEV_TRUST_LOCAL_BROWSER: "0" });
+    const fixture = await launchVerificationServer({ DMZ_DEV_TRUST_LOCAL_BROWSER: "0" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const url = fixture.info.url;
     try {
       for (const headers of [fromPage(url), otherPage, navigation]) {
@@ -69,7 +69,7 @@ describe("a browser on a self-hosted server's own machine", () => {
     const owner = randomBytes(32).toString("base64url");
     const realFetch = globalThis.fetch;
     globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-    const fixture = await launchVerificationServer({ DMZ_TEST_DESKTOP_OWNER_TOKEN: owner }).finally(() => { globalThis.fetch = realFetch; });
+    const fixture = await launchVerificationServer({ DMZ_TEST_DESKTOP_OWNER_TOKEN: owner }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }).finally(() => { globalThis.fetch = realFetch; });
     const url = fixture.info.url;
     const asDesktop = { "x-dmzbot-desktop-owner": owner, "content-type": "application/json" };
     try {
@@ -88,7 +88,7 @@ describe("a browser on a self-hosted server's own machine", () => {
   }, 60_000);
 
   it("is trusted as before by a development server, which asked for it", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     try {
       expect((await raw(fixture.info.url, "/api/bots", fromPage(fixture.info.url))).status).toBe(200);
     } finally {

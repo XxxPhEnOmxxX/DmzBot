@@ -1,5 +1,5 @@
 // What a person can do to an automation, the same from the page, its panel and the chat card.
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { Automation } from "@/lib/automations";
 import { copyText } from "@/lib/copy-text";
@@ -21,14 +21,17 @@ export function useAutomationActions() {
   const [copied, setCopied] = useState<string | null>(null);
 
   /** Runs one action unless another is running; true when it ran and was not refused. */
+  const going = useRef(false);
   const attempt = async (key: string, work: () => Promise<unknown>) => {
-    if (busy) return false;
+    // The ref, not `busy`: two requests before the page has drawn both see `busy` still empty.
+    if (busy || going.current) return false;
+    going.current = true;
     setBusy(key);
     setError("");
     setErrorFor(null);
     try { await work(); return true; }
     catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setErrorFor(key); return false; }
-    finally { setBusy(null); }
+    finally { going.current = false; setBusy(null); }
   };
 
   /** Turns a schedule or another app's automation on or off: what its switch does, and "Pause all" does for each. */

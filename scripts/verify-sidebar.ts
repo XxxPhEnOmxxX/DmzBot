@@ -5,16 +5,16 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
   for (const name of ["Sidebar Atlas", "Sidebar Juniper"]) {
-    await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]);
+    await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url], { env: fixture.auth!.env });
   }
   // Opt-in bulk-read case. Only the fixture's synthetic provider and data
   // are used; never seed or run work in a person's installed workspace.
   if (process.argv.includes("--unread")) {
-    const api = fixtureApi(fixture.info.url);
+    const api = fixtureApi(fixture);
     const { bots } = await api("GET", "/api/bots?messages=0");
     const atlas = bots.find((bot: { name: string }) => bot.name === "Sidebar Atlas");
     const folder = (await api("POST", `/api/bots/${atlas.id}/projects`, { name: "Reports" })).project;

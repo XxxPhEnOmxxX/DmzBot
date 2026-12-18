@@ -321,7 +321,7 @@ async function localChiefJob(test: (f: any) => Promise<void>) {
     const restart = async (signal: NodeJS.Signals, extraEnv: NodeJS.ProcessEnv = {}) => {
       events?.close();
       await waitForExit(server, { signal });
-      const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port)), ...extraEnv };
+      const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: false }), ...extraEnv };
       const log = openSync(session.info.logPath, "a", 0o600);
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
       restarted = true;

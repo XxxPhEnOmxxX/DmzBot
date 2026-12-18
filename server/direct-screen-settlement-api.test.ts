@@ -92,7 +92,7 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
       '} else if (args[0] === "session") process.stdout.write(JSON.stringify({ success: true, data: { sessions: [] } }));',
       'else process.stdout.write("1.0.0\\n");',
     ].join("\n"), { mode: 0o700 });
-    session = await launchVerificationServer(process.env, undefined, undefined, { binaryPath: browser, executablePath: browser });
+    session = await launchVerificationServer(process.env, undefined, undefined, { binaryPath: browser, executablePath: browser }, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     evidence.push({ fixture: session.info });
     const wrapper = join(fixture, "screen-claude.mjs");
     writeFileSync(wrapper, [

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AppConfig } from "../config.ts";
 import { configPatchPermissions } from "../config-permissions.ts";
-import { settingNeeds, settingPermission } from "./permissions.ts";
+import { SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
 import { createSettingsRegistry } from "./registry.ts";
 
 let saved: Record<string, unknown> | null = null;
@@ -42,6 +42,11 @@ describe("the permission of each setting", () => {
     const keys = Object.fromEntries(entries.filter((entry) => entry.tier === "secret").map((entry) => [entry.id.slice(5), settingPermission(entry.id)]));
     expect(keys).toMatchObject({ composioApiKey: "connectors.manage", boxToken: "server.manage", onePasswordToken: "server.manage" });
     for (const [id, permission] of Object.entries(keys)) if (!["composioApiKey", "boxToken", "onePasswordToken"].includes(id)) expect([id, permission]).toEqual([id, "providers.manage"]);
+  });
+
+  it("keeps the server's own profile the server's, while each person's own rows (SELF_SETTINGS) are decided by who asked", () => {
+    expect([...SELF_SETTINGS].sort()).toEqual(["profile.aboutMe", "profile.email", "profile.name", "profile.photo"]);
+    for (const id of SELF_SETTINGS) expect(entries.some((entry) => entry.id === id), id).toBe(true);
   });
 
   it("is the server's for looks, the window, the server's own profile and whatever is not known", () => {

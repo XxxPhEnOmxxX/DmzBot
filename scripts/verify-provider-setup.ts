@@ -4,10 +4,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { InstanceInfo } from "../src/state/store.tsx";
 import { launchVerificationServer } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { mountPreview } from "./testing/preview-fixture.ts";
 import { ensureUiBrowser, sessionEnv, agentBrowser } from "./testing/control-dmz-ui.ts";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 const engine: InstanceInfo = {
   instanceId: "kimi", driverKind: "kimiAgent", displayName: "Kimi",
   models: { default: "fixture", options: [] },
@@ -20,7 +21,7 @@ let preview: Awaited<ReturnType<typeof mountPreview>> | undefined;
 let closeBrowser: (() => Promise<unknown>) | undefined;
 try {
   // Inspect the actual isolated server, not only the presentation fixture.
-  const live = await fetch(`${fixture.info.url}/api/instances`).then((response) => response.json()) as { instances: InstanceInfo[] };
+  const live = await fixtureFetch(`${fixture.info.url}/api/instances`, {}, fixture.auth!).then((response) => response.json()) as { instances: InstanceInfo[] };
   assert.ok(live.instances.some((instance) => instance.install?.platform === process.platform));
   preview = await mountPreview(fixture, {
     entry: "/scripts/testing/provider-setup-preview.tsx", route: "/__provider-setup.html", title: "Provider setup fixture",

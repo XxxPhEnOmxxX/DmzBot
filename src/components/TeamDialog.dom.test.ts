@@ -64,6 +64,12 @@ describe("a department's dialogs", () => {
     expect(text()).not.toContain("changes who they can work with");
   });
 
+  it("titles the move dialog of the General department (empty section) \"Move bots to General\", like the canvas button", () => {
+    draw(createElement(TeamDialog, { section: "", onClose: () => {} }));
+    expect(document.querySelector("h2")?.textContent).toBe("Move bots to General");
+    expect(text()).not.toContain("No department");
+  });
+
   it("New bot closes the department's dialog and makes the bot in that department, with no dialog left behind", () => {
     const onClose = vi.fn();
     draw(createElement(TeamDialog, { section: "Marketing", onClose }));

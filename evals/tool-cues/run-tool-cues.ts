@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   const instance = loadLiveInstance(process.env);
   const session = await spawnLiveServer(process.env, instance, []);
   const call = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(session.url + path, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+    const response = await session.fetch(path, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
     const parsed = await response.json().catch(() => null) as any;
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${JSON.stringify(parsed)}`);
     return parsed;

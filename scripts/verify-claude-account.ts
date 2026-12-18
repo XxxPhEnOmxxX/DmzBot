@@ -5,10 +5,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
-  const api = fixtureApi(fixture.info.url);
+  const api = fixtureApi(fixture);
   const home = fixture.info.dataDir;
   const configDir = join(home, "claude-account");
   const authenticated = join(configDir, "authenticated");
@@ -44,7 +44,7 @@ try {
   };
   writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
   await api("PUT", "/api/config", { defaultModelSelection: { instanceId: "claude-review", model: "sonnet" } });
-  await runControlDmz(["new-bot", "--name", "Claude Account Fixture", "--url", fixture.info.url]);
+  await runControlDmz(["new-bot", "--name", "Claude Account Fixture", "--url", fixture.info.url], { env: fixture.auth!.env });
   const { instances } = await api("GET", "/api/instances");
   const account = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude-review");
   if (account?.snapshot.account?.email !== "ada@example.test" || !account.authentication?.signOut) {

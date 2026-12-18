@@ -5,7 +5,7 @@ import type { Routine, RoutineInput, RoutineRun } from "./routines.ts";
 
 // Local mode: `threads delete` uses the bulk route, which in server mode answers 404 to everyone (2026-12-16-13, A2).
 it("keeps a routine conversation across real HTTP runs until the setting is turned off", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
   const api = async <T>(method: string, path: string, status: number, body?: unknown): Promise<T> => {
     const response = await fetch(`${fixture.info.url}${path}`, {

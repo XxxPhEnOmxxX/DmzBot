@@ -76,11 +76,12 @@ export function createDeletedOwners(deps: DeletedOwnersDeps) {
     if (person && person !== deps.nobody && person !== BOT_MANAGERS_KEY) goingThreads.set(threadId, person);
   };
 
-  const threadGone = (threadId: string, ofBot: boolean): void => {
+  const threadGone = (threadId: string): void => {
     const person = goingThreads.get(threadId);
     goingThreads.delete(threadId);
-    // Only a conversation deleted from a bot that stays: a room's, or a whole deleted bot's, is not kept.
-    if (!person || !ofBot) return;
+    // A room's conversation was never a person's (note); one of a whole deleted bot is kept too, so the person who made it
+    // still reads its audit lines (2026-12-18-07). The newest `most` are kept, as before.
+    if (!person) return;
     threads.set(threadId, person);
     while (threads.size > most) threads.delete(threads.keys().next().value!);
     save(threadsFile, threads);
@@ -122,7 +123,7 @@ export function createDeletedOwners(deps: DeletedOwnersDeps) {
         }
       };
       store.onChange((change) => {
-        if (change.type === "thread.deleted" && change.threadId) threadGone(change.threadId, Boolean(change.botId));
+        if (change.type === "thread.deleted" && change.threadId) threadGone(change.threadId);
         else if (change.type === "group.deleted" && change.groupId) {
           const people = goingRooms.get(change.groupId);
           goingRooms.delete(change.groupId);
