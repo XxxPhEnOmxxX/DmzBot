@@ -89,3 +89,23 @@ describe("a turn in which an owner asks their own bot", () => {
     expect(fixture(options).server.ownBot(turn)).toBeNull();
   });
 });
+
+describe("a turn in which a person asks for themselves", () => {
+  it("is the person's own request in their own conversation, with no permission and not owning the bot", () => {
+    const { server, held } = fixture({ owner: BRUNO });
+    held.clear();
+    expect(server.asker(turn)).toBe(ANA);
+  });
+
+  it.each<[string, Parameters<typeof fixture>[0]]>([
+    ["a room", { room: true, privateTo: null }],
+    ["a conversation others read", { privateTo: null }],
+    ["a routine", { request: { automation: "schedule" } }],
+    ["a webhook", { request: { origin: { kind: "outside" } } }],
+    ["another bot's handed-on work", { lines: [{ id: "m1", at: 1, role: "user", peerAsk: {} }] }],
+    ["another person's line", { lines: [{ id: "m1", at: 1, role: "user", sender: { id: BRUNO } }] }],
+    ["a turn nobody asked for", { actor: null }],
+  ])("is not %s", (_name, options) => {
+    expect(fixture(options).server.asker(turn)).toBeNull();
+  });
+});

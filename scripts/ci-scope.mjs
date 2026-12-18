@@ -49,6 +49,7 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/places.test.ts",
+  "server/app-settings/server-secret.e2e.test.ts",
   "server/bot-box/test-box-hook.test.ts",
   "server/browser/chrome/host-setup.test.ts",
   "server/built-in-instances.test.ts",
@@ -67,6 +68,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/admin-activity-who.e2e.test.ts",
   "server/identity/event-socket.e2e.test.ts",
   "server/identity/visibility-rooms.e2e.test.ts",
+  "server/identity/deleted-bot-audit.e2e.test.ts",
   "server/identity/boot-schedules.e2e.test.ts",
   "server/identity/automation-others-list.e2e.test.ts",
   "server/identity/automation-others-notices.e2e.test.ts",
