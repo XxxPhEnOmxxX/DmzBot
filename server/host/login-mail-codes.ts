@@ -43,8 +43,8 @@ export interface LoginMailCodesDeps {
   turnPerson(threadId: string, generation: string, botId: string): string | null;
   appsAccess(person: string): PersonAppsAccess | null;
   appAllowed(slug: string): boolean;
-  /** The IMAP mailboxes this bot may read. */
-  imapAccounts(bot: Bot): readonly EmailAccount[];
+  /** The IMAP mailboxes this turn may read, asked again before each read. */
+  imapAccounts(bot: Bot, turn: Turn): readonly EmailAccount[];
   imapGuard: EmailGuard;
   /** A routine or automation is running this turn, so nobody is there to press a card. */
   unattended(threadId: string): boolean;
@@ -79,10 +79,14 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
       connectorAccessDecision(bot.connectorScopes, [{ slug, ...(account ? { account } : {}) }], [app]).ok && evaluateConnectorTools([slug], bot.connectorTools, [app]).allowed);
   };
 
-  function imapBox(account: EmailAccount): CodeMailbox {
+  function imapBox(bot: Bot, turn: Turn, account: EmailAccount): CodeMailbox {
+    const held = () => {
+      if (!deps.imapAccounts(bot, turn).some((one) => one.address === account.address && one.password === account.password)) throw new Error("this mailbox is no longer the turn's to read");
+      return account;
+    };
     return {
-      list: async (sinceMs) => (await run.recentInbox(account, deps.imapGuard, { sinceMs, limit: LIST_LIMIT })).map((mail) => ({ id: String(mail.uid), at: mail.at, from: mail.from, subject: mail.subject })),
-      body: async (id) => (await run.readMessage(account, deps.imapGuard, { mailbox: "INBOX", uid: Number(id) })).text,
+      list: async (sinceMs) => (await run.recentInbox(held(), deps.imapGuard, { sinceMs, limit: LIST_LIMIT })).map((mail) => ({ id: String(mail.uid), at: mail.at, from: mail.from, subject: mail.subject })),
+      body: async (id) => (await run.readMessage(held(), deps.imapGuard, { mailbox: "INBOX", uid: Number(id) })).text,
     };
   }
 
@@ -118,7 +122,7 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
 
   /** `unknown`: a connected-apps lookup failed, so "none connected" can't be said. */
   async function mailboxes(bot: Bot, turn: Turn): Promise<{ boxes: CodeMailbox[]; unknown: boolean }> {
-    const boxes = deps.imapAccounts(bot).slice(0, ACCOUNTS_PER_APP).map(imapBox);
+    const boxes = deps.imapAccounts(bot, turn).slice(0, ACCOUNTS_PER_APP).map((account) => imapBox(bot, turn, account));
     let unknown = false;
     if (deps.composio.configured(deps.cfg()) && bot.composio !== false) {
       for (const app of ["gmail", "outlook"] as const) {

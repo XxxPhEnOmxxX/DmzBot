@@ -2630,6 +2630,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-17-53.
 - **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
 - **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.
+- **Revisão (2026-12-18):** numa máquina do GitHub (22.04), o serviço na porta 443 (`egress-outbound-proxy`, em `127.0.0.2:443`) é a própria saída de internet, e sem ele a máquina fica sem rede; noutra (24.04) ele não existe e o teste passa inteiro (sonda, run 50187769447). Pergunta: "Posso mudar o teste do instalador para a opção A, em que, nas máquinas com o serviço que controla a saída de internet, ele faz as checagens e para antes da instalação real?" Citação: "Pode". Efeito: nessa máquina o serviço volta na hora; as checagens do instalador rodam e precisam apontar a porta ocupada e o DNS, nada mais; o teste termina com aviso, sem instalar. Se as duas máquinas vierem assim, a rodada não prova a instalação real.
 
 <a id="webhooks-chief-e-sites-internos"></a>
 

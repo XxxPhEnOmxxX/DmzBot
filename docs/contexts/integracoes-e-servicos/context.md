@@ -44,7 +44,7 @@ Invariantes:
 
 Possuídos, no diretório de dados: dono e sono do Cloud, bot-link, telefones, compartilhamento e empréstimo de computadores, usuários e configurações da Composio, OAuth de MCP remoto e pedidos de criação e remoção de computadores Boat. A instalação de apps conectados fica com permissão 0600, fora de backup e de mudança de máquina.
 
-Credenciais: a senha de e-mail é selada com chave própria em `server/email/store.ts`; o token do GitHub em `server/github/token.ts`. Crédito de teste e chaves retidas nunca entram em backup ou mudança de máquina (`server/cloud-credit-provider.ts`, `server/cloud-held-keys.ts`). Computadores emprestados guardam só nome, plataforma, capacidades e horários.
+Credenciais: a senha de e-mail é selada com chave própria em `server/email/store.ts`; no modo servidor cada pessoa tem as próprias caixas em `people-connections/email/<pessoa>/` (`server/email/people.ts`), que servem só a turnos que agem por ela numa conversa privada dela e são apagadas quando ela é desativada (2026-12-17-35); o token do GitHub em `server/github/token.ts`. Crédito de teste e chaves retidas nunca entram em backup ou mudança de máquina (`server/cloud-credit-provider.ts`, `server/cloud-held-keys.ts`). Computadores emprestados guardam só nome, plataforma, capacidades e horários.
 
 Consumidos: `config.json` (alias SSH, backend), bots e rotinas de [Servidor e conversas](../servidor-e-conversas/context.md).
 
