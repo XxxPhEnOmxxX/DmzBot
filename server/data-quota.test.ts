@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createDataQuota, createDataQuotaRoutes, diskFullRefusal, diskLevel, isUploadRoute, REFRESH_MS, REFUSE_AT, WARN_AT } from "./data-quota.ts";
+import { createDataQuota, createDataQuotaRoutes, diskFullRefusal, diskLevel, isUploadRoute, REFRESH_MS, REFUSE_AT, refuseUploadOnFullDisk, WARN_AT } from "./data-quota.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { PASS } from "./routes/table.ts";
 
@@ -172,5 +172,32 @@ describe("GET /api/server/disk", () => {
     const { handled, answers } = await call(admin, "/api/server/other");
     expect(handled).toBe(PASS);
     expect(answers).toEqual([]);
+  });
+});
+
+describe("refuseUploadOnFullDisk", () => {
+  const fakeRequest = () => { const req = { resume: vi.fn() }; return req as unknown as import("node:http").IncomingMessage & { resume: ReturnType<typeof vi.fn> }; };
+  const fakeResponse = () => ({}) as unknown as import("node:http").ServerResponse;
+
+  it("answers 507 and drains the body of an upload while the disk is full, and says so", async () => {
+    const quota = createDataQuota({ dataDir: "/data", read: async () => volume(100 * GB, 96 * GB), log: () => {} });
+    await quota.refresh();
+    const req = fakeRequest();
+    const replies: Array<[number, unknown]> = [];
+    expect(refuseUploadOnFullDisk(quota, req, fakeResponse(), "POST", "/api/attachments", (_res, status, body) => void replies.push([status, body]))).toBe(true);
+    expect(req.resume).toHaveBeenCalledTimes(1);
+    expect(replies).toEqual([[507, diskFullRefusal()]]);
+  });
+
+  it("lets everything else through: other routes, a disk with room, a server without a quota", async () => {
+    const quota = createDataQuota({ dataDir: "/data", read: async () => volume(100 * GB, 96 * GB), log: () => {} });
+    await quota.refresh();
+    const send = vi.fn();
+    expect(refuseUploadOnFullDisk(quota, fakeRequest(), fakeResponse(), "POST", "/api/threads/t1/messages", send)).toBe(false);
+    expect(refuseUploadOnFullDisk(null, fakeRequest(), fakeResponse(), "POST", "/api/attachments", send)).toBe(false);
+    const roomy = createDataQuota({ dataDir: "/data", read: async () => volume(100 * GB, 10 * GB), log: () => {} });
+    await roomy.refresh();
+    expect(refuseUploadOnFullDisk(roomy, fakeRequest(), fakeResponse(), "POST", "/api/attachments", send)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -587,8 +587,7 @@ import { createBotSkillsRoutes } from "./routes/bot-skills.ts"; import { createS
 import { createSkillShareRoutes } from "./routes/skill-share.ts";
 import { createTeamContextRoutes } from "./routes/team-context.ts";
 import { createAppSuggestions } from "./host/app-suggestions.ts"; import { createAppFindRoute, createAppSuggestionRoutes } from "./routes/app-suggestions.ts"; import { appPickAvailable } from "./decider/app-picks.ts"; import { managedConnectorUnavailableReason } from "../shared/connector-availability.ts"; import { createDeciderRoutes } from "./routes/decider.ts"; import { createCloudSendRoutes } from "./routes/cloud-send.ts"; import { claudeCodeSkillInputs } from "./setup-import.ts"; import { createCloudConnectionsHost } from "./cloud-connections-host.ts";
-import { createUpdateCheckRoutes, updateRouteDeps } from "./routes/update-check.ts"; import { createSeatsRoutes } from "./routes/seats.ts"; import { createTimeZoneRoutes } from "./routes/time-zone.ts";
-import { createDataQuota, createDataQuotaRoutes, diskFullRefusal } from "./data-quota.ts"; import { listenEdgeSocket } from "./edge-socket.ts"; import { testDiskReading } from "./data-quota-test-hook.ts";
+import { createUpdateCheckRoutes, updateRouteDeps } from "./routes/update-check.ts"; import { createSeatsRoutes } from "./routes/seats.ts"; import { createTimeZoneRoutes } from "./routes/time-zone.ts"; import { createDataQuota, createDataQuotaRoutes, refuseUploadOnFullDisk } from "./data-quota.ts"; import { listenEdgeSocket } from "./edge-socket.ts"; import { testDiskReading } from "./data-quota-test-hook.ts";
 import { createBrowserSiteRoutes } from "./routes/browser-sites.ts";
 import { createInternalSignInRoutes } from "./routes/sign-in.ts";
 import { createInternalMcpRoutes } from "./routes/internal-mcp.ts";
@@ -715,9 +714,7 @@ const onePassword = new OnePasswordLogins({
 if (logins.onePasswordToken()) void onePassword.refresh();
 const bitwardenVault = createBitwardenVault({ dataDir: DATA_DIR, credentials: () => logins.bitwardenCredentials() }), botLogins = new BotLogins(logins, onePassword, () => store.bots, (value, bots) => heldSecrets.remember(value, "password", bots), bitwardenVault, createBitwardenSecrets({ credentials: () => logins.bitwardenSecretsCredentials() })); const mcpKeys = createMcpKeys({ store: logins, linked: { fresh: () => botLogins.fresh(), byId: (id) => botLogins.linkedById(id) } });
 const SESSION_COOKIE = sessionCookieName(PORT, ENVIRONMENT_ID);
-const SERVER_MODE = readServerMode(process.env), SERVER_MODE_REFUSAL = serverModeRefusal(process.env);
-// The data folder's own volume (DATA_QUOTA_GB, deploy/install.sh): admins are warned at 80 %, uploads refused at 95 %.
-const dataQuota = SERVER_MODE ? createDataQuota({ dataDir: DATA_DIR, ...testDiskReading(process.env), onRise: (status) => broadcast({ kind: "notify", notification: logNotification(buildDiskNotification(status, personLanguages.forPlace())) }, { permission: "server.manage" }) }) : null; ROUTES.push(createDataQuotaRoutes({ quota: dataQuota }));
+const SERVER_MODE = readServerMode(process.env), SERVER_MODE_REFUSAL = serverModeRefusal(process.env); const dataQuota = SERVER_MODE ? createDataQuota({ dataDir: DATA_DIR, ...testDiskReading(process.env), onRise: (status) => broadcast({ kind: "notify", notification: logNotification(buildDiskNotification(status, personLanguages.forPlace())) }, { permission: "server.manage" }) }) : null; ROUTES.push(createDataQuotaRoutes({ quota: dataQuota }));
 if (SERVER_MODE_REFUSAL) { console.error(`DmzBot startup failed: ${SERVER_MODE_REFUSAL}`); process.exit(1); }
 const THREAD_STARTERS_REFUSAL = SERVER_MODE ? threadStarters.refusal() : null;
 if (THREAD_STARTERS_REFUSAL) { console.error(`DmzBot startup failed: ${THREAD_STARTERS_REFUSAL}`); process.exit(1); }
@@ -12260,8 +12257,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     // Every bot a member is sent (on a Team Cloud an admin's too) comes narrowed to what they may see once the request is done (memberBot).
     if (viewer.kind === "member" || visible.filtersThreads) onJsonBody(res, (body) => memberBody(body, visibleTo(viewer)));
     beginAdminAudit(req, res, method, path, auth);
-    // A full data disk takes no new files (server/data-quota.ts); a person who may not reach the route was refused above.
-    if (dataQuota?.refusesUpload(method, path)) { req.resume(); return json(res, 507, diskFullRefusal()); }
+    if (refuseUploadOnFullDisk(dataQuota, req, res, method, path, json)) return;
 
     if (method === "POST" && path === "/api/workspace-backup/restore" && teamComputers.list().some(computer => computer.section !== null)) {
       return json(res, 409, { error: "Unassign team computers before restoring a workspace; restored team names must not gain access to existing desktops" });
@@ -14315,8 +14311,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
 };
 
 const server = createServer(IDLE_HTTP_SERVER, handleRequest);
-// The data disk is read once the module is whole (its top-level awaits done): its warning broadcasts.
-server.once("listening", () => dataQuota?.start());
 upgrades.attach(server, handleRequest);
 
 moveFreeze.hold(() => calendarCalls.start(), () => calendarCalls.stop());
@@ -14380,7 +14374,7 @@ restoreChannelMessages();
 botLink.start(); store.onChange((change) => { if (change.type === "bot.deleted") botHolds.forget("bot", change.botId); });
 server.listen(PORT, listenHost(server), async () => {
   utilityParentPort?.seal(); companyRuntimeReady(); void tailnetShare.start(process.env); void lanShare.start();
-  console.log(`dmzbot server on http://127.0.0.1:${PORT}`); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
+  dataQuota?.start(); console.log(`dmzbot server on http://127.0.0.1:${PORT}`); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
   personWaits.boot(); handoffRequests.boot(); browserSweep.start(); moveFreeze.hold(() => appTriggers.start(), () => void appTriggers.stop());
   void afterFirstEngineRead().then(() => { if (builtInBrowserEnabled(cfg)) chromeLauncher.start(); checkpointSeeds.start(); });
   followupsReady = true; afterLaunchSettles(() => engineUpdates.start());
@@ -14404,7 +14398,6 @@ let tunnelListener: ReturnType<typeof createServer> | null = null;
 if (TUNNEL_SOCKET) {
   tunnelListener = createServer(IDLE_HTTP_SERVER, gzipTunnelReplies(handleRequest));
   upgrades.attach(tunnelListener, handleRequest);
-  // Open to every user: the VM's Caddy runs as its own (server/edge-socket.ts).
   listenEdgeSocket(tunnelListener, TUNNEL_SOCKET, () => {
     console.log(`dmzbot tunnel listener on ${TUNNEL_SOCKET}`);
   });

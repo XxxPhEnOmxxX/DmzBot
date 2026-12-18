@@ -3,6 +3,7 @@
 // warning (GET /api/server/disk, server.manage only); from REFUSE_AT the server refuses uploads, the requests that put a
 // person's files on disk, so a full disk cannot stop the database, sign-ins or the bots' own writes first. Nothing else
 // is refused: chat, sign-in and deleting files go on, and deleting is how an admin makes room.
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { statfs } from "node:fs/promises";
 
 import { createRouteTable, type Method } from "./identity/route-match.ts";
@@ -48,6 +49,24 @@ export function isUploadRoute(method: string, path: string): boolean {
 /** What a refused upload answers: a sentence the app shows in the person's language (serverError.disk.full). */
 export function diskFullRefusal(): UserError & { code: "disk_full" } {
   return { ...userError("serverError.disk.full"), code: "disk_full" };
+}
+
+/**
+ * The guard server/index.ts runs on each request once the person may reach the route: a full data disk takes no new files.
+ * Answers 507 itself (the body is drained, not read) and says whether it did. `reply` is the server's `json`.
+ */
+export function refuseUploadOnFullDisk(
+  quota: DataQuota | null,
+  req: IncomingMessage,
+  res: ServerResponse,
+  method: string,
+  path: string,
+  reply: (res: ServerResponse, status: number, body: unknown) => void,
+): boolean {
+  if (!quota?.refusesUpload(method, path)) return false;
+  req.resume();
+  reply(res, 507, diskFullRefusal());
+  return true;
 }
 
 export interface DataQuota {
