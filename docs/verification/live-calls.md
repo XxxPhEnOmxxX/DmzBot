@@ -43,7 +43,7 @@ unchanged. The desktop and web app show that sentence under the call button
 with **Open API keys**, which opens Settings at API keys.
 
 ```sh
-pnpm exec vitest run server/live-settings.test.ts server/live-call-controller.test.ts server/routes/live.test.ts companion/test/proxy-response.test.ts
+pnpm exec vitest run server/live-settings.test.ts server/live-call-controller.test.ts server/routes/live.test.ts
 pnpm exec vitest run src/lib/live-call-media.test.ts src/components/CallView.live-mode.test.ts src/components/LiveKeyNeeded.test.ts src/components/LiveCallBar.render.test.ts
 ```
 
@@ -330,9 +330,9 @@ standalone fake cannot be scripted from the shell, so nothing is asked on it:
 # terminal 1: the fake GPT-Live prints its base URL
 node --experimental-strip-types server/testing/fake-openai-live.ts
 # terminal 2: the renderer fixture, pointed at it (the key only ever reaches
-# the fake)
+# the fake); --local-mode because the steps below call it with no person
 DMZ_OPENAI_LIVE_URL=http://127.0.0.1:FAKE_PORT DMZ_OPENAI_LIVE_KEY=sk-fake \
-  node --experimental-strip-types scripts/control-dmz.ts ui launch
+  node --experimental-strip-types scripts/control-dmz.ts ui launch --local-mode
 # terminal 3, with the url, botId and ui handle it prints
 pnpm control:dmz messages --bot BOT_ID --url http://127.0.0.1:PORT
 curl -s -X POST http://127.0.0.1:PORT/api/live/session -H 'content-type: application/json' \

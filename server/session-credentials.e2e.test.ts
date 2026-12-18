@@ -13,7 +13,7 @@ const jsonl = (path: string) => existsSync(path)
 async function fixture(test: (f: any) => Promise<void>) {
   // Server mode: the owner is the signed-in person, as on a company's server. The agent-browser is off there, so what a
   // turn mounts is the agents server alone.
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = session.info;
   let server: ChildProcess | undefined;
   try {

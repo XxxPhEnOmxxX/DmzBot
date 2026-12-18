@@ -4,7 +4,7 @@
 // directory, DMZ_AGENT_BROWSER_PATH or PATH) or DMZ_UI_E2E=1 asks for the
 // verified download; otherwise skipped.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,9 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureApi } from "./preview-fixture.ts";
+import { previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = join(ROOT, "scripts", "control-dmz.ts");
@@ -35,14 +37,12 @@ interface Launched {
   child: ReturnType<typeof spawn>;
   info: { ui: string; url: string; previewUrl: string; botId: string; dataDir: string; logPath: string };
   stderr: () => string;
-  /** JSON calls to the fixture as its owner (server mode); a non-2xx status throws with the body. */
-  api: (method: string, path: string, body?: unknown) => Promise<any>;
 }
 
 function launch(args: string[]): Promise<Launched> {
   return new Promise((done, fail) => {
     // Own process group: a timeout must also take down whatever it is running.
-    const child = spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", ...args, "--server-mode"], {
+    const child = spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", "--server-mode", ...args], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
     });
     const killGroup = (signal: NodeJS.Signals) => {
@@ -73,8 +73,7 @@ function launch(args: string[]): Promise<Launched> {
         const info = JSON.parse(stdout.slice(start));
         settled = true;
         clearTimeout(timer);
-        const cookie = (JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle).cookie;
-        done({ child, info, stderr: () => stderr, api: uiApi(info.url, cookie) });
+        done({ child, info, stderr: () => stderr });
       } catch {
       }
     });
@@ -127,7 +126,8 @@ describe("the thinking timer stays anchored across a thread switch", () => {
     if (!current) return;
     try {
       if (current.child.exitCode === null && current.child.signalCode === null) {
-        const state = await current.api("GET", "/api/bots").catch(error => ({ error: String(error) }));
+        const api = fixtureApi(current);
+        const state = await api("GET", "/api/bots").catch(error => ({ error: String(error) }));
         const snapshot = await ui("snapshot", current.info.ui).catch(error => ({ error: String(error) }));
         writeFileSync(`${current.info.logPath}.thinking-timer.json`, JSON.stringify({ info: current.info, state, snapshot }, null, 2), { mode: 0o600 });
         console.log("Thinking timer fixture evidence saved.");
@@ -145,7 +145,7 @@ describe("the thinking timer stays anchored across a thread switch", () => {
   run("counts from the server's turn-start stamp, not from the re-selection", async () => {
     launched = await launch(["--mode", "hang"]); // the turn never settles; the bot stays busy
     const { info } = launched;
-    const { api } = launched;
+    const api = fixtureApi(previewOf(info));
     const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
     // Simple mode's working line says how long in its tooltip, worked out each time the line draws.
     const timerText = () => evaluate(`(() => {
@@ -212,7 +212,7 @@ describe("the thinking timer stays anchored across a thread switch", () => {
   run("counts a group's turn from the speaking member's claim, resuming after a switch away", async () => {
     launched = await launch(["--mode", "hang"]); // the group's turn never settles either
     const { info } = launched;
-    const { api } = launched;
+    const api = fixtureApi(previewOf(info));
     const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
     const timerText = () => evaluate(`document.querySelector('.turn-presence .tabular-nums')?.textContent ?? null`);
     const botsState = () => api("GET", "/api/bots");

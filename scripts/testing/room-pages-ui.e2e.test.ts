@@ -14,8 +14,10 @@ import { ROOM_VIEW_ONLY } from "../../shared/app.ts";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
-import { agentBrowser, sessionEnv, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
+import { fixtureApi } from "./preview-fixture.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const FAKE_APP = join(ROOT, "server", "testing", "fake-stdio-app-server.ts");
@@ -84,13 +86,10 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
   const { child, info } = await launch({ ...process.env, FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" });
   let engineSide: ChildProcessWithoutNullStreams | undefined;
   try {
-    // Server mode: every line posted to the room and every read goes as the fixture's owner (cookie), so each room
-    // message has its author on the server; the refusal below is read with its status, as the same person.
-    const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
-    const api = uiApi(info.url, browser.cookie);
-    const owner = sessionApi(info.url, { cookie: browser.cookie! });
+    const api = fixtureApi(previewOf(info));
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
+    const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
     const mouse = (...args: string[]) => agentBrowser(browser.binary, sessionEnv(browser), ["mouse", ...args]);
     /** The accessibility tree reaches into the frames: what a page or an app shows is readable here. */
     const shows = async (text: string) => JSON.stringify(await ui("snapshot")).includes(JSON.stringify(text).slice(1, -1));
@@ -223,9 +222,9 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     expect(after.filter((message) => message.role === "user")).toHaveLength(sentBefore);
     expect(after.filter((message) => message.kind === "app").map((message) => message.app?.context)).toEqual([undefined, undefined]);
     // The server refuses the same calls a page or a client could make on its own.
-    const refused = await owner("POST", `/api/bots/${info.botId}/messages`,
-      { threadId: room.threadId, sendId: "room-pages-ui-send-0002", appMessage: { messageId: pageId, text: "I have had 3 cups" } });
-    expect({ status: refused.status, body: refused.body }).toEqual({ status: 409, body: { error: ROOM_VIEW_ONLY } });
+    const refused = await fixtureFetch(`${info.url}/api/bots/${info.botId}/messages`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ threadId: room.threadId, sendId: "room-pages-ui-send-0002", appMessage: { messageId: pageId, text: "I have had 3 cups" } }) }, asOwner(info));
+    expect({ status: refused.status, body: await refused.json() }).toEqual({ status: 409, body: { error: ROOM_VIEW_ONLY } });
     const logs = await ui("console");
     writeFileSync(join(evidenceDir, "room-pages.json"), JSON.stringify({ room, rows, pageDoc: { ...pageDoc, srcdoc: `${String(pageDoc.srcdoc).slice(0, 200)}…` }, requests, console: logs }, null, 2));
     expect((logs.messages as Array<{ type: string; text: string }>).filter((message) => message.type === "error")).toEqual([]);

@@ -88,7 +88,7 @@ describe("independent bot tasks through the isolated control surface", () => {
       config.instances.claude.config.cli = wrapper;
     };
     session = await launchVerificationServer({ ...process.env, DMZ_TEST_APPROVAL_CLOCK: "1" },
-      undefined, undefined, undefined, undefined, [], undefined, undefined, gated);
+      undefined, undefined, undefined, undefined, [], undefined, undefined, gated, { serverMode: false });
     evidence = [{ fixture: session.info }];
     const catalog = await tool("list_available_models", {});
     models = catalog.instances.find((instance: any) => instance.instanceId === "claude").models.options.map((model: any) => model.id);

@@ -10910,7 +10910,6 @@
       "serverError.secret.mailboxAlreadyConnected": "faab1b733b42aa6c9dbe62b3ad36e04232d64cbcc36057cef4b87353f428ff8f",
       "serverError.secret.emailAndPassword": "36d965f715748118bf06e4970be845f958876eaa2b4ad3ea71c7b6922d799da7",
       "serverError.secret.emailUnavailable": "9756adfb09d8a160d4616fbaf0cf57c046f06c31d936dd5fcc2f6e1f82162a1c",
-      "server.connect.emailOnComputer": "4ea041594c8345ef1a78babe9a01150bb8e8764c20c4719c7393bc80efa85189",
       "serverError.mailbox.adminOnly": "f986001c250f7957faeec33e8095683be1a173d2e7feb6f01665358b4f0c3109",
       "serverError.mailbox.addressAndPassword": "c879748ef1fff3584a08bc03e0a89e132fe9ee6a10e9774b26e73199238091b7",
       "serverError.voice.fishKeyRequired": "8acbbe7d434344d0ce7a33bd3ba8ca006a9adf5d347e840bbf2e80ce6f615516",

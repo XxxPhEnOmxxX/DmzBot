@@ -1,15 +1,15 @@
 // @everyone on the Team map, in a real page on the fake engine: the line goes to the Chief alone, a stop goes to every bot as
 // its own words, and with no Chief it goes to every bot as before. Screenshots go to DMZ_EVERYONE_SHOTS when it is set.
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
-import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -35,18 +35,19 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     await ui("eval", "--js", ENABLE_ADVANCED_UI);
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-    // Server mode: every call goes as the fixture's owner (cookie), whose own Chief the line goes to.
-    const owner = sessionApi(info.url, { cookie: (JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle).cookie! });
     const call = async (method: string, path: string, body?: unknown) => {
-      const answer = await owner(method, path, body);
-      expect(answer.status >= 200 && answer.status < 300, `${method} ${path}: ${answer.status}`).toBe(true);
-      return answer.body as any;
+      const response = await fixtureFetch(`${info.url}${path}`, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) }, asOwner(info));
+      expect(response.ok, `${method} ${path}`).toBe(true);
+      return await response.json() as any;
     };
-    // The starter Chief a server-mode fixture lists belongs to nobody and has no conversation to read: the person's own
-    // bots are the ones with a thread.
-    const bots = async () => ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => !bot.hidden && bot.threadId);
-    const linesTo = async (bot: Bot) => ((await call("GET", `/api/threads/${bot.threadId}/messages`)).messages as Array<{ role: string; text?: string }>)
-      .filter((message) => message.role === "user").map((message) => message.text ?? "");
+    const bots = async () => ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => !bot.hidden);
+    // A bot this person has not talked to has no conversation in their copy until the first line reaches it.
+    const linesTo = async (bot: Bot) => {
+      const threadId = (await bots()).find((one) => one.id === bot.id)?.threadId;
+      if (!threadId) return [];
+      return ((await call("GET", `/api/threads/${threadId}/messages`)).messages as Array<{ role: string; text?: string }>)
+        .filter((message) => message.role === "user").map((message) => message.text ?? "");
+    };
     const shot = async (name: string) => { if (process.env.DMZ_EVERYONE_SHOTS) await ui("screenshot", "--out", join(process.env.DMZ_EVERYONE_SHOTS, `${name}.png`)); };
     const press = (label: string) => evaluate(`(() => { const target = [...document.querySelectorAll('button, a, [role=menuitem]')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)}); target?.click(); return Boolean(target); })()`);
     const pageText = () => evaluate("document.body.innerText") as Promise<string>;

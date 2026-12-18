@@ -28,6 +28,7 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>> = {
 const PREFIX_ROUTES: Readonly<Record<string, string>> = {
   "/api/page-files/x/x": "server/page-files.ts",
   "/api/owner-page-files/x/x": "server/pages/owner-links.ts",
+  "/api/published-pages/x/": "server/pages/owner-links.ts",
   "/api/local-app-files/x/x": "server/local-apps/service.ts",
 };
 

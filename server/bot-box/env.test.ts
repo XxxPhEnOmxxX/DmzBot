@@ -10,6 +10,8 @@ const SERVER_ONLY_DMZ: ReadonlySet<string> = new Set([
   // A slow server's saved answers live in the server's data folder, which a box does not show: a boxed bot's proxies
   // wait for their servers as before (mcp-list-front.ts).
   "DMZ_MCP_LIST_CACHE", "DMZ_MCP_LIST_WAIT_MS",
+  // Only the desktop app reads it now (electron/android-device.mjs); the USB phone left the server and its boxes (2026-12-14-26).
+  "DMZ_ADB_PATH",
   // The error code of a fetch the fixed blocks refused (safe-fetch.ts), not a setting: nothing reads it from an environment.
   "DMZ_FIXED_BLOCK",
   "DMZ_COMPOSIO_WEB", "DMZ_ACP_LIMIT_QUIET_MS", "DMZ_ACP_NO_SIGNS_STOP_MS", "DMZ_ACP_PLAN_LINES", "DMZ_ACP_QUIET_NOTICE_MS",

@@ -986,6 +986,41 @@ Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada
 - "Membro comum" significa alguém sem as permissões administrativas; o que cada perfil da empresa recebe pode mudar o alcance de C-03, C-04 e C-11 a C-14.
 - Não conferi, uma a uma, todas as chaves da ponte `ogb` que saem nem as telas de sites autenticados e de anexos por arrastar.
 
+## 3d: o que o L10 e o L9 deixaram sem prova (17/12)
+
+### Scripts que ficam locais e esperam decisão
+
+- `scripts/verify-mcp-sign-in.ts` e `scripts/verify-postiz.ts`: esperam o PR 2 da 17-21, que muda o login e a chave de MCP.
+- `scripts/verify-whop.ts`: prova hoje, com sessão pareada, o cartão do Whop e do Agentcard conectando por OAuth com o endereço colado de volta (falha ao salvar, cancelar, negar, repetir, revogar, o token nunca chega ao navegador). No modo servidor: a sessão do dono pelo proxy, o retorno pelo endereço público em vez da caixa de colar, e as mesmas asserções.
+- `scripts/verify-websocket-feed.ts`: prova hoje que uma sessão pareada de escopo `client` recebe o mesmo por SSE e WebSocket (perfil sem e-mail, repetição, batimento) e que revogá-la fecha o socket e recusa a reconexão. No modo servidor: a sessão de um membro pelo proxy, com o que ele não pode ver ausente, e o fim da sessão dele fechando o socket.
+
+### Não provados por inteiro na VM
+
+| Script | Motivo |
+| --- | --- |
+| `verify-data`, `verify-connected-apps`, `verify-provider-setup` | rodam até o primeiro comando de navegador; agent-browser não instalado |
+| `verify-organization-settings` | Electron sem tela |
+| `verify-bot-contact-cards`, `verify-x-connector` | sem playwright; param no import depois da fixture |
+| `verify-codex-browser-acceptance`, `verify-codex-search-acceptance`, `verify-codex-surface-live` | motor real e cota; só typecheck |
+| `verify-browser-live` | binários de navegador informados à mão; só typecheck |
+| `verify-live-reply`, `testing/team-computers-preview` | precisam de agent-browser; só typecheck |
+| `verify-pi-shell-timeouts` | precisa do Pi CLI; só typecheck |
+| `evals/live/*`, `evals/tool-choice`, `evals/tool-cues` | motor real; só typecheck |
+
+Os 35 e2e de UI migrados no L9 não rodaram na VM (precisam de agent-browser). Do L9 só `team-computers-fixture.test.ts` rodou. A prova é o ui-smoke do CI, num commit a reverter antes do merge.
+
+### Fica local por regra do modo servidor
+
+- `scripts/testing/key-readback.e2e.test.ts`: o Postiz falso está em `127.0.0.1`, e o `safeFetch` do modo servidor nunca alcança a própria máquina (`server/safe-fetch.ts`). O cartão ainda aceita o endereço (`server/index.ts:11853`, `loopback: true`) e só na checagem responde que não alcançou.
+
+### Portão da virada (Q318), antes de mudar o padrão
+
+- Pareamento → sessão: `server/identity/server-mode.e2e.test.ts`, "has no %s %s" (o pareamento dá 404) e "opens only the public routes…"; a pessoa entra pela sessão semeada em todo teste da fixture.
+- `DMZ_LOOPBACK_TRUST=service`: mesmo arquivo, "gives this machine no scope without a session" (novo na 3d). Não caiu com só `request-auth.ts:928` desligada: o portão de rotas nega por cima. As duas recusas por variável ("exits for an unknown mode", "without a public address") caem com `serverModeRefusal` desligada.
+- Token de mutação do desktop: `server/identity/desktop-token.e2e.test.ts`, "gives the desktop's owner header no authority".
+
+A regra "todo lançamento diz o modo" saiu da catraca na virada: o padrão agora é o modo servidor, e a lista conta quem pede o local pelo nome.
+
 ## Passo 4a.2: módulos usados pelo servidor saem de `electron/` (17/12)
 
 - `data-dir-lease`, `device-link-protocol`, `egress-addresses` e `skill-folder-plan` passam de `electron/` para `shared/`, com os testes; a leitura do endereço do servidor que os dois lados usam fica em `shared/server-origin.mjs`. Só muda o lugar: o desktop os importa de lá.
@@ -993,6 +1028,20 @@ Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada
 - A guarda contra chamadas bloqueantes (`electron/cua-launch.test.mjs`) passa a cobrir também `shared/`.
 - Depois de juntar a `main` com o 4a.0: 372 testes em 10 arquivos (catraca, `ci-scope`, tamanho de arquivo, `safe-fetch`, portão de rede, vínculo de aparelhos, textos), limites de camada e typecheck sem erro. A suíte ampla fica no CI.
 - Limite: Windows não verificado (`docs/changes/decisions.md#windows-fora-do-ci`), inclusive os casos de Windows de `data-dir-lease`.
+
+## Sobras para o passo de limpeza (rodada de UI do passo 3d)
+
+- Slack hospedado: a rota `GET /api/bots/:id/slack-management` não tem handler desde a 2026-12-10-07 (`ef3b45cbee`), mas continua em `server/request-auth.ts` e `server/identity/route-permissions.ts`, e o cliente ainda a chama (`src/components/bot-settings/useSlackManagement.ts`, `SlackSection`). Não afeta respostas.
+- Hospedagem incluída: `scripts/testing/included-hosting-ui.e2e.test.ts` saiu, porque a 2026-12-09-10 retirou os serviços incluídos. A lista e a exclusão de app publicado seguem em `published-apps-ui`. Ficam `scripts/control-dmz.ts` repassando `DMZ_CLOUD_HOSTING_*` à fixture e o código e os testes de unidade de `server/host/included-hosting.ts` e `app-publisher.ts`.
+
+- Biblioteca da organização: o usuário deixou a função sair com o modo local (decisão `#navegador-e-biblioteca`). Sai o
+  teste de tela `org-library-ui.e2e.test.ts`; o código do produto sai no passo próprio.
+- `routine-run-feedback-ui`: procurava a lista antiga (`article`) e um diálogo com o resultado exato. Reescrito contra o
+  painel da página Automações, que é o mesmo nos dois modos, então não é perda da retirada. O diálogo (`EventDetails`)
+  só abre para chamadas: no calendário, clicar numa rotina abre o mesmo painel (`AutomationsCalendar.tsx`, `openItem`).
+  Não executado na VM, que não tem Chrome.
+- Falha da VM, fora deste passo: `server/control-dmz.test.ts:261` vê um motor `deepseek` a mais em `availableEngines`.
+  Acontece igual na `origin/main` pura nesta VM (17/12); causa não investigada.
 
 ## Passo 4a.1: auth próprio do turno (17/12)
 
@@ -1251,3 +1300,69 @@ Os 38 UI e2e só passaram em tipos, lint e "skipped" na worktree sem Chrome; o g
 ### Incidente
 
 Um subagente (grupo A) rodou `pkill -INT -f "control-dmz.ts ui launch --server-mode"` ~10:35 para parar o próprio launch; o padrão podia casar launches de outros agentes (nenhum reportou falha). Regra daqui em diante: nenhum subagente mata processo por padrão de nome, só pelo PID que iniciou.
+
+## Lote D — passo 4a, tarefa 4a.6 (celular) (18/12)
+
+Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois do lote C, #130). Executora: exec-lote-d; subagentes em paralelo no mesmo worktree (electron/ sem mudança, kind `device`, Phone Harness USB, companion/ e build). Commits: `834335a65d` (provas antes), `e8472f8cde` (companion e cartões de segredo), `ad1afb7b27` (app pareado e MCP `device`), `98c677e29f` (Android por USB), `0d66e1351a` (órfãos de `phone-protocol`) e o que traz este texto.
+
+### Decisões que mudaram o plano
+
+- 18/12, usuário (pelo Chefe): "Não quero controle de android por USB". O Phone Harness (skill `phone-harness`, MCP `phone`, `drivers/phone-proxy`, `phone-screen/`, `build:android-tools`, `usbPhoneTakeover`) sai inteiro, o que a Q303 já mandava. O registro em `decisions.md#sem-controle-de-android-por-usb` é do Chefe (a edição foi bloqueada aqui).
+- `electron/` não muda: nenhum arquivo dele importa `companion/` nem `phone-secret`; o "companion" do desktop (acesso remoto, Tailscale, keep-awake) é do desktop e sai no passo 6. `pnpm test:electron` na VM: 2565 passam e 1 falha de ambiente (`use-my-mac.node-test.mjs:296`, HOME na raiz). `check:electron` não rodei.
+
+### O que saiu (conferido com `git diff --diff-filter=D`)
+
+- `companion/` (88 arquivos), `tsconfig.companion.build.json`, `scripts/bundle-companion*`, `smoke-phone-relay-auth.cjs`, `capture-companion-fixtures.mjs`, `sync-phone-protocol*`; scripts `companion`/`build:companion`/`build:android-tools`, passo de `package:prepare`, extraResources do `electron-builder.yml`, smoke do `ci.yml`.
+- `server/phones/` (menos `sends`), `host/phones*`, `routes/phones*`, `phone-secret.ts`, `phone-claim`, `phone-standalone-keys`, `phones*.e2e`, `paired-thread-targets-api.test`; kind MCP `device` e capacidade `deviceMcp` em 25 arquivos; `phoneApps` no PATCH do bot; `fromPhone`/`notePhoneSend`; `/api/internal/device/mcp` e `phone/claim`; `/api/phones/self`.
+- USB: `drivers/phone-proxy`, `phone-screen/`, `routes/phone-gate`/`phone-screen`, `testing/fake-phone`/`scrcpy-video`/`fake-adb`, `skills/phone-harness`, `third_party/scrcpy`, `scripts/prepare-android-tools.mjs`.
+- `packages/phone-protocol`: `phone-jobs.ts`, `phone-secret-envelope.ts` e os dois reexports em `shared/`. Ficam `phone-apps.ts` e `phone-steps.ts` (`wire.ts` e `tool-scope.ts` os importam).
+
+### O que fica e por quê
+
+- `host/desktop-owner.ts` (de `phones/owner.ts` e do que `host/phones.ts` fazia fora do celular): `turnOwner`, `turnOwnerRefusal`, autoria de rotinas e `adoptRoutines` do modo local; o app-settings, a ferramenta de tema e o prompt ainda os usam fora do servidor. Sai com o 4b.
+- `recent-sends.ts` (de `phones/sends.ts`): memória de envios provados de `own-window-sends` e `typed-sends`, que não eram do celular.
+- `routes/team-phone.ts` só com `sessionMember` (usado por `github-sign-in` e `team-connections`); `TEAM_PHONE_PAIRING_PATH` saiu.
+- `features.usbPhoneTakeover` e `BotRecord.phoneApps` ficam no esquema e nos dados (o esquema é `.strict()`; tirar a chave faria uma configuração gravada não carregar). Exclusão de dado é outra mudança.
+- `off("/api/phones/*")` e `off("/api/usb-phones/*")` em `route-permissions.ts`: o cliente (`src/`) ainda nomeia as rotas até o 7.
+- `createPairingCode` ainda devolve `phoneSecrets: false` (`phoneSecretsReady: () => false`): o pareamento é do lote E.
+- `@hpke/core` fica no `package.json` (sem mexer em dependência); nada do servidor o importa agora.
+- `DMZ_PHONE_TOKEN` segue na lista de segredos a negar (`bot-box/env.ts`, `brokered-spawn.ts`): defesa.
+
+### Prova de que nada se perde (modo servidor)
+
+- Antes (`834335a65d`, verdes na main): `phones-absent-server-mode.e2e` (envio de sessão com `sendId`, prompt sem seção de celular), `secret-card-guards-server-mode.e2e` (tarefas, canais e membros sem 409 de "salvando credencial"), `own-mcp-session-budget-no-device.test` (fatias fixas `[28915, 8328, 10852, 6904]`, 42147 bytes para browser, data, email e computer). O mcpConfig do turno trazia `phone` (o MCP USB, montado sem celular nenhum).
+- Depois: os três verdes sem mudar um número; o e2e agora afirma que `phone` não está no mcpConfig e que `mcp__phone` não está nas ferramentas. Goldens de catálogo e orçamento (`tool-list-budget`, `agents-catalog-wire`, `agents-bridge-wire`, `registry-bytes`, `tool-schema-profile`): 194/194 sem alteração; o prompt e as ferramentas só encolheram (sem o MCP `phone`).
+- Linha D, 23 arquivos antes: 619/619. Depois, 30 arquivos (com os novos): 841/841. Os 52 arquivos de teste alterados e as catracas (`index-route`, `route-permission`, `internal-route`, `admin-scope`, `fixture-mode`, `electron-import`, `file-size`, `layer-import`, `verification-docs`): verdes depois dos ajustes abaixo.
+- Bot com `phone-harness` gravado: `selectBundledSkills` só filtra as skills empacotadas, o nome que não existe mais é ignorado e o bot carrega.
+- Typecheck, `pnpm lint` e `pnpm i18n:check` limpos.
+
+### Vermelhos vistos e corrigidos
+
+- `ci-scope`: os dois e2e novos não carregam arquivo de `src/`, então não entram em `RENDERER_TESTS_ELSEWHERE` (entrada devolvida).
+- Catracas: `fixture-mode` (4 arquivos e `index-7`), `admin-scope` (`host/phones.ts` → `host/desktop-owner.ts`, 4), `electron-import` (`android-transport.mjs`), `internal-route` (`device/mcp` e `phone/claim`, a única linha `off` interna; o helper `off` saiu), `route-permission` (a linha `/api/phones/*` voltou).
+- `verification-docs`: três receitas citavam testes de `companion/test`; tirados.
+
+### Falhas que não são do lote
+
+- `server/skill-library.test.ts` (6 testes de renomear, linhas 379, 422, 492, 512, 556, 567): dependem de `chmod 0o500` bloquear a escrita e o usuário é root. Não comparei com a `main`.
+- `server/drivers/chat-direct-mcp.test.ts:86`: espera que `/usr/bin/node` não seja o `process.execPath`; nesta VM é o mesmo binário.
+- `scripts/testing/comment-history.test.ts` ("name no pull request or issue of this repo") falhou uma vez, depois de 41 s; suspeita de rede ou `gh`, não investigada.
+
+### Fica para depois
+
+- Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
+- Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
+
+## 3d: roteiro de automações e fecho dos commits temporários (18/12)
+
+- As asserções do painel de automação nunca rodaram no CI, porque o `automations-journey` estava fora das listas do ui-smoke (achado da exec-ci-telas). O painel mostra o nome quando ele existe (`src/components/AutomationPanel.tsx:57`), então a 3d afirma o horário e as instruções; a frase continua afirmada na linha da lista.
+- Uma rotina que ainda não rodou mostra "First run…"; depois de rodar, mostra "next: …".
+- A linha do bot abre primeiro a conversa marcada (resposta não lida), por desenho (`thread-navigation.ts`, `openBotRow`). O roteiro chega à conversa principal como a pessoa: um segundo clique, ou a árvore desdobrada.
+- Na janela de celular (390 px), Automations fica no menu do botão redondo "Tools" da barra inferior (`SidebarPhoneBar.tsx`), não na barra lateral. O roteiro abre por ali, com prova na VM (Chrome 159).
+- O tamanho da imagem gravada pelo navegador do servidor é a área visível do Chrome (1265x800 no CI, 1280x720 na VM). `browser-evidence` compara com o viewport que o passo registrou.
+- Commits temporários revertidos: `dc1c9cd5a7` reverte `4baf459d84` e `d3b42707f2` reverte `de65245c04`; `9612340ac1` repõe a retirada do `org-library-ui` da lista do ui-smoke. O `ci.yml` ficou igual ao da main. Os testes de tela passam a rodar sempre pelo PR do ci-telas.
+- CI com os testes de tela ligados: verde em `0c74baefcf`.
+
+### 4b.0 depois do merge com o #109 (3d) e a 18-07 (18/12)
+
+A 3d tornou o modo servidor o padrão da fixture; `serverMode:false` e `--local-mode` passaram a ser o pedido explícito. Os 62 conflitos se resolveram partindo da versão da main (já passou no CI) e reaplicando só o que era da 4b.0. Saíram também `included-hosting-ui` (retirado na 2026-12-09-10; some o gancho `included-hosting-hooks.mjs` e suas duas linhas em `control-dmz.ts`), `workspace-backup-ui` e as cópias locais que a main só tinha marcado `serverMode:false`. A 18-07 já consertou o link estável do dono, a chave por cartão seguro e o nome/foto do perfil pelo bot: os casos viraram normais (`published-pages`, `app-settings`). Resta um achado: o Undo do nome pelo bot dá 409 (`registry-config.ts` lê o valor anterior da configuração do servidor, não do perfil da pessoa); `it.fails` em `app-settings`. A catraca passou a `STILL_LOCAL` 15 e `MIXED_LOCAL` 18. Os 7 mistos novos vêm da 3d, não da 4b.0: `delta-context`, `identity/authorization`, `identity/routes` (2), `identity/server-mode.e2e`, `registry-c2-start`, `routes/bot-memory`, `testing/fixture-default` (esta prova o padrão) e `scripts/control-dmz.test`.

@@ -24,7 +24,7 @@ const nonEmpty = <T extends z.ZodType<object>>(schema: T) => schema.refine((valu
 type BrowserProfileChange = { id?: string; name: string; browser?: "chrome" };
 const imageSlot = z.object({ provider: z.enum(IMAGE_PROVIDERS), model: z.string().trim().max(200).optional() }).strict();
 
-export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "bots" | "call" | "read">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
+export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "bots" | "call" | "read" | "ownProfile">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
   const cfg = deps.cfg;
   /** A setting saved with PUT /api/config; `says` is the applied card's line, else it shows before → after. */
   const section = <V,>(spec: { id: string; label: string; help: string; where: Where; synonyms: string[]; value: z.ZodType<V>; allowed: string;
@@ -80,10 +80,12 @@ export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "b
       id: "profile.name", label: "Your name", help: "What bots call you.", where: "about-you", synonyms: ["my name", "name", "profile", "about me"],
       value: z.string().trim().max(200), allowed: "your name, or empty to clear", current: () => cfg().profile?.name ?? "", patch: (name) => ({ profile: { name } }),
     }),
-    section({
+    // On a server the address is the account's, changed only by the person with a confirmation code (2026-12-18-07, item 11).
+    ...(deps.ownProfile ? [{ id: "profile.email", label: "Your email", help: "The address of your account. It is changed in your account, with a confirmation code sent to the new address.", where: "account" as const,
+      synonyms: ["email", "my email", "profile"], tier: "owner-only" as const, read: () => "managed in your account" }] : [section({
       id: "profile.email", label: "Your email", help: "Your email address, for bots that write on your behalf. It stays on this computer.", where: "about-you", synonyms: ["email", "my email", "profile"],
       value: z.union([z.literal(""), z.string().trim().email().max(320)]), allowed: "an email address, or empty to clear", current: () => cfg().profile?.email ?? "", patch: (email) => ({ profile: { email } }),
-    }),
+    })]),
     section({
       id: "profile.aboutMe", label: "About you", help: "What every bot knows about you.", where: "about-you", synonyms: ["about me", "about you", "profile", "bio"],
       value: z.string().max(4000), allowed: "text up to 4000 characters, or empty to clear", current: () => cfg().profile?.aboutMe ?? "", read: () => cfg().profile?.aboutMe ?? "",

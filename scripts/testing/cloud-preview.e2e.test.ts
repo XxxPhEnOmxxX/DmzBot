@@ -12,6 +12,8 @@ import { FIXTURE_PUBLIC_URL } from "../../server/testing/fixture-fetch.ts";
 import { devProxy } from "../dev-proxy.ts";
 import { UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
+import { previewOf } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -32,6 +34,7 @@ describe("cloud preview recovery in the real renderer", () => {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });
     child.on("error", (error) => { stderr += error.message; });
@@ -62,7 +65,7 @@ describe("cloud preview recovery in the real renderer", () => {
     const stat = (key: string) => evaluate(`window.cloudPreviewFixture.${key}`);
     const pause = (ms: number) => evaluate(`new Promise(resolve => setTimeout(() => resolve(true), ${ms}))`);
 
-    preview = await mountPreview({ info: { url: info!.url } }, {
+    preview = await mountPreview(previewOf(info!), {
       entry: "/scripts/testing/cloud-preview.tsx", route: "/__cloud-preview.html", title: "Isolated cloud preview regression", logLevel: "silent",
       // Server mode: what the page does not simulate reaches the fixture as its owner, as `ui launch` does.
       proxy: devProxy(info!.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: (JSON.parse(readFileSync(info!.ui, "utf8")) as UiHandle).cookie! }),

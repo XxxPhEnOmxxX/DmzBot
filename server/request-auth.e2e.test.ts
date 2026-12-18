@@ -1,4 +1,4 @@
-// A real server-mode server, asked the way a browser on its own machine asks: refused until it signs in, with reads
+// A real server, asked the way a browser on its own machine asks: refused until it signs in, with reads
 // included, while a script's token keeps working. The pairing, desktop-token and development-server cases of the local
 // mode are gone with it (server mode refuses or lacks them: the ledger notes say where each is proved).
 import { request } from "node:http";
@@ -28,9 +28,9 @@ const navigation = { "sec-fetch-site": "none", "sec-fetch-mode": "navigate", "se
 
 const SECRET = "sk-live-secret-0123456789";
 
-describe("a browser on a server-mode server's own machine", () => {
+describe("a browser on a server's own machine", () => {
   it("is refused every read and write until it signs in, while a script's token and the person's cookie work", async () => {
-    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env);
     const url = fixture.info.url;
     try {
       for (const headers of [fromPage(url), otherPage, navigation]) {
@@ -59,7 +59,7 @@ describe("a browser on a server-mode server's own machine", () => {
   }, 60_000);
 
   it("is not given the keys saved in an MCP server's arguments without a session", async () => {
-    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env);
     const url = fixture.info.url;
     try {
       const saved = await fixture.api!("POST", "/api/mcp/servers", { name: "docs", command: "npx", args: ["-y", "docs-mcp", "--api-key", SECRET] });

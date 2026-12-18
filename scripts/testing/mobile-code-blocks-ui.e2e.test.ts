@@ -4,10 +4,8 @@ import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
-import { ensureUiBrowser, uiApi } from "./control-dmz-ui.ts";
-import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { devProxy } from "../dev-proxy.ts";
-import { FIXTURE_PUBLIC_URL } from "../../server/testing/fixture-fetch.ts";
+import { ensureUiBrowser } from "./control-dmz-ui.ts";
+import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { NOTICES } from "../../src/lib/notices.ts";
 
 const enabled = process.env.DMZ_UI_E2E === "1";
@@ -79,18 +77,16 @@ async function connect(url: string) {
   try {
     const tools = await ensureUiBrowser();
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
-    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_REPLIES: JSON.stringify([reply]) }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_REPLIES: JSON.stringify([reply]) }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     evidence = process.env.DMZ_MOBILE_BLOCKS_EVIDENCE_DIR || join(process.env.DMZ_UI_EVIDENCE_DIR || dirname(fixture.info.logPath), "mobile-code-blocks");
     mkdirSync(evidence, { recursive: true });
     const save = () => writeFileSync(join(evidence!, "receipt.json"), JSON.stringify(receipts, null, 2));
-    // Server mode: the settings go as the fixture's owner, and the page goes as the owner too (the proxy, as `pnpm dev` does).
-    const api = uiApi(fixture.info.url, fixture.auth!.cookie);
+    const api = fixtureApi(fixture);
     await api("PATCH", "/api/config", { language: "en" });
     const { bots } = await api("GET", "/api/bots");
     for (const bot of bots.filter((bot: { defaultBot?: unknown }) => bot.defaultBot)) await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
     const created = await runControlDmz(["new-bot", "--name", "Pepper", "--url", fixture.info.url], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
-    preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__mobile-blocks.html", title: "Isolated mobile code blocks", logLevel: "warn",
-      proxy: devProxy(fixture.info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: fixture.auth!.cookie }) });
+    preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__mobile-blocks.html", title: "Isolated mobile code blocks", logLevel: "warn" });
     const profile = join(fixture.info.dataDir, "chrome");
     mkdirSync(profile, { recursive: true });
     // A hosted Linux runner has no mouse, so headless Chrome there reports no hover and no pointer. These settings give

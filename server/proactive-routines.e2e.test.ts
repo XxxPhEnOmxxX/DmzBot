@@ -82,7 +82,7 @@ describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
     apps = await startFakeConnectedApps();
     link = await withConnectLink(apps);
     writeFileSync(markers, JSON.stringify({ "Your checks found what is below": WATCH_REPLY }));
-    fixture = await launchVerificationServer({ ...process.env, TZ: MIDDAY_ZONE, ...link.env, ...PERSONAL_BOX, FAKE_CLAUDE_MARKER_REPLIES: markers }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({ ...process.env, TZ: MIDDAY_ZONE, ...link.env, ...PERSONAL_BOX, FAKE_CLAUDE_MARKER_REPLIES: markers });
     api = client(fixture);
     const bots = (await api("GET", "/api/bots")).bots as any[];
     const found = bots.find((bot) => bot.defaultBot?.person);
@@ -263,7 +263,7 @@ describe("a read-and-draft run", () => {
         multi("SLACK_SEND_MESSAGE", { channel: "general", text: "hi" }),
         multi("GMAIL_FETCH_EMAILS", { query: "in:inbox" }),
         { name: "session_search", server: "agents", input: { query: "Q3 numbers due Friday" } },
-      ]) }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+      ]) });
   }, 120_000);
 
   afterAll(async () => {

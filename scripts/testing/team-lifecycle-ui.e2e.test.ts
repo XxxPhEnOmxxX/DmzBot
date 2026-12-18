@@ -1,15 +1,16 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { FIXTURE_PUBLIC_URL, fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
-import { devProxy } from "../dev-proxy.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, previewOf, ownerRequest } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -28,6 +29,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });
     child.on("error", (error) => { stderr += error.message; });
@@ -71,15 +73,10 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
         { timeout: 10_000 }).toBe(true);
       await ui("eval", "--js", `(() => { const summary = document.querySelector(${JSON.stringify(selector)}); if (!summary.parentElement.open) summary.click(); return summary.parentElement.open; })()`);
     };
-    // Server mode: the page and every direct call go as the fixture's owner (cookie), the verbs by the owner's token.
-    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
-    const owner = uiApi(info.url, handle.cookie);
-    const ownerRaw = sessionApi(info.url, { cookie: handle.cookie! });
-    const api = (path: string, method = "GET", body?: unknown) => owner(method, path, body);
-    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } });
-    // The extra pages the test mounts reach the fixture as the owner too, as the first one does.
-    const asOwner = { proxy: devProxy(info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: handle.cookie! }) };
-    // Placing a bot in a department is an admin's: the owner's session, not the script token.
+    const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
+    // A section is an admin's to set, which a script token never is: the owner's session makes these, as the screen does.
     const a = (await api("/api/bots", "POST", { name: "Researcher", section: "Research" })).bot;
     const b = (await api("/api/bots", "POST", { name: "Engineer", section: "Engineering" })).bot;
 
@@ -227,7 +224,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await click("Delete department");
     await expect.poll(async () => (await api("/api/sidebar-sections")).sections.includes("Sidebar empty")).toBe(false);
     await expect.poll(() => evaluate('Boolean(document.querySelector("[data-sidebar-section-id=\\"section:Sidebar empty\\"]"))')).toBe(false);
-    expect((await ownerRaw("GET", "/api/section-context?section=Sidebar%20empty")).status).toBe(404);
+    expect((await fixtureFetch(`${info.url}/api/section-context?section=Sidebar%20empty`, {}, asOwner(info))).status).toBe(404);
 
     // The visible delete button shares the established keep-members behavior:
     // active, pinned and archived bots move to General with their chats intact.
@@ -291,8 +288,8 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
       preservedBotMessages: transcript.length, preservedGroupMessages: roomTranscript.length }));
     // Room confirmations also sit over the mobile drawer. Escape must cancel
     // just that confirmation, leaving the drawer and its room intact.
-    preview = await mountPreview({ info: { url: info!.url } }, {
-      entry: "/__slow-sidebar-entry.js", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent", ...asOwner,
+    preview = await mountPreview(previewOf(info!), {
+      entry: "/__slow-sidebar-entry.js", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent",
       extraRoutes: [{ path: "/__slow-sidebar-entry.js", handler: async (_req, res) => {
         // Hold the actual sidebar import beyond expect.poll's default window,
         // reproducing a cold preview without replacing its UI or server.
@@ -326,8 +323,8 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await expect.poll(async () => (await api("/api/bots?messages=0")).groups.some((room: any) => room.id === group.id)).toBe(false);
     expect((await api("/api/bots?messages=0")).bots.map((bot: any) => bot.id)).toEqual(expect.arrayContaining([a.id, b.id]));
     await preview.close();
-    preview = await mountPreview({ info: { url: info!.url } }, {
-      entry: "/scripts/testing/confirm-dialog-preview.tsx", route: "/__confirm-focus.html", title: "Confirmation focus regression", logLevel: "silent", ...asOwner,
+    preview = await mountPreview(previewOf(info!), {
+      entry: "/scripts/testing/confirm-dialog-preview.tsx", route: "/__confirm-focus.html", title: "Confirmation focus regression", logLevel: "silent",
     });
     await ui("eval", "--js", `location.href = ${JSON.stringify(preview.previewUrl)}; true`);
     for (const action of ["Cancel", "Escape", "Confirm"]) {

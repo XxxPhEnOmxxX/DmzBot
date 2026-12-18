@@ -3,13 +3,13 @@ import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { FIXTURE_STARTER_BOT_NAME, launchVerificationServer } from "../scripts/control-dmz.ts";
 
-const launchInServerMode = () => launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+const launchFixture = () => launchVerificationServer({});
 
-// In server mode, as the seeded owner: the owner's own DmzBot (ADR 0011) is beside the starter, so the starter is the one that is no person's.
+// As the seeded owner: the owner's own DmzBot (ADR 0011) is beside the starter, so the starter is the one that is no person's.
 it("pins the fixture starter bot's name deterministically (#1257)", async () => {
   // The first-run seed draws a random name from server/names.ts, which includes "Quill": both launches must see the pinned name.
   for (let launch = 0; launch < 2; launch++) {
-    const fixture = await launchInServerMode();
+    const fixture = await launchFixture();
     try {
       const answer = await fixture.api!("GET", "/api/bots", undefined, { signal: AbortSignal.timeout(10_000) });
       expect(answer.status).toBe(200);
@@ -42,7 +42,7 @@ function machineInstalledCli(): string | undefined {
 
 it("keeps the fixture blind to this machine's installed CLIs (#2035)", async () => {
   const cli = machineInstalledCli();
-  const fixture = await launchInServerMode();
+  const fixture = await launchFixture();
   try {
     const get = async (path: string) => {
       const answer = await fixture.api!("GET", path, undefined, { signal: AbortSignal.timeout(10_000) });

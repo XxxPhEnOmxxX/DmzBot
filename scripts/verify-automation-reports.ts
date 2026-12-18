@@ -11,12 +11,12 @@ const NAME = "Inbox watch";
 const header = `Scheduled routine ${JSON.stringify(NAME)} — do this now:`;
 const QUESTION = "Which Acme account should I check?";
 
-const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 let broker: Socket | undefined;
 const evidence: unknown[] = [];
-const api = fixtureApi(fixture.info.url, { headers: { origin: fixture.info.url }, observe: (call) => { if (call.method !== "GET") evidence.push(call); } });
-const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+const api = fixtureApi(fixture, { observe: (call) => { if (call.method !== "GET") evidence.push(call); } });
+const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
 const say = (line: Record<string, unknown>) => console.log(JSON.stringify({ at: new Date().toISOString(), ...line }));
 async function until<T>(check: () => T | Promise<T>, timeoutMs = 120_000): Promise<NonNullable<T>> {
   const deadline = Date.now() + timeoutMs;

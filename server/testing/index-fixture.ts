@@ -11,7 +11,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { Aes256Gcm, CipherSuite, DhkemP256HkdfSha256, HkdfSha256 } from "@hpke/core";
 import { afterAll, beforeAll, expect,  } from "vitest";
 import { z } from "zod";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
@@ -19,7 +18,6 @@ import { fixtureFetch, proxyHeaders, serverModeEnvironment, type FixtureCaller }
 import { ownerAt, seedFixturePerson, seedIdentity, type FixtureOwner, type FixturePerson, type SeedPerson } from "./server-fixture.ts";
 import { personKeyOf } from "../person-key.ts";
 import { openSse, type SseRecorder } from "./sse.ts";
-import { PHONE_SECRET_INFO, phoneSecretAAD, type PhoneSecretContext } from "../phone-secret.ts";
 import { workerPort } from "./worker-port.ts";
 
 /** The stubs' state the tests set: one object, since a test file cannot assign another module's `let`. */
@@ -84,45 +82,6 @@ export async function mintTestCapability(
   return ((await response.json()) as { token: string }).token;
 }
 
-export const PHONE_SECRET_TEST_IDENTITY = {
-  type: "dmzbot:phone-secret-key",
-  version: 1,
-  keyId: "taWSR_nZ7ojlH_0Z3tar6Q",
-  privateKey: {
-    kty: "EC",
-    crv: "P-256",
-    x: "g8FDXb91acXUNkuxNk7dWDQ0aN2zn6On2HeOGOvZOjs",
-    y: "bJelczS0LM82rfXV68PmSJhz2ePosj3fL974XckCpDU",
-    d: "5B-SwYLGXc04u4v7YLpzFrwj2JjysBFaJevOPl3h3Zg",
-  },
-} as const;
-export const phoneSecretTestSuite = new CipherSuite({
-  kem: new DhkemP256HkdfSha256(),
-  kdf: new HkdfSha256(),
-  aead: new Aes256Gcm(),
-});
-
-export async function sealPhoneSecretForTest(
-  context: Omit<PhoneSecretContext, "encapsulatedKey" | "ciphertext">,
-  value: string,
-): Promise<PhoneSecretContext> {
-  const publicKey = await phoneSecretTestSuite.kem.deserializePublicKey(Buffer.concat([
-    Buffer.from([4]),
-    Buffer.from(PHONE_SECRET_TEST_IDENTITY.privateKey.x, "base64url"),
-    Buffer.from(PHONE_SECRET_TEST_IDENTITY.privateKey.y, "base64url"),
-  ]));
-  const sender = await phoneSecretTestSuite.createSenderContext({
-    recipientPublicKey: publicKey,
-    info: new TextEncoder().encode(PHONE_SECRET_INFO),
-  });
-  const ciphertext = await sender.seal(new TextEncoder().encode(value), phoneSecretAAD(context));
-  return {
-    ...context,
-    encapsulatedKey: Buffer.from(sender.enc).toString("base64url"),
-    ciphertext: Buffer.from(ciphertext).toString("base64url"),
-  };
-}
-
 export let child: ChildProcess;
 /** stands in for the boat provider so config saving never touches the network */
 export let boatStub: Server;
@@ -170,7 +129,7 @@ export let fakeDockerLog: string;
 export let fakeSshLog: string;
 export let fakeSshUnavailable: string;
 export let stderr = "";
-/** Server mode only (`useIndexServer({ serverMode: true })`): the seeded owner, whom `api()` then goes as. */
+/** Server mode only (`useIndexServer()`): the seeded owner, whom `api()` then goes as. */
 export let owner: FixtureOwner | undefined;
 export const connectorLinkRequests: Array<{ toolkit: string; alias?: string }> = [];
 export const connectorSessionAuthConfigs: Array<Record<string, string> | undefined> = [];
@@ -208,7 +167,7 @@ export const waitForIsolatedServer = async (
   serverChild: ChildProcess,
   port: number,
   capturedStderr: () => string,
-  { serverMode = false }: { serverMode?: boolean } = {},
+  { serverMode = true }: { serverMode?: boolean } = {},
 ): Promise<void> => {
   const deadline = Date.now() + 20_000;
   let lastObservedHealth = "none";
@@ -304,7 +263,7 @@ export const departmentBotsOn = async ({ url, api, capabilityKey }: OwnedFixture
 
 /** `departmentBotsOn` this file's server, with the seeded "Test bot A" as the Chief nobody owns. */
 export const departmentBots = async (...names: string[]): Promise<any[]> => {
-  if (!owner) throw new Error("departmentBots needs useIndexServer({ serverMode: true })");
+  if (!owner) throw new Error("departmentBots needs useIndexServer()");
   return departmentBotsOn({ url: BASE, api, capabilityKey: TEST_CAPABILITY_KEY }, "test-bot-a", ...names);
 };
 
@@ -321,7 +280,7 @@ export const storedTitle = (botId: string, threadId: string): string | undefined
  * capability minted there then acts for the owner, for in server mode a turn acts for whoever asked
  * (server/host/testing-turn.ts); a conversation no person wrote in gives its turn no permission at all. */
 export const ownerAsks = async (target: { botId: string } | { groupId: string }, threadId: string, text = "Go ahead."): Promise<void> => {
-  if (!owner) throw new Error("ownerAsks needs useIndexServer({ serverMode: true })");
+  if (!owner) throw new Error("ownerAsks needs useIndexServer()");
   await asksAndStops(api, target, threadId, text);
 };
 
@@ -351,7 +310,7 @@ export const releaseTurn = async (botId: string) => {
 /** Server mode only: another person of this file's server, signed in, and requests through the proxy as them. A member
  * unless `person` says otherwise; where a test paired a device, it seeds one of these instead. */
 export const asPerson = (person: SeedPerson = { profile: "member" }): FixturePerson => {
-  if (!owner) throw new Error("asPerson needs useIndexServer({ serverMode: true })");
+  if (!owner) throw new Error("asPerson needs useIndexServer()");
   return seedFixturePerson(join(home, ".dmzbot"), BASE, person);
 };
 
@@ -508,6 +467,7 @@ function seededThreads(dataDir: string): string[] {
  * Chief role to a bot it then deleted, and every later test ran with no Chief. Each file starts that way too, unless it
  * asks for the starter as it comes (`starterChief`), as index.test.ts does since that test is its own. */
 export function useIndexServer(options: { starterChief?: boolean; serverMode?: boolean; env?: Readonly<Record<string, string>> } = {}): void {
+  const serverMode = options.serverMode !== false;
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "dmz-api-test-"));
     writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -1410,7 +1370,7 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
         // the real CLI runs Manual for these even when asked for auto
         FAKE_CLAUDE_AUTO_UNAVAILABLE_MODELS: "claude-haiku-4-5",
         DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
-        ...(options.serverMode ? serverModeEnvironment(process.env) : {}),
+        ...(serverMode ? serverModeEnvironment(process.env) : {}),
         ...options.env,
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -1418,7 +1378,7 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
 
     // Server mode: the owner is seeded before the start, and every conversation this fixture wrote is theirs, as if they
     // had started it. Otherwise a conversation with no person is nobody's, and nobody may read it (ADR 0011).
-    const seededOwner = options.serverMode ? seedIdentity({ dataDir: join(home, ".dmzbot"), people: [{ profile: "owner" }] })[0]! : null;
+    const seededOwner = serverMode ? seedIdentity({ dataDir: join(home, ".dmzbot"), people: [{ profile: "owner" }] })[0]! : null;
     if (seededOwner) writeFileSync(join(home, ".dmzbot", "thread-starters.json"), JSON.stringify(Object.fromEntries(
       seededThreads(join(home, ".dmzbot")).map((threadId) => [threadId, personKeyOf(seededOwner.person.id)]),
     )));

@@ -1,4 +1,4 @@
-// End-to-end, in server mode: a bot on a real server and a real agents proxy publishes a page for its owner alone. The
+// End-to-end: a bot on a real server and a real agents proxy publishes a page for its owner alone. The
 // public-link case (publish, republish to the same link, unpublish from the card) has no server-mode twin: a server
 // hosts no pages Worker (server/pages/client.ts answers "isn't available on self-hosted servers yet", selfHosted set at
 // server/index.ts without the desktop's parent port), and server/pages/published-pages.test.ts "says publishing isn't
@@ -73,7 +73,7 @@ beforeAll(async () => {
   stub = await serveStub();
   fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY,
     DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
-    undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+    undefined, undefined, undefined, { scripted: true });
 }, 90_000);
 afterAll(async () => {
   stub?.server.close();
@@ -100,7 +100,7 @@ it("keeps an owner-only page on this server, serves its stable link to the owner
   expect(link.pathname).toMatch(new RegExp(`^/api/published-pages/${card.pageId}/$`));
 
   // A browser that is not signed in opens it through a one-time code, spent for a cookie scoped to the page.
-  // (The owner's own signed-in GET of the stable link is the it.fails case below: the route table refuses its trailing slash.)
+  // (The owner's own signed-in GET of the stable link is the case below.)
   const once = new URL((await api("POST", `/api/published-pages/${card.pageId}/open`, {})).body.url);
   const onceUrl = `${fixture.info.url}${once.pathname}${once.search}`;
   const spent = await fixtureFetch(onceUrl, {}, null);
@@ -129,12 +129,8 @@ it("keeps an owner-only page on this server, serves its stable link to the owner
   expect((await fixtureFetch(`${fixture.info.url}${link.pathname}`, {}, { cookie })).status).not.toBe(200);
 }, 120_000);
 
-// OPEN FINDING (not fixed here: product). In server mode the owner's own signed-in GET of the stable link
-// /api/published-pages/<id>/ is refused 403 route_undeclared, because server/identity/route-match.ts treats a trailing
-// slash as no route and route-permissions.ts:286 declares only "/api/published-pages/*" segments, never "<id>/". The
-// local-mode test asserted 200 here. This case states the right behaviour and fails today; it flips to a normal `it`
-// when the route table covers the link.
-it.fails("serves the stable link to the signed-in owner themself", async () => {
+// The owner's own signed-in GET of the stable link (the route table declares its trailing slash, 2026-12-18-07).
+it("serves the stable link to the signed-in owner themself", async () => {
   const api = fixture.api!;
   const bot = (await api("POST", "/api/bots", { name: "Link publisher" })).body.bot;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "link-site");

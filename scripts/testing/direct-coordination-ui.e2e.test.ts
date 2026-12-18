@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,9 @@ import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -24,15 +26,20 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
   child.stdout.on("data", chunk => { output += String(chunk); });
   child.stderr.on("data", chunk => { error += String(chunk); });
   child.on("error", caught => { error += caught.message; });
-  let info!: { ui: string; url: string; botId: string; logPath: string };
+  let info: { ui: string; url: string; botId: string; logPath: string };
   try {
     await expect.poll(() => {
       if (child.exitCode !== null || child.signalCode !== null) throw new Error(error);
       try { info = JSON.parse(output); return Boolean(info.ui); } catch { return false; }
     }, { timeout: 180_000, interval: 250 }).toBe(true);
-    // Server mode: every call goes as the fixture's owner; a non-2xx status throws with the body.
-    const owner = uiApi(info.url, (JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle).cookie);
-    const api = (path: string, body?: unknown, method = "POST") => owner(body === undefined ? "GET" : method, path, body);
+    const api = async (path: string, body?: unknown, method = "POST") => {
+      const response = await fixtureFetch(info.url + path, body === undefined ? {} : {
+        method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      }, asOwner(info));
+      const result = await response.json();
+      if (!response.ok) throw new Error(JSON.stringify(result));
+      return result;
+    };
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<any>;
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const click = async (name: string, role = "button") => {

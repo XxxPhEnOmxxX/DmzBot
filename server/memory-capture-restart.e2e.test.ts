@@ -20,7 +20,7 @@ it.skipIf(process.platform === "win32")("captures a turn that was still waiting 
     [CAPTURE_MARKER]: JSON.stringify([{ text: "The person plays the cello on Sundays", kind: "fact", evidence: "I play the cello every Sunday morning", confidence: 0.9 }]),
   }));
   const parentEnv = { ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes };
-  const fixture = await launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(parentEnv);
   const { url, dataDir } = fixture.info;
   let restarted: ChildProcess | undefined;
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
@@ -43,7 +43,7 @@ it.skipIf(process.platform === "win32")("captures a turn that was still waiting 
 
     const config = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
     writeFileSync(join(dataDir, "config.json"), JSON.stringify({ ...config, memory: { ...config.memory, captureQuietMs: 1_000 } }, null, 2));
-    const childEnv = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
+    const childEnv = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
     restarted = spawn(process.execPath, verificationServerArgs(childEnv), { cwd: ROOT, env: childEnv, stdio: "ignore" });
     await expect.poll(async () => {
       try {

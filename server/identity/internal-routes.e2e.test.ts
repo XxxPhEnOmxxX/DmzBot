@@ -112,7 +112,6 @@ describe("a turn a member asked for", () => {
     expect((await call({ ...launch, token: "" }, "GET", "/api/internal/agents")).status).toBe(401);
     expect((await server.answer("GET", "/api/internal/agents", owner)).status).toBe(401);
     expect(await call(launch, "POST", "/api/internal/made-up", {})).toMatchObject({ status: 403, body: { code: "route_undeclared" } });
-    expect(await call(launch, "POST", "/api/internal/phone/claim", {})).toMatchObject({ status: 404, body: { code: "server_mode" } });
   });
 
   it("leaves the bearer of the engine's hooks nothing but its hook", async () => {

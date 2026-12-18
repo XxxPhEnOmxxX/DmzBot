@@ -1,13 +1,11 @@
-// The owner asks their own bot to change settings, on a real server in server mode (2026-12-17-32: the owner configures their
+// The owner asks their own bot to change settings, on a real server (2026-12-17-32: the owner configures their
 // own bot by chat; 2026-12-14-26: moved here from local mode). The real injected agents proxy; only the provider's planning
 // is scripted (room-handoff-agent). The bot is on Full access: changes apply at once with Undo, and no card waits on an answer.
-// One case has no server twin and stays in local mode, in its own block at the end: a key is taken on a secure card the bot
-// opens ("add my xAI key"); on a server host.ts refuses it (a key is typed in Settings there).
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
@@ -25,20 +23,19 @@ let planPath: string;
 let bot: { id: string; threadId: string };
 const plans: Record<string, { script: unknown[] }> = {};
 
-let serverMode = true;
-/** The owner's request: through the reverse proxy with their session in server mode, straight to the port in local mode. */
+/** The owner's request, through the reverse proxy with their session. */
 const api = async (method: string, path: string, body?: unknown, status = 200) => {
   const init = {
-    method, headers: { "content-type": "application/json", ...(serverMode ? {} : { origin: url }) },
+    method, headers: { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15_000),
   };
-  const response = serverMode ? await fixtureFetch(url + path, init, fixture.auth!) : await fetch(url + path, init);
+  const response = await fixtureFetch(url + path, init, fixture.auth!);
   const result = await response.json() as any;
   expect(response.status, `${method} ${path}: ${JSON.stringify(result).slice(0, 400)}`).toBe(status);
   return result;
 };
 /** A GET of bytes (a picture, a theme's file), as the owner. */
-const bytesOf = (path: string) => serverMode ? fixtureFetch(url + path, {}, fixture.auth!) : fetch(url + path, { headers: { origin: url } });
+const bytesOf = (path: string) => fixtureFetch(url + path, {}, fixture.auth!);
 const config = () => JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
 const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[];
 const settingCards = async (threadId: string) => (await messages(threadId)).filter((message) => message.card?.appSettingRequest);
@@ -68,9 +65,8 @@ const finished = async (key: string) => {
 const botNow = async () => (await api("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id);
 const newest = async (settingId: string) => (await settingCards(bot.threadId)).filter((one) => one.card.appSettingRequest.settingId === settingId).at(-1).card;
 
-const launch = async (mode: { serverMode: boolean }) => {
-  serverMode = mode.serverMode;
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, mode);
+const launch = async () => {
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
   for (const key of Object.keys(plans)) delete plans[key];
@@ -86,7 +82,7 @@ const launch = async (mode: { serverMode: boolean }) => {
   setter.approvalMode = "full"; setter.autoApprove = false;
   for (const task of setter.tasks) { task.approvalMode = "full"; task.autoApprove = false; }
   writeRegistry(dataDir, { bots: saved });
-  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port), mode);
+  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);
@@ -103,8 +99,7 @@ const stop = async () => {
   await fixture?.close();
 };
 
-describe("the owner asks their own bot to change settings, on a server", () => {
-beforeAll(() => launch({ serverMode: true }), 90_000);
+beforeAll(launch, 90_000);
 afterAll(stop);
 
 it("a Full-access owner turn finds a safe setting, applies it with an applied card, and Undo restores the earlier value", async () => {
@@ -181,8 +176,6 @@ it("an owner-only setting is refused with where to change it", async () => {
     text: "Vault and logins is changed only by the person, in Settings → Vault. Tell them where in one line; do not try another way." })]);
 }, 60_000);
 
-// "Your name" and "Your photo" by chat are not here: on a server they are refused with "Sign in to this team to have a profile"
-// (routes/config.ts ownProfile, for the turn's own call), so they stay in the local block at the end.
 it("a bot's own name changes at once through the real route, and Undo puts it back", async () => {
   await start("BOT-NAME", [step({ action: "set", id: "bots.name", value: JSON.stringify({ botId: bot.id, name: "Setter Two" }) })], 60_000);
   const [renamed] = results(await finished("BOT-NAME"));
@@ -360,14 +353,6 @@ it("a webhook's run may read a setting but not change it", async () => {
   expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Nothing changed\. This turn is not the person's own request here: a routine, webhook, another bot or someone else's words are in it\./) });
   expect(config().rooms?.turnTimeoutMinutes).toBe(value);
 }, 60_000);
-});
-
-// What stays in local mode, each with no server twin (report of 2026-12-14-26, 4b.0, group K): a bot opens a secure card for a
-// key (a server refuses it: app-settings/host.ts "A secret has no card from here in server mode"), and a bot changes the person's
-// own name and photo (a server answers 403 "Sign in to this team to have a profile", routes/config.ts ownProfile).
-describe("what a bot does for the person only in local mode", () => {
-beforeAll(() => launch({ serverMode: false }), 90_000);
-afterAll(stop);
 
 it("a key is never taken as a value: set with a value is refused, set without one posts the secure card, and the key appears nowhere", async () => {
   const before = (await messages(bot.threadId)).length;
@@ -385,13 +370,23 @@ it("a key is never taken as a value: set with a value is refused, set without on
   expect(everything).not.toContain(SECRET);
 }, 60_000);
 
-it("the person's own name changes by chat and Undo puts it back", async () => {
+it("the person's own name changes by chat on a server, with the card Undo hangs on", async () => {
   await start("PROFILE-NAME", [step({ action: "set", id: "profile.name", value: "Ada" })], 60_000);
   const [named] = results(await finished("PROFILE-NAME"));
-  expect(named).toMatchObject({ isError: false, text: expect.stringMatching(/^Changed Your name from not set to Ada\./) });
-  expect(config().profile.name).toBe("Ada");
+  expect(named).toMatchObject({ isError: false, text: expect.stringMatching(/^Changed Your name from .* to Ada\./) });
+  expect((await api("GET", "/api/config")).profile.name).toBe("Ada");
+  expect(await newest("profile.name")).toMatchObject({ autoApplied: true });
+}, 90_000);
+
+// FINDING (to confirm with the product): on a server the setting reads the earlier name from the server-wide config
+// (registry-config.ts `cfg().profile?.name`), not from the person's own profile, so it says "from not set" and Undo asks to put an
+// empty name back, which the person's profile refuses (409 "Your name takes 1 to 80 characters"). Expected: Undo restores the name.
+it.fails("Undo of the person's own name by chat puts the earlier name back", async () => {
+  await api("PATCH", "/api/config", { profile: { name: "Owner" } });
+  await start("PROFILE-NAME-UNDO", [step({ action: "set", id: "profile.name", value: "Ada" })], 60_000);
+  await finished("PROFILE-NAME-UNDO");
   await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.name")).requestId });
-  expect(config().profile?.name ?? "").toBe("");
+  expect((await api("GET", "/api/config")).profile.name).toBe("Owner");
 }, 90_000);
 
 it("the person's own photo comes from a file in the bot's workspace, a file outside is refused, and Undo takes it off", async () => {
@@ -409,12 +404,10 @@ it("the person's own photo comes from a file in the bot's workspace, a file outs
     const [photo, outside] = results(await finished("PROFILE-PHOTO"));
     expect(photo).toMatchObject({ isError: false, text: expect.stringMatching(/^Done: Make face\.png your photo\./) });
     expect(outside).toMatchObject({ isError: true, text: expect.stringContaining("is outside your workspace") });
-    expect(config().profile.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
-    expect((await api("GET", "/api/config")).profile.avatarUrl).toBe(config().profile.avatarUrl);
+    expect((await api("GET", "/api/config")).profile.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
     await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.photo")).requestId });
-    expect(config().profile.avatarUrl ?? "").toBe("");
+    expect((await api("GET", "/api/config")).profile?.avatarUrl ?? "").toBe("");
   } finally {
     rmSync(elsewhere, { recursive: true, force: true });
   }
 }, 90_000);
-});

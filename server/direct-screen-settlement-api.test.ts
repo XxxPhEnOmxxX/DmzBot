@@ -58,10 +58,10 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
     // `capture.gate` (writing capture.entered when it arrives and capture.finished once answered).
     const chrome = join(fixture, "chrome");
     writeFileSync(chrome, `#!/bin/sh\nDMZ_GATED_CHROME_DIR='${fixture}' exec '${process.execPath}' --experimental-strip-types '${fileURLToPath(new URL("./testing/gated-chrome-process.ts", import.meta.url))}' "$@"\n`, { mode: 0o755 });
-    session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    session = await launchVerificationServer(process.env);
     // The fixture's own server cannot be told the Chrome to run, so it is stopped and started again on its folder with one named.
     await waitForExit(session.child, { signal: "SIGTERM" });
-    const env = { ...verificationServerEnvironment(process.env, session.info.dataDir, Number(new URL(session.info.url).port), { serverMode: true }), DMZ_CHROME_PATH: chrome };
+    const env = { ...verificationServerEnvironment(process.env, session.info.dataDir, Number(new URL(session.info.url).port)), DMZ_CHROME_PATH: chrome };
     const log = openSync(session.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
     closeSync(log);

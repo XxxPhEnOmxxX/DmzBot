@@ -19,9 +19,10 @@ import { BrowserSteps, type StepContext } from "../../server/browser-steps.ts";
 import { openGate, type EgressGate } from "../../server/browser/egress/gate.ts";
 import { refusalFor } from "../../server/browser/egress/policy.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
-import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { launchVerificationServer, runControlDmz } from "../control-dmz.ts";
+import { openPublicSite, type PublicSite } from "../../server/testing/public-site.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
 const forced = process.env.DMZ_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -243,6 +244,7 @@ describe("page health and browser steps on the real engine", () => {
 // steps, and deleting the conversation deletes them.
 describe("recorded browser steps through the real server", () => {
   let server: Server;
+  let site: PublicSite;
   let base = "";
   let browser: { binary: string; chrome: string | null };
   beforeAll(async () => {
@@ -250,30 +252,35 @@ describe("recorded browser steps through the real server", () => {
     browser = await ensureUiBrowser(process.env, () => {}, UI_TOOLS_DIR);
     server = createServer((req, res) => {
       if (req.url === "/api/signup") { res.writeHead(500, { "content-type": "application/json" }); res.end('{"error":"boom"}'); return; }
+      if (req.url === "/missing.js") { res.writeHead(404, { "content-type": "text/plain" }); res.end("not found"); return; }
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(PAGE);
+      // The server's Chrome never reads the page's console (policy.ts keeps the Runtime domain off, so sites cannot tell it
+      // is driven): what it reports is what Chrome and the network show, here a script of the site that is not there.
+      res.end(PAGE.replace('<script>console.error("Boom on load: x is undefined")</script>', '<script src="/missing.js"></script>'));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    site = await openPublicSite((server.address() as { port: number }).port);
+    base = site.url;
   }, 600_000);
-  afterAll(async () => { if (enabled) await new Promise((resolve) => server.close(resolve)); });
+  afterAll(async () => {
+    if (!enabled) return;
+    await site?.close();
+    await new Promise((resolve) => server.close(resolve));
+  });
 
   run("records a recording bot's steps, serves them, and deletes them with the conversation", async () => {
-    const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
     const url = fixture.info.url;
-    // As the company's owner, through the reverse proxy (server mode); the image and the archive come back as bytes.
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fixtureFetch(url + path, { method, headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, { cookie: fixture.auth!.cookie });
+      const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
       const type = response.headers.get("content-type") ?? "";
       return { status: response.status, type, body: type.includes("json") ? await response.json() as any : Buffer.from(await response.arrayBuffer()) };
     };
     const planPath = join(fixture.info.dataDir, "room-plan.json");
     const evidenceLines = () => { try { return readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; } };
     try {
-      // A server's bots reach this machine's own pages only at an address an administrator released (server/internal-addresses.ts):
-      // exactly the page server's. (Local mode opened 127.0.0.1 whole through `egress.allow`.)
-      expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
-      expect((await api("POST", "/api/agent-addresses", { use: "browser", address: base })).status).toBe(200);
+      // A server-mode bot's browser never reaches this machine: the page answers at a public address, through the upstream proxy.
+      expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { proxy: site.proxy } } })).status).toBe(200);
       const bot = (await api("POST", "/api/bots", { name: "Visitor" })).body.bot;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { recordBrowserSteps: "yes" })).status).toBe(400);
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", recordBrowserSteps: true })).status).toBe(200);
@@ -296,7 +303,13 @@ describe("recorded browser steps through the real server", () => {
       expect(listed.body.steps[1]).toMatchObject({ botId: bot.id, botName: "Visitor", threadId: bot.threadId, action: 'Clicked the element "#signup"' });
       const image = await api("GET", listed.body.steps[1].imageUrl);
       expect(image).toMatchObject({ status: 200, type: "image/jpeg" });
-      expect(jpegSize(image.body as Buffer)).toEqual({ width: 1280, height: 720 });
+      // The picture is the page the step recorded: its viewport, less a scrollbar (the server's Chrome window is not 1280x720).
+      const { w, h, dpr } = listed.body.steps[1].page.viewport;
+      const size = jpegSize(image.body as Buffer)!;
+      expect(size.width).toBeLessThanOrEqual(Math.round(w * dpr));
+      expect(size.width).toBeGreaterThan(Math.round(w * dpr) - 20);
+      expect(size.height).toBeLessThanOrEqual(Math.round(h * dpr));
+      expect(size.height).toBeGreaterThan(Math.round(h * dpr) - 20);
       const archive = await api("GET", `/api/threads/${bot.threadId}/evidence.tar`);
       expect(archive).toMatchObject({ status: 200, type: "application/x-tar" });
       expect((archive.body as Buffer).toString("latin1")).toMatch(/step-\d{6}\.jpg/u);

@@ -1,12 +1,13 @@
 // Actual settings, store and HTTP persistence in the owned browser fixture.
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env })) || process.env.DMZ_UI_E2E === "1";
@@ -17,12 +18,12 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
   let child: ChildProcess | undefined;
   try {
     let stdout = "", stderr = "";
-    let info!: { ui: string; url: string };
+    let info: { ui: string; url: string };
     const launcher = new URL("./control-dmz-ui.ts", import.meta.url).href;
     child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", `
       import { launchUi } from ${JSON.stringify(launcher)};
       process.on('message', message => { if (message === 'stop') process.emit('SIGINT'); });
-      try { await launchUi(['--entry', 'settings', '--mode', 'hang', '--server-mode']); } finally { process.disconnect(); }
+      try { await launchUi(["--server-mode", '--entry', 'settings', '--mode', 'hang']); } finally { process.disconnect(); }
     `], { cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     child.stdout!.on("data", chunk => { stdout += String(chunk); });
     child.stderr!.on("data", chunk => { stderr += String(chunk); });
@@ -34,11 +35,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const click = (name: string) => ui("click", "--name", name);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    // Server mode: reads go as the fixture's owner and the headless verbs with the owner's script token.
-    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
-    const owner = uiApi(info.url, handle.cookie);
-    const asOwner = { env: { ...process.env, DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } };
-    const bots = async (): Promise<SavedBot[]> => (await owner("GET", "/api/bots?messages=0")).bots;
+    const bots = async (): Promise<SavedBot[]> => (await fixtureFetch(`${info.url}/api/bots?messages=0`, {}, asOwner(info)).then(response => response.json())).bots;
     const initial = await bots();
     const first = initial.find(bot => bot.name === "Pepper")!;
     // The other bot the owner can change: their own DmzBot (the list also holds a starter they can only chat with).
@@ -84,6 +81,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await expect.poll(snapshot).toContain("No tools selected");
     await mode("all"); await click("Save tool selection");
     await expect.poll(() => scope()).toBeUndefined();
+    // The next draft starts from the screen's copy of the bot, which hears of the save after the server has made it.
+    await expect.poll(() => evaluate("[...document.querySelectorAll('p[role=status]')].some(line => line.textContent === 'All current tools')"), { timeout: 10_000 }).toBe(true);
 
     // A rejected save must leave the server and saved status unrestricted,
     // while keeping the edit available for a successful retry.
@@ -102,6 +101,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     expect(await scope()).toBeUndefined();
     await click("Save tool selection");
     await expect.poll(() => scope()).toEqual({ allow: ["native:*"], deny: [] });
+    // The field stays disabled until the screen has the answer to the save.
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Custom selection saved");
 
     // Hold a failure across a real bot switch. Its late error and draft
     // cannot populate the second bot's editor or write to that bot.
@@ -143,12 +144,12 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await expect.poll(async () => (await bots()).find(bot => bot.name === `${first.name} copy`)?.toolScope).toEqual({ allow: ["native:*"], deny: [] });
 
     await selectBot(first.name); await click("Open settings"); await click("Access");
-    await runControlDmz(["send", "--bot", first.id, "--text", "Stay active for the settings test.", "--url", info.url], asOwner);
+    await runControlDmz(["send", "--bot", first.id, "--text", "Stay active for the settings test.", "--url", info.url], { env: asOwner(info).env });
     await expect.poll(async () => (await bots()).find(bot => bot.id === first.id)?.busy).toBe(true);
     await expect.poll(async () => await snapshot()).toContain("Added access applies from its next turn");
     expect(await evaluate("document.querySelector('select[aria-label=\"Tool selection\"]')?.disabled")).toBe(false);
-    await runControlDmz(["interrupt", "--bot", first.id, "--url", info.url], asOwner);
-    await runControlDmz(["wait", "--bot", first.id, "--timeout", "30", "--url", info.url], asOwner);
+    await runControlDmz(["interrupt", "--bot", first.id, "--url", info.url], { env: asOwner(info).env });
+    await runControlDmz(["wait", "--bot", first.id, "--timeout", "30", "--url", info.url], { env: asOwner(info).env });
     await expect.poll(async () => await snapshot()).not.toContain("Added access applies from its next turn");
   } finally {
     if (child?.connected) child.send("stop");

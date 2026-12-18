@@ -25,7 +25,7 @@ describe("a terminal signs in with one click in the desktop app", () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
     try {
-      fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner });
+      fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     } finally {
       globalThis.fetch = realFetch;
     }

@@ -1,12 +1,14 @@
 // Real renderer, disposable fake engine and browser profile only.
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -26,10 +28,11 @@ describe("trust controls in the real renderer", () => {
     const launcher = new URL("./control-dmz-ui.ts", import.meta.url).href;
     const bootstrap = `import { launchUi } from ${JSON.stringify(launcher)};
       process.on('message', message => { if (message === 'stop') process.emit('SIGINT'); });
-      try { await launchUi(['--tool-calls', '[{"name":"Bash","input":{"command":"echo fixture"},"ok":true}]', '--server-mode']); } finally { process.disconnect(); }`;
+      try { await launchUi(["--server-mode", '--tool-calls', '[{"name":"Bash","input":{"command":"echo fixture"},"ok":true}]']); } finally { process.disconnect(); }`;
     child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", bootstrap], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { output += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { errors += String(chunk); });
     child.on("error", error => { errors += error.message; });
@@ -55,21 +58,17 @@ describe("trust controls in the real renderer", () => {
       await ui("type", "--name", name, "--text", text);
     };
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    // Server mode: reads and writes go as the fixture's owner and the headless verbs with the owner's script token.
-    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
-    const owner = uiApi(info.url, handle.cookie);
-    const asOwner = { env: { ...process.env, DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } };
-    const bots = async (): Promise<SavedBot[]> => (await owner("GET", "/api/bots")).bots;
+    const bots = async (): Promise<SavedBot[]> => (await fixtureFetch(`${info.url}/api/bots`, {}, asOwner(info)).then(response => response.json())).bots;
     const bot = (await bots()).find(candidate => candidate.name === "Pepper")!;
     expect(bot).toBeDefined();
     const saved = async () => (await bots()).find(candidate => candidate.id === bot.id)!;
-    const memory = async () => (await owner("GET", "/api/team-memory?section=")).entries as Array<{ id: string; name: string; detail: string }>;
+    const memory = async () => (await fixtureFetch(`${info.url}/api/team-memory?section=`, {}, asOwner(info)).then(response => response.json())).entries as Array<{ id: string; name: string; detail: string }>;
 
     await click("More");
     await click("Activity");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Nothing yet.");
-    await runControlDmz(["send", "--bot", bot.id, "--text", "Run the harmless fixture tool.", "--url", info.url], asOwner);
-    await runControlDmz(["wait", "--bot", bot.id, "--timeout", "20", "--url", info.url], asOwner);
+    await runControlDmz(["send", "--bot", bot.id, "--text", "Run the harmless fixture tool.", "--url", info.url], { env: asOwner(info).env });
+    await runControlDmz(["wait", "--bot", bot.id, "--timeout", "20", "--url", info.url], { env: asOwner(info).env });
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Ran a command");
     await ui("screenshot", "--out", `${info.logPath}.activity.png`);
     await click("Close activity");
@@ -112,7 +111,11 @@ describe("trust controls in the real renderer", () => {
     await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toBeUndefined();
     // Seed a saved chain without any real account/auth or execution. The
     // actual Model control must remove it via the existing bot patch queue.
-    await owner("PATCH", `/api/bots/${bot.id}`, { fallback: [{ instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model }] });
+    const seeded = await fixtureFetch(`${info.url}/api/bots/${bot.id}`, {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fallback: [{ instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model }] }),
+    }, asOwner(info));
+    expect(seeded.ok).toBe(true);
     await click("Model");
     expect(await snapshot()).toContain("Backup models for this bot");
     expect(await snapshot()).toContain("Work that may have run is not replayed");

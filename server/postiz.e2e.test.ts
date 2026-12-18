@@ -65,8 +65,8 @@ beforeAll(async () => {
   writeFileSync(join(scratch, "tool-calls.json"), "[]");
   const released = (url: string) => ({ use: "apps", scheme: "http", host: "127.0.0.1", port: Number(new URL(url).port), addresses: ["127.0.0.1"] });
   fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url, FAKE_CLAUDE_TOOL_CALLS_FILE: join(scratch, "tool-calls.json") },
-    undefined, undefined, undefined, undefined, [], undefined, undefined,
-    (config) => { config.internalAddresses = [released(cloud.url), released(own.url)]; }, { serverMode: true });
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    (config) => { config.internalAddresses = [released(cloud.url), released(own.url)]; });
 }, 60_000);
 
 afterAll(async () => {

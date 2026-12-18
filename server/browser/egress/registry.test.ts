@@ -120,6 +120,7 @@ describe("one gate per browser session", () => {
     expect(await rules.botPort(3000)).toBe(false);
     expect(await refusalFor({ host: "10.1.2.3", port: 80 }, [{ address: "10.1.2.3" }], rules)).not.toBeNull();
     expect(await refusalFor({ host: "localhost", port: 3000 }, [{ address: "127.0.0.1" }], rules)).not.toBeNull();
+    expect(await refusalFor({ host: "127.0.0.1", port: 3000 }, [{ address: "127.0.0.1" }], rules)).not.toBeNull();
     // The same server in local mode keeps the owner's doors.
     const local = new BrowserEgress();
     local.configure({ host: "server", serverMode: false, config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership: ownedByBots });

@@ -165,11 +165,10 @@ describe("server mode: this machine is a stranger like any other", () => {
     }
   });
 
-  it("gives nothing to the desktop's capability, the companion's or a browser of this machine", () => {
-    const local = { loopbackMutationToken: DESKTOP_SECRET, companionMutationToken: DESKTOP_SECRET, trustLocalBrowser: true, loopbackTrust: "owner" as const };
+  it("gives nothing to the desktop's capability or a browser of this machine", () => {
+    const local = { loopbackMutationToken: DESKTOP_SECRET, trustLocalBrowser: true, loopbackTrust: "owner" as const };
     for (const headers of [
       { "x-dmzbot-desktop-owner": DESKTOP_SECRET },
-      { "x-dmzbot-companion-auth": DESKTOP_SECRET, "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "phone" },
       { origin: "http://127.0.0.1:4100", "sec-fetch-site": "same-origin" },
     ] as Record<string, string>[]) {
       expect(ask("/api/bots", headers, { from: HERE, ...local })).toMatchObject({ auth: null, status: 401 });
@@ -228,9 +227,8 @@ describe("server mode: who reaches a bot's internal routes", () => {
     expect(ask(path, { authorization: `Bearer ${token}` })).toMatchObject({ auth: null, status: 401 });
   });
 
-  it("refuses a turn an internal route without a line (403), and one that is off (404)", () => {
+  it("refuses a turn an internal route without a line (403)", () => {
     expect(ask("/api/internal/made-up", { authorization: TURN_BEARER }, { method: "POST", from: HERE })).toMatchObject({ auth: null, status: 403, refusal: { code: "route_undeclared" } });
-    expect(ask("/api/internal/phone/claim", { authorization: TURN_BEARER }, { method: "POST", from: HERE })).toMatchObject({ auth: null, status: 404, refusal: { code: "server_mode" } });
   });
 
   it("opens no other route with a turn's bearer from outside this machine", () => {
@@ -246,7 +244,7 @@ describe("server mode: who reaches a bot's internal routes", () => {
 
 describe("local mode", () => {
   it("never asks the table of internal routes: the handler checks the bearer, as before", () => {
-    for (const path of ["/api/internal/threads", "/api/internal/made-up", "/api/internal/phone/claim"]) {
+    for (const path of ["/api/internal/threads", "/api/internal/made-up"]) {
       expect(ask(path, {}, { method: "POST", identity: false, from: HERE })).toMatchObject({ auth: { kind: "loopback", trust: "service" } });
     }
   });

@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -25,20 +27,19 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
       if (child.exitCode !== null || child.signalCode !== null) throw new Error(error);
       try { info = JSON.parse(output); return Boolean(info.ui); } catch { return false; }
     }, { timeout: 180_000, interval: 250 }).toBe(true);
-    // Server mode: the owner's session cookie rides on every direct call; without it the server answers 401.
-    const owner = uiApi(info.url, (JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle).cookie);
-    const api = (path: string, body?: unknown, method = "PATCH") => owner(body === undefined ? "GET" : method, path, body);
+    const api = async (path: string, body?: unknown, method = "PATCH") => {
+      const response = await fixtureFetch(info.url + path, body === undefined ? {} : {
+        method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      }, asOwner(info));
+      const result = await response.json();
+      if (!response.ok) throw new Error(JSON.stringify(result));
+      return result;
+    };
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<any>;
     await ui("eval", "--js", ENABLE_ADVANCED_UI);
     const click = (name: string) => ui("click", "--name", name);
     // The browser harness does not assign refs to native <summary> nodes.
     const toggleTeams = () => ui("eval", "--js", "document.querySelector('[data-bot-settings-section=permissions] summary').click()");
-    // The server's update remounts the list closed, and over the server's stream that lands after the REST read the
-    // test polls on: open it again only if it is closed, and read what shows once it is open.
-    const teamsShown = async () => {
-      await ui("eval", "--js", "(() => { const summary = document.querySelector('[data-bot-settings-section=permissions] summary'); if (summary && !summary.parentElement.open) summary.click(); return true; })()");
-      return snapshot();
-    };
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const clickRole = async (role: string, name: string | RegExp) => {
       const refs = (await ui("snapshot")).refs as Record<string, { role: string; name: string }>;
@@ -68,7 +69,7 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     await expect.poll(async () => (await saved()).managedSections?.toSorted(), { timeout: 10_000 }).toEqual(["Empty delivery", "Engineering", "Research"]);
     // The server update remounts the controlled list so another bot's old
     // selection can never be saved from a stale dialog.
-    await expect.poll(teamsShown, { timeout: 10_000 }).toContain('checkbox "Empty delivery" [checked=true');
+    await toggleTeams();
     const granted = await snapshot();
     expect(granted).toContain('checkbox "Engineering" [checked=true');
     expect(granted).toContain('checkbox "Research" [checked=true');
@@ -84,7 +85,13 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     expect((await saved()).managedSections?.toSorted()).toEqual(["Empty delivery", "Research"]);
     await api("/api/sidebar-sections?section=Empty%20delivery", { name: "Empty launch" });
     await expect.poll(async () => (await saved()).managedSections, { timeout: 10_000 }).toEqual(["Research"]);
-    await expect.poll(teamsShown, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
+    // The list remounts closed when the screen hears of the rename, which may be after the server saved it: open it
+    // again on each look rather than toggling once.
+    const openTeams = async () => {
+      await ui("eval", "--js", "document.querySelector('[data-bot-settings-section=permissions] details').open = true; true");
+      return snapshot();
+    };
+    await expect.poll(openTeams, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
     expect(await snapshot()).not.toContain('checkbox "Empty delivery"');
     // A new empty team appears in an already-open selector through SSE.
     await api("/api/sidebar-sections", { name: "Empty delivery" }, "POST");

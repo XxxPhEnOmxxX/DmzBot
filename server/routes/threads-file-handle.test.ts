@@ -94,7 +94,7 @@ async function fixture() {
     viewerFor: () => ({}),
     visibleTo: () => ({ bot: () => true, group: () => true, thread: () => true }),
     desktopMutationToken: () => undefined,
-    companionMutationToken: () => undefined,
+   
     cliOwnerToken: () => undefined,
     messageFileRootsForThread: () => [root],
   } as unknown as ThreadRouteDeps;
@@ -184,7 +184,7 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
           viewerFor: () => ({}),
           visibleTo: () => ({ bot: () => true, group: () => true, thread: () => true }),
           desktopMutationToken: () => undefined,
-          companionMutationToken: () => undefined,
+         
           cliOwnerToken: () => undefined,
           messageFileRootsForThread: () => [root],
           ...(opts.ownerOutsideFileRefuse ? { ownerOutsideFileRefuse: opts.ownerOutsideFileRefuse } : {}),

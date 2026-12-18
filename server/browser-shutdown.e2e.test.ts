@@ -47,11 +47,11 @@ async function chromeServer() {
   folders.push(folder);
   mkdirSync(join(folder, "gates"), { recursive: true });
   const { chrome, pids } = chromeScript(folder);
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   fixtures.push(fixture);
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   const start = async (): Promise<ChildProcess> => {
-    const env = { ...verificationServerEnvironment(process.env, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }), DMZ_CHROME_PATH: chrome };
+    const env = { ...verificationServerEnvironment(process.env, fixture.info.dataDir, Number(new URL(fixture.info.url).port)), DMZ_CHROME_PATH: chrome };
     const log = openSync(fixture.info.logPath, "a", 0o600);
     const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     closeSync(log);

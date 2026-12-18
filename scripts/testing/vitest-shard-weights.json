@@ -1,14 +1,10 @@
 {
   "darwin": {
-    "companion/test/e2e/sidecar.test.ts": 39,
-    "companion/test/mdns.test.ts": 6,
-    "companion/test/proxy.test.ts": 7,
     "electron/cua-launch.test.mjs": 11,
     "evals/evals.test.ts": 72,
     "evals/runners/run-skill-bench.test.ts": 21,
     "scripts/ci-scope.test.ts": 14,
     "scripts/server-installer.test.ts": 39,
-    "scripts/sync-phone-protocol.test.mjs": 7,
     "scripts/testing/deploy-update-podman.test.ts": 18,
     "scripts/testing/deploy-update.test.ts": 101,
     "scripts/testing/team-computers-fixture.test.ts": 6,
@@ -82,8 +78,6 @@
     "server/mcp-strict-handshake.test.ts": 7,
     "server/notification-wiring.test.ts": 18,
     "server/org-library.test.ts": 12,
-    "server/phone-screen/hub.test.ts": 13,
-    "server/phone-screen/session.test.ts": 9,
     "server/portable-hermes.e2e.test.ts": 1,
     "server/post-to-room.test.ts": 10,
     "server/process-room.test.ts": 16,
@@ -93,7 +87,6 @@
     "server/routes/desktop-viewer.test.ts": 31,
     "server/routes/jobs.test.ts": 5,
     "server/routes/own-mcp-http.test.ts": 5,
-    "server/routes/phone-screen.test.ts": 17,
     "server/routine-failure-spacing.test.ts": 6,
     "server/routines-startup.test.ts": 8,
     "server/runtime-coordinator.test.ts": 6,
@@ -119,8 +112,6 @@
     "src/locales/vocabulary.test.ts": 7
   },
   "linux": {
-    "companion/test/mdns.test.ts": 5,
-    "companion/test/proxy.test.ts": 6,
     "evals/evals.test.ts": 74,
     "evals/runners/run-skill-bench.test.ts": 20,
     "scripts/testing/automations-journey.ui.e2e.test.ts": 1,
@@ -299,9 +290,6 @@
     "server/org-library.test.ts": 9,
     "server/own-file-reads.e2e.test.ts": 2,
     "server/person-stop.e2e.test.ts": 5,
-    "server/phone-claim.e2e.test.ts": 6,
-    "server/phones-member-routine.e2e.test.ts": 13,
-    "server/phones.e2e.test.ts": 8,
     "server/place-view.e2e.test.ts": 24,
     "server/post-to-room.test.ts": 12,
     "server/postiz.e2e.test.ts": 5,
@@ -388,8 +376,6 @@
     "src/components/ComputerPanel.takeover.test.ts": 5
   },
   "win32": {
-    "companion/test/mdns.test.ts": 5,
-    "companion/test/proxy.test.ts": 7,
     "evals/evals.test.ts": 81,
     "evals/golden/golden.test.ts": 5,
     "evals/runners/run-skill-bench.test.ts": 25,
@@ -548,7 +534,6 @@
     "server/openai-tools.e2e.test.ts": 40,
     "server/opencode-variants.e2e.test.ts": 1,
     "server/org-library.test.ts": 21,
-    "server/phone-claim.e2e.test.ts": 10,
     "server/place-view.e2e.test.ts": 28,
     "server/post-to-room.test.ts": 15,
     "server/presets.e2e.test.ts": 7,

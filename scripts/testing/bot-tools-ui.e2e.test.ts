@@ -1,14 +1,17 @@
 // Full-app regression through the existing disposable browser harness. No
 // real provider, OAuth account, MCP package, or user data is used.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { BOT_ROLES } from "../../src/lib/bot-roles.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -36,10 +39,11 @@ describe("bot setup and tools in the real renderer", () => {
     const launcher = new URL("./control-dmz-ui.ts", import.meta.url).href;
     const bootstrap = `import { launchUi } from ${JSON.stringify(launcher)};
       process.on('message', message => { if (message === 'stop') process.emit('SIGINT'); });
-      try { await launchUi(['--server-mode']); } finally { process.disconnect(); }`;
+      try { await launchUi(["--server-mode"]); } finally { process.disconnect(); }`;
     child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", bootstrap], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });
     child.on("error", (error) => { stderr += error.message; });
@@ -51,11 +55,7 @@ describe("bot setup and tools in the real renderer", () => {
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const click = (name: string) => ui("click", "--name", name);
     const press = (keys: string) => ui("press", "--keys", keys);
-    // Server mode: reads go as the fixture's owner and the headless verbs with the owner's script token.
-    const handle = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
-    const owner = uiApi(info.url, handle.cookie);
-    const asOwner = { env: { ...process.env, DMZBOT_URL: info.url, DMZBOT_TOKEN: handle.token! } };
-    const bots = async (): Promise<SavedBot[]> => (await owner("GET", "/api/bots")).bots;
+    const bots = async (): Promise<SavedBot[]> => (await fixtureFetch(`${info.url}/api/bots`, {}, asOwner(info)).then((response) => response.json())).bots;
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     // The bot's panel opens from the chat header's pill; click it only while closed.
     const openPanel = () => expect.poll(() => evaluate(`(() => {
@@ -132,8 +132,8 @@ describe("bot setup and tools in the real renderer", () => {
 
     // Give the selected disposable bot real usage so its header shortcut
     // exercises the same external open action as the shipped chat header.
-    await runControlDmz(["send", "--bot", created[0].id, "--text", "Reply briefly for the sidebar test.", "--url", info.url], asOwner);
-    expect((await runControlDmz(["wait", "--bot", created[0].id, "--timeout", "20", "--url", info.url], asOwner) as { status: string }).status).toBe("settled");
+    await runControlDmz(["send", "--bot", created[0].id, "--text", "Reply briefly for the sidebar test.", "--url", info.url], { env: asOwner(info).env });
+    expect((await runControlDmz(["wait", "--bot", created[0].id, "--timeout", "20", "--url", info.url], { env: asOwner(info).env }) as { status: string }).status).toBe("settled");
     await openApps();
     expect(await evaluate("Boolean(document.querySelector('[data-simple-mcp]'))")).toBe(false);
     const settingsPage = () => evaluate("document.querySelector('[data-settings-page][aria-current=\"page\"]')?.getAttribute('data-settings-page') ?? null");
@@ -192,7 +192,7 @@ describe("bot setup and tools in the real renderer", () => {
       }
       return false;
     })()`);
-    const registry = async () => (await owner("GET", "/api/mcp/servers")).servers;
+    const registry = async () => (await fixtureFetch(`${info.url}/api/mcp/servers`, {}, asOwner(info)).then((response) => response.json())).servers;
     // It exits before answering, so it is saved but stays off, with the reason on its row.
     await expect.poll(registry, { timeout: 10_000 }).toMatchObject([{ name: "fixture", enabled: false }]);
     await expect.poll(() => evaluate("document.body.textContent.includes(\"Saved, but off: the test failed.\")"), { timeout: 20_000 }).toBe(true);

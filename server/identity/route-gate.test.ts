@@ -100,9 +100,6 @@ describe("each rule against each caller", () => {
     expect(judgeRoute("POST", "/api/internal/made-up", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
     expect(judgeRoute("DELETE", "/api/internal/threads", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
     expect(judgeRoute("POST", "/api/internal/made-up", OWNER)).toEqual({ allow: false, status: 401 });
-    for (const caller of [TURN, OWNER, STRANGER]) {
-      expect(judgeRoute("POST", "/api/internal/phone/claim", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
-    }
   });
 
   it("gives a turn's bearer nothing outside the internal routes but what is public", () => {
@@ -152,6 +149,15 @@ describe("what the table does not know", () => {
     // Normalized, as the server reads a URL, the dots are gone and the audit rule is the audit's.
     const normalized = new URL("https://x.test/api/identity/people/../audit").pathname;
     expect(findRoute("GET", normalized)?.rule).toBe("audit.view");
+  });
+
+  it("takes a trailing slash only where the line declares it: the stable link of an owner-only page", () => {
+    expect(findRoute("GET", "/api/published-pages/abc123/")?.rule).toBe("publish.create");
+    expect(findRoute("HEAD", "/api/published-pages/abc123/")?.rule).toBe("publish.create");
+    expect(findRoute("POST", "/api/published-pages/abc123/open")?.rule).toBe("publish.create");
+    for (const path of ["/api/published-pages/abc123//", "/api/published-pages//", "/api/published-pages/abc123/./", "/api/bots/x/", "/api/bots/"]) {
+      expect([path, findRoute("GET", path)?.rule === "publish.create" ? "publish.create" : null]).toEqual([path, null]);
+    }
   });
 
   it("lets the most specific line win", () => {

@@ -284,6 +284,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("webhooks.create", "/api/bots/:id/bot-api/*", ALL, "a bot's API is a way in from outside"),
   need("publish.create", "/api/published-apps/delete", ["POST"], "taking a page off the web"),
   need("publish.create", "/api/published-pages/*", ALL, "putting a page on the web, and taking it off"),
+  need("publish.create", "/api/published-pages/:id/", ["GET"], "the stable link of an owner-only page"),
   need("publish.create", "/api/threads/:id/messages/:id/app/publish", ["POST"], "putting an app on the web"),
   need("bots.trust", "/api/bots/:id/computer/*", ALL, "a bot's own computer is trust in a bot, not everyday use"),
   need("bots.trust", "/api/desktop-viewer/*", ALL, "the screen of a bot's computer"),
@@ -418,7 +419,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/boat/*", "cloud desktops: signing in to the person's own Boat account (boat-sign-in-host.ts)"),
   off("/api/box/*", "cloud desktops: the included desktops' relay (boat-relay.ts)"),
   off("/api/fleet/*", "no route here: the client still names it (WorkspacesSection), and the line goes with it"),
-  off("/api/phones/*", "phones of a Team Cloud"),
+  off("/api/phones/*", "the phone app is retired; the interface still names it until the web cleanup, 2026-12-14-26"),
   off("/api/usb-phones/*", "phones of a Team Cloud"),
   // Each person brings their own AI apps' folders into their own bots (2026-12-17-17); the handler decides the rest.
   base(["POST"], "/api/setup-import/preview"),

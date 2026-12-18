@@ -9,7 +9,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 // In server mode, as the seeded owner. GET /api/bots leaves out a department with no bot in it, so the empty departments are read from
 // GET /api/sidebar-sections, which lists every department the person may see.
 it("retains empty teams, moves existing bots, and keeps legacy imports additive through restart", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   let restarted: ChildProcess | undefined;
@@ -83,7 +83,7 @@ it("retains empty teams, moves existing bots, and keeps legacy imports additive 
     await api("/api/sidebar-sections?section=missing", "DELETE", undefined, 404);
 
     await waitForExit(fixture.child, { signal: "SIGTERM" });
-    const env = verificationServerEnvironment({ ...process.env, FAKE_CLAUDE_MODE: "happy" }, dataDir, Number(new URL(url).port), { serverMode: true });
+    const env = verificationServerEnvironment({ ...process.env, FAKE_CLAUDE_MODE: "happy" }, dataDir, Number(new URL(url).port));
     const restartFixture = async () => {
       const log = openSync(logPath, "a", 0o600);
       restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });

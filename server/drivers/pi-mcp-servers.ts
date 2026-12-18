@@ -47,7 +47,6 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
     servers.computer = { command: local.command, args: local.args, env: local.env };
   }
   if (turn.integrations?.agents) servers.agents = { ...turn.integrations.agents };
-  if (turn.integrations?.phone) servers.phone = { ...turn.integrations.phone };
   if (turn.integrations?.dweb) {
     servers.dweb = {
       command: process.execPath,
@@ -56,7 +55,7 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
     };
   }
   if (turn.integrations?.browser) servers.browser = { ...turn.integrations.browser };
-  for (const name of ["data", "email", "device"] as const) if (turn.integrations?.[name]) servers[name] = { ...turn.integrations[name] };
+  for (const name of ["data", "email"] as const) if (turn.integrations?.[name]) servers[name] = { ...turn.integrations[name] };
   for (const [name, server] of Object.entries(turn.integrations?.custom ?? {})) servers[name] = { ...server, scope: "custom" };
   for (const [name, server] of Object.entries(servers)) {
     if (parsed.scope !== undefined && !canUseMcpServer(parsed.scope, name)) { delete servers[name]; continue; }

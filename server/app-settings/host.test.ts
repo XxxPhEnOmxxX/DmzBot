@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AppConfig } from "../config.ts";
 import { flushDecisionLog, readDecisions } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
-import type { TurnOwnerRefusal } from "../host/phones.ts";
+import type { TurnOwnerRefusal } from "../host/desktop-owner.ts";
 import type { BotRecord } from "../store.ts";
 import { createAppSettings, WRITE_BUDGET } from "./host.ts";
 import { createSettingsRegistry } from "./registry.ts";
@@ -19,7 +19,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean; tts?: AppConfig["tts"] } = {}) {
+function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -88,6 +88,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
     turnOwner: () => (options.owner === false ? null : "owner"),
     ownerRefusal: () => (options.owner === false ? (options.ownerRefusal ?? null) : null),
     guestDriven: () => options.guest === true,
+    ...(options.server ? { server: { refusal: () => options.server!.refusal, asker: () => options.server!.asker, shows: () => true, decidedBy: () => undefined, ownBot: () => null, person: () => options.server!.asker } as never } : {}),
     automated: () => options.automated === true,
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
     connectorThread: () => ({ group: options.group ? { id: "g", name: "Room" } as never : undefined }),
@@ -1064,6 +1065,70 @@ describe("the server's teammateSkills and maxTurnToolCalls", () => {
       expect(bad.body.error).toContain("10 to 1000");
     }
     expect(saved).toEqual([]);
+  });
+});
+
+describe("a secret on a server", () => {
+  const ASKED = "p_aaaaaaaaaaaaaaaaaaaaaa";
+  it("posts the secure card to the person who asked in their own conversation, with no server.manage", async () => {
+    const { set, credentialCards } = fixture({ server: { refusal: "server-permission", asker: ASKED } });
+    const carded = await set("keys.xaiApiKey");
+    expect(carded.status, JSON.stringify(carded.body)).toBe(200);
+    expect(credentialCards).toEqual([{ credentialId: "xaiApiKey", reason: undefined }]);
+  });
+
+  it.each<[string, { refusal: string | null; asker: string | null }, number]>([
+    ["a room or a conversation others read", { refusal: "server-conversation", asker: null }, 403],
+    ["a routine, a webhook or another person's line", { refusal: "server-request", asker: null }, 403],
+  ])("refuses %s, with no card", async (_name, server, status) => {
+    const { set, credentialCards } = fixture({ server });
+    expect((await set("keys.xaiApiKey")).status).toBe(status);
+    expect(credentialCards).toEqual([]);
+  });
+
+  it("refuses a turn a guest drives, even for the person who asked", async () => {
+    const { set, credentialCards } = fixture({ guest: true, server: { refusal: null, asker: ASKED } });
+    expect((await set("keys.xaiApiKey")).status).toBe(403);
+    expect(credentialCards).toEqual([]);
+  });
+
+  it("never takes a value, whoever asks", async () => {
+    const { set, credentialCards } = fixture({ server: { refusal: null, asker: ASKED } });
+    expect((await set("keys.xaiApiKey", "sk-test-123")).status).toBe(400);
+    expect(credentialCards).toEqual([]);
+  });
+});
+
+describe("a person's own profile on a server", () => {
+  const ASKED = "p_aaaaaaaaaaaaaaaaaaaaaa";
+  it("is changed by the person who asked in their own conversation, with no server.manage", async () => {
+    const { set, saved } = fixture({ server: { refusal: "server-permission", asker: ASKED } });
+    for (const [id, value] of [["profile.name", "Ana"], ["profile.aboutMe", "Finance"]] as const) expect([id, (await set(id, value)).status]).toEqual([id, 200]);
+    expect(saved).toEqual([{ profile: { name: "Ana" } }, { profile: { aboutMe: "Finance" } }]);
+  });
+
+  it.each<[string, { refusal: string | null; asker: string | null }]>([
+    ["a room or a conversation others read", { refusal: "server-conversation", asker: null }],
+    ["a routine, a webhook or another person's line", { refusal: "server-request", asker: null }],
+  ])("is refused in %s", async (_name, server) => {
+    const { set, saved } = fixture({ server });
+    for (const [id, value] of [["profile.name", "Ana"], ["profile.aboutMe", "Finance"], ["profile.photo", { path: "" }]] as const) expect([id, (await set(id, value)).status]).toEqual([id, 403]);
+    expect(saved).toEqual([]);
+  });
+
+  it("is refused to a guest-driven turn, even for the person who asked", async () => {
+    const { set, saved } = fixture({ guest: true, server: { refusal: null, asker: ASKED } });
+    expect((await set("profile.name", "Ana")).status).toBe(403);
+    expect(saved).toEqual([]);
+  });
+
+  it("takes no permission from the person who asked, and the server's from anyone else", () => {
+    const asked = fixture({ server: { refusal: "server-permission", asker: ASKED } });
+    const other = fixture({ server: { refusal: "server-conversation", asker: null } });
+    for (const id of ["profile.name", "profile.aboutMe", "profile.photo", "profile.email"]) {
+      expect([id, asked.host.needs({ action: "set", id, value: "x" }, asked.turn)]).toEqual([id, []]);
+      expect([id, other.host.needs({ action: "set", id, value: "x" }, other.turn)]).toEqual([id, ["server.manage"]]);
+    }
   });
 });
 

@@ -404,8 +404,7 @@ jobs:
       - name: Prepare Electron test runtime
         run: node --input-type=commonjs -e "require('electron')"
       - name: Packaged server smoke (macOS)
-        # Builds dist-server/ and runs a copy of it outside the repo; the
-        # phone-relay smoke below forks the same dist-server/index.js.
+        # Builds dist-server/ and runs a copy of it outside the repo.
         run: pnpm test:packaged-server
       - name: Verify native approval mode transitions
         run: pnpm exec electron scripts/smoke-approval-modes.cjs
@@ -413,9 +412,6 @@ jobs:
         run: node scripts/smoke-app-permissions.mjs
       - name: Verify chat app frames stay sealed
         run: node scripts/smoke-app-frames.mjs --engagement
-      - name: Verify paired phone authorization against packaged harness
-        # Forks dist-server/index.js, built by the packaged server step.
-        run: pnpm build:companion && pnpm exec electron scripts/smoke-phone-relay-auth.cjs
 
   bot-box:
     needs: static

@@ -186,7 +186,7 @@ beforeAll(async () => {
   }));
   port = await freePortBlock([0, 1]);
   const env = {
-    ...verificationServerEnvironment(process.env, dataDir, port),
+    ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }),
     DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_SERVER_NAME: "Fixture office",
     DMZ_SIGNIN_SMTP_URL: mailbox.url, DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@example.test>",
   };
@@ -661,7 +661,7 @@ describe("local mode, without DMZ_MODE", () => {
     localDir = mkdtempSync(join(tmpdir(), "dmz-identity-local-"));
     mkdirSync(join(localDir, "tmp"), { recursive: true });
     localPort = await freePortBlock([0, 1]);
-    const env = verificationServerEnvironment(process.env, localDir, localPort);
+    const env = verificationServerEnvironment(process.env, localDir, localPort, { serverMode: false });
     local = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: "ignore" });
     const deadline = Date.now() + 40_000;
     for (;;) {

@@ -10996,7 +10996,6 @@
   "serverError.secret.mailboxAlreadyConnected": "Esta caixa de e-mail já foi conectada",
   "serverError.secret.emailAndPassword": "Digite seu endereço de e-mail e a senha dele.",
   "serverError.secret.emailUnavailable": "Não é possível conectar e-mail aqui.",
-  "server.connect.emailOnComputer": "Digite seu endereço de e-mail e a senha no computador.",
   "serverError.mailbox.adminOnly": "Só o proprietário ou um administrador pode gerenciar as caixas de e-mail.",
   "serverError.mailbox.ownOnly": "Entre com a sua própria conta para usar a sua caixa de e-mail.",
   "serverError.mailbox.addressAndPassword": "Digite seu endereço de e-mail e a senha.",

@@ -11,7 +11,7 @@ const alive = (pid: number): boolean => { try { process.kill(pid, 0); return tru
 // In server mode, as the seeded owner on their own bot: opening one's own conversation starts its engine there (the
 // people-by-people side of it is identity/engine-prestart-people.e2e.test.ts).
 it("opening a conversation whose engine has closed starts it from the bot's last launch in another conversation, resuming its own session, and the next message runs in it; an archived one starts nothing", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
   const launchesFile = join(dataDir, "launches.jsonl"), promptsFile = join(dataDir, "prompts.jsonl");
@@ -33,7 +33,7 @@ it("opening a conversation whose engine has closed starts it from the bot's last
     // runner's free memory does not decide the outcome.
     await waitForExit(fixture.child, { signal: "SIGTERM" });
     const log = openSync(logPath, "a", 0o600);
-    const env = { ...verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_SESSION_IDLE_MS: "10000",
+    const env = { ...verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port)), DMZ_SESSION_IDLE_MS: "10000",
       DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl") };
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
     closeSync(log);

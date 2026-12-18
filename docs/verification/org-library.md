@@ -87,7 +87,7 @@ answers `{organization: null, packages: []}` on a server, and the importer of a 
 pnpm exec vitest run src/lib/org-library.test.ts
 ```
 
-The first command renders the shelf cards and the preview to markup. It
+The command renders the shelf cards and the preview to markup. It
 checks:
 
 - Add appears only for a checked file, and there is no confirm step;
@@ -97,22 +97,7 @@ checks:
 - a skills-only preview with no team;
 - the provenance line, which a bot imported from a file does not get.
 
-The second command runs a disposable `control-dmz ui` app, with the key
-passed through `scripts/control-dmz.ts`. It checks, in order:
-
-- Templates has no organization tab before any relay.
-- After the relay, **From Customer Co** is the first tab and opens first.
-- **Details of Sales desk** shows the skills switched on.
-- **Add Sales desk** adds the team in one click. Its skills are on and its
-  routines are paused.
-- The card then reads Added.
-- **Add Sales skills** adds in place.
-- The first bot's **Identity** shows "From Sales desk 1.3.0 · Acme
-  Partners".
-- **Skills → From Customer Co → Add follow-up to this bot** puts the skill
-  on, switched on.
-
-Screenshots go to `.dmz-scratch/verify-evidence/org-library-*.png`.
+The screen test that ran a disposable `control-dmz ui` app left with local mode (`docs/changes/decisions.md#navegador-e-biblioteca`).
 
 ## 2026-09-24: what was actually run
 

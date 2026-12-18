@@ -5,7 +5,7 @@ import type { Routine, RoutineInput, RoutineRun } from "./routines.ts";
 
 // Server mode, as the seeded owner.
 it("keeps a routine conversation across real HTTP runs until the setting is turned off", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const api = async <T>(method: string, path: string, status: number, body?: unknown): Promise<T> => {
     const answer = await fixture.api!(method, path, body);

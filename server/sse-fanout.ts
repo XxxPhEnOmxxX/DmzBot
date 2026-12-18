@@ -45,13 +45,13 @@ export function deliverSseFrame(client: SseFanoutClient, kind: string, frame: st
   }
 }
 
-type LiveProgressClient = { send(kind: string, json: string): boolean; admin: boolean; appWindow: boolean; sessionId?: string; phone?: string };
+type LiveProgressClient = { send(kind: string, json: string): boolean; admin: boolean; appWindow: boolean; sessionId?: string };
 
 /** Only the local app streams receive this frame. Status is ephemeral and has no replay cursor. */
 export function deliverLiveCodexProgress(clients: Iterable<LiveProgressClient>, progress: LiveCodexProgressFrame): void {
   const json = JSON.stringify(progress);
   for (const client of clients) {
-    if (!client.admin || !client.appWindow || client.sessionId || client.phone) continue;
+    if (!client.admin || !client.appWindow || client.sessionId) continue;
     client.send(progress.kind, json);
   }
 }

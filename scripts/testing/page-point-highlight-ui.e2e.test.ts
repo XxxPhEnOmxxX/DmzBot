@@ -10,6 +10,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -79,8 +80,6 @@ type Report = {
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info!.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const browser = JSON.parse(readFileSync(info!.ui, "utf8")) as UiHandle;
-    // Server mode: the headless verbs go with the fixture owner's script token.
-    const asOwner = { env: { ...process.env, DMZBOT_URL: info!.url, DMZBOT_TOKEN: browser.token! } };
     const mouse = (...args: string[]) => agentBrowser(browser.binary, sessionEnv(browser), ["mouse", ...args]);
     await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1280", "1000"]);
     await evaluate(`(() => {
@@ -91,8 +90,8 @@ type Report = {
       });
       return true;
     })()`);
-    await runControlDmz(["send", "--bot", info!.botId, "--text", "Show the evidence.", "--url", info!.url], asOwner);
-    expect((await runControlDmz(["wait", "--bot", info!.botId, "--timeout", "60", "--url", info!.url], asOwner) as { status: string }).status).toBe("settled");
+    await runControlDmz(["send", "--bot", info!.botId, "--text", "Show the evidence.", "--url", info!.url], { env: asOwner(info!).env });
+    expect((await runControlDmz(["wait", "--bot", info!.botId, "--timeout", "60", "--url", info!.url], { env: asOwner(info!).env }) as { status: string }).status).toBe("settled");
     await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-app][data-app-state=live] [data-page-open]'))`), { timeout: 30_000 }).toBe(true);
     await evaluate(`document.querySelector('[data-app] [data-page-open]').click(); true`);
     await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-page-fullscreen] iframe') && window.__pointReport)`), { timeout: 30_000 }).toBe(true);

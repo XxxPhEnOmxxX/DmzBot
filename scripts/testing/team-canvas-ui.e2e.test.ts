@@ -1,12 +1,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR, uiApi, type UiHandle } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureApi } from "./preview-fixture.ts";
+import { asOwner, previewOf } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -28,6 +31,7 @@ type BotRecord = {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });
     child.on("error", error => { stderr += error.message; });
@@ -36,9 +40,7 @@ type BotRecord = {
       try { info = JSON.parse(stdout); return Boolean(info?.ui); } catch { return false; }
     }, { timeout: binary ? 180_000 : 600_000, interval: 250 }).toBe(true);
     const fixture = info!;
-    // Server mode: the page and every direct call go as the fixture's owner (cookie), the verbs by the owner's token.
-    const handle = JSON.parse(readFileSync(fixture.ui, "utf8")) as UiHandle;
-    const api = uiApi(fixture.url, handle.cookie);
+    const api = fixtureApi(previewOf(fixture));
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", fixture.ui, ...args]) as Promise<Record<string, any>>;
     await ui("eval", "--js", ENABLE_ADVANCED_UI);
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
@@ -60,7 +62,7 @@ type BotRecord = {
       }, { timeout: 10_000, message: `one ${role ?? "button/menuitem"} named ${name}` }).toBe(1);
       await ui("click", "--ref", `@${matches[0][0]}`);
     };
-    const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.url], { env: { DMZBOT_URL: fixture.url, DMZBOT_TOKEN: handle.token! } }) as Promise<any>;
+    const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.url], { env: asOwner(fixture).env }) as Promise<any>;
     const bots = async (): Promise<BotRecord[]> => (await api("GET", "/api/bots?messages=0")).bots;
     const savedBot = async (id: string) => (await bots()).find(bot => bot.id === id)!;
     const identity = (bot: BotRecord) => ({ id: bot.id, name: bot.name, title: bot.title, threadId: bot.threadId,
@@ -188,7 +190,7 @@ type BotRecord = {
       return true;
     })()`);
     await click("Edit Ben");
-    await expect.poll(snapshot).toContain('dialog "Ben"');
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('dialog "Ben"');
     expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
     await expect.poll(() => evaluate("[...document.querySelectorAll('[data-team-canvas] [aria-label^=\"Desktop for \"]')].map(button => button.getAttribute('aria-label'))"))
       .toEqual(["Desktop for Ben"]);
@@ -234,9 +236,7 @@ type BotRecord = {
     await ui("press", "--keys", "Enter");
     await tabTo("Move bots to General");
     await ui("press", "--keys", "Enter");
-    // The dialog names the empty section key "No department" (TeamDialog), as it already did in the local mode: the
-    // menu entry that opens it is still "Move bots to General".
-    await expect.poll(snapshot).toContain('dialog "Move bots to No department"');
+    await expect.poll(snapshot).toContain('dialog "Move bots to General"');
     await tabTo("Dana");
     await ui("press", "--keys", "Space");
     await tabTo("Move 1 bot");

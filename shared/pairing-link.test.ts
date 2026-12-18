@@ -1,4 +1,3 @@
-import { createECDH } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { phonePairingLink } from "./pairing-link";
 
@@ -174,16 +173,5 @@ describe("phonePairingLink", () => {
     expect(phonePairingLink({ address: "https://mini.example/dmz", token })).toBeNull();
     expect(phonePairingLink({ address: "https://mini.example/?x=1", token })).toBeNull();
     expect(phonePairingLink({ address: "https://mini.example/#pair", token })).toBeNull();
-  });
-
-  it("carries the end-to-end descriptor with the transport key alone, never a relay", async () => {
-    const { parseDescriptor } = await import("../companion/src/e2e/descriptor.ts");
-    const k = Buffer.from(createECDH("prime256v1").generateKeys()).toString("base64url");
-    // An older sidecar's descriptor still names relays; the code carries the direct addresses only.
-    const e2e = { v: 1 as const, k, h: "lz81isB3BuNV6rHgYgG3Wg", r: ["relay1.dmzbot.example"] };
-    const link = phonePairingLink({ address: "192.168.1.5", port: 8810, token, e2e })!;
-    const parsed = parseDescriptor(new URL(link).searchParams.get("e2e"));
-    expect(parsed.outcome === "ok" && parsed.descriptor).toStrictEqual({ v: 1, k });
-    expect(rawField(phonePairingLink({ address: "192.168.1.5", port: 8810, token, e2e: { v: 1, k: "short" } })!, "e2e")).toBeUndefined();
   });
 });

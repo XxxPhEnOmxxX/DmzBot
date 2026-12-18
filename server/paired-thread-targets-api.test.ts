@@ -26,7 +26,7 @@ describe("paired thread targets through an isolated HTTP fixture", () => {
   const idle = (id: string) => expect.poll(async () => (await botState(id)).busy, { timeout: 15_000 }).toBe(false);
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     const invitation = await api("POST", "/api/auth/pairing", { label: "Thread compatibility fixture", scopes: ["client", "admin"] });
     expect(invitation.status).toBe(200);
     const accepted = await api("POST", "/api/auth/pair", { code: invitation.body.code, label: "Old paired client" });

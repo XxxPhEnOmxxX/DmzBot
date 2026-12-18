@@ -41,7 +41,7 @@ const run = async (key: string, steps: unknown[], reply = `Done: ${key}`) => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
   const created = (await api("POST", "/api/bots", { name: "Helper" }, 201)).bot;
@@ -56,7 +56,7 @@ beforeAll(async () => {
   helper.approvalMode = "full"; helper.autoApprove = false;
   for (const task of helper.tasks) { task.approvalMode = "full"; task.autoApprove = false; }
   writeRegistry(dataDir, { bots: saved });
-  const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_APP_VERSION: serverVersion() };
+  const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_APP_VERSION: serverVersion() };
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);
