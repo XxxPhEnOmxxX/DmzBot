@@ -12621,8 +12621,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         }
         if (store.groupByThread(threadId)) return json(res, 400, { error: "that is a room thread — use coordinate_bots in the room instead" });
         const task = store.taskByThread(target.id, threadId);
-        const refusal = retryRefusal(task, PER_PERSON && !teamHost.readableFrom(fromThreadId)(threadId));
-        if (refusal || !task) return json(res, refusal?.status ?? 404, { error: refusal?.error });
+        if (!task || (PER_PERSON && !teamHost.readableFrom(fromThreadId)(threadId))) return json(res, ...retryRefusal(task));
         if (!outsideLineage.mayReach(fromThreadId, threadId)) return json(res, 403, { error: OUTSIDE_STAYS_HERE });
         requireActiveInternalCapability();
         let retried: "request" | "turn" | "queued";
