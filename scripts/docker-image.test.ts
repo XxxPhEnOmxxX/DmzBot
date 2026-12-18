@@ -528,7 +528,7 @@ case $1 in
   *) exit 64 ;;
 esac
 `;
-    const DESCRIPTOR = '{"environmentId":"e","label":"l","capabilities":{"remoteSessions":true,"identity":true},"shellApi":{"min":1,"minSecure":1}}';
+    const DESCRIPTOR = '{"environmentId":"e","label":"l","capabilities":{"remoteSessions":true,"identity":true}}';
     function smoke(env: Record<string, string>) {
       const root = mkdtempSync(join(tmpdir(), "dmz-boot-smoke-"));
       temporaryDirectories.push(root);
@@ -556,17 +556,20 @@ esac
       ["the edge's health says more than {\"ok\":true}", { FAKE_EDGE_HEALTH: '{"ok":true,"version":"1.2.3"}' }],
       ["the edge's health is the loopback's", { FAKE_EDGE_HEALTH: '{"app":"dmzbot","pid":7}' }],
       ["a stranger reaches the bots", { FAKE_BOTS: "200" }],
-      ["the descriptor has no shellApi", { FAKE_DESCRIPTOR: '{"environmentId":"e","capabilities":{"identity":true}}' }],
-      ["the descriptor's shellApi is not 1 and 1", { FAKE_DESCRIPTOR: '{"shellApi":{"min":1,"minSecure":2}}' }],
-      ["the descriptor names a version", { FAKE_DESCRIPTOR: '{"version":"1.2.3","shellApi":{"min":1,"minSecure":1}}' }],
-      ["the descriptor's shellApi names a version", { FAKE_DESCRIPTOR: '{"shellApi":{"min":1,"minSecure":1,"version":"1.2.3"}}' }],
     ])("fails when %s", (_, env) => {
       expect(smoke(env).status).not.toBe(0);
     });
 
-    it("takes 403 as well as 401 from the bots, and does not care what else the descriptor holds", () => {
-      const result = smoke({ FAKE_BOTS: "403", FAKE_DESCRIPTOR: '{"shellApi":{"min":1,"minSecure":1},"anything":{"new":true}}' });
+    it("takes 403 as well as 401 from the bots", () => {
+      const result = smoke({ FAKE_BOTS: "403" });
       expect(result.status, result.stdout + result.stderr).toBe(0);
+    });
+
+    // No desktop client (decisions.md#sem-desktop-e-celular): nothing reads shellApi, so the smoke neither asks for it
+    // nor fetches the descriptor.
+    it("does not mention shellApi and does not read the descriptor", () => {
+      expect(boot().run).not.toMatch(/shellApi|desktop/i);
+      expect(smoke({}).calls).not.toContain(".well-known");
     });
   });
 

@@ -64,10 +64,6 @@ jobs:
           grep -q '"app":"dmzbot"' <<<"$(docker exec dmz curl -sf http://127.0.0.1:8799/api/health)"   # the machine's own tools read more
           bots=$(edge -o /dev/null -w '%{http_code}' http://localhost/api/bots)
           [ "$bots" = 401 ] || [ "$bots" = 403 ] || { echo "a stranger got $bots from /api/bots"; exit 1; }
-          # The desktop reads shellApi before it opens the server; the server's version is never public (B3). Field by
-          # field: step 4b.6 of 2026-12-14-26 changes the rest of the descriptor.
-          edge http://localhost/.well-known/dmzbot/environment \
-            | jq -e '.shellApi.min == 1 and .shellApi.minSecure == 1 and (.shellApi | has("version") | not) and (has("version") | not)'
           # the renderer is served by the server itself (DMZ_STATIC_DIR)
           grep -qi "<html" <<<"$(docker exec dmz curl -sf http://127.0.0.1:8799/)" || { docker logs dmz; echo "UI not served"; exit 1; }
           docker logs dmz | tail -5
