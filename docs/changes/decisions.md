@@ -2673,6 +2673,20 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - quem é a pessoa vem do registro do servidor, nunca do Chief nem do modelo.
 - **Efeito (2026-12-17-51):** o servidor abre a conversa privada da pessoa com o bot, se ela puder usá-lo, e entrega a mensagem nela; se o envio falhar, a tela diz que falhou.
 
+<a id="dmzbot-contido"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa não gasta um turno quando a tela já diz o que fazer
+
+- **Pergunta:** "Posso seguir com a opção A, em que o DmzBot não gasta um turno quando a tela já diz o que fazer e não repete pedido que já usou ferramenta?"
+- **Citação:** "Prossiga"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - sem Chief, limite de uso, falta de crédito, login, instalação, recusa e execução que não iniciou geram só a notificação, sem turno do DmzBot; o Chief próprio não muda;
+  - o turno que já tinha feito ou respondido algo não é repetido (a mesma régua da recuperação, `nothingRan`);
+  - com a recuperação automática desligada, a tentativa única continua;
+  - a falha da repetição não conta para a oferta de trocar de modelo.
+
 <a id="controle-do-navegador"></a>
 
 ## 2026-12-17 — Só quem conversa com o bot ou o edita controla o navegador dele
@@ -2717,3 +2731,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - enquanto o painel mostra a prévia, o bot conta como em uso por até 30 minutos, cedendo quando faltar memória;
   - em sala, os participantes veem a prévia; navegador dividido entre bots e OpenCode usado por várias pessoas ficam sem prévia nesta entrega;
   - antes do código, medir a memória do canal já compilado; se passar muito de 70 MB por bot ligado, usar a alternativa mais leve do desenho (`orquestracao/desenho-17-54.md`).
+
+<a id="duas-orquestradoras"></a>
+
+## 2026-12-17 — Duas orquestradoras, com as demandas em paralelo
+
+- **Pergunta:** abrir uma sessão executora para a caixa de e-mail por pessoa (2026-12-17-35) na próxima vaga e outra para as rotinas e o resumo do dia (2026-12-17-21, PR 3) depois do PR #116, sem passar de três?
+- **Citação:** "Se organizando com o outro chefe pode orquestrar as outras demandas em paralelo"
+- **Escopo:** 2026-12-17-35, 2026-12-17-21 (PR 3) e as demandas já aprovadas que vêm antes do passo 4b da 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - as duas orquestradoras combinam a ordem entre si e abrem executoras, no máximo três rodando testes;
+  - não aprova desenho que ainda volta ao usuário (2026-12-17-42, 2026-12-17-44 e 2026-12-17-49) nem dispensa requisito de merge.

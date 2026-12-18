@@ -24,7 +24,7 @@ export interface SecretAnswerContext {
 
 /** Stricter than an ordinary card: only the conversation's own person, never another member or an admin on their behalf. */
 function codedSecretAnswerRefusal(auth: RequestAuth, context: SecretAnswerContext): { error: string } | null {
-  if (auth.kind === "loopback") return auth.trust === "service" ? userError("serverError.secret.localService") : null;
+  if (auth.kind !== "session") return auth.kind === "turn" || auth.trust === "service" ? userError("serverError.secret.localService") : null;
   const admin = may(auth, "connectors.manage");
   if (!context.shared) return null;
   const named = [context.owner, context.starter].filter((person): person is string => Boolean(person));

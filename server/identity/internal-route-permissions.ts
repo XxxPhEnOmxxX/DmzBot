@@ -73,7 +73,6 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...byBody("chat", "the asker's own notes are theirs; the bot's common ones and a room's reach everyone", "memory", "memory/log"),
 
   // ── Not in server mode (Q201, Q202) ──────────────────────────────────────────────────────────────────────────────────
-  ...off("server mode has no meetings", ["POST"], "meetings/join", "meetings/status", "meetings/chat", "meetings/leave", "meetings/notes"),
   ...off("a lent computer, going away with Cloud", ["GET", "POST"], "shared-computers"),
   ...off("an MCP server on a lent computer, going away with Cloud", ["GET", "POST", "PUT", "PATCH", "DELETE"], "lent/mcp/:name"),
   ...off("a paired phone, going away with Cloud", ["POST"], "device/mcp", "phone/claim"),
