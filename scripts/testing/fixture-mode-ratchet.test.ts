@@ -65,15 +65,8 @@ function mixedLocalNow(): string[] {
 // prettier-ignore
 const STILL_LOCAL: readonly string[] = [
   "companion/test/proxy.test.ts",
-  "scripts/testing/org-library-ui.e2e.test.ts",
-  "scripts/testing/workspace-backup-ui.e2e.test.ts",
-  "server/app-settings.e2e.test.ts",
-  "server/browser-shutdown.e2e.test.ts",
-  "server/chief-shared-department-bot.e2e.test.ts",
   "server/cli-login.e2e.test.ts",
   "server/cli.test.ts",
-  "server/direct-screen-settlement-api.test.ts",
-  "server/email-connector.e2e.test.ts",
   "server/email-signin.test.ts",
   "server/guarded-messages-api.test.ts",
   "server/headless-cli.e2e.test.ts",
@@ -81,7 +74,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/headless/login.e2e.test.ts",
   "server/independent-threads-api.test.ts",
   "server/live-azure-access.e2e.test.ts",
-  "server/org-library.e2e.test.ts",
   "server/paired-thread-targets-api.test.ts",
   "server/parent-port.e2e.test.ts",
   "server/people-invite.test.ts",
@@ -91,11 +83,8 @@ const STILL_LOCAL: readonly string[] = [
   "server/phones-member-routine.e2e.test.ts",
   "server/phones.e2e.test.ts",
   "server/post-to-room.test.ts",
-  "server/published-pages.e2e.test.ts",
   "server/remote-sessions.test.ts",
-  "server/saved-login.e2e.test.ts",
   "server/self-hosted-speaker-labels.e2e.test.ts",
-  "server/sign-in-code.e2e.test.ts",
   "server/tailnet-listener.e2e.test.ts",
   "server/talk-server.e2e.test.ts",
 ];
@@ -103,21 +92,17 @@ const STILL_LOCAL: readonly string[] = [
 /** "file: n" of each file that runs in server mode and still launches n local servers. */
 // prettier-ignore
 const MIXED_LOCAL: readonly string[] = [
-  "server/bot-api-as-owner.e2e.test.ts: 1",
-  "server/chat-pages.e2e.test.ts: 1",
-  "server/chatgpt-plan-api.test.ts: 1",
+  "server/app-settings.e2e.test.ts: 1",
   "server/control-dmz.test.ts: 1",
   "server/direct-coordination.e2e.test.ts: 1",
-  "server/folder-pages.e2e.test.ts: 1",
+  "server/full-access-workflows.e2e.test.ts: 1",
   "server/helper-model.e2e.test.ts: 1",
-  "server/index-11.test.ts: 1",
   "server/index-14.test.ts: 1",
   "server/index-7.test.ts: 1",
   "server/index-9.test.ts: 1",
   "server/live-call.e2e.test.ts: 1",
+  "server/main-thread.e2e.test.ts: 1",
   "server/onboarding-model-default.e2e.test.ts: 1",
-  "server/parallel-threads.e2e.test.ts: 1",
-  "server/presets.e2e.test.ts: 1",
 ];
 
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
