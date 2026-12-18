@@ -514,8 +514,8 @@ Começou depois do merge da 2026-12-13-06 (PR #68, `8ef61361`). A `main` local `
 ### O que NÃO foi provado (só o Actions roda)
 
 - **Tudo do `run.sh` e do `update.sh` do e2e**: não há Docker, Go, cosign nem systemd de verdade aqui. Só foram provados por teste estático, `shellcheck`, YAML e a parte do pacote e da assinatura rodada à mão.
-- **IPv6:** o Docker publica `[::]:443` por um proxy no espaço do usuário, que pode mostrar ao Caddy o endereço da ponte em vez do cliente. É exatamente o que o e2e confere (`fd00:e2e::7` aceito, `::8` recusado); se ficar vermelho, a saída é o Caddy na rede do host, e isso muda o `compose.yaml` ou a Caddyfile, que **não** foram mexidos. É a pergunta que o Chefe precisa estar pronto para receber do primeiro run.
-- Que `--resolve nome:443:[fd00:e2e::1]` e `curl --interface` com IPv6 funcionam na runner; que `docker login localhost:5000` passa num registro sem autenticação; que a imagem tem `curl`, `node` e `/tmp` gravável no contêiner (a caixa de e-mail os usa); que `ausearch -k dmzbot-docker` e `auditctl -l` respondem no kernel da runner; que a leitura da cota chega em 120 s; que o texto do código ("verification code is NNNNNN") não muda.
+- **IPv6:** (resolvido em 18/12, ver "O CI do #137") o Docker publicava `[::]:443` por um proxy no espaço do usuário e o Caddy via a ponte; o Caddy passou à rede do host.
+- Que `--resolve nome:443:[fd00:e2e::1]` e `curl --interface` com IPv6 funcionam na runner; que `docker login localhost:5000` passa num registro sem autenticação; que a imagem tem `curl`, `node` e `/tmp` gravável no contêiner (a caixa de e-mail os usa); que `auditctl -l` e o `ausearch -if` respondem no kernel da runner (provado no CI de `b24c85d134`); que a leitura da cota chega em 120 s; que o texto do código ("verification code is NNNNNN") não muda.
 - A unidade do botão "Update server" sob systemd e o `update.sh` rodado por ela agora verificam a assinatura: o e2e de atualização grava o token em `/etc/dmzbot/ghcr-token` e põe `bin/cosign` e `lib/verify.sh` na pasta, mas o passo 11 nunca rodou com a verificação.
 
 ## Junção das trilhas e o fechamento (Etapa 2, 2026-12-18)
@@ -620,3 +620,18 @@ de396696ab docs(distribuicao): charter sem o DMZ_INSTALL_IMAGE do instalador de 
 2035182c36 docs(changes): descrição da 12-09 sem o desktop cliente e sem a 11-06 absorvida (2026-12-12-09)
 1fb800d204 test(distribuicao): os e2e da cota e da saúde pela borda entram na lista dos testes do renderer (2026-12-12-09)
 ```
+
+## O CI do #137 (2026-12-18): o que achou e o que foi corrigido
+
+Detalhe, com o defeito, a correção, o teste e se aconteceria na VM real, em [report.md](report.md), seção "O que o CI achou e o que foi corrigido". Commits locais, cada um com teste visto vermelho antes quando dava:
+
+- `d7f65c327f` Caddy na rede do host (IPv6 real; portas 80 e 443 pelo firewall do host; a checagem de portas reconhece o Caddy pelo PID).
+- `5775b5636f` e2e: a detecção do WAF por contagem de linhas antes e depois, sem `comando | grep -q` em pipe, portas pelo processo do Caddy.
+- `5b8d9a4919` o restore move só os arquivos dos bancos e não estraga dono e modo do `/data`.
+- `52c2af0869` e `092b64bcea` diagnóstico do audit no e2e (estado, regras, sonda de `execve`).
+- `c82e7b6155` o journal antes das regras do auditd e o drop-in `ExecStartPost` que religa o audit.
+- `200348a015` o comando de auditoria nomeia o arquivo (`ausearch -if`).
+- `1e2d57f14b` merge da main (conflitos só em `server/index.ts` e `server/bot-box/env.test.ts`).
+- `b24c85d134` o e2e relê o disco, o stand-in do update com a borda do instalador e a saída do `compose up` na falha.
+- A varredura das rotas de envio foi feita **por grep**, não por prova.
+- CI de `b24c85d134`: tudo verde, os dois instaladores (22.04 e 24.04) e o update e rollback.
