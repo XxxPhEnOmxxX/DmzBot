@@ -359,7 +359,8 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await clickIn("[role=dialog]", "Save");
     await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog]'))")).toBe(false);
     await expect.poll(() => rowText(EDITED)).toMatch(/next: (today|tomorrow) 10:30 AM/);
-    expect(await panel()).toContain(EDITED);
+    // The panel is titled with the automation's name when it has one, then its time and the instructions.
+    expect(await panel()).toMatch(/Every day at 10:30 AM[\s\S]*Send me a summary of my inbox and my calendar\./);
     await screenshot("edited");
     await click("Close");
 
@@ -368,7 +369,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await expect.poll(() => evaluate(`document.querySelectorAll('[data-event-card][aria-label^="Morning inbox summary"]').length`)).toBeGreaterThan(0);
     await screenshot("calendar-week");
     await evaluate(`[...document.querySelectorAll('[data-event-card][aria-label^="Morning inbox summary"]')].at(-1).click(); true`);
-    await expect.poll(panel).toContain(EDITED);
+    await expect.poll(panel).toMatch(/Every day at 10:30 AM[\s\S]*Send me a summary of my inbox and my calendar\./);
     await screenshot("calendar-event-panel");
     await click("Close");
     await click("List");
