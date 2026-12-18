@@ -169,7 +169,8 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     if (!thread) return;
     // Simple mode: a bot's main conversation is the bot's own row, not a row in its thread list. When the request is in the
     // chat that row opened, that is the conversation.
-    const inMain = await expect.poll(async () => (await text()).includes(thread), { timeout: 8_000, interval: 300 }).toBe(true).then(() => true, () => false);
+    // The request may be scrolled out of the rendered messages, so the automations' cards the conversation carries count too.
+    const inMain = await expect.poll(async () => (await text()).includes(thread) || Number(await evaluate("document.querySelectorAll('[data-trigger-card]').length")) > 0, { timeout: 8_000, interval: 300 }).toBe(true).then(() => true, () => false);
     if (inMain) return;
     await evaluate(`document.querySelector('button[aria-label="Expand ${bot} threads"]')?.click(); true`);
     const openThread = () => evaluate(`(() => { const botRow = document.querySelector('[data-sidebar-bot-row="${id}"]'); const row = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === ${JSON.stringify(thread)} && (botRow.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)); row?.click(); return Boolean(row); })()`);
@@ -178,7 +179,9 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     } catch (error) {
       // What the sidebar did show, for whoever reads the failure.
       const rows = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-sidebar-bot-row], [data-sidebar-thread-row], button[aria-label*=' threads']")].map((row) => (row.getAttribute("aria-label") ?? "") + "|" + row.textContent.trim().slice(0, 80)))`);
-      throw new Error(`${bot} has no "${thread}" conversation in the sidebar; it shows ${rows}`, { cause: error });
+      const chat = String(await text());
+      const cards = await evaluate(`JSON.stringify([...document.querySelectorAll("[data-trigger-card]")].map((item) => item.innerText.slice(0, 80)))`);
+      throw new Error(`${bot} has no "${thread}" conversation in the sidebar; it shows ${rows}. The open chat starts "${chat.slice(0, 300)}" and ends "${chat.slice(-300)}"; its automation cards: ${cards}`, { cause: error });
     }
     await expect.poll(() => text(), { timeout: 15_000 }).toContain(thread);
   };
