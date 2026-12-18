@@ -20,3 +20,8 @@ Aprovações: plano da Chefe 2 (desenho de 18/12, com a caixa de e-mail por pess
 - O código por e-mail do `fill_login` é resolvido por turno (`emailHost.codeAccounts`) e não faz parte do lançamento; sem teste novo.
 - Desconectar um app não tira o servidor de apps próprios do turno hoje (a pessoa continua com acesso); o motor adiantado concorda com o turno.
 - "Perde `connections.own`": o caso do e2e depende do #129 (17-55, `mayConnect` dentro de `blocked()`), que o `shape` usa sem mudança.
+
+## Falha do CI no #139 (18/12)
+- O `owner-configures-by-chat.e2e` falhou no shard 1/12. A causa já existia na main: na 6dd8224861, falhou 1 vez em 15 rodadas; com o #139, 5 em 19. O motor falso escolhia o passo pela contagem de turnos do bot, e a nova tentativa do DmzBot da pessoa (`host/chief-notices.ts`) depois de um turno que falhou às vezes consumia o passo seguinte. Nenhum turno rodou com as permissões de outra pessoa: os "needs bots.manage" do evidence são recusas legítimas, no turno de quem pediu.
+- Correção no teste: cada pedido leva uma marca única, e o passo só vai ao turno que a traz (modo `script` do fake).
+- Para avaliar depois, sem mexer agora: a recusa por permissão gera uma nova tentativa, que é um turno a mais e tem custo. Vale ver se essa recusa deveria encerrar o pedido. Observação: no fake, um resultado de ferramenta com `isError` derruba o turno. É preciso conferir se, com o motor real, uma recusa chega a contar como turno que falhou.
