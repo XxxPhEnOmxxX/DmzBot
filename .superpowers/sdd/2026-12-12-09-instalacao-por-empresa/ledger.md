@@ -198,3 +198,25 @@ Começou depois do merge da 2026-12-13-06 (PR #68, `8ef61361`). A `main` local `
 - `vitest run scripts/`: 1139 passaram e 8 falharam. As 8 são as mesmas de ambiente da Tarefa 7 (`deploy-update-podman` 6, `update-runner` 2): a VM roda os testes como root.
 - `verification-docs.test.ts`: 6 de 6, depois de `a8342de8`.
 - shellcheck 0.12.0 limpo em `pack-deploy.sh`, `ghcr-private.sh` e nos passos novos (o `deploy` do `release.yml` e o boot do `docker.yml`). No `assemble`, sobra o SC2164 de `cd assets`, que é anterior e roda sob `bash -e`.
+
+## Tarefa 6, ajuste do smoke
+
+- **Decisão (18/12, `decisions.md#sem-desktop-e-celular`):** sem desktop não há leitor do `shellApi`; o smoke do job `build-and-smoke` do `docker.yml` não o confere nem lê o descritor.
+- **Teste primeiro:** em `scripts/docker-image.test.ts` ("the boot smoke") saíram os quatro casos do descritor e a fixture do `shellApi`; entrou o caso que exige que o passo não cite `shellApi` nem `desktop` e não peça `.well-known`. Ficou vermelho (3 falhas) antes da mudança.
+- **Mudança:** o passo mantém a saúde exatamente `{"ok":true}` pela borda, a saúde da própria máquina, 401 ou 403 em `/api/bots` e a interface servida. Nada mudou nos outros jobs.
+- **Gate:** `scripts/docker-image.test.ts`, 51 de 51. Commit `f231115ffc`.
+
+## Spec e plano sem shellApi
+
+- Saíram `shellApi` e o desktop da spec (E7, E9, E10, Escopo, "Fica fora", "Saúde e descritor", critério 7, VM de teste, decisão 3 e tabela de rastreio) e do plano (E7, E9, E10, Escopo, Ordem com a 14-26, E6, Tarefa 6, Tarefa 10, Verificação e merge). "Baixar o app" e o passo 6b da 14-26 não aparecem mais.
+- A justificativa do domínio real passou de "o desktop só aceita `https:`" para "o cookie `__Host-` só vale por HTTPS".
+- Commit `5668961de2`.
+
+## Tarefa 9, fechada
+
+- **Marcadores:** 44 linhas com `PENDENTE 12-09` (36 comentários e as frases de explicação) em `apps/docs/.../deploy-vps.mdx`, `index.mdx`, `docs/deploy-vps.md`, `docs/self-hosting.md`, `docs/verification/company-install.md` e no charter. `grep -rn "PENDENTE 12-09" apps docs deploy` vazio.
+- **Escrito pelo código real da trilha B** (árvore de trabalho de 18/12): `install.sh` (opções, `install.env` e `.env`, link do dono só em terminal, SMTP só no `.env`, cota, `--backup-copy-command-file`, timer `dmzbot-backup.timer`, `auditd` com a chave `dmzbot-docker`, journal por 180 dias e 1 GB, `prepare-host.sh`), `backup.sh`, `restore.sh`, `update.sh` (`--version`, `--check`, `--rollback`, `install.env` lido e nunca escrito, volta por cima da NC-1), `Caddyfile.template` e `lib/caddyfile.sh` (limites `EDGE_*`, WAF por rota).
+- **Pelo contrato da spec, a conferir depois da Tarefa 5** (o `deploy/lib/verify.sh` da B existe, mas ainda não está ligado ao `install.sh` e ao `update.sh`): `--ghcr-token-file` (arquivo ou `-`), token em `/etc/dmzbot/ghcr-token`, cosign 3.1.6 instalado pelo script, conferência por digest contra `docker.yml@refs/tags/v<versão>`, imagens por digest em `.env`, o `update.sh` conferindo a assinatura antes de parar a versão atual, e os arquivos do instalador vindos do pacote desempacotado (hoje o `install.sh` lê de `DMZ_INSTALL_SOURCE` ou do repositório).
+- **Divergências do código com a spec, documentadas pelo código:** `--backup-copy-command-file` (e não `--backup-copy-command`); `DATA_QUOTA_GB` e `DATA_DISK` ficam no `.env`, e não no `install.env`; o SMTP só no `.env`; o link do dono só quando a saída é um terminal.
+- **Não provado fora da VM real:** nova seção em `docs/verification/company-install.md` com 10 itens (imagens reais do GHCR, assinatura do pacote, montagem após reinício, IP real em IPv4 e IPv6, navegador na caixa no 24.04 com `apparmor_restrict_unprivileged_userns=1`, caixa de e-mail alcançável pelo contêiner, `auditctl`, timer diário, botão Update server, disco cheio). A caixa de e-mail local deixou de ter receita no guia: o contêiner não alcança o loopback da VM.
+- **Gate:** 8 arquivos de teste, 206 testes (`analytics-docs`, `verification-docs`, `self-help`, `container-init`, `browser-live` e os de vocabulário e do guia); `pnpm docs:build`, `pnpm typecheck` e `pnpm lint`: 0. Commit `guia e roteiro` na branch.
