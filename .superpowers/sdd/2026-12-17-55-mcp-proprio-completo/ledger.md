@@ -14,3 +14,4 @@ Aprovação: `docs/changes/decisions.md`, seção `#mcp-proprio-completo` (itens
 | A skill com dono não é compartilhada, nem vai para a biblioteca, todos os bots ou a nuvem | 893f468af2 |
 | Sem `connections.own`, nenhuma conta própria é usada, a cada uso | 64bd47649b |
 | Export de pacote não leva a skill com dono; teste de integração das telas com módulos reais; charter | c6 (este PR) |
+| A rotina própria, depois de perder `connections.own`, não usa conta dela; linha 17-55 entregue no README | este commit |

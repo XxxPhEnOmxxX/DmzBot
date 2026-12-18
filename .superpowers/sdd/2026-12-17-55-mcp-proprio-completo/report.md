@@ -16,6 +16,7 @@ No modo servidor, um servidor MCP que cada pessoa conecta com a própria conta (
 - Cada correção teve teste vermelho primeiro, com Ada e Ben; onde o teste nasceu verde, uma mutação o deixou vermelho.
 - `server/chat-apps-mcp-personal.test.ts` roda as telas com os módulos reais (host de conexões, visão da pessoa, apps MCP) contra um servidor MCP falso que registra o `Authorization` de cada pedido. As mutações de `holds()`, do dono da conversa, da chave do cache e da checagem durante o clique o deixaram vermelho.
 - O export de pacote vazava a skill da Ada; `skill-export-owned.test.ts` falhou antes da correção.
+- A rotina própria (a autora no #125) também para sem `connections.own` e volta com ela: `own-routine-accounts.e2e.test.ts`, no servidor real, falha sem a conferência (a rotina ainda lia a conta dela) e passa com ela.
 - Typecheck, lint, `i18n:check` e as catracas limpos; e2e com identidade real: `personal-always-allow`, `personal-mcp`, `personal-connections*`, `github-per-person`, `email-people`, `chat-apps` e `chat-apps-mcp`.
 
 ## Não provado
@@ -23,6 +24,6 @@ No modo servidor, um servidor MCP que cada pessoa conecta com a própria conta (
 - Motor Hermes e MCP/Composio reais; só servidores falsos.
 - A tela de ponta a ponta por HTTP numa sessão de navegador; o teste de integração chama o serviço das telas direto.
 - Login por OAuth da pessoa nas telas e nas skills (só chave).
-- Rotina própria (o #125 muda `turnPerson` para devolver a autora): quando entrar na main, juntar e acrescentar o caso da rotina da Ada sem `connections.own`.
+
 - Um bot que passa a ser compartilhado depois da importação: a skill já importada fica escondida dos outros (item 3); o que fazer com ela além disso não foi decidido e nada foi implementado.
 - O botão "sempre permitir" mostra a chave crua na dica, como as outras chaves; a lista por ferramenta para desfazer fica para depois.

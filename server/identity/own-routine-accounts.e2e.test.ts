@@ -83,6 +83,33 @@ describe("a routine's connections", () => {
     await reads();
   }, 180_000);
 
+  it("reads nothing of the author's once she loses connections.own, and reads her account again when it is back, with nothing connected again", async () => {
+    const PERMISSIONS = ["bots.manage", "bots.create", "connections.own", "routines.create"] as const;
+    const cleo = server.cookieFor(PERMISSIONS);
+    await dmzBot(cleo);
+    await ok(cleo, "POST", "/api/team/my-connections/apps/gmail/connect");
+    const cleosUser = fake.links.at(-1)!.user;
+    fake.connect(cleosUser, "gmail");
+    const owner = server.ownerCookie();
+    const holds = async (permissions: readonly string[]) => {
+      const id = server.profileOf(cleo);
+      const listed = (await ok(owner, "GET", "/api/identity/profiles")).profiles as { id: string; name: string; updatedAt: number }[];
+      const profile = listed.find((one) => one.id === id)!;
+      await ok(owner, "PATCH", `/api/identity/profiles/${id}`, { name: profile.name, requiresCode: false, permissions, updatedAt: profile.updatedAt });
+    };
+    const id = await make(cleo, (await dmzBot(cleo)).id, "Cleo's mail", { checks: ["mail"] });
+    const read = async () => {
+      const from = fake.toolCalls.length;
+      await ended(cleo, await runNow(cleo, id));
+      return usersSince(from);
+    };
+    expect(await read(), "with the permission").toEqual(new Set([cleosUser]));
+    await holds(["bots.manage", "bots.create", "routines.create"]);
+    expect(await read(), "without it, no account of hers is read, nor anyone's").toEqual(new Set());
+    await holds(PERMISSIONS);
+    expect(await read(), "with it back").toEqual(new Set([cleosUser]));
+  }, 240_000);
+
   it("reads nothing of the author's when someone else presses Run now, and says so", async () => {
     const office = ((await ok(server.ownerCookie(), "POST", "/api/bots", { name: "Office", visibility: "everyone" })) as { bot: Bot }).bot;
     expect((await server.answer("PUT", `/api/bots/${office.id}/access`, server.ownerCookie(), {}, { everyone: "chat", people: {} })).status).toBe(200);
