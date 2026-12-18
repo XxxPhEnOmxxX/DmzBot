@@ -56,4 +56,30 @@ describe("the update e2e", () => {
     expect(written.services.dmz.healthcheck.test).toEqual(expect.arrayContaining(["CMD-SHELL"]));
     expect(standIn.services.dmz.healthcheck.test).toEqual(written.services.dmz.healthcheck.test);
   });
+
+  // update.sh checks the signature of the image it moves to, with no way around (deploy/lib/verify.sh): the e2e goes through that
+  // check with a stand-in for cosign and a copy of the checker that differs in two lines (deploy/e2e/signing.sh), never around it.
+  it("goes through the signature check: it signs what it moves to, and shows that an unsigned image and a wrongly signed one are refused", () => {
+    expect(e2e).toContain('. "$ROOT/deploy/e2e/signing.sh"');
+    expect(e2e).toContain('e2e_patched_verify "$DIR/lib/verify.sh"');
+    expect(e2e).toContain('install -m 755 "$E2E_COSIGN_DIR/cosign" "$DIR/bin/cosign"');
+    expect(e2e).toContain("/etc/dmzbot/ghcr-token");
+    for (const signed of ['e2e_sign "$REPO:v$FROM" "$FROM"', 'e2e_sign "$REPO:v$TO" "$TO"', 'e2e_sign "$REPO:v$BROKEN" "$BROKEN"']) expect(e2e).toContain(signed);
+    expect(e2e).toContain('e2e_sign "$REPO:v$MISSIGNED" 0.0.99');
+    expect(e2e).not.toContain('e2e_sign "$REPO:v$UNSIGNED"');
+    expect(e2e).toContain("is not signed by this repository's docker.yml at v$tag");
+    expect(e2e).toContain("--certificate-identity $(e2e_identity");
+    expect(e2e).toContain("--certificate-oidc-issuer $E2E_ISSUER");
+    // No image moves by a name update.sh could not verify: the broken version is in the registry and signed like the others.
+    expect(e2e).not.toContain("dmz-e2e-broken");
+    expect(e2e).not.toMatch(/DMZ_[A-Z_]*(VERIFY|COSIGN|SIGNATURE)[A-Z_]*=/);
+  });
+
+  it("is run, and shellchecked, for the files that make the signature check", () => {
+    const parsedWorkflow = parse(workflow) as { on: { pull_request: { paths: string[] } }; jobs: { e2e: { steps: Array<{ name?: string; run?: string }> } } };
+    for (const path of ["deploy/e2e/signing.sh", "deploy/e2e/test-cosign.sh", "deploy/lib/**", "deploy/e2e/update.sh"]) expect(parsedWorkflow.on.pull_request.paths, path).toContain(path);
+    const shellcheck = parsedWorkflow.jobs.e2e.steps.find((candidate) => candidate.name === "shellcheck")?.run ?? "";
+    for (const file of ["deploy/lib/verify.sh", "deploy/e2e/update.sh", "deploy/e2e/signing.sh", "deploy/e2e/test-cosign.sh"]) expect(shellcheck, file).toContain(file);
+    expect(shellcheck).toMatch(/^shellcheck -x /);
+  });
 });
