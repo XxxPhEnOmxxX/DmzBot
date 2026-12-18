@@ -12,6 +12,7 @@ import { Readable } from "node:stream";
 
 import { addressClass, ownAddresses } from "../shared/egress-addresses.mjs";
 import { readServerMode } from "./identity/server-mode.ts";
+import { released } from "./internal-addresses.ts";
 
 /** The `code` of the cause of a safeFetch refused by the fixed blocks: like ENOTFOUND, the request never left. */
 export const FIXED_BLOCK_CODE = "DMZ_FIXED_BLOCK";
@@ -27,7 +28,19 @@ export function isFixedBlock(address: string, own: BlockList = ownAddresses()): 
   return addressClass(address, own) !== "public";
 }
 
-export type SafeFetchInit = RequestInit & { maxRedirects?: number };
+/** The address a connector that may be released is configured at now, read at each connection (server/postiz/release.ts). */
+export type Connector = () => string | null;
+
+/** Security: whether the `apps` list opens the fixed blocks for this request of `connector`: only at the scheme, host and
+ * port it is configured at, so a redirect anywhere else stays closed. */
+export function connectorReleases(connector: Connector | undefined, url: URL, addresses: readonly ResolvedAddress[]): boolean {
+  const configured = connector?.();
+  if (!configured || !URL.canParse(configured) || new URL(configured).origin !== url.origin) return false;
+  const scheme = url.protocol === "https:" ? "https" : "http";
+  return released("apps", { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
+}
+
+export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector };
 export type SafeFetch = (input: string | URL | Request, init?: SafeFetchInit) => Promise<Response>;
 
 export interface SafeFetchOptions {
@@ -67,12 +80,12 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
   const resolve = options.resolve ?? resolveName;
   const isBlocked = options.isBlocked ?? ((address: string) => isFixedBlock(address));
 
-  const checked = async (url: URL): Promise<ResolvedAddress[]> => {
+  const checked = async (url: URL, connector: Connector | undefined): Promise<ResolvedAddress[]> => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const literal = isIP(host);
     const addresses = literal ? [{ address: host, family: literal }] : await resolve(host);
     if (!addresses.length) throw failed(`${host} could not be found.`, "ENOTFOUND");
-    if (addresses.some(({ address }) => isBlocked(address))) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
+    if (addresses.some(({ address }) => isBlocked(address)) && !connectorReleases(connector, url, addresses)) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
     return addresses;
   };
 
@@ -105,7 +118,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
       signal?.throwIfAborted();
       if (url.protocol !== "http:" && url.protocol !== "https:") throw failed("Only http and https addresses are fetched.", "ERR_INVALID_PROTOCOL");
       if (url.username || url.password) throw new TypeError("Request cannot be constructed from a URL that includes credentials.");
-      const answer = await send(url, await checked(url), method, headers, body, signal);
+      const answer = await send(url, await checked(url, init.connector), method, headers, body, signal);
       const status = answer.statusCode ?? 0;
       const location = REDIRECTS.has(status) ? answer.headers.location : undefined;
       if (!location || init.redirect === "manual") return responseOf(answer, method, url, hop > 0);
@@ -128,6 +141,12 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
 
 /** The server's fetch for content from outside in server mode. */
 export const safeFetch: SafeFetch = createSafeFetch();
+
+/** serverFetch for a connector's requests: in server mode, marked so the `apps` list can release its address. */
+export function connectorFetch(connector: Connector | undefined): typeof fetch {
+  const fetchImpl = serverFetch();
+  return connector ? (input, init) => fetchImpl(input, { ...init, connector } as RequestInit) : fetchImpl;
+}
 
 /** safeFetch in server mode; the global fetch in local mode, where a server on this machine or its network is the
  * person's own. */
