@@ -206,8 +206,8 @@ describe("the presses of a person's brief", () => {
   it("are refused to anyone else, admin and operator included", async () => {
     const s = await both();
     for (const by of [BIAS_ADMIN, OPERATOR]) {
-      expect(s.press(by, ANA, "dismiss_row")).toBe("refused");
-      expect(s.press(by, ANA, "draft_reply")).toBe("refused");
+      expect(s.press(by, ANA, "dismiss_row")).toBe("someone-elses");
+      expect(s.press(by, ANA, "draft_reply")).toBe("someone-elses");
     }
     expect(s.cards(ANA)).toContain("Secret of ana-mail");
   });

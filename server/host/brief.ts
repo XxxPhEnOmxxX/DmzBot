@@ -589,11 +589,11 @@ export function createBrief(deps: BriefDeps) {
   /** Security invariant: only the owner or an admin dismisses (only `presser`, where the brief is one person's, who alone
    * also asks for a draft), only on the brief card itself, and a dismissal starts no turn. Null for any press that goes to
    * the bot as usual. */
-  function serverPress(bot: Pick<BotRecord, "id">, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | null {
+  function serverPress(bot: Pick<BotRecord, "id">, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | "someone-elses" | null {
     const dismiss = action.type === DISMISS_ACTION;
     if (!(dismiss || (deps.presser && action.type === DRAFT_ACTION)) || !briefRow(threadId, messageId) || state.card?.botId !== bot.id) return null;
     if (deps.store.messagesFor(threadId).find((row) => row.id === messageId)?.serverCard !== true) return null;
-    if (!(deps.presser ? deps.presser(auth) : ownerOrAdmin(auth))) return "refused";
+    if (!(deps.presser ? deps.presser(auth) : ownerOrAdmin(auth))) return deps.presser ? "someone-elses" : "refused";
     if (!dismiss) return null;
     const target = isRecord(action.payload) && typeof action.payload.messageId === "string" ? action.payload.messageId : null;
     if (!target) return "handled";

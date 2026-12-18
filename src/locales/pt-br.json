@@ -9980,6 +9980,7 @@
   "serverError.connections.unavailable": "As conexões pessoais precisam da caixa de isolamento dos bots, que não está ligada e aprovada neste servidor. Fale com um administrador.",
   "serverError.team.ownAppsNeedKey": "Ainda não dá para conectar seus próprios apps em {team}. Peça a um admin para adicionar a chave do Composio da equipe.",
   "serverError.chat.ownerOrAdmin": "Só o dono ou um admin pode fazer isso.",
+  "serverError.chat.someoneElsesCard": "Esse cartão é de outra pessoa; só ela pode responder.",
   "serverError.routine.checks": "Escolha o que verificar: agenda, e-mail e execuções.",
   "serverError.routine.checksRepeat": "As verificações precisam de uma rotina de bot que se repita.",
   "serverError.routine.severalBots": "Só uma rotina de bot numa agenda ou num horário marcado (não na renovação de um limite de uso), sem verificações, resumo ou conversa mantida, pode rodar para vários bots",
