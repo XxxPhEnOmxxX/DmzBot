@@ -13,7 +13,7 @@ Aprovações: desenho da etapa 1 aceito pela Chefe (18/12); resposta "Sim" do us
 | 5 aviso de gasto do tidy | sem perda | `index.ts:1164` manda `threadId` nulo por pessoa; `notify.ts:25-34`; id fantasma do tidy em `side-jobs.ts:174-190`; o cliente trata em `notification-click.ts:31` | `notify.test.ts:218-224`; o membro sem `usage.manage` não recebe o aviso (spend-cap-api) |
 | 6 "No department" | defeito (texto, nos dois modos) | `TeamDialog.tsx:35` usava `team.noDepartment`; o botão do canvas diz "General" (`TeamCanvas.tsx:514`) | corrigido: título "Move bots to General"; `NewBotDialog` fica |
 | 7 Chief numa sala e thread privada | desenho (ADR 0011 §2.1 e §2.2), com defeito de texto | `index.ts:12622` respondia 404 "no such thread" | 403 com o motivo, sem título nem dono (`server/host/retry-refusal.ts`); a recusa de reenviar continua |
-| 8 atribuição de uso à segunda pessoa | defeito | `quota-switch.ts:208,362` e `host/quota-switch.ts:41` reenviavam sem `trigger`; `index.ts:7077` só grava `turnTriggers` com `trigger`; o gasto lia o último (`index.ts:4832,6228,6289`) | corrigido: `noteTrigger` guarda o `trigger` por mensagem; fallback do remetente, nunca o de outra pessoa. O sign-in resume já guarda o `trigger` por espera (`sign-in-resume.ts:30`), sem mudança |
+| 8 atribuição de uso à segunda pessoa | sem caso real hoje | o código tem a lacuna (`quota-switch.ts:208,362` e `host/quota-switch.ts:41` reenviam sem `trigger`; `index.ts:7077` só grava `turnTriggers` com `trigger`), mas nenhum caminho real a alcança: a conversa direta é de uma pessoa só (ADR 0011 §2; `audience.ts`), `readers` só dá leitura a quem não escreve (`bot-visibility.ts:30,364`); em sala quem leva a mensagem ao backup é `limit-failover.ts` (`failoverLine`), que já sai com e-mail; nada cria o card de troca na falha real nos cenários tentados, o `quota-switch.test.ts` o monta à mão | tentada a prova e2e (startIdentityServer, fake em usage-limit, duas pessoas): o teste passava com a linha do `index.ts` comentada e o `resend` do host nunca rodou, então não houve vermelho. A correção (`38497fa907`) foi revertida (`02404df8e7`). Risco residual: se um dia houver conversa direta com duas pessoas que escrevem, o `resend` precisa guardar o `trigger` da mensagem. O sign-in resume já guarda o `trigger` por espera (`sign-in-resume.ts:30`) |
 | 9 rota `guarded` | desenho, já decidido | ADR 0012:49 e spec `autoridade-dos-agentes` :127 e :246 deixam `guarded`/`requests`/`interrupt` desligadas; nada no repositório chama `/messages/guarded` (`request-auth.ts:77-83`: só o worker de Slack da Cloud) | sem código. O vínculo `requestMessageId` e a idempotência por `sendId` seguem no caminho comum (`index.ts:6376,7095-7114`, `bot-messages.ts`). Perdem-se só `guarded_permissions`, `guarded_branch`, os recibos `requests/<id>`, `interrupt` e `onBehalfOf`. Âncoras: retirada do Cloud e dos serviços (2026-12-09-10, 2026-12-13-06). Os blocos locais de `full-access-workflows`, `live-call` e `main-thread` que citam esta mudança saem com o 4b |
 
 ## Commits
@@ -25,9 +25,8 @@ Aprovações: desenho da etapa 1 aceito pela Chefe (18/12); resposta "Sim" do us
 | Item 1 | b91270e587 |
 | Item 2 | 9efb78674d (e1c69585ee ajusta o tipo no teste) |
 | Item 7 | 1e96bf2fbe |
-| Item 8 | 38497fa907 |
+| Item 8 | 38497fa907, revertido em 02404df8e7 |
 
 ## Lacunas
 - Item 2: o teste é de módulo (`createPrivateRecords` com `VisibleSet`); falta um e2e de servidor do D5, que confirmaria que o store emite `thread.deleted` por conversa ao apagar o bot inteiro (`store.ts:1408`).
-- Item 8: o teste é unitário no host (duas pessoas); não há e2e com dois usuários reais, e os e2e de cota existentes passam.
 - Tela do item 6: o e2e `team-canvas-ui` já esperava "General" nesta base; não rodou (sem Chrome na VM).
