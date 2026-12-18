@@ -157,14 +157,15 @@ describe("a person's own Gmail on a server", () => {
   };
   const checks = { checks: ["mail", "calendar"] };
 
-  it("says in her routine that it needs a person's account, and no routine reaches hers", async () => {
+  it("lets her own routine use her account, and no other automation anyone's", async () => {
     const reached = () => fake.toolCalls.filter((done) => done.user === anasUser).length;
-    const hers = reached();
-    // Its own checks: never silent, and never as though there were no mail.
-    const checked = await (await routine(ana, anasBot, "Ana's watch", checks)).done();
-    expect(checked.output).toContain("a person's own account");
+    // Its own checks read her Gmail, and only hers.
+    const start = fake.toolCalls.length;
+    await (await routine(ana, anasBot, "Ana's watch", checks)).done();
+    expect(fake.toolCalls.length, "its checks did read").toBeGreaterThan(start);
+    expect(new Set(fake.toolCalls.slice(start).map((done) => done.user))).toEqual(new Set([anasUser]));
 
-    // Its turn, with no checks: the bot is told the same.
+    // Its turn, with no checks, mounts her own apps.
     rmSync(gate, { force: true });
     rmSync(server.dumpPath, { force: true });
     const asked = await routine(ana, anasBot, "Ana's question");
@@ -173,20 +174,18 @@ describe("a person's own Gmail on a server", () => {
       try { mounted = (JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig?: { mcpServers?: Record<string, Bridge> } }).mcpConfig?.mcpServers; } catch { return false; }
       return Boolean(mounted);
     }, { timeout: 40_000 }).toBe(true);
-    expect(mounted!.own_apps).toBeUndefined();
-    const said = await call(mounted!.composio!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] });
-    expect(said).toContain("Nothing was run");
-    expect(said).toContain("Ask me yourself");
+    expect(mounted!.own_apps).toBeDefined();
     writeFileSync(gate, "");
     await asked.done();
-    expect(reached()).toBe(hers);
 
-    // The place's own routine, with the company's Gmail and hers both active: it reads the company's alone.
+    // A routine of someone who connected nothing, with the company's Gmail active: it reads no one's.
+    const hers = reached();
     const owner = server.ownerCookie();
     const shared = (await server.answer("POST", "/api/bots", owner, {}, { name: "Office" })).body.bot as Bot;
     const before = fake.toolCalls.length;
-    await (await routine(owner, shared, "Office watch", checks)).done();
-    expect(fake.toolCalls.length, "its checks did read").toBeGreaterThan(before);
+    const office = await (await routine(owner, shared, "Office watch", checks)).done();
+    expect(office.output).toContain("your own account");
+    expect(fake.toolCalls).toHaveLength(before);
     expect(reached()).toBe(hers);
   }, 180_000);
 

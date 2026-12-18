@@ -21,6 +21,10 @@ export const EMAIL_TO_CONNECT_PROMPT =
 export const EMAIL_NOT_CONNECTED_TEXT =
   "DmzBot note: no mailbox is connected, so this call did not run. Call request_credential with credential_id email, then end this turn.";
 
+/** The failed-call text when this turn may use nobody's mailbox (server mode). */
+export const EMAIL_NOT_YOURS_TEXT =
+  "DmzBot note: nothing was run. Each person's mail is their own here, used only for their own request in their own private chat, on a bot they allow, and this turn may not use it now. Say so in one plain line and don't try it another way.";
+
 /** The failed-call text for a mailbox that can't send until the person fixes its outgoing server: what is wrong, the card
  * that lets them fix it here, and no way round it, so a bot neither retries nor builds one. */
 export const EMAIL_CANT_SEND_TEXT = (address: string, problem: string) =>

@@ -15,6 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } f
 import { join } from "node:path";
 import { z } from "zod";
 
+import { emailStoreChanged } from "./email/store.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { AppConfig } from "./config.ts";
 import { removeUserConnections } from "./composio-project.ts";
@@ -27,6 +28,8 @@ export type ConnectionKind = "app" | "mcp";
 
 export const SCOPES_FILE = "team-connection-scopes.json";
 export const PEOPLE_CONNECTIONS_DIR = "people-connections";
+/** Each person's own mailboxes, a folder per person key inside it (email/people.ts). */
+export const EMAIL_PEOPLE_DIR = "email";
 /** Composio's toolkit slugs; an MCP server's name as mcp-registry.ts allows it. */
 export const APP_SLUG = /^(?!__proto__$)[a-z0-9_][a-z0-9_-]{0,63}$/;
 export const MCP_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -448,13 +451,15 @@ export class PeopleConnections {
       if (PERSON.test(person)) this.oauth(person).forget(name);
     }
   }
-  /** Everyone something is kept for here. `github/<person>/` is their own GitHub sign-in (2026-12-17-21, PR 4). */
+  /** Everyone something is kept for here. `github/<person>/` is their own GitHub sign-in (2026-12-17-21, PR 4), and
+   * `email/<person>/` their mailboxes. */
   held(): string[] {
     const github = existsSync(join(this.dir, "github")) ? readdirSync(join(this.dir, "github")) : [];
+    const email = existsSync(join(this.dir, EMAIL_PEOPLE_DIR)) ? readdirSync(join(this.dir, EMAIL_PEOPLE_DIR)) : [];
     const oauth = existsSync(join(this.dir, "mcp-oauth")) ? readdirSync(join(this.dir, "mcp-oauth")).map((name) => name.replace(/\.json$/, "")) : [];
     return [...new Set([
       ...Object.keys(this.stored("project-apps.json", projectAppsSchema)?.people ?? {}),
-      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...oauth, ...github,
+      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...oauth, ...github, ...email,
     ])].filter((person) => PERSON.test(person));
   }
 
@@ -477,7 +482,8 @@ export class PeopleConnections {
     this.managers.get(person)?.dispose();
     this.managers.delete(person);
     rmSync(join(this.dir, "mcp-oauth", `${person}.json`), { force: true });
-    if (PERSON.test(person)) rmSync(join(this.dir, "github", person), { recursive: true, force: true });
+    if (PERSON.test(person)) for (const kept of ["github", EMAIL_PEOPLE_DIR]) rmSync(join(this.dir, kept, person), { recursive: true, force: true });
+    emailStoreChanged();
     await revoked;
     if (left) await this.finishRemovals();
   }

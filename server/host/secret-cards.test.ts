@@ -332,7 +332,7 @@ describe("the mailbox card", () => {
       phoneSecrets: { provide: async () => {}, open: async () => PASSWORD } as never, phoneSecretSubmissions: { has: () => false, run: async (_card: unknown, _op: unknown, work: () => Promise<void>) => work() } as never,
       connectorThread: () => ({ bot, group: undefined }), answerCardNode: (_thread, _id, text) => { resumed.push(text); return true; }, followCard: () => {}, dataDir,
       layerFolder: () => dataDir,
-      email: {
+      email: () => ({
         connect: async (request, reading) => { connects.push(request as never); return (options.connect?.(request as never, reading) ?? { ok: true, account: ACCOUNT, inbox: { messages: 3 }, sending: { ok: true } }) as never; },
         refusal: () => options.refusal, connected: () => options.connected === true, sendingProblem: () => state.sendingProblem, profileAddress: () => options.profile,
         account: () => options.account as never,
@@ -342,7 +342,7 @@ describe("the mailbox card", () => {
           if (answer.ok) state.sendingProblem = undefined;
           return answer as never;
         },
-      },
+      }),
     });
     return { cards, lines, bot, connects, checks, resumed };
   }
@@ -513,8 +513,9 @@ describe("the mailbox card", () => {
       const fixture = mail({ connected: true, sendingProblem: problem, account: readOnly });
       await ask(fixture, { address: "me@shop.example" });
       const secret = card(fixture).secret!;
-      expect(fixture.cards.updateText(card(fixture).id, secret, "dismissed")).toContain("chose not to set up sending for me@shop.example");
-      expect(fixture.cards.updateText(card(fixture).id, secret, "provided")).toContain(problem);
+      const where = { threadId: "t1", botId: "ledger" };
+      expect(fixture.cards.updateText(card(fixture).id, secret, "dismissed", where)).toContain("chose not to set up sending for me@shop.example");
+      expect(fixture.cards.updateText(card(fixture).id, secret, "provided", where)).toContain(problem);
     });
   });
 });

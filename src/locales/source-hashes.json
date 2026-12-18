@@ -8921,7 +8921,7 @@
       "routines.weekRunsOne": "aee9c2ad842c619dc45a2563d3818ff836c9c95de7d80212514ad57372e376e8",
       "routines.server.checksFailed": "74f647d903d65b286386491b45904a9105d968c86e0e2a1b8fc6e9873048e328",
       "routines.server.nothingNew": "9da95895826f1729d02e168c2ba6a080706ad209edfdd74d3125795c7ec04c53",
-      "routines.server.needsAccount": "008596f49f718ccf77cbeb21dbedab000522d390f69bd699b461b93bb790cb9c",
+      "routines.server.needsAccount": "5bc61c341d2a7122c5d8dbccc6645726e014b7f2941921bbddfb056197e92096",
       "routines.server.nothingNewBrief": "13b2f6ae4e93c3031c2818d68685476304667f1ee11eedcadcfc85b16b731323",
       "routines.server.nothingNewChecked": "f193e74d9fc682272ab7b944854fd4e93b881f4331c0a63670ec3cf9110e0903",
       "routines.server.nothingNewHeld": "6066bd8e21fe27d60211f3ab00fc76fc2268b3f1a66b439cc5128e020bb30249",
@@ -9923,6 +9923,7 @@
       "serverError.team.signInFirst": "57b3710b48a3cafe6fbe9187b7e7813caf7013b9c154dba8bd380135f12e3464",
       "serverError.team.ownAppsNeedKey": "4d48b8af60bdde2c81cd631441328bd6be57a15aa5d05971d79a778d62194f76",
       "serverError.chat.ownerOrAdmin": "dc59e0b9afbf73a927e2ca509f146e450dfa5e37acba6b71ab882a120a86a51c",
+      "serverError.chat.someoneElsesCard": "7a45a697c348bc9f73f6078bdcd104659d4c7b6636e3118297fc11d283a2c436",
       "serverError.routine.checks": "e46bf10296c403ff91f6f7591a0f313f8741f92b9a81bd5e72d3e2b3d381d23b",
       "serverError.routine.checksRepeat": "9a0cfea31637dae47c766b895467c37928a7b32e8b044b223aaa57f2ec7cce81",
       "serverError.routine.severalBots": "b2ed15bf54aba2b33eb8b45e648110adfcd4371c29fada723ede9395af665b4f",
@@ -13627,7 +13628,7 @@
       "room.panel.memory.intro": "e45c80c9fe64612c431563874edfc068ac4a16e01aadb17294d3b78b4f11cfc3",
       "memory.history.readOnly": "1887cb675bb17825d088c27bf9951c01bc0ece850248054df89506f25d50b31f",
       "memory.requestedBy": "94a960634f2d0490f4a3f0a2054387d62f4517fa1216bcc39d0f14944c5e25d0",
-      "brief.card.introInternal": "4fa7b126e9faad4bbfb0b7a5c350e1915296d222e96c84801fecf9828063358a",
+      "brief.card.introInternal": "23988e4e9f4ef4df3734a150e36fc4f87e9240a466eccdebd05031fe7926808f",
       "signIn.save.onlyYours": "4363370d871d3f147db5f55a412230f9128f3243540fca78fd63a0e2af83846b",
       "signIn.save.company": "5a467aac0ee0a3f57cfd0b3c9cf759fa8d5590dacf9c1d2eacd4f5862295fed4",
       "githubSignIn.revoke": "334021770ac2824e3b184631b96f789ad60a18412d3a773bdb2fbbb35bff8573",
@@ -13658,7 +13659,10 @@
       "serverError.mcp.personal.address": "6d95830e0b146c347a99f9aaa6963a42453d50fac5689c5735131534f894709f",
       "serverError.mcp.personal.companyKey": "9a94bf3bb104abf36033429c87f3862bee6edd29258d0797bfa8c25cbbfe4c85",
       "serverError.mcp.personal.oneHeader": "db34472b06149ce68dfb2f59a722457ad23587af93b37cce1ea53b4dbf38249f",
-      "serverError.bot.usedByOthers": "9a0c19c0aff5711d6810a74ee715d28ae65d561b13caf7f03e8d8daf6ef247bf"
+      "serverError.bot.usedByOthers": "9a0c19c0aff5711d6810a74ee715d28ae65d561b13caf7f03e8d8daf6ef247bf",
+      "serverError.mailbox.ownOnly": "bc99f28cae123a38f3c42a2674ed1d0090e59eca4b9d656590bd34828f0fed42",
+      "email.yours": "94de27eed56d69db4ca338c84a3de83195bd161e74f3097fb72e9ca21652b386",
+      "email.legacy": "c6a577eacb77ae6c7411b77ae6e96d0c3cf0688856ba856c84c6dfc6ad97e00b"
     }
   }
 }

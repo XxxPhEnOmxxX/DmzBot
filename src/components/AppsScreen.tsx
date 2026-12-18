@@ -6,6 +6,7 @@ import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { useStoreDispatch } from "@/state/store-select";
+import { EmailCard } from "./EmailCard";
 import { GithubAppCard } from "./github/GithubAppCard";
 import { MyConnections } from "./MyConnections";
 import { PluginsPanel } from "./PluginsPanel";
@@ -60,7 +61,7 @@ function OwnAppsPanel() {
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 sm:px-7">
           {connects ? <MyConnections standalone /> : <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.adminOnly")}</p>}
-          {connects && <div className="mt-4"><GithubAppCard /></div>}
+          {connects && <div className="mt-4 flex flex-col gap-2"><EmailCard /><GithubAppCard /></div>}
         </div>
       </div>
     </div>
