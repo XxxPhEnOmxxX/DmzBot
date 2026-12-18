@@ -11,6 +11,8 @@ import { MCP_RESTART_ENV } from "../mcp-app-catalog.ts";
 import { grantMover, grantServersMark, storedGrantSpec, type GrantServer } from "../mcp-grant-spec.ts";
 import { createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp-health.ts";
 import { probeMcpServer } from "../mcp-probe.ts";
+import { mcpConnector } from "../postiz/release.ts";
+import { connectorFetch } from "../safe-fetch.ts";
 import { startCheckTimeout } from "../mcp-start-time.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
 import type { McpKeys } from "../vault/mcp-keys.ts";
@@ -146,7 +148,8 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
       // A server whose Vault key is off is off for that reason (keyed), not checked: no answer either way.
       if (!resolved.ok || !("url" in resolved.server)) return { ok: false };
       const probe = deps.probeUrl ?? initializeAnswer, path = deps.botsPath?.() ?? null;
-      if (!path) return probe(resolved.server);
+      const connector = mcpConnector(name);
+      if (!path) return probe(resolved.server, connector ? { fetch: withoutRedirects(connectorFetch(connector)) } : undefined);
       const brokered = brokeredServer(path, name, resolved.server);
       try {
         return await probe({ ...resolved.server, url: brokered.url, headers: {} }, { fetch: withoutRedirects(brokered.fetch) });

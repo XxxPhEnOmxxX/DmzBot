@@ -87,12 +87,13 @@ function matches(target: { host: string; port: number }, entries: readonly strin
 }
 
 /** Whether the agents may reach `target`: the server's policy, then the bot's own list, which only narrows it. An empty
- * bot list is no list (decisions.md#contratos-da-trilha-b-da-05, item 5). */
+ * bot list is no list (decisions.md#contratos-da-trilha-b-da-05, item 5). `released`: a site an administrator released
+ * for the bot's browser (server/internal-addresses.ts) needs no line in the server's list; only the browser gate says so. */
 export function decideAgentNetwork(
   target: { host: string; port: number },
-  ctx: { policy: AgentNetwork; botAllow?: readonly string[] },
+  ctx: { policy: AgentNetwork; botAllow?: readonly string[]; released?: boolean },
 ): { allow: true } | { allow: false; reason: AgentNetworkDenial } {
-  if (ctx.policy.mode !== "free" && !matches(target, ctx.policy.destinations)) return { allow: false, reason: "outside-policy" };
+  if (!ctx.released && ctx.policy.mode !== "free" && !matches(target, ctx.policy.destinations)) return { allow: false, reason: "outside-policy" };
   if (ctx.botAllow?.length && !matches(target, ctx.botAllow)) return { allow: false, reason: "outside-bot-list" };
   return { allow: true };
 }
@@ -122,6 +123,7 @@ export function checkAgentConnection(
   target: { host: string; port: number },
   who: { bot: string; person: string | null } | null,
   source: AgentNetworkSource | null,
+  options: { released?: boolean } = {},
 ): AgentConnectionVerdict {
   if (!source) return { allow: false, reason: "no-policy" };
   if (!who) return { allow: false, reason: "no-identity" };
@@ -133,7 +135,7 @@ export function checkAgentConnection(
     return { allow: false, reason: "no-policy" };
   }
   const entry: DestinationEntry = { host: target.host, port: target.port, bot: who.bot, person: who.person };
-  const decision = decideAgentNetwork(target, { policy, ...(botAllow ? { botAllow } : {}) });
+  const decision = decideAgentNetwork(target, { policy, ...(botAllow ? { botAllow } : {}), ...options });
   if (!decision.allow) {
     try { source.denied?.({ ...entry, reason: decision.reason }); } catch (error) { warnSourceFailure("a denial report", error); }
     return decision;

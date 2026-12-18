@@ -8,6 +8,7 @@ import { connect, createServer, type Socket } from "node:net";
 const MAX_WAITING = 4;
 const MAX_PORT_LINE = 6;
 const RELAY_TIMEOUT_MS = 10_000;
+const ACK = "+".charCodeAt(0);
 
 export interface BoxRelay {
   /** The host socket to bind into the box. */
@@ -18,6 +19,20 @@ export interface BoxRelay {
 }
 
 export async function openBoxRelay(socketPath: string): Promise<BoxRelay> {
+  const { relay, listening } = relayOn(socketPath);
+  await listening;
+  return relay;
+}
+
+/** The relay with its socket already there: a unix socket binds before `listen` returns, so a box spawned right after
+ * can bind it in. A failure to listen is reported by the first connection. */
+export function listenBoxRelay(socketPath: string): BoxRelay {
+  const { relay, listening } = relayOn(socketPath);
+  listening.catch(() => {});
+  return relay;
+}
+
+function relayOn(socketPath: string): { relay: BoxRelay; listening: Promise<void> } {
   rmSync(socketPath, { force: true });
   const waiting: Socket[] = [];
   const takers: Array<(socket: Socket) => void> = [];
@@ -32,14 +47,15 @@ export async function openBoxRelay(socketPath: string): Promise<BoxRelay> {
       if (at >= 0) waiting.splice(at, 1);
     });
   });
-  await new Promise<void>((resolve, reject) => {
+  const listening = new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(socketPath, () => {
       server.off("error", reject);
+      server.on("error", () => {});
       resolve();
     });
   });
-  return {
+  const relay: BoxRelay = {
     socketPath,
     async connect(port, timeoutMs = RELAY_TIMEOUT_MS) {
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Not a port: ${port}`);
@@ -50,11 +66,12 @@ export async function openBoxRelay(socketPath: string): Promise<BoxRelay> {
         };
         const timer = setTimeout(() => {
           takers.splice(takers.indexOf(take), 1);
-          reject(new Error("The sign-in's box did not answer."));
+          reject(new Error("The box did not answer."));
         }, timeoutMs);
         takers.push(take);
       });
       socket.write(`${port}\n`);
+      await opened(socket, port, timeoutMs);
       return socket;
     },
     close() {
@@ -64,6 +81,35 @@ export async function openBoxRelay(socketPath: string): Promise<BoxRelay> {
       rmSync(socketPath, { force: true });
     },
   };
+  return { relay, listening };
+}
+
+/** Waits for the box's word that it reached the port: one `+`, then the port's own bytes. */
+function opened(socket: Socket, port: number, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const refused = () => {
+      cleanup();
+      socket.destroy();
+      reject(new Error(`Nothing is listening on port ${port} in the box.`));
+    };
+    const readable = () => {
+      const byte = socket.read(1) as Buffer | null;
+      if (byte === null) return;
+      if (byte[0] !== ACK) return refused();
+      cleanup();
+      resolve();
+    };
+    const timer = setTimeout(refused, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.off("readable", readable);
+      socket.off("close", refused);
+      socket.off("end", refused);
+    };
+    socket.on("readable", readable);
+    socket.on("close", refused);
+    socket.on("end", refused);
+  });
 }
 
 /** Inside the box: keeps one connection to the host's relay socket waiting, and carries each one the host takes to the
@@ -108,6 +154,7 @@ export function dialRelay(socketPath: string, retryMs = 1_000): { close(): void 
       local.on("error", () => host.destroy());
       host.on("error", () => local.destroy());
       local.once("connect", () => {
+        host.write("+");
         if (rest.length) local.write(rest);
         host.pipe(local);
         local.pipe(host);

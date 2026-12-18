@@ -94,7 +94,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     when: (ctx) => ctx.identity === true ? !ctx.client && ctx.can("people.manage") : !ctx.client && ctx.admin && !ctx.desktop && !ctx.cloud,
     synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
-    when: (ctx) => ctx.identity === true && ctx.can("security.manage") && !ctx.client,
+    when: (ctx) => ctx.identity === true && (ctx.can("security.manage") || ctx.can("agents.network")) && !ctx.client,
     synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy"] },
   { id: "profiles", owner: "place", labelKey: "settings.page.profiles", icon: IdCard,
     when: (ctx) => ctx.identity === true && ctx.can("profiles.manage") && !ctx.client,
@@ -122,8 +122,9 @@ export const OWNERS: readonly SettingsOwner[] = ["place", "account", "app"];
 
 export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.find((page) => page.id === id)!;
 
-const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission>> = {
-  people: "people.manage", profiles: "profiles.manage", security: "security.manage", audit: "audit.view",
+/** Any one of a list opens its page. */
+const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission | readonly Permission[]>> = {
+  people: "people.manage", profiles: "profiles.manage", security: ["security.manage", "agents.network"], audit: "audit.view",
   ai: "providers.manage", usage: "usage.manage", devices: "server.manage", storage: "server.manage",
   data: "server.manage", features: "server.manage", desktops: "bots.trust",
 };
@@ -131,7 +132,7 @@ const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission>> = {
 /** Whether a page is missing for this person only because of a permission; a page this place does not have is not. */
 export function deniedByPermission(page: SettingsPageId, ctx: SettingsContext): boolean {
   const permission = PAGE_PERMISSION[page];
-  return ctx.identity === true && !ctx.client && permission !== undefined && !ctx.can(permission);
+  return ctx.identity === true && !ctx.client && permission !== undefined && ![permission].flat().some((each) => ctx.can(each));
 }
 
 export function visiblePages(ctx: SettingsContext): SettingsPage[] {
@@ -275,6 +276,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     note: "it is the switch \"Keep this computer's bots on this computer\", shown only with a My Cloud of the person's own; off, this computer's bots move there. A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here. To bring bots from another app into the team, switch to the team's Cloud and use its Settings → Import & export → Bring things in (From your AI apps). Never suggest Import backup on a team's Cloud: it replaces everything there" },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
   { id: "activity", page: "data", anchor: "activity", labelKey: "settings.section.activity", when: (ctx) => browserAdmin(ctx) && ctx.identity !== true, topFor: ["activity", "audit", "audit log"], synonyms: ["history", "who did what"] },
+  { id: "addresses", page: "security", anchor: "addresses", labelKey: "settings.addresses.title", when: (ctx) => ctx.identity === true && ctx.can("agents.network"),
+    synonyms: ["internal address", "internal addresses", "internal network", "private network", "release", "intranet", "local site", "postiz", "agents network"] },
   { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },
   { id: "bot-access", page: "people", anchor: "bot-access", labelKey: "settings.section.botAccess", synonyms: ["who can", "share", "permissions"] },
   { id: "account", page: "account", labelKey: "settings.page.account", topFor: ["sign in", "log in", "log out", "sign out", "email"], synonyms: ["account", "dmzbot cloud"] },

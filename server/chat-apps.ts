@@ -198,7 +198,14 @@ function replacePage(
   return store.patchMessage(threadId, existing.id, { text: pageFallback(made.title, page), app: payload });
 }
 
-export type McpAppAccess = (row: Message & { app: AppPayload }, threadId: string) => { can: AppCan; blocked?: AppDocument["blocked"] };
+/** Who is looking at an app or clicking in it: the person of the session, never the bot's owner; null where the request
+ * carries none (this computer's own window, a system token). */
+export interface AppViewer { person: string | null }
+
+export type McpAppAccess = (row: Message & { app: AppPayload }, threadId: string, viewer: AppViewer) => { can: AppCan; blocked?: AppDocument["blocked"] };
+
+/** The same answer for a server each person connects, known only after reading that person's connection. */
+export type McpAppAccessLater = (row: Message & { app: AppPayload }, threadId: string, viewer: AppViewer) => Promise<ReturnType<McpAppAccess>>;
 
 const MCP_READ_ONLY: McpAppAccess = (row) => ({
   can: { serverTools: false, serverResources: false, message: true, openLinks: true, modelContext: true },
@@ -222,6 +229,8 @@ export function appDocument(args: {
   /** An earlier version of a bot's page; the current one when omitted. */
   rev?: number;
   mcpAccess?: McpAppAccess;
+  /** Who opens the document; nobody named is a viewer without a person. */
+  viewer?: AppViewer;
   /** Where a folder page's files load from: the web origin the client reaches this app at, and the files route. */
   files?: { origin: string; folder(target: { threadId: string; messageId: string; doc: string }): string };
 }): AppDocument | null {
@@ -241,7 +250,7 @@ export function appDocument(args: {
       ...(stored.data?.uses?.length ? { uses: stored.data.uses } : {}), ...(stored.data?.connectors?.length ? { connectors: stored.data.connectors } : {}) });
   }
   if (!stored.data?.tool) return null;
-  const access: ReturnType<McpAppAccess> = room ? { can: ROOM_CAN } : (args.mcpAccess ?? MCP_READ_ONLY)(row, args.threadId);
+  const access: ReturnType<McpAppAccess> = room ? { can: ROOM_CAN } : (args.mcpAccess ?? MCP_READ_ONLY)(row, args.threadId, args.viewer ?? { person: null });
   return mcpAppDocument({
     messageId: row.id, rev, html: stored.html,
     network: { connect: stored.data.network?.connect ?? [], resources: stored.data.network?.resources ?? [] },
@@ -252,6 +261,16 @@ export function appDocument(args: {
     ...(access.blocked ? { blocked: access.blocked } : {}),
     ...(room ? { room } : {}),
   });
+}
+
+/** `appDocument` for a row whose access is worked out later (a server each person connects): that answer is waited for
+ * and used in place of the read-only one. Without `later`, or for a page with no server, it is `appDocument`. */
+export async function openAppDocument(args: Parameters<typeof appDocument>[0] & { later?: McpAppAccessLater }): Promise<AppDocument | null> {
+  const { later, ...rest } = args;
+  const row = appRow(args.store, args.threadId, args.messageId);
+  if (!later || !row?.app.mcp || args.store.groupByThread(args.threadId)) return appDocument(rest);
+  const access = await later(row, args.threadId, args.viewer ?? { person: null });
+  return appDocument({ ...rest, mcpAccess: () => access });
 }
 
 export type PublishablePage =
@@ -474,7 +493,9 @@ export interface ChatApps {
   }): AgentCardResult | Promise<AgentCardResult>;
   /** `origin`: the web origin the client reaches this app at, which a folder page's files load from. `viewer`: who asked,
    * whose own token those files load with. */
-  appDocument(threadId: string, messageId: string, rev?: number, origin?: string, viewer?: PageFilesViewer): AppDocument | null;
+  appDocument(threadId: string, messageId: string, rev?: number, origin?: string, viewer?: PageFilesViewer, who?: AppViewer): AppDocument | null;
+  /** `appDocument`, waiting for the access of a server each person connects (`mcpAccessLater`). */
+  openDocument(threadId: string, messageId: string, rev?: number, origin?: string, viewer?: PageFilesViewer, who?: AppViewer): Promise<AppDocument | null>;
   publishablePage(threadId: string, messageId: string, rev?: number): PublishablePage;
   showPublishedPage(args: { threadId: string; card: PublishedPage; bundle: PageBundle; bot: { id: string; name: string; color: MascotColor } }): string | null;
   /** The folder pages' files route, ahead of the sign-in gate: true when the request was its own. */
@@ -482,7 +503,9 @@ export interface ChatApps {
   setAppContext(args: { threadId: string; messageId: string; content?: unknown; structuredContent?: unknown }): AppRouteResult;
   withAppContext(text: string, threadId: string): { text: string; deliver(): void };
   mcpAccess?: McpAppAccess;
-  recordMcpAppCall?(args: { bot: { id: string; name: string }; threadId: string; input: Record<string, unknown>; authored?(messageId: string): void }): Promise<AgentCardResult>;
+  /** Set by the MCP side: for a server each person connects, who may open the screen, read from their own connection. */
+  mcpAccessLater?: McpAppAccessLater;
+  recordMcpAppCall?(args: { bot: { id: string; name: string }; threadId: string; input: Record<string, unknown>; generation?: string; authored?(messageId: string): void }): Promise<AgentCardResult>;
   sweep(): number;
   /** Re-reads each live page whose folder changed and replaces it in place; how many pages changed. */
   refreshLive(): Promise<number>;
@@ -633,6 +656,12 @@ export function createChatApps(deps: {
   };
   const refreshLive = () => (refreshing ??= refreshOnce().finally(() => { refreshing = null; }));
   if (!liveListed) armLive();
+  const documentArgs = (threadId: string, messageId: string, rev?: number, origin?: string, viewer?: PageFilesViewer, who?: AppViewer): Parameters<typeof appDocument>[0] => ({
+    store: deps.store, docs, threadId, messageId, ...(rev !== undefined ? { rev } : {}),
+    ...(who ? { viewer: who } : {}),
+    ...(apps.mcpAccess ? { mcpAccess: apps.mcpAccess } : {}),
+    ...(origin ? { files: { origin, folder: (target) => files.folder(target, { key: viewer?.key ?? "", allowed: () => stillShown(target) && (viewer?.allowed() ?? true) }) } } : {}),
+  });
   const apps: ChatApps = {
     docs,
     states,
@@ -649,9 +678,8 @@ export function createChatApps(deps: {
       const result = createAppCard({ ...args, store: deps.store, docs });
       return result instanceof Promise ? result.then((done) => watchIfLive(args.threadId, done)) : watchIfLive(args.threadId, result);
     },
-    appDocument: (threadId, messageId, rev, origin, viewer) => appDocument({ store: deps.store, docs, threadId, messageId, ...(rev !== undefined ? { rev } : {}),
-      ...(apps.mcpAccess ? { mcpAccess: apps.mcpAccess } : {}),
-      ...(origin ? { files: { origin, folder: (target) => files.folder(target, { key: viewer?.key ?? "", allowed: () => stillShown(target) && (viewer?.allowed() ?? true) }) } } : {}) }),
+    appDocument: (threadId, messageId, rev, origin, viewer, who) => appDocument(documentArgs(threadId, messageId, rev, origin, viewer, who)),
+    openDocument: (threadId, messageId, rev, origin, viewer, who) => openAppDocument({ ...documentArgs(threadId, messageId, rev, origin, viewer, who), ...(apps.mcpAccessLater ? { later: apps.mcpAccessLater } : {}) }),
     publishablePage: (threadId, messageId, rev) => publishablePage({ store: deps.store, docs, threadId, messageId, ...(rev !== undefined ? { rev } : {}) }),
     showPublishedPage: (args) => showPublishedPage({ ...args, store: deps.store, docs }),
     serveFile: (req, res, path, method) => files.serve(req, res, path, method),

@@ -38,7 +38,7 @@ export interface AgentNetworkHost {
   /** For browserEgress.configure. */
   browser: Required<Pick<EgressSetup, "agentNetwork">> & {
     /** For browserEgress's `who`, with the person driving the session's browser from a view, if anyone is. */
-    who(session: string, driver?: { person: string; bot: string } | null): { bot: string; person: string | null } | null;
+    who(session: string, driver?: { person: string; bot: string } | null): { bot: string; person: string | null; threadId?: string | null } | null;
   };
 }
 
@@ -59,17 +59,21 @@ export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetwork
    * they may use that bot. Otherwise a session keeps the bot of the last turn that held it, so its pages still loading
    * after that turn are that bot's. A turn whose bot is unknown has no identity. */
   const lastBot = new Map<string, string>();
+  /** The conversation of the last turn that held the session: a browser belongs to one audience, so it is that
+   * audience's, and the preview of what the bot builds there is what a view of the session shows. */
+  const lastThread = new Map<string, string>();
   const who = (session: string, driver?: { person: string; bot: string } | null) => {
     const turn = deps.holder(session);
     if (turn) {
       const bot = deps.botOfTurn(turn);
       if (!bot) return null;
       lastBot.set(session, bot);
-      return { bot, person: deps.actorOf(turn.threadId, turn.generation) };
+      lastThread.set(session, turn.threadId);
+      return { bot, person: deps.actorOf(turn.threadId, turn.generation), threadId: turn.threadId };
     }
-    if (driver) return deps.mayDrive?.(driver.person, driver.bot) ? { bot: driver.bot, person: driver.person } : null;
+    if (driver) return deps.mayDrive?.(driver.person, driver.bot) ? { bot: driver.bot, person: driver.person, threadId: lastThread.get(session) ?? null } : null;
     const last = lastBot.get(session);
-    return last ? { bot: last, person: null } : null;
+    return last ? { bot: last, person: null, threadId: lastThread.get(session) ?? null } : null;
   };
   return { log, box: { source, personOf }, browser: { who, agentNetwork: () => source } };
 }

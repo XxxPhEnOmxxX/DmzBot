@@ -39,7 +39,7 @@ import { ttsConfigSchema, type TtsConfig } from "./tts/config.ts";
 export { FISH_TTS_MODELS, type FishTtsModel } from "./tts/config.ts";
 import { browserEngineConfigSchema, browserEnginePatchSchema, browserProfileSchema, isValidCdpTarget, legacyBrowserProfileSchema, type BrowserEngineConfig, type BrowserProfile } from "./browser/config.ts";
 export type { BrowserProfile } from "./browser/config.ts";
-import { roomContextSettings } from "./room-context-settings.ts"; import type { AgentNetwork } from "./agent-network/policy.ts"; import { usageCapsSchema, type UsageCapsConfig } from "./usage-caps-config.ts";
+import { roomContextSettings } from "./room-context-settings.ts"; import type { AgentNetwork } from "./agent-network/policy.ts"; import { internalAddressSchema, type InternalAddress } from "./internal-addresses.ts"; import { usageCapsSchema, type UsageCapsConfig } from "./usage-caps-config.ts";
 import { configSwitchesPatchShape, configSwitchesStoredShape } from "./config-switches.ts";
 export * from "./vps-config.ts";
 
@@ -368,7 +368,7 @@ const appConfigSchema = z.object({
   onboarding: onboardingConfigSchema.optional(),
   browserEngine: browserEngineConfigSchema.optional(),
   /** Server mode: the agents' internet access (agent-network/policy.ts), Livre when absent; only its own route changes it. */ agentNetwork: z.object({ mode: z.enum(["free", "allowlist"]), destinations: z.array(z.string().max(300)).max(1000) }).strict().optional(),
-  browserProfiles: browserProfilesSchema.optional(),
+  browserProfiles: browserProfilesSchema.optional(), /** Server mode: the released internal addresses (internal-addresses.ts); only its own route changes them. */ internalAddresses: z.array(internalAddressSchema).max(64).optional(),
   instances: instanceConfigMapSchema.optional(),
   /** Loose on purpose: one bad server entry is skipped later, never fails the whole file. */
   mcpServers: z.record(z.string(), z.unknown()).optional(),
@@ -385,7 +385,7 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .optional(),
   }).optional(),
 }).transform(readDefaultAvatar);
-const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true, agentNetwork: true })
+const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true, agentNetwork: true, internalAddresses: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
@@ -405,7 +405,7 @@ export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigS
     publicUrl?: string;
     phone?: "ios" | "android";
   };
-  mcpServers?: Record<string, unknown>; agentNetwork?: AgentNetwork;
+  mcpServers?: Record<string, unknown>; agentNetwork?: AgentNetwork; internalAddresses?: InternalAddress[];
   language?: string; computerName?: string;
   xai?: { key?: string; url?: string };
   mistral?: { key?: string }; minimax?: { key?: string };
@@ -879,7 +879,7 @@ export function saveConfig(
     }
   }
   if (checkedPatch.newBotDefaults !== undefined) writeNewBotDefaults(disk, checkedPatch.newBotDefaults);
-  if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup; if (checkedPatch.agentNetwork !== undefined) disk.agentNetwork = checkedPatch.agentNetwork; // whole, so a dropped destination goes
+  if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup; if (checkedPatch.agentNetwork !== undefined) disk.agentNetwork = checkedPatch.agentNetwork; if (checkedPatch.internalAddresses !== undefined) disk.internalAddresses = checkedPatch.internalAddresses; // whole, so a dropped one goes
   if (checkedPatch.mcpServers !== undefined) {
     disk.mcpServers = jsonObjectSchema.parse(checkedPatch.mcpServers);
   }

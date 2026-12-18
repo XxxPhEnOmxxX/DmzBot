@@ -58,7 +58,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
   const mcpOAuth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") });
   const host = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => true, manages: (person: string) => managers.has(person), active: () => true, canChat: () => true, botOwner: () => ADA, bots: () => [] },
+    server: { available: () => true, manages: (person: string) => managers.has(person), active: () => true, mayConnect: () => true, canChat: () => true, botOwner: () => ADA, bots: () => [] },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => (CHATS[threadId] ? `member:${CHATS[threadId]}` : "team"), requester: (threadId) => CHATS[threadId] ?? null, turnActor: (threadId) => CHATS[threadId] ?? null, mint: () => "tok", mcpOAuth,
     botMcp: () => Object.fromEntries(Object.entries(cfg.mcpServers ?? {}).map(([name, raw]) => [name, { type: "http", ...(raw as object) } as McpServerSpec])),

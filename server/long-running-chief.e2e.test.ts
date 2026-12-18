@@ -598,7 +598,7 @@ it("tells the Chief a teammate's turn stalled, in the watchdog's words", () => c
     ["done", expect.stringContaining("STALL-FINAL")]]);
 }), hostTimeout(90_000));
 
-// Local block: in server mode the teammate's card is copied into the Chief's chat in place of the "Waiting on your approval" line.
+// Local block (replaced by the server version below): in server mode the teammate's card is copied into the Chief's chat in place of the "Waiting on your approval" line.
 it("lets a card hold only its own job: other jobs run beside it, or say once whose card they wait behind", () => localChiefJob(async (f) => {
   f.script(f.clive.id,
     { key: "G0", match: ["PHASE-G-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "SHIP-CHECK: run the test suite and say whether the export can ship." } }], reply: "G0: Mira is checking." },
@@ -640,6 +640,53 @@ it("lets a card hold only its own job: other jobs run beside it, or say once who
   await f.final(jobK, "K-FINAL");
   expect(f.child(jobK, f.mira.id, "CHANGELOG")).toMatchObject({ status: "completed", result: "CHANGELOG-RESULT: updated." });
   expect((await f.rows(jobG)).filter((name: string) => name.includes("@Mira"))).toEqual(["@Mira got your approval"]);
+  for (const threadId of [jobG, jobH]) expect((await f.rows(threadId)).filter((name: string) => name.startsWith("Queued for"))).toEqual([]);
+  expect((await f.rows(jobK)).filter((name: string) => name.startsWith("Queued for"))).toEqual([behind]);
+  expect(f.turns(f.clive.id).map((record: any) => record.planKey).sort()).toEqual(["G0", "G1", "H0", "H1", "K0", "K1"]);
+}), hostTimeout(90_000));
+
+it("on a server, lets a card hold only its own job: other jobs run beside it, or say once whose card they wait behind", () => chiefJob(async (f) => {
+  f.script(f.clive.id,
+    { key: "G0", match: ["PHASE-G-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "SHIP-CHECK: run the test suite and say whether the export can ship." } }], reply: "G0: Mira is checking." },
+    { key: "G1", match: [SETTLED, "PHASE-G-JOB"], reply: "G-FINAL: the export can ship." },
+    { key: "H0", match: ["PHASE-H-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "RELEASE-NOTES: draft the release notes." } }], reply: "H0: Mira is drafting." },
+    { key: "H1", match: [SETTLED, "PHASE-H-JOB"], reply: "H-FINAL: release notes drafted." },
+    { key: "K0", match: ["PHASE-K-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "CHANGELOG: update the changelog." } }], reply: "K0: Mira will update it." },
+    { key: "K1", match: [SETTLED, "PHASE-K-JOB"], reply: "K-FINAL: changelog updated." });
+  f.script(f.mira.id,
+    { key: "MG", match: ["SHIP-CHECK"], approve: { tool_name: "Bash", input: { command: "pnpm test" } }, reply: "SHIP-RESULT: tests pass.", replyIfDenied: "SHIP-RESULT: not run." },
+    { key: "MH", match: ["RELEASE-NOTES"], reply: "NOTES-RESULT: drafted." },
+    { key: "MK", match: ["CHANGELOG"], reply: "CHANGELOG-RESULT: updated." });
+  const jobG = await f.newJob("Ship check");
+  await f.say(jobG, "PHASE-G-JOB: ask Mira whether the export can ship.");
+  await expect.poll(() => f.child(jobG, f.mira.id, "SHIP-CHECK")?.threadId, { timeout: 20_000 }).toBeTruthy();
+  const cardThread = f.child(jobG, f.mira.id, "SHIP-CHECK").threadId;
+  // On a server the card is copied into the Chief's chat: the person answers it there.
+  const card = await f.openCard(jobG);
+
+  const jobH = await f.newJob("Release notes");
+  await f.say(jobH, "PHASE-H-JOB: have Mira draft the release notes.");
+  await f.final(jobH, "H-FINAL");
+  expect(f.child(jobH, f.mira.id, "RELEASE-NOTES")).toMatchObject({ status: "completed", result: "NOTES-RESULT: drafted." });
+  expect((await f.cards(jobG)).map((message: any) => message.card.answered ?? null)).toEqual([null]);
+
+  expect((await f.api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
+  const jobK = await f.newJob("Changelog");
+  await f.say(jobK, "PHASE-K-JOB: have Mira update the changelog.");
+  await expect.poll(() => f.child(jobK, f.mira.id, "CHANGELOG")?.status, { timeout: 20_000 }).toBe("queued");
+  const behind = 'Queued for @Mira behind your approval in “@Clive · work”';
+  await expect.poll(async () => (await f.rows(jobK)).filter((name: string) => name === behind).length, { timeout: 20_000 }).toBe(1);
+  const notice = (await f.messages(jobK)).find((message: any) => message.tool?.name === behind);
+  expect(notice.tool.ok).toBe(true);
+  expect(notice.threadRef).toMatchObject({ botId: f.mira.id, threadId: cardThread });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(f.child(jobK, f.mira.id, "CHANGELOG").status).toBe("queued");
+
+  await f.respond(f.clive.id, jobG, card, "allow");
+  await f.final(jobG, "G-FINAL");
+  await f.final(jobK, "K-FINAL");
+  expect(f.child(jobK, f.mira.id, "CHANGELOG")).toMatchObject({ status: "completed", result: "CHANGELOG-RESULT: updated." });
+  expect((await f.rows(jobG)).filter((name: string) => name.includes("@Mira"))).toEqual([]);
   for (const threadId of [jobG, jobH]) expect((await f.rows(threadId)).filter((name: string) => name.startsWith("Queued for"))).toEqual([]);
   expect((await f.rows(jobK)).filter((name: string) => name.startsWith("Queued for"))).toEqual([behind]);
   expect(f.turns(f.clive.id).map((record: any) => record.planKey).sort()).toEqual(["G0", "G1", "H0", "H1", "K0", "K1"]);

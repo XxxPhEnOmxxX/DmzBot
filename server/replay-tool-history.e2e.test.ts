@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import type { WireMessage } from "../shared/wire.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 
@@ -16,10 +15,10 @@ it("names earlier tool calls in a rebuilt session only when switched on", async 
       { name: "Bash", input: { command: "pnpm test", description: "INPUT_PREVIEW_ONLY" }, output: "RESULT_BODY 3 failed", ok: false },
       { name: "Read", input: { file_path: "/fixture/notes.md", limit: 40 }, output: "RESULT_BODY notes", ok: true },
     ]),
-  }, undefined, undefined, undefined, undefined, ["codex"]);
+  }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]) as any;
+    const result = await runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -27,7 +26,7 @@ it("names earlier tool calls in a rebuilt session only when switched on", async 
     const bot = (await control("new-bot", "--name", "Replay probe")).bot;
     const thread: string = bot.activeTaskId;
     const messages = async () =>
-      (await request(`/api/threads/${thread}/messages?limit=100`, {}, fixture.info.url) as { messages: WireMessage[] }).messages;
+      ((await fixture.api!("GET", `/api/threads/${thread}/messages?limit=100`)).body as { messages: WireMessage[] }).messages;
     const settled = async () =>
       expect((await control("wait", "--bot", bot.id, "--task", thread, "--timeout", "30")).status).toBe("settled");
     /** The text the provider received for the turn that just settled. */
@@ -36,10 +35,14 @@ it("names earlier tool calls in a rebuilt session only when switched on", async 
       evidence.push({ prompt: text });
       return text;
     };
+    // A server sends a resumed turn the parts of its instructions that changed since the last one (the Surface, the folder
+    // notes: it has no computer of the person's, and its shared folder is read-only) in leading system reminders. They are
+    // not a replay: what is left after them must be exactly the message.
+    const withoutInstructionNotes = (text: string) => text.replace(/^(?:<system-reminder>\n(?:These parts of your instructions changed|This part of your instructions changes)[\s\S]*?<\/system-reminder>\n\n)+/, "");
     const send = async (text: string) => {
       await control("send", "--bot", bot.id, "--task", thread, "--text", text);
       await settled();
-      return prompt();
+      return withoutInstructionNotes(prompt());
     };
     /** Rewind: edit the latest user message, which replays the surviving branch. */
     const rewind = async (text: string) => {
@@ -66,7 +69,7 @@ it("names earlier tool calls in a rebuilt session only when switched on", async 
     expect(off).toContain("User: FIRST_REQUEST run the tests");
     expect(off).not.toContain("[ran: ");
 
-    await request("/api/config", { method: "PATCH", body: JSON.stringify({ context: { replayToolHistory: true } }) }, fixture.info.url);
+    expect((await fixture.api!("PATCH", "/api/config", { context: { replayToolHistory: true } })).status).toBe(200);
 
     // On: the same replay, plus one line per earlier call, between the
     // request it followed and the reply it led to: the command that ran,
@@ -87,9 +90,9 @@ it("names earlier tool calls in a rebuilt session only when switched on", async 
     // An engine switched in mid-thread joins through the same replay: Codex
     // is told what each of Claude's three turns on this branch ran.
     const codex = (await control("models")).instances.find((item: any) => item.instanceId === "codex");
-    await request(`/api/bots/${bot.id}/tasks/${thread}`, { method: "PATCH", body: JSON.stringify({
+    expect((await fixture.api!("PATCH", `/api/bots/${bot.id}/tasks/${thread}`, {
       modelSelection: { instanceId: "codex", model: codex.models.options[0].id }, requireAvailableModel: true,
-    }) }, fixture.info.url);
+    })).status).toBe(200);
     await control("send", "--bot", bot.id, "--task", thread, "--text", "FOURTH_REQUEST carry on");
     await settled();
     // the harness's own record of what it sent that engine

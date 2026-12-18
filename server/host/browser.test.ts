@@ -216,16 +216,13 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true }).proxyConfigured).toBeUndefined();
   });
 
-  it("offers the owner's local-sites switch on a self-hosted server", () => {
-    const unavailable = { kind: "unavailable" as const, reason: "agent-browser is not installed", myChrome: false };
-    const { cfg, host } = setup("agent-browser", { server: true });
+  it("keeps the owner's local-sites switch and allow-list on a self-hosted server", () => {
+    const { cfg } = setup("agent-browser", { server: true });
     cfg.browserEngine = { engine: "agent-browser", egress: { localNetwork: true, allow: ["10.0.0.5"] } };
-    expect(host.engineSummary(unavailable).serverSites).toBe(true);
     expect(browserEgress.rules().localNetwork).toBe(true);
     expect(browserEgress.rules().allowed("10.0.0.5", 80)).toBe(true);
     const desktop = setup("agent-browser");
     desktop.cfg.browserEngine = { engine: "agent-browser", egress: { allow: ["10.0.0.5"] } };
-    expect(desktop.host.engineSummary(unavailable).serverSites).toBeUndefined();
     // The desktop's own default stays: its browsers reach the local network unless egress.localNetwork is false.
     expect(browserEgress.rules().localNetwork).toBe(true);
   });

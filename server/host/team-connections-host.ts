@@ -50,6 +50,9 @@ export interface ServerConnectionRules {
   /** Holds connectors.manage. */
   manages(person: string): boolean;
   active(person: string): boolean;
+  /** Holds connections.own now: without it no turn, screen, skill, routine or relay uses an account of their own, though
+   * what they saved stays saved and counts again the moment it comes back. */
+  mayConnect(person: string): boolean;
   canChat(person: string, botId: string): boolean;
   /** The bot's creator, or the person whose DmzBot it is. */
   botOwner(botId: string): string | null;
@@ -207,10 +210,11 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   };
   /** Why their connections don't serve this bot; null when they do. Security: in server mode a caller that doesn't name
    * the bot gets nothing. */
-  const blocked = (person: string, botId: string | undefined): "unavailable" | "inactive" | "no-bot" | "not-allowed" | null => {
+  const blocked = (person: string, botId: string | undefined): "unavailable" | "inactive" | "no-permission" | "no-bot" | "not-allowed" | null => {
     if (!rules) return null;
     if (!rules.available()) return "unavailable";
     if (!rules.active(person)) return "inactive";
+    if (!rules.mayConnect(person)) return "no-permission";
     if (!botId || !rules.canChat(person, botId)) return "no-bot";
     return people.allows(person, botId, rules.botOwner(botId)) ? null : "not-allowed";
   };
@@ -238,9 +242,10 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
 
   const lines = {
     /** Her own chat and her own request, but her connections don't serve this bot. */
-    blocked: (name: string, person: string, why: "inactive" | "no-bot" | "not-allowed") =>
+    blocked: (name: string, person: string, why: "inactive" | "no-permission" | "no-bot" | "not-allowed") =>
       `${nameOf(person)}'s own ${name} isn't used here. ${noWorkaround} Reply with this one line and nothing more about it: `
       + (why === "not-allowed" ? `"To use your ${name} with this bot, allow it in the Apps screen, under My connections. The bot's owner configures it."`
+        : why === "no-permission" ? `"You don't have permission to use connections of your own here. Ask an administrator."`
         : `"Your own ${name} can't be used here."`),
     /** No one's connections are used on this server now. */
     off: (name: string) =>

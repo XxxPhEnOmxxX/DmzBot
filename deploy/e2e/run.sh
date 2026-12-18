@@ -281,7 +281,7 @@ step "HTTPS comes back by itself whenever the server restarts without Caddy"
 # Caddy used to share the server's network, and stayed in the old, dead one after each of these, with 443 refused.
 (cd "$DIR" && sudo docker compose restart >/dev/null 2>&1) && healthy_again && through_caddy "docker compose restart"
 before=$(sudo docker inspect -f '{{.RestartCount}}' "$(cd "$DIR" && sudo docker compose ps -q dmz)")
-launcher=$(sudo docker top "$(cd "$DIR" && sudo docker compose ps -q dmz)" -eo pid,args | awk '/server-launcher/ { print $1; exit }')
+launcher=$(sudo docker top "$(cd "$DIR" && sudo docker compose ps -q dmz)" -eo pid,args | awk '/server-launcher/ && !seen++ { print $1 }')
 [ -n "$launcher" ] || fail "no server process to kill"
 sudo kill -9 "$launcher"
 sleep 5
