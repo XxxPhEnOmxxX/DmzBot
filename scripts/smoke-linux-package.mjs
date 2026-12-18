@@ -375,12 +375,6 @@ try {
         `packaged CUA descriptor did not record a clean shutdown: ${JSON.stringify(persistedConnection)}`,
       );
     }
-    const { readCuaConnection } = await import(
-      new URL("../dist-server/local-computer.js", import.meta.url)
-    );
-    if (readCuaConnection({ platform: "linux", userData }) !== null) {
-      throw new Error("packaged CUA descriptor remained usable after shutdown");
-    }
     try {
       process.kill(cuaRuntime.daemonPid, 0);
       throw new Error(`packaged CUA daemon remained alive after quit: ${cuaRuntime.daemonPid}`);
@@ -459,12 +453,6 @@ try {
       .map((name) => path.join(xdgConfig, name))
       .find((directory) => existsSync(path.join(directory, "cua-connection.json")));
     if (!userData) throw new Error("hard-death smoke could not locate the CUA descriptor");
-    const { readCuaConnection } = await import(
-      new URL("../dist-server/local-computer.js", import.meta.url)
-    );
-    if (readCuaConnection({ platform: "linux", userData }) !== null) {
-      throw new Error("stale hard-death CUA descriptor remained usable");
-    }
 
     let restartOutput = "";
     let restartResult = null;
@@ -538,9 +526,6 @@ try {
             throw new Error(`stale CUA runtime file survived restart: ${daemon.args[index + 1]}`);
           }
         }
-      }
-      if (readCuaConnection({ platform: "linux", userData }) !== null) {
-        throw new Error("CUA descriptor remained usable after restart shutdown");
       }
     } finally {
       await stopDetached(restart);

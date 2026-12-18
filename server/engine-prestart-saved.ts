@@ -30,7 +30,7 @@ const KEY = /^[\w-]{1,64}\|(?:[\w:-]{1,208})?$/;
 
 /** The bot's own MCP servers: their launch carries the person's own keys after the Vault lookup, in names and shapes no
  * pattern can know (NOTION_KEY, a database URL with its password, an x-api-key header), so a launch that mounts any is
- * never kept. Connected apps and this computer carry only DmzBot's own bearers, which become placeholders. */
+ * never kept. Connected apps carry only DmzBot's own bearers, which become placeholders. */
 const KEYED_SERVERS = ["custom"] as const;
 
 function mountsKeyedServer(input: string): boolean {

@@ -1,0 +1,101 @@
+# The edge of DmzBot on a company's VM (2026-12-12-09). This file is the only Caddyfile of the VM in the repository:
+# deploy/install.sh and deploy/update.sh write the server's own from it and the install's parameters (install.env), with
+# deploy/lib/caddyfile.sh, which writes each parameter in and leaves out the lines marked "only with ALLOWED_IPS" when the
+# list is empty. It needs the Caddy of deploy/caddy/Dockerfile, which has the WAF (coraza_waf) and the limit (rate_limit).
+#
+# The server listens only on loopback in its container and on two Unix sockets in the `edge` volume (compose.yaml). A
+# request on a socket is always a remote one to the server, which signs people in itself: Caddy adds no password.
+{
+	admin off
+	email {$ACME_EMAIL}
+	# Inside a handle block Caddy orders the directives itself: the WAF goes before the proxy.
+	order coraza_waf first
+	servers {
+		# No proxy is trusted: an X-Forwarded-For a client sends is never taken as its address (B2).
+		trusted_proxies static
+	}
+}
+
+(proxy) {
+	reverse_proxy unix//run/dmzbot/http.sock {
+		# The event stream goes out as each event comes.
+		flush_interval -1
+		# Compression is `encode`'s job: the server would compress its JSON on the socket otherwise.
+		header_up -Accept-Encoding
+	}
+}
+
+# The OWASP CRS, in the mode named: On blocks what matches it, DetectionOnly only writes it in Caddy's log (Q54).
+(waf) {
+	coraza_waf {
+		load_owasp_crs
+		directives `
+		Include @coraza.conf-recommended
+		Include @crs-setup.conf.example
+		Include @owasp_crs/*.conf
+		SecRuleEngine {args[0]}
+		`
+	}
+}
+
+{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip
+
+	route {
+		# only with ALLOWED_IPS: begin
+		@blocked not remote_ip {$ALLOWED_IPS}
+		respond @blocked 403
+		# only with ALLOWED_IPS: end
+
+		# Per IP, and a company behind one NAT address is one IP for everyone in it. The tight limit is only on the identity's
+		# public writes, what someone without a session can try again and again: sign-in and its code, recovery, unlock,
+		# accepting an invite and the setup links (server/identity/route-permissions.ts, PUBLIC_IDENTITY_POSTS). The server
+		# also limits sign-in per account. Every other request but the app's files has only a wide limit against floods:
+		# GET /api/identity/me and the pages come with every load of the app.
+		rate_limit {
+			zone identity_writes {
+				match {
+					method POST
+					path /api/identity/sign-in /api/identity/sign-in/code /api/identity/sign-in/code/resend /api/identity/links/check /api/identity/invites/accept /api/identity/recovery /api/identity/recovery/complete /api/identity/unlock /api/identity/email/confirm /api/identity/setup /api/identity/setup/smtp /api/identity/setup/code
+				}
+				key {remote_host}
+				events {$EDGE_AUTH_RATE_EVENTS}
+				window {$EDGE_AUTH_RATE_WINDOW}
+			}
+			zone flood {
+				match {
+					not path /assets/*
+				}
+				key {remote_host}
+				events {$EDGE_PAGE_RATE_EVENTS}
+				window {$EDGE_PAGE_RATE_WINDOW}
+			}
+		}
+
+		# The WAF by route (Q54). Off on the event stream, which stays open; on the app's files, the same for everyone; and
+		# on the health probe. Detection only on the API a session reaches. Blocking on the rest: sign-in, the hooks, the
+		# public reads and the pages.
+		@nowaf path /api/events /api/health /api/health/engines /assets/*
+		@detect {
+			path /api/*
+			not path /api/identity/* /api/brand
+		}
+		handle @nowaf {
+			import proxy
+		}
+		handle @detect {
+			import waf DetectionOnly
+			import proxy
+		}
+		# Hooks have their own secrets and sit outside any sign-in; the receiver routes on /hooks/<id>.
+		handle /hooks/* {
+			import waf On
+			reverse_proxy unix//run/dmzbot/hooks.sock
+		}
+		handle {
+			import waf On
+			import proxy
+		}
+	}
+}

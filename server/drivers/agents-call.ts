@@ -8,7 +8,7 @@ import { noCloudComputerNote } from "../../shared/team-setup.ts";
 import { peerName } from "../peer-roster.ts";
 import { callCardTool, CARD_TOOL_NAMES } from "./agents-call-cards.ts";
 import { callTriggerTool, TRIGGER_TOOL_NAMES } from "./agents-call-triggers.ts";
-import { catalogProfileFromEnv, fullInputSchema, SHARED_COMPUTER_TOOL_NAMES } from "./agents-catalog.ts";
+import { catalogProfileFromEnv, fullInputSchema } from "./agents-catalog.ts";
 import { harnessClientFromEnv } from "./agents-client.ts";
 import type { HarnessClient, Json } from "./agents-client.ts";
 import { memoryMovedText, memorySavedText, memorySearchText, threadReadText, threadsListText } from "./memory-search-text.ts";
@@ -25,7 +25,6 @@ import { callUsageLimitsTool, USAGE_LIMITS_TOOL } from "./agents-usage-tool.ts";
 import { callThreadPostTool, THREAD_POST_TOOL } from "./agents-thread-post-tool.ts"; import { callListThreadsTool, closedThreadText, LIST_THREADS_TOOL } from "./agents-list-threads-tool.ts"; import { callSetMainThreadTool, SET_MAIN_THREAD_TOOL } from "./agents-main-thread-tool.ts"; import { callRenameThreadTool, RENAME_THREAD_TOOL } from "./agents-thread-title-tool.ts"; import { callWorkflowTool, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts"; import { callChatFoldersTool, CHAT_FOLDERS_TOOL } from "./agents-chat-folders-tool.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { callCheckBackTool, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts";
 import { callBurstTool } from "./agents-burst-tool.ts";
-import { callComputerAskTool, COMPUTER_ASK_TOOL_NAMES } from "./agents-computer-ask-tool.ts";
 import { callMediaTool, MEDIA_TOOL_NAMES } from "./agents-media-tools.ts";
 import { callHostingTool, HOSTING_TOOL_NAMES } from "./agents-hosting-tools.ts";
 import { callDmzBotTool, DMZBOT_TOOL_NAMES } from "./agents-dmzbot-tools.ts";
@@ -219,20 +218,6 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (TRIGGER_TOOL_NAMES.has(name)) return callTriggerTool(name, args, context);
   if (WAIT_TOOL_NAMES.has(name)) return callWaitTool(name, args, context); if (CHECK_BACK_TOOL_NAMES.has(name)) return callCheckBackTool(args, context);
   if (name === USAGE_LIMITS_TOOL) return callUsageLimitsTool(context, args);
-  if (COMPUTER_ASK_TOOL_NAMES.has(name)) return callComputerAskTool(args, context);
-  // Second lock: with sharing off the catalog already omits these tools.
-  if (SHARED_COMPUTER_TOOL_NAMES.has(name) && !context.sharedComputers) {
-    return { text: "Computer sharing is turned off in this workspace. There are no shared computers to use.", isError: true };
-  }
-  if (name === "list_shared_computers") {
-    return { text: JSON.stringify(await api("/api/internal/shared-computers")) };
-  }
-  if (name === "shared_computer") {
-    const response = await api("/api/internal/shared-computers", { method: "POST", body: JSON.stringify(args) });
-    const result = response.result as Json;
-    if (Array.isArray(result?.content)) return { text: "", passthrough: result };
-    return { text: JSON.stringify(result) };
-  }
   if (name === "tool_result_read") {
     if (typeof args.id !== "string" || !/^r-[0-9a-f-]{36}$/.test(args.id) ||
       (args.offset !== undefined && (!Number.isSafeInteger(args.offset) || Number(args.offset) < 0))) {
@@ -375,8 +360,8 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (name === SET_MAIN_THREAD_TOOL) return callSetMainThreadTool(args, context); if (name === CHAT_FOLDERS_TOOL) return callChatFoldersTool(args, context);
   if (WORKFLOW_TOOL_NAMES.has(name)) return callWorkflowTool(name, args, context);
   if (name === "select_computer") {
-    if (args.surface !== undefined && (typeof args.surface !== "string" || !["auto", "cloud", "vm", "local", "browser"].includes(args.surface))) {
-      return { text: "Choose auto, cloud, vm, local or browser; omit surface to inspect connected choices.", isError: true };
+    if (args.surface !== undefined && (typeof args.surface !== "string" || !["auto", "cloud", "browser"].includes(args.surface))) {
+      return { text: "Choose auto, cloud or browser; omit surface to inspect connected choices.", isError: true };
     }
     const result = await api("/api/internal/computer/select", args.surface === undefined ? undefined : {
       method: "POST", body: JSON.stringify({ surface: args.surface }),

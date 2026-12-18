@@ -4,14 +4,13 @@ import type { ScenarioResult, StepResult, WorldSnapshot } from "../scorers/snaps
 import type { SendReceipt } from "../scorers/snapshot.ts";
 import { BaseWorld, type WorldContext } from "./base-world.ts";
 import { CoordinationWorld } from "./coordination-world.ts";
-import { LocalVmWorld } from "./local-vm-world.ts";
 
 /** Runs one scenario against a freshly booted real server and returns the
  * frozen evidence plus every assertion verdict. The world is torn down even
  * when a step fails, so a failing run still reports the steps that passed. */
 export async function runScenario(
   scenario: Scenario,
-  world: BaseWorld = scenario.world === "coordination" ? new CoordinationWorld() : new LocalVmWorld(),
+  world: BaseWorld = new CoordinationWorld(),
 ): Promise<ScenarioResult> {
   const startedAt = new Date().toISOString();
   const start = Date.now();

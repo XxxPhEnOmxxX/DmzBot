@@ -3,14 +3,19 @@ name: Server update e2e
 # deploy/update.sh on a stock ubuntu-24.04 runner, as a server's owner runs it: two builds of this checkout's server
 # image (v0.1.150 and v0.1.151, served from a registry on the runner; none was ever published), an update
 # to a stable record, a rollback on request, a new version that never answers and damages the data (rolled back, every
-# file as it was), and an update killed half-way (deploy/e2e/update.sh), on both install layouts. It talks to no
-# production service and publishes nothing.
+# file as it was), and an update killed half-way (deploy/e2e/update.sh), on both install layouts. update.sh checks the
+# signature of each image it moves to (deploy/lib/verify.sh), so the script signs them with a stand-in for cosign and shows
+# that an image nobody signed, or signed for another version, is refused. It talks to no production service and publishes
+# nothing.
 on:
   pull_request:
     paths:
       - deploy/update.sh
       - deploy/update-runner.sh
       - deploy/e2e/update.sh
+      - deploy/e2e/signing.sh
+      - deploy/e2e/test-cosign.sh
+      - deploy/lib/**
       - deploy/docker-compose.yml
       - Dockerfile
       - scripts/server-update-e2e.test.ts
@@ -38,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck -S warning deploy/update.sh deploy/update-runner.sh deploy/e2e/update.sh
+        run: shellcheck -x -S warning deploy/update.sh deploy/update-runner.sh deploy/lib/verify.sh deploy/e2e/update.sh deploy/e2e/signing.sh deploy/e2e/test-cosign.sh
       - name: Two versions of this checkout's server image, served from a registry on the runner
         # No release was ever published, so the two versions the e2e updates between are this checkout's build under two
         # tags: what the server reads (DMZ_APP_VERSION) and what update.sh reads (the version label) are all that differ.

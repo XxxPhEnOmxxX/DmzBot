@@ -15,7 +15,7 @@ import type { ProviderAuthenticationStart, ProviderAuthenticationStatus } from "
 import { ENGINE_LIST_REUSE_MS, ProviderRegistry } from "../harness/registry.ts";
 import { json, readBody } from "../harness/http.ts";
 import { ProviderAuthSessions } from "../provider-auth-sessions.ts";
-import { requiredScope, resolveRequestAuth, serviceAllowed, type RequestAuth } from "../request-auth.ts";
+import { resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
 import { SessionRegistry } from "../sessions.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
 import { appUpdateLock } from "../cli-updates.ts";
@@ -636,29 +636,27 @@ describe("the body a route reads", () => {
   });
 });
 
-describe("signing Claude in from this computer's terminal", () => {
+describe("the Claude sign-in a viewer is offered", () => {
   const dirs: string[] = [];
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
   /** The server's own request check in front of the routes, as the desktop app's server runs it. */
-  async function desktopServer(extra: Partial<InstanceRouteDeps> = {}) {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-claude-terminal-"));
+  async function desktopServer() {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-claude-viewer-"));
     dirs.push(dir);
     const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
-    const served = await serve({ env: {}, teamHomes: () => false, ...extra }, (req, url) =>
+    const served = await serve({}, (req, url) =>
       resolveRequestAuth(req, { sessions, cookieName: "dmz_session", streamPath: "/api/events", url, loopbackMutationToken: "owner-token" }).auth);
-    const opened: string[] = [];
-    Object.assign(served.registry.get("a")!, { openSignInTerminal: async () => { opened.push("a"); } });
     const send = (method: string, path: string, headers: Record<string, string> = {}) => fetch(`${served.base}${path}`, {
       method, headers: { "content-type": "application/json", ...headers }, ...(method === "GET" ? {} : { body: "{}" }),
     });
-    return { ...served, sessions, opened, send };
+    return { ...served, sessions, send };
   }
   const owner = { "x-dmzbot-desktop-owner": "owner-token" };
 
-  it("tells the desktop app at this computer to use the terminal, and anyone else the steps in the page", async () => {
+  it("is the two steps for every viewer, the desktop app at this computer included", async () => {
     const { send, sessions } = await desktopServer();
-    expect(await (await send("GET", "/api/instances", owner)).json()).toMatchObject({ claudeSignIn: "terminal" });
+    expect(await (await send("GET", "/api/instances", owner)).json()).toMatchObject({ claudeSignIn: "in-app" });
     const admin = sessions.issue({ label: "Laptop", scopes: ["admin", "client"] });
     const member = sessions.issue({ label: "Phone", scopes: ["client"] });
     expect(await (await send("GET", "/api/instances", { authorization: `Bearer ${admin.token}` })).json()).toMatchObject({ claudeSignIn: "in-app" });
@@ -669,60 +667,9 @@ describe("signing Claude in from this computer's terminal", () => {
     expect((await send("GET", "/api/instances", { ...owner, "x-forwarded-for": "203.0.113.9" })).status).toBe(401);
   });
 
-  it("is never the terminal where each person signs in on their own, nor for a phone", async () => {
-    const { send } = await desktopServer({ teamHomes: () => true });
-    expect(await (await send("GET", "/api/instances", owner)).json()).toMatchObject({ claudeSignIn: "in-app" });
-    const phone = await serve({ env: {}, teamHomes: () => false }, { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" });
+  it("is the two steps for a phone", async () => {
+    const phone = await serve({}, { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" });
     expect(await phone.call("GET", "/api/instances")).toMatchObject({ claudeSignIn: "in-app" });
-  });
-
-  it("opens the terminal only for the desktop app at this computer, then reads the engine again", async () => {
-    const { send, sessions, opened, probesAfterList, fake } = await desktopServer();
-    const admin = sessions.issue({ label: "Laptop", scopes: ["admin", "client"] });
-    const refused = await send("POST", "/api/instances/a/auth/terminal", { authorization: `Bearer ${admin.token}` });
-    expect(refused.status).toBe(403);
-    expect(((await refused.json()) as { error: string }).error).toMatch(/only in the .* app on the computer it runs on/);
-    expect((await send("POST", "/api/instances/a/auth/terminal", { "x-dmzbot-companion": "1", ...owner })).status).toBe(403);
-    expect(opened).toEqual([]);
-    await probesAfterList().catch(() => {});
-    const before = fake.probes.length;
-    const done = await send("POST", "/api/instances/a/auth/terminal", owner);
-    expect(done.status).toBe(200);
-    expect(await done.json()).toEqual({ ok: true });
-    expect(opened).toEqual(["a"]);
-    await send("GET", "/api/instances", owner);
-    expect(fake.probes.length).toBe(before + 1);
-    expect((await send("POST", "/api/instances/nope/auth/terminal", owner)).status).toBe(404);
-  });
-
-  it("answers whether the terminal sign-in finished with the cheap read alone, and reads the engines again once it has", async () => {
-    const { send, sessions, registry, fake, probesAfterList } = await desktopServer();
-    let signedIn = false, reads = 0;
-    Object.assign(registry.get("a")!, { readTerminalSignIn: async () => { reads++; return signedIn; } });
-    await probesAfterList().catch(() => {});
-    const before = fake.probes.length;
-    expect(await (await send("GET", "/api/instances/a/auth/terminal", owner)).json()).toEqual({ signedIn: false });
-    await send("GET", "/api/instances", owner);
-    expect(fake.probes.length).toBe(before);
-    signedIn = true;
-    expect(await (await send("GET", "/api/instances/a/auth/terminal", owner)).json()).toEqual({ signedIn: true });
-    await send("GET", "/api/instances", owner);
-    expect(fake.probes.length).toBe(before + 1);
-    expect(reads).toBe(2);
-    const admin = sessions.issue({ label: "Laptop", scopes: ["admin", "client"] });
-    expect((await send("GET", "/api/instances/a/auth/terminal", { authorization: `Bearer ${admin.token}` })).status).toBe(403);
-    expect(reads).toBe(2);
-  });
-
-  it("says so for an engine that does not sign in with a terminal", async () => {
-    const { send, registry } = await desktopServer();
-    delete (registry.get("a") as { openSignInTerminal?: unknown }).openSignInTerminal;
-    expect((await send("POST", "/api/instances/a/auth/terminal", owner)).status).toBe(400);
-  });
-
-  it("is an admin's route, outside a shared server's service routes", () => {
-    expect(requiredScope("POST", "/api/instances/claude/auth/terminal")).toBe("admin");
-    expect(serviceAllowed("POST", "/api/instances/claude/auth/terminal")).toBe(false);
   });
 });
 

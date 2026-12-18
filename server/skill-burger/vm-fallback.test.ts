@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { workflowSchema } from "../../shared/skill-burger/format.ts";
-import { containerExec, perBotLocalVmTarget } from "../container-computer.ts";
+import { containerExec } from "../container-computer.ts";
 import { createExecutors, shellQuote, type ExecutorContext } from "./executors.ts";
 import { startRun } from "./runner.ts";
 
@@ -55,7 +55,7 @@ describe("a Skill Burger's VM command fallback", () => {
   it("does not repeat a command when the VM client fails after the command ran", async () => {
     const h = harness(async (command, execute) => {
       try {
-        await containerExec(perBotLocalVmTarget("b"), command, {
+        await containerExec({ containerName: "dmzbot-vps-b" }, command, {
           runtime: "docker",
           exec: async (_runtime, args) => {
             await execute(args.at(-1)!);

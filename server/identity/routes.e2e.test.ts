@@ -213,6 +213,10 @@ describe("what a stranger sees", () => {
   it("answers health with ok alone, and a descriptor without the version", async () => {
     const stranger = new Browser();
     expect((await stranger.get("/api/health")).body).toEqual({ ok: true });
+    // Byte for byte: deploy/install.sh holds the HTTPS answer through Caddy to exactly this text (Q235).
+    let raw = "";
+    for await (const chunk of await stranger.open("GET", "/api/health")) raw += chunk;
+    expect(raw).toBe('{"ok":true}');
     const descriptor = (await stranger.get("/.well-known/dmzbot/environment")).body;
     expect(Object.keys(descriptor).sort()).toEqual(["capabilities", "environmentId", "label"]);
     expect(descriptor.capabilities).toEqual({ remoteSessions: true, identity: true });

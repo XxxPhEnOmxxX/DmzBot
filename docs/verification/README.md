@@ -117,6 +117,11 @@ Once `pnpm dev:seed` has run, `pnpm dev` with that `DMZ_DATA_DIR` uses this
 server-mode proxy even when the server runs in local mode. To go back, delete
 `dev-session.json` from that folder.
 
+**A company's install.** [Company install on a real VM](company-install.md)
+is the check by hand of the installer, its edge, backup and restore on a real
+VM with a real domain and a test release, before the first client. The e2e in
+Actions proves the rest on a runner.
+
 ## Drive
 
 Use only mapped, tested commands:
@@ -273,13 +278,6 @@ The [page health and recorded browser steps check](browser-steps.md) drives the
 real engine against a fixture page with failing requests and page errors, and
 reads the recorded steps back through the server.
 
-The [Local VM resume fixture](local-vm-resume.md) checks idle stop, restart
-recovery, guarded resume and the stopped-to-ready Computer panel flow.
-
-The [local computer launch regression](local-computer-launch.md) starts the
-host CUA gate through real Electron in a disposable home, without opening the
-desktop app or controlling the user's computer.
-
 The [remote desktop viewer fixture](desktop-viewer.md) checks the bundled
 noVNC page, authenticated WebSocket proxy, desktop input, reconnect and logout
 against an isolated server, synthetic desktop and VPS SSH forward.
@@ -397,9 +395,6 @@ flow, credential rotation, account ownership, and native Responses routing.
 The [mention fixture](mentions.md) checks candidate selection, composer highlighting,
 sent mentions, multiline scrolling and responsive wrapping in real chat views.
 
-The [Group and Goal Local VM recipe](group-local-vm.md) checks per-speaker
-desktop routing, cancellation, and computer authority cleanup.
-
 ## Evidence
 
 The [Gemini speech fixture](gemini-speech.md) checks write-only credentials,
@@ -413,15 +408,10 @@ The [persistence responsiveness benchmark](persistence-performance.md) measures
 synthetic message/log bursts and history scans, with isolated chat, visibility
 and packaged-worker checks. It is not a production capacity qualification.
 
-The [Japanese desktop font recipe](japanese-desktop.md) checks real Firefox and
-XFCE glyph rendering in disposable managed desktops, including fresh recreation.
 
 The optional [Podman full-stack acceptance recipe](podman-self-hosting.md)
-checks the Compose deployment with a fresh home, fake engine, and two desktops.
-It includes workspace ownership, persistence, and proxy authentication checks.
-
-The [Podman Firefox sandbox recipe](podman-firefox.md) checks the capability set a
-managed desktop keeps so Firefox can start, with before/after acceptance evidence.
+checks the Compose deployment with a fresh home and fake engine, through
+the web proxy and one chat turn.
 
 The [Hetzner launch record](hetzner-launch-2026-09-07.md) is a dated self-hosting
 run on a disposable VPS: what passed, what was corrected, and what it does not prove.

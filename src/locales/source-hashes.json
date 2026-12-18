@@ -13649,7 +13649,13 @@
       "serverError.bot.usedByOthers": "9a0c19c0aff5711d6810a74ee715d28ae65d561b13caf7f03e8d8daf6ef247bf",
       "serverError.mailbox.ownOnly": "bc99f28cae123a38f3c42a2674ed1d0090e59eca4b9d656590bd34828f0fed42",
       "email.yours": "94de27eed56d69db4ca338c84a3de83195bd161e74f3097fb72e9ca21652b386",
-      "email.legacy": "c6a577eacb77ae6c7411b77ae6e96d0c3cf0688856ba856c84c6dfc6ad97e00b"
+      "email.legacy": "c6a577eacb77ae6c7411b77ae6e96d0c3cf0688856ba856c84c6dfc6ad97e00b",
+      "server.disk.warnTitle": "8c831e59dfd4b3886a0d59fe30e11bacc0203832297ca0a91eaf83b1dd6c6539",
+      "server.disk.warnBody": "94d0bd69a6c1590154363b6ae2fcb35d50a4758d8a31f1d311e19b9c9bbd30b3",
+      "server.disk.fullTitle": "d9cf0a1821fd7e866040cd65408c5cb2d0b711271e7cd9ae6def8793b7748492",
+      "server.disk.fullBody": "8022933c8a17bd0487c17d9312f86a30ec3001f8c0a5c3ccf981cb70bb5b8043",
+      "notifications.status.disk": "340e0cf3bfa8d23dad5fa37503e9491fd6e5e8c99cc801849be39cb10a44ad9f",
+      "serverError.disk.full": "d8778c486363e12b11d150cdbfdfa91d99a17bf7b16c2feb4f995869177b4044"
     }
   }
 }

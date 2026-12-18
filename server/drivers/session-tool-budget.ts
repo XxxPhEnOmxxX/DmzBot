@@ -28,7 +28,7 @@ export const UNKNOWN_LIST_RESERVE = 8_000;
 /** Servers every session lists in full: DmzBot's own and the connected apps. The rest may be served through a search. */
 export const CORE_SERVERS: ReadonlySet<string> = new Set(["agents", "computer", "browser", "composio", OWN_APPS_SERVER]);
 
-const RELAY = /(?:^|[\\/])(?:connector-proxy|mcp-gate|mcp-remote-proxy|local-computer-proxy|container-mcp|vps-container-mcp)\.[jt]s$/;
+const RELAY = /(?:^|[\\/])(?:connector-proxy|mcp-gate|mcp-remote-proxy|vps-container-mcp)\.[jt]s$/;
 /** The tool names the native CLI accepts, as `mcp_<server>_<tool>`. */
 const CLI_TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 

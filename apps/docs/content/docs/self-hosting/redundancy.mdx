@@ -20,7 +20,7 @@ Everything is under the server's home: its own folder (`.dmzbot`) and the engine
 
 | Install | Folder to copy | The server's own folder inside it |
 |---|---|---|
-| [Installer](/docs/self-hosting/deploy-vps#quick-start-one-command-on-your-own-domain) | `/opt/dmzbot/data` | `.dmzbot` |
+| [Installer](/docs/self-hosting/deploy-vps) | `/opt/dmzbot/data` | `.dmzbot` |
 | npm service (unavailable today: the project publishes no npm package), user `dmzbot` | `/home/dmzbot` | `.dmzbot` |
 
 Most of it is ordinary files. Three are SQLite databases the server keeps open and writes all the time, in WAL mode: `messages.db`, `runtime.db` and `bursts.db`. Their newest changes sit in the `-wal` file beside each until SQLite folds them in. **Do not copy these files with `rsync` or `cp` while the server runs.** In our test, a plain copy of `messages.db` taken while the server ran was missing every message still in the WAL file. SQLite's own `VACUUM INTO` makes a complete, consistent copy while the server keeps writing.

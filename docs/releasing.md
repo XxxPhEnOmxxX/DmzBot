@@ -3,9 +3,12 @@
 A release is assembled by hand and left as a **draft prerelease**; a person
 publishes it ([ADR 0009](architecture/decisions/0009-release-manual-em-rascunho.md)).
 It carries the Windows installer (`DmzBot-<version>-setup.exe` and the
-byte-identical `DmzBot-setup.exe`) and `SHA256SUMS.txt`. The server image is
-published to `ghcr.io/xxxphenomxxx/dmzbot` only when the release is published,
-and only from a private repository. There is no macOS or Linux desktop build,
+byte-identical `DmzBot-setup.exe`), the provisioning package for a company's VM
+(`dmzbot-deploy-<version>.tar.gz` and its cosign signature
+`dmzbot-deploy-<version>.tar.gz.sigstore.json`) and `SHA256SUMS.txt`. The
+server image and the VM's edge are published to `ghcr.io/xxxphenomxxx/dmzbot`
+and `ghcr.io/xxxphenomxxx/dmzbot-caddy` only when the release is published, and
+only into private packages. There is no macOS or Linux desktop build,
 no npm package in the release, no mirror repository and no update feed: the
 desktop and the server update by hand (`UPDATE_SOURCE` is `none`).
 
@@ -26,22 +29,28 @@ desktop and the server update by hand (`UPDATE_SOURCE` is `none`).
      [CI job selection](ci.md#main-and-releases));
    - builds the Windows installer and proves the packaged server, its browser
      and that the package has no `app-update.yml`;
-   - builds the server image through `docker.yml` and proves the server, the
-     UI, the browser and the sandbox in it, without publishing;
+   - builds the server image and the edge image through `docker.yml` and
+     proves the server, the UI, the browser and the sandbox in it, without
+     publishing;
+   - packs the provisioning package (`scripts/pack-deploy.sh`), signs it with
+     cosign as `release.yml` at the ref it runs from, and checks that signature;
    - creates or updates the draft `v<version>`, marked prerelease, uploads the
-     installers and `SHA256SUMS.txt`, and checks the uploaded bytes.
+     installers, the package, its signature and `SHA256SUMS.txt`, and checks
+     the uploaded bytes.
 
    It needs no secret. A re-run keeps notes edited on the draft and replaces
    its files. `ship_without_ci` skips the CI wait, for emergencies only.
 4. **Review the draft** on GitHub: install `DmzBot-setup.exe` on Windows with
    throwaway data and check that the app opens and shows the version
    (`.claude/skills/windows-release/SKILL.md`).
-5. **Make the repository private, then publish the draft.** Publishing creates
-   the tag and starts `docker.yml`'s `publish` job, which refuses to log in to
-   GHCR while the repository is public or its visibility cannot be read. That
-   check protects the image only: GitHub lets anyone with write access publish
-   the draft while the repository is public, which exposes the installer.
-   Do not.
+5. **Publish the draft.** Publishing creates the tag and starts `docker.yml`'s
+   `publish` job. It pushes both images by digest, describes each with an
+   SBOM, scans it (a critical vulnerability with a fix fails the job), and only
+   then signs it with cosign as `docker.yml` at the release's tag, with the
+   SBOM attached. It refuses to log in to GHCR, and again to sign, unless both
+   packages are private (`scripts/ghcr-private.sh`). An image that fails after
+   the push stays unsigned, and a VM never starts an unsigned image. The first
+   time, prepare the two packages first (below).
 6. Once published, add the notes to the Announcements list with
    `node scripts/release-notes-feed.mjs <version> <notes.md> --date <publishedAt>`
    and merge that change ([Announcements](announcements.md#what-each-release-brought)).
@@ -51,6 +60,20 @@ signed-in GitHub user can download it.
 
 The docs changelog (`apps/docs`) lists published, non-prerelease releases of
 this repository and caches them for five minutes.
+
+### Before the first publish: the two image packages
+
+The repository is public; its images are not. A package that the first push
+created would get a visibility nobody chose, so the `publish` job refuses a
+package it cannot read yet. Once, before the first release is published:
+
+1. With a classic token that has `write:packages`, push any small image as
+   `ghcr.io/xxxphenomxxx/dmzbot:placeholder` and as
+   `ghcr.io/xxxphenomxxx/dmzbot-caddy:placeholder`. A package pushed from the
+   command line starts private.
+2. In each package's settings, check that it is **Private**, and under
+   **Manage Actions access** add this repository with the **Write** role.
+3. Delete the token if it was made only for this.
 
 ## Data format and rollback
 

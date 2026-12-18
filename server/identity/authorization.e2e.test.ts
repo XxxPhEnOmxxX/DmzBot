@@ -67,7 +67,7 @@ describe("one permission, one area", () => {
 
   it("refuses a WebSocket upgrade without the permission before the handshake", async () => {
     const cookie = server.cookieFor([]);
-    const { status, body } = await server.answer("GET", "/api/desktop-viewer/local/shared/websockify", cookie, { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" });
+    const { status, body } = await server.answer("GET", "/api/desktop-viewer/vps/bot-x/websockify", cookie, { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" });
     expect([status, body.code]).toEqual([403, "permission"]);
   });
 

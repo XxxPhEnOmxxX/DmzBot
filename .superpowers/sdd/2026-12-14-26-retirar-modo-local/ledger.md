@@ -1118,6 +1118,71 @@ Branch `dev/2026-12-14-26-p4a-lote-a`, saída da `main` em `795fedeb17`. Commits
 - `third_party/openmausbot/NOTICE:115` ainda cita `server/meetings/meetbot.ts`; atribuição de licença, não mexi.
 - Sobras sem efeito: a pasta `meetings` em `perf/disk-categories.ts`, o sinônimo "meetings" em `app-settings/registry-bots.ts`.
 
+## Lote C — passo 4a, tarefas 4a.4 (empréstimo, MCP emprestado, VM local) e 4a.7 (CUA, voz, computador local, login Claude in-app)
+
+Branch `dev/2026-12-14-26-p4a-lote-c`, saída da `origin/main` depois do #121. Executora: exec-lote-c; quatro subagentes em paralelo no mesmo worktree (empréstimo, VM local/container, computador local/CUA, login Claude), junção e `server/index.ts` comigo.
+
+### Antes de apagar (testes novos, verdes na main)
+
+- Commit `16773210fd` (`server/identity/computer-mount.e2e.test.ts`, 7/7): turno de sala com VPS recebe `computer`; computador do time (o `take` de Ada pausa Bia); `GET /api/desktop-viewer/vps/<botId>` responde 409; `GET /api/instances` devolve `claudeSignIn: "in-app"`.
+- Teste que nasce vermelho e fica verde com a retirada (mesmo arquivo): bot com `computer` `"vm"` ou `"local"` roda sem a ferramenta `computer` e o prompt diz "bots can't use this computer on this system" (`it.each`).
+- Teste de lacuna em `server/config.test.ts`: MCP salvo com `runsOn` nunca roda neste servidor (`customMcpServers`), no lugar do `lent-mcp.test`.
+
+### O que saiu (`git diff --cached --diff-filter=D`)
+
+Empréstimo: `lent-computers`, `lent-mcp`, `lent-screen-guidance`, `shared-computers`, `shared-computer-control`, `routes/shared-computers`, `own-server-lending-refusal`, `routine-lending(-run)`, `browser/lent-chrome`, `computer-asks`, `drivers/agents-computer-ask-tool`, `host/lending-handoff-answers.test`, `self-hosted-lent-pc.e2e`, `testing/lent-online-clock-hooks.mjs`, `scripts/verify-{lend-automatically,windows-lend}`, `testing/lend-automatically-preview.tsx`.
+VM local/container: `container-mcp`, `container-host-path`, `container-runtime-probe`, `podman-machine`, `local-vm-*` (15 arquivos), `group-local-vm.e2e`, `phone-shared-vm.e2e`, `openai-compat-vm.e2e`, `evals/runners/local-vm-world(.test)`, os três cenários `lazy-*` do eval, `scripts/verify-{group-vm,ios-local-vm,japanese-desktop,podman-firefox,local-vm-resume}`, cinco recipes em `docs/verification`.
+Computador local/CUA/login: `local-computer(.test)`, `local-computer-proxy(.test)`, `desktop-computer(.test,.e2e)`, `host-files(.test,.e2e)`, `host-file-tools`+`host-file-modes.test`, `drivers/chat-host-computer(.test)`, `your-computer-consent(.test)`, `testing/your-computer.ts`, `host-lazy-claim.e2e`, `claude-sign-in-viewer(.test)`.
+
+### O que ficou reduzido, e por quê
+
+- `host/shared-vm-control`: é a chave de controle do computador de nuvem do time (`take`/`release`/`snapshot`); só saiu a parte de VM local. (desvio aceito)
+- `host/cloud-lending-turns`: fica o registro de turnos de sala (`roomRun` alimenta `host/acting-person`). (aceito)
+- `cloud-lending`: mantém `answeredByPerson`, `createCloudRoutineAuthors`, `ownerOnlyConversation`, `cloudHomeLendingRefusal` e os tipos até o lote D (`host/phones`, `phones/owner` usam). (aceito)
+- `routes/phones.ts` recebeu `responseGone` (era de `routes/shared-computers`). (aceito)
+- `container-computer`: `Runtime="docker"`, `cuaExecArgs`, `containerExec`, `VM_WORKSPACE_GUEST` — o VPS usa. `container-isolation`: `desktopCapArgs`, `dockerSecurityIsHardened`. `desktop-updates`: só `vpsDesktopOutdated`. `routes/desktop-viewer`: só `vps/`.
+- `local-computer-guidance`: só `PLAIN_WORDS`; `auto-vm-claims` fica (Boat e VPS usam) sem `localVm` nem o ramo "a pessoa disse não".
+- `integrations.localComputer` fica: é a vaga única de todos os computadores (VPS, Boat, time).
+- `server/testing/group-local-vm-hooks.mjs` mantém o nome (cinco e2e e um comentário em `turn-watchdog.ts` o citam) e só traz as costuras de relógio/stall/watchdog; sem o mock de container.
+- `request-auth`: tiradas as 8 regras `feature:`; os campos `sharedComputers`/`perBotLocalVm` ficam como encanamento sem efeito. `agents-turn`/`CatalogProfile`/`environment`: flag `sharedComputers` sem efeito até o passo 5.
+- Rotas: `/api/local-computer/*` e `/api/shared-computers/*` continuam nomeadas pela interface web (`src/`, sai no passo 7) e por `/api/local-computer/interrupt` (vivo em `routes/bot-lifecycle.ts`): ficam na tabela (`bots.trust` e `off`). Saíram da tabela as rotas `bots/:id/local-computer/*`, `internal/shared-computers`, `lent/mcp/*` e `computer-asks`.
+
+### Mudanças de comportamento (intencionais)
+
+- Bot gravado ou enviado com `computer` `"vm"`/`"local"`: o enum fica, o turno NÃO falha; roda sem `computer` e o prompt traz `retiredPlaceNote`. Provado pelo teste `it.each` acima.
+- `select_computer` só oferece `auto`, `cloud`, `browser`; `surface` não fala mais de "Local VM" nem de "This computer". Arquivo na máquina da pessoa: `ownFilesSentence` manda anexar (antes mandava trocar para "This computer", que não existe no servidor).
+- `vm_exec` sem VPS: 409 `no_vm_for_turn` ("You have no Self-hosted VPS desktop in this turn…"). Perdeu a nota `failedOnHostPath`, que só vinha da VM local.
+- `claudeSignIn` é sempre `"in-app"`; sem rotas `auth/terminal`.
+- Escolha de computador (`selectableComputers`): só `cloud` e `browser`.
+
+### Coberturas que saíram (não repostas, ou repostas por outro teste)
+
+- e2e de VM eram os únicos a exercitar: continuação/cancelamento do `select_computer`, Cloud do próprio falante em canal, liberação após stall/timeout, mensagem de fila de espera, remoção de pedidos de login ao apagar bot/sala/conversa. Os caminhos de VPS/Boat têm os testes de `vps-*`, `computer-mount.e2e` e `managed-desktop-cleanup` (ajustado: sem `vmLeases`/`yourComputerAsks`).
+- `host-lazy-claim.e2e` (gate com espera/pessoa segurando/consent; só rodava fora de Linux), "records future auto pins" e "mounts the VM" em `surface-pins.e2e`, testes darwin de computador compartilhado/CUA em `independent-threads-api`, `saved-login`, `session-credentials`, `long-running-chief`, `runtime-roots` (T7), `room-roots` (R5). Sugestão de reposição: bot Auto + VPS, primeira chamada de tela grava pin `cloud` automático, em `computer-mount.e2e`.
+- Invariantes de segurança cujo teste saiu: empréstimo (rotas `off` e ausência de `lender`: `internal-route-permissions.test`, `route-gate.test`); `lent-mcp` (lacuna do `runsOn`, coberta acima); terminal só no app de mesa (`claudeSignIn` sempre in-app); gate do computador da pessoa (`computerCallGate` segue para VPS/Boat/time).
+
+### Cruzamentos
+
+- Lote B: `routes/computers`, `memory-dream.test`, `own-home.e2e`, `cloud-owner-lines`, e uma entrada em `bot-link/far-side.ts:80` (`POST /api/internal/shared-computers`) tirada por causa da catraca de rotas internas.
+- Lote D: `cloud-lending` (juiz), `host/phones`, `phones/owner`, `secret-cards`, `bot-patch`.
+- Lote E: `device-links.test`.
+
+### Verificação
+
+- Base antes de editar (25 arquivos da linha C): 635 passaram, 21 pulados, 2 falhas, ambas em `surface-pins.e2e` ("mounts the VM…", apagado, e "preserves pre-provenance user pins…", timeout de 20 s).
+- `surface-pins.e2e` "preserves pre-provenance user pins…" continua em timeout (20 s): já falhava na base, não é do lote.
+- Typecheck do servidor, `oxlint --deny-warnings`, `i18n:check`: limpos. Catracas e testes de scripts: verdes, menos `deploy-update-podman` e `update-runner` (falham por rodar como root na VM; não têm relação com o lote).
+
+### Resultado final do lote C
+
+- Commits (partindo de `16773210fd`): `0ebc44c99d` empréstimo, `7bf9e5ba97` VM local/container, `82029ed4e1` computador local, CUA, voz e login Claude (com `index.ts` e a junção). As duas primeiras não compilam sozinhas (o `index.ts` só muda na terceira); a terceira compila.
+- `server/index.ts`: 14504 → 13857 linhas. Diff contra a `origin/main`: 340 arquivos, +1436 −27221.
+- Verde: typecheck do servidor, `oxlint --deny-warnings`, `i18n:check`; catracas e testes de `scripts/` (menos `deploy-update-podman` e `update-runner`, que falham por rodar como root); lote de e2e (`surface`, `computer-mount`, `room-roots`, `runtime-roots`, `session-credentials`, `saved-login`, `long-running-chief`, `index-11/12/4`, `config`, `own-home`, `request-auth*`, `authorization.e2e`, `tool-scope.e2e`) e 328 arquivos de unidade da linha C: 4540 passaram.
+- Falhas que não são do lote: `server/drivers/chat-direct-mcp.test.ts:86` (compara `/usr/bin/node` com `process.execPath`, que nesta VM é `/usr/bin/node`); `surface-pins.e2e` "preserves pre-provenance user pins…" (timeout de 20 s, já na base).
+- Dívida que fica: `scripts/control-dmz.ts` mantém o parâmetro posicional `localVm` de `launchVerificationServer` (tirá-lo desloca todos os chamadores); `deploy/podman/install.sh` ainda oferece `--local-vm` (sem efeito agora; mexer pede teste de deploy no passo 5); `bot-box/env.ts` (nomes `DMZ_HOST_FILES`, `DMZ_CUA_*`, `DMZ_CLAUDE_SIGN_IN`); `routes/bots-create.ts` dep `newBotComputer`; `drivers/claude-sign-in.ts` (`openSignInTerminal`/`readTerminalSignIn` sem chamador); `request-auth.ts` marca `desktopViewer` sem consumidor; `companion/test/routes.test.ts:516,597` e `place-proxy.test.ts:663` citam `auth/terminal` e `claudeSignIn:"terminal"`.
+- Mudança do teste `tool-scope.e2e` "preview": a prévia da tela do computador local saiu, passou a conferir a prévia do prompt, que também recusa (409 "tool selection is invalid") com a seleção corrompida.
+
+
 ## Passo 4a, lote B (branch `dev/2026-12-14-26-p4a-lote-b`, saída da `main` em `97dbe4d680`)
 
 Commits: `9ae48d9d34` (teste novo, nasce verde) e um por folha: envio e mudança de bot, elo entre bots e lugares, importação de setup, backup do workspace. Executado por quatro subagentes, um por folha, com escopos de arquivo fechados (o usuário pediu paralelizar em 18/12 ~01:00, memória `paralelizar-mudancas-entre-agentes`); eu fiquei com `server/index.ts`, `bundle-server.mjs`, `route-permissions`, catracas, `ci-scope` e a junção.

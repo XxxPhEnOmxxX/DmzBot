@@ -247,7 +247,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await fx.create(undefined, { FAKE_CLAUDE_TOOL_CALLS: screenCalls() });
     const mount = { command: process.execPath, args: ["fixture-screen"], env: {} };
     await fx.instance.adapter.sendTurn({ threadId: "t-own-screen", text: "look at the screen",
-      integrations: { localComputer: { ...mount, scope: "local-computer" }, browser: mount } });
+      integrations: { localComputer: mount, browser: mount } });
     await fx.recorder.until((e) => e.type === "turn.completed");
     expect(fx.recorder.events.filter((e) => e.type === "item.completed" && e.itemType === "assistant_image")).toEqual([
       expect.objectContaining({ data: "Y3VzdG9t", fromTool: true }),

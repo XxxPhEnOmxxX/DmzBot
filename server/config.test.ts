@@ -20,11 +20,7 @@ import { cacheUntilConfigChanges,
   isValidSshAlias,
   loadBrowserProfileIdAliases,
   loadConfig,
-  localVmIdleTimeoutMinutes,
-  localVmMaxInstances,
-  localVmMode,
   parseConfigPatch,
-  perBotLocalVmLimitProblem,
   parseStoredConfig,
   persistableInstanceConfigs,
   roomTurnTimeoutMinutes,
@@ -34,7 +30,6 @@ import { cacheUntilConfigChanges,
   showToolCallsEnabled,
   saveConfig,
   skillAuthoringEnabled,
-  sharedComputersEnabled,
   builtInBrowserEnabled,
   browserProfilePartitionId,
   browserProfilePartitionTarget,
@@ -678,39 +673,6 @@ describe("configuration boundaries", () => {
     expect(() => parseConfigPatch({ mcp: { callTimeoutMinutes: 10, surprise: 1 } })).toThrow("mcp");
   });
 
-  it("preserves shared Local VM behavior by default and accepts bounded per-bot mode", () => {
-    expect(localVmMode({})).toBe("shared");
-    expect(localVmMaxInstances({})).toBe(2);
-    expect(parseConfigPatch({ localVm: { mode: "per-bot", maxInstances: 4 } })).toEqual({
-      localVm: { mode: "per-bot", maxInstances: 4 },
-    });
-    expect(parseConfigPatch({ localVm: { maxInstances: 5 } })).toEqual({
-      localVm: { maxInstances: 5 },
-    });
-    expect(parseConfigPatch({ localVm: { mode: "per-bot", maxInstances: 8 } })).toEqual({
-      localVm: { mode: "per-bot", maxInstances: 8 },
-    });
-    expect(localVmMode({ localVm: { mode: "per-bot" } })).toBe("per-bot");
-    expect(localVmMaxInstances({ localVm: { maxInstances: 3 } })).toBe(3);
-  });
-
-  it("names the per-bot desktop limit once every allowed desktop exists", () => {
-    const cfg = { localVm: { mode: "per-bot" as const, maxInstances: 8 } };
-    expect(perBotLocalVmLimitProblem(cfg, 7)).toBeNull();
-    expect(perBotLocalVmLimitProblem(cfg, 8)).toBe("The per-bot Local VM limit is 8 — delete an unused bot VM");
-    expect(perBotLocalVmLimitProblem({}, 2)).toBe(
-      "The per-bot Local VM limit is 2 — delete an unused bot VM or raise the limit in App Settings",
-    );
-  });
-
-  it("accepts pool mode with the same bounded seat count", () => {
-    expect(parseConfigPatch({ localVm: { mode: "pool", maxInstances: 4 } })).toEqual({
-      localVm: { mode: "pool", maxInstances: 4 },
-    });
-    expect(localVmMode({ localVm: { mode: "pool" } })).toBe("pool");
-    expect(localVmMode({})).toBe("shared");
-  });
-
   it("keeps skill authoring on by default with an explicit opt-out, and the browser off by default", () => {
     expect(skillAuthoringEnabled({})).toBe(true);
     expect(skillAuthoringEnabled({ features: {} })).toBe(true);
@@ -751,20 +713,6 @@ describe("configuration boundaries", () => {
     expect(() => parseConfigPatch({ features: { shareLearnedSkills: "always" } })).toThrow("features.shareLearnedSkills");
   });
 
-  it("keeps computer sharing off unless config.json explicitly turns it on", () => {
-    expect(sharedComputersEnabled({})).toBe(false);
-    expect(sharedComputersEnabled({ features: {} })).toBe(false);
-    expect(sharedComputersEnabled({ features: { skillAuthoring: true } })).toBe(false);
-    expect(sharedComputersEnabled({ features: { sharedComputers: false } })).toBe(false);
-    expect(sharedComputersEnabled({ features: { sharedComputers: true } })).toBe(true);
-    expect(parseConfigPatch({ features: { sharedComputers: true } })).toEqual({
-      features: { sharedComputers: true },
-    });
-    expect(() => parseConfigPatch({ features: { sharedComputers: "yes" } })).toThrow(
-      "features.sharedComputers",
-    );
-  });
-
   it("drops the retired routines-in-conversation switch instead of refusing the config", () => {
     expect(parseConfigPatch({ features: { routinesInConversation: true, showToolCalls: true } })).toEqual({
       features: { showToolCalls: true },
@@ -777,32 +725,6 @@ describe("configuration boundaries", () => {
       features: { showToolCalls: true },
     });
     expect(showToolCallsEnabled({ features: { showToolCalls: true } })).toBe(true);
-  });
-
-  it.each([0, 1.5, 9, "2", null])("rejects an invalid per-bot VM limit: %j", (maxInstances) => {
-    expect(() => parseConfigPatch({ localVm: { maxInstances } })).toThrow("localVm.maxInstances");
-  });
-
-  it("keeps the 8-hour Local VM idle timeout by default and accepts a bounded override", () => {
-    expect(localVmIdleTimeoutMinutes({})).toBe(480);
-    expect(localVmIdleTimeoutMinutes({ localVm: { mode: "per-bot" } })).toBe(480);
-    expect(parseStoredConfig({ localVm: { mode: "per-bot", maxInstances: 3 } })).toMatchObject({
-      localVm: { mode: "per-bot", maxInstances: 3 },
-    });
-    for (const idleTimeoutMinutes of [5, 30, 1_440]) {
-      expect(parseConfigPatch({ localVm: { idleTimeoutMinutes } })).toEqual({ localVm: { idleTimeoutMinutes } });
-      expect(localVmIdleTimeoutMinutes({ localVm: { idleTimeoutMinutes } })).toBe(idleTimeoutMinutes);
-    }
-    expect(parseStoredConfig({ localVm: { idleTimeoutMinutes: 30 } })).toMatchObject({ localVm: { idleTimeoutMinutes: 30 } });
-  });
-
-  it.each([0, 4, 1.5, 1_441, "30", null])("rejects an invalid Local VM idle timeout: %j", (idleTimeoutMinutes) => {
-    expect(() => parseConfigPatch({ localVm: { idleTimeoutMinutes } })).toThrow("localVm.idleTimeoutMinutes");
-    expect(() => parseStoredConfig({ localVm: { idleTimeoutMinutes } })).toThrow("localVm.idleTimeoutMinutes");
-  });
-
-  it.each(["one-per-bot", "windows", 1, null])("rejects an invalid Local VM mode: %j", (mode) => {
-    expect(() => parseConfigPatch({ localVm: { mode } })).toThrow("localVm.mode");
   });
 });
 
@@ -2301,6 +2223,17 @@ describe("customMcpServers", () => {
       notes: { command: "npx", args: ["-y", "@x/notes-mcp"], env: { NOTES_TOKEN: "t" } },
       bare: { command: "/usr/local/bin/server", args: [], env: {} },
     });
+  });
+
+  it("never runs a server saved for another computer on this one, however it was saved", () => {
+    expect(
+      customMcpServers(
+        cfg({
+          mine: { command: "npx", args: ["mine-mcp"] },
+          theirs: { command: "npx", args: ["theirs-mcp"], runsOn: { environmentId: "env-1", label: "Studio" } },
+        }),
+      ),
+    ).toEqual({ mine: { command: "npx", args: ["mine-mcp"], env: {} } });
   });
 
   it("returns {} when the section is absent", () => {
