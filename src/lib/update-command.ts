@@ -1,4 +1,4 @@
-import type { ServerInstall } from "../../electron/server-status.mjs";
+import type { ServerInstall } from "../types/desktop-bridge";
 
 /** The update command that fits how the server was installed, or null when none fits: DmzBot is not on npm, so a server
  *  that was started from a package ("global", "npx") or whose install is unknown has no command to copy. */

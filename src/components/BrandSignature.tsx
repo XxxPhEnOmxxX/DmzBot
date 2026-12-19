@@ -1,5 +1,5 @@
-import main from "../../build/brand/megadmz-assinatura-principal.svg";
-import reverse from "../../build/brand/megadmz-assinatura-reversa.svg";
+import main from "../assets/brand/megadmz-assinatura-principal.svg";
+import reverse from "../assets/brand/megadmz-assinatura-reversa.svg";
 import { cn } from "@/lib/cn";
 
 /** The brand manual's smallest horizontal signature on a screen. */
