@@ -10,7 +10,6 @@ vi.mock("./identity/route-gate.ts", () => ({
   judgeRoute: () => ({ allow: true }),
 }));
 
-vi.stubEnv("DMZ_MODE", "server");
 
 const ask = (path: string) => resolveRequestAuth(
   { method: "POST", headers: { authorization: "Bearer turn" }, socket: { remoteAddress: "127.0.0.1", remoteFamily: "IPv4" } } as unknown as IncomingMessage,

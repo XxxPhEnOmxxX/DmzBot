@@ -23,8 +23,7 @@ async function start(extra: NodeJS.ProcessEnv): Promise<{ code: number | null; s
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: dir, USERPROFILE: dir, DMZ_DATA_DIR: join(dir, "data"), DMZ_PORT: String(await freePortBlock([0, 1])),
-      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      ...extra,
+      ...serverModeEnvironment(process.env), ...extra,
     },
     stdio: ["ignore", "ignore", "pipe"],
   });

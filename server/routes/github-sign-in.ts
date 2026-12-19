@@ -1,5 +1,4 @@
 // GitHub sign-in (server/github/sign-in.ts; shapes in shared/github-sign-in.ts). Whose sign-in a request reaches:
-//   - in local mode, the server's one, for its owner or an admin (ownerOrAdmin): a client session gets 403;
 //   - in server mode (`team`), the signed-in person's own (their person key), with connections.own
 //     (identity/route-permissions.ts); the loopback and a session that names no person get 403, and no request ever
 //     reaches another person's. Nothing new is taken where the server cannot keep it from the bots (`available`).

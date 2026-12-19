@@ -131,8 +131,7 @@ posixOnly("authorization decisions are logged", () => {
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home,
         USERPROFILE: home,
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-        DMZ_PORT: String(PORT),
+        ...serverModeEnvironment(process.env), DMZ_PORT: String(PORT),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

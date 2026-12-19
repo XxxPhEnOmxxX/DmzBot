@@ -67,7 +67,7 @@ describe.skipIf(process.platform === "win32")("BotBox's gates under the fixed bl
   };
 
   it("server mode: the egress gate refuses the local network and the metadata service, and the broker never reaches a recorded loopback upstream", async () => {
-    const { box, egress, broker } = await started({ DMZ_MODE: "server", DMZ_BOT_BOX: "required" });
+    const { box, egress, broker } = await started({ DMZ_BOT_BOX: "required" });
     expect(await connectVia(egress, "10.0.0.5:443")).toBe("403");
     expect(await connectVia(egress, "169.254.169.254:80")).toBe("403");
     const token = box.broker()!.mintForThread({ botId: "bot-a", threadId: "t-1", grants: { "mcp-local": { upstream: await loopbackUpstream(), headers: {} } } }).token;

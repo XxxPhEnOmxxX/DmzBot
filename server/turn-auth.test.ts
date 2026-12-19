@@ -1,7 +1,7 @@
 // What a live turn's own auth may do (2026-12-14-26): it is no person and no local service, and holds nothing an owner or
 // an admin holds. Every auth here is the one the gate itself answers a turn with.
 import type { IncomingMessage } from "node:http";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { codexLiveCallRefusal, azureLiveCallRefusal } from "./live-access.ts";
 import { mayManageDepartment, mayOpenDepartmentGroup } from "./department-access.ts";
@@ -22,7 +22,6 @@ import { githubAudience } from "./routes/github-sign-in.ts";
 import { secretAnswerRefusal } from "./routes/secret-cards.ts";
 import { createXConnectorRoutes } from "./routes/x-connector.ts";
 
-vi.stubEnv("DMZ_MODE", "server");
 
 const TURN_PATH = "/api/internal/hook";
 

@@ -11,8 +11,9 @@ const environment = () => verificationServerEnvironment({}, join(tmpdir(), "dmz-
 
 describe("a fixture nobody gave a mode", () => {
   it("has server mode's environment", () => {
-    expect(environment()).toMatchObject({ DMZ_MODE: "server" });
-    expect(environment()).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
+    expect(environment()).toMatchObject({ DMZ_PUBLIC_URL: "https://dmz.example.test" });
+    expect(environment()).not.toHaveProperty("DMZ_MODE");
+    expect(environment()).not.toHaveProperty("DMZ_LOOPBACK_TRUST");
   });
 
   it("is what `ui launch` starts, with or without --server-mode: there is no other", async () => {

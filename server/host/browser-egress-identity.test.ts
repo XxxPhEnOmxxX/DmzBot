@@ -60,7 +60,6 @@ type Host = ReturnType<typeof createBrowserHost>;
 type Browser = NonNullable<Awaited<ReturnType<Host["browserIntegration"]>>>;
 
 async function world() {
-  vi.stubEnv("DMZ_MODE", "server");
   vi.spyOn(ChromeLauncher.prototype, "binary").mockResolvedValue({ path: "/fake/chrome", identity: FAKE_IDENTITY, product: FAKE_IDENTITY.product, source: "named" } as never);
   gates.length = 0;
   const page = createServer((_req, res) => res.end("ok"));
