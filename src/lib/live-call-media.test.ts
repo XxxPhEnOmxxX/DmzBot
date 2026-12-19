@@ -117,6 +117,12 @@ describe("live call media", () => {
     expect(JSON.parse(String(request.mock.calls[0][1].body)).client).toBe(client);
   });
 
+  it("from a web browser that can record, still starts a web call", async () => {
+    configureLiveMedia({ ...fakes(), capabilities: () => ({ host: { label: "Browser" }, dictation: { available: true, engine: "fish-audio", onDevice: false } }) as DesktopCapabilities });
+    await startLiveCall({ botId: "b1", threadId: "t1" });
+    expect(JSON.parse(String(request.mock.calls[0][1].body)).client).toBe("web");
+  });
+
   it("in a web browser, with no desktop app around it, starts a web call", async () => {
     vi.stubGlobal("window", {});
     await startLiveCall({ botId: "b1", threadId: "t1" });
