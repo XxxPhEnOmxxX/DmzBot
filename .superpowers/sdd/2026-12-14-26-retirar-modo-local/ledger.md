@@ -1901,3 +1901,4 @@ PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-
 - **Piso de ações fixadas por SHA** (`scripts/ci-workflow.test.ts`): piso = contagem de hoje, 77 (conferido: 78 falha com "expected 77"), no lugar de 70.
 - **Sobras que ficam fora do PR A:** `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts` e `src/lib/update-command.ts` ainda conhecem as instalações `podman`, `podman-service` e `npm`; vão para o PR B, se não cruzarem com outra executora. `electron/server-status.*` é do 6.9.
 - **Verde:** `ci-scope.test` e `ci-workflow.test` (293 testes) e `pnpm typecheck`.
+- **#162 (PR A) publicado como rascunho, `full-ci`, na fila depois do #160.** As sobras podman/npm (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`) ficam juntas, depois que o 4b.9 entrar, num commit pequeno do PR B (ou de um PR C, se o B já tiver saído). Combinado com o Chefe.
