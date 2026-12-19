@@ -10,6 +10,10 @@ vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }))
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.admin ? ["bots.manage", "bots.create", "server.manage"] : [] } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, bots: [chief, scout] }, dispatch: vi.fn() }) };
