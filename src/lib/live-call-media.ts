@@ -91,13 +91,7 @@ const defaults: LiveMediaDeps = {
   },
   iceTimeoutMs: 10_000,
   capabilities: desktopCapabilitiesNow,
-  pageMicrophone: async () => {
-    try {
-      return (await globalThis.window?.ogb?.permStatus?.())?.pageMic;
-    } catch {
-      return undefined;
-    }
-  },
+  pageMicrophone: async () => undefined,
   openInBrowser: (url) => void openExternalLink(url).catch(() => undefined),
   startFish: startFishAgentSession,
   startGemini: startGeminiLiveSession,

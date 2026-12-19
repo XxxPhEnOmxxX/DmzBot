@@ -4,8 +4,7 @@ import type { LiveEventSourceLike } from "./relay-server";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export function isDirectWebBrowser(): boolean {
-  return typeof window !== "undefined" && typeof WebSocket === "function" && !window.ogb?.platform
-    && !LOOPBACK_HOSTS.has(window.location?.hostname ?? "");
+  return typeof window !== "undefined" && typeof WebSocket === "function" && !LOOPBACK_HOSTS.has(window.location?.hostname ?? "");
 }
 
 export function websocketEvents(url: string): LiveEventSourceLike {

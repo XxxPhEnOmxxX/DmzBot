@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   listLocalSystemVoices,
-  localSystemVoiceActive,
   localSystemVoicesAvailable,
   remoteSystemVoice,
   remoteVoiceProvider,
@@ -33,7 +32,6 @@ const voices = [
 beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage());
   vi.stubGlobal("window", {
-    ogb: { platform: "darwin", remoteClient: { active: true } },
     SpeechSynthesisUtterance: class {},
     speechSynthesis: { getVoices: () => voices },
   });
@@ -42,33 +40,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("paired desktop voice preferences", () => {
-  it("defaults a paired Mac to its local installed voices", () => {
-    expect(localSystemVoicesAvailable()).toBe(true);
-    expect(remoteVoiceProvider()).toBe("system");
-    expect(localSystemVoiceActive()).toBe(true);
-    expect(listLocalSystemVoices()).toEqual([
-      { id: "com.apple.voice.samantha", label: "Samantha", description: "en-US" },
-      { id: "com.apple.voice.daniel", label: "Daniel", description: "en-GB" },
-    ]);
-  });
-
   it("keeps engine and per-agent voice choices on this device", () => {
     setRemoteSystemVoice("bot-1", "com.apple.voice.samantha");
     expect(remoteSystemVoice("bot-1")).toBe("com.apple.voice.samantha");
-    expect(resolveLocalSystemVoice("com.apple.voice.samantha")).toBe(voices[0]);
+    expect(resolveLocalSystemVoice("com.apple.voice.samantha")).toBeNull();
 
     setRemoteVoiceProvider("host");
     expect(remoteVoiceProvider()).toBe("host");
-    expect(localSystemVoiceActive()).toBe(false);
     expect(remoteSystemVoice("bot-1")).toBe("com.apple.voice.samantha");
   });
 
-  it("never offers Mac voices on a Windows client", () => {
-    vi.stubGlobal("window", {
-      ogb: { platform: "win32", remoteClient: { active: true } },
-      SpeechSynthesisUtterance: class {},
-      speechSynthesis: { getVoices: () => voices },
-    });
+  it("offers no local voices in a browser", () => {
     expect(localSystemVoicesAvailable()).toBe(false);
     expect(listLocalSystemVoices()).toEqual([]);
   });

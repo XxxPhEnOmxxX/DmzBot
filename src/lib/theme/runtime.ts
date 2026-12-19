@@ -101,17 +101,8 @@ function paint(): void {
     applyThemeCss(theme.css ?? "");
   } finally {
     painting = false;
-    tellLook(document.documentElement);
     for (const listener of listeners) listener();
   }
-}
-
-/** Tells the window's rail how this page looks, the skin and what its theme painted, so the rail wears the same look
- * whichever server this page comes from. Main hears only the page beside the rail (electron/chrome-rail.mjs). */
-function tellLook(root: HTMLElement): void {
-  const skin = root.dataset.skin;
-  if (!skin) return;
-  window.ogb?.rail?.showLook?.({ skin, paint: Object.fromEntries(painted.map((property) => [property, root.style.getPropertyValue(property)])) });
 }
 
 /** Wears the look of another page, in place of any theme of this page's own: the window's rail wears the look of the

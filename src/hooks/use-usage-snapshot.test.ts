@@ -131,26 +131,7 @@ describe("useUsageSnapshot", () => {
 
 describe("what the snapshot asks this page's app", () => {
   const asked: string[] = [];
-  const bridges = {
-    companion: { state: async () => { asked.push("companion"); return { devices: [{ id: "p1" }, { id: "p2" }] }; } },
-  };
   beforeEach(() => { asked.length = 0; });
-
-  it("asks the desktop app's own window for paired phones", async () => {
-    vi.stubGlobal("ogb", { remoteClient: { active: false }, ...bridges });
-    await draw(ready());
-    expect(asked.sort()).toEqual(["companion"]);
-    expect(sent()[0]![1]).toMatchObject({ phones_paired: 2, remote_client: false });
-  });
-
-  it("asks nothing of the desktop app as a remote client, and does not wait for webhooks it never loads", async () => {
-    vi.stubGlobal("ogb", { remoteClient: { active: true }, ...bridges });
-    await draw(ready({ webhookIngress: null }));
-    expect(asked).toEqual([]);
-    expect(sent()[0]![1]).toMatchObject({ remote_client: true });
-    expect(sent()[0]![1]).not.toHaveProperty("cloud_plan");
-    expect(sent()[0]![1]).not.toHaveProperty("webhooks");
-  });
 
   it("asks nothing in a plain browser", async () => {
     await draw(ready({ config: { ...ready().config!, cloudHome: true } }));
