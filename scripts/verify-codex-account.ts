@@ -6,10 +6,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 try {
-  const api = fixtureApi(fixture.info.url);
+  const api = fixtureApi(fixture);
   const fixtureHome = fixture.info.dataDir;
   const codexDir = join(fixtureHome, ".codex");
   const wrapper = join(fixtureHome, "offline-codex-account.mjs");
@@ -44,7 +44,7 @@ try {
   };
   writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
   await api("PUT", "/api/config", { defaultModelSelection: { instanceId: "codex", model: "gpt-6-astra" } });
-  await runControlDmz(["new-bot", "--name", "Codex Account Fixture", "--url", fixture.info.url]);
+  await runControlDmz(["new-bot", "--name", "Codex Account Fixture", "--url", fixture.info.url], { env: fixture.auth!.env });
   const { instances } = await api("GET", "/api/instances");
   const codex = instances.find((instance: { instanceId: string }) => instance.instanceId === "codex");
   if (codex?.snapshot.authenticated !== true || codex.snapshot.account?.email !== "ada@example.test") {

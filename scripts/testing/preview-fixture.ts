@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ProxyOptions } from "vite";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
+import { FIXTURE_PUBLIC_URL, fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { devProxy } from "../dev-proxy.ts";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -56,16 +58,22 @@ const matchRoute = (route: PreviewRoute, pathname: string, method: string | unde
   return match ? { match } : undefined;
 };
 
+/** A running fixture: in server mode it carries its seeded owner's session, which a preview and `fixtureApi` go as. */
+export interface PreviewFixture {
+  info: { url: string };
+  auth?: { cookie: string };
+}
+
 /** Serve `entry` in an isolated page whose /api requests are proxied to `fixture`. */
 export async function mountPreview(
-  fixture: { info: { url: string } },
+  fixture: PreviewFixture,
   options: PreviewOptions,
 ): Promise<MountedPreview> {
   const { entry, route, title, extraRoutes = [], viewport = "width=device-width, initial-scale=1", logLevel, proxyHeaders } = options;
-  const proxy: Record<string, ProxyOptions> = options.proxy ?? {
+  const proxy: Record<string, ProxyOptions> = options.proxy ?? (fixture.auth ? devProxy(fixture.info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: fixture.auth.cookie }) : {
     "/api": { ws: true, target: fixture.info.url, ...(proxyHeaders ? { headers: proxyHeaders } : {}) },
     "/.well-known/dmzbot/environment": { target: fixture.info.url, ...(proxyHeaders ? { headers: proxyHeaders } : {}) },
-  };
+  });
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="${escapeHtml(viewport)}"><title>${escapeHtml(title)}</title></head><body><div id="root"></div><script type="module" src="${escapeHtml(entry)}"></script></body></html>`;
   const cacheRoot = await mkdtemp(join(tmpdir(), "dmz-preview-vite-"));
   // The React plugin excludes node_modules from Babel transforms.
@@ -137,13 +145,17 @@ export interface FixtureApiOptions {
   observe?: (call: { method: string; path: string; status: number }) => void;
 }
 
-/** JSON fetch against the fixture server; a non-2xx status throws with the body. */
-export function fixtureApi(baseUrl: string, options: FixtureApiOptions = {}) {
+/** JSON fetch against the fixture server; a non-2xx status throws with the body. Given a server-mode fixture, it goes
+ * as that fixture's owner, through the headers its reverse proxy would set. */
+export function fixtureApi(target: string | PreviewFixture, options: FixtureApiOptions = {}) {
+  const fixture: PreviewFixture = typeof target === "string" ? { info: { url: target } } : target;
   return async (method: string, path: string, body?: unknown): Promise<any> => {
-    const response = await fetch(`${baseUrl}${path}`, {
+    const init = {
       method, headers: { "content-type": "application/json", ...options.headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    };
+    const url = `${fixture.info.url}${path}`;
+    const response = await (fixture.auth ? fixtureFetch(url, init, fixture.auth) : fetch(url, init));
     const result = await response.json();
     if (!response.ok) throw new Error(`${method} ${path}: ${JSON.stringify(result)}`);
     options.observe?.({ method, path, status: response.status });

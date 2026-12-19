@@ -10,7 +10,7 @@ import { cloudHomeLendingRefusal, createCloudRoutineAuthors, type CloudLendingRe
 import { personKey } from "../person-key.ts";
 import type { LoopbackTrust, RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "../identity/session-record.ts";
 import type { Store } from "../store.ts";
 
 type Line = CloudLendingTurn["thread"][number];
@@ -110,7 +110,7 @@ export interface DesktopOwnerHostDeps {
   loopbackTrust: LoopbackTrust;
   sharedMembership(): boolean;
   store: Pick<Store, "messagesFor">;
-  sessions: Pick<SessionRegistry, "list">;
+  sessions: Pick<SessionDirectory, "list">;
   routines(): { listRoutines(): Routine[]; routineHeld?(id: string): Readonly<Routine> | undefined } | null;
   ownerOrAdmin(auth: RequestAuth): boolean;
   cloudLendingTurn(turn: Turn): CloudLendingTurn;

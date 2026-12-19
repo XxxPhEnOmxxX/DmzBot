@@ -1,3 +1,4 @@
+// In server mode, as the seeded owner: the capture lands in the person's own layer of the bot's memory.
 // POSIX only: a Windows SIGTERM ends the process without its shutdown hooks.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -5,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
+import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import type { WireBot } from "../shared/wire.ts";
 import { CAPTURE_MARKER } from "./memory-capture.ts";
 import { waitForExit } from "./testing/cleanup.ts";
@@ -23,21 +24,17 @@ it.skipIf(process.platform === "win32")("captures a turn that was still waiting 
   const { url, dataDir } = fixture.info;
   let restarted: ChildProcess | undefined;
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(url + path, {
-      method,
-      headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    expect(response.status, `${method} ${path}`).toBe(status);
-    return response.json() as Promise<T>;
+    const answer = await fixture.api!(method, path, body);
+    expect(answer.status, `${method} ${path}`).toBe(status);
+    return answer.body as T;
   };
   const pending = join(dataDir, "memory-capture-pending.json");
   try {
     const { bot } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Cellist" }, 201);
     // a quiet spell far longer than this test: the turn is still waiting at the stop
     await api("/api/config", "PUT", { memory: { captureQuietMs: 600_000 } });
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "I play the cello every Sunday morning.", "--url", url]);
-    expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30", "--url", url])).toMatchObject({ status: "settled" });
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "I play the cello every Sunday morning."], { env: fixture.auth!.env });
+    expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30"], { env: fixture.auth!.env })).toMatchObject({ status: "settled" });
 
     await waitForExit(fixture.child, { signal: "SIGTERM" });
     const saved = readFileSync(pending, "utf8");
@@ -46,20 +43,17 @@ it.skipIf(process.platform === "win32")("captures a turn that was still waiting 
 
     const config = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
     writeFileSync(join(dataDir, "config.json"), JSON.stringify({ ...config, memory: { ...config.memory, captureQuietMs: 1_000 } }, null, 2));
-    restarted = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server", "index.ts")], {
-      cwd: ROOT,
-      env: verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port)),
-      stdio: "ignore",
-    });
+    const childEnv = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
+    restarted = spawn(process.execPath, verificationServerArgs(childEnv), { cwd: ROOT, env: childEnv, stdio: "ignore" });
     await expect.poll(async () => {
       try {
-        return (await fetch(`${url}/api/health`)).ok;
+        return (await fixture.api!("GET", "/api/health")).status === 200;
       } catch {
         return false;
       }
     }, { timeout: 20_000, interval: 150 }).toBe(true);
     // upkeep starts once the engines are read, a moment after health answers
-    await expect.poll(async () => (await api<{ text: string }>(`/api/bots/${bot.id}/memory/file?path=MEMORY.md`)).text, { timeout: 20_000 })
+    await expect.poll(async () => (await api<{ text: string }>(`/api/bots/${bot.id}/memory/mine/file?path=MEMORY.md`)).text, { timeout: 20_000 })
       .toContain("The person plays the cello on Sundays");
     expect(existsSync(pending)).toBe(false);
   } finally {

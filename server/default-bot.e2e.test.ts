@@ -98,12 +98,12 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
   }
 }, 120_000);
 
-// Local block, leaves with the local mode: the whole feed of a personal install. Server mode is proved in
-// identity/own-dmzbot-notifications.e2e.test.ts.
-it("lets DmzBot read the unread notifications and mark finished work read, not once sign-in members share the workspace, and gives no other bot the tools", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
-  const api = async (path: string) => (await (await fetch(`${fixture.info.url}${path}`, { signal: AbortSignal.timeout(10_000) })).json()) as any;
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+// Server mode: the feed is each person's own, so there is no "workspace shared by sign-in members" refusal to prove (the
+// local mode's, ADR 0011 §2); whose notifications the tools read and mark is in identity/own-dmzbot-notifications.e2e.test.ts.
+it("lets DmzBot read the unread notifications and mark finished work read, and gives no other bot the tools", async () => {
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = async (path: string) => (await (await fixtureFetch(`${fixture.info.url}${path}`, {}, fixture.auth!)).json()) as any;
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const launch = async (botId: string) => {
     await control(["send", "--bot", botId, "--text", "Stay active."]);
     await expect.poll(() => existsSync(fixture.fixtureDumpPath), { timeout: 30_000 }).toBe(true);
@@ -113,7 +113,7 @@ it("lets DmzBot read the unread notifications and mark finished work read, not o
   };
   const text = (answer: Answer) => answer.result?.content?.[0]?.text ?? "";
   try {
-    const [maus] = (await api("/api/bots")).bots as any[];
+    const maus = ((await api("/api/bots")).bots as any[]).find((bot) => bot.defaultBot);
     const agents = await launch(maus.id);
     expect(agents.env.DMZ_CHIEF).toBe("1");
 
@@ -125,15 +125,6 @@ it("lets DmzBot read the unread notifications and mark finished work read, not o
     expect(text(marked)).toContain("Marked none read.");
     expect(text(marked)).toContain("no-such-notification: not an unread notification");
     expect((await callTool(agents, "mark_notifications_read", { ids: "all" })).result?.isError).toBe(true);
-
-    // Sign-in members make the workspace shared: the app filters the feed per viewer, which the bot cannot be.
-    const shared = await fetch(`${fixture.info.url}/api/config`, { method: "PUT", headers: { "content-type": "application/json", origin: fixture.info.url },
-      body: JSON.stringify({ signIn: { admins: ["boss@example.test"], members: ["ada@example.test"] } }), signal: AbortSignal.timeout(10_000) });
-    expect(shared.status, await shared.text()).toBe(200);
-    const refused = await callTool(agents, "list_unread_notifications", {});
-    expect(refused.result?.isError, text(refused)).toBe(true);
-    expect(text(refused)).toContain("read in the app");
-    expect((await callTool(agents, "mark_notifications_read", { ids: ["no-such-notification"] })).result?.isError).toBe(true);
 
     const { bot: clive } = await control(["new-bot", "--name", "Clive"]);
     const other = await launch(clive.id);

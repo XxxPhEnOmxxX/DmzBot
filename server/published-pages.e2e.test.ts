@@ -1,17 +1,19 @@
-// End-to-end: a bot on a real server and a real agents proxy publishes a page from its working folder, republishes it
-// to the same link, and the person unpublishes it from the card. The desktop's pages access arrives on the private
-// parent port; one loopback stub stands in for the Admin's token route and the pages Worker. No external service is reached.
+// End-to-end: a bot on a real server and a real agents proxy publishes a page for its owner alone. The
+// public-link case (publish, republish to the same link, unpublish from the card) has no server-mode twin: a server
+// hosts no pages Worker (server/pages/client.ts answers "isn't available on self-hosted servers yet", selfHosted set at
+// server/index.ts without the desktop's parent port), and server/pages/published-pages.test.ts "says publishing isn't
+// available on a self-hosted server" proves that refusal. A loopback stub still stands in for the Admin's token route and
+// the pages Worker, so "never asks the Worker" is checked against something that would answer.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { FAKE_DESKTOP_TOKEN, fakePagesService } from "./testing/fake-pages.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-const owner = randomBytes(32).toString("base64url");
 const CAPABILITY_KEY = randomBytes(16).toString("hex");
-const realFetch = globalThis.fetch;
 let stub: Awaited<ReturnType<typeof serveStub>>;
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
@@ -58,110 +60,87 @@ async function serveStub() {
   return { server, url, service, holdUpload };
 }
 
+const sendTo = async (botId: string, threadId: string, text: string, script: unknown[]) => {
+  const planPath = join(fixture.info.dataDir, "room-plan.json");
+  writeFileSync(planPath, JSON.stringify({ [botId]: { script } }));
+  expect((await fixture.api!("POST", `/api/bots/${botId}/messages`, { threadId, text })).status).toBe(202);
+  await expect.poll(async () => (await fixture.api!("GET", "/api/bots")).body.bots.every((one: any) => !one.busy), { timeout: 30_000 }).toBe(true);
+  const lines = existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean) : [];
+  return lines.map((line) => JSON.parse(line)).filter((entry: any) => entry.botId === botId).at(-1).evidence as any[];
+};
+
 beforeAll(async () => {
   stub = await serveStub();
-  globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
-  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner, DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY,
-    DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) }, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY,
+    DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
+    undefined, undefined, undefined, { scripted: true });
 }, 90_000);
 afterAll(async () => {
-  globalThis.fetch = realFetch;
   stub?.server.close();
   await fixture?.close();
 });
 
-it("publishes a bot's page to a link shown inline, keeps the link and the card on a republish, and unpublishes it from the card", async () => {
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: fixture.info.url } }) as Promise<any>;
-  const api = async (path: string, init: RequestInit = {}) => (await fetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json" } })).json() as Promise<any>;
-  const planPath = join(fixture.info.dataDir, "room-plan.json");
-  const bot = (await cli("new-bot", "--name", "Publisher")).bot;
-  const site = join(fixture.info.dataDir, "workspaces", bot.id, "site");
-  mkdirSync(site, { recursive: true });
-  writeFileSync(join(site, "index.html"), "<!doctype html><h1>Bake sale</h1>");
-  const turn = async (steps: Array<{ tool: string; arguments: unknown }>) => {
-    writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps, reply: "Done." } }));
-    await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Make me a page for the bake sale and share it.");
-    expect((await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
-    const lines = existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean) : [];
-    const evidence = lines.map((line) => JSON.parse(line)).filter((entry: any) => entry.botId === bot.id).at(-1).evidence;
-    return { tools: evidence[0].result.tools.map((tool: any) => tool.name) as string[],
-      results: evidence.filter((entry: any) => entry.step).map((entry: any) => entry.response.result.content[0].text as string) };
-  };
-
-  const first = await turn([{ tool: "publish_page", arguments: { path: "site", title: "Bake sale" } }]);
-  expect(first.tools).toEqual(expect.arrayContaining(["publish_page", "unpublish_page"]));
-  const url = /Published “Bake sale” for you only: (\S+)/.exec(first.results[0]!)?.[1] ?? "";
-  const pageId = /\/api\/published-pages\/([a-z0-9]+)\/$/.exec(url)?.[1] ?? "";
-  expect(pageId, first.results[0]).toBeTruthy();
-
-  writeFileSync(join(site, "index.html"), "<!doctype html><h1>Bake sale, Saturday</h1>");
-  const second = await turn([{ tool: "publish_page", arguments: { path: "site", title: "Bake sale" } }]);
-  expect(second.results[0]).toContain(`Updated “Bake sale” at the same link: ${url}`);
-
-  // The page shows in the chat as one inline card with its link; publishing the same folder again updates that card.
-  const thread = await api(`/api/threads/${bot.activeTaskId}/messages?limit=50`);
-  const cards = thread.messages.filter((message: any) => message.publishedPage);
-  expect(cards.map((message: any) => [message.kind, message.text, message.publishedPage.state, message.publishedPage.url, message.app?.rev])).toEqual([
-    ["app", "[App] Bake sale\nBake sale, Saturday", "live", url, 1]]);
-  const doc = await api(`/api/threads/${bot.activeTaskId}/messages/${cards[0].id}/app`);
-  expect(doc.srcdoc).toContain("<h1>Bake sale, Saturday</h1>");
-
-  expect(await api(`/api/published-pages/${pageId}/unpublish`, { method: "POST", body: "{}" })).toMatchObject({ ok: true, card: { state: "unpublished" } });
-  const after = await api(`/api/threads/${bot.activeTaskId}/messages?limit=50`);
-  expect(after.messages.filter((message: any) => message.publishedPage).map((message: any) => [message.kind, message.text, message.publishedPage.state]))
-    .toEqual([["app", "[App] Bake sale\nBake sale, Saturday", "unpublished"]]);
-}, 120_000);
-
 it("keeps an owner-only page on this server, serves its stable link to the owner alone, opens it elsewhere only through a one-time code, and never asks the Worker", async () => {
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: fixture.info.url } }) as Promise<any>;
-  const api = async (path: string, init: RequestInit = {}) => (await fetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json" } })).json() as Promise<any>;
-  const bot = (await cli("new-bot", "--name", "Private publisher")).bot;
+  const api = fixture.api!;
+  const bot = (await api("POST", "/api/bots", { name: "Private publisher" })).body.bot;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "private-site");
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, "index.html"), "<!doctype html><h1>Traffic</h1>");
   writeFileSync(join(site, "data.csv"), "day,hits\nmon,3\n");
-  const planPath = join(fixture.info.dataDir, "room-plan.json");
   const before = { pages: stub.service.pages.size, mints: stub.service.minted.length };
-  writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [{ tool: "publish_page", arguments: { path: "private-site", title: "Traffic", visibility: "owner" } }], reply: "Done." } }));
-  await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Publish the traffic report for me only.");
-  expect((await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
+  await sendTo(bot.id, bot.threadId ?? bot.activeTaskId, "Publish the traffic report for me only.", [{ key: "publish", match: ["traffic report"],
+    steps: [{ tool: "publish_page", arguments: { path: "private-site", title: "Traffic", visibility: "owner" } }], reply: "Done.", timeoutMs: 20_000 }]);
   expect(stub.service.pages.size).toBe(before.pages);
   expect(stub.service.minted.length).toBe(before.mints);
 
-  const thread = await api(`/api/threads/${bot.activeTaskId}/messages?limit=50`);
+  const thread = (await api("GET", `/api/threads/${bot.threadId ?? bot.activeTaskId}/messages?limit=50`)).body;
   const card = thread.messages.find((message: any) => message.publishedPage?.visibility === "owner")?.publishedPage;
   expect(card).toMatchObject({ state: "live", title: "Traffic" });
   const link = new URL(card.url);
   expect(link.pathname).toMatch(new RegExp(`^/api/published-pages/${card.pageId}/$`));
 
-  // The owner's own request gets the page at its link; its files load from a token folder named only in its markup.
-  const opened = await fetch(`${fixture.info.url}${link.pathname}`, { redirect: "manual" });
-  expect(opened.status).toBe(200);
-  expect(opened.headers.get("access-control-allow-origin")).toBeNull();
-  const html = await opened.text();
-  expect(html).toContain("<h1>Traffic</h1>");
-  const folder = /<base href="([^"]+)">/.exec(html)![1]!;
-  expect(folder).toMatch(/^\/api\/owner-page-files\/[A-Za-z0-9_-]{43}\/$/);
-  const csv = await realFetch(new URL(`${folder}data.csv`, fixture.info.url), { headers: { origin: "null" } });
-  expect(csv.status).toBe(200);
-  expect(csv.headers.get("access-control-allow-origin")).toBe("null");
-  expect(await csv.text()).toBe("day,hits\nmon,3\n");
-
   // A browser that is not signed in opens it through a one-time code, spent for a cookie scoped to the page.
-  const { url: once } = await api(`/api/published-pages/${card.pageId}/open`, { method: "POST", body: "{}" });
-  const spent = await realFetch(new URL(once), { redirect: "manual" });
+  // (The owner's own signed-in GET of the stable link is the case below.)
+  const once = new URL((await api("POST", `/api/published-pages/${card.pageId}/open`, {})).body.url);
+  const onceUrl = `${fixture.info.url}${once.pathname}${once.search}`;
+  const spent = await fixtureFetch(onceUrl, {}, null);
   expect(spent.status).toBe(303);
   expect(spent.headers.get("location")).toBe(link.pathname);
   const cookie = spent.headers.get("set-cookie")!.split(";")[0]!;
   const browserHeaders = { "sec-fetch-site": "none", "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" };
-  expect((await realFetch(new URL(once), { redirect: "manual", headers: browserHeaders })).status, "a spent code opens nothing").not.toBe(200);
-  const browser = await realFetch(new URL(link.pathname, fixture.info.url), { headers: { cookie, "sec-fetch-site": "none", "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" } });
+  expect((await fixtureFetch(onceUrl, { headers: browserHeaders }, null)).status, "a spent code opens nothing").not.toBe(200);
+  const browser = await fixtureFetch(`${fixture.info.url}${link.pathname}`, { headers: browserHeaders }, { cookie });
   expect(browser.status).toBe(200);
-  expect(await browser.text()).toContain("<h1>Traffic</h1>");
-  const stranger = await realFetch(new URL(link.pathname, fixture.info.url), { headers: { "sec-fetch-site": "none", "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" } });
+  const html = await browser.text();
+  expect(html).toContain("<h1>Traffic</h1>");
+  expect(browser.headers.get("access-control-allow-origin")).toBeNull();
+  // Its files load from a token folder named only in its markup.
+  const folder = /<base href="([^"]+)">/.exec(html)![1]!;
+  expect(folder).toMatch(/^\/api\/owner-page-files\/[A-Za-z0-9_-]{43}\/$/);
+  const csv = await fixtureFetch(`${fixture.info.url}${folder}data.csv`, { headers: { origin: "null" } }, null);
+  expect(csv.status).toBe(200);
+  expect(csv.headers.get("access-control-allow-origin")).toBe("null");
+  expect(await csv.text()).toBe("day,hits\nmon,3\n");
+  const stranger = await fixtureFetch(`${fixture.info.url}${link.pathname}`, { headers: browserHeaders }, null);
   expect(stranger.status).not.toBe(200);
 
-  expect(await api(`/api/published-pages/${card.pageId}/unpublish`, { method: "POST", body: "{}" })).toMatchObject({ ok: true, card: { state: "unpublished", visibility: "owner" } });
-  expect((await realFetch(new URL(`${folder}data.csv`, fixture.info.url))).status).toBe(404);
-  expect((await realFetch(new URL(link.pathname, fixture.info.url), { headers: { cookie } })).status).not.toBe(200);
+  expect((await api("POST", `/api/published-pages/${card.pageId}/unpublish`, {})).body).toMatchObject({ ok: true, card: { state: "unpublished", visibility: "owner" } });
+  expect((await fixtureFetch(`${fixture.info.url}${folder}data.csv`, {}, null)).status).toBe(404);
+  expect((await fixtureFetch(`${fixture.info.url}${link.pathname}`, {}, { cookie })).status).not.toBe(200);
+}, 120_000);
+
+// The owner's own signed-in GET of the stable link (the route table declares its trailing slash, 2026-12-18-07).
+it("serves the stable link to the signed-in owner themself", async () => {
+  const api = fixture.api!;
+  const bot = (await api("POST", "/api/bots", { name: "Link publisher" })).body.bot;
+  const site = join(fixture.info.dataDir, "workspaces", bot.id, "link-site");
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, "index.html"), "<!doctype html><h1>Link</h1>");
+  await sendTo(bot.id, bot.threadId ?? bot.activeTaskId, "Publish the link page for me only.", [{ key: "publish-link", match: ["link page"],
+    steps: [{ tool: "publish_page", arguments: { path: "link-site", title: "Link", visibility: "owner" } }], reply: "Done.", timeoutMs: 20_000 }]);
+  const thread = (await api("GET", `/api/threads/${bot.threadId ?? bot.activeTaskId}/messages?limit=50`)).body;
+  const card = thread.messages.find((message: any) => message.publishedPage?.visibility === "owner").publishedPage;
+  const opened = await fixtureFetch(`${fixture.info.url}${new URL(card.url).pathname}`, {}, fixture.auth!);
+  expect(opened.status).toBe(200);
+  expect(await opened.text()).toContain("<h1>Link</h1>");
 }, 120_000);

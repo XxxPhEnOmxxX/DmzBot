@@ -60,8 +60,10 @@ requests, a ref's box and a screenshot after an MCP open.
 3. Read the steps back:
 
    ```sh
-   curl -s "$URL/api/threads/$THREAD/evidence" | jq '.steps[] | {step, action, imageUrl, imageSkipped}'
-   curl -s -o steps.tar "$URL/api/threads/$THREAD/evidence.tar" && tar tf steps.tar
+   # PREVIEW is the origin of the printed preview URL: its proxy goes as the
+   # fixture's owner. The fixture's own URL answers 401 to a plain curl.
+   curl -s "$PREVIEW/api/threads/$THREAD/evidence" | jq '.steps[] | {step, action, imageUrl, imageSkipped}'
+   curl -s -o steps.tar "$PREVIEW/api/threads/$THREAD/evidence.tar" && tar tf steps.tar
    ```
 
 4. Take control of the browser during a bot action: that step has no image

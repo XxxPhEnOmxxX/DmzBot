@@ -27,7 +27,7 @@ export class LiveWorld extends BaseWorld {
   override async boot(scenario: Scenario): Promise<void> {
     this.session = await spawnLiveServer(process.env, this.instance, this.passEnvNames);
     this.dataDir = this.session.dataDir;
-    await this.initBase(this.session.url, join(this.dataDir, "live-evidence.jsonl"), join(this.dataDir, "eval-gates"));
+    await this.initBase(this.session.url, join(this.dataDir, "live-evidence.jsonl"), join(this.dataDir, "eval-gates"), this.session.auth);
     for (const bot of scenario.bots) await this.createBot(bot.key, bot.name);
     for (const bot of scenario.bots) {
       const patch: Record<string, unknown> = {};
@@ -47,7 +47,7 @@ export class LiveWorld extends BaseWorld {
    * never pollute the scenario bot's evidence). */
   async createBot(key: string, name: string): Promise<void> {
     const created = (await runControlDmz(["new-bot", "--name", name], {
-      env: { DMZBOT_URL: this.session!.url },
+      env: this.session!.auth.env,
     })) as { bot: { id: string; activeTaskId: string } };
     this.bots.set(key, { id: created.bot.id, threadId: created.bot.activeTaskId });
     const response = await this.api.patch("/api/bots/" + created.bot.id, {

@@ -111,6 +111,7 @@ it("stamps askedAt where a person writes, never for a routine, a webhook, start_
   }
 }, 120_000);
 
+// rota guarded off no servidor; sem prova (b) fora dela; mudança 2026-12-18-07.
 // Local block: the guarded route is off in server mode (server/identity/route-permissions.ts), so its stamp is only
 // shown on the local server until the route leaves with local mode.
 it("never stamps askedAt for a Slack relay through the guarded route", async () => {
@@ -355,19 +356,18 @@ it("moves an archived or deleted main thread to the only open one, a thread the 
   }
 }, 120_000);
 
-// Local block: in server mode the oldest conversation keeps no notes of its own here (cause not verified).
 it("leaves an install's memory where it was when the update saves its main thread, and moves it only with the person's own choice", async () => {
-  const server = await launchRestartableServer({ serverMode: false });
+  const server = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${server.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: server.url },
+    const response = await fixtureFetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, server.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", server.url]) as Promise<any>;
+  const cli = (...args: string[]) => verbs(server, args) as Promise<any>;
   try {
     const { bot } = await cli("new-bot", "--name", "Counsel");
     const oldest = bot.activeTaskId as string;

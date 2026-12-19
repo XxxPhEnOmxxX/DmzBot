@@ -2,7 +2,6 @@ import { createServer, type Server } from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createEmailSignIn } from "./account-signin.ts";
 import { createSignInMail, SIGNIN_CODE_RESEND_MS, SIGNIN_CODE_TRIES, SIGNIN_CODE_TTL_MS, smtpOptions, type MailMessage } from "./sign-in-mail.ts";
 
 const URL_ = "smtps://signin%40example.test:p%40ss@smtp.example.test:465";
@@ -106,31 +105,6 @@ describe("sign-in codes through the server's own mail server", () => {
 
     expect(mail.check("her@example.test", code)).toBe("ok");
     expect(mail.check("her@example.test", code)).toBe("wrong");
-  });
-
-  it("is what email sign-in uses when DMZ_SIGNIN_SMTP_URL is set: the allow-list as before", async () => {
-    const box = mailbox();
-    const signIn = createEmailSignIn({
-      allow: { admins: ["her@example.test"], members: ["@team.test"] },
-      env: { DMZ_SIGNIN_SMTP_URL: URL_ },
-      mailTransport: box.transport,
-    });
-    expect(await signIn.start("nobody@example.test")).toMatchObject({ ok: false, status: 403 });
-    expect(box.sent).toEqual([]);
-    expect(await signIn.start("Her@Example.test")).toEqual({ ok: true });
-    expect(await signIn.start("her@example.test")).toMatchObject({ ok: false, status: 429 });
-    expect(await signIn.verify("her@example.test", "1")).toMatchObject({ ok: false, status: 400 });
-    expect(await signIn.verify("her@example.test", box.code() === "00000000" ? "11111111" : "00000000")).toMatchObject({ ok: false, status: 401 });
-    expect(await signIn.verify("her@example.test", box.code())).toEqual({ ok: true, email: "her@example.test", userId: "email:her@example.test", scopes: ["admin", "client"] });
-    await signIn.start("someone@team.test");
-    expect(await signIn.verify("someone@team.test", box.code())).toMatchObject({ ok: true, scopes: ["client"] });
-  });
-
-  it("says why when the mail server cannot be used", async () => {
-    const signIn = createEmailSignIn({ allow: { admins: ["her@example.test"], members: [] }, env: { DMZ_SIGNIN_SMTP_URL: "smtp://localhost:25" } });
-    const refused = await signIn.start("her@example.test");
-    expect(refused).toMatchObject({ ok: false, status: 502 });
-    expect(refused.ok ? "" : refused.error).toContain("DMZ_SIGNIN_SMTP_FROM");
   });
 });
 

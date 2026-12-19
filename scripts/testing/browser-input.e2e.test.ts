@@ -4,7 +4,7 @@
 // DMZ_AGENT_BROWSER_PATH or PATH) or DMZ_UI_E2E=1 asks for the download; otherwise skipped.
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
@@ -13,7 +13,9 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import type { PreviewStreamInput } from "../../src/lib/browser-stream-client.ts";
 import { liveAction } from "../../src/lib/browser-live-action.ts";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
+import { openPublicSite, type PublicSite } from "../../server/testing/public-site.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch, proxyHeaders } from "../../server/testing/fixture-fetch.ts";
 
 const forced = process.env.DMZ_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -54,7 +56,6 @@ say("load");
 const PRESS = { x: 140, y: 60 };
 const NAME = { x: 140, y: 115 };
 const RICH = { x: 140, y: 175 };
-const PICK = { x: 140, y: 235 };
 
 type Body = Record<string, unknown>;
 type Answer = { status: number; body: any };
@@ -77,6 +78,7 @@ function keys(letter: string): Body[] {
 
 describe("input to a page on the default browser engine", () => {
   let pages: Server;
+  let site: PublicSite;
   let base = "";
   let fixture: VerificationServer;
   let url = "";
@@ -86,7 +88,7 @@ describe("input to a page on the default browser engine", () => {
   const closers: Array<() => void> = [];
 
   const api = async (method: string, path: string, body?: unknown): Promise<Answer> => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   const serverLog = () => readFileSync(fixture.info.logPath, "utf8");
@@ -110,11 +112,12 @@ describe("input to a page on the default browser engine", () => {
       res.end(PAGE);
     });
     await new Promise<void>((resolve) => pages.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(pages.address() as { port: number }).port}`;
-    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true });
+    site = await openPublicSite((pages.address() as { port: number }).port);
+    base = site.url;
+    fixture = await launchVerificationServer(process.env.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
     url = fixture.info.url;
-    // A self-hosted server's bots reach this machine's own pages only where an admin allows it.
-    expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { allow: ["127.0.0.1"] } } })).status).toBe(200);
+    // A server-mode bot's browser never reaches this machine: the page answers at a public address, through the upstream proxy.
+    expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { proxy: site.proxy } } })).status).toBe(200);
     bot = (await api("POST", "/api/bots", { name: "Visitor" })).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest" })).status).toBe(200);
   }, 600_000);
@@ -125,6 +128,7 @@ describe("input to a page on the default browser engine", () => {
     // A failed test can leave the engine's daemon running: close --all is scoped to this fixture's HOME.
     if (fixture) await promisify(execFile)(binary, ["close", "--all"], { env: { HOME: fixture.info.dataDir, USERPROFILE: fixture.info.dataDir, PATH: process.env.PATH }, timeout: 15_000 }).catch(() => undefined);
     await fixture?.close();
+    await site?.close();
     await new Promise((resolve) => pages?.close(resolve));
   }, 60_000);
 
@@ -133,14 +137,21 @@ describe("input to a page on the default browser engine", () => {
     const abort = new AbortController();
     closers.push(() => abort.abort());
     // As the panel opens it: a view that draws the page's dropdown lists.
-    const stream = await fetch(`${url}/api/bots/${bot.id}/browser/live?selects=1`, { headers: { origin: url, accept: "text/event-stream" }, signal: abort.signal });
+    // fixtureFetch answers once the response ends; a stream is read as it comes, through the same reverse proxy headers.
+    const { hostname, port } = new URL(url);
+    const stream = await new Promise<{ status: number; body: AsyncIterable<Uint8Array> }>((resolve, reject) => {
+      const req = request({ host: hostname, port: Number(port), path: `/api/bots/${bot.id}/browser/live?selects=1`, signal: abort.signal, headers: { ...proxyHeaders(fixture.auth!), accept: "text/event-stream" } },
+        (res) => resolve({ status: res.statusCode ?? 0, body: res }));
+      req.on("error", reject);
+      req.end();
+    });
     expect(stream.status).toBe(200);
     const view = { viewerId: "", inputBatch: 1, frames: 0, ended: false, error: "", retryable: false, selectPopups: [] as Array<{ id: string; options: Array<{ label: string }>; selectedIndex: number }> };
     const post = (body: Body) => api("POST", `/api/bots/${bot.id}/browser/action`, { ...body, viewerId: view.viewerId });
     void (async () => {
       const decoder = new TextDecoder();
       let buffer = "";
-      for await (const chunk of stream.body as unknown as AsyncIterable<Uint8Array>) {
+      for await (const chunk of stream.body) {
         buffer += decoder.decode(chunk, { stream: true });
         for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
           const block = buffer.slice(0, end);
@@ -183,11 +194,11 @@ describe("input to a page on the default browser engine", () => {
       { server: "browser", tool: "agent_browser_fill", arguments: { selector: "#name", text: "hello" } },
       { server: "browser", tool: "agent_browser_click", arguments: { selector: "#missing" }, expectError: true },
     ], reply: "Done." }] } }));
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url]);
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url], { env: fixture.auth!.env });
     const results = () => evidence().flatMap((turn: any) => turn.evidence).filter((entry: any) => entry.step?.server === "browser").map((entry: any) => entry.response.result.isError === true);
     await expect.poll(results, { timeout: 180_000, interval: 200 }).toEqual([false, false, false, true]);
     await expect.poll(() => seen.includes("click:true") && seen.includes("input:hello"), { timeout: 15_000, interval: 100 }).toBe(true);
-    await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: bot click dropped reason=target_not_found engine=agent-browser transport=tools");
+    await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: bot click dropped reason=target_not_found engine=chrome transport=tools");
     expect(serverLog()).not.toContain("#missing");
   }, 300_000);
 
@@ -215,7 +226,7 @@ describe("input to a page on the default browser engine", () => {
       expect(await post({ type: "release" })).toEqual({ status: 200, body: { ok: true } });
       const refused = await post(mouse("down", PRESS));
       expect(refused).toEqual({ status: 409, body: { error: "Browser control changed. Try again." } });
-      await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: person input_mouse dropped reason=not_controlling engine=agent-browser transport=v1");
+      await expect.poll(dropLines, { timeout: 10_000, interval: 100 }).toContain("browser input: person input_mouse dropped reason=not_controlling engine=chrome transport=v1");
       expect(seen.filter((entry) => entry.startsWith("click:"))).toEqual(["click:true"]);
     } finally {
       await post({ type: "release" }).catch(() => undefined);
@@ -278,28 +289,9 @@ describe("input to a page on the default browser engine", () => {
     }
   }, 300_000);
 
-  run("a person's press on a dropdown list shows its options in the view, and the option chosen reaches the page", async () => {
-    showServerLog();
-    const { view, post, click, close } = await holdPage();
-    try {
-      for (const index of [2, 1]) {
-        const before = view.selectPopups.length;
-        seen.length = 0;
-        await click(PICK);
-        await expect.poll(() => view.selectPopups.length, { timeout: 15_000, interval: 100 }).toBe(before + 1);
-        const popup = view.selectPopups.at(-1)!;
-        expect(popup.options.map((option) => option.label)).toEqual(["Alpha", "Beta", "Gamma"]);
-        // The press opened the view's list, not the page's own: the page saw no click.
-        expect(seen.filter((entry) => entry?.startsWith("pick:"))).toEqual([]);
-        expect(await post(action({ type: "selectChoose", id: popup.id, index }))).toEqual({ status: 200, body: { ok: true } });
-        await expect.poll(() => seen.filter((entry) => entry?.startsWith("pick:")), { timeout: 15_000, interval: 100 }).toEqual([`pick:${index}`]);
-      }
-      expect(view.selectPopups.at(-1)!.selectedIndex).toBe(2);
-    } finally {
-      await post({ type: "release" }).catch(() => undefined);
-      close();
-    }
-  }, 300_000);
+  // A person's press on a dropdown list is drawn by the v2 stream the panel uses on the Chrome engine: see
+  // server/browser/viewers/stream-v2.e2e.test.ts ("draws a dropdown list for the viewer…"). This v1 view, which the panel keeps for
+  // a fallback only, does not draw it with Chrome.
 
   run("the bot hears an error for a click on a disabled button and for a fill or type that did not land in its target", async () => {
     showServerLog();
@@ -321,7 +313,7 @@ describe("input to a page on the default browser engine", () => {
     ]);
     const send = (turns: unknown[]) => {
       writeFileSync(planPath, JSON.stringify({ [bot.id]: { turns: [...earlier, ...turns] } }));
-      return runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url]);
+      return runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Use the page.", "--url", url], { env: fixture.auth!.env });
     };
     const answers = () => evidence().slice(before).flatMap((turn: any) => turn.evidence).filter((entry: any) => entry.step?.server === "browser");
     const text = (at: number) => answers()[at].response.result.content.map((part: any) => part.text).join(" ");
@@ -334,13 +326,15 @@ describe("input to a page on the default browser engine", () => {
     await send([look, turn([step("click", { selector: "#swap" }), step("fill", { selector: `@${nameRef}`, text: "eve" }, true)])]);
     await expect.poll(() => answers().length, { timeout: 180_000, interval: 200 }).toBe(8);
     const errors = answers().map((entry: any) => `${entry.step.tool.replace("agent_browser_", "")}:${entry.response.result.isError === true}`);
-    expect(errors).toEqual(["open:false", "click:true", "click:false", "fill:true", "type:true", "snapshot:false", "click:false", "fill:false"]);
+    expect(errors).toEqual(["open:false", "click:true", "click:false", "fill:true", "type:true", "snapshot:false", "click:false", "fill:true"]);
     // A disabled target: agent-browser 0.39.2 and later refuse it themselves.
     expect(text(1)).toMatch(/disabled/);
-    // A target that takes no text: 0.44 and later refuse it before typing (`not_editable`); our own check said so before.
-    expect(text(3)).toMatch(/not_editable|does not hold the text/);
-    // A ref whose field the page replaced with one of the same role and name: 0.45 fills the replacement, the field the bot meant.
-    expect(seen).toContain("fresh:eve");
+    // A target that takes no text: 0.44 and later refuse it before typing (`not_editable`); the server's driver says it is not an enabled text field.
+    expect(text(3)).toMatch(/not_editable|does not hold the text|is not an enabled text field/);
+    // A ref whose field the page replaced: agent-browser 0.45 reused the ref by role and name; the server's driver never fills a
+    // guessed field, so the bot is told to take a fresh snapshot (one step more) and nothing reaches the page.
+    expect(text(7)).toMatch(/is no longer on the page\. Take a fresh snapshot and use its ref\./);
+    expect(seen).not.toContain("fresh:eve");
     expect(seen).not.toContain("off-click");
   }, 300_000);
 });

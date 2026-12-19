@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseAudioRange } from "./attachments.ts";
 import { cappedMediaRange, MESSAGE_MEDIA_IDLE_MS, MESSAGE_MEDIA_MAX_AGE_MS, MESSAGE_MEDIA_RANGE_MAX_BYTES, MessageMediaLinks, STREAMABLE_MEDIA_MIMES } from "./message-media-links.ts";
 import type { RequestAuth } from "./request-auth.ts";
-import type { SessionRecord } from "./sessions.ts";
+import type { SessionRecord } from "./identity/session-record.ts";
 
 const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 const session = (id: string): RequestAuth => ({ kind: "session", session: { id } as SessionRecord, via: "cookie", scopes: ["client"] });

@@ -21,7 +21,8 @@ pnpm lint
 By hand, against a fixture (`DMZ_TEST_PORTS` keeps it in a range):
 
 ```sh
-DMZ_TEST_PORTS=19975-19999 node --experimental-strip-types scripts/control-dmz.ts launch
+# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+DMZ_TEST_PORTS=19975-19999 node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
 pnpm control:dmz doctor --url http://127.0.0.1:PORT
 pnpm control:dmz team apply team.yaml --dry-run --url http://127.0.0.1:PORT
 pnpm control:dmz team apply team.yaml --url http://127.0.0.1:PORT

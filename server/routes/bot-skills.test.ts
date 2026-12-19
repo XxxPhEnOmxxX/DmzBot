@@ -11,7 +11,7 @@ import { json, readBody } from "../harness/http.ts";
 import { IMPORTED_SKILLS_DIR, importedSkillListings, importedSkillsFor, readImportedSkillFile, readImportedSkills, storeImportedSkills } from "../imported-skills.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { installLibrarySkill, readLibrarySkillFile, setLibrarySkillEveryBot } from "../skill-library.ts";
 import type { Store } from "../store.ts";
 import { installSkill, listSkills, readSkillFile, resolveBotSkills } from "../skills.ts";

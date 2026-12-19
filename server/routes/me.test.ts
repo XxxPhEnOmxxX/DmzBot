@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPersonNames } from "../host/person-names.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { callRoute } from "./call-route.ts";
 import { createMeRoutes, type MeRouteDeps } from "./me.ts";

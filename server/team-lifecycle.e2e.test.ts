@@ -1,41 +1,47 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
-// Local mode: in server mode GET /api/bots leaves out a department with no bot in it, the owner's included (finding C4 of PR 3c).
+// In server mode, as the seeded owner. GET /api/bots leaves out a department with no bot in it, so the empty departments are read from
+// GET /api/sidebar-sections, which lists every department the person may see.
 it("retains empty teams, moves existing bots, and keeps legacy imports additive through restart", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env);
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   let restarted: ChildProcess | undefined;
   const api = async (path: string, method = "GET", body?: unknown, status = 200) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const result = await response.json() as Record<string, any>;
-    evidence.push({ path, method, body, status: response.status, result });
-    expect(response.status, JSON.stringify(result)).toBe(status);
+    const answer = await fixture.api!(method, path, body);
+    const result = answer.body as Record<string, any>;
+    evidence.push({ path, method, body, status: answer.status, result });
+    expect(answer.status, JSON.stringify(result)).toBe(status);
     return result;
   };
+  const sections = async () => (await api("/api/sidebar-sections")).sections as string[];
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]);
+    const result = await runControlDmz(args, { env: fixture.auth!.env });
     evidence.push({ command: args, result });
     return result;
   };
   try {
-    const a = (await control("new-bot", "--name", "Fixture researcher", "--section", "Research") as any).bot;
-    const b = (await control("new-bot", "--name", "Fixture engineer", "--section", "Engineering") as any).bot;
+    // The script token cannot set a department (an admin's to set); the owner's session does, after the bot is made.
+    const inSection = async (name: string, section: string) => {
+      const made = (await control("new-bot", "--name", name) as any).bot;
+      await api(`/api/bots/${made.id}`, "PATCH", { section });
+      return made;
+    };
+    const a = await inSection("Fixture researcher", "Research");
+    const b = await inSection("Fixture engineer", "Engineering");
     const messages = async () => (await control("messages", "--bot", a.id, "--limit", "10") as { messages: unknown[] }).messages;
     await control("send", "--bot", a.id, "--text", "Remember the original fixture conversation.");
     expect(await control("wait", "--bot", a.id, "--timeout", "30")).toMatchObject({ status: "settled" });
     const transcript = await messages();
     await api("/api/sidebar-sections", "POST", { name: "Delivery" });
     await api("/api/sidebar-sections", "POST", { name: "Untouched empty", botIds: [] });
-    expect((await api("/api/bots?messages=0")).sections).toEqual(expect.arrayContaining(["Research", "Engineering", "Delivery", "Untouched empty"]));
+    expect(await sections()).toEqual(expect.arrayContaining(["Research", "Engineering", "Delivery", "Untouched empty"]));
     await api("/api/section-context?section=Delivery", "PUT", { text: "Finish research before engineering." });
     const moved = await api("/api/sidebar-sections", "POST", { name: "Delivery", botIds: [a.id, b.id] });
     expect(moved.bots.map((bot: any) => bot.id)).toEqual([a.id, b.id]);
@@ -54,7 +60,7 @@ it("retains empty teams, moves existing bots, and keeps legacy imports additive 
     await api("/api/sidebar-sections?section=Delivery", "PUT", { addBotIds: [b.id], removeBotIds: [] });
     expect(await messages()).toEqual(transcript);
     await api("/api/sidebar-sections", "POST", { name: "", botIds: [a.id, b.id] });
-    expect((await api("/api/sidebar-sections")).sections).toContain("Delivery");
+    expect(await sections()).toContain("Delivery");
     await api("/api/sidebar-sections?section=Delivery", "PATCH", { name: "Launch" });
     expect((await api("/api/section-context?section=Launch")).text).toBe("Finish research before engineering.");
     await api("/api/sidebar-sections?section=Launch", "PATCH", { name: "Untouched empty" }, 409);
@@ -77,35 +83,22 @@ it("retains empty teams, moves existing bots, and keeps legacy imports additive 
     await api("/api/sidebar-sections?section=missing", "DELETE", undefined, 404);
 
     await waitForExit(fixture.child, { signal: "SIGTERM" });
-    const env: NodeJS.ProcessEnv = process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {};
-    for (const key of ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "TZ"]) {
-      if (process.env[key]) env[key] = process.env[key];
-    }
-    Object.assign(env, {
-      HOME: dataDir, USERPROFILE: dataDir, DMZ_DATA_DIR: dataDir,
-      APPDATA: join(dataDir, "AppData", "Roaming"), LOCALAPPDATA: join(dataDir, "AppData", "Local"),
-      XDG_CONFIG_HOME: join(dataDir, ".config"), XDG_CACHE_HOME: join(dataDir, ".cache"),
-      XDG_DATA_HOME: join(dataDir, ".local", "share"), HERMES_HOME: join(dataDir, ".hermes"),
-      TEMP: join(dataDir, "tmp"), TMP: join(dataDir, "tmp"), TMPDIR: join(dataDir, "tmp"),
-      DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1),
-      PATH: dirname(process.execPath), FAKE_CLAUDE_MODE: "happy",
-    });
+    const env = verificationServerEnvironment({ ...process.env, FAKE_CLAUDE_MODE: "happy" }, dataDir, Number(new URL(url).port));
     const restartFixture = async () => {
       const log = openSync(logPath, "a", 0o600);
-      restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-        cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],
-      });
+      restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
       closeSync(log);
       await expect.poll(async () => {
         if (restarted?.exitCode !== null) throw new Error(readFileSync(logPath, "utf8"));
-        return fetch(url + "/api/health").then(response => response.ok).catch(() => false);
+        return fixture.api!("GET", "/api/health").then(answer => answer.status === 200).catch(() => false);
       }, { timeout: 15_000, interval: 150 }).toBe(true);
     };
     await restartFixture();
     const state = await api("/api/bots?messages=0");
-    expect(state.sections).toEqual(expect.arrayContaining(["Research", "Engineering", "Launch", "Untouched empty"]));
-    expect(state.sections).not.toContain("Delivery");
-    expect(state.sections).not.toContain("Launch 2");
+    const afterRestart = await sections();
+    expect(afterRestart).toEqual(expect.arrayContaining(["Research", "Engineering", "Launch", "Untouched empty"]));
+    expect(afterRestart).not.toContain("Delivery");
+    expect(afterRestart).not.toContain("Launch 2");
     expect(state.bots.find((bot: any) => bot.id === a.id).section).toBeUndefined();
     expect((await api("/api/section-context?section=Launch")).text).toBe("Finish research before engineering.");
     expect(await messages()).toEqual(transcript);

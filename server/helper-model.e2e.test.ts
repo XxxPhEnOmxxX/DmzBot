@@ -312,8 +312,10 @@ posixOnly("without a helper model, through the real server", () => {
   }, 120_000);
 });
 
-// Local mode only, leaves with step 4: the refused capture's note is read from the bot's upkeep, which server mode does
-// not fill (A10).
+// Local mode only, leaves with step 4 (A10): the refused capture's note is read from the bot's upkeep, which server mode
+// does not fill (no memory/mine/upkeep route). The rest of the old local block (helper jobs booked, the switch, the
+// refused review and excerpt summary) is the server block above, case for case: same titles and assertions
+// (the turn's trigger is "user" there, "owner" here).
 posixOnly("the helper model, through the real server, in local mode", () => {
   let server: Awaited<ReturnType<typeof boot>>;
   beforeAll(async () => {
@@ -324,84 +326,14 @@ posixOnly("the helper model, through the real server, in local mode", () => {
   }, 90_000);
   afterAll(async () => { await server?.close(); });
 
-  const helperRow = (job: string) => expect.objectContaining({
-    instanceId: "claude", driverKind: "claudeAgent", model: "claude-haiku-5-5", threadId: expect.stringMatching(new RegExp(`^${job}-`)),
-    trigger: expect.objectContaining({ kind: "helper", job }),
-  });
-  const compacted = async (bot: { id: string; threadId: string }) => {
-    expect((await server.api("POST", `/api/bots/${bot.id}/compact`, { threadId: bot.threadId })).status).toBe(202);
-    await server.waitFor(async () => {
-      const current = await server.getBot(bot.id);
-      return !current.busy && current.messages.some((message) => message.kind === "compaction");
-    }, "the compaction record");
-    return (await server.getBot(bot.id)).messages.find((message) => message.kind === "compaction")!.compaction!.summary;
-  };
-
-  it("gives a Pi bot memory capture, the skill review and a written summary from the helper, each booked as a helper call", async () => {
-    const { api, waitFor, getBot, newBot, turn, ledger, memory } = server;
-    const bot = await newBot("pi");
-    expect((await api("GET", `/api/bots/${bot.id}/memory/upkeep`)).body).toMatchObject({ enabled: true, modelSteps: true });
-    // one tool step a turn: three reach the review threshold
-    for (const text of ["Just so you know, I'm vegetarian.", "Write the weekly report from the notes.", "Shorter please, five bullets at most."]) await turn(bot, text);
-
-    await waitFor(async () => (await memory(bot.id)).includes("The person is vegetarian"), "the helper to capture the fact");
-    await waitFor(() => ledger(bot.id).some((row) => row.trigger.job === "memory"), "the capture call to be booked");
-    expect(ledger(bot.id)).toContainEqual(helperRow("memory"));
-    // the turns themselves stay the Pi engine's, booked to whoever asked
-    expect(ledger(bot.id)).toContainEqual(expect.objectContaining({ driverKind: "piAgent", threadId: bot.threadId, trigger: { kind: "owner" } }));
-
-    await waitFor(async () => (await getBot(bot.id)).messages.some((message) => message.card?.skillRequest?.name === "weekly-report"), "the skill receipt");
-    expect((await getBot(bot.id)).messages.find((message) => message.card?.skillRequest)!.card).toMatchObject({ answered: "allow", title: 'Skill "weekly-report" enabled' });
-    await waitFor(() => ledger(bot.id).some((row) => row.trigger.job === "skill-review"), "the review call to be booked");
-    expect(ledger(bot.id)).toContainEqual(helperRow("skill-review"));
-
-    expect(await compacted(bot)).toContain(`Model-written historical summary (may be incomplete):\n${SUMMARY}`);
-    await waitFor(() => ledger(bot.id).some((row) => row.trigger.job === "compaction"), "the summary call to be booked");
-    expect(ledger(bot.id)).toContainEqual(helperRow("compaction"));
-
-    // read on its own in the usage summary, apart from the person's turns
-    const byPerson = (await api("GET", "/api/usage?groupBy=user")).body.groups as Array<{ key: string; label: string }>;
-    expect(byPerson.find((group) => group.key === "helper")).toMatchObject({ label: "Helper model" });
-    expect(server.log()).toContain('helper model: small writing jobs for bots whose engine has no one-off text call are written by "claude" (claude-haiku-5-5)');
-  }, 300_000);
-
-  it("accepts a bot's never-use-the-helper switch, saves it, refuses a wrong type, and then writes none of the three jobs for that bot, in local mode", async () => {
-    const { api, waitFor, getBot, newBot, turn, ledger, memory, dataDir } = server;
+  it("tells the memory upkeep panel why a capture was refused once the bot is kept off the helper, in local mode", async () => {
+    const { api, waitFor, newBot, turn, memory } = server;
     const bot = await newBot("pi");
     const upkeep = async () => (await api("GET", `/api/bots/${bot.id}/memory/upkeep`)).body;
-    expect(await upkeep()).toMatchObject({ modelSteps: true });
-
-    for (const wrong of ["no", 0, null, { off: true }]) {
-      const refused = await api("PATCH", `/api/bots/${bot.id}`, { helperModel: wrong });
-      expect(refused.status, JSON.stringify(wrong)).toBe(400);
-      expect(refused.body.error).toBe("helperModel must be true or false");
-    }
-    expect(await getBot(bot.id)).not.toHaveProperty("helperModel");
-
-    const saved = await api("PATCH", `/api/bots/${bot.id}`, { helperModel: false });
-    expect(saved.status).toBe(200);
-    expect(saved.body.bot).toMatchObject({ id: bot.id, helperModel: false });
-    expect(await getBot(bot.id)).toMatchObject({ helperModel: false });
-    const onDisk = () => (JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8")) as Array<{ id: string; helperModel?: boolean }>).find((record) => record.id === bot.id);
-    expect(onDisk()).toMatchObject({ helperModel: false });
-
-    // memory upkeep: the panel's answer is the one a server with no helper gives, and the capture that comes due is refused
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { helperModel: false })).status).toBe(200);
     expect(await upkeep()).toMatchObject({ modelSteps: false });
     for (const text of ["Just so you know, I'm vegetarian.", "Write the weekly report from the notes.", "Shorter please, five bullets at most."]) await turn(bot, text);
     await waitFor(async () => (await upkeep()).lastCapture?.note === NO_TEXT_ENGINE, "the capture to be refused for want of an engine");
     expect(await memory(bot.id)).not.toContain("The person is vegetarian");
-    // the skill review: three tool steps are due, and it is refused the same way
-    await waitFor(() => server.log().includes(`skill review: ${bot.id}: this bot's engine cannot run a background review`), "the review to be refused");
-    expect((await getBot(bot.id)).messages.some((message) => message.card?.skillRequest)).toBe(false);
-    // the compaction summary: excerpts, not the helper's text
-    const summary = await compacted(bot);
-    expect(summary).toMatch(/^Historical excerpts in chronological order/);
-    expect(summary).not.toContain(SUMMARY);
-    expect(ledger(bot.id).some((row) => row.trigger.kind === "helper")).toBe(false);
-
-    // switched back, the helper may write for it again
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { helperModel: true })).status).toBe(200);
-    expect(onDisk()).toMatchObject({ helperModel: true });
-    expect(await upkeep()).toMatchObject({ modelSteps: true });
   }, 300_000);
 });

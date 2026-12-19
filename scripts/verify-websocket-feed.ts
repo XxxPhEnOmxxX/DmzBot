@@ -10,7 +10,7 @@ import { fixtureApi } from "./testing/preview-fixture.ts";
 const site = mkdtempSync(join(tmpdir(), "dmz-event-feed-"));
 writeFileSync(join(site, "index.html"), "<!doctype html><title>Event feed fixture</title>");
 const reply = "Fixture socket reply 437";
-const fixture = await launchVerificationServer({ FAKE_CLAUDE_REPLIES: JSON.stringify([reply]) }, undefined, undefined, undefined, undefined, [], undefined, site);
+const fixture = await launchVerificationServer({ FAKE_CLAUDE_REPLIES: JSON.stringify([reply]) }, undefined, undefined, undefined, undefined, [], undefined, site, undefined, { serverMode: false });
 let page: HeadlessPage | undefined;
 try {
   const { url, dataDir } = fixture.info;

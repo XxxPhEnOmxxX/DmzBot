@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
-const api = fixtureApi(fixture.info.url, { headers: { origin: fixture.info.url } });
-const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+const api = fixtureApi(fixture);
+const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
 async function until<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> {
   const deadline = Date.now() + 60_000;
   for (;;) {
@@ -21,7 +21,11 @@ async function until<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> {
 }
 
 try {
-  const bot = async (name: string, section: string) => (await control(["new-bot", "--name", name, "--section", section])).bot;
+  // The owner's session, not their script token: putting a bot in a team is an admin's act.
+  const bot = async (name: string, section: string) => {
+    const made = (await api("POST", "/api/bots", { name, section })).bot;
+    return { ...made, activeTaskId: made.threadId as string };
+  };
   const clive = await bot("Clive", "Leadership");
   const researcher = await bot("Researcher", "Launch");
   const writer = await bot("Writer", "Launch");

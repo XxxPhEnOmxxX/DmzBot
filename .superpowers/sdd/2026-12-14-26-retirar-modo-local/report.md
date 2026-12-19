@@ -257,3 +257,13 @@ Branch `dev/2026-12-14-26-p4a-lote-d`. Detalhes no ledger, seção "Lote D".
 - **`server/index.ts`:** 13772 → 13660 linhas (−112).
 - **Fica, reduzido:** `host/desktop-owner.ts` (modo local, sai no 4b), `recent-sends.ts`, `team-phone.ts` só com `sessionMember`, `usbPhoneTakeover` e `phoneApps` no esquema (`.strict()`, dados intactos), `off` das rotas até o 7; `electron/` intocado (sai no passo 6).
 - **Verificação:** typecheck, lint e `i18n:check` limpos; linha D 619/619 antes e 841/841 depois; catracas verdes. Falhas da VM fora do lote: `skill-library` (`chmod` com root) e `chat-direct-mcp` (`execPath`).
+
+## Passo 4a, lote E — frota, pareamento e sessões locais, lista de e-mails, Tailscale (tarefas 4a.3 frota, 4a.8, 4a.9)
+
+Branch `dev/2026-12-14-26-p4a-lote-e`. Detalhes no ledger, seção "Lote E".
+
+- **O que saiu:** a frota (`dmzbot fleet`, `/api/fleet`, campo do status), o pareamento e as sessões locais (`sessions.ts`, rotas de código, de e-mail e de login do CLI, `lan-share`, `share-computer`, `pair`/`devices`), a lista de e-mails (`account-signin`, `identity/import`, `dmzbot access`) e o Tailscale (`tailscale`, `tailnet-listener`, `--tailscale`).
+- **Fica, reduzido:** `identity/session-record.ts` (tipos e uma casca `SessionDirectory` que o `takeOverSessions` do identity preenche; `Scope` até o 4b.4), as portas da frota em `browser/egress/registry.ts`, `cli-reach.ts` sem a rota `tailscale` (o `serve` ainda a usa até o 5.1), `lan-address.ts` inteiro e o multiplexador de device-links (`shared/device-link-protocol.mjs`, já importado direto por conectores de rede e saída da caixa).
+- **Nada se perde:** `/api/fleet` já era `off` no modo servidor; as rotas de pareamento e de código por e-mail também; `DMZ_PUBLIC_URL` (https) já vinha antes do endereço da tailnet. Testes novos do modo servidor (socket de eventos, visibilidade de salas, autoria de atividade, autenticação por identity.db, status sem frota); equivalentes dos testes do modo local que saíram estão no ledger.
+- **Verificação:** typecheck, lint e `i18n:check` limpos; linha E verde antes e depois; catracas verdes.
+- **Abertos para o 4b e o 5:** o ramo do modo local de `request-auth.ts`, `live-access.ts:30` (`moveIn`), a etapa de celular do onboarding do CLI, os chamadores `headless/{connect,login,token}` de `/api/auth/pairing`.
