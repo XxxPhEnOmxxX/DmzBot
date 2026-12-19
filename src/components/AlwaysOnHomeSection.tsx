@@ -10,7 +10,6 @@ import { api } from "@/state/store";
 import type { LocaleKey } from "@/locales";
 import type { ServerStatus } from "../../electron/server-status.mjs";
 import type { CompanionState, PhoneSetupController } from "./PhoneSetupFlow";
-import { MakeHomeConfirm } from "./MakeHomeLine";
 import { companionRoutesOn } from "./PhoneDevicesSection";
 import { SettingRow, SettingsFoldRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 
@@ -143,34 +142,29 @@ function AlwaysOnDetails({ home, c, onAddPhone, onAddComputer, blocked }: { home
   );
 }
 
-/** The servers saved by hand on this computer, and those main offers Make … my home for now, read again whenever main
- * says the places changed. */
-function useSavedServers(): { servers: SavedServer[]; status: ServerStatus[]; offers: string[] } {
+/** The servers saved by hand on this computer, read again whenever main says the places changed. */
+function useSavedServers(): { servers: SavedServer[]; status: ServerStatus[] } {
   const environments = ogb()?.environments;
   const workspaces = ogb()?.workspaces;
   const [servers, setServers] = useState<SavedServer[]>([]);
   const [status, setStatus] = useState<ServerStatus[]>([]);
-  const [offers, setOffers] = useState<string[]>([]);
   useEffect(() => {
     if (!environments) return;
     let alive = true;
     const read = () => {
       void environments.state().then((saved) => { if (alive) setServers(saved.environments.filter(byHand)); }).catch(() => {});
       void environments.status?.().then((rows) => { if (alive) setStatus(rows); }).catch(() => {});
-      void workspaces?.homeOffers?.().then((ids) => { if (alive) setOffers(Array.isArray(ids) ? ids : []); }).catch(() => {});
     };
     read();
     const off = environments.onStatus?.(read);
     const offChanged = workspaces?.onChanged?.(read);
     return () => { alive = false; off?.(); offChanged?.(); };
   }, [environments, workspaces]);
-  return { servers, status, offers };
+  return { servers, status };
 }
 
-/** One computer added here: how it is doing, and one tap each for what it can do. Make … my home asks first, as everywhere,
- * with what it does said under it, shown only while main offers it for this server (`offered`). */
-function AddedComputer({ server, status, offered }: { server: SavedServer; status: ServerStatus | undefined; offered: boolean }) {
-  const [asking, setAsking] = useState(false);
+/** One computer added here: how it is doing, and one tap for what it can do. */
+function AddedComputer({ server, status }: { server: SavedServer; status: ServerStatus | undefined }) {
   const health = !status || status.state === "checking" ? t("alwaysOn.added.checking")
     : status.state === "connected" ? t("alwaysOn.added.online") : t("alwaysOn.added.offline");
   return (
@@ -181,12 +175,9 @@ function AddedComputer({ server, status, offered }: { server: SavedServer; statu
           <div data-always-on-health={status?.state ?? "checking"} className="text-[12px] leading-4 text-ink-secondary">{health}</div>
         </div>
         <button type="button" className="ui-button" data-always-on-open="" onClick={() => void ogb()?.environments?.switch(server.id)}>{t("alwaysOn.added.open")}</button>
-        {offered && <button type="button" className="ui-button" data-always-on-move="" disabled={asking} onClick={() => setAsking(true)}>{t("rail.makeHome", { name: server.name })}</button>}
       </div>
-      <MakeHomeConfirm id={server.id} name={server.name} open={asking} onCancel={() => setAsking(false)} onStarted={() => setAsking(false)} />
       <ul className="flex list-disc flex-col gap-1 pl-4 text-[12px] leading-4 text-ink-secondary">
         <li>{t("alwaysOn.added.sidebar", { name: server.name })}</li>
-        {offered && <li>{t("alwaysOn.added.keepRunning", { name: server.name })} {t("rail.makeHomeDataStays", { name: server.name })}</li>}
         <li>{t("alwaysOn.added.screen", { app: productName() })}</li>
       </ul>
     </div>
@@ -197,7 +188,7 @@ function AddedComputer({ server, status, offered }: { server: SavedServer; statu
  * Add your own server's steps (`onConnect`). */
 function AddAlwaysOnComputer({ onConnect }: { onConnect: () => void }) {
   const [open, setOpen] = useState(false);
-  const { servers, status, offers } = useSavedServers();
+  const { servers, status } = useSavedServers();
   const title = t("alwaysOn.add.title");
   return (
     <>
@@ -210,7 +201,7 @@ function AddAlwaysOnComputer({ onConnect }: { onConnect: () => void }) {
             <button type="button" className="ui-button ui-button-primary" data-always-on-connect="" onClick={onConnect}>{t("alwaysOn.add.connect")}</button>
           </li>
         </ol>
-        {servers.map((server) => <AddedComputer key={server.id} server={server} status={status.find((row) => row.id === server.id)} offered={offers.includes(server.id)} />)}
+        {servers.map((server) => <AddedComputer key={server.id} server={server} status={status.find((row) => row.id === server.id)} />)}
       </SettingsFoldRow>
     </>
   );

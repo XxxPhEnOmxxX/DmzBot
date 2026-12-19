@@ -11,7 +11,6 @@ import { SettingsMark } from "../SettingsPrimitives";
 import { networkLine, networkShort } from "./device-words";
 import type { SettingsShell } from "../settings/settings-shell";
 import type { NetworkAction } from "./DeviceRows";
-import { DeviceMoveControls } from "./DeviceMoveBots";
 import { CommandRow } from "./CommandRow";
 import { PairCodePanel, SERVER_COMMANDS } from "./PairCodePanel";
 import { StatusMark } from "./device-parts";
@@ -91,7 +90,6 @@ function Connected({ device, onDone }: { device: Device; onDone: (id: string) =>
         {t("devicesPage.addFlow.connected", { name: device.name })}
       </span>
       <p className={BODY}>{t("devicesPage.addFlow.connectedLine")}</p>
-      {!device.here && <DeviceMoveControls device={device} />}
       <button ref={done} type="button" data-add-done="" className="ui-button ui-button-primary" onClick={() => onDone(device.id)}>{t("devices.pair.done")}</button>
     </div>
   );

@@ -203,11 +203,6 @@ creating, switching between and recovering named local environments by hand on
 a packaged desktop install; the control surface cannot drive it, so it is not
 in the map above.
 
-The [talk shortcut recipe](talk-shortcut.md) checks hold-to-talk from any app, the
-reply box and the Quick asks chat by hand on a packaged side-by-side build; the
-control surface cannot drive a global shortcut or the microphone, so it is not
-in the map above.
-
 The [MCP sign-in fixture](mcp-sign-in.md) checks remote sign-in, callback URL
 paste-back, MCP tools and logout cancellation through the real settings panel
 and a synthetic OAuth provider in a disposable workspace.

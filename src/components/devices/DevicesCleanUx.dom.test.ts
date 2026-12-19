@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanionState } from "@/lib/companion-types";
 import { setLocale } from "@/lib/i18n";
-import { resetPlaceMovesForTest } from "@/lib/place-move";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
 import { fullContext } from "../settings/settings-index";
@@ -34,7 +33,6 @@ const type = async (selector: string, value: string) => {
 beforeEach(() => {
   setLocale("en");
   forgetSharedSession();
-  resetPlaceMovesForTest();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -184,64 +182,6 @@ describe("Clean Devices UX", () => {
     await click("[data-tailscale-peer='office-mac.tail1.ts.net']");
     expect($<HTMLInputElement>("[data-own-server-link]")?.value).toBe("office-mac.tail1.ts.net");
     expect($("[data-connect-found]")?.textContent).toContain("Office Mac");
-  });
-
-  it("moves bots directly from a device's details and supports moving moved bots back", async () => {
-    const start = vi.fn(async () => ({ started: true }));
-    const facts = vi.fn(async (botId: string, key: string) => ({
-      bot: { id: botId, name: botId === "b1" ? "Scout" : "Writer" },
-      to: { key, name: key === "computer" ? "This computer" : "Studio Mac mini" },
-      from: key === "computer" ? { key: "s12345678", name: "Studio Mac mini" } : undefined,
-      ai: null,
-      folder: null,
-    }));
-    const { render } = setupDevicesWorld({
-      homeOffers: ["s12345678"],
-      bots: [
-        { id: "b1", name: "Scout", color: "green" },
-        { id: "b2", name: "Writer", color: "purple" },
-        { id: "b3", name: "RemoteBot", color: "orange", movedTo: { state: "moved", team: { id: "place-s12345678", name: "Studio Mac mini" } } },
-      ],
-      placeMove: {
-        state: vi.fn(async () => ({
-          on: true,
-          places: [{ key: "s12345678", name: "Studio Mac mini", state: "ready" }],
-          sources: [{ key: "s12345678", name: "Studio Mac mini", state: "ready" }],
-          moves: [],
-          here: { name: "This computer" },
-        })),
-        facts,
-        start,
-        cancel: vi.fn(async () => ({ cancelled: true, moves: [] })),
-        retry: vi.fn(async () => ({ moves: [] })),
-        seen: vi.fn(async () => ({ moves: [] })),
-        open: vi.fn(async () => ({ opened: true })),
-        onChanged: vi.fn(() => () => {}),
-      },
-    });
-    await render();
-    await click("[data-device-node='place:s12345678']");
-
-    // Shows Move a bot here, Make home, and Move back for the bot already living there.
-    expect($("[data-device-move-bot]")).not.toBeNull();
-    expect($("[data-device-make-home='s12345678']")).not.toBeNull();
-    expect($("[data-device-move-back='b3']")).not.toBeNull();
-
-    // Open inline bot picker, pick Scout, and confirm.
-    await click("[data-device-move-bot]");
-    expect($("[data-device-move-picker]")).not.toBeNull();
-    await click("[data-device-move-choice='b1']");
-    expect(facts).toHaveBeenCalledWith("b1", "s12345678");
-    expect($("[data-place-move-confirm='s12345678']")).not.toBeNull();
-    const confirmBtn = [...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button, [role=dialog] button")].at(-1)!;
-    await act(async () => confirmBtn.click());
-    await settle();
-    expect(start).toHaveBeenCalledWith("b1", "s12345678");
-
-    // Move RemoteBot back to this computer.
-    await click("[data-device-move-back='b3']");
-    expect(facts).toHaveBeenCalledWith("b3", "computer");
-    expect($("[data-move-back-confirm='s12345678']")).not.toBeNull();
   });
 
   it("filters SSH config hosts live in SshHostCombobox and falls back to typing a custom address", async () => {
