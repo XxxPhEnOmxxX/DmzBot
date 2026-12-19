@@ -183,7 +183,7 @@ export function endNotice(reason: LiveEndReason | undefined): { text: string; dr
 }
 
 function inWebBrowser(capabilities: DesktopCapabilities): boolean {
-  return capabilities.dictation.reasonCode === "desktop-app-required";
+  return capabilities.host?.label === "Browser" || capabilities.dictation.reasonCode === "desktop-app-required";
 }
 
 function micBlocked(capabilities: DesktopCapabilities, pageMic: "allowed" | "refused" | undefined): { notice: string; action: LiveCallAction; micSettings?: true } {

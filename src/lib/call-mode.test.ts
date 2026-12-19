@@ -24,6 +24,9 @@ describe("call mode", () => {
   it("says, where Live is chosen, what a Live call sends to OpenAI", () => {
     const live = callModeHint("live");
     expect(live).toContain("A Live call sends your voice to OpenAI, along with the chat's recent messages, the bot's answers and the details of any approval it asks for. The OpenAI key stays on your computer.");
+    // A browser listens through the server, so its hint says so rather than that listening stays on this computer.
+    expect(callModeHint("turns")).toBe(t("call.mode.turnsHintFish"));
+    cacheDesktopCapabilities({ ...initialDesktopCapabilities(), dictation: { available: true, engine: "apple-speech", onDevice: true } });
     expect(callModeHint("turns")).toBe("You talk, then the bot answers in its own voice. Listening stays on this computer.");
   });
 
