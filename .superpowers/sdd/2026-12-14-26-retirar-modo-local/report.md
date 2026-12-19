@@ -310,6 +310,10 @@ Critérios de verificação da spec fora da lista de aceite, também com PR:
 
 Quatro grupos de arquivos sem cruzamento (156 arquivos de produto) deixam de ler `window.ogb`, `remoteClient` e `localDesktopPage`; no navegador esses ramos já eram inertes, então nada muda para quem usa. Antes de cada ramo sair, o caminho web foi provado por teste (cerca de 12 testes novos); os testes que só provavam o desktop saíram e os que chegam a comportamento web foram convertidos (lista no ledger). Saíram também o cartão de estrela (só o desktop local o mostrava), o texto "Updating My Cloud…" e o campo `remote_client` do `app_snapshot` (com `docs/analytics.md` e o mdx). Restam 161 leituras em 67 arquivos, de ações e telas só do desktop, para o 7-C1b e o 7-C2. `SettingsModal.keys.dom.test` falha também na `main` pura. Sem escalada de escopo.
 
+### 7-B1, o cliente decide por permissão e não por `scopes` (19/12)
+
+Cada leitura de `scopes`, `isOwnerOrAdmin` e `kind:"loopback"` no cliente passa a perguntar a permissão que a rota da tela exige (`bots.manage`, `bots.trust`, `server.manage`, `usage.manage`, `people.manage`), sem campo novo no fio. Quem tem um perfil parcial passa a ver o que a rota já permitia e a interface escondia; ninguém vê menos. Enquanto `/api/identity/me` não responde, o administrativo fica escondido. `ownerOrAdmin` sai de `src/` (menos o catálogo e a chave de erro do 4b.10). A página Pessoas deixa de ter a lista de login local, que já não era alcançável. O campo `scopes` no fio e a auditoria saem num passo seguinte, depois do 4b.9. Sem escalada de escopo.
+
 ### PRs da mudança até 19/12 (para o 7-C7 completar)
 
 Passo 1 #54 · passo 2 #58, #59 · passo 3 #76 (3a), #77 (3b), #86 (3c), #109 (3d) · provas de segurança #108 · paridade #135 · 4a: #110 (módulos), #117 (auth do turno), #121 (lote A), #130 (lote C), #131 (lote B), #144 (lote D), #147 (lote E) · 4b.0 #143 (+ achados #145 e #146) · CI dos testes de tela #149 · planos e decisões #103, #123, #128 · em aberto: #150 (passo 6, primeira parte), #151 (passo 5), #152 e #153 (passo 7, ondas 1 e 2); 4b (`p4b1`, `p4b-par`) e 6c1/6c2 ainda sem PR.

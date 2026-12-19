@@ -2708,3 +2708,169 @@ Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai 
 **Falha de base.** `src/components/SettingsModal.keys.dom.test.ts` ("lands on its row, focused", Advanced false e true) falha também na `origin/main` `9c59928987` pura (conferido em worktree temporário, 2 casos); não é desta mudança.
 **Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
 **Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.
+
+## 7-B1, `scopes` e `loopback` saem do cliente (19/12, base `p7c1a` `340d64afd3`)
+**Desenho aceito pelo Chefe.** Sem campo novo no fio: o cliente já tem as permissões em `/api/identity/me`; cada leitura de `scopes`/`isOwnerOrAdmin` pergunta a permissão que a rota da tela exige. Permissão por ação nos pontos agregados; enquanto o `/me` não chega, o administrativo usa `=== true` (escondido até saber) e `!== false` só para o que todos veem; ver MAIS com perfil parcial, quando a rota já permite, fica; ver MENOS, ou mostrar o que a rota recusa, para o leitor e vai ao Chefe. Auditoria: o `before` de `session.revoke` leva a lista de permissões no lugar de `scopes` (na hora de tirar o campo do fio). `ownerOrAdmin` sai de `src/` (critério 1 da spec), menos `src/locales/*` e a leitura de `serverError.chat.ownerOrAdmin` em `ChatErrorBanner.tsx:70`, da exec-4b0 no 4b.10. Pareamento, celular e acesso (`phone-pairing`, `phone-status`, `server-access`, `access-list`, partes de celular de `devices.ts`) saem no 7-C2a; `session.ts`, `ApprovalCard`, `cloud-guest`, `team-chats` esperam o 4b.9 (#172).
+
+**Resultado.** Grupo servidor (`3a9f3d1004`): `seats.ts` perde o ramo "sessão sem e-mail = dispositivo pareado" (conta 0 assentos em vez de 1, só valia com pareamento); `CliLoginWire` sem leitor sai. `own-home` e `person-names` já estavam migrados (#166). Grupo cliente (`1449050474`): `useCan` devolve `null` até o `/me` chegar e não cai mais em `scopes`; leitores em `bots.manage`, `bots.trust`, `server.manage`, `usage.manage`, `people.manage`; o flag `admin` sai de `settings-context`/`settings-index`; `useWelcomeViewer` espera o `/me`; `team-people`, `identity-root`, `session-reuse` perdem `scopes`/`loopback`; `PeopleSection` sai (a página Pessoas só abre com `people.manage` em modo servidor, e a lista de login local já não era alcançável). Testes: 85 arquivos trocam o mock de `use-owner-or-admin` por mock parcial de `useCan`; `PeopleSection.test` apagado com o código.
+
+### 7-B1, tabela leitor→permissão (lida na main)
+# 7-B1: leitores de `scopes` / `loopback` na main (c44b88fa64)
+
+Base lida: `git show origin/main:<arquivo>`. Rotas: `server/identity/route-permissions.ts` (main), abreviado RP:linha.
+Os números de linha do pedido valem para o HEAD desta worktree (9c9266f043, 251 commits atrás da main). Na main alguns já não existem (indicado).
+
+## Fatos que valem para todas as linhas
+
+- Hoje `useOwnerOrAdmin()` = `scopes.includes("admin")` = a pessoa tem as 11 permissões administrativas (`scopesForPermissions`, shared/identity/permissions.ts). Trocar por qualquer permissão ADMINISTRATIVA nunca tira nada de quem hoje vê. Só tiraria se a escolhida fosse cotidiana (`bots.create`, `connections.own`, `webhooks.create`...). Nenhuma proposta abaixo é cotidiana.
+- Por isso a coluna "MENOS" é quase sempre "ninguém". O risco real é o oposto: um leitor que guarda controles de rotas com permissões diferentes. Se a troca usar a permissão mais fraca, o controle aparece e a rota recusa.
+- `useCan` (src/lib/use-permission.ts:15-21) só lê `me.permissions` quando `identity.status === "server"`. Antes disso cai em `useOwnerOrAdmin` (lê /api/auth/session). Ao remover o ramo, `useCan` deve devolver `null` enquanto /me não chegou. Os leitores `!== false` (ApprovalCard, FailedTurnFix, SharedQueueLine, Sidebar, TeamDialog, use-department-lead) mostram no desconhecido. Os `=== true` escondem.
+- `/api/auth/session` (server/routes/identity-me.ts:36 e server/index.ts:10852) ainda devolve `scopes`. Isso sai só depois do último leitor do cliente.
+
+## Cliente
+
+| Leitor (main) | Controla | Rota/ação chamada e permissão que a rota exige | Permissão proposta | Vê MAIS que hoje (perfil parcial) | Vê MENOS | Mostra algo que a rota recusa? | Morto? | p4b9? |
+|---|---|---|---|---|---|---|---|---|
+| ApprovalCard.tsx:261 `reviewsTeamMemory` | Botão Desfazer num cartão de memória do time | POST /api/threads/:id/undo = `base` (RP:255). Ramo `teamMemoryRequest` em index.ts:7919 não mostra checagem de permissão. Rotas de memória do time: `bots.manage` (RP:401) | `bots.manage` | só `bots.manage` passa a ver | ninguém | NÃO VERIFICADO: o ramo de undo não checa permissão na leitura que fiz; a regra real pode estar em `teamMemoryRequests.undo` | não | SIM (ApprovalCard.tsx, remove CloudGuestApprovalNote; linha 261 intacta, conflito só de vizinhança) |
+| BrowserProfilesManager.tsx:42-43 | Criar/renomear/remover perfil de navegador (Configurações) | PATCH /api/config, campo `browserProfiles`. RP:325 pede qualquer das 4 áreas. O campo pede `server.manage` (server/config-permissions.ts, `browserProfiles: SERVER`) | `server.manage` | só `server.manage` | ninguém | não | não | não |
+| ChatMoreMenu.tsx:58-59 `canSetMain` | "Definir como conversa principal" | PATCH /api/bots/:id (RP `base`), campo `mainThreadChoice`. bot-patch.ts:128 manda quem não tem `bots.manage` para `memberBotPatchViolation`; `mainThreadChoice` não está em CLIENT/EDITOR/OWNER_BOT_PATCH_FIELDS (request-auth.ts:258-330) | `bots.manage` | só `bots.manage` | ninguém | não (dono sem `bots.manage` já não vê hoje e a rota o recusa) | não | não |
+| FailedTurnFix.tsx:25 `admin` | Atalho "Abrir gastos" no erro de limite | Abre Configurações > uso: PATCH /api/config `budgets/usageCaps/billing` = `usage.manage` | `usage.manage` | só `usage.manage` | ninguém | não | não | não |
+| HandoffSuggestion.tsx:96,104 | Ao conectar, liga o app no bot (`updateBot`) | Conectar: POST /api/connectors/:slug/authorize = `connectors.manage` (RP:314). Ligar no bot: PATCH /api/bots/:id; `connectorScopes/composio/connectorTools` são campos de quem tem acesso `edit` (request-auth.ts:324-331) ou `bots.manage` | duas: `connectors.manage` para o botão Conectar; a parte do `updateBot` não é permissão, é `bot.yourAccess==="edit"` ou `bots.manage` | só `connectors.manage` | ninguém | SIM: o botão Conectar não tem guarda no cliente e a rota recusa quem não tem `connectors.manage` (já é assim hoje) | não | não |
+| PendingApproval.tsx:275,281 `canRememberCommand` | "Lembrar este comando" no cartão de aprovação | `commandRememberRefusal` → `canManageCommandAllowlist` = `may(auth,"bots.trust")` (index.ts:829-831; command-allowlist.ts:155) | `bots.trust` | só `bots.trust` | ninguém | não | não | não |
+| thread-approval.tsx:22,46 | Abre CommandAllowlistDialog | /api/bots/:id/command-allowlist/* = `bots.trust` (RP:292) | `bots.trust` | só `bots.trust` | ninguém | não | não | não |
+| SavedStepsChip.tsx:11 `canForget` | "Esquecer" passos salvos | DELETE /api/bots/:id/saved-steps/:id = `bots.manage` OU dono do bot (`ownerToo`, RP:397) | `bots.manage` | só `bots.manage` | ninguém (o dono sem permissão já não vê) | não | não | não |
+| SharedQueueLine.tsx:34-41 `mayActOn` | Parar/repetir pedido de outra pessoa na sala | interrupt / queue DELETE são `base` (RP:`/api/bots/:id/interrupt`, `queue/:id`). A recusa por remetente está em handler | tentativa: `bots.manage` | só `bots.manage` | ninguém | NÃO VERIFICADO: não achei qual permissão o handler usa para agir em pedido alheio | não | não |
+| Sidebar.tsx:926 `teamSettingsAllowed` (usos 1161,1172,1384,1481-1484) | Criar, renomear, apagar, salvar como modelo, "configurar para todos", importar departamento | criar/renomear/apagar: /api/sidebar-sections = `bots.manage` (RP:403). Salvar como modelo: /api/share/* = `bots.manage` (RP:404). Importar: POST /api/share/import = `bots.create` (RP:405). "Para todos": PUT /api/sidebar-sections/defaults = `base` + `mayManageDepartment` (`bots.manage` ou Líder, department-access.ts:134-136) | `bots.manage` (importar também exige `bots.create`) | só `bots.manage` | ninguém | importar: quem tem `bots.manage` sem `bots.create` vê (hoje igual via `canCustomizeNewBot`); a rota recusa | não | só testes (Sidebar.*.test.ts); Sidebar.tsx não |
+| SidebarTeamMenu.tsx:44 `PauseDepartment` | Pausar/retomar departamento | POST /api/paused = `server.manage` (RP:334) | `server.manage` | só `server.manage` | ninguém | não | não | não |
+| SidebarThreadRow.tsx:331 `SetMainThreadItem` | "Definir como principal" no menu da conversa | igual ChatMoreMenu: PATCH /api/bots/:id `mainThreadChoice` | `bots.manage` | só `bots.manage` | ninguém | não | `window.ogb.remoteClient` morto | não |
+| TeamDialog.tsx:37 `lead` | Escolhe a rota e filtra os bots oferecidos | lead: PUT /api/sidebar-sections/bots (`base` + `mayManageDepartment`). Não-lead: /api/sidebar-sections (`bots.manage`, RP:403) | `!useCan("bots.manage")` | quem tem `bots.manage` parcial deixa de ser tratado como lead e vê todos os bots (hoje só os `edit`) | ninguém | não | não | não |
+| settings/settings-context.ts:20,39 `admin` e `can` | `ctx.admin` alimenta settings-index.ts:55 (`browserAdmin`), :93, :286 (check-in diário = /api/config privacy = `server.manage`), OverviewPage:65/70, DataPages:29 | cada consumidor chama rota diferente | remover `admin`; cada `when` usa `ctx.can("<perm>")`. `can` perde o ramo `: admin` | depende de cada consumidor | ninguém | settings-index:93 já usa `can("people.manage")` em modo servidor. DataPages:29 e OverviewPage:65/70 têm ramo `identity.status !== "server"`, morto | SIM, ramos de modo local | não |
+| lib/place-view.ts:102-104 `role` | `role:"user"` esconde ações e põe "Peça a um Admin" (packages/phone-protocol/src/place-view.ts:278-284) | 11 ações em `ADMIN_ONLY` (choose-model, open-tools, sign-in, see-plan, manage-computers, open-my-cloud, add-boat-key, turn-on-browser, open-team-map, open-vm-settings, change-routine), cada uma abre uma tela com permissão própria (providers/usage/bots.trust/bots.manage...). Mapa por ação NÃO VERIFICADO | por ação, não uma só. Uma permissão única mostraria ação que a rota recusa | sim | ninguém | SIM se usar uma permissão única | `source` "auto-pin"/Cloud: parte morta | não (packages/phone-protocol/src/place-view.ts é diferente do arquivo da p4b9) |
+| lib/use-department-lead.ts:11-23 | Quem gerencia/abre departamento | server/department-access.ts:87-89,134-136 usa `may(auth,"bots.manage")` | `bots.manage` (+ Líder da lista) | só `bots.manage` | ninguém | não | não | não |
+| lib/use-permission.ts:15-21 (fallback) | `useCan` cai em `useOwnerOrAdmin` | n/a | apagar o ramo; devolver `null` até /me chegar | n/a | ninguém | n/a | SIM: `useOwnerOrAdmin` inteiro (inclui `remoteClient.active`, :14-19) | não |
+| lib/phone-pairing.ts:48,56 | "Conectar celular" | /api/auth/pair, /api/pair, /api/auth/pairing/*: `off` (RP:410-412) | nenhuma | n/a | n/a | SIM, se ficar: oferece pareamento que a rota recusa | SIM (conceito de pareamento saiu; consumidores App.tsx, HelperSetup, SidebarPhoneButton, SidebarProfileMenu, WidgetMessage, DevicesPage) | não |
+| settings/phone-status.ts:27 | Estado "celular" no menu do perfil | /api/phones/* `off` (RP:422) | nenhuma | n/a | n/a | SIM, se ficar | SIM | não |
+| lib/server-access.ts:12-17,22-33 | `canPairDevices`, `pairingBlockedReason`, `usePairAccess` | /api/config `membership.pairingCodes` (local) | nenhuma | n/a | n/a | SIM | SIM (usado em PeopleSection, SignInAccessCard, PhoneSections, DevicesPage) | não |
+| lib/use-devices.ts:56,64-68 `admin` | Página Dispositivos: celulares, sessões, computadores dos bots | /api/phones off (RP:422); /api/shared-computers off (RP:418); /api/auth/sessions = `server.manage` (RP:368); /api/computers/bots = `bots.trust` (RP:293) | sessões: `server.manage`. computadores dos bots: `bots.trust`. Celulares e lent: remover | só `server.manage` / só `bots.trust` | ninguém | SIM se juntar numa permissão | celulares e lent mortos | não |
+| BrowserPanel.tsx:546 (pedido: :547) | Botão "Instalar o navegador" | POST /api/browser-engine/install = `server.manage` (RP:348). Faz fetch próprio de /api/auth/session e lê `scopes` | `server.manage` via `useCan` (apagar o fetch) | só `server.manage` | ninguém | não | não | não |
+| PeopleSection.tsx:79 | Rótulo admin/membro na lista de pessoas por sessões | a seção usa listas de login `config.signIn` e /api/auth/sessions (`server.manage`); em servidor, pessoas são /api/identity/people (`people.manage`, RP:78) | nenhuma (apagar `peopleFromSessions` e a seção local) | n/a | n/a | NÃO VERIFICADO: DataPages.tsx:39 monta `<PeopleSection/>` sem checar identidade; pode aparecer em modo servidor | provável: lista de login local | não |
+| lib/access-list.ts:49,54 | `chatOnly` de sessões e pareamentos | /api/auth/pairings (pareamento, `off`) | nenhuma | n/a | n/a | n/a | SIM (AccessList.tsx e pareamento) | não |
+| lib/devices.ts:256,355 | `access: full/chat` e filtro de sessões | /api/auth/sessions = `server.manage` | nenhuma: "acesso total/só chat" é do pareamento | n/a | n/a | n/a | SIM (também `fromPhone`, `fromPhoneApp`, `lent`) | não |
+| lib/onboarding.ts:44 `canSave` | Quem vê a boas-vindas | salvar: PATCH /api/config `onboarding` = `server.manage` (config-permissions.ts) | `server.manage`. `welcomeViewer(session)` não é hook: precisa receber `me.permissions` | só `server.manage` | ninguém | não | `hosted`, `cloudHome`, `teamRole`: restos de Cloud | não |
+| state/team-chats.ts:95 | linha do HEAD | na main o arquivo tem 91 linhas e já não lê `scopes` (`useTeamChats` fixa `member:true`) | n/a | n/a | n/a | n/a | restos de comentário | SIM (p4b9 mexe em team-chats.ts: remove `openedThreads`). Não tocar |
+| state/team-people.ts:147-151 `adminOf` | `team.admin` (mayRename, offersChief, ...) | em modo servidor já usa `!serverDenies("bots.manage")`. A linha 150 é o ramo local | `bots.manage`; apagar a linha 150 | n/a (já migrado) | ninguém | não | ramo local morto | não |
+| main.tsx:100 | linha do HEAD | na main o arquivo tem 79 linhas. :56-59 só testa `kind === "unauthenticated"` e não decide permissão | n/a | n/a | n/a | n/a | ramo `loopback` fica em identity-root.tsx:57 e lib/session.ts | session.ts: SIM |
+| lib/session.ts:27,28,77 e use-owner-or-admin.ts | `profileForSession` usa `scopes.includes("admin")` (:28). `isOwnerOrAdmin` trata `loopback` como dono (:77) | n/a | `profileForSession` usa `server.manage`; apagar `isOwnerOrAdmin` e o tipo `loopback` | n/a | ninguém | n/a | SIM, `kind:"loopback"` (também em identity-root.tsx:57, session-reuse.ts:39, cloud-guest.ts:49, devices-preview.tsx:193) | SIM (session.ts) |
+
+## Servidor
+
+| Leitor (main) | Controla | Rota/permissão | Proposta | MAIS | MENOS | Recusa? | Morto? | p4b9? |
+|---|---|---|---|---|---|---|---|---|
+| host/person-names.ts:35-36 `seedFromPairing` | Nome do aparelho pareado vira nome da pessoa | pareamento (`off`) | apagar a função | n/a | n/a | n/a | SIM (pareamento) | SIM, a p4b9 já apaga |
+| own-home.ts:30 e :40 | `ownServerOwner`, `selfHostedPersonName` | n/a | `may(auth,"server.manage")` | só `server.manage` conta como dono | ninguém | n/a | `!session.token && scopes` (dispositivo sem endereço) morto | NÃO migrado na main, ao contrário do esperado: a main ainda tem `auth.scopes.includes("admin")` nas linhas 30 e 40. Quem migra é a p4b9 (own-home.ts no diff). Não repetir no 7-B1 |
+| routes/seats.ts:7,24 | Conta de assentos: sessões sem e-mail = "pareado" = 1 pessoa | GET /api/seats = `usage.manage` (RP:324) | apagar o ramo `paired`/`ownerKnown` e o `scopes?` | n/a | n/a | n/a | SIM (dispositivo sem endereço) | não |
+| index.ts:817-818 `cloudOwnerDevice` | Prova de dono para Mac emprestado/memória/recall (`ownerPerson`, index.ts:2348) | n/a (interno) | pessoa com `server.manage` (principal da sessão) | só `server.manage` | ninguém | n/a | Mac emprestado: conceito de Cloud | SIM, a p4b9 remove `cloudOwnerPerson/Device`. Não tocar |
+| index.ts:1086 (auditoria `session.revoke`) | Grava `scopes` da sessão revogada em `before` | /api/admin-activity = `audit.view` | gravar `permissions` da sessão em vez de `scopes`, ou omitir | n/a | n/a | n/a | não | não (p4b9 toca index.ts em outras linhas) |
+| request-auth.ts:23,437,499,510 | tipo `RequestAuth.scopes`; `scopeRefusal` com `lacksScope admin` para `session.installation`; `installation ? ["client"]` | n/a | remover `scopes` do tipo quando o último leitor sair. `installation` e `dmzbotMayReach` são do app desktop | n/a | n/a | n/a | `installation` provavelmente morto (sem desktop) | não |
+| routes/identity-me.ts:36 | `scopes: auth.scopes` em GET /api/auth/session | `base` (RP) | remover o campo por último | n/a | n/a | n/a | n/a | não |
+
+## PARAR: vê MENOS ou vê o que a rota recusa
+
+Nenhum leitor faz alguém ver MENOS: todas as permissões propostas são administrativas, e o perfil Admin tem as 11. Os pontos abaixo são os que travam o 7-B1.
+
+1. **own-home.ts NÃO está migrado na main** (linhas 30 e 40 ainda leem `scopes`). Só a p4b9 troca para `may(auth,"server.manage")`. O 7-B1 não pode tocar own-home.ts, person-names.ts, index.ts:818 nem session.ts/team-chats.ts/ApprovalCard.tsx sem antes decidir a ordem de merge com a p4b9.
+2. **place-view `role`** (src/lib/place-view.ts:104): um único `role` guarda 11 ações com permissões distintas. Uma permissão só mostraria ação que a rota recusa. Falta o mapa por ação (NÃO VERIFICADO).
+3. **use-devices `admin`** (:56): junta /api/auth/sessions (`server.manage`), /api/computers/bots (`bots.trust`), /api/phones e /api/shared-computers (`off`). Separar por rota.
+4. **settings-context `admin`**: alimenta telas com rotas diferentes. Trocar cada consumidor por `ctx.can("<perm>")`; não criar uma `admin` nova.
+5. **HandoffSuggestion**: o botão Conectar não tem guarda e a rota pede `connectors.manage`. A parte `updateBot` depende de acesso `edit` ao bot, não de permissão.
+6. **Sidebar `teamSettingsAllowed`**: tudo sob `bots.manage`, exceto Importar (`bots.create` na rota) e Pausar departamento (`server.manage`, já separado em SidebarTeamMenu).
+7. **Não verificado**: permissão de ApprovalCard (undo de memória do time) e SharedQueueLine (agir em pedido alheio). Ler o handler antes de fixar.
+8. **PeopleSection** é montada em DataPages.tsx:39 sem checar identidade. Pode mostrar a lista de login local em modo servidor. Confirmar, depois apagar.
+9. **Código morto a apagar junto**: pareamento (phone-pairing, phone-status, server-access, access-list, devices.ts celulares, PhoneSections, AccessList, SignInAccessCard), `useOwnerOrAdmin` com `remoteClient`, `kind:"loopback"` do cliente, `seedFromPairing`, ramo `paired` de seats.ts.
+
+### 7-B1, leitores do cliente e PARAR (grupo CL)
+# 7-B1, grupo CL: leitores do cliente
+
+Base: worktree `2026-12-14-26-p7b1-cl`. Regra do `useCan`: devolve `null` até o /api/identity/me chegar (não cai mais em `scopes`). Administrativo usa `=== true`; `!== false` só onde todos veem.
+Rotas lidas em `server/identity/route-permissions.ts` (RP), `server/config-permissions.ts` e nos handlers.
+
+| arquivo:linha (HEAD) | permissão | rota que a exige | vê MAIS (perfil parcial) | vê MENOS |
+|---|---|---|---|---|
+| components/BrowserProfilesManager.tsx (era :42) | `server.manage` | PATCH /api/config `browserProfiles` (config-permissions: SERVER) | só `server.manage` | ninguém |
+| components/ChatMoreMenu.tsx:57 | `bots.manage` | PATCH /api/bots/:id `mainThreadChoice` (bot-patch.ts: quem não tem `bots.manage` cai em `memberBotPatchViolation`) | só `bots.manage` | ninguém |
+| components/FailedTurnFix.tsx:25 | `usage.manage` | PATCH /api/config `budgets/usageCaps/billing` (USAGE) | só `usage.manage` | ninguém. Enquanto /me não chega: nem o atalho nem a frase "peça ao dono" (antes o atalho aparecia) |
+| components/HandoffSuggestion.tsx:96 | `bots.manage` (só para ligar o app no bot, `updateBot`) | PATCH /api/bots/:id | só `bots.manage` | ninguém. O botão Conectar NÃO foi guardado (ver PARAR 1) |
+| components/PendingApproval.tsx:275 | `bots.trust` | `canManageCommandAllowlist` = `may(auth,"bots.trust")` | só `bots.trust` | ninguém |
+| components/thread-approval.tsx:18 | `bots.trust` (já lido como `trusted`; saiu o `useOwnerOrAdmin` duplicado) | /api/bots/:id/command-allowlist/* (RP:292) | só `bots.trust` | ninguém |
+| components/SavedStepsChip.tsx:11 | `bots.manage` | DELETE /api/bots/:id/saved-steps/:id (`ownerToo`, RP) | só `bots.manage` | ninguém (dono sem permissão já não via) |
+| components/SharedQueueLine.tsx:40 (`mayActOn`) | `bots.manage` | `removeRefusal`/`retryRefusal`/`stopRefusal` usam `Actor.admin` = `may(auth,"bots.manage")` (server/host/run-owner.ts:27) | só `bots.manage` | ninguém. Enquanto /me não chega, o pedido alheio não aparece (antes aparecia) |
+| components/Sidebar.tsx:917 `teamSettingsAllowed` | `bots.manage` (criar, renomear, apagar, compartilhar, "para todos") e `bots.create` (Importar) | /api/sidebar-sections, /api/share/* = `bots.manage` (RP:403-404); POST /api/share/import = `bots.create` (RP:405) | só `bots.manage`; Importar só com os dois | ninguém. Sem flag novo. Enquanto /me não chega o menu administrativo some (antes `!== false` o mostrava) |
+| components/SidebarTeamMenu.tsx:44 | `server.manage` | POST /api/paused (RP:334) | só `server.manage` | ninguém |
+| components/SidebarThreadRow.tsx:331 | `bots.manage` | PATCH /api/bots/:id `mainThreadChoice` | só `bots.manage` | ninguém |
+| components/TeamDialog.tsx:37 `lead` | `bots.manage` (`=== false` = Líder sem ele) | PUT /api/sidebar-sections/bots (Líder) / /api/sidebar-sections (`bots.manage`) | quem tem `bots.manage` parcial deixa de ser tratado como Líder e vê todos os bots | ninguém |
+| lib/use-department-lead.ts:11,20 | `bots.manage` (ou Líder/lista) | server/department-access.ts:89,136 `may(auth,"bots.manage")` | só `bots.manage` | ninguém. Antes do /me: só Líder/lista (antes `!== false` abria tudo) |
+| components/settings/settings-context.ts:20,39 `admin` | removido; `can(perm)` = false até o /me | cada consumidor pergunta a sua permissão | n/a | n/a |
+| components/settings/settings-index.ts :55 `browserAdmin`, :93, :164, :266, :286 | `people.manage` (Pessoas), `server.manage` (check-in diário); atalho "activity" e entrada "activity" do modo local saem | /api/identity/people (RP:78); PATCH /api/config `privacy` (SERVER) | só quem tem a permissão | ninguém |
+| components/settings/pages/OverviewPage.tsx:63,65,70 | `server.manage` (linha do sandbox); `identity===true` (resumo de IA) | config `botSandbox` (somente leitura, "só admin") | só `server.manage` | ninguém |
+| components/settings/pages/DataPages.tsx:29 | (linha do modo local, saiu) | n/a | n/a | n/a |
+| lib/place-view.ts:102 `role` | `providers.manage`+`bots.trust`+`bots.manage`+`server.manage`+`usage.manage` TODAS (ver PARAR 2) | as 11 ações de ADMIN_ONLY (packages/phone-protocol/src/place-view.ts:278) | ninguém | ninguém (igual a hoje: 11 permissões) |
+| lib/use-devices.ts:56,64-68 `admin` | sessões: `server.manage` (RP:368); computadores dos bots: `bots.trust` (RP:293); celulares: `server.manage && !server` (morto, fica para o 7-C2a) | /api/auth/sessions, /api/computers/bots | só `server.manage` / só `bots.trust` | ninguém |
+| lib/onboarding.ts:44 + components/onboarding/welcome-viewer.ts | `server.manage` (`canSave`) | PATCH /api/config `onboarding` (SERVER) | só `server.manage` | ninguém. Enquanto /me não chega o viewer é `null` (nada da boas-vindas) |
+| components/BrowserPanel.tsx:546 | `server.manage` | POST /api/browser-engine/install (RP:348) | só `server.manage` | ninguém. Saiu o fetch próprio de /api/auth/session |
+| state/team-people.ts:147-151 `adminOf` | `bots.manage` via `!serverDenies` (como em modo servidor); ramo `scopes`/`loopback` saiu; `readSessionState` saiu das duas cargas | n/a | n/a | n/a |
+| components/PeopleSection.tsx:79 | nenhuma | n/a | n/a | n/a. Ver "Correção/defeito" abaixo |
+| lib/session-reuse.ts:39, identity/identity-root.tsx:57 | `kind:"loopback"` saiu | n/a | n/a | n/a |
+
+## Conferência pedida (PeopleSection, DataPages:39)
+PeoplePage (DataPages.tsx) já devolvia `<IdentityPeople>` em modo servidor ANTES de montar `<PeopleSection/>`; ela só aparecia fora do modo servidor. NÃO era defeito (a lista de login local não aparecia em modo servidor); por isso sem teste vermelho. Como a página "Pessoas" já só abre com `can("people.manage")` (modo servidor), a seção ficou inalcançável: SAIU `PeopleSection` (componente, `peopleFromSessions`, `PortalPeople`, `PeopleTable`, `mergePeople`, `inviteLink`) e seu teste; ficou só `CopyLink` (usado por WorkspacesSection) no mesmo arquivo.
+
+## PARAR
+1. HandoffSuggestion "Conectar" (item a). PROVADO por teste (`HandoffSuggestion.permission.dom.test.ts`): sem `connectors.manage` o clique chama POST /api/connectors/:slug/authorize, o servidor recusa (403) e a linha termina em "Couldn't connect X" com "Try again". Porém, com o app JÁ conectado (`status.connected`) o clique é útil para qualquer pessoa: liga o app no bot (se `bots.manage`) e responde o pedido de login. Esconder o botão tiraria esse caminho e deixaria o cartão só com texto sem ação (e eu não posso criar texto novo). Deixei como está: DECISÃO DO CHEFE (esconder só quando não conectado e sem `connectors.manage`, ou texto de "peça a quem conecta").
+2. place-view `role`: fica UM `role` agregado (as 5 permissões de ação exigidas, todas), não uma por ação. Fazer por ação exige mudar `packages/phone-protocol/src/place-view.ts` (`ADMIN_ONLY` decide a ação e a frase "peça a um Admin") e o mapa ação→permissão não está verificado (choose-model/open-tools/change-routine/open-team-map: `bots.manage` ou acesso `edit`; sign-in: `providers.manage`; manage-computers/open-vm-settings/start/wake: `bots.trust`; add-boat-key/turn-on-browser: `server.manage`; see-plan/open-my-cloud: `usage.manage`?). Hoje isso dá o mesmo resultado que antes (nem mais nem menos), sem flag `admin` novo. Refinar por ação é decisão/pacote do protocolo.
+3. `ChatErrorBanner.tsx:70` lê `serverError.chat.ownerOrAdmin` (e `src/locales/*`): NÃO mexi, é da exec-4b0 (4b.10).
+4. ApprovalCard.tsx:18,261 (`useOwnerOrAdmin() !== false`, undo de memória do time) FICA de fora (4b.9/#172), então `src/lib/use-owner-or-admin.ts` (+ teste) e `isOwnerOrAdmin`/`kind:"loopback"`/`scopes` em `lib/session.ts` continuam até o 4b.9. Permissão proposta para ApprovalCard: `bots.manage` (rotas de memória do time: RP:401). Handler do undo (POST /api/threads/:id/undo = `base`): o ramo `teamMemoryRequest` não checa permissão que eu tenha achado; a regra real pode estar em `teamMemoryRequests.undo` (NÃO verificado).
+5. `ApprovalCard.team-memory.test.ts` ainda mocka `use-owner-or-admin` (do 4b.9). `lib/session.ts` `profileForSession` (usa `scopes.includes("admin")`; leitores TemplateCard e SidebarProfileMenu) fica com o 4b.9: permissão sugerida `server.manage`.
+6. Fora por ordem do Chefe (7-C2a): phone-pairing, phone-status, server-access, access-list, partes de celular e "acesso total/só chat" de devices.ts (ainda leem `isOwnerOrAdmin`/`scopes`). Cruzamento: `use-devices.ts` só trocou a leitura da permissão; a linha de /api/phones (`canSeeSessions && !server`) e `/api/shared-computers` continuam, mortas, para o 7-C2a apagar.
+7. `lib/cloud-guest.ts:49` e `state/team-chats.ts` (loopback/scopes) ficam para o 4b.9.
+8. `useWelcomeViewer`: `LOCAL_VIEWER` por `window.ogb.remoteClient` (desktop) e no erro de /api/auth/session ficam; são do 7-C1b.
+9. Nomes de prop com `ownerOrAdmin` em arquivo de fora do meu grupo: nenhum (as props renomeadas eram locais).
+
+### 7-B1, leitores do servidor (grupo SV)
+# 7-B1 grupo sv: leitores de `scopes` no servidor (base 340d64afd3 + commit do sv)
+
+## Feito
+
+| Arquivo:linha | Antes | Permissão / rota | MAIS | MENOS |
+|---|---|---|---|---|
+| server/routes/seats.ts:24 (era) `session.scopes?.includes("admin")` | `ownerKnown` + ramo `paired` (sessão sem e-mail = dispositivo pareado = +1 pessoa) | nenhuma: GET /api/seats exige `usage.manage` (route-permissions) e o ramo era do pareamento (`off` em modo servidor) | ninguém | a contagem deixa de somar 1 por sessão sem endereço (só existia por pareamento) |
+| shared/cli-login.ts:10 `CliLoginWire.scopes` | interface sem nenhum leitor (git grep: só `CLI_LOGIN_PATH` é usado, por cloud-team-policy.ts) | n/a | n/a | n/a. Interface apagada; `CLI_LOGIN_PATH` fica |
+
+Já migrado no HEAD (nada a fazer): server/own-home.ts (`may(auth,"server.manage")`, sem `scopes`), server/host/person-names.ts, `selfHostedPersonName`.
+
+## Não é leitor, fica até a remoção final do campo (constroem ou repassam `scopes`)
+
+- server/app-settings/registry.ts:389-390: monta a sessão interna do app (`scopes: ["admin","client"]`); o tipo ainda exige o campo.
+- server/testing/session.ts:1,26: `scopesForPermissions(permissions)` ao montar `RequestAuth` de teste.
+- server/testing/team-inbox-fixture.ts:23,30: `scopes: ["client"]` em fixtures.
+
+## Lista final para a remoção do campo (arquivo:linha, todos servidor/fio)
+
+- server/index.ts:1058: auditoria `session.revoke` grava `scopes: session.scopes` em `before` (LEITOR; trocar por `permissions` ou omitir). Do 4b.9.
+- server/index.ts:10820: `scopes: auth.scopes` na resposta de /api/auth/session (SAÍDA no fio).
+- server/routes/identity-me.ts:41: `scopes: auth.scopes` (SAÍDA no fio, GET /api/auth/session).
+- server/request-auth.ts:23: tipo `RequestAuth.scopes`.
+- server/request-auth.ts:437: `held.scopes = again.auth.scopes` (cópia na releitura).
+- server/request-auth.ts:510: `session.installation ? ["client"] : session.scopes` (constrói `auth.scopes`; `installation` provavelmente morto sem desktop).
+- server/identity/session-record.ts:14,42,59: `scopes: Scope[]` em SessionRecord/PublicSession/IssuedSession.
+- server/identity/sessions.ts:6,25,62,87-93: `scopesOf`/`scopesForPermissions`, coluna `scopes` do INSERT, `record(...)`.
+- server/identity/db.ts:60,93: colunas `scopes TEXT NOT NULL` (sessions e tabela irmã; remoção de dado é mudança separada, AGENTS.md).
+- server/identity/script-tokens.ts:37: grava `'client'` na coluna `scopes`.
+- shared/identity/permissions.ts:45: `scopesForPermissions` (usada por sessions.ts e testing/session.ts).
+- packages/phone-protocol/src/responses.ts:63,173-174,186: tipos `scopes` e `kind:"loopback"` no fio.
+- packages/phone-protocol/src/wire.ts:432: `{ kind: "loopback" }`.
+- Leitores de verdade (decidem algo) no servidor: nenhum além do index.ts:1058 acima. Os `lacksScope` (request-auth.ts:499, bots-create.ts:109, connectors.ts:119) só montam mensagem de erro e já decidem por `may(...)`/tabela; não leem `scopes`.
+- Fora de escopo (não são de identidade, descartados): github/*, boat-sign-in, chatgpt-plan-auth, mcp-*, coordinator/job-view, host.scopes (conexões), drivers/agents-catalog.
+
+## PARAR
+
+Nenhum. Nenhum leitor do servidor faz alguém ver MENOS por permissão; a única mudança de comportamento é a contagem de assentos sem o +1 de sessão sem endereço (ramo do pareamento, que a tabela do Chefe mandava apagar).
