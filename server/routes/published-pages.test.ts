@@ -94,9 +94,9 @@ describe("the card's Unpublish", () => {
 
 describe("an owner-only page's stable link", () => {
   const PAGE = "abcdefghijklmnopqrstuvwxyz";
-  const HOME: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
   // The route reads only the kind and scopes through ownerOrAdmin; a real session record is the gate's business.
   const OWNER = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s1" } } as unknown as RequestAuth;
+  const OWNER_TWO = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s3" } } as unknown as RequestAuth;
   const MEMBER = { kind: "session", scopes: ["client"], via: "bearer", session: { id: "s2" } } as unknown as RequestAuth;
 
   function ownerPage(only = true, sessionLive?: (id: string) => boolean) {
@@ -119,11 +119,11 @@ describe("an owner-only page's stable link", () => {
   it("serves the owner any file of the page at its link, keeping the query string, never through a redirect", async () => {
     const pages = ownerPage();
     await serve(pages);
-    await serve(pages, `/api/published-pages/${PAGE}/data.csv?period=2026-11`, "HEAD", HOME);
+    await serve(pages, `/api/published-pages/${PAGE}/data.csv?period=2026-11`, "HEAD", OWNER_TWO);
     await serve(pages, `/api/published-pages/${PAGE}`);
     expect(pages.served).toEqual([
       ["GET", PAGE, "/", "", "session:s1", true],
-      ["HEAD", PAGE, "/data.csv", "?period=2026-11", "loopback", true],
+      ["HEAD", PAGE, "/data.csv", "?period=2026-11", "session:s3", true],
       ["GET", PAGE, undefined, "", "session:s1", true],
     ]);
   });
@@ -142,7 +142,7 @@ describe("an owner-only page's stable link", () => {
 
   it("refuses a viewer who is not the owner, and any page that is not owner-only", async () => {
     expect(await serve(ownerPage(), undefined, "GET", MEMBER)).toMatchObject({ status: 404, body: { error: "Not found." } });
-    expect(await serve(ownerPage(), undefined, "GET", { kind: "loopback", scopes: ["client"], trust: "service" })).toMatchObject({ status: 404 });
+    expect(await serve(ownerPage(), undefined, "GET", { kind: "turn" })).toMatchObject({ status: 404 });
     expect((await serve(ownerPage(false))).out).toBe(PASS);
     expect((await serve(ownerPage(false), `/api/published-pages/${PAGE}/open`, "POST")).out).toBe(PASS);
     expect((await serve(undefined)).out).toBe(PASS);

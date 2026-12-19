@@ -19,7 +19,7 @@ describe("who may type a secret into a card", () => {
   it("is this computer's own app, never a local service", () => {
     const desktop = { shared: false, owner: null, person: null };
     expect(secretAnswerRefusal(ownerTestSession(), desktop)).toBeNull();
-    expect(secretAnswerRefusal({ kind: "loopback", scopes: ["admin"], trust: "service" }, desktop)).toMatch(/local service cannot/u);
+    expect(secretAnswerRefusal({ kind: "turn" }, desktop)).toMatch(/local service cannot/u);
   });
 
   // An admin who answers an ordinary card for a member never types a member's secret.
