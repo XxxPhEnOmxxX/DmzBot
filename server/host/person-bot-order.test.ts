@@ -48,7 +48,7 @@ it("gives each person of a server their own order, the Owner and admins included
   const person = { id: "s", userId: "otto", identityPerson: true as const, email: "otto@acme.test" };
   const otto = orders.personOf({ kind: "session", scopes: ["admin", "client"], session: person } as never)!;
   expect(otto).toBe(personKey(person));
-  expect(orders.personOf({ kind: "loopback", scopes: ["admin", "client"] })).toBeNull();
+  expect(orders.personOf({ kind: "turn" })).toBeNull();
   orders.reorder(otto, fleet("a", "b"), ["b", "a"]);
   expect(orders.streamFrame({ person, admin: true }, { kind: "bots.order", botIds: ["a", "b"] })).toEqual({ kind: "bots.order", botIds: ["b", "a"] });
 });

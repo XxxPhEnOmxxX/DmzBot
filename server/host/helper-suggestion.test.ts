@@ -12,7 +12,7 @@ import { proactiveOwner } from "./proactive-owner.ts";
 import { ownerTestSession } from "../testing/session.ts";
 
 const owner: RequestAuth = ownerTestSession();
-const guest: RequestAuth = { kind: "loopback", scopes: ["client"], trust: "service" };
+const guest: RequestAuth = { kind: "turn" };
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 

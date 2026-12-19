@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { arrivalDecision, createRunOwners, mayJoinRun, mayRemoveQueued, mayRetry, mayStop, routeRunOwners, runActorOf, type RunOwnersDeps } from "./run-owner.ts";
 
 const PRIYA = "p_priyapriyapriyapriyapr";
@@ -109,12 +110,13 @@ describe("who asked", () => {
 describe("a route built without the rule", () => {
   it("refuses nothing and sees no admin, as on a server one person uses", () => {
     const owners = routeRunOwners(undefined, undefined);
-    const auth = { kind: "loopback" } as RequestAuth;
-    expect(owners.admin(auth)).toBe(false);
-    expect(owners.stopRefusal(auth, "t")).toBeNull();
-    expect(owners.removeRefusal(auth, "t", { name: "Tom", id: TOM })).toBeNull();
-    expect(owners.joinRefusal(auth, "t", [{ name: "Tom", id: TOM }])).toBeNull();
-    expect(owners.retryRefusal(auth, "t", { name: "Tom", id: TOM })).toBeNull();
+    for (const auth of [{ kind: "turn" } as RequestAuth, ownerTestSession()]) {
+      expect(owners.admin(auth)).toBe(false);
+      expect(owners.stopRefusal(auth, "t")).toBeNull();
+      expect(owners.removeRefusal(auth, "t", { name: "Tom", id: TOM })).toBeNull();
+      expect(owners.joinRefusal(auth, "t", [{ name: "Tom", id: TOM }])).toBeNull();
+      expect(owners.retryRefusal(auth, "t", { name: "Tom", id: TOM })).toBeNull();
+    }
     expect(owners.decidesRetry("t")).toBe(false);
   });
 });
