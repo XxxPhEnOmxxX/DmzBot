@@ -1960,6 +1960,33 @@ PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-
 - **Verde:** `ci-scope.test` e `ci-workflow.test` (293 testes) e `pnpm typecheck`.
 - **#162 (PR A) publicado como rascunho, `full-ci`, na fila depois do #160.** As sobras podman/npm (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`) ficam juntas, depois que o 4b.9 entrar, num commit pequeno do PR B (ou de um PR C, se o B já tiver saído). Combinado com o Chefe.
 
+## Passo 5, PR B (CLI)
+
+Branch `dev/2026-12-14-26-p5b-cli`, saída de `dev/2026-12-14-26-p4b45` (PR #160).
+
+**Saiu (commits `refactor(servidor)`, três):** `service` e `service --sentinel` (`service-cli`, `service-unit`, `sentinel --check-install`); `dmzbot` sem verbo, `setup`, `start`, `account status`, `serve --lan/--domain/--no-pair`, `--public-url` sem https; `cli-setup`, `cli-api-setup`, `cli-phone-setup`, `cli-prompts`, `cli-reach`, `caddy` e a seção `cliStartup` do config; `headless/login`, `saved-servers`, `token`, `connect` e os testes. `whoami` virou `headless/whoami.ts`.
+**Perda aceita:** `service` (o servidor só roda em contêiner, sem pacote npm; não há systemd onde instalar; `dmzbot sentinel` manual fica). `login` e `token create` já não funcionavam no modo servidor (pareamento e `cli-login` desligados em `route-permissions.ts`).
+**Perdas pequenas fora do desenho:** a linha `Reach` do `serve` (conferia o endereço público; estava em `cli-reach`) vira `Address URL`; o caso "a service unit does not start a stop that needs a choice again in a loop" de `registry-c2-recovery.test.ts` saiu com a unidade systemd.
+**Fora do desenho:** sessão de token não devolvia `person.profile`; `server/index.ts` passa a devolvê-lo em `/api/auth/session` (e o tipo em `packages/phone-protocol`). O passo que tira `scopes` do fio mexe no mesmo bloco.
+**passo-6d:** muda o import de `headless/connect.ts`; o arquivo foi apagado aqui, nada a fazer.
+**Para outros passos:** `.github/workflows/npm-package.yml:51` ainda roda `account status` (sai com o pacote npm, PR do `deploy/`); `docs/sentinel.md` ainda descreve `service install --sentinel` e `--check-install` (passo 7); mensagens com `dmzbot pair` em `user-errors.ts` e catálogos, e a rota/cartão `cli-login` (passo 7).
+**Vermelhos vistos:** 9 de `serve`/CLI clássico; `--check-install`; 19 de comandos retirados, `whoami`, `status`, `doctor` e dicas; e2e do `whoami` sem `profile`.
+**Verdes:** 47 arquivos, 627 testes (CLI, config, perf, catracas) no corte do CLI clássico; 47 arquivos, 399 testes (headless, CLI, sentinel, catracas) no corte do headless; `pnpm typecheck`.
+
+**Retomada 19/12:** `docs/headless-cli.md` reescrita (seção "Sign in with a script token"; saem login, connect, token, pair); script `pair` do `package.json` fora; catracas: `electron-import-ratchet` (`server-address.mjs` sai de `server`), `fixture-mode-ratchet` (títulos de `cli.test.ts` sem "local mode"), `route-permission-ratchet` (`/api/auth/cli-login/*` em `OUTSIDE_API`: a linha da tabela fica, a rota não existe mais). `admin-scope-ratchet` zerou as 5 entradas de `server/headless/*`.
+**Gate:** `pnpm lint` e `pnpm typecheck` limpos; `pnpm build:server` e `pnpm test:packaged-server` verdes (o `bundle-server.mjs` não cita nada removido); `server/identity/cli.test.ts`, `config-cli`, `ci-scope`, `verification-docs`, `file-size-ratchet`, `admin-scope-ratchet` e `server/headless-cli.e2e.test.ts` (3 testes) verdes.
+**Falhas que não são deste PR:** `scripts/testing/deploy-update-podman.test.ts` (6) e `update-runner.test.ts` (2), de `deploy/` (PR A, outro agente); `server/identity/route-gate.test.ts` "never gives a path the rule of another one" (`/api/bots%2Fx`), que falha igual na base `11b9b8f597` (arquivos intocados aqui).
+**Não rodei:** `pnpm test` inteiro; o caso "teammate hangs" do `headless-cli.e2e` não apareceu falhando.
+
+### Passo 5, PR B: aceite do Chefe e sobras (19/12)
+
+- **Aceito por leitura** (bate com o plano 5.1 revisto, `#cli-e-avisos-do-chief` e o desenho da etapa 1).
+- **`person.profile` em `/api/auth/session` para token de script** (`server/index.ts`, `packages/phone-protocol/src/responses.ts`): aditivo, fica. O 7-B1, que tira `scopes` do fio no mesmo bloco, deve nascer da `main` com ele.
+- **`serve`: a linha `Reach` vira `Address <url>`** (deixa de checar se o endereço público responde) **e sai o teste da unidade systemd em `registry-c2-recovery`** (não há mais `service`): aceitos pelo Chefe.
+- **`route-gate.test.ts` ("never gives a path the rule of another one"):** o vermelho era o bug do #160, corrigido na `p4b45` (`90383123e2`); some com a `main` juntada depois do #160.
+- **Sobras do passo 7 (seção do 7-B1):** `docs/sentinel.md` ainda fala de `service install --sentinel`; `dmzbot pair` continua em `user-errors.ts`, nos catálogos e em `src/lib/pair-commands.ts`; o cartão `cli-login` e `shared/cli-login.ts` ficaram sem quem os chame (a linha `off` de `/api/auth/cli-login/*` em `route-permissions.ts` fica: o teste `closes every pairing route` a exige).
+- **Sobras podman/npm** (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`): num commit pequeno, depois do 4b.9.
+
 ## Passo 6: 6.6 e 6.7 (CI e release)
 
 Etapa 1, só leitura (19/12, exec-p6ci). Base `829d1e9d28` (p4b3). **Aguardando aceite da Chefe.** A opção A (reposição da prova dos frames) e o `test:node` já foram aceitos por ela, com as quatro condições da seção "Condições da Chefe" abaixo. Nenhum código, nenhum commit; o código só começa depois de o #156 entrar e de a Chefe 2 liberar.

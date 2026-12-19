@@ -2,6 +2,7 @@
 // the server's own refusals stand: the DmzBot bot is never deleted, and a busy bot or conversation answers "busy".
 import { EXIT, flag, HeadlessError, usageError } from "./args.ts";
 import { explain, type HeadlessClient } from "./client.ts";
+import { describeSession, sessionPerson } from "./whoami.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
 import { shortId } from "./output.ts";
 
@@ -100,11 +101,11 @@ export async function statusVerb(ctx: VerbContext): Promise<VerbOutcome> {
     working: (bot.tasks ?? []).filter((task: Rec) => task.busy).length }));
   const counts: Record<string, number> = {};
   for (const row of rows) counts[row.state] = (counts[row.state] ?? 0) + 1;
-  const who = session?.kind === "session" ? `signed in as "${session.label}"${session.scopes?.includes("admin") ? "" : " (chat only)"}`
-    : ctx.botShell ? "as this bot's shell" : "not signed in";
+  const who = session?.kind === "session" ? `${describeSession(session).who}, ${describeSession(session).token}`
+    : ctx.botShell ? "as this bot's shell" : "no token";
   return {
     result: { server: { url: client.baseUrl, label: environment.label ?? null, version: environment.version ?? null },
-      session: session ? { kind: session.kind, ...(session.kind === "session" ? { label: session.label, scopes: session.scopes, expiresAt: session.expiresAt } : { scopes: session.scopes }) } : null,
+      session: session ? { kind: session.kind, ...(session.kind === "session" ? { label: session.label, ...sessionPerson(session), expiresAt: session.expiresAt } : {}) } : null,
       botShell: ctx.botShell,
       pausedKnown: held !== null, counts, bots: rows },
     exitCode: EXIT.done,
@@ -115,7 +116,7 @@ export async function statusVerb(ctx: VerbContext): Promise<VerbOutcome> {
         ? table([["BOT", "STATE", "COMPUTER", "TEAM", "ID"], ...rows.map((row) => [row.name, row.state, row.computer, row.team ?? "—", shortId(row.id)])])
         : ["No bots yet."]),
       "",
-      `${rows.length} bot${rows.length === 1 ? "" : "s"}${Object.keys(counts).length ? `: ${Object.entries(counts).map(([state, count]) => `${count} ${state}`).join(" · ")}` : ""}${held === null && rows.length ? " (paused bots show once you sign in with full control)" : ""}`,
+      `${rows.length} bot${rows.length === 1 ? "" : "s"}${Object.keys(counts).length ? `: ${Object.entries(counts).map(([state, count]) => `${count} ${state}`).join(" · ")}` : ""}${held === null && rows.length ? " (which bots are paused is not shown to a script token)" : ""}`,
     ],
   };
 }
@@ -151,7 +152,7 @@ async function confirmPlan(ctx: VerbContext, client: HeadlessClient, plan: { doi
     return { result: { ok: true, dryRun: true, server: client.baseUrl, ...plan.result }, exitCode: EXIT.done, human: [`Would ${header.charAt(0).toLowerCase()}${header.slice(1)}`, ...plan.lines, "Nothing was changed (--dry-run)."] };
   }
   if (!client.explicit) {
-    throw usageError("this deletes or stops things, so name the server it is for", "sign in with dmzbot login, or pass --url or --port");
+    throw usageError("this deletes or stops things, so name the server it is for", "pass --url or --port, or set DMZBOT_URL");
   }
   if (ctx.flags.yes === true) return null;
   if (!ctx.interactive) throw usageError(`this would ${plan.doing.charAt(0).toLowerCase()}${plan.doing.slice(1)} on ${where}: add --yes to go ahead`, "or --dry-run to only see the list");

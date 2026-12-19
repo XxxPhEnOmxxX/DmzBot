@@ -17,7 +17,6 @@ import { applyRegistryRecovery, offeredChoices, REGISTRY_BACKUPS_DIR } from "./r
 import { openStoreOrStop } from "./registry-start.ts";
 import { folderState, mayDiscardRows } from "./registry-state.ts";
 import { readRegistryStop, REGISTRY_RETRY_EXIT_CODE, REGISTRY_STOP_EXIT_CODE, REGISTRY_STOP_FILE, RegistryLoadError, registryStopLine } from "./registry-stop.ts";
-import { systemdUnit } from "./service-unit.ts";
 import type { BotRecord } from "./store.ts";
 import { plainBots, rowsOf, seedFlipped } from "./testing/flipped-folder.ts";
 
@@ -127,10 +126,6 @@ describe("the stop: one record, one line, and nothing piling up when a service r
     expect(lines[0]).toContain("Nothing is wrong with your data and nothing was changed");
     expect(lines[0]).not.toMatch(/recover|restore|damaged/);
     expect(titles(start(dir).bots[0]), "starting again is the whole fix").toEqual(["Hello", "Second"]);
-  });
-
-  it("a service unit does not start a stop that needs a choice again in a loop", () => {
-    expect(systemdUnit({ node: "/usr/bin/node", script: "/x/cli.mjs", serveArgs: [], user: "maus", home: "/home/maus", dataDir: "/home/maus/.dmzbot" } as never)).toContain("RestartPreventExitStatus=78");
   });
 });
 
