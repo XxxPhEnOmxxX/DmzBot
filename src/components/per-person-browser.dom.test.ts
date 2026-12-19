@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 const fixture = vi.hoisted(() => ({ bots: [] as Bot[] }));
 vi.mock("@/state/store", async (original) => ({
@@ -48,28 +48,26 @@ const bot: Bot = {
 
 let root: Root | null = null;
 beforeEach(() => { fixture.bots = [bot]; live.mockReset(); });
-afterEach(() => { flushSync(() => root?.unmount()); root = null; identity.state = { status: "local" }; });
+afterEach(() => { flushSync(() => root?.unmount()); root = null; });
 
-describe.each([
-  ["local", { status: "local" }, undefined],
-  ["server", { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["connectors.manage"] } }, "thread-scout"],
-] as const)("the bot's browser in %s mode", (_mode, state, thread) => {
-  beforeEach(() => { identity.state = state; });
+describe("the bot's browser in server mode", () => {
+  const thread = "thread-scout";
+  beforeEach(() => { identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["connectors.manage"] } }; });
 
   it("streams the panel's page for the conversation shown", () => {
     root = createRoot(document.body.appendChild(document.createElement("div")));
     flushSync(() => root!.render(createElement(LiveBrowser, { bot })));
     surface.connect!({ width: 800, height: 600 }, {});
-    expect(live.mock.calls[0]![4]).toEqual(thread ? { threadId: thread } : {});
+    expect(live.mock.calls[0]![4]).toEqual({ threadId: thread });
   });
 
   it("lists the sign-ins of the conversation's browser among the profiles", () => {
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot }));
-    expect(html).toContain(`data-sites="${thread ? `{&quot;threadId&quot;:&quot;${thread}&quot;}` : "{}"}"`);
+    expect(html).toContain(`data-sites="{&quot;threadId&quot;:&quot;${thread}&quot;}"`);
   });
 
   it("imports a sign-in into the conversation's browser", () => {
     const html = renderToStaticMarkup(createElement(BrowserLogins, { bot, browserEnabled: true, onOpenBrowser: () => {} }));
-    expect(html).toContain(`data-import="${thread ?? "null"}"`);
+    expect(html).toContain(`data-import="${thread}"`);
   });
 });

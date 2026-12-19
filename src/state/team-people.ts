@@ -7,10 +7,8 @@ import { mentionablePeople } from "../../shared/person-mention";
 import type { PersonPresence } from "../../shared/team-presence";
 import type { NeedsYouItem } from "../../shared/today";
 import { api } from "./api";
-import { usePerPerson } from "./per-person";
 import { currentIdentity, useIdentity } from "@/identity/use-identity";
 import { serverDenies } from "@/lib/use-permission";
-import { teamOfConfig } from "./team-chats";
 import { openAsksOf } from "@/lib/bot-unread";
 import { readSessionState } from "@/lib/session";
 
@@ -221,19 +219,19 @@ function loadTeam(): void {
 /** The people could not be read: try again. */
 export const retryTeamPeople = loadTeam;
 
-/** Keeps the people and this person's Needs you in step with the page's server; nothing off a team and in the local
- * mode. */
+/** Keeps the people and this person's Needs you in step with the page's server; nothing until it has said who is
+ * signed in, which is who the list marks as this person. */
 export function useTeamPeopleLoader(config: unknown, botsVersion: unknown) {
-  const perPerson = usePerPerson(), identity = useIdentity();
+  const identity = useIdentity();
+  const ready = identity.status === "server";
   const manages = identity.status === "server" && identity.me.permissions.includes("bots.manage");
-  const teamId = teamOfConfig(config)?.id ?? (perPerson ? "server" : null);
   useEffect(() => {
-    if (!teamId) { generation += 1; publish(null); setStatus("ready"); return; }
+    if (!ready) { generation += 1; publish(null); setStatus("ready"); return; }
     loadTeam();
     return () => { generation += 1; };
-  }, [teamId, manages]);
-  useEffect(() => { if (teamId) refreshNeedsYou(); }, [teamId, botsVersion]);
-  useEffect(() => { if (teamId) refreshPeople(); }, [teamId, config]);
+  }, [ready, manages]);
+  useEffect(() => { if (ready) refreshNeedsYou(); }, [ready, botsVersion]);
+  useEffect(() => { if (ready) refreshPeople(); }, [ready, config]);
 }
 
 /** After an owner changed here: the people list stays, Needs you catches up. */

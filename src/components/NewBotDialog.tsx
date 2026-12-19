@@ -17,8 +17,6 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useCloudTeamPeople } from "@/state/team-people";
-import { usePerPerson } from "@/state/per-person";
-import { visibilityFromForm, type VisibilityMode } from "./bot-settings/VisibilitySection";
 import type { Routine } from "@/lib/routines";
 import { IdentitySection } from "./bot-settings/IdentitySection";
 import { SoulSection } from "./bot-settings/SoulSection";
@@ -69,12 +67,9 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const alive = useRef(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState<"local" | null>(null);
-  const [audience, setAudience] = useState<VisibilityMode>("everyone");
-  const [people, setPeople] = useState("");
   const team = useCloudTeamPeople();
   const teamName = parent.state.config?.team?.name;
   const [chosenOwner, setChosenOwner] = useState<string | null>(null);
-  const ownerOrAdmin = useCan("bots.manage"), perPerson = usePerPerson();
   const showThreads = useShowThreads();
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const canCustomize = defaultsMode || canCustomizeNewBot;
@@ -82,7 +77,6 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const sections = SECTIONS.filter((section) => section !== "Model" || showModel);
   const shownSection = sections.includes(active) ? active : "Identity";
   const [everyone, setEveryone] = useState(false);
-  const choosesVisibility = !team && !perPerson && !defaultsMode && typeof window !== "undefined" && !window.ogb && ownerOrAdmin === true;
   const dialog = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -139,14 +133,12 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const save = async () => {
     if (!ready || savingRef.current || parent.state.botCreationPending) return;
     if (!defaultsMode && draft.bot.approvalMode === "auto" && draft.bot.computer === "local" && !draft.consent.acknowledgeLocalAuto) { setWarning("local"); return; }
-    const visibility = choosesVisibility ? visibilityFromForm(audience, people) : team && everyone ? { ok: true as const, visibility: "everyone" as const } : null;
-    if (visibility && !visibility.ok) { setError(t("botSettings.visibility.needPeople")); return; }
     savingRef.current = true; setSaving(true); setError("");
     parent.dispatch({ type: "botCreationPending", on: true });
     try {
       if (defaultsMode) await api("/api/config", { method: "PATCH", body: JSON.stringify({ newBotDefaults: await savedBotDefaults(draft) }) });
       else {
-        const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, undefined, visibility?.ok ? visibility.visibility : undefined,
+        const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, undefined, team && everyone ? "everyone" : undefined,
           team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined);
         announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: canCustomize && draft.preset ? "preset" : canCustomize && draft.role ? "template" : "blank", role: canCustomize ? draft.role : undefined, paused });
         try { await onCreated?.(bot); }
@@ -186,32 +178,6 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
       </div>
         {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
         {team && !defaultsMode && teamName && <WhoCanUse team={teamName} department={bot.section?.trim() || undefined} everyone={everyone} disabled={saving} onChange={setEveryone} />}
-        {choosesVisibility && (
-          <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-[13px] text-ink-secondary" data-new-bot-visibility>
-            <label className="flex items-center gap-2">
-              {t("botSettings.visibility.title")}
-              <Select size="sm"
-                value={audience}
-                disabled={saving}
-                onChange={(event) => setAudience(event.target.value as VisibilityMode)}
-              >
-                <option value="everyone">{t("botSettings.visibility.everyone")}</option>
-                <option value="admins">{t("botSettings.visibility.admins")}</option>
-                <option value="people">{t("botSettings.visibility.people")}</option>
-              </Select>
-            </label>
-            {audience === "people" && (
-              <input
-                value={people}
-                disabled={saving}
-                onChange={(event) => setPeople(event.target.value)}
-                placeholder={t("botSettings.visibility.peoplePlaceholder")}
-                aria-label={t("botSettings.visibility.peopleLabel")}
-                className="min-w-[16rem] flex-1 rounded-lg border border-hairline/40 bg-inset px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none"
-              />
-            )}
-          </div>
-        )}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav aria-label={t("newBot.sections")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline/40 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
           {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={shownSection === label ? "page" : undefined}

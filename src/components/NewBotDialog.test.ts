@@ -11,7 +11,10 @@ vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 // The hooks are counted by position here, so the identity read stays out of them.
-vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "local" }), currentIdentity: () => ({ status: "local" }) }));
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.permissions ?? [] } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("./DesktopCapabilities", async () => { const { initialDesktopCapabilities } = await import("@/lib/desktop"); return { useDesktopCapabilities: () => ({ capabilities: initialDesktopCapabilities() }) }; });
 vi.mock("react", async importOriginal => {
   const react = await importOriginal<typeof import("react")>();
@@ -79,34 +82,16 @@ beforeEach(() => {
   fixture.openBot.mockReset();
   fixture.close.mockReset();
   fixture.teamName = null;
-  fixture.permissions = null;
+  fixture.permissions = ["bots.create", "bots.manage"];
   fixture.access = false;
   fixture.api.mockReturnValue(new Promise(() => {}));
 });
 afterEach(() => { vi.unstubAllGlobals(); setTeamChats(null); setTeamPeople(null); });
 
 describe("bot draft dialog", () => {
-  it("preserves upstream audience selection for browser admins before creation", () => {
-    fixture.admin = true;
-    vi.stubGlobal("window", {});
-    expect(render().html).toContain("Who can see it");
-    expect(render().html).toContain("Admins only");
-    expect(render(true).html).not.toContain("Who can see it");
-    fixture.admin = false;
-    expect(render().html).not.toContain("Who can see it");
-    fixture.admin = true;
-    vi.stubGlobal("window", { ogb: {} });
-    expect(render().html).not.toContain("Who can see it");
-  });
-  it("never asks about the audience in server mode, which starts a bot with its maker", () => {
-    vi.stubGlobal("window", {});
-    fixture.permissions = ["bots.manage"];
-    expect(render().html).not.toContain("Who can see it");
-  });
   it.each([
     { mode: "server member", permissions: ["bots.create"], allowed: false },
     { mode: "server bot manager", permissions: ["bots.manage"], allowed: true },
-    { mode: "local", permissions: null, allowed: true },
   ])("shows creation options for $mode only as allowed", ({ permissions, allowed }) => {
     vi.stubGlobal("window", {});
     fixture.permissions = permissions;
