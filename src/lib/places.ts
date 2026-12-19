@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { RailPlace, RailState } from "../../electron/cloud-rail.mjs";
-import { ipcErrorText } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
 
 const NONE: RailState = { places: [], add: { cloud: false, link: false, address: false } };
@@ -45,20 +43,6 @@ export function usePlaces(): RailState {
   return state;
 }
 
-/** Make … my home, from a server's menu: main starts moving this computer's bots there. True once it started, else main's
- * own words for why not. */
-export async function makeHome(id: string): Promise<true | string> {
-  const start = bridge()?.makeHome;
-  if (!start) return t("rail.makeHomeFailed");
-  try {
-    await start(id);
-    void refreshPlaces();
-    return true;
-  } catch (cause) {
-    return ipcErrorText(cause) ?? t("rail.makeHomeFailed");
-  }
-}
-
 /** Whether a rail of places stands beside this page: the window's own (main says so: `beside`), or one drawn on it from a
  * list main gave it. */
 export const railShown = (state: RailState): boolean => state.beside === true || state.places.length > 0;
@@ -78,22 +62,6 @@ export function windowPlaceName(place: WorkspaceState, team: string | undefined)
   if (place.profile) return place.profileName || computerName({ profile: place.profile });
   if (place.local && !place.localPath) return t("rail.thisComputer");
   return place.name;
-}
-
-/** A new workspace's first name: Work, then Personal, then Workspace 2, 3 and on, whichever no place here has yet. */
-export function suggestedLocalName(taken: readonly string[]): string {
-  const used = new Set(taken.map((name) => name.toLocaleLowerCase()));
-  const free = (name: string) => !used.has(name.toLocaleLowerCase());
-  for (const name of [t("rail.localWork"), t("rail.localPersonal")]) if (free(name)) return name;
-  for (let count = 2; ; count++) { const name = t("rail.localNumbered", { count }); if (free(name)) return name; }
-}
-
-/** A new workspace of this computer's own, from ＋: main makes it and opens it next. */
-export async function createLocal(name: string, color: CloudSwatch | null): Promise<"made" | "name" | "taken" | "failed"> {
-  const answer = await bridge()?.local?.create(name, color).catch(() => null);
-  if (!answer) return "failed";
-  if (answer.outcome === "made") void refreshPlaces();
-  return answer.outcome;
 }
 
 /** A circle's letters: the first of up to two words, so "Client A" is CA and "Acme" is A. */

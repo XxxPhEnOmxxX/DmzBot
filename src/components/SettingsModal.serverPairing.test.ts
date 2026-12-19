@@ -20,7 +20,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 vi.mock("./CustomDomainSettings", () => ({ CustomDomainSettings: () => null }));
 vi.mock("./settings/pages/DevicesPage", () => ({ DevicesPage: () => "DEVICES_PAGE" }));
-vi.mock("./ServerPairingCard", () => ({ ServerPairingCard: () => "SERVER_PAIRING_CARD_MARKER" }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -42,7 +41,6 @@ describe("the old phone section, opened by Connect your phone or a link", () => 
     const html = render();
     expect(html).toContain('data-settings-page-open="devices"');
     expect(html).toContain("DEVICES_PAGE");
-    expect(html).not.toContain("SERVER_PAIRING_CARD_MARKER");
   });
 
   it("opens Devices inside the desktop app, on this computer and on the server it owns alike", () => {
