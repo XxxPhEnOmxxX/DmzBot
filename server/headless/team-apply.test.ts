@@ -335,7 +335,7 @@ describe("team export", () => {
       const out = join(dir, `team.${extension}`);
       const ctx = { verb: "team export", flags: { out }, positionals: [], env: {}, io: { out: () => undefined, err: () => undefined, readStdin: async () => "" },
         output: new Output({ out: () => undefined, err: () => undefined, readStdin: async () => "" }, {}), client: async () => client,
-        signal: new AbortController().signal, defaultWaitMs: 1_000, botShell: false, saved: null, interactive: false, confirm: async () => false, openBrowser: async () => false } as VerbContext;
+        signal: new AbortController().signal, defaultWaitMs: 1_000, botShell: false, interactive: false, confirm: async () => false } as VerbContext;
       await teamExportVerb(ctx);
       if (extension === "yaml") expect(readFileSync(out, "utf8")).toMatch(/^# Written by dmzbot team export/);
       const back = loadTeamFile(out);
@@ -359,7 +359,7 @@ describe("team export", () => {
       const out = join(dir, `team.${extension}`);
       const ctx = { verb: "team export", flags: { out }, positionals: [], env: {}, io: { out: () => undefined, err: () => undefined, readStdin: async () => "" },
         output: new Output({ out: () => undefined, err: () => undefined, readStdin: async () => "" }, {}), client: async () => client,
-        signal: new AbortController().signal, defaultWaitMs: 1_000, botShell: false, saved: null, interactive: false, confirm: async () => false, openBrowser: async () => false } as VerbContext;
+        signal: new AbortController().signal, defaultWaitMs: 1_000, botShell: false, interactive: false, confirm: async () => false } as VerbContext;
       const exported = await teamExportVerb(ctx);
       expect((exported.result as Rec).redacted).toEqual(['team "Launch Room" brief', 'bot "Room Lead" soul', 'bot "Room Lead" skill launch-report']);
       const written = [readFileSync(out, "utf8"), readFileSync(join(dir, "skills/room-lead/launch-report/SKILL.md"), "utf8")].join("\n");

@@ -63,7 +63,7 @@ const DATA_FOLDERS: Readonly<Record<string, StorageCategory>> = {
   // config.ts EVENTS_DIR and NATIVE_DIR: each conversation's event log; checkpoints.ts; memory-journal.ts.
   events: "conversations", native: "conversations", checkpoints: "conversations", "memory-journal": "conversations",
   // Sign-ins and settings: providers (provider logins), people and people-connections (team-connections.ts), caddy
-  // (caddy.ts), ssh (vps-ssh.ts), the skills folders (index.ts, skill-library.ts, imported-skills.ts, skills-for-all-bots.ts), themes
+  // (of older builds), ssh (vps-ssh.ts), the skills folders (index.ts, skill-library.ts, imported-skills.ts, skills-for-all-bots.ts), themes
   // (themes/store.ts), org-library (org-library.ts), share (share.ts), usage (usage-ledger.ts), decisions and
   // admin-activity (decision-log.ts, admin-activity.ts: the audit log readDecisions reads), prompt-split (drivers/prompt-split.ts),
   // codex-instructions (drivers/codex-instructions.ts), local-vm-stops, skill-switch, hook-tokens (drivers/claude.ts),
@@ -86,10 +86,9 @@ const DATA_FOLDERS: Readonly<Record<string, StorageCategory>> = {
   sync: "synced",
   // Workspace backup jobs and restore safety copies left by earlier builds; doctor/backup.ts.
   ".backups": "backups", "doctor-backups": "backups",
-  // cli.ts and service-unit.ts (service logs), decider/log.ts, engine-records.ts (what each server run started).
+  // Service and guided-start logs of older builds, decider/log.ts, engine-records.ts (what each server run started).
   logs: "logs", "decider-log": "logs", "engine-runs": "logs",
-  // scrcpy is left by older builds; made again on first use: service-cli.ts installs the app copy;
-  // tunnel.ts prepares cloudflared in dist-native again when it is missing.
+  // scrcpy and app (a service's copy of the CLI) are left by older builds; tunnel.ts prepares cloudflared in dist-native again when it is missing.
   scrcpy: "engine_clis", app: "engine_clis", "dist-native": "engine_clis",
   // Login profiles of older browser engines.
   "chrome-profile": "browser_profiles", ".agent-browser": "browser_profiles",

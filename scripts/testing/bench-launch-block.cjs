@@ -1,5 +1,5 @@
-// scripts/bench-launch.mjs loads this into the bench's Electron main process and, through NODE_OPTIONS, its server
-// child: a Node socket to anything but this computer is refused and written down, so a measured launch never calls out.
+// scripts/bench-server-start.mjs loads this into the server it measures: a Node socket to anything but this computer is
+// refused and written down, so a measured start never calls out.
 const fs = require("node:fs");
 const net = require("node:net");
 
@@ -20,7 +20,7 @@ if (!globalThis[LOADED]) {
     const host = options.path ? null : String(options.host ?? "localhost").toLowerCase();
     if (host === null || LOCAL.has(host)) return connect.apply(this, args);
     note(`blocked ${host}:${options.port}`);
-    const refuse = () => this.destroy(new Error(`bench-launch: no connection to ${host} from a measured launch`));
+    const refuse = () => this.destroy(new Error(`bench-launch: no connection to ${host} from a measured start`));
     const stallMs = Number(process.env.DMZ_BENCH_EGRESS_STALL_MS) || 0;
     if (stallMs) setTimeout(refuse, stallMs); else process.nextTick(refuse);
     return this;
@@ -34,29 +34,6 @@ if (!globalThis[LOADED]) {
         const used = process.cpuUsage();
         try { fs.writeFileSync(cpuOut, String((used.user + used.system) / 1000)); } catch {}
         process.stdout.write = write;
-      }
-      return write.call(this, chunk, ...rest);
-    };
-  }
-  // The server child's own V8 profile, from its first line to its "listening" line (scripts/bench-launch.mjs --server-prof).
-  const profDir = process.env.DMZ_BENCH_SERVER_PROF;
-  if (profDir && process.type === "utility") {
-    const { Session } = require("node:inspector");
-    const session = new Session();
-    session.connect();
-    session.post("Profiler.enable");
-    session.post("Profiler.setSamplingInterval", { interval: 250 });
-    session.post("Profiler.start");
-    const write = process.stdout.write;
-    let done = false;
-    process.stdout.write = function (chunk, ...rest) {
-      if (!done && String(chunk).includes("dmzbot server on ")) {
-        done = true;
-        const stop = () => session.post("Profiler.stop", (error, result) => {
-          if (!error) try { fs.mkdirSync(profDir, { recursive: true }); fs.writeFileSync(`${profDir}/server-${process.pid}.cpuprofile`, JSON.stringify(result.profile)); } catch {}
-        });
-        const tailMs = Number(process.env.DMZ_BENCH_SERVER_PROF_TAIL_MS) || 0;
-        if (tailMs) setTimeout(stop, tailMs); else stop();
       }
       return write.call(this, chunk, ...rest);
     };

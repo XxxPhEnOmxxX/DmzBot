@@ -19,22 +19,11 @@ const ALLOWED = {
   ],
   src: [
     "desktop-prefs.mjs",
-    "place-reach.mjs",
   ],
   scripts: [
     "app-frame-guard.mjs",
     "app-permissions.mjs",
-    "computer-sharing.mjs",
-    "linux-gpu.mjs",
-    "managed-desktop.mjs",
-    "menu.mjs",
-    "organization-entry.mjs",
-    "package-install-command.mjs",
     "screen-preview.cjs",
-    "startup-screen.mjs",
-    "system-tray.mjs",
-    "talk-panel.mjs",
-    "talk-session.mjs",
     "update-source.mjs",
   ],
 };
