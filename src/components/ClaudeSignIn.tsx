@@ -55,7 +55,6 @@ const errorText = (cause: unknown, fallback: string) => cause instanceof Error &
 
 function ApiKeyLink() {
   const dispatch = useStoreDispatch();
-  if (typeof window !== "undefined" && window.ogb?.remoteClient?.active === true) return null;
   return (
     <button type="button" data-claude-api-key="" onClick={() => dispatch(openKeySettings("anthropic"))}
       className="cursor-pointer text-[12px] font-medium text-accent-text hover:underline">
@@ -273,9 +272,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
   let step1: ReactNode = <button type="button" data-claude-open="" disabled={busy !== null} onClick={() => void start()} className="ui-button ui-button-primary">{openLabel}</button>;
   if (flowId && link) {
     step1 = (
-      <a href={link} target="_blank" rel="noopener noreferrer" data-claude-open="" className="ui-button" onClick={(event) => {
-        if (window.ogb?.openExternal) { event.preventDefault(); void openExternalLink(link); }
-      }}>{openLabel}</a>
+      <a href={link} target="_blank" rel="noopener noreferrer" data-claude-open="" className="ui-button">{openLabel}</a>
     );
   }
   return (

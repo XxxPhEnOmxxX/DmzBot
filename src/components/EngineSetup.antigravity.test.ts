@@ -33,15 +33,15 @@ afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function auth(body: object) {
   return new Response(JSON.stringify({ auth: body }), { status: 200, headers: { "content-type": "application/json" } });
 }
 
-async function startSignIn(status: object, ogb: object = { remoteClient: { active: false } }, config: object = {}, started: object = {}) {
-  const openExternal = vi.fn(async () => {});
-  vi.stubGlobal("ogb", { platform: "linux", openExternal, ...ogb });
+async function startSignIn(status: object, config: object = {}, started: object = {}) {
+  const openExternal = vi.spyOn(window, "open").mockReturnValue(null);
   const fetched = vi.fn(async (input: RequestInfo | URL) => String(input).includes("/auth/status")
     ? auth(status)
     : auth({ phase: "waiting", flowId: "flow-1", authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=s", ...started }));
@@ -75,24 +75,6 @@ it("opens the same Google link again instead of starting another sign-in", async
   expect(fetched.mock.calls.filter(([input]) => String(input).includes("/auth/start"))).toHaveLength(1);
 });
 
-it("in a browser, opens the Google link in a new tab, and the same link again on a second click", async () => {
-  const open = vi.spyOn(window, "open").mockReturnValue(null);
-  vi.stubGlobal("ogb", undefined);
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("/auth/status")
-    ? auth({ phase: "waiting", flowId: "flow-1" })
-    : auth({ phase: "waiting", flowId: "flow-1", authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=s" })));
-  const store = { state: { config: {} }, dispatch: vi.fn(), refreshInstances: vi.fn(async () => {}), refreshModels: vi.fn(async () => {}) } as unknown as ReturnType<typeof useStore>;
-  flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance: antigravity }) })));
-  const button = () => [...host.querySelectorAll("button")].find((b) => /Sign in with Google|Open Google sign-in again/.test(b.textContent ?? ""))!;
-  button().click();
-  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
-  expect(open).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?state=s", "_blank", "noopener,noreferrer");
-  await vi.waitFor(() => expect(button().textContent).toContain("Open Google sign-in again"));
-  button().click();
-  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
-  open.mockRestore();
-});
-
 it("says the sign-in expired and offers to start again, once the server reports it", async () => {
   const { button } = await startSignIn({ phase: "expired", flowId: "flow-1", message: "Google sign-in expired. Start sign-in again." });
   await vi.waitFor(() => expect(host.textContent).toContain("Google sign-in expired. Start again."), { timeout: 6_000 });
@@ -116,20 +98,19 @@ it("reads the engines and their models when the sign-in finishes by itself", asy
 const cloudHint = "After you sign in, Google opens a page that won’t load. Copy its address and paste it below.";
 
 it("tells a Cloud's person, before they sign in, that Google's last page won't load and its address goes below", async () => {
-  await startSignIn({ phase: "waiting", flowId: "flow-1" }, { remoteClient: { active: false } }, { cloudHome: true });
+  await startSignIn({ phase: "waiting", flowId: "flow-1" }, { cloudHome: true });
   expect(host.querySelector("[data-redirect-paste] p")?.textContent).toBe("Google’s page didn’t load? Paste its address here");
   const hint = [...host.querySelectorAll("p")].find((p) => p.textContent === cloudHint)!;
   expect(hint.nextElementSibling?.textContent).toContain("Open Google sign-in again");
 });
 
-it.each([false, true])("keeps the other-computer wording off a Cloud (paired to another computer: %s)", async (remote) => {
-  await startSignIn({ phase: "waiting", flowId: "flow-1" }, { remoteClient: { active: remote } });
+it("keeps the other-computer wording off a Cloud", async () => {
+  await startSignIn({ phase: "waiting", flowId: "flow-1" });
   expect(host.querySelector("[data-redirect-paste] p")?.textContent).toBe("Signing in from another computer?");
   expect(host.textContent).not.toContain(cloudHint);
 });
 
 it("names Google on the sign-in card, never another provider", () => {
-  vi.stubGlobal("ogb", { platform: "linux", remoteClient: { active: false } });
   const store = { state: { config: {} }, dispatch: vi.fn(), refreshInstances: vi.fn(async () => {}), refreshModels: vi.fn(async () => {}) } as unknown as ReturnType<typeof useStore>;
   flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance: antigravity }) })));
   expect(host.textContent).toContain("Sign in with Google");
@@ -138,7 +119,6 @@ it("names Google on the sign-in card, never another provider", () => {
 
 // The app starts the native CLI so each account keeps its own sign-in, as on the pinned runtime.
 it("says each account has its own Google account on the sign-in card, on either runtime", () => {
-  vi.stubGlobal("ogb", { platform: "linux", remoteClient: { active: false } });
   const store = { state: { config: {} }, dispatch: vi.fn(), refreshInstances: vi.fn(async () => {}), refreshModels: vi.fn(async () => {}) } as unknown as ReturnType<typeof useStore>;
   const render = (instance: InstanceInfo) => flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance }) })));
   for (const instance of [{ ...antigravity, cli: "antigravity", snapshot: { ...antigravity.snapshot, nativeCli: true as const } }, { ...antigravity, cli: "agy" }]) {
@@ -149,7 +129,6 @@ it("says each account has its own Google account on the sign-in card, on either 
 });
 
 it("describes and labels the install as Google's Antigravity CLI, whatever the account's path names", () => {
-  vi.stubGlobal("ogb", { platform: "linux", remoteClient: { active: false } });
   const store = { state: { config: {} }, dispatch: vi.fn(), refreshInstances: vi.fn(async () => {}), refreshModels: vi.fn(async () => {}) } as unknown as ReturnType<typeof useStore>;
   const missing = { state: "unavailable" as const, reason: "The Antigravity CLI is not installed yet." };
   const render = (cli: string | undefined) => flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance: { ...antigravity, cli, snapshot: missing } }) })));
@@ -166,7 +145,7 @@ describe("a sign-in whose page ends on a code", () => {
   const native = { kind: "pasted-code", authorizationUrl: "https://accounts.google.com/o/oauth2/auth?state=s" };
 
   it("asks for the code or the page's address, and never for a redirect that cannot load or a finished button", async () => {
-    await startSignIn({ phase: "waiting", flowId: "flow-1" }, { remoteClient: { active: false } }, { cloudHome: true }, native);
+    await startSignIn({ phase: "waiting", flowId: "flow-1" }, { cloudHome: true }, native);
     expect(host.querySelector("[data-redirect-paste]")).toBeNull();
     expect(host.textContent).not.toContain("I finished signing in");
     expect(host.textContent).not.toContain("won’t load");
@@ -175,7 +154,7 @@ describe("a sign-in whose page ends on a code", () => {
   });
 
   it("sends what was pasted with the sign-in's id, then reads the engines again", async () => {
-    const { store, fetched } = await startSignIn({ phase: "waiting", flowId: "flow-1" }, { remoteClient: { active: false } }, {}, native);
+    const { store, fetched } = await startSignIn({ phase: "waiting", flowId: "flow-1" }, {}, native);
     const field = host.querySelector<HTMLInputElement>("[data-code-paste] input")!;
     const send = [...host.querySelectorAll("button")].find((b) => b.textContent === "Send code")!;
     expect(send.disabled).toBe(true);
