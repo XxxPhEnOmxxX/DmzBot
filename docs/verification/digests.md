@@ -59,10 +59,10 @@ commands" prompt section, and a timed-out call's `PostToolUseFailure` hook gets
 detached, or to use `mdfind`/a scoped folder instead of `find /`.
 
 ```sh
-# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+# launch prints the owner's env and cookie: export DMZBOT_URL, DMZBOT_TOKEN and DMZ_COOKIE from them (README, "From a shell").
 pnpm exec vitest run server/shell-timeout-hint.test.ts server/hooks.e2e.test.ts
 FAKE_CLAUDE_HOOKS=1 FAKE_CLAUDE_TOOL_CALLS='[{"name":"Bash","input":{"command":"find / -name x"},"ok":false,"output":"Exit code 143\nCommand timed out after 2m 0s"}]' \
-  node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
+  node --experimental-strip-types scripts/control-dmz.ts launch
 ```
 
 Send one direct turn and one channel turn, then wait for each to settle. The fake echoes each

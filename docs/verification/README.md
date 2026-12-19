@@ -89,6 +89,19 @@ plain `curl` to the fixture gets 401. There is no fixture without a person:
 `launch` and `ui launch` take no `--local-mode`, and `ui launch` accepts
 `--server-mode` and ignores it.
 
+For a request the headless verbs do not make, paste this once. It sends the
+request as the company's reverse proxy would (the same headers as
+`server/testing/fixture-fetch.ts`), with the owner's session; set `DMZ_COOKIE` to the printed `cookie`
+and give it the printed `url` in the address:
+
+```sh
+dmzapi() { # METHOD URL [JSON]
+  curl -s -X "$1" "$2" -H 'Host: dmz.example.test' -H 'Origin: https://dmz.example.test' \
+    -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-For: 203.0.113.7' -H 'Sec-Fetch-Site: same-origin' \
+    -H "Cookie: $DMZ_COOKIE" ${3:+-H 'content-type: application/json' -d "$3"}
+}
+```
+
 **With `pnpm dev`.** Run the development server as a company's, on a data
 folder of its own:
 

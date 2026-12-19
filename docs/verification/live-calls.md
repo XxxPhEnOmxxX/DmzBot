@@ -330,22 +330,22 @@ standalone fake cannot be scripted from the shell, so nothing is asked on it:
 # terminal 1: the fake GPT-Live prints its base URL
 node --experimental-strip-types server/testing/fake-openai-live.ts
 # terminal 2: the renderer fixture, pointed at it (the key only ever reaches
-# the fake); --local-mode because the steps below call it with no person
+# the fake)
 DMZ_OPENAI_LIVE_URL=http://127.0.0.1:FAKE_PORT DMZ_OPENAI_LIVE_KEY=sk-fake \
-  node --experimental-strip-types scripts/control-dmz.ts ui launch --local-mode
+  node --experimental-strip-types scripts/control-dmz.ts ui launch
 # terminal 3, with the url, botId and ui handle it prints
 pnpm control:dmz messages --bot BOT_ID --url http://127.0.0.1:PORT
-curl -s -X POST http://127.0.0.1:PORT/api/live/session -H 'content-type: application/json' \
-  -d '{"botId":"BOT_ID","sdp":"v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n","client":"desktop"}'
-curl -s http://127.0.0.1:PORT/api/live/call
-curl -s -X POST http://127.0.0.1:PORT/api/live/call/end -H 'content-type: application/json' \
-  -d '{"callId":"CALL_ID"}'
+dmzapi POST http://127.0.0.1:PORT/api/live/session \
+  '{"botId":"BOT_ID","sdp":"v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n","client":"desktop"}'
+dmzapi GET http://127.0.0.1:PORT/api/live/call
+dmzapi POST http://127.0.0.1:PORT/api/live/call/end \
+  '{"callId":"CALL_ID"}'
 pnpm control:dmz ui wait-settle --ui /tmp/dmzbot-verify-data-XXXXXX/ui.json --timeout 60
 pnpm control:dmz ui snapshot --ui /tmp/dmzbot-verify-data-XXXXXX/ui.json
-curl -s "http://127.0.0.1:PORT/api/threads/THREAD_ID/messages?limit=20"
+dmzapi GET "http://127.0.0.1:PORT/api/threads/THREAD_ID/messages?limit=20"
 ```
 
-`taskId` in the first command's JSON is THREAD_ID. Repeat the `curl` on
+`taskId` in the first command's JSON is THREAD_ID. Repeat the `dmzapi GET` on
 `/api/live/call` until `status` is `live`. Expected: the start answers `201` with
 `status: "connecting"`; the hang-up answers `status: "ended"` with
 `endReason: "hung-up"`; the last command lists one `kind: "call"` row whose

@@ -84,16 +84,14 @@ Auto pins the conversation to whatever its first turn reached. A conversation
 pinned from the composer chip wins over the bot's Works on, except Off.
 
 ```sh
-# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
-node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
+# launch prints the owner's env and cookie: export DMZBOT_URL, DMZBOT_TOKEN and DMZ_COOKIE from them (README, "From a shell").
+node --experimental-strip-types scripts/control-dmz.ts launch
 pnpm control:dmz new-bot --name Orbit --url http://127.0.0.1:PORT
-curl -s -X PATCH "http://127.0.0.1:PORT/api/bots/BOT_ID" \
-  -H 'content-type: application/json' -d '{"computer":"cloud"}'
+dmzapi PATCH "http://127.0.0.1:PORT/api/bots/BOT_ID" '{"computer":"cloud"}'
 pnpm control:dmz send --bot BOT_ID --text "compare shipping prices on two sites" --url http://127.0.0.1:PORT
 pnpm control:dmz wait --bot BOT_ID --timeout 40 --url http://127.0.0.1:PORT
 # pin this conversation to the browser, the way the composer chip does
-curl -s -X PATCH "http://127.0.0.1:PORT/api/bots/BOT_ID/tasks/THREAD_ID" \
-  -H 'content-type: application/json' -d '{"surface":"browser"}'
+dmzapi PATCH "http://127.0.0.1:PORT/api/bots/BOT_ID/tasks/THREAD_ID" '{"surface":"browser"}'
 pnpm control:dmz send --bot BOT_ID --text "compare shipping prices on two sites" --url http://127.0.0.1:PORT
 pnpm control:dmz wait --bot BOT_ID --timeout 40 --url http://127.0.0.1:PORT
 ```
@@ -117,15 +115,14 @@ browser, and the turn must tell the model it has no screen rather than leave
 it to narrate a browser it cannot call.
 
 ```sh
-# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
-node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
+# launch prints the owner's env and cookie: export DMZBOT_URL, DMZBOT_TOKEN and DMZ_COOKIE from them (README, "From a shell").
+node --experimental-strip-types scripts/control-dmz.ts launch
 # second terminal, using the printed URL
 pnpm control:dmz new-bot --name Orbit --url http://127.0.0.1:PORT
 pnpm control:dmz send --bot BOT_ID --text "list my calendar events" --url http://127.0.0.1:PORT
 pnpm control:dmz wait --bot BOT_ID --timeout 40 --url http://127.0.0.1:PORT
 # the fixture's own API sets the destination the Works on picker sets
-curl -s -X PATCH "http://127.0.0.1:PORT/api/bots/BOT_ID" \
-  -H 'content-type: application/json' -d '{"computer":"off"}'
+dmzapi PATCH "http://127.0.0.1:PORT/api/bots/BOT_ID" '{"computer":"off"}'
 pnpm control:dmz send --bot BOT_ID --text "open a browser and check my calendar" --url http://127.0.0.1:PORT
 pnpm control:dmz wait --bot BOT_ID --timeout 40 --url http://127.0.0.1:PORT
 ```
