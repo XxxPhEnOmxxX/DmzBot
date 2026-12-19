@@ -68,42 +68,29 @@ persistently invalid account or provider configuration.
 ## Isolated server and real UI
 
 ```sh
-pnpm exec electron scripts/smoke-approval-modes.cjs --ui
+pnpm exec vitest run server/approval-modes.e2e.test.ts
+DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/model-switch-ui.e2e.test.ts scripts/testing/sidebar-attention-ui.e2e.test.ts scripts/testing/delete-pending-approval-ui.e2e.test.ts
 ```
 
-The real server runs under Electron's private utility-process channel with
-fake Claude, Codex and Antigravity providers. Assertions cover:
+The server test runs a real server in server mode with fake Claude, Codex and
+Antigravity providers. Assertions cover:
 
-- Changing a bot's default to Full leaves existing Ask threads unchanged.
-- Explicitly applying that approved default changes only the selected thread.
-- The composer also grants Full directly to an Ask thread without changing the
-  bot default or visiting Settings. Its private request pins the thread and
-  waits for an actual commit acknowledgment before a queued send can proceed.
-- Custom is available for Codex threads, even when the bot default uses another
-  provider. Returning to Ask uses the same private scoped path.
-- Direct HTTP elevation and unknown threads are rejected. The legacy
-  apply-bot-default operation still checks that default/provider; the composer
-  checks the selected thread's own provider instead.
-- The updated conversation uses the provider's native Full mode; unrelated
-  conversations remain Ask. Delegation never borrows the sender's authority.
-- Auto-accept edits works only for providers that implement that mode.
-- The real composer approval menu exposes Full without a separate shortcut
-  or settings link. It opens a scoped warning with Cancel focused. Cancel does
-  not send a grant; confirmation changes server state through the private
-  channel and updates the composer. The bot default remains Ask, and a
-  subsequent message completes.
-- At 390px the new control and confirmation remain usable. The provider
-  safety error explains the restriction and does not offer Retry.
+- Claude gets the engine's own level on every turn of one bot: Full, Auto,
+  Auto-accept edits and Ask.
+- Antigravity runs in its native Full mode under Full without a card, and asks a
+  person under Ask and Auto; a question stays interactive under Full.
+- A turn another bot sends runs in the target's level and never borrows the
+  sender's authority; Custom is treated as Auto and shows the native card.
 
-For a UI-only rerun use `--ui-only` instead of `--ui`. Screenshots are written
-to `.dmz-scratch/verify-evidence/provider-fixes/`. The fixture exits and removes
-its own disposable server/browser data; the screenshots remain.
+The screen tests drive the real renderer in a headless browser through
+`control-dmz ui`: the approval menu and the model switch, the sidebar's
+attention marks, and a thread deleted while an approval is pending. Screenshots
+are written under `.dmz-scratch/verify-evidence/`.
 
 ## Regression checks
 
 ```sh
 pnpm exec vitest run server/drivers/acp/acp.test.ts server/drivers/claude.test.ts server/drivers/claude-auth.test.ts server/drivers/codex.test.ts server/drivers/retry.test.ts server/store.test.ts src/components/ChatView.controls.test.ts
-node --test electron/approval-trusted-mode.node-test.mjs
 pnpm typecheck
 pnpm lint
 ```

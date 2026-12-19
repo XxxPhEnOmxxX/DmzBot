@@ -24,10 +24,9 @@ RUN apt-get update \
        ca-certificates curl git procps \
   && rm -rf /var/lib/apt/lists/*
 
-# Never download Electron's runtime or a Playwright browser during install.
+# Never download a Playwright browser during install.
 # pnpm comes from corepack, cached at a fixed path so it runs offline later.
-ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
-    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     COREPACK_HOME=/opt/corepack \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
