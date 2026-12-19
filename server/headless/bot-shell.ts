@@ -1,6 +1,4 @@
-// Inside a bot's own shell the CLI acts as that bot: it never uses the person's saved sign-in, and it signs nothing in.
-// Security: this keeps one bot from deleting or stopping the others by accident through the person's session. It is not
-// a boundary against a bot with Full access, which runs as the person and can read whatever they can.
+// Inside a bot's own shell the CLI acts as that bot, so a refusal there does not send it to make the person's token.
 
 /** What DmzBot's server puts in the environment of the engines it starts, and so of every bot's shell: the run tag
  * spawnCli gives each engine (engine-records.ts), and a turn's
@@ -11,5 +9,4 @@ export function inBotShell(env: NodeJS.ProcessEnv): boolean {
   return TURN_VARIABLES.some((name) => Boolean(env[name]?.trim()));
 }
 
-export const BOT_SHELL_REFUSAL = "inside a bot's shell the dmzbot command acts as that bot, so it does not sign in or use your saved sign-in";
 export const BOT_SHELL_HINT = "run this in your own terminal, or ask the person to do it";

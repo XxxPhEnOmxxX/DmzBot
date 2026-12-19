@@ -125,19 +125,10 @@ describe("dmzbot sentinel", () => {
     expect(again.touched).toMatchObject([{ kind: "tool_error", count: 2 }]);
   });
 
-  it("--check-install reports a schedule whose node or script has moved", () => {
+  it("has no installed schedule to check: --check-install is not an option", () => {
     const lines: string[] = [];
     const io = { log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };
-    const unit = "/Users/maus/Library/LaunchAgents/com.dmzbot.sentinel.plist";
-    const plist = `<key>ProgramArguments</key>\n<array>\n<string>/old/node</string>\n<string>/Applications/DmzBot.app/Contents/Resources/server/dmzbot.js</string>\n<string>sentinel</string>\n</array>`;
-    const host = (present: string[]) => ({ platform: "darwin" as const, home: "/Users/maus", exists: (path: string) => path === unit || present.includes(path), read: () => plist });
-    expect(runSentinelCli(["--check-install"], io, {}, host(["/Applications/DmzBot.app/Contents/Resources/server/dmzbot.js"]))).toBe(1);
-    expect(lines.join("\n")).toContain("stale install: /Users/maus/Library/LaunchAgents/com.dmzbot.sentinel.plist needs /old/node, which no longer exists; rerun dmzbot service install --sentinel");
-    lines.length = 0;
-    expect(runSentinelCli(["--check-install", "--json"], io, {}, host(["/old/node", "/Applications/DmzBot.app/Contents/Resources/server/dmzbot.js"]))).toBe(0);
-    expect(JSON.parse(lines[0]!)).toMatchObject({ ok: true, status: "ok", node: "/old/node" });
-    lines.length = 0;
-    expect(runSentinelCli(["--check-install"], io, {}, { ...host([]), exists: () => false })).toBe(1);
-    expect(lines.join("\n")).toContain("install one with dmzbot service install --sentinel");
+    expect(runSentinelCli(["--check-install"], io, {})).toBe(2);
+    expect(lines.join("\n")).toContain('unknown argument "--check-install"');
   });
 });

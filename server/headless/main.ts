@@ -1,9 +1,8 @@
 import { HEADLESS_USAGE } from "../cli-usage.ts";
-import { EXIT, HeadlessError, MUTATING_VERBS, parseCommand } from "./args.ts";
+import { EXIT, HeadlessError, MUTATING_VERBS, parseCommand, RETIRED_VERBS, usageError } from "./args.ts";
 import { inBotShell } from "./bot-shell.ts";
-import { explain, loadMcp, openClient, type ClientDeps, type HeadlessClient } from "./client.ts";
+import { explain, GET_A_TOKEN, loadMcp, openClient, type ClientDeps, type HeadlessClient } from "./client.ts";
 import { doctor, edit, interrupt, list, messages, newBot, newChannel, send, setModel } from "./commands.ts";
-import { connectVerb } from "./connect.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
 import { engineVerb } from "./engine.ts";
 import { eventsVerb } from "./events.ts";
@@ -11,11 +10,9 @@ import { exportVerb } from "./export.ts";
 import { Output, processIo, type HeadlessIo } from "./output.ts";
 import { runVerb, waitVerb } from "./run.ts";
 import { botsVerb, computersVerb, statusVerb, stopVerb, threadsVerb } from "./fleet.ts";
-import { loginVerb, logoutVerb, serversVerb, useVerb, whoamiVerb } from "./login.ts";
-import { askOnTerminal, openInBrowser, terminalPresent } from "./prompt.ts";
-import { SavedServers, type SecurityRunner } from "./saved-servers.ts";
+import { askOnTerminal, terminalPresent } from "./prompt.ts";
 import { isOperatorFleetVerb, operatorFleetVerb, operatorTeamVerb, type OperatorDeps } from "./team-operator.ts";
-import { tokenVerb } from "./token.ts";
+import { whoamiVerb } from "./whoami.ts";
 
 const T = "TARGET is a bot or room by name or id, or --bot ID, --channel ID, --thread ID; --task ID picks one of its conversations.";
 
@@ -38,16 +35,7 @@ dmzbot doctor --data [--fix] [--recover CHOICE] [--data-dir DIR]
   choice for a start that stopped on its conversations database, and nothing else; the server's last log line names
   the ones that can work. What it replaces is moved aside in the folder, never deleted.
   Exit 0 fine (after --fix: fine now), 8 a problem is left.`,
-  login: `dmzbot login [SERVER] [--scope chat] [--name NAME]
-  Sign this terminal in, once. On this computer DmzBot shows a card with a short code: check it matches the one printed
-  here and press Allow. For a Cloud or a server elsewhere (dmzbot login https://bots.example.com) your browser opens
-  the same card. The sign-in lasts 30 days and renews while you use it; it is kept in the macOS Keychain (elsewhere in a
-  file only you can read) and never printed. --scope chat signs in for chat only. Every command then uses this server.
-  Inside a bot's own shell it refuses: there the command acts as that bot.`,
-  logout: "dmzbot logout [NAME]\n  Sign out of the current server (or NAME): its session ends there and is removed here.",
-  whoami: "dmzbot whoami\n  Which server the commands go to, and who you are to it.",
-  use: "dmzbot use NAME\n  Send every command to another saved server (dmzbot servers lists them).",
-  servers: "dmzbot servers\n  The servers you signed in to; * marks the one commands go to.",
+  whoami: "dmzbot whoami\n  Which server the commands go to, and whose token this is: email and profile.",
   status: `dmzbot status
   Every bot at a glance: working, waiting on you, waiting on teammates, paused, failed or idle, with its computer and team.`,
   bots: `dmzbot bots [list]                    your bots and what each is doing
@@ -139,20 +127,7 @@ dmzbot computers sleep BOT            put it to sleep; it wakes when the bot nee
   command if it is not running already, so a script can run this on every start.
   claude: the key runs every Claude bot; --only-claude-api keeps it to "Claude (API key)" bots.`,
   "engine list": "dmzbot engine list\n  The engines, whether each is ready, and which keys are set (never their values).",
-  connect: `dmzbot connect [URL] [--code CODE] --out FILE [--label NAME] [--client] [--force]
-  Get a token for a workspace you reach over the network, saved to FILE (only you can read it). For yourself at a
-  terminal, dmzbot login is simpler. On a server you started with dmzbot serve the code is made for you;
-  for the desktop app or a server elsewhere, get one from Settings → Devices.
-  Then use it: --url URL --token-file FILE (or DMZBOT_URL and DMZBOT_TOKEN).`,
   mcp: "dmzbot mcp\n  Serve the DmzBot MCP tools on stdin and stdout, for an agent (docs/mcp-server.md).",
-  token: "dmzbot token create NAME --out FILE … | token list | token revoke ID   (see help token create)",
-  "token create": `dmzbot token create NAME --out FILE [--scope client|admin] [--expires 90d] [--force]
-  An access token for CI and scripts, saved to FILE (only you can read it) and never printed.
-  It ends on its date (--expires, at most the server's session limit: 180 days unless DMZ_SESSION_MAX_DAYS)
-  and never renews. --scope client (the default) can chat and answer approvals; admin can change settings.
-  Then: --url URL --token-file FILE. It is listed with dmzbot sessions too.`,
-  "token list": "dmzbot token list\n  The access tokens, their scope, when each ends and when it was last used (never the token).",
-  "token revoke": "dmzbot token revoke ID\n  End an access token at once (dmzbot token list shows the ids).",
 };
 
 export interface HeadlessOptions {
@@ -164,12 +139,8 @@ export interface HeadlessOptions {
   requireExplicitForMutations?: boolean;
   defaultWaitMs?: number;
   signal?: AbortSignal;
-  /** Tests: stand-ins for macOS `security`, the platform, the terminal and the browser. */
-  security?: SecurityRunner;
-  platform?: NodeJS.Platform;
   interactive?: boolean;
   confirm?: (question: string) => Promise<boolean>;
-  openBrowser?: (url: string) => Promise<boolean>;
   /** Tests: where `team apply|export --as` finds identity.db. */
   operator?: OperatorDeps;
 }
@@ -177,15 +148,17 @@ export interface HeadlessOptions {
 const VERBS: Record<string, (ctx: VerbContext) => Promise<VerbOutcome>> = {
   doctor, bots: list, channels: list, models: list, messages, send, "send-channel": send, run: runVerb, wait: waitVerb,
   interrupt, "new-bot": newBot, "new-channel": newChannel, "set-model": setModel, edit, export: exportVerb, events: eventsVerb,
-  "engine set": engineVerb, "engine list": engineVerb, connect: connectVerb,
-  "token create": tokenVerb, "token list": tokenVerb, "token revoke": tokenVerb,
-  login: loginVerb, logout: logoutVerb, whoami: whoamiVerb, use: useVerb, servers: serversVerb, status: statusVerb,
+  "engine set": engineVerb, "engine list": engineVerb, whoami: whoamiVerb, status: statusVerb,
   "bots list": list, "bots get": botsVerb, "bots delete": botsVerb, "bots pause": botsVerb, "bots resume": botsVerb, "bots stop": botsVerb,
   stop: stopVerb, "threads list": threadsVerb, "threads clear": threadsVerb, "threads delete": threadsVerb, "threads archive": threadsVerb, "threads unarchive": threadsVerb,
   "computers list": computersVerb, "computers start": computersVerb, "computers sleep": computersVerb,
 };
 
 async function execute(argv: readonly string[], options: HeadlessOptions, io: HeadlessIo): Promise<{ outcome: VerbOutcome; output: Output; client?: HeadlessClient }> {
+  const asked = argv[0] === "help" ? argv[1] : argv[0];
+  if (asked !== undefined && RETIRED_VERBS.has(asked)) {
+    throw usageError(`dmzbot ${asked} is gone: this command line signs in with a script token only`, GET_A_TOKEN);
+  }
   const helpFor = argv[0] === "help" ? argv.slice(1).join(" ") : undefined;
   const parsed = helpFor !== undefined ? { verb: helpFor, flags: { help: true }, positionals: [] } : parseCommand(argv);
   const output = new Output(io, { json: parsed.flags.json === true, quiet: parsed.flags.quiet === true });
@@ -199,22 +172,18 @@ async function execute(argv: readonly string[], options: HeadlessOptions, io: He
   }
   const env = options.env ?? process.env;
   const botShell = inBotShell(env);
-  // control-dmz drives fixtures only: a saved sign-in would point it at the person's own workspace.
-  const saved = botShell || options.requireExplicitForMutations ? null : new SavedServers({ env, ...(options.platform ? { platform: options.platform } : {}), ...(options.security ? { security: options.security } : {}) });
   let client: HeadlessClient | undefined;
   let opening: Promise<HeadlessClient> | undefined;
   const ctx: VerbContext = {
     verb: parsed.verb, flags: parsed.flags, positionals: parsed.positionals, env, io, output,
     client: () => (opening ??= openClient(parsed.flags, { env, ...(options.callTool ? { callTool: options.callTool } : {}),
-      ...(options.request ? { request: options.request } : {}), requireExplicitForMutations: options.requireExplicitForMutations === true,
-      ...(saved ? { saved } : {}) },
+      ...(options.request ? { request: options.request } : {}), requireExplicitForMutations: options.requireExplicitForMutations === true },
     MUTATING_VERBS.has(parsed.verb)).then((opened) => (client = opened))),
     signal: options.signal ?? new AbortController().signal,
     defaultWaitMs: options.defaultWaitMs ?? 30 * 60_000,
-    botShell, saved,
+    botShell,
     interactive: options.interactive ?? terminalPresent(),
     confirm: options.confirm ?? ((question) => askOnTerminal(question, io)),
-    openBrowser: options.openBrowser ?? openInBrowser,
   };
   const teamVerb = parsed.verb === "team apply" || parsed.verb === "team export";
   const fleetVerb = isOperatorFleetVerb(parsed.verb, parsed.flags);

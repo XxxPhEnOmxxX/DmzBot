@@ -28,7 +28,7 @@ function fixture(onProgress: () => void = () => undefined) {
     verb: "events", flags: {}, positionals: [], env: {}, io,
     output: new Output(io, {}), client: async () => client,
     signal: controller.signal, defaultWaitMs: 1_000,
-    botShell: false, saved: null, interactive: false, confirm: async () => false, openBrowser: async () => false,
+    botShell: false, interactive: false, confirm: async () => false,
   };
   return { controller, ctx, signal: () => streamSignal!, attempts: () => attempts };
 }
