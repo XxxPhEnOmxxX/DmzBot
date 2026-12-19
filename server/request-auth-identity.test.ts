@@ -152,6 +152,14 @@ describe("server mode: this machine is a stranger like any other", () => {
     expect(ask(path, { ...helper, ...cookie(signedIn("admin")) }).auth).toMatchObject({ kind: "session" });
   });
 
+  it("reads an encoded slash as the slash a handler will decode, so a name cannot hide the run list or the fix route", () => {
+    const member = cookie(signedIn("member"));
+    expect(ask("/api/skill-burgers/deploy-prod", member).auth).toMatchObject({ kind: "session" });
+    for (const path of ["/api/skill-burgers/deploy-prod%2Fruns", "/api/skill-burgers/deploy-prod%2fruns", "/api/skill-burgers/deploy%2Dprod%2Fruns"]) {
+      expect(ask(path, member), path).toMatchObject({ auth: null, status: 403, refusal: { code: "permission", permission: "server.manage" } });
+    }
+  });
+
   it("counts the seats for a session with usage.manage, not for this machine or a script token", async () => {
     expect(ask("/api/seats", {}, { from: HERE })).toMatchObject({ auth: null, status: 401 });
     const owner = createSession(db, { person: activePerson(db, "boss@example.test", "owner"), deviceId: null, verified: true }, Date.now()).token;

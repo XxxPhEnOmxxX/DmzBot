@@ -7,22 +7,14 @@ import { describe, expect, it } from "vitest";
 
 const SERVER = join(import.meta.dirname, "..", "..", "server");
 const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
-  ["server/index.ts", 5, "a key or command as the owner: 2026-12-13-05 (2); the owner proved by an admin session (cloudOwnerSession, cloudOwnerDevice), which phones and lending use outside the Cloud: 2026-12-14-26 (2); the whole form of a stream frame, in local mode and for who holds every administrative permission, conversations filtered apart (1)"],
+  ["server/index.ts", 1, "the owner proved by an admin session in the lent-computer code (cloudOwnerDevice), which leaves with cloud-lending (the reduction listed in the 14-26 plan, 4a)"],
   ["server/own-home.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/headless/client.ts", 1, "loopback or paired-device branch of local mode; a server-mode person never takes it"],
-  ["server/headless/commands.ts", 1, "loopback or paired-device branch of local mode; a server-mode person never takes it"],
-  ["server/headless/connect.ts", 1, "loopback or paired-device branch of local mode; a server-mode person never takes it"],
-  ["server/headless/login.ts", 1, "loopback or paired-device branch of local mode; a server-mode person never takes it"],
-  ["server/headless/token.ts", 1, "loopback or paired-device branch of local mode; a server-mode person never takes it"],
-  ["server/host/brief.ts", 1, "who dismisses a line of the morning brief, a routine of the place: 2026-12-13-10"],
+  ["server/headless/client.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
+  ["server/headless/commands.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
+  ["server/headless/connect.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
+  ["server/headless/login.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
+  ["server/headless/token.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
   ["server/host/person-names.ts", 1, "the label of a paired device, which only local mode seeds: server mode closes pairing and names people by their account"],
-  ["server/routes/app-settings.ts", 2, "the owner's own window (desktop), not a server-mode route"],
-  ["server/routes/bot-messages.ts", 2, "who reviews a card as the owner: 2026-12-13-05 (1); whose connections the DmzBot follow-up offers: 2026-12-13-12 (1)"],
-  ["server/routes/bot-patch.ts", 1, "paired device (companion) branch of local mode"],
-  ["server/routes/github-sign-in.ts", 1, "signs in the owner's own GitHub; a person's own connections are 2026-12-13-12"],
-  ["server/routes/local-apps.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/routes/routines.ts", 3, "whose routine it is and who started a run: 2026-12-13-10"],
-  ["server/routes/threads.ts", 1, "the owner opening a file outside the bot's folders: 2026-12-13-05"],
 ];
 
 function sources(dir: string): string[] {
