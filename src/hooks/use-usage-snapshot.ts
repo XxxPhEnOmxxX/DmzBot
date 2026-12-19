@@ -13,7 +13,6 @@ function browserSources(): UsageSources {
     connectedApps: () => preloadConnectedApps(false, true),
     companion: null,
     platform: navigator.userAgent.includes("Electron") ? "desktop" : "browser",
-    remoteClient: false,
   };
 }
 
