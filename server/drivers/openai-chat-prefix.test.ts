@@ -13,6 +13,10 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
+import { allowLoopbackFakes } from "../testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 interface ChatRequest { messages: Array<{ role?: string }>; tools?: unknown[]; chat_template_kwargs?: unknown }
 type Transcript = NonNullable<SendTurnInput["transcript"]>;

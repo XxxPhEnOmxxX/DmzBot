@@ -16,6 +16,10 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createTeamConnectionRoutes, CONNECTION_SCOPES_PATH, MY_CONNECTIONS_PATH } from "../routes/team-connections.ts";
 import { startFakeOAuth, type FakeOAuth } from "../testing/fake-oauth-server.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia"), ADM = personKeyOf("id-admin");
 const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "bia-chat": `member:${BIA}`, "adm-chat": `member:${ADM}`, "room-chat": "room:launch", "adm-routine": `member:${ADM}` };

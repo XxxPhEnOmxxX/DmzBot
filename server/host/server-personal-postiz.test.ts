@@ -15,6 +15,10 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createTeamConnectionRoutes, MY_CONNECTIONS_PATH } from "../routes/team-connections.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "../testing/fake-postiz.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const ADA = personKeyOf("id-ada");
 const PUBLIC = "https://dmz.example.test";

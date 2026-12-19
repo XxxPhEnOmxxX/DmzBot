@@ -15,6 +15,10 @@ import { MistralDriver } from "./mistral.ts";
 import { ModelgoDriver } from "./modelgo.ts";
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
+import { allowLoopbackFakes } from "../testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 afterEach(() => vi.unstubAllGlobals());
 
