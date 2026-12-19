@@ -2,7 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { azureLiveCallRefusal, elevenLabsLiveCallRefusal, fishLiveCallRefusal, geminiLiveCallRefusal, LIVE_AZURE_REFUSAL, LIVE_ELEVENLABS_REFUSAL, LIVE_FISH_REFUSAL, LIVE_GEMINI_REFUSAL, liveScopeRefusal } from "./live-access.ts";
+import { azureLiveCallRefusal, codexLiveCallRefusal, LIVE_CODEX_REFUSAL, elevenLabsLiveCallRefusal, fishLiveCallRefusal, geminiLiveCallRefusal, LIVE_AZURE_REFUSAL, LIVE_ELEVENLABS_REFUSAL, LIVE_FISH_REFUSAL, LIVE_GEMINI_REFUSAL, liveScopeRefusal } from "./live-access.ts";
 import { createSessionShell, type SessionRecord } from "./identity/session-record.ts";
 import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
 import { createIdentityGate, createSession } from "./identity/sessions.ts";
@@ -151,5 +151,12 @@ describe("an ElevenLabs Live call", () => {
     expect(verdict(person("member"), ELEVENLABS)).toBe(CALL);
     const unknown = { kind: "something-new", scopes: ["admin", "client"] } as unknown as RequestAuth;
     expect(elevenLabsLiveCallRefusal(unknown)).toBe(LIVE_ELEVENLABS_REFUSAL);
+  });
+});
+
+describe("the Codex Live call", () => {
+  it("is refused to everyone: it needed this machine's own desktop app, which the server does not have", () => {
+    expect(codexLiveCallRefusal()).toBe(LIVE_CODEX_REFUSAL);
+    expect(liveScopeRefusal({ live: { provider: "codex" } }, "POST", LIVE)).toBe(LIVE_CODEX_REFUSAL);
   });
 });

@@ -59,6 +59,13 @@ describe("the bot-memory module through the route table", () => {
     expect(await file.json()).toMatchObject({ path: "MEMORY.md", exists: false, text: "" });
   });
 
+  it("opens nothing on the server's computer: the folder button answers 403 with where the folder is, to the owner too", async () => {
+    const base = await serve();
+    const response = await fetch(`${base}/api/bots/bot-123/memory/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target: "folder" }) });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("only works on the computer running DmzBot"), workspacePath: expect.stringContaining(join("workspaces", "bot-123")) });
+  });
+
   it("names the chat in a journal row through the taskByThread seam, and keeps the prior text server-side", async () => {
     recordMemoryChange("bot-123", { path: "MEMORY.md", actor: "bot", via: "turn", threadId: "thread-1", before: null, after: "learned: short replies" });
     const base = await serve({ taskByThread: (botId, threadId) => (botId === "bot-123" && threadId === "thread-1" ? { title: "Trip planning" } : undefined) });
