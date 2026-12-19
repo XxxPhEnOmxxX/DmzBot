@@ -11,7 +11,7 @@ import { seedFixturePerson } from "./testing/server-fixture.ts";
 type Entry = { step?: { tool: string }; response: any };
 
 it("gives the address to the owning bot and its Chief, never to a teammate, another audience or an outside event's run", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   const turns = () => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))

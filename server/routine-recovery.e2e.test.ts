@@ -32,7 +32,7 @@ afterEach(async () => {
 const RETRY_CLOCK = { DMZ_TEST_RETRY_CLOCK: "1" };
 
 async function server(env: NodeJS.ProcessEnv = {}) {
-  fixture = await launchVerificationServer({ ...process.env, ...RETRY_CLOCK, ...env }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, ...RETRY_CLOCK, ...env }, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);
@@ -176,7 +176,7 @@ it("picks a run that a restart cut off up again once on the next start, and neve
   expect(JSON.parse(readFileSync(join(s.dataDir, "routines.json"), "utf8")).runs).toMatchObject([{ id, status: "running" }]);
   s.engine("happy");
   const log = openSync(s.logPath, "a", 0o600);
-  const env = verificationServerEnvironment(RETRY_CLOCK, s.dataDir, Number(new URL(s.url).port), { serverMode: true });
+  const env = verificationServerEnvironment(RETRY_CLOCK, s.dataDir, Number(new URL(s.url).port));
   restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: process.cwd(), env, stdio: ["ignore", log, log] });
   closeSync(log);
 
@@ -195,7 +195,7 @@ it("picks a run that a restart cut off up again once on the next start, and neve
 }, hostTimeout(120_000));
 
 it("keeps an ACP engine's run that a graceful shutdown cut off, and starts it once more on the next start", async () => {
-  fixture = await launchVerificationServer(RETRY_CLOCK, undefined, undefined, undefined, undefined, ["cline"], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(RETRY_CLOCK, undefined, undefined, undefined, undefined, ["cline"]);
   const { url, dataDir, logPath } = fixture.info;
   const configPath = join(dataDir, "config.json");
   const acpMode = (mode: string) => {
@@ -204,7 +204,7 @@ it("keeps an ACP engine's run that a graceful shutdown cut off, and starts it on
     writeFileSync(configPath, JSON.stringify(config));
   };
   const restart = async () => {
-    const env = verificationServerEnvironment(RETRY_CLOCK, dataDir, Number(new URL(url).port), { serverMode: true });
+    const env = verificationServerEnvironment(RETRY_CLOCK, dataDir, Number(new URL(url).port));
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: process.cwd(), env, stdio: ["ignore", log, log] });
     closeSync(log);

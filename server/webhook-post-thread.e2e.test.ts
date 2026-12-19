@@ -3,7 +3,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("opens a new Updates task for a post webhook after the person deleted the old one", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, []);
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${url}${path}`, {

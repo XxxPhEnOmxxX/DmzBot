@@ -22,7 +22,7 @@ it("stops a turn that keeps the person's message unread in a long tool call, and
   const calls = join(folder, "calls.json"), markers = join(folder, "markers.json");
   writeFileSync(markers, JSON.stringify({ [QUESTION]: ANSWER }));
   const fixture = await launchVerificationServer({ ...process.env, DMZ_PERSON_FIRST_MS: "1500",
-    FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markers }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markers });
   try {
     const api = (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body) as Promise<{ status: number; body: any }>;
     const bot = ((await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env })) as { bot: { id: string; activeTaskId: string } }).bot;
@@ -79,7 +79,7 @@ async function heldScout(markers: Record<string, string>) {
   };
   try {
     fixture = await launchVerificationServer({ ...process.env, DMZ_PERSON_FIRST_MS: "1500",
-      FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markerFile }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+      FAKE_CLAUDE_TOOL_CALLS_FILE: calls, FAKE_CLAUDE_MARKER_REPLIES: markerFile });
     const dataDir = fixture.info.dataDir;
     const api = (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body) as Promise<{ status: number; body: any }>;
     const bot = ((await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env })) as { bot: { id: string; activeTaskId: string } }).bot;
@@ -150,7 +150,7 @@ it("never queues an indeterminate steer again through person-first", async () =>
   try {
     const fixture = (launched = await launchVerificationServer({ ...process.env, DMZ_PERSON_FIRST_MS: "1500",
       FAKE_CODEX_COMMAND: HELD_COMMAND, FAKE_CODEX_COMMAND_GATE: gate, FAKE_CODEX_STEER_HANG: "1" },
-      undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true }));
+      undefined, undefined, undefined, undefined, ["codex"]));
     const api = (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body) as Promise<{ status: number; body: any }>;
     const instances = (await api("GET", "/api/instances")).body.instances as Array<{ instanceId: string; models?: { default?: string } }>;
     const model = instances.find((entry) => entry.instanceId === "codex")?.models?.default ?? "gpt-fake-default";

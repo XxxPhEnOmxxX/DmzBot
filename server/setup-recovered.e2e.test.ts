@@ -48,7 +48,7 @@ beforeAll(async () => {
     ...process.env,
     FAKE_CLAUDE_SIGNED_OUT_FILE: signedOut(),
     FAKE_CLAUDE_REPLY_FILE: join(script, "reply.txt"),
-  }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  }, undefined, undefined, undefined, undefined, []);
   url = fixture.info.url;
   // A turn that fails would otherwise be carried on by another engine; this test is about the mark itself.
   expect((await api("PUT", "/api/config", { automaticRecovery: { enabled: false } })).status).toBe(200);

@@ -20,7 +20,7 @@ async function api<T>(method: string, path: string, body?: unknown, headers: Rec
 }
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key });
   expect(await runControlDmz(["doctor"], { env: fixture.auth!.env })).toMatchObject({ ok: true });
 }, 60_000);
 

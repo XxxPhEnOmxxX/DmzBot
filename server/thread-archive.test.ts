@@ -14,7 +14,7 @@ describe("thread archive through an isolated HTTP fixture", () => {
     .find((bot: any) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId);
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   });
   afterAll(async () => {
     if (!fixture) return;

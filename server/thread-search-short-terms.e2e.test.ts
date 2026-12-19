@@ -6,7 +6,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("filters thread titles and notes by short identifying terms through the real search route", async () => {
   const key = randomUUID();
-  const fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: key }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: key }, undefined, undefined, undefined, undefined, []);
   const api = async (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) => {
     const response = await fixtureFetch(fixture.info.url + path, {
       method, headers: { "content-type": "application/json", ...headers },

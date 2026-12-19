@@ -32,7 +32,7 @@ const withHandedLine = (before: any[], botId: string, threadId: string) => [...b
 const fixture = (test: (f: any) => Promise<void>, fakeEnv: NodeJS.ProcessEnv = {}) => fixtureSession(test, fakeEnv);
 
 async function fixtureSession(test: (f: any) => Promise<void>, fakeEnv: NodeJS.ProcessEnv) {
-  const session = await launchVerificationServer({ ...process.env, ...fakeEnv }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env, ...fakeEnv }, undefined, undefined, undefined, { scripted: true });
   const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
     const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
     if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });

@@ -6,7 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("does not retarget a deleted room asker's late answer to the current speaker", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method,

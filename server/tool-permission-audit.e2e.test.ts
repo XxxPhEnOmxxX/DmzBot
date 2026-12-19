@@ -4,7 +4,7 @@ import { readAdminActivityRange } from "./admin-activity.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("records tool permission changes through the bot settings API", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   try {
     const { bot } = await runControlDmz(["new-bot", "--name", "Permission audit fixture"], { env: fixture.auth!.env }) as { bot: { id: string } };
     const patch = async (body: unknown) => fixtureFetch(`${fixture.info.url}/api/bots/${bot.id}`, {

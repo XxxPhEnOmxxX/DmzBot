@@ -70,7 +70,7 @@ describe("a cloud computer that can't start, against the real server", () => {
   async function start() {
     if (child) return;
     const port = Number(new URL(fixture.info.url).port);
-    const env = { ...verificationServerEnvironment({ ...process.env }, data, port, { serverMode: true }), DMZ_BOAT_API: boatApi };
+    const env = { ...verificationServerEnvironment({ ...process.env }, data, port), DMZ_BOAT_API: boatApi };
     child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: "ignore" });
     const proc = child;
     await until(async () => {
@@ -113,7 +113,7 @@ describe("a cloud computer that can't start, against the real server", () => {
     // The launcher's config holds the box key when it is given a Boat address. Every turn first takes one screenshot
     // through the cloud computer's tools: that call, not the message, starts the cloud computer.
     fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], boatApi, undefined,
-      (config) => { config.instances.claude.environment = { FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" }; }, { serverMode: true });
+      (config) => { config.instances.claude.environment = { FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" }; });
     data = fixture.info.dataDir;
     child = fixture.child;
   }, 120_000);

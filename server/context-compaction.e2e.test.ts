@@ -18,7 +18,7 @@ async function fixture(test: (f: Awaited<ReturnType<typeof setup>>) => Promise<v
 
 async function setup(hang: boolean, fakeEnv: NodeJS.ProcessEnv) {
   const env = { ...process.env, ...fakeEnv, FAKE_CLAUDE_VERSION: "2.1.270", ...(hang ? { FAKE_CLAUDE_TEXT_HANG: "1" } : {}) };
-  const session = await launchVerificationServer(env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(env, undefined, undefined, undefined, { scripted: true });
   const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
     const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
     if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
@@ -66,7 +66,7 @@ async function setup(hang: boolean, fakeEnv: NodeJS.ProcessEnv) {
         beforeLaunch?.();
         const log = openSync(session.info.logPath, "a", 0o600);
         restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-          cwd: process.cwd(), env: verificationServerEnvironment(env, session.info.dataDir, Number(new URL(session.info.url).port), { serverMode: true }), stdio: ["ignore", log, log],
+          cwd: process.cwd(), env: verificationServerEnvironment(env, session.info.dataDir, Number(new URL(session.info.url).port)), stdio: ["ignore", log, log],
         });
         closeSync(log);
         await expect.poll(async () => {
@@ -268,7 +268,7 @@ async function codexSetup(fakeEnv: NodeJS.ProcessEnv) {
   const callLog = join(scratch, "codex-calls.ndjson");
   const env = { ...process.env, FAKE_CODEX_MODE: "happy", FAKE_CODEX_CALL_LOG: callLog, FAKE_CODEX_THREAD_IDS: "distinct", FAKE_CODEX_CONTEXT_TOKENS: "1000,1000,270000",
     FAKE_CODEX_CONTEXT_TOKENS_AFTER_COMPACT: "40000", FAKE_CLAUDE_VERSION: "2.1.270", FAKE_CODEX_COMPACT_HOLD_FILE: join(scratch, "compact-hold"), ...fakeEnv };
-  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true })
+  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, ["codex"])
     .catch((error) => { rmSync(scratch, { recursive: true, force: true }); throw error; });
   const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
     const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));

@@ -31,7 +31,7 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 const opened: Array<{ fixture: VerificationServer; ui: MountedPreview }> = [];
 
 async function open() {
-  const fixture = await launchVerificationServer({ ...process.env, DMZ_TREG_URL: stub.url }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, DMZ_TREG_URL: stub.url });
   const ui = await mountPreview(fixture, {
     entry: "/scripts/testing/whop-preview.tsx", route: "/__x.html", title: "Isolated X card",
     extraRoutes: [

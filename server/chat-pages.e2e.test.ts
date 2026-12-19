@@ -64,7 +64,7 @@ afterAll(() => {
 async function pageJourney() {
   fixture = await launchVerificationServer({ ...process.env,
     DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
-  undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  undefined, undefined, undefined, { scripted: true }, []);
   const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (path: string, init: RequestInit = {}) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json" } }, fixture.auth!);

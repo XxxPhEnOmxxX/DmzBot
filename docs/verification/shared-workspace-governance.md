@@ -50,8 +50,7 @@ prompt or dialog: visibility is access control and the log is a record.
 pnpm exec vitest run server/bot-visibility.test.ts server/identity/visibility-filters.e2e.test.ts \
   server/identity/visibility-rooms.e2e.test.ts server/admin-activity.test.ts \
   server/identity/admin-activity.e2e.test.ts server/identity/admin-activity-who.e2e.test.ts server/peer-roster.test.ts \
-  server/cli.test.ts src/components/ActivitySection.test.ts \
-  src/components/bot-settings/VisibilitySection.test.ts
+  server/cli.test.ts src/components/ActivitySection.test.ts
 ```
 
 - `server/identity/visibility-filters.e2e.test.ts` boots a server with an admin (Boss) and

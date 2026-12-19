@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 
 it("dispatches setup and canonical standing instructions through the real isolated app", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   // The verbs go with the owner's script token, the settings as the owner's session (docs/verification/README.md).
   const env = fixture.auth!.env;
   const api = async (method: string, path: string, body?: unknown) => {

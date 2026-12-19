@@ -33,7 +33,7 @@ it("leaves a stuck turn alone when off; on, tells it at 5 in a row and stops it 
     FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
     FAKE_CLAUDE_STEER_RECEIVED: received,
     FAKE_CLAUDE_TOOL_CALLS: JSON.stringify(Array.from({ length: CALLS }, () => ({ name: "Bash", input: { command: "git status" }, ok: false, output: OUTPUT }))),
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch((error) => {
+  }).catch((error) => {
     rmSync(scratch, { recursive: true, force: true });
     throw error;
   });

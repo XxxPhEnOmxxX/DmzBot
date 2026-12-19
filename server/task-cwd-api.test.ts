@@ -7,7 +7,7 @@ import { readRegistry } from "./testing/registry.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 it("pins an explicitly chosen new-thread folder without moving existing sessions or the bot default", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, as?: { cookie: string }) => {
     const response = await fixture.api!(method, path, body, as ? { as } : {});

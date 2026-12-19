@@ -7,9 +7,6 @@ import { describe, expect, it } from "vitest";
 
 const SERVER = join(import.meta.dirname, "..", "..", "server");
 const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
-  ["server/index.ts", 1, "the owner proved by an admin session in the lent-computer code (cloudOwnerDevice), which leaves with cloud-lending (the reduction listed in the 14-26 plan, 4a)"],
-  ["server/own-home.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/host/person-names.ts", 1, "the label of a paired device, which only local mode seeds: server mode closes pairing and names people by their account"],
 ];
 
 function sources(dir: string): string[] {

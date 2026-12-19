@@ -138,7 +138,6 @@ describe("who is here, in the people list", () => {
       const failed = render(createElement(SidebarPeople, { compact: false }), { config });
       expect(failed).toContain("Couldn&#x27;t load people");
       expect(render(createElement(SidebarPeople, { compact: true }), { config }), "nothing on the rail").toBe("");
-      expect(render(createElement(SidebarPeople, { compact: false })), "nothing off a team").toBe("");
     } finally {
       vi.unstubAllGlobals();
     }

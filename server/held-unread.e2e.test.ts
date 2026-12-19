@@ -4,7 +4,7 @@ import { openSse } from "./testing/sse.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("holds a conversation marked unread with it open against being on screen, in every window, until it is opened or answered", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { url } = fixture.info;
   const otherWindow = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
@@ -68,7 +68,7 @@ it("holds a conversation marked unread with it open against being on screen, in 
 }, 120_000);
 
 it("ends the mark, in every window, when a routine reports into the conversation, so being on screen reads it again", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { url } = fixture.info;
   const otherWindow = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {

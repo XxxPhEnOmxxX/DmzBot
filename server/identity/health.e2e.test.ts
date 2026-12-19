@@ -16,7 +16,7 @@ describe("health on a server", () => {
   const read = async (headers: Record<string, string>) => (await fetch(`${fixture.info.url}/api/health`, { headers })).text();
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env);
     [member, admin] = seedIdentity({ dataDir: fixture.info.dataDir, people: [
       { permissions: [], profileName: "Health member", email: "health-member@example.test" },
       { permissions: ["server.manage"], profileName: "Health admin", email: "health-admin@example.test" },

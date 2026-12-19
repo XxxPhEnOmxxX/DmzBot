@@ -10,7 +10,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 const HOUR = 60 * 60_000;
 
 it("starts a hand-off at once on a Cloud that just woke, with a dozen teammates about", async () => {
-  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_RESUME_CLOCK: "1" }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_RESUME_CLOCK: "1" }, undefined, undefined, undefined, { scripted: true });
   // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
   const sectionBot = async (name: string, section: string): Promise<any> => {
     const made = await session.api!("POST", "/api/bots", { name, section });

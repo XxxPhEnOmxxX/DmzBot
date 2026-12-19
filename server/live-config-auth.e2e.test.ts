@@ -8,7 +8,7 @@ import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 describe("Live credential config authorization", () => {
   it("refuses paired client replacement and clearing while preserving owner/admin settings writes", async () => {
-    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env);
     const remote = { "x-forwarded-for": "198.51.100.18", "x-forwarded-proto": "https" };
     const api = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
       const response = await fixtureFetch(`${fixture.info.url}${path}`, {

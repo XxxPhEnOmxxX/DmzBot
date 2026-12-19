@@ -40,7 +40,7 @@ const fixture = vi.hoisted(() => {
       refresh: (() => Promise.resolve()) as () => Promise<void>,
       putAssignments: (() => Promise.resolve()) as (name: string, remove?: boolean) => Promise<void>,
     },
-    memory: { docs: null as MemoryDoc[] | null, thread: null as (MemoryDoc & { scoped: boolean }) | null, error: false, mine: false, setDoc: (() => {}) as (doc: MemoryDoc) => void, reload: () => Promise.resolve() },
+    memory: { docs: null as MemoryDoc[] | null, error: false, setDoc: (() => {}) as (doc: MemoryDoc) => void, reload: () => Promise.resolve() },
     saveMemory: (() => Promise.resolve({ ok: true })) as (...args: unknown[]) => Promise<unknown>,
     openExternal: (() => Promise.resolve()) as (url: string) => Promise<void>,
     derived: {} as Record<string, unknown>,
@@ -69,8 +69,11 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/mcp-servers")>()),
   useMcpServers: () => ({ ...fixture.mcp, refresh: () => Promise.resolve(fixture.mcp.servers ?? []) }),
 }));
-// Local unless a test gives permissions (server mode): either way the identity read stays out of the mocked useState.
-vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "local" }), currentIdentity: () => ({ status: "local" }) }));
+// Always the server mode, with the permissions a test gives (none by default): the identity read stays out of the mocked useState.
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.permissions ?? (fixture.ownerOrAdmin ? ["bots.manage", "connectors.manage"] : []) } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
 vi.mock("@/lib/app-links", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/app-links")>()),
@@ -155,7 +158,6 @@ const { openBotSettings } = await import("./bot-panel/panel-link");
 const { Card, CardLabel, ListHeading, NavRow, PageHeader, PageIntro, SettingsGroup } = await import("./bot-panel/rows");
 const { BackupAis } = await import("./bot-panel/BackupAis");
 const { DefaultBotHideNavRow } = await import("./DefaultBotControls");
-const { VisibilitySection } = await import("./bot-settings/VisibilitySection");
 const { PanelMoreMenu } = await import("./ChatMoreMenu");
 const { SoulField } = await import("./SoulField");
 const { LocalComputerAutoWarning } = await import("./LocalComputerAutoWarning");
@@ -307,7 +309,7 @@ beforeEach(() => {
     skills: [], loading: false, working: "", error: "", reviewing: null, toggle: vi.fn(() => Promise.resolve()),
     setWorking: vi.fn(), setError: vi.fn(), refresh: vi.fn(() => Promise.resolve()), putAssignments: vi.fn(() => Promise.resolve()),
   };
-  fixture.memory = { docs: null, thread: null, error: false, mine: false, setDoc: vi.fn(), reload: vi.fn(() => Promise.resolve()) };
+  fixture.memory = { docs: null, error: false, setDoc: vi.fn(), reload: vi.fn(() => Promise.resolve()) };
   patch.mockReset();
   onOpen.mockReset();
   onClose.mockReset();
@@ -870,12 +872,12 @@ describe("the Bot settings page", () => {
       .toEqual(["How Scout works", "What it works with", "Permissions", "Manage bot"]);
     expect(ofType(rendered, BotKeeps)).toBeDefined();
     const order = ['data-panel-edit="soul"', 'data-panel-row="model"', 'data-panel-row="voice"', 'data-panel-page="memory"', 'data-panel-page="skills"',
-      'data-panel-page="folder"', 'data-panel-row="where"', 'data-panel-page="apps"', 'data-panel-row="access"', 'data-panel-row="check-work"', 'data-panel-row="advanced"',
+      'data-panel-page="folder"', 'data-panel-row="where"', 'data-panel-page="apps"', 'data-panel-row="vault"', 'data-panel-row="access"', 'data-panel-row="check-work"', 'data-panel-row="advanced"',
       'data-panel-row="connect"', 'data-panel-row="default-bot-hide"']
       .map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(rendered.nodes.filter((node) => node.type === NavRow || node.type === AdvancedSettingsRow || node.type === DefaultBotHideNavRow)).toHaveLength(10);
+    expect(rendered.nodes.filter((node) => node.type === NavRow || node.type === AdvancedSettingsRow || node.type === DefaultBotHideNavRow)).toHaveLength(11);
     expect(keeps(makeBot()).nodes.filter((node) => node.type === NavRow)).toHaveLength(3);
     expect(switches(rendered.html)).toBe(0);
     expect(popupOf(rendered)).toBeUndefined();
@@ -1010,18 +1012,6 @@ describe("the Bot settings page", () => {
     } finally {
       permission.mockRestore();
     }
-  });
-
-  it("offers Who can see it in the Access pop-up for an owner or admin of a self-hosted web home, once its config is in", () => {
-    openPopup = "access";
-    const visibility = () => sectionTitles(settingsPage(makeBot({ visibility: "admins" }))).includes("Who can see it");
-    fixture.ownerOrAdmin = true;
-    expect(visibility()).toBe(false);
-    fixture.storeState = { ...fixture.storeState, config: {} };
-    expect(visibility()).toBe(true);
-    expect(ofType(settingsPage(makeBot()), VisibilitySection)).toBeDefined();
-    fixture.ownerOrAdmin = false;
-    expect(visibility()).toBe(false);
   });
 
   it.each([
@@ -1262,8 +1252,6 @@ describe("what the bot keeps, on Bot settings", () => {
     expect(onOpen).toHaveBeenLastCalledWith("memory");
     fixture.memory.docs = [memoryDoc("# Empty\n")];
     expect(rowValue(keeps(makeBot()), "memory")).toBe("Nothing yet");
-    fixture.memory.thread = { ...memoryDoc("- Acme NDA: two years\n"), path: "memory/threads/t1.md", scoped: true };
-    expect(rowValue(keeps(makeBot()), "memory")).toBeUndefined();
     expect(rowValue(keeps(makeBot({ memoryEnabled: false })), "memory")).toBe("Off");
   });
 
@@ -1511,20 +1499,14 @@ describe("the drill-in pages", () => {
     expect(editorOf(rendered)).toBeUndefined();
   });
 
-  it("is MEMORY.md as plain text, with this conversation's notes above it when it keeps them, and nothing else", () => {
+  it("is MEMORY.md as plain text, and nothing else", () => {
     fixture.memory.docs = [memoryDoc("# Notes\n- Likes short replies\n\n- Uses Resolve Studio\n")];
     const rendered = body("memory");
     expect(rendered.html).toContain("# Notes\n- Likes short replies\n\n- Uses Resolve Studio");
     expect(rendered.html).toContain('data-memory-scope="everywhere"');
-    expect(rendered.html).not.toContain('data-memory-scope="thread"');
     expect(switches(rendered.html)).toBe(0);
     for (const text of ["Memory upkeep", "Tidy now", "Obsidian", "Daily logs", "Journal", "Edit as text", "Full window"]) expect(rendered.html).not.toContain(text);
     expect(has(rendered, "data-panel-form", "memory-add")).toBe(false);
-    fixture.memory.thread = { ...memoryDoc("- Acme NDA: two years\n"), path: "memory/threads/t1.md", scoped: true };
-    const scoped = body("memory").html;
-    expect(scoped.indexOf("This thread")).toBeGreaterThan(-1);
-    expect(scoped.indexOf("This thread")).toBeLessThan(scoped.indexOf("Everywhere"));
-    expect(scoped).toContain("- Acme NDA: two years");
   });
 
   it("says when memory is off, empty or unreadable", () => {

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { api, asPerson, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, fakeClaudeDump, fakeClaudeRelease, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, readJsonFileWhenReady, releaseTurn, serverFetch, storedTitle, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("only updates a generated title on follow-up when enabled, and keeps a manual rename", async () => {

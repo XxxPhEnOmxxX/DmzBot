@@ -9,7 +9,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 const GB = 1024 ** 3, MB = 1024 ** 2;
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_MEMORY_GATE: "1" }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_MEMORY_GATE: "1" }, undefined, undefined, undefined, { scripted: true });
   // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
   const sectionBot = async (name: string, section: string): Promise<any> => {
     const made = await session.api!("POST", "/api/bots", { name, section });

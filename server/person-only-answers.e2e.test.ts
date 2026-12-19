@@ -9,7 +9,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { readHandoffs } from "./testing/handoff-rows.ts";
 
 it("keeps a question about which of the person's accounts to use for the person, and refuses a teammate's answer to it", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
     session.api!(body === undefined ? "GET" : method, path, body).then((answer) => {

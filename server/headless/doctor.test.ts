@@ -19,7 +19,7 @@ function sharedServer(engines: number | "old server", refusal = 403) {
       if (engines === "old server") throw refused(refusal);
       return { app: "dmzbot", engines };
     }
-    if (path === "/.well-known/dmzbot/environment") return { version: "0.1.160", label: "bots.example.com", capabilities: { jobs: true } };
+    if (path === "/.well-known/dmzbot/environment") return { version: "0.1.160", label: "bots.example.com", capabilities: {} };
     if (path === "/api/auth/session") return { kind: "session", label: "CI", scopes: ["client"], email: "ana@acme.test", person: { profile: { id: "p1", kind: "custom", name: "Support" } } };
     throw refused(403);
   });

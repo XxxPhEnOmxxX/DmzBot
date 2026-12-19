@@ -107,7 +107,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
           `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
         ].join("\n"), { mode: 0o700 });
         config.instances.claude.config.cli = wrapper;
-      }, { serverMode: true });
+      });
     const instance = (await api("GET", "/api/instances")).body.instances.find((candidate: any) => candidate.instanceId === "claude");
     model = instance.models.options[0].id;
     await limit(3);

@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 
 import { api } from "@/state/api";
-import { usePerPerson } from "@/state/per-person";
 import { personId, useTeamPeople } from "@/state/team-people";
 import { chiefScope, type OwnedBot } from "../../shared/bot-owner";
 import { defaultBotPerson, viewersDefaultBot, type DefaultBotFields } from "../../shared/default-bot";
@@ -21,16 +20,14 @@ function ask(): void {
     .finally(() => { for (const listener of listeners) listener(); });
 }
 
-/** How bots name the signed-in person: their email on a shared server, their key in server mode, null on this computer
- * or when it has none, undefined until known. */
-export function useViewerEmail(): string | null | undefined {
-  const perPerson = usePerPerson(), team = useTeamPeople();
-  const session = useSessionEmail();
-  return perPerson ? (team?.me ? personId(team.me) : undefined) : session;
+/** How bots name the signed-in person: their key, undefined until known. */
+export function useViewerEmail(): string | undefined {
+  const team = useTeamPeople();
+  return team?.me ? personId(team.me) : undefined;
 }
 
 /** The signed-in person's email on a shared server, null on this computer or when it has none, undefined until known.
- * Departments name people by it, in server mode too. */
+ * Departments name people by it. */
 export function useSessionEmail(): string | null | undefined {
   return useSyncExternalStore((listener) => {
     listeners.add(listener);

@@ -4,7 +4,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("passes the previous report to the real fake-engine turn only when continuity is enabled", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const env = fixture.auth!.env;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {

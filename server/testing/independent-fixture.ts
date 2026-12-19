@@ -29,7 +29,7 @@ export async function launchGated(extra: Record<string, string> = {}): Promise<S
     config.instances.claude.config.cli = wrapper;
   };
   return launchVerificationServer({ ...process.env, DMZ_TEST_APPROVAL_CLOCK: "1", ...extra },
-    undefined, undefined, undefined, undefined, [], undefined, undefined, gated, { serverMode: true });
+    undefined, undefined, undefined, undefined, [], undefined, undefined, gated);
 }
 
 /** The owner's request, which must succeed. */

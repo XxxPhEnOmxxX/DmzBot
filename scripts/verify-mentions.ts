@@ -16,7 +16,7 @@ const scratch = process.argv.includes("--bot-mentions") ? mkdtempSync(join(tmpdi
 const fixture = await launchVerificationServer({
   ...process.env,
   ...(scratch ? { FAKE_CLAUDE_REPLIES: JSON.stringify([reply]), FAKE_CLAUDE_REPLY_STATE: join(scratch, "mention-replies.txt") } : {}),
-}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
+}).catch(async (error) => {
   if (scratch) await removeTempDir(scratch);
   throw error;
 });
