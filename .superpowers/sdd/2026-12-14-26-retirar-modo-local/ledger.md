@@ -1717,3 +1717,41 @@ Pendências para o 6c3 ou o passo 7: slide "together" do `WhatsNewPopup`, `Toget
 
 Decisão do Chefe: a linha sai (mandava baixar o app que `#sem-desktop-e-celular` retira). Conferido: com o bot em "Este computador" e a opção indisponível, o `ComputerPanel` entra na fase `local-unavailable` (`ComputerPanel.tsx:416`) e mostra a linha de estado dessa fase (`ComputerPanel.tsx:1183`): `localComputerDisabledReason` (`lib/local-computer.ts:35`), que no navegador devolve `computer.problem.localNeedsApp` ("Só o app {app} neste computador pode permitir que um bot use a máquina"), ou `computer.phase.localUnavailable` ("Local computer control isn't ready."). Portanto o painel não fica sem explicação. O texto `localNeedsApp` ainda cita o app de desktop; reescrevê-lo (o bot roda no computador do servidor ou do time) é do passo 7, junto com a retirada de `capabilities.localComputer`.
 Divisão do trabalho (Chefe, 19/12): os itens 6.6 (CI e workflows) e 6.7 (release sem instalador) passam ao Chefe 2; ficam com este executor o 6c3, o 6.8, o 6.9 e o 6.10. Não mexer em `ci.yml`, `ci-scope`, `release.yml` nem nos `package-*`.
+
+## 6c3: o que o modo servidor mostra (19/12, branch `dev/2026-12-14-26-passo-6c3`, saída da 6c2, passo 0 antes de apagar)
+
+"Modo servidor" = `useIdentity().status === "server"`, que vira `ctx.identity === true` (`settings-context.ts:30`); no navegador `window.ogb` é indefinido. Linhas de `DevicesPage.tsx` abaixo valem para o commit `d16404f934`.
+
+| Peça | Administrador vê? | Membro vê? | Guarda |
+| --- | --- | --- | --- |
+| Botão "Adicionar dispositivo" do cabeçalho | não | não | `DevicesPage.tsx:231` `!server &&`; `:229` `isAdding = !server && ...` |
+| "Adicionar" por grupo (celular, computador, servidor) e os vazios | não | não | `:458` `addLabel={server \|\| ...}` vira `null` (`DeviceRows.tsx:215,225` só desenham com rótulo) |
+| `AddDevicePanel` (e dentro dele `PairCodePanel`, `ServerSetup`, `OwnServerLink`) | não | não | `:146` `startAdding` devolve cedo em `server`; `:335` `adding && !server`; pedido de link (`pair=open`) e `askServerSetup` são consumidos e descartados (prova: `DevicesPage.server.dom.test.ts`, "uses up a pairing request" e "uses up a request to set up a server") |
+| Reparar ("pair-again", "setup-again") e `OwnServerLink` de `DeviceDetails` | não | não | `:78` filtra as duas ações em `server` |
+| `ShareComputerPanel` / criar link | não | não | `:480` `onCreateLink` indefinido em `server`; `canShare` (`:240`) exige `ogb.environments` |
+| Notas de celular (`ServerPhoneNotes`), `ComputerNameMore`, `AlwaysOnHomeSection`, `OpenCodeRow` | não | não | `:391` `server ? null`; `:451,:472` `!server &&`; `:475` `server ? null`; `:461` `!server &&` |
+| `ServerPairingCard` (componente) | não: nenhum arquivo o renderiza (só os auxiliares exportados) | não | sem importador de componente em `src/` |
+| `SignInAccessCard` | não: ninguém o renderiza | não | só o próprio teste o importa |
+| `PeopleSection` (convites e pessoas) | **sim**, em Dados > Membros | não (`return null`) | `DataPages.tsx:39` `!ctx.desktop && !ctx.cloud`; `PeopleSection.tsx:264` `canPairDevices(session)` (guarda VIVA) |
+| `TailnetComputers`/`OtherComputersSetting` | não | não | `SettingsCard.tsx:16` sob `pageIsThisComputer()` (exige `ogb.companion`) |
+| `PlaceAddSheet`, `NewLocalFromMenu` | não | não | `NewLocalFromMenu` só reage a `ogb.workspaces.onNewLocal`; `PlaceAddSheet` não tem renderizador |
+| Página Dispositivos em si | lista as sessões entradas e remove uma (exige `server.manage`); sem botão de adicionar | só a página sem sessões; nenhuma rota de pareamento | `DevicesPage.server.dom.test.ts` |
+
+Conclusão do passo 0: no modo servidor o fluxo "Adicionar dispositivo" é inalcançável para administrador e para membro (não é beco: nem aparece), e nada do que ele contém funciona no servidor (códigos de `/api/phones`, `/api/shared-computers`, `/api/auth/pairing` estão desligados lá: `OFF` no teste). A única guarda viva é `canPairDevices`, usada por `PeopleSection`; vai para `src/lib/server-access.ts` (com `pairingBlockedReason` e `usePairAccess`), com teste. Provas novas em `DevicesPage.server.dom.test.ts`: membro e administrador sem botão, sem painel, sem texto que mande ao app de desktop ou a "Add your own server", e sem as rotas desligadas. Nada precisa de texto novo no catálogo (a decisão sobre `devicesPage.addFlow.serverDesktopOther` fica: o fluxo some sem aparecer, não há o que explicar).
+
+### 6c3: o que saiu (19/12)
+
+Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção acima), `120e079745` (`canPairDevices`, `pairingBlockedReason` e `usePairAccess` em `src/lib/server-access.ts`, com teste; `PeopleSection`, `SignInAccessCard`, `PhoneSections` e `DevicesPage` importam de lá), `283b1b14d1` (fluxo "Adicionar dispositivo"), `2218a5a053` (`ServerPairingCard`, `TailnetComputers`, `PlaceAddSheet` e o resto), `e0505e6218` (`ogb.d.ts`).
+
+- Saíram: `AddDevicePanel`, `PairCodePanel`, `ServerSetup` (+ teste de tela), `SshHostCombobox`, `MakeHomeLine` (só tinha `MakeHomeConfirm`), `lib/server-setup-request`, `AlwaysOnHomeSection` (+ teste; só tinha leitor no fluxo de adicionar: seus botões chamavam o fluxo), `ServerPairingCard` (+ 4 testes), `TailnetComputers` (+ teste), `PlaceAddSheet` (+ teste; `OwnServerLink`, `NewLocalFromMenu`), `use-tailscale-peers`, `SwatchRadios`, `LendComputerSwitch` (`AddFormLendSwitch`), `lib/saved-servers`, e de `lib/places.ts` as funções `makeHome`, `createLocal` e `suggestedLocalName`. Ações `pair-again` e `setup-again` saíram de `lib/devices.ts` (só existiam para saved servers do desktop). `GroupSection` perdeu `addLabel`/`onAdd`; `DeviceDetails` perdeu o formulário "pair again". `withinPage` e `lastInputWasKeys` foram para `devices/page-input.ts` (a `ShareComputer` os usa).
+- `SettingsCard`: o cartão "other-computers" do chat continua dizendo no navegador onde se liga ("elsewhere", `chat.settingsCard.elsewhereDevices`); só perdeu o controle que existia no app de desktop.
+- `AppNotices` não chama mais `askServerSetup`; o slide `server` do `WhatsNewPopup` segue só onde `window.ogb.serverInstall` existe (nunca no navegador). O botão dele não abre mais nada: passo 7 tira o slide (`serverSetupHere`, `whatsNewCarousel({ server })`, `WhatsNewSlide`).
+- `ogb.d.ts`: saíram `workspaces.add/probe/makeHome/homeOffers/local/onNewLocal`, `alwaysOnHome` (+ `AlwaysOnHomeState`) e todo `cloudAdd` salvo `reopen` (leitor: `HomeScreen`); `rail` e `desktopNotifications` ganharam tipo inline mínimo. `ALLOWED.src` de 14 para 11: saíram `chrome-rail`, `desktop-notifications` e `server-probe`.
+- Fica para o passo 7 (têm leitor vivo em `src/`): `app-link`, `cloud-list` (`cloud-look`, `cloud-extra`), `cloud-operation`, `cloud-rail` (`lib/places.ts`), `desktop-prefs`, `home-window`, `onboarding-record`, `place-reach`, `places-together` (slide "together", `TogetherChoice` e `togetherSlideDue` seguem: o slide só aparece onde `window.ogb` existe, e tirá-lo muda o carrossel e os testes de `AppNotices`; não mexi), `server-address`, `server-status`.
+- Entradas de busca (`add-device`, `pair`, `always-on`, `add-always-on` em `settings-index.ts`) já eram escondidas no modo servidor (`identity !== true`/`hereOnly`) e agora apontam para nada nos outros modos; `shared/settings-places.ts` é gerado e não foi tocado: passo 7 remove as entradas e regenera.
+- `devices-preview.tsx` perdeu os simulados dos membros que saíram; o resto da prévia (monta `DevicesPage`) fica.
+- Nada que a pessoa vê ou faz no modo servidor foi tirado: o fluxo era inalcançável para administrador e membro (tabela acima), e as provas novas de `DevicesPage.server.dom.test.ts` seguem verdes.
+
+### 6c3: prova de tela do membro (19/12)
+
+Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.

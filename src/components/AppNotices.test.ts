@@ -33,7 +33,6 @@ vi.mock("@/components/EngineLibrary", () => ({ engineReady: (instance: { snapsho
 import { AppNotices } from "./AppNotices";
 import { EARLIER_WHATS_NEW_NOTICE, launchNotice, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { track } from "@/lib/analytics";
-import { takeServerSetup } from "@/lib/server-setup-request";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_MODE_PROMPT_KEY } from "@/lib/simple-mode-prompt";
 import { ADVANCED_BACK_KEY } from "@/lib/new-look";
@@ -518,17 +517,6 @@ describe("What's new for everyone once more: your own server, then the Cloud and
     expect(html).toContain(SERVER); expect(html).not.toContain(TEAMS); expect(html).not.toContain(CORNER);
     press("Close"); await flush();
     expect(render(), "nothing follows in this launch").toBe("");
-    await gone();
-  });
-
-  it("your own server names Settings' page and steps as the app does; its button opens Settings → Devices at Add your own server and ends it for good", async () => {
-    const html = await launch();
-    expect(html).toContain("Pick a Mac or Linux machine you can sign in to with SSH, like a Mac mini at home or one you rent. DmzBot installs itself there and stays connected. It&#x27;s in Settings → Devices → Add a device → Your own server.");
-    press("Add your own server"); await flush();
-    expect(f.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "devices" });
-    expect(takeServerSetup(), "Devices opens Add your own server once").toBe(true);
-    expect(takeServerSetup()).toBe(false);
-    expect(vi.mocked(track)).toHaveBeenCalledWith("whats_new", expect.objectContaining({ action: "set_up_server", slide: "server", campaign: WHATS_NEW_NOTICE }));
     await gone();
   });
 
