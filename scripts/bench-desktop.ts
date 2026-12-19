@@ -272,7 +272,7 @@ async function buildUi(outDir: string, profiling: boolean) {
   const initial = new Set<string>();
   const visit = (name: string) => { if (initial.has(name)) return; initial.add(name); for (const next of byName.get(name)?.imports ?? []) visit(next); };
   visit(entry.fileName);
-  // main.tsx starts the App chunk's fetch at once, so an app launch loads it too; only /pair and /home stop at the entry.
+  // main.tsx starts the App chunk's fetch at once, so an app launch loads it too; only /pair stops at the entry.
   const entryOnly = [...initial].map((name) => byName.get(name)!);
   const appChunk = chunks.find((chunk) => Object.keys(chunk.modules).some((id) => id.endsWith("/src/App.tsx")));
   if (appChunk) visit(appChunk.fileName);
