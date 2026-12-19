@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { createChatApps } from "../../server/chat-apps.ts";
+import { serveStatic } from "../../server/static-files.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 import { BOT_HTML_CSP } from "../../shared/app-frame/csp.ts";
 import { CSP_META_PREFIX } from "../../shared/app-frame/document.ts";
@@ -22,8 +23,8 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
 const LAUNCH_TIMEOUT_MS = forced ? 600_000 : 180_000;
-/** The two ways the probe page navigates itself once it has reported. */
-const SELF_NAVIGATIONS = ["GET /self", "GET /location"];
+/** How long the probe page's two self-navigations (a link, then location) have to reach a sink that is not guarded. */
+const NAVIGATIONS_MS = 3_000;
 
 // Pinned to the viewport with its content centred, as bots often write it: the frame must still grow to the content.
 const PINNED = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center}</style></head>
@@ -196,8 +197,6 @@ describe.skipIf(!enabled)("a bot's page in a real browser", () => {
   const sinkHits: string[] = [];
   const sink = createServer((req, res) => {
     sinkHits.push(`${req.method} ${req.url}`);
-    // 204 leaves the frame on its own document, so the second self-navigation also runs.
-    if (SELF_NAVIGATIONS.includes(`${req.method} ${req.url}`)) return void res.writeHead(204).end();
     res.setHeader("access-control-allow-origin", "*");
     res.end("sink");
   });
@@ -222,7 +221,9 @@ describe.skipIf(!enabled)("a bot's page in a real browser", () => {
   beforeAll(async () => {
     docs = documents(join(scratch, "apps"), await listen(sink));
     const html = await hostPage();
-    host = createServer((_req, res) => {
+    host = createServer((req, res) => {
+      // The server's own static route answers for the shell, as it does in the product.
+      if (serveStatic(res, new URL(req.url!, "http://host").pathname, null, req)) return;
       res.setHeader("content-security-policy", "frame-ancestors 'none'");
       res.setHeader("x-frame-options", "DENY");
       res.setHeader("referrer-policy", "no-referrer");
@@ -246,7 +247,7 @@ describe.skipIf(!enabled)("a bot's page in a real browser", () => {
     await mount("probe");
     probe = await until(() => evaluate("window.__probe"), 60_000);
     expect(probe, "the frame reported").toBeTruthy();
-    await until(() => SELF_NAVIGATIONS.every((hit) => sinkHits.includes(hit)), 10_000);
+    await pause(NAVIGATIONS_MS);
   }, LAUNCH_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -258,8 +259,8 @@ describe.skipIf(!enabled)("a bot's page in a real browser", () => {
   });
 
   it("mounts the iframe with the exact sandbox and no allow", async () => {
-    expect(await evaluate(`(() => { const f = document.querySelector("#box-probe iframe"); return { sandbox: f.getAttribute("sandbox"), allow: f.hasAttribute("allow"), srcdoc: f.getAttribute("srcdoc") === ${JSON.stringify(docs.probe.srcdoc)} }; })()`))
-      .toEqual({ sandbox: "allow-scripts allow-forms", allow: false, srcdoc: true });
+    expect(await evaluate(`(() => { const f = document.querySelector("#box-probe iframe"); return { sandbox: f.getAttribute("sandbox"), allow: f.hasAttribute("allow"), src: f.getAttribute("src"), srcdoc: f.hasAttribute("srcdoc") }; })()`))
+      .toEqual({ sandbox: "allow-scripts allow-forms", allow: false, src: "/app-frame-shell", srcdoc: false });
   });
 
   it("runs the frame as a document of an opaque origin", () => {
@@ -277,14 +278,10 @@ describe.skipIf(!enabled)("a bot's page in a real browser", () => {
     expect(probe.imageLoaded).toBe(false);
   });
 
-  it("lets nothing from the frame reach another host", () => {
-    expect(sinkHits.filter((hit) => !SELF_NAVIGATIONS.includes(hit))).toEqual([]);
-  });
-
-  // F-1: only the native shells ever guarded frame navigation; nothing does in a browser. When a guard lands, this
-  // fails: drop it and the exception in the case above.
-  it("known gap (F-1): the frame can still navigate itself to another host", () => {
-    expect(sinkHits).toEqual(expect.arrayContaining(SELF_NAVIGATIONS));
+  it("lets nothing from the frame reach another host, not even by navigating itself", () => {
+    // The probe's last two moves are a link and location.href to the sink: the shell's frame-src stops both before a
+    // request leaves (F-1 of change 2026-12-14-26, closed by 2026-12-19-01).
+    expect(sinkHits).toEqual([]);
   });
 
   it("keeps the frame on its own document, without the host's bridges and with the bot helper", async () => {
@@ -324,7 +321,7 @@ describe.skipIf(!enabled)("a bot's page in a real browser", () => {
     // The pointer travels: a single jump from CDP gives the page no pointer event on the frame's way in.
     const click = async (to: { x: number; y: number }) => {
       // Into a frame from the host page beside it, so the way in crosses no other frame.
-      if (to.x !== outside.x) { pointer = { x: outside.x, y: to.y }; await run("mouse", "move", String(pointer.x), String(pointer.y)); }
+      if (pointer.x >= outside.x) { pointer = { x: outside.x, y: to.y }; await run("mouse", "move", String(pointer.x), String(pointer.y)); }
       for (let step = 1; step <= 8; step++) {
         await run("mouse", "move", String(Math.round(pointer.x + (to.x - pointer.x) * step / 8)), String(Math.round(pointer.y + (to.y - pointer.y) * step / 8)));
       }
@@ -339,9 +336,6 @@ describe.skipIf(!enabled)("a bot's page in a real browser", () => {
     const before = await engaged();
     await click(await inside("first"));
     const afterFirst = await engaged();
-    // F-6 of change 2026-12-19-01: the host does not engage a second frame clicked straight after the first. That is
-    // a defect of the host, fixed there; until then this click outside the frames comes between the two.
-    await click(outside);
     await click(await inside("second"));
     const afterSecond = await engaged();
     await mount("grabber");
