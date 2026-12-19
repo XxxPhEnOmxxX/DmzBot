@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import { assignmentReadRefusal, type AssignmentReadPlace } from "./assignment-read.ts";
 
 // Bot A's own chats: its main chat and a second thread; "room" is a room it sits in; "other-bot" is another bot's chat.
-const ownChats = new Set(["main", "second", "guest-chat", "member-b"]);
+const ownChats = new Set(["main", "second", "member-b"]);
 const place = (over: Partial<AssignmentReadPlace> = {}): AssignmentReadPlace => ({
   ownChat: (threadId) => ownChats.has(threadId),
-  guest: (threadId) => threadId === "guest-chat",
   audienceOf: (threadId) => (threadId === "member-b" ? "member:b" : "member:a"),
   ...over,
 });
@@ -27,11 +26,6 @@ describe("assignmentReadRefusal", () => {
     expect(assignmentReadRefusal("main", "room", place())).toMatch(/room/);
     expect(assignmentReadRefusal("room", "main", place())).toMatch(/room/);
     expect(assignmentReadRefusal("main", undefined, place())).toMatch(/only the conversation that sent it/);
-  });
-
-  it("keeps a guest's chat and the owner's chats apart in both directions", () => {
-    expect(assignmentReadRefusal("guest-chat", "main", place())).toMatch(/someone else/);
-    expect(assignmentReadRefusal("main", "guest-chat", place())).toMatch(/someone else/);
   });
 
   it("keeps one team member's chats apart from another's", () => {

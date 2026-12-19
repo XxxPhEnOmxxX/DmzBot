@@ -22,7 +22,7 @@ async function call(method: string, path: string, body?: unknown, overrides: Par
   const json = vi.fn();
   const outcome = await route({
     method, path, res: {} as never, json, botId: "bot-1", threadId: "thread-1", readBody: async () => { readBody(); return body; },
-    sourceRefusal: () => null, hostRefusal: () => null, guest: () => false, peer: () => null, ...overrides,
+    sourceRefusal: () => null, hostRefusal: () => null, peer: () => null, ...overrides,
   });
   const [, status, payload] = json.mock.calls[0] ?? [];
   return { outcome, status: status as number | undefined, payload: payload as { text?: string; error?: string } };
@@ -75,16 +75,6 @@ describe("the waits route", () => {
     expect(waits.create).not.toHaveBeenCalled();
     expect(waits.cancel).not.toHaveBeenCalled();
     expect(readBody).not.toHaveBeenCalled();
-  });
-  it("refuses a Cloud guest's follow-up, since it would run as the owner's, and still makes a guest's wait that only tells", async () => {
-    waits.create.mockClear();
-    const guest = { guest: () => true };
-    const page = { label: "the price drops", kind: "url_contains", url: "https://x.test/", text: "sale" };
-    expect(await call("POST", "/api/internal/waits", { ...page, follow_up: "Buy it." }, guest)).toMatchObject({ status: 403, payload: { error: WAIT_MESSAGES.guestFollowUp } });
-    expect(waits.create).not.toHaveBeenCalled();
-    expect(await call("POST", "/api/internal/waits", page, guest)).toMatchObject({ status: 201 });
-    expect(waits.create).toHaveBeenCalledWith(expect.not.objectContaining({ followUp: expect.anything() }));
-    expect(await call("POST", "/api/internal/waits", { ...page, follow_up: "Buy it." })).toMatchObject({ status: 201 });
   });
   it("refuses file and program waits away from the bot's own computer, and allows pages and bots there", async () => {
     const away = { hostRefusal: () => WAIT_MESSAGES.otherComputer, peer: () => ({ id: "b2", name: "Coder" }) };
@@ -167,9 +157,8 @@ describe("the waits route", () => {
     expect(await call("POST", "/api/internal/waits", { ...FILE_WAIT, label: "a\nb" })).toMatchObject({ status: 400, payload: { error: "label must be a single line of plain text." } });
   });
   it("lets only a person's own one-to-one turn make a wait", () => {
-    const person = { owned: true, room: false, depth: 0, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true, guest: false };
+    const person = { owned: true, room: false, depth: 0, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true };
     expect(waitSourceRefusal(person)).toBeNull();
-    expect(waitSourceRefusal({ ...person, personStarted: false, guest: true })).toBeNull();
     expect(waitSourceRefusal({ ...person, owned: false })).toBe(WAIT_MESSAGES.notYours);
     expect(waitSourceRefusal({ ...person, room: true })).toBe(WAIT_MESSAGES.room);
     for (const other of [{ depth: 1 }, { handedOff: true }, { routineRun: true }, { outsideDriven: true, personStarted: false }, { personStarted: false }]) {
@@ -177,12 +166,12 @@ describe("the waits route", () => {
     }
   });
   it("lets work a bot handed on make one wait, never stop one, only when the person's own request started it", () => {
-    const handed = { owned: true, room: false, depth: 1, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true, guest: false, assignmentId: "a1" };
+    const handed = { owned: true, room: false, depth: 1, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true, assignmentId: "a1" };
     expect(waitSourceRefusal({ ...handed, op: "create" })).toBeNull();
     expect(waitSourceRefusal({ ...handed, depth: 0, handedOff: true, op: "create" })).toBeNull();
     expect(waitSourceRefusal({ ...handed, op: "cancel" })).toBe(WAIT_MESSAGES.handedStop);
     expect(waitSourceRefusal(handed)).toBe(WAIT_MESSAGES.handedStop);
-    for (const other of [{ personStarted: false }, { guest: true }, { assignmentId: undefined }, { routineRun: true }, { outsideDriven: true, personStarted: false }]) {
+    for (const other of [{ personStarted: false }, { assignmentId: undefined }, { routineRun: true }, { outsideDriven: true, personStarted: false }]) {
       expect(waitSourceRefusal({ ...handed, ...other, op: "create" }), JSON.stringify(other)).toBe(WAIT_MESSAGES.notPerson);
     }
     expect(waitSourceRefusal({ ...handed, room: true, op: "create" })).toBe(WAIT_MESSAGES.room);
@@ -190,7 +179,7 @@ describe("the waits route", () => {
   });
 
   it("lets the person's own request make its wait in a conversation outside work reached, and nothing else", () => {
-    const person = { owned: true, room: false, depth: 0, handedOff: false, routineRun: false, outsideDriven: true, personStarted: true, guest: false };
+    const person = { owned: true, room: false, depth: 0, handedOff: false, routineRun: false, outsideDriven: true, personStarted: true };
     const handed = { ...person, depth: 1, assignmentId: "node-1", op: "create" as const };
     expect(waitSourceRefusal(person)).toBeNull();
     expect(waitSourceRefusal(handed)).toBeNull();
@@ -203,10 +192,10 @@ describe("the waits route", () => {
   });
 
   it("lets a proved wait continuation create the next wait in its own direct chat", () => {
-    const continuation = { owned: true, room: false, depth: 0, handedOff: false, routineRun: true, outsideDriven: true, personStarted: false, guest: false, waitContinuation: true, op: "create" as const };
+    const continuation = { owned: true, room: false, depth: 0, handedOff: false, routineRun: true, outsideDriven: true, personStarted: false, waitContinuation: true, op: "create" as const };
     expect(waitSourceRefusal(continuation)).toBeNull();
     for (const patch of [
-      { waitContinuation: false }, { owned: false }, { room: true }, { guest: true },
+      { waitContinuation: false }, { owned: false }, { room: true },
       { depth: 1 }, { handedOff: true }, { routineRun: false }, { op: "cancel" as const },
     ]) expect(waitSourceRefusal({ ...continuation, ...patch })).not.toBeNull();
   });
@@ -272,9 +261,8 @@ describe("the waits route", () => {
     expect(waits.create.mock.calls[0]![0]).not.toHaveProperty("stillAllowed");
   });
   it("offers files and programs only on the bot's own computer", () => {
-    const own = { guest: false, place: null };
+    const own = { place: null };
     for (const place of [null, "local", "browser"] as const) expect(hostWaitRefusal({ ...own, place })).toBeNull();
     for (const place of ["vm", "cloud"] as const) expect(hostWaitRefusal({ ...own, place })).toBe(WAIT_MESSAGES.otherComputer);
-    expect(hostWaitRefusal({ ...own, guest: true })).toBe(WAIT_MESSAGES.guest);
   });
 });
