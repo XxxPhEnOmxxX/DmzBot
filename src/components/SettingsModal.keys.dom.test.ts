@@ -44,7 +44,6 @@ vi.mock("./CloudAccountSettings", () => ({ CloudAccountSettings: marker("cloudAc
 vi.mock("./PeopleSection", () => ({ PeopleSection: marker("people") }));
 vi.mock("./ActivitySection", () => ({ ActivitySection: marker("activity") }));
 vi.mock("./UsageSection", () => ({ UsageSection: marker("usage") }));
-vi.mock("./ImportSettings", () => ({ ImportSettings: marker("import") }));
 vi.mock("./VaultSettings", () => ({ VaultSettings: marker("logins") }));
 vi.mock("./BrowserSettingsRows", () => ({ BuiltInBrowserRow: marker("browser"), BrowserIdleTimeoutRow: () => null, BrowserProxyRow: () => null }));
 
