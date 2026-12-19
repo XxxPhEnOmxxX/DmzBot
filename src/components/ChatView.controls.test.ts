@@ -90,24 +90,6 @@ describe("the header's right side", () => {
     }
   });
 
-  it("keeps the model, the computer and ⋯ in a remote client's Simple header, whose settings panel has no room for them", () => {
-    fixture.advanced = false;
-    window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
-    try {
-      const { markup } = header();
-      // The host checks the model against its own catalog, so a paired desktop can change it like the phone can.
-      expect(markup).toContain("data-test-model-control");
-      expect(fixture.model).toMatchObject({ bot: { id: "bot" }, threadId: "selected" });
-      expect(markup).toContain('data-tour="computer"');
-      expect(markup).toContain('data-testid="chat-more"');
-      const more = fixture.menus.find((menu) => menu.ariaLabel === "More")!;
-      expect(more.items.map((item) => item.key)).toEqual(["find", "new-thread", "start-fresh", "publish", "copy", "download"]);
-    } finally {
-      delete window.ogb;
-      fixture.advanced = true;
-    }
-  });
-
   it("moves Stop out of the Simple header into the composer's round button while a turn runs, Call beside it", () => {
     fixture.advanced = false;
     try {

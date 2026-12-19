@@ -72,7 +72,6 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
   };
   const bots = useStoreSelector((state) => state.bots);
   const { dragProps, noDragStyle } = useCaptionChrome();
-  const remoteClient = window.ogb?.remoteClient?.active === true;
 
   useEffect(() => {
     let current = true;
@@ -119,7 +118,7 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
     <main data-look="chat" data-handoff-exchange={threadId} className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       <ChatBackdrop />
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
-        <GlassBar edge="top" fade={!remoteClient} className="z-[25]">
+        <GlassBar edge="top" fade className="z-[25]">
           <div {...dragProps} data-look="chat-header" className="px-5 pb-2.5 pt-2.5 max-md:pl-14 max-md:pr-3">
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2">
               <button
@@ -215,7 +214,7 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
             )}
           </div>
         </div>
-        {id && <GlassBar edge="bottom" fade={!remoteClient} className="z-[25]"><BotExchangeStatus id={id} /></GlassBar>}
+        {id && <GlassBar edge="bottom" fade className="z-[25]"><BotExchangeStatus id={id} /></GlassBar>}
       </GlassScrollFrame>
     </main>
   );
