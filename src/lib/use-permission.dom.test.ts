@@ -101,25 +101,20 @@ describe("useNewBotMenus", () => {
   it.each<{
     mode: string;
     permissions: Permission[] | null;
-    teamSettingsAllowed: boolean | null;
-    hasTeam: boolean;
     expected: [boolean, boolean, boolean];
   }>([
-    { mode: "server manager", permissions: ["bots.create", "bots.manage"], teamSettingsAllowed: false, hasTeam: false, expected: [true, true, true] },
-    { mode: "server creator", permissions: ["bots.create"], teamSettingsAllowed: true, hasTeam: true, expected: [true, false, false] },
-    { mode: "server without create", permissions: ["bots.manage"], teamSettingsAllowed: true, hasTeam: true, expected: [false, true, true] },
-    { mode: "local without team settings", permissions: null, teamSettingsAllowed: false, hasTeam: false, expected: [false, false, true] },
-    { mode: "local team without team settings", permissions: null, teamSettingsAllowed: false, hasTeam: true, expected: [true, false, true] },
-    { mode: "local while team settings load", permissions: null, teamSettingsAllowed: null, hasTeam: false, expected: [true, true, true] },
-  ])("preserves menu visibility for $mode", async ({ permissions, teamSettingsAllowed, hasTeam, expected }) => {
-    ownerOrAdmin.value = teamSettingsAllowed;
+    { mode: "server manager", permissions: ["bots.create", "bots.manage"], expected: [true, true, true] },
+    { mode: "server creator", permissions: ["bots.create"], expected: [true, false, false] },
+    { mode: "server without create", permissions: ["bots.manage"], expected: [false, true, true] },
+    { mode: "an answer not yet read", permissions: null, expected: [false, false, false] },
+  ])("shows by what the server grants for $mode", async ({ permissions, expected }) => {
     scriptFetch([permissions === null
       ? { match: /identity\/me$/, status: 404, body: {} }
       : { match: /identity\/me$/, body: meWith(permissions) }]);
     const { useNewBotMenus } = await import("./use-permission");
     let last: ReturnType<typeof useNewBotMenus> | undefined;
     function Probe() {
-      last = useNewBotMenus(teamSettingsAllowed, hasTeam);
+      last = useNewBotMenus();
       return null;
     }
     root = createRoot(document.createElement("div"));

@@ -12,14 +12,6 @@ import { ResetPage } from "./ResetPage";
 import { SetupPage } from "./SetupPage";
 import { SignInPage, type CodeChallenge } from "./SignInPage";
 
-interface Visible {
-  label: string;
-  capabilities: { identity?: boolean };
-}
-
-/** The server's descriptor says it is in server mode (spec 2026-12-12-07). The local mode never says it. */
-export const isIdentityServer = (environment: { capabilities?: { identity?: boolean } } | null | undefined): boolean => environment?.capabilities?.identity === true;
-
 const LINK_PAGES: Record<string, LinkKind> = { "/convite": "invite", "/redefinir": "reset", "/desbloquear": "unlock", "/confirmar": "email-confirm", "/configurar": "setup" };
 export const identityLinkKind = (pathname: string): LinkKind | null => LINK_PAGES[pathname] ?? null;
 
@@ -58,12 +50,10 @@ function LinkRoute({ kind, token, serverName }: { kind: LinkKind; token: string 
   }
 }
 
-/** What `chooseRoot` shows in server mode before the app: a mailed link's page, or sign in. Null when this is not server
- * mode, or the person has a session already. The local mode's pairing page is never shown here. */
-export function chooseIdentityRoot({ environment, pathname, session }: { environment: Visible | null; pathname: string; session: SessionState }): ReactNode | null {
-  if (!isIdentityServer(environment)) return null;
+/** What `chooseRoot` shows before the app: a mailed link's page, or sign in. Null when the person has a session already. */
+export function chooseIdentityRoot({ serverName, pathname, session }: { serverName: string; pathname: string; session: SessionState }): ReactNode | null {
   const kind = identityLinkKind(pathname);
-  if (kind) return <LinkRoute kind={kind} token={takeLinkToken()} serverName={environment!.label} />;
-  if (session.kind === "unauthenticated" || session.kind === "loopback") return <IdentityEntry serverName={environment!.label} />;
+  if (kind) return <LinkRoute kind={kind} token={takeLinkToken()} serverName={serverName} />;
+  if (session.kind === "unauthenticated" || session.kind === "loopback") return <IdentityEntry serverName={serverName} />;
   return null;
 }

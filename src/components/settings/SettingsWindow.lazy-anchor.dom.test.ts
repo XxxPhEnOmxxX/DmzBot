@@ -1,10 +1,17 @@
 // @vitest-environment happy-dom
-// A link into a Settings page whose code is still loading (Back up → Take out) lands on its row once the page arrives,
+// A link into a Settings page whose code is still loading (Import → Bring in) lands on its row once the page arrives,
 // not on the loading cards it replaced.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+
+// Server mode, for an admin who holds every permission.
+vi.mock("@/identity/use-identity", async () => {
+  const { PERMISSIONS } = await import("../../../shared/identity/permissions");
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "ada@example.com", name: "Ada" }, permissions: [...PERMISSIONS] } });
+  return { useIdentity: state, currentIdentity: state, reloadIdentity: async () => {} };
+});
 
 class FixtureEventSource {
   static opened: FixtureEventSource[] = [];
@@ -64,8 +71,8 @@ it("a link to a row on a page that is still loading lands on that row when the p
   await settle();
   FixtureEventSource.opened[0]?.send({ kind: "hello", resumed: false, cursor: "run:0" });
   await settle();
-  flushSync(() => dispatch({ type: "toggleAppSettings", open: true, section: "backups" } as never));
-  const lit = () => document.querySelector("[data-settings-block='take-out'][data-settings-highlight], [data-settings-block='take-out'] > [data-settings-highlight]");
+  flushSync(() => dispatch({ type: "toggleAppSettings", open: true, section: "import" } as never));
+  const lit = () => document.querySelector("[data-settings-block='bring-in'][data-settings-highlight], [data-settings-block='bring-in'] > [data-settings-highlight]");
   await vi.waitFor(() => expect(lit()).not.toBeNull(), { timeout: 10_000 });
   expect(document.querySelector("[data-settings-page-body='transfer']")).not.toBeNull();
 });

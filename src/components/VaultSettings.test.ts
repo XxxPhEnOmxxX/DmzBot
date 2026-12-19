@@ -447,13 +447,6 @@ describe("Settings → Vault: logins", () => {
     expect(host.querySelector("[data-bitwarden]")).toBeNull();
   });
 
-  it("is for admins only", async () => {
-    fixture.admin = false;
-    await render();
-    expect(fixture.api).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("Only an admin of this installation can see and change the Vault.");
-  });
-
   it("shows a Team Cloud member only the secrets they gave bots in their own chats, which they can delete and nothing more", async () => {
     fixture.admin = false;
     fixture.config = { team: { id: "acme", name: "Acme" } };

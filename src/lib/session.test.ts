@@ -1,92 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import ptBrPack from "@/locales/pt-br.json";
 import { BROWSER_SIGN_IN } from "../../server/request-auth.ts";
-import {
-  BROWSER_SIGN_IN_FAILED, defaultDeviceLabel, isConnected, isOwnerOrAdmin, previewBrowserSignIn, profileForSession, readSessionState, reasonWorthShowing, SERVICE_TRUST_REASON, signInWithBrowserGrant,
-  takeBrowserSignInFromLocation, takeInvitedEmailFromLocation, takePairingCodeFromLocation,
-  type SessionState,
-} from "./session";
+import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "./session";
 
 afterEach(() => {
   setLocale("en");
-});
-
-describe("what the pair page says about why it was shown", () => {
-  it("stays quiet for the ordinary no-session case and repeats anything else", () => {
-    expect(reasonWorthShowing("forbidden: this request came through a proxy (pair this device to use the server remotely)")).toBeNull();
-    expect(reasonWorthShowing("forbidden: loopback host required (pair this device to use the server remotely)")).toBeNull();
-    expect(reasonWorthShowing("403")).toBeNull();
-    expect(reasonWorthShowing(undefined)).toBeNull();
-    expect(reasonWorthShowing("unauthorized: this session has expired or was revoked; pair this device again")).toMatch(/expired or was revoked/);
-  });
-});
-
-describe("the invited address on a pair link", () => {
-  it("prefills a valid address, drops it from the address bar, and ignores junk", () => {
-    const replaceState = vi.fn();
-    vi.stubGlobal("location", { search: "?email=Ada%40Example.test&x=1", pathname: "/pair", hash: "#code=ABCD" });
-    vi.stubGlobal("history", { replaceState });
-    expect(takeInvitedEmailFromLocation()).toBe("ada@example.test");
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/pair?x=1#code=ABCD");
-    vi.stubGlobal("location", { search: "?email=not-an-address", pathname: "/pair", hash: "" });
-    expect(takeInvitedEmailFromLocation()).toBeNull();
-    vi.stubGlobal("location", { search: "", pathname: "/pair", hash: "" });
-    expect(takeInvitedEmailFromLocation()).toBeNull();
-    vi.unstubAllGlobals();
-  });
-});
-
-describe("the DMZ Cloud page's \"Use in your browser\" link", () => {
-  const credential = `dmz_pair_${"b".repeat(43)}`;
-  it("is taken off the address bar and out of history before anything renders, whatever it carries", () => {
-    const replaceState = vi.fn();
-    vi.stubGlobal("history", { replaceState });
-    vi.stubGlobal("location", { pathname: "/pair", search: "", hash: `#signin=${credential}` });
-    expect(takeBrowserSignInFromLocation()).toBe(credential);
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/pair");
-    replaceState.mockClear();
-    vi.stubGlobal("location", { pathname: "/pair", search: "", hash: "#signin=ABCD-EFGH-JKLM" });
-    expect(takeBrowserSignInFromLocation()).toBeNull();
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/pair");
-    replaceState.mockClear();
-    vi.stubGlobal("location", { pathname: "/pair", search: "", hash: "#code=ABCD-EFGH-JKLM" });
-    expect(takeBrowserSignInFromLocation()).toBeNull();
-    expect(replaceState).not.toHaveBeenCalled();
-    expect(takePairingCodeFromLocation()).toBe("ABCD-EFGH-JKLM");
-    vi.unstubAllGlobals();
-  });
-
-  it("shows whose Cloud it is first, asking only to look, and treats anything else as spent", async () => {
-    const requests: Array<{ path: string; body: unknown }> = [];
-    const server = (status: number, body: unknown) => (async (path: string, init?: RequestInit) => {
-      requests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      return new Response(JSON.stringify(body), { status });
-    }) as unknown as typeof fetch;
-    expect(await previewBrowserSignIn(credential, server(200, { owner: "ada@example.test", expiresAt: 1 }))).toEqual({ owner: "ada@example.test" });
-    expect(requests).toEqual([{ path: "/api/auth/pair", body: { code: credential, browser: true, preview: true } }]);
-    expect(await previewBrowserSignIn(credential, server(401, { error: "expired" }))).toBeNull();
-    expect(await previewBrowserSignIn(credential, server(200, { owner: "" }))).toBeNull();
-    expect(await previewBrowserSignIn(credential, server(200, { owner: 7 }))).toBeNull();
-    expect(await previewBrowserSignIn(credential, (async () => { throw new Error("offline"); }) as unknown as typeof fetch)).toBeNull();
-  });
-
-  it("on Continue is always redeemed into this browser's cookie, connected or not, with the page's one attempt id", async () => {
-    const requests: Array<{ path: string; body: unknown }> = [];
-    const server = (async (path: string, init?: RequestInit) => {
-      requests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (path === "/api/auth/session") return new Response(JSON.stringify({ kind: "session", id: "s", label: "Chrome on Mac", scopes: ["client"], expiresAt: 1 }), { status: 200 });
-      return new Response(JSON.stringify({ session: {} }), { status: 200 });
-    }) as unknown as typeof fetch;
-    expect(await signInWithBrowserGrant(credential, "attempt-page-0001", server)).toEqual({ ok: true });
-    expect(await signInWithBrowserGrant(credential, "attempt-page-0001", server)).toEqual({ ok: true });
-    expect(requests.map((r) => r.path)).toEqual(["/api/auth/pair", "/api/auth/pair"]);
-    for (const request of requests) expect(request.body).toMatchObject({ code: credential, cookie: true, browser: true, attemptId: "attempt-page-0001" });
-    const spent = (async () => new Response(JSON.stringify({ error: "pairing code is wrong or has expired" }), { status: 401 })) as unknown as typeof fetch;
-    expect(await signInWithBrowserGrant(credential, "attempt-page-0002", spent)).toEqual({ ok: false, error: "pairing code is wrong or has expired" });
-    expect(reasonWorthShowing(BROWSER_SIGN_IN_FAILED)).toBe(BROWSER_SIGN_IN_FAILED);
-  });
 });
 
 describe("who the served UI is on its own machine", () => {
@@ -185,21 +105,6 @@ describe("the profile shown for a signed-in session", () => {
   });
 });
 
-describe("the default device label on the pair form", () => {
-  it("uses the active language pack for browser and OS", () => {
-    setLocale("pt-br");
-    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-    expect(defaultDeviceLabel(ua)).toBe(ptBrPack["pair.deviceOnOs"].replace("{browser}", ptBrPack["pair.deviceBrowser.chrome"]).replace("{os}", ptBrPack["pair.deviceOs.windows"]));
-  });
-
-  it("recognizes Edge's mobile user-agent tokens", () => {
-    const android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 EdgA/120.0.0.0";
-    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/120.0 Mobile/15E148 Safari/605.1.15";
-    expect(defaultDeviceLabel(android)).toBe("Edge on Android");
-    expect(defaultDeviceLabel(iphone)).toBe("Edge on iPhone");
-  });
-});
-
 describe("a session read that the server refuses with a language key", () => {
   it("shows the active pack while the English error stays on the wire", async () => {
     setLocale("pt-br");
@@ -212,60 +117,5 @@ describe("a session read that the server refuses with a language key", () => {
       error: ptBrPack["serverError.auth.browserNotSignedIn"],
       errorKey: "serverError.auth.browserNotSignedIn",
     });
-  });
-
-  it("keeps proxy pairing advice off the reason line by key", () => {
-    expect(reasonWorthShowing("vietato: proxy", "serverError.auth.proxyPair")).toBeNull();
-    expect(reasonWorthShowing("vietato: proxy")).toBe("vietato: proxy");
-  });
-});
-
-describe("an SSH tunnel to a server that treats local requests as a service", () => {
-  it("is not connected, so the app sends it to sign in, and says why", () => {
-    expect(isConnected({ kind: "loopback" })).toBe(true);
-    expect(isConnected({ kind: "loopback", trust: "service" })).toBe(false);
-    expect(isConnected({ kind: "session", id: "s", label: "l", scopes: ["client"], expiresAt: 1 })).toBe(true);
-    expect(isConnected({ kind: "unauthenticated", error: "pair" })).toBe(false);
-    expect(isConnected(null)).toBe(false);
-    expect(reasonWorthShowing(SERVICE_TRUST_REASON)).toBe(SERVICE_TRUST_REASON);
-  });
-});
-
-describe("the name a new device gets on the pair page", () => {
-  const WINDOWS_APP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) DmzBot/0.1.187 Chrome/148.0.7778.97 Electron/43.8.13 Safari/537.36";
-  const MAC_APP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) DmzBot/0.1.187 Chrome/148.0.7778.97 Electron/43.8.13 Safari/537.36";
-
-  it("names the desktop app after the app, not the Chrome inside it", () => {
-    expect(defaultDeviceLabel(WINDOWS_APP, true)).toBe("DmzBot on Windows");
-    expect(defaultDeviceLabel(MAC_APP, true)).toBe("DmzBot on Mac");
-  });
-
-  it("still names a browser after the browser", () => {
-    expect(defaultDeviceLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36", false)).toBe("Chrome on Windows");
-    expect(defaultDeviceLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", false)).toBe("Safari on iPhone");
-  });
-
-  it("knows it is in the desktop app from the app's own window bridge", () => {
-    vi.stubGlobal("window", { ogb: { workspaces: {} } });
-    try {
-      expect(defaultDeviceLabel(WINDOWS_APP)).toBe("DmzBot on Windows");
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-});
-
-describe("a pair link whose code is not percent-encoded text", () => {
-  it("drops the code and keeps the app starting instead of throwing", () => {
-    const replaceState = vi.fn();
-    vi.stubGlobal("location", { pathname: "/pair", search: "", hash: "#code=%" });
-    vi.stubGlobal("history", { replaceState });
-    try {
-      expect(takePairingCodeFromLocation()).toBeNull();
-      // The unusable code still leaves the address bar and history before anything renders.
-      expect(replaceState).toHaveBeenCalledWith(null, "", "/pair");
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 });

@@ -9,7 +9,6 @@ import { listenLiveFrames } from "@/lib/live-events";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { api } from "./api";
 import type { AppState } from "./store";
-import { rereadTeamChats } from "./team-chats";
 import { currentTeamPeople, reloadTeamPeople, setTeamPeople, useTeamPeople, type TeamPerson } from "./team-people";
 
 const NOBODY: readonly string[] = [];
@@ -36,7 +35,6 @@ export function applyPresenceFrame(frame: PresenceFrame): void {
     case "team.people":
       forgetSharedSession();
       reloadTeamPeople();
-      rereadTeamChats();
   }
 }
 

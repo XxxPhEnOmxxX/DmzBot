@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pairWithCode, verifyEmailSignIn, type SessionState } from "./session";
+import type { SessionState } from "./session";
 import { forgetSharedSession, SESSION_REUSE_MS, sharedSessionRead } from "./session-reuse";
 import { noteRefusedRequest, sessionCheck } from "./session-ended";
 import { api } from "@/state/api";
@@ -78,17 +78,6 @@ describe("the shared session read", () => {
 describe("what drops the kept session", () => {
   const respond = (status: number) => vi.stubGlobal("fetch", () => Promise.resolve(new Response("{}", { status })));
   const dropped = async () => { const before = reads; await shared(); return reads === before + 1; };
-
-  it("a sign-in by code or by email, whether or not it succeeds", async () => {
-    for (const status of [200, 403]) {
-      respond(status);
-      await shared();
-      await pairWithCode({ code: "c", label: "l" });
-      expect(await dropped()).toBe(true);
-      await verifyEmailSignIn({ email: "a@example.com", code: "1", label: "l" });
-      expect(await dropped()).toBe(true);
-    }
-  });
 
   it("any write through api(), such as a sign-out or a removed device, and not a read", async () => {
     respond(200);

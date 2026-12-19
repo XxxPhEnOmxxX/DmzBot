@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn() }));
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("@/state/store", async (original) => ({
   ...await original<typeof import("@/state/store")>(),
@@ -17,7 +17,6 @@ vi.mock("@/state/store", async (original) => ({
   }),
 }));
 
-const { DisplayNameSetting } = await import("./DisplayNameSetting");
 const { ProfileFields } = await import("./ProfileSettings");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -105,11 +104,5 @@ describe("About you in server mode", () => {
     answers.put = working;
     await act(async () => button("Retry")!.click());
     expect(host.querySelector('[role="status"]')!.textContent).toBe("Saved");
-  });
-
-  it("does not ask for a second name to go by on this server", async () => {
-    await act(async () => root.render(createElement(DisplayNameSetting)));
-    expect(host.innerHTML).toBe("");
-    expect(fixture.api).not.toHaveBeenCalled();
   });
 });

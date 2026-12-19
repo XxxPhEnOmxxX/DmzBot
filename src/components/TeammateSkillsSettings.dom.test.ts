@@ -28,7 +28,6 @@ vi.mock("@/state/store-select", async (original) => ({
 // The page's other rows read stores and routes of their own; this test is about the one row.
 const none = () => null;
 vi.mock("./ProfileSettings", () => ({ ProfileFields: none }));
-vi.mock("./DisplayNameSetting", () => ({ DisplayNameSetting: none }));
 vi.mock("./AwayEmailsSetting", () => ({ AwayEmailsSetting: none }));
 vi.mock("./NewBotDialog", () => ({ DefaultBotSettings: none }));
 vi.mock("./RemoteTeammatesSettings", () => ({ RemoteTeammatesSettings: none }));

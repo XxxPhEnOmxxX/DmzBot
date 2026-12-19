@@ -1,49 +1,17 @@
 import { FIELD_EDGE } from "./SettingsPrimitives";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { api, type ConfigStatus } from "@/state/store";
+import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { saveTeamProfile } from "@/lib/own-profile";
-import { usePerPerson } from "@/state/per-person";
 import { createAboutMeDraft } from "./about-me-draft";
-import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 
-const drafts = new WeakMap<object, { controller: ReturnType<typeof createAboutMeDraft>; team: { current: boolean } }>();
-
-/** A team's person's limit, and a server mode person's (server/people-about.ts). */
+/** The person's limit (server/people-about.ts). */
 const PERSON_ABOUT_MAX = 4_000;
-
-/** "About you": the person's own on a Team Cloud and in server mode, else this server's one profile. */
-export function AboutMeSettings() {
-  return usePerPerson() ? <OwnAboutMe /> : <ProfileAboutMe />;
-}
-
-function ProfileAboutMe() {
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
-  const confirmed = state.config?.profile?.aboutMe ?? "";
-  const team = Boolean(state.config?.team);
-  let draft = drafts.get(dispatch);
-  if (!draft) {
-    const savesToTeam = { current: team };
-    draft = { team: savesToTeam, controller: createAboutMeDraft(confirmed, async (sent) => {
-      const profile = savesToTeam.current
-        ? await saveTeamProfile({ aboutMe: sent })
-        : (await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ profile: { aboutMe: sent } }), timeoutMs: 10_000 })).profile;
-      dispatch({ type: "profileSaved", profile: { aboutMe: profile?.aboutMe ?? sent } });
-    }) };
-    drafts.set(dispatch, draft);
-  }
-  draft.team.current = team;
-  return (
-    <AboutMeField controller={draft.controller} confirmed={confirmed} maxLength={team ? PERSON_ABOUT_MAX : 24_000}>
-      <LearnedFacts path="/api/profile/learned" onChanged={(aboutMe) => { draft.controller.confirm(aboutMe); dispatch({ type: "profileSaved", profile: { aboutMe } }); }} />
-    </AboutMeField>
-  );
-}
 
 const ownDrafts = new WeakMap<object, ReturnType<typeof createAboutMeDraft>>();
 
-/** Server mode: read from and saved to the person's own /api/me. */
-function OwnAboutMe() {
+/** "About you": read from and saved to the person's own /api/me. */
+export function AboutMeSettings() {
   const dispatch = useStoreDispatch();
   let controller = ownDrafts.get(dispatch);
   if (!controller) {
@@ -65,7 +33,7 @@ function OwnAboutMe() {
   }, [attempt]);
 
   if (typeof read === "object") return (
-    <AboutMeField controller={controller} confirmed={read.aboutMe} maxLength={PERSON_ABOUT_MAX}>
+    <AboutMeField controller={controller} confirmed={read.aboutMe}>
       <LearnedFacts path="/api/me/learned" onChanged={(aboutMe) => { controller.confirm(aboutMe); setRead({ aboutMe }); }} />
     </AboutMeField>
   );
@@ -80,10 +48,9 @@ function OwnAboutMe() {
   );
 }
 
-function AboutMeField({ controller, confirmed, maxLength, children }: {
+function AboutMeField({ controller, confirmed, children }: {
   controller: ReturnType<typeof createAboutMeDraft>;
   confirmed: string;
-  maxLength: number;
   children?: ReactNode;
 }) {
   const { value, status } = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
@@ -94,7 +61,7 @@ function AboutMeField({ controller, confirmed, maxLength, children }: {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor="profile-about-me" title={t("settings.profile.aboutMeHelp")} className="text-[13px] font-medium leading-[18px] text-ink">{t("settings.profile.aboutMe")}</label>
-      <textarea id="profile-about-me" value={value} rows={5} maxLength={maxLength}
+      <textarea id="profile-about-me" value={value} rows={5} maxLength={PERSON_ABOUT_MAX}
         onChange={(event) => controller.edit(event.target.value)}
         onBlur={() => void flush()}
         placeholder={t("settings.profile.aboutMeHelp")}

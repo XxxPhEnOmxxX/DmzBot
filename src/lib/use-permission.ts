@@ -1,6 +1,5 @@
 import { effectivePermissions, type Permission } from "../../shared/identity/permissions";
 import { currentIdentity, useIdentity } from "@/identity/use-identity";
-import { usePerPerson } from "@/state/per-person";
 import { useOwnerOrAdmin } from "./use-owner-or-admin";
 
 const holds = (given: Permission[], needed: Permission[]) => {
@@ -19,21 +18,15 @@ export function useCan(...permissions: Permission[]): boolean | null {
   return ownerOrAdmin;
 }
 
+/** Both are false until the server has said what this person may do. */
 export function useCanCustomizeNewBot(): boolean {
-  const perPerson = usePerPerson();
-  const managesBots = useCan("bots.manage");
-  return !perPerson || managesBots === true;
+  return useServerGrants("bots.manage");
 }
 
-export function useNewBotMenus(teamSettingsAllowed: boolean | null, hasTeam: boolean) {
-  const perPerson = usePerPerson();
-  const canCreateBot = useCan("bots.create");
+export function useNewBotMenus() {
+  const showNewBot = useServerGrants("bots.create");
   const canCustomizeNewBot = useCanCustomizeNewBot();
-  return {
-    showNewBot: perPerson ? canCreateBot === true : teamSettingsAllowed !== false || hasTeam,
-    showTemplateLibrary: perPerson ? canCustomizeNewBot : teamSettingsAllowed !== false,
-    canCustomizeNewBot,
-  };
+  return { showNewBot, showTemplateLibrary: canCustomizeNewBot, canCustomizeNewBot };
 }
 
 const granted = (identity: ReturnType<typeof currentIdentity>, permission: Permission) =>

@@ -23,6 +23,11 @@ vi.mock("react", async (original) => ({
   useLayoutEffect: () => {},
 }));
 vi.mock("react-dom", () => ({ createPortal: (node: ReactNode) => node }));
+// Server mode: an admin may create and customise bots, a team's User only create their own, and until the server has said, neither.
+vi.mock("@/identity/use-identity", () => {
+  const state = () => fixture.admin === null ? { status: "loading" } : { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.admin ? ["bots.create", "bots.manage"] : fixture.team ? ["bots.create"] : [] } };
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("./MenuMotion", () => ({
   useMenuMotion: (open: boolean) => ({ shown: open, closing: false, className: "", exitProps: {} }),
@@ -77,8 +82,9 @@ function plusMenu(admin: boolean | null, team = false) {
 }
 
 describe("the sidebar's + menu", () => {
-  it("offers a new bot, a department, templates and Import… to someone who can make one, and while that isn't known yet", () => {
-    for (const admin of [true, null]) expect(plusMenu(admin)).toEqual(["New bot", "New group chat", "Add department", "Templates", "Import…"]);
+  it("offers a new bot, a department, templates and Import… to someone who can make one, and only New group chat until that is known", () => {
+    expect(plusMenu(true)).toEqual(["New bot", "New group chat", "Add department", "Templates", "Import…"]);
+    expect(plusMenu(null)).toEqual(["New group chat", "Add department"]);
   });
 
   it("offers a team's User a new bot of their own, and departments, templates and Import… only to its admins", () => {
