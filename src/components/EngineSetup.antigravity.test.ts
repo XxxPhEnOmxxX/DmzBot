@@ -75,6 +75,24 @@ it("opens the same Google link again instead of starting another sign-in", async
   expect(fetched.mock.calls.filter(([input]) => String(input).includes("/auth/start"))).toHaveLength(1);
 });
 
+it("in a browser, opens the Google link in a new tab, and the same link again on a second click", async () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  vi.stubGlobal("ogb", undefined);
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("/auth/status")
+    ? auth({ phase: "waiting", flowId: "flow-1" })
+    : auth({ phase: "waiting", flowId: "flow-1", authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=s" })));
+  const store = { state: { config: {} }, dispatch: vi.fn(), refreshInstances: vi.fn(async () => {}), refreshModels: vi.fn(async () => {}) } as unknown as ReturnType<typeof useStore>;
+  flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance: antigravity }) })));
+  const button = () => [...host.querySelectorAll("button")].find((b) => /Sign in with Google|Open Google sign-in again/.test(b.textContent ?? ""))!;
+  button().click();
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+  expect(open).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?state=s", "_blank", "noopener,noreferrer");
+  await vi.waitFor(() => expect(button().textContent).toContain("Open Google sign-in again"));
+  button().click();
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  open.mockRestore();
+});
+
 it("says the sign-in expired and offers to start again, once the server reports it", async () => {
   const { button } = await startSignIn({ phase: "expired", flowId: "flow-1", message: "Google sign-in expired. Start sign-in again." });
   await vi.waitFor(() => expect(host.textContent).toContain("Google sign-in expired. Start again."), { timeout: 6_000 });
