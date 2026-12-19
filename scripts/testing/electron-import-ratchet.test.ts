@@ -62,7 +62,6 @@ const ALLOWED = {
     "place-look.mjs",
     "screen-preview.cjs",
     "server-address.mjs",
-    "speech-transcript.mjs",
     "startup-screen.mjs",
     "system-tray.mjs",
     "tailnet.mjs",

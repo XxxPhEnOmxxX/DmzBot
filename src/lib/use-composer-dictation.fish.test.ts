@@ -85,6 +85,12 @@ describe("composer dictation through Fish Audio", () => {
     expect(dictation.speechError).toBe(t("call.live.micBlocked"));
   });
 
+  it.each(["microphone-missing", "microphone-failed", "transcribe-failed"])("falls back to the generic message for %s without one", (reason) => {
+    toggle();
+    flushSync(() => fish.listeners.end!({ code: 1, reason }));
+    expect(dictation.speechError).toBe(t("composer.dictation.failed"));
+  });
+
   it("is not ready without a saved Fish Audio key", () => {
     expect(dictation.ready).toBe(true);
     fixture.config = null;

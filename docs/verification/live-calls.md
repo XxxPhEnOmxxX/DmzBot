@@ -29,8 +29,7 @@ is "The call id and the call row" in
 
 ## Anyone may call, with their own OpenAI key
 
-Live calls need no plan, from any client: the desktop app, a web browser, or a
-phone through the companion. Each call uses the person's own OpenAI key: the
+Live calls need no plan, from any client: the desktop app or a web browser. Each call uses the person's own OpenAI key: the
 separate Live key when one is saved (`live.key`, `DMZ_OPENAI_LIVE_KEY`, or the
 desktop credential `openaiLiveKey`), else the OpenAI API key from Settings →
 API keys (`openai.key`, `DMZ_OPENAI_API_KEY`); `liveCallKey` in
@@ -38,8 +37,7 @@ API keys (`openai.key`, `DMZ_OPENAI_API_KEY`); `liveCallKey` in
 `live.keySource` (`live` or `openai`), never the key. Without either key,
 `POST /api/live/session` answers
 `409 { "error": "Live calls use your own OpenAI key. Add it in Settings → API keys.", "needsKey": true }`
-before anything reaches OpenAI, and the companion passes it to the phones
-unchanged. The desktop and web app show that sentence under the call button
+before anything reaches OpenAI. The desktop and web app show that sentence under the call button
 with **Open API keys**, which opens Settings at API keys.
 
 ```sh
@@ -48,9 +46,9 @@ pnpm exec vitest run src/lib/live-call-media.test.ts src/components/CallView.liv
 ```
 
 `server/live-call.e2e.test.ts` boots a server with no plan and no key: a
-phone's start (through the companion or by its own client) and a desktop's
+web client's start and a desktop's
 start answer 409 `needsKey`; after the OpenAI key is saved through
-`PUT /api/config`, a phone's call starts with that key; a separate Live key
+`PUT /api/config`, a web client's call starts with that key; a separate Live key
 then wins; neither key appears in the config or the log.
 
 ## Codex sign-in on macOS and Windows
@@ -129,7 +127,7 @@ session is created):
 
 | Caller | Azure call |
 | --- | --- |
-| Desktop app's window; the owner's phone through the companion | yes |
+| Desktop app's window | yes |
 | Single-owner server: local request, or a paired admin device | yes |
 | My Cloud: the owner's session | yes |
 | Team Cloud: Super admin, Admin | yes |

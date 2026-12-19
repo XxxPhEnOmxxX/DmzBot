@@ -48,6 +48,13 @@ export function grownMixed(list: readonly string[], now: readonly string[]): str
   return now.filter((entry) => { const [file, count] = split(entry); return count > (allowed.get(file) ?? 0); });
 }
 
+/** A test or describe whose title says "local mode": it proves (or names) a mode the server no longer has. The ratchet that
+ * first looked only at launchers let these through; the title is what a reader sees, so it is what is counted. */
+const LOCAL_TITLE = /\b(?:describe|it|test)(?:\.\w+)*(?:\.each\([^)]*\))?\(\s*[`"'][^`"'\n]*\blocal mode\b/gi;
+export function localTitles(source: string): number {
+  return (withoutComments(source).match(LOCAL_TITLE) ?? []).length;
+}
+
 function trackedTests(): string[] {
   return execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" })
     // This file's own examples name the launchers; it starts nothing.
@@ -65,6 +72,13 @@ function mixedLocalNow(): string[] {
   }).sort();
 }
 
+function localTitlesNow(): string[] {
+  return trackedTests().flatMap((file) => {
+    const count = localTitles(readFileSync(new URL(file, ROOT), "utf8"));
+    return count ? [`${file}: ${count}`] : [];
+  }).sort();
+}
+
 // prettier-ignore
 const STILL_LOCAL: readonly string[] = [
   "server/control-dmz.test.ts",
@@ -75,13 +89,63 @@ const STILL_LOCAL: readonly string[] = [
 const MIXED_LOCAL: readonly string[] = [
 ];
 
+/** "file: n" of each test file with n tests or describes titled "local mode". Only goes down; 4b.7 empties it. */
+// prettier-ignore
+const LOCAL_TITLES: readonly string[] = [
+  "scripts/testing/route-permission-ratchet.test.ts: 2",
+  "server/bot-access.test.ts: 1",
+  "server/bot-box/box.test.ts: 1",
+  "server/bot-box/broker-fixed-blocks.test.ts: 1",
+  "server/bot-box/credential-ratchet.test.ts: 1",
+  "server/bot-box/egress-gate.test.ts: 1",
+  "server/bot-box/sign-in-masks.test.ts: 1",
+  "server/browser/backends.test.ts: 1",
+  "server/browser/egress/policy.test.ts: 1",
+  "server/host/automation-authority.test.ts: 1",
+  "server/host/chief-notices-dmzbot.test.ts: 2",
+  "server/host/cloud-team-host.test.ts: 1",
+  "server/host/internal-turn-gate.test.ts: 1",
+  "server/host/mcp-url-checks.test.ts: 1",
+  "server/host/member-uploads.test.ts: 1",
+  "server/host/person-github-host.test.ts: 1",
+  "server/host/prestart-person.test.ts: 1",
+  "server/host/run-owner.test.ts: 1",
+  "server/host/server-connections.test.ts: 1",
+  "server/host/session-bearer.test.ts: 1",
+  "server/host/team-private.test.ts: 1",
+  "server/host/visibility-host.test.ts: 1",
+  "server/identity/server-mode.test.ts: 2",
+  "server/identity/trust-fields.test.ts: 1",
+  "server/identity/workspace-requester.test.ts: 1",
+  "server/mcp-http.test.ts: 1",
+  "server/request-auth.test.ts: 1",
+  "server/routes/bot-access.test.ts: 1",
+  "server/routes/bot-patch.test.ts: 1",
+  "server/routes/bots-create.test.ts: 1",
+  "server/routes/teams.test.ts: 1",
+  "server/safe-fetch-put.test.ts: 1",
+  "server/safe-fetch.test.ts: 1",
+  "server/thread-pages.e2e.test.ts: 1",
+  "server/vps-routing.test.ts: 1",
+  "src/components/AdminOnly.dom.test.ts: 1",
+  "src/components/ApprovalModeSelector.server.dom.test.ts: 1",
+  "src/components/SignInRequestCard.test.ts: 1",
+  "src/components/pairing-shortcuts.server.dom.test.ts: 6",
+  "src/components/settings/settings-permissions.test.ts: 3",
+  "src/identity/identity-events.dom.test.ts: 2",
+  "src/identity/identity-root.dom.test.ts: 1",
+  "src/lib/bot-duplicate.test.ts: 1",
+  "src/lib/use-permission.dom.test.ts: 1",
+  "src/state/per-person.test.ts: 2",
+];
+
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
 if (writing) {
   const rewritten = (text: string, name: string, entries: readonly string[]): string => {
     const head = `const ${name}: readonly string[] = [\n`, open = text.indexOf(head) + head.length;
     return text.slice(0, open) + entries.map((entry) => `  ${JSON.stringify(entry)},\n`).join("") + text.slice(text.indexOf("];", open));
   };
-  writeFileSync(SELF, rewritten(rewritten(readFileSync(SELF, "utf8"), "STILL_LOCAL", stillLocalNow()), "MIXED_LOCAL", mixedLocalNow()));
+  writeFileSync(SELF, rewritten(rewritten(rewritten(readFileSync(SELF, "utf8"), "STILL_LOCAL", stillLocalNow()), "MIXED_LOCAL", mixedLocalNow()), "LOCAL_TITLES", localTitlesNow()));
 }
 
 describe("the test files still in local mode", () => {
@@ -107,6 +171,17 @@ describe("the test files still in local mode", () => {
 
   it("never counts server/cloud-home.test.ts, which only names the entry and leaves with 2026-12-13-06", () => {
     expect(listed.has("server/cloud-home.test.ts")).toBe(false);
+  });
+});
+
+describe("the tests titled local mode", () => {
+  it("gain none: a test of a mode the server has no more is not written", () => {
+    expect(grownMixed(writing ? localTitlesNow() : LOCAL_TITLES, localTitlesNow()), "title the new test for what the server does, or delete it with its proofs").toEqual([]);
+  });
+
+  it("counts a describe or an it whose title says local mode, and no other mention", () => {
+    expect(localTitles(`describe("in local mode", () => { it("a local model", () => {}); it.each([1])("local mode: x", () => {}); });`)).toBe(2);
+    expect(localTitles(`// it("local mode", () => {})\nit("keeps a local model", () => {});`)).toBe(0);
   });
 });
 

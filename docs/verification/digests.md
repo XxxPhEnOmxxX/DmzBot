@@ -73,7 +73,7 @@ and the `PostToolUseFailure` hook registration. Last exercised 2026-10-13
 
 ## Replies with no recorded work
 
-Android and desktop omit empty receipts. Both mobile parsers stop at the
+The chat omits empty receipts. Its parser stops at the
 trailing `reply:` field, including when the reply contains ` · ` separators.
 Recorded tools, files, memory changes, truncation notices and unknown work
 sections remain visible; the stored digest is not deleted.
@@ -82,8 +82,6 @@ Regression checks:
 
 ```sh
 pnpm exec vitest run src/components/DigestChip.test.ts
-(cd ios && swift test --filter RoutineRunDigestTests)
-(cd android && ./gradlew :core:test --tests '*TurnDigestTest' --tests '*ChatPreferencesTest' :app:testDebugUnitTest --tests '*TranscriptPresentationTest')
 ```
 
 For the real desktop renderer, follow [the chat UI recipe](chat-ui.md), launching
@@ -92,8 +90,7 @@ and wait for settlement: the reply remains visible and the transcript contains
 no `[data-testid="digest-chip"]`. Repeat in a new disposable fixture with
 `--tool-calls '[{"name":"Bash","input":{"command":"echo hi"},"ok":true}]'`:
 the work receipt must now remain visible. Keep both wait results and DOM
-snapshots. Android's transcript suite opens a useful receipt after checking
-that the empty receipt is absent, and saves `digest-only-recorded-work.png`.
+snapshots.
 
 ## Boundaries
 

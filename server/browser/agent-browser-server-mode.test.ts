@@ -1,6 +1,6 @@
 // agent-browser is off in server mode (decisions.md#agent-browser-e-14-19): there the bots' browsers run only on the
 // Chrome engine, in the bot box. This file proves, by behaviour, that none of agent-browser's process-creating sites
-// starts a process in server mode, and that local mode still does. The ratchet in server/bot-box/every-bot-process.test.ts
+// starts a process in server mode (there is no local mode any more). The ratchet in server/bot-box/every-bot-process.test.ts
 // points here for each of these sites:
 //   server/browser-engine.ts (its commands, its version and `agent-browser install`)
 //   server/browser-runtime.ts (its MCP server)
@@ -73,24 +73,5 @@ describe("agent-browser in server mode", () => {
     await expect(sidecars.ensure("bot-a", spec, {} as Parameters<IdentitySidecars["ensure"]>[2])).rejects.toThrow(AgentBrowserOffError);
     expect(spawn).not.toHaveBeenCalled();
     expect(execFile).not.toHaveBeenCalled();
-  });
-});
-
-describe("agent-browser in local mode", () => {
-  beforeEach(() => { spawn.mockClear(); execFile.mockClear(); });
-
-  it("still runs its commands", async () => {
-    await closeBrowserSession(binary, env, 2_000);
-    expect(spawn).toHaveBeenCalled();
-  });
-
-  it("still starts its MCP server", async () => {
-    const runtime = new BrowserRuntime({ idleMs: 500 });
-    try {
-      await runtime.agentRpc("bot-a", spec, "tools/list", {}).catch(() => undefined);
-    } finally {
-      await runtime.closeAll();
-    }
-    expect(spawn).toHaveBeenCalled();
   });
 });

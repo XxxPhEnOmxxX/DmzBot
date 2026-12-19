@@ -12,6 +12,11 @@ import { RelayPorts } from "./browser-relay.ts";
 import { BrowserSteps, type StepCall, type StepContext } from "./browser-steps.ts";
 import { FakeRelay } from "./testing/fake-relay.ts";
 
+// The runtime's gates, lanes, idle close and recovery are engine-agnostic and still ship; these tests drive them through a
+// fake MCP child. The one guard that refuses an agent-browser child in server mode (proved unmocked in
+// browser/agent-browser-server-mode.test.ts) is the only thing lifted here.
+vi.mock("./browser/config.ts", async (original) => ({ ...await original<typeof import("./browser/config.ts")>(), assertAgentBrowserAllowed: () => undefined }));
+
 const runtimes: BrowserRuntime[] = [];
 function runtime(options: ConstructorParameters<typeof BrowserRuntime>[0] = {}) {
   const value = new BrowserRuntime({ requestTimeoutMs: 1_000, takeoverTimeoutMs: 100, idleMs: 1_000, ...options });

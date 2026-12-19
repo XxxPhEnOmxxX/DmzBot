@@ -1,6 +1,6 @@
 // In server mode, the fetches the 2026-12-14-24 puts behind the fixed blocks (a connected app's upload link, a mailbox's
 // autoconfig file, the clip link a video provider gives) and the mail connection never reach this machine, a private
-// network, or a redirect to them; in local mode they reach what they did before. Names resolve through a fake DNS, so no
+// network, or a redirect to them (the server has no other mode). Names resolve through a fake DNS, so no
 // test here leaves the machine; a fetch that would skip the fixed blocks lands on the global fetch, which is a spy.
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -54,7 +54,6 @@ afterEach(async () => {
 });
 
 const serverMode = () => vi.stubEnv("DMZ_MODE", "server");
-const localMode = () => vi.stubEnv("DMZ_MODE", "");
 
 /** A local HTTP server that counts what reaches it and answers with `answer`. */
 async function listening(answer: (port: number) => { status: number; location?: string }): Promise<{ url: string; port: number; reached: string[] }> {
@@ -104,12 +103,6 @@ describe("a connected app's upload link", () => {
     expect(storage.reached).toEqual(["PUT /upload"]);
     expect(globalFetch).not.toHaveBeenCalled();
   });
-
-  it("in local mode, goes out through the global fetch as before, never following a redirect", async () => {
-    localMode();
-    expect(await stageConnectorFiles(frame, staging("https://storage.acme.test/upload"))).toHaveProperty("frame");
-    expect(globalFetch).toHaveBeenCalledWith("https://storage.acme.test/upload", expect.objectContaining({ method: "PUT", redirect: "error" }));
-  });
 });
 
 describe("a mailbox's servers", () => {
@@ -130,11 +123,6 @@ describe("a mailbox's servers", () => {
     expect(globalFetch).not.toHaveBeenCalled();
   });
 
-  it("in local mode, the autoconfig file is fetched through the global fetch as before, never following a redirect", async () => {
-    localMode();
-    expect(await liveDiscoverDeps().fetchText("https://autoconfig.acme.test/mail/config-v1.1.xml")).toBe("ok");
-    expect(globalFetch.mock.calls.map(([url, init]) => [String(url), init?.redirect])).toEqual([["https://autoconfig.acme.test/mail/config-v1.1.xml", "error"]]);
-  });
 
   it("in server mode, IMAP and SMTP never connect to this machine or a private network, and connect to the address checked", async () => {
     serverMode();
@@ -146,13 +134,6 @@ describe("a mailbox's servers", () => {
       await expect(guard({ host, port: 993 }), host).rejects.toMatchObject({ code: "refused" });
     }
     await expect(guard({ host: "mail.acme.test", port: 993 })).resolves.toEqual({ host: "34.117.59.81", servername: "mail.acme.test" });
-  });
-
-  it("in local mode, IMAP and SMTP connect where the person says, as before", async () => {
-    localMode();
-    const { guard } = service();
-    await expect(guard({ host: LOOPBACK, port: 993 })).resolves.toEqual({ host: LOOPBACK });
-    await expect(guard({ host: "imap.acme.test", port: 993 })).resolves.toEqual({ host: "imap.acme.test" });
   });
 });
 
@@ -184,14 +165,5 @@ describe("the clip link a video provider gives", () => {
       expect(await download("gemini", GEMINI_FILE), storage).toEqual(expect.any(String));
       expect(globalFetch.mock.calls.map(([url]) => String(url)), storage).toEqual([GEMINI_FILE]);
     }
-  });
-
-  it("in local mode, is downloaded through the global fetch as before", async () => {
-    localMode();
-    expect(await download("xai", "https://clips.x.ai/clip-1.mp4")).toEqual({ mime: "video/mp4" });
-    expect(globalFetch.mock.calls.map(([url, init]) => [String(url), init?.redirect])).toEqual([["https://clips.x.ai/clip-1.mp4", "error"]]);
-    globalFetch.mockClear().mockImplementationOnce(async () => new Response(null, { status: 302, headers: { location: "https://storage.googleapis.com/clip-1" } }));
-    expect(await download("gemini", GEMINI_FILE)).toEqual({ mime: "video/mp4" });
-    expect(globalFetch.mock.calls.map(([url]) => String(url))).toEqual([GEMINI_FILE, "https://storage.googleapis.com/clip-1"]);
   });
 });
