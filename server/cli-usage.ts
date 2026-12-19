@@ -2,10 +2,8 @@ import { HEADLESS_VERBS } from "./headless/args.ts";
 
 export { HEADLESS_VERBS as HEADLESS_VERB_NAMES };
 
-/** Where a command line goes: `account status` (the server and the address others reach it at) and the other
- * classic commands to cli.ts, the headless verbs to headless/main.ts. */
+/** Where a command line goes: the headless verbs to headless/main.ts, the rest to cli.ts. */
 export function routeCli(argv: readonly string[]): { headless: boolean; argv: string[] } {
-  if (argv[0] === "account") return { headless: false, argv: argv[1] === "status" ? argv.slice(1) : ["--help"] };
   return { headless: HEADLESS_VERBS.has((argv[0] === "help" ? argv[1] : argv[0]) ?? ""), argv: [...argv] };
 }
 
@@ -43,47 +41,25 @@ export function usage(prefix = "dmzbot"): string {
   return USAGE.split("\n").map((line) => line.replace(/^(\s+)dmzbot(?= )/, `$1${prefix}`)).join("\n");
 }
 
-export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
+export const USAGE = `dmzbot — your team of AI bots
 
-  dmzbot                         set up once, then open your workspace
-  dmzbot setup [--data-dir DIR]
-  dmzbot start [the same options as serve]
-  dmzbot serve [--port 8799] [--data-dir DIR] [--label NAME]
-                    [--public-url https://host | --domain HOST] [--lan]
-  dmzbot --version
-  dmzbot account status
+  dmzbot serve [--port 8799] [--data-dir DIR] [--label NAME] [--public-url https://host]
+  dmzbot browser install [--with-deps] | status
   dmzbot sentinel [--data-dir DIR] [--out DIR] [--once] [--json]   (read-only health scan; see --help)
   dmzbot owner create --email ADDRESS | owner recover
   dmzbot identity audit verify
   dmzbot identity sessions revoke --all                 (after a restore)
   dmzbot config backups | restore NAME    (dated copies of the settings file; see --help)
-  dmzbot browser install [--with-deps] | status
+  dmzbot --version
 
-setup   choose AI access and optional phone access; keep existing bots and chats
-start   same as dmzbot: use your saved settings and open the workspace
-serve   starts the server without prompts
-account status: the running server
+serve   starts the server. It needs the https address people use, from --public-url or DMZ_PUBLIC_URL,
+        with your own proxy or tunnel in front of it.
 browser install: the bots' browser engine (agent-browser, pinned) into the
         data dir, and Chrome for Testing into the user's browser cache.
         --with-deps also installs
         the Linux libraries Chrome needs (run as root once). Then run
         browser install as the user running serve, from that user's home.
         status: what the current user and data directory have.
-
-Ways in (pick one; --lan can join any):
---public-url you already have HTTPS in front (cloudflared, Caddy, nginx):
-             the link uses that address, after checking it reaches this
-             server. http:// is accepted only for a private network address.
---lan        this network only, plain http: listens on this machine's
-             private addresses and answers nobody on the open internet
---domain     serve at https://HOST on your own domain: a pinned Caddy is
-             downloaded once and run alongside the server, and gets the
-             certificate itself. Point the domain's DNS at this machine and
-             open ports 80 and 443.
-
---no-open   do not open a browser window
---no-pair   skip the optional phone step in setup
---local     start locally this time, ignoring saved remote-access settings
 
 ${HEADLESS_USAGE}
 

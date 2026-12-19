@@ -1,74 +1,48 @@
-// `dmzbot` on the command line: run the server anywhere and pair devices to it.
+// `dmzbot` on the command line: run the server, and reach the commands an operator has in its container.
 //
-//   dmzbot setup [--data-dir ~/.dmzbot]
-//   dmzbot start [serve options]
-//   dmzbot serve [--port 8799] [--data-dir ~/.dmzbot] [--label "cab mini"]
-//                     [--public-url https://host] [--domain HOST] [--no-pair]
-//   dmzbot account status
+//   dmzbot serve [--port 8799] [--data-dir ~/.dmzbot] [--label "cab mini"] [--public-url https://host]
+//   dmzbot browser install [--with-deps] | status
 //   dmzbot run | send | wait | doctor | team apply | export | …
 //
 // This module only exports: dmzbot.ts runs main(), so bundling this file into other entries never runs it twice.
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 import { serverVersion } from "./environment.ts";
 import { CRASH_EXIT_CODE, crashed, restartLine, restartPolicy } from "./restart.ts";
-import { ensureCaddy, normalizeDomainOption, startCaddy, type RunningCaddy } from "./caddy.ts";
 import { runSentinelCli } from "./sentinel/cli.ts";
 import { runConfigCli } from "./config-cli.ts";
-import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
-import { routeCli, usage } from "./cli-usage.ts"; import { savedSessionHeaders } from "./headless/saved-servers.ts";
-import { normalizePhoneOrigin, runPhoneSetup } from "./cli-phone-setup.ts";
+import { routeCli, usage } from "./cli-usage.ts";
 import { cliCommand, cliPrefix } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
-import { checkReach, envPublicUrl, lanProblem, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
-import { lanUrl } from "./lan-address.ts";
 import { describeMs, serveReadyTimeoutMs } from "./headless/args.ts";
-import type { AppConfig } from "./config.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export interface CliOptions {
-  command: "setup" | "start" | "serve" | "status" | "browser" | "help" | "version";
+  command: "serve" | "browser" | "help" | "version";
   port: number;
   dataDir: string;
   label?: string;
   publicUrl?: string;
-  /** `serve --domain host`: HTTPS on your own domain through a managed Caddy. */
-  domain?: string;
-  /** `serve --lan`: every private address of this machine, plain http, each connection held to private ends. */
-  lan?: boolean;
-  pair: boolean;
-  /** `access list|add|remove` */
   /** `browser install [--with-deps]` */
   browserAction?: "install" | "status";
   withDeps?: boolean;
-  json: boolean;
-  /** Explicitly ignore saved remote access for this launch. */
-  local?: boolean;
-  open?: boolean;
-  guided?: boolean;
-  phone?: "ios" | "android";
 }
 
-const COMMANDS = ["setup", "start", "serve", "status", "browser", "help", "--help", "-h", "--version", "-v", "version"];
+const COMMANDS: Record<string, CliOptions["command"]> = {
+  serve: "serve", browser: "browser", help: "help", "--help": "help", "-h": "help", version: "version", "--version": "version", "-v": "version",
+};
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, homes: DataHomes = {}): CliOptions | { error: string } {
-  const implicitStart = !argv.length || (argv[0]!.startsWith("--") && argv[0] !== "--help" && argv[0] !== "--version");
-  const [command = "start", ...rest] = implicitStart ? ["start", ...argv] : argv;
-  if (!COMMANDS.includes(command)) {
-    return { error: `unknown command "${command}"` };
-  }
+  const [name = "help", ...rest] = argv;
+  if (!Object.hasOwn(COMMANDS, name)) return { error: `unknown command "${name}"` };
   const options: CliOptions = {
-    command: command === "--help" || command === "-h" ? "help" : command === "--version" || command === "-v" ? "version" : (command as CliOptions["command"]),
+    command: COMMANDS[name]!,
     port: Number(env.DMZ_PORT || 8799),
     dataDir: rest.includes("--data-dir") ? "" : defaultDataDir(env, homes.under, homes.realHome),
-    pair: true,
     withDeps: false,
-    json: false,
   };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
@@ -83,23 +57,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
       else if (arg === "--data-dir") options.dataDir = resolve(value());
       else if (arg === "--label") options.label = value();
       else if (arg === "--public-url") options.publicUrl = value().replace(/\/+$/, "");
-      else if (arg === "--lan") options.lan = true;
-      else if (arg === "--domain") {
-        const domain = normalizeDomainOption(value());
-        if (typeof domain !== "string") return domain;
-        options.domain = domain;
-      }
-      // Which phone will scan; only Android needs a different QR. `pair --phone` alone is a chat-only code for any phone.
-      else if (arg === "--phone") {
-        const kind = rest[i + 1]?.toLowerCase();
-        if (kind === "ios" || kind === "android") { options.phone = kind; i += 1; }
-        else return { error: "--phone takes ios or android" };
-      }
       else if (arg === "--help" || arg === "-h") options.command = "help";
-      else if (arg === "--no-pair") options.pair = false;
-      else if (arg === "--no-open") options.open = false;
-      else if (arg === "--local") options.local = true;
-      else if (arg === "--json") options.json = true;
       else if (options.command === "browser" && (arg === "install" || arg === "status")) options.browserAction = arg;
       else if (options.command === "browser" && arg === "--with-deps") options.withDeps = true;
       else return { error: `unknown argument "${arg}"` };
@@ -108,10 +66,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
     }
   }
   if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65_535) return { error: "--port must be 1-65535" };
-  const publicUrlRefusal = options.publicUrl ? publicUrlProblem(options.publicUrl) : null;
-  if (publicUrlRefusal) return { error: publicUrlRefusal };
-  if (options.domain && options.publicUrl) return { error: "--domain already gives the server its address; drop --public-url" };
-  if (options.local && (options.publicUrl || options.lan)) return { error: "--local cannot be combined with a remote-access option" };
+  if (options.publicUrl !== undefined && !(/^https:\/\//i.test(options.publicUrl) && URL.canParse(options.publicUrl))) {
+    return { error: "--public-url must be the https:// address people use" };
+  }
   if (options.command === "browser" && !options.browserAction) return { error: "browser needs an action: install or status" };
   return options;
 }
@@ -119,107 +76,26 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
 export interface CliIo {
   log(line: string): void;
   error(line: string): void;
-  ask(question: string): Promise<string>;
 }
 
 export function defaultIo(): CliIo {
-  return {
-    log: (line) => console.log(line),
-    error: (line) => console.error(line),
-    ask: async (question) => {
-      const rl = createInterface({ input: process.stdin, output: process.stdout });
-      try {
-        return await rl.question(question);
-      } finally {
-        rl.close();
-      }
-    },
-  };
+  return { log: (line) => console.log(line), error: (line) => console.error(line) };
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-async function api(port: number, path: string, init: { method?: string; body?: string } = {}): Promise<{ status: number; body: any }> {
+async function localJson(port: number, path: string): Promise<{ status: number; body: any }> {
   // x-dmzbot-cli names the tool in the activity log; on loopback it grants nothing.
-  const headers: Record<string, string> = { "content-type": "application/json", "x-dmzbot-cli": "1", ...(path.startsWith("/api/auth/") ? await savedSessionHeaders(`http://127.0.0.1:${port}`) : {}) };
-  const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: init.method, body: init.body, headers, signal: AbortSignal.timeout(3000) });
+  const res = await fetch(`http://127.0.0.1:${port}${path}`, { headers: { "x-dmzbot-cli": "1" }, signal: AbortSignal.timeout(3000) });
   const body: unknown = await res.json().catch(() => ({}));
   return { status: res.status, body };
 }
 
-
 async function serverUp(port: number, pid?: number): Promise<boolean> {
   try {
-    const { status, body } = await api(port, "/api/health");
+    const { status, body } = await localJson(port, "/api/health");
     return status === 200 && body?.app === "dmzbot" && (pid === undefined || body.pid === pid);
   } catch { return false; }
-}
-
-/** Never attach to another workspace just because it listens on the requested port. */
-export async function isWorkspaceRunning(options: CliOptions): Promise<boolean> {
-  try {
-    const { status, body } = await api(options.port, "/api/health");
-    if (status !== 200 || body?.app !== "dmzbot") return false;
-    const expected = readFileSync(join(options.dataDir, "environment-id"), "utf8").trim();
-    const descriptor = await api(options.port, "/.well-known/dmzbot/environment");
-    return /^[0-9a-f-]{36}$/i.test(expected) && descriptor.status === 200 && descriptor.body?.environmentId === expected;
-  } catch { return false; }
-}
-
-/** No shell commands, credentials or remote URLs go to the OS URL opener. */
-export async function openDashboard(port: number, env = process.env): Promise<boolean> {
-  if (env.SSH_CONNECTION || env.SSH_TTY || (process.platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY)) return false;
-  const url = `http://127.0.0.1:${port}`;
-  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "rundll32.exe" : "xdg-open";
-  const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
-  return new Promise((done) => {
-    const child = spawn(command, args, { stdio: "ignore", windowsHide: true });
-    const timer = setTimeout(() => { child.kill(); done(false); }, 3000);
-    child.once("error", () => { clearTimeout(timer); done(false); });
-    child.once("exit", (code) => { clearTimeout(timer); done(code === 0); });
-  });
-}
-
-/** Its public descriptor must identify this exact server; never sends a pairing code or credential. */
-export async function verifyPhoneEndpoint(port: number, origin: string): Promise<boolean> {
-  return Boolean(normalizePhoneOrigin(origin)) && (await checkReach(port, origin)).ok;
-}
-
-export function applyStartupPreferences(options: CliOptions, saved: AppConfig["cliStartup"]): CliOptions {
-  if (options.local) return { ...options, publicUrl: undefined, phone: undefined };
-  if (!saved || options.publicUrl) return options;
-  if (saved.access === "tunnel" || saved.access === "tailscale") {
-    throw new Error(`The saved phone access was a managed public address or a Tailscale share, which DmzBot doesn't offer. Run ${cliCommand("setup")} to choose another way in, or ${cliCommand("--local")} to start only on this computer.`);
-  }
-  if (saved.access === "public-url" && (!saved.publicUrl || !normalizePhoneOrigin(saved.publicUrl))) {
-    throw new Error(`The saved phone address is not a valid HTTPS origin. Run ${cliCommand("setup")} to correct it, or ${cliCommand("--local")} to start only on this computer.`);
-  }
-  return {
-    ...options,
-    publicUrl: saved.access === "public-url" ? saved.publicUrl : undefined,
-    phone: saved.access === "local" ? undefined : saved.phone,
-  };
-}
-
-function startupPreferences(options: CliOptions): NonNullable<AppConfig["cliStartup"]> {
-  const access = options.local ? "local" : options.publicUrl ? "public-url" : "local";
-  const publicUrl = access === "public-url" ? normalizePhoneOrigin(options.publicUrl!) : null;
-  if (access === "public-url" && !publicUrl) throw new Error("Use an HTTPS origin without a password, path or query for saved phone access. The address was not saved.");
-  return {
-    access,
-    ...(publicUrl ? { publicUrl } : {}),
-    ...(!options.local && options.phone ? { phone: options.phone } : {}),
-  };
-}
-
-export async function runStatus(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
-  const body: any = await fetch(`http://127.0.0.1:${options.port}/.well-known/dmzbot/environment`).then((r) => r.json()).catch(() => null);
-  if (body && options.json) io.log(JSON.stringify(body, null, 2));
-  if (!body) io.error(`No DmzBot server is running here. Start it: ${cliCommand("serve")}`);
-  if (body && !options.json) {
-    io.log(`Server "${body.label}"   running · DmzBot ${body.version} on ${body.platform}\n  Local        127.0.0.1:${options.port}`);
-  }
-  return body ? 0 : 1;
 }
 
 export async function runBrowser(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
@@ -277,17 +153,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     console.error(`something already answers on http://127.0.0.1:${options.port}; use --port for a second server`);
     return 1;
   }
-  let publicUrl = options.publicUrl ?? (options.local ? undefined : envPublicUrl(process.env, log));
-  let caddyBinary: string | null = null;
-  if (options.domain) {
-    try {
-      caddyBinary = await ensureCaddy({ dataDir: options.dataDir, log });
-    } catch (error) {
-      console.error(`--domain: ${message(error)}`);
-      return 1;
-    }
-    publicUrl = `https://${options.domain}`;
-  }
   const entry = serverEntry();
   if (!entry.staticDir) log("note: no built UI found next to the server; the API runs but browsers get no page (build with `pnpm exec vite build`)");
   const env: NodeJS.ProcessEnv = {
@@ -296,55 +161,21 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     DMZ_PORT: String(options.port),
     DMZ_WEBHOOK_PORT: process.env.DMZ_WEBHOOK_PORT || String(options.port + 1),
   };
-  if (options.local) delete env.DMZ_PUBLIC_URL;
   delete env.DMZ_CLI_OWNER_STDIN;
+  delete env.DMZ_LAN;
+  if (options.publicUrl) env.DMZ_PUBLIC_URL = options.publicUrl;
   if (entry.staticDir) env.DMZ_STATIC_DIR = entry.staticDir;
   if (entry.skillsDir && !process.env.DMZ_SKILLS_DIR) env.DMZ_SKILLS_DIR = entry.skillsDir;
   if (options.label && !process.env.DMZ_ENVIRONMENT_LABEL) env.DMZ_ENVIRONMENT_LABEL = options.label;
-  const lanRefusal = options.lan ? lanProblem() : null;
-  if (lanRefusal) log(lanRefusal);
-  if (options.lan && !lanRefusal) env.DMZ_LAN = "1";
-  else delete env.DMZ_LAN;
-  let logPath: string | undefined;
-  let logFd: number | undefined;
-  let startupCancelled = false;
-  const cancelStartup = () => { startupCancelled = true; };
-  process.on("SIGINT", cancelStartup);
-  process.on("SIGTERM", cancelStartup);
-  let child: ChildProcess;
-  try {
-    if (options.guided) {
-      const logsDir = join(options.dataDir, "logs");
-      mkdirSync(logsDir, { recursive: true, mode: 0o700 });
-      logPath = join(logsDir, `server-${Date.now()}-${process.pid}.log`);
-      logFd = openSync(logPath, "wx", 0o600);
-      log("\nStarting your workspace…");
-    }
-    if (startupCancelled) throw new SetupCancelled();
-    if (publicUrl) env.DMZ_PUBLIC_URL = publicUrl;
-    child = spawn(entry.command, entry.args, { env, stdio: ["ignore", logFd ?? "inherit", logFd ?? "inherit"], windowsHide: true });
-  } catch (error) {
-    if (error instanceof SetupCancelled) {
-      log("Startup cancelled. No server was started; your saved work is unchanged.");
-      return 130;
-    }
-    throw error;
-  } finally {
-    if (logFd !== undefined) closeSync(logFd);
-    process.removeListener("SIGINT", cancelStartup);
-    process.removeListener("SIGTERM", cancelStartup);
-  }
+  const child: ChildProcess = spawn(entry.command, entry.args, { env, stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
   let exited: number | null = null;
   const childExit = new Promise<number>((done) => {
     child.once("error", () => { exited = 1; done(1); });
     child.once("exit", (code, signal) => { exited = code ?? (signal === "SIGTERM" || signal === "SIGINT" ? 0 : crashed(null, signal) ? CRASH_EXIT_CODE : 1); done(exited); });
   });
-  let caddy: RunningCaddy | null = null;
   let stopping: Promise<void> | null = null;
   const stop = () => {
     stopping ??= (async () => {
-      // The edge stops accepting before the server it forwards to goes away.
-      if (caddy) await caddy.stop().catch(() => undefined);
       if (exited === null) {
         child.kill("SIGTERM");
         const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
@@ -365,52 +196,23 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       if (await serverUp(options.port, child.pid)) break;
     }
     if (exited !== null) {
-      if (exited !== 0) log(`DmzBot could not start.${logPath ? ` Details: ${logPath}` : " See the output above."}`);
+      if (exited !== 0) log("DmzBot could not start. See the output above.");
       return exited;
     }
     if (stopping) return await childExit;
     if (!(await serverUp(options.port, child.pid))) {
-      console.error(`DmzBot did not become ready within ${describeMs(readyTimeoutMs)}.${logPath ? ` Details: ${logPath}` : " See its output above."}`);
+      console.error(`DmzBot did not become ready within ${describeMs(readyTimeoutMs)}. See its output above.`);
       await stop();
       return 1;
     }
     ready = true; if (stopping || exited !== null) return await childExit;
-    if (options.domain && caddyBinary) {
-      try {
-        caddy = await startCaddy({ binary: caddyBinary, dataDir: options.dataDir, domain: options.domain, appPort: options.port, webhookPort: Number(env.DMZ_WEBHOOK_PORT), log });
-        log(`https: Caddy serves ${publicUrl} → http://127.0.0.1:${options.port}; it gets the certificate from Let's Encrypt once DNS for ${options.domain} points at this machine`);
-        void caddy.exited.then((code) => {
-          if (!stopping) log(`caddy: stopped (exit ${code ?? "signal"}); ${publicUrl} is no longer served. Stop and start the server again.`);
-        });
-      } catch (error) {
-        console.error(`--domain: ${message(error)}`);
-        await stop();
-        return 1;
-      }
-    }
-    const prefix = cliPrefix();
-    const described = await api(options.port, "/.well-known/dmzbot/environment").catch(() => null);
-    const route: Route | null = options.domain ? "domain" : publicUrl ? "public-url" : env.DMZ_LAN === "1" ? "lan" : null;
-    const origin = route === "lan" ? lanUrl(options.port, env) : publicUrl ?? null;
+    const described = await localJson(options.port, "/.well-known/dmzbot/environment").catch(() => null);
     log("");
     log(`DmzBot ${serverVersion()} · server "${described?.body?.label ?? options.label ?? "this machine"}"`);
-    if (options.guided) {
-      log("Your bots and conversations are saved automatically.");
-      log(`Details if you need help: ${logPath}`);
-      if (options.open !== false && !await openDashboard(options.port)) log(`Open http://127.0.0.1:${options.port} in a browser on this computer.`);
-    } else {
-      log(`data: ${options.dataDir}`);
-      log(describeBrowserEngine(browserEngineStatus({ dataDir: options.dataDir })));
-    }
-    const reach = route && origin && route !== "lan" ? await waitForReach(options.port, origin, route === "public-url" ? 3_000 : 15_000) : undefined;
-    if (route && origin) for (const line of reachLines(route, origin, options.port, prefix, reach)) log(line);
-    const interactive = process.stdout.isTTY === true;
-    if (!route) {
-      log("");
-      for (const line of noRouteLines(options.port, prefix)) log(line);
-    }
-    if (interactive && !options.guided) log("Stop with Ctrl+C");
-    if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI or phone setup: ${prefix} setup`);
+    log(`data: ${options.dataDir}`);
+    log(describeBrowserEngine(browserEngineStatus({ dataDir: options.dataDir })));
+    if (env.DMZ_PUBLIC_URL) log(`Address  ${env.DMZ_PUBLIC_URL}`);
+    if (process.stdout.isTTY === true) log("Stop with Ctrl+C");
     return await childExit;
   } finally {
     await stop();
@@ -419,76 +221,13 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   }
 }
 
-/** A server exiting with RESTART_EXIT_CODE is started again here at the same address, without a second pairing code. */
+/** A server exiting with RESTART_EXIT_CODE is started again here at the same address. */
 export async function serveUntilStopped(options: CliOptions, run: (options: CliOptions) => Promise<number> = runServe, now: () => number = Date.now): Promise<number> {
   const policy = restartPolicy(now);
-  let launch = options;
   for (;;) {
-    const code = await run(launch);
+    const code = await run(options);
     if (!policy.again(code)) return code;
     console.log(`\n${restartLine(code, policy.delayMs())}`); if (policy.delayMs() > 0) await new Promise((resume) => setTimeout(resume, policy.delayMs()));
-    launch = { ...options, pair: false, open: false };
-  }
-}
-
-/** Setup imports stay behind the data-dir override: config binds its paths when first imported. */
-export async function runOnboardingCommand(
-  options: CliOptions,
-  io: CliIo = defaultIo(),
-  startServer: (options: CliOptions) => Promise<number> = serveUntilStopped,
-  flow: { prompts?: SetupIo; phoneSetup?: typeof runPhoneSetup; running?: typeof isWorkspaceRunning; open?: typeof openDashboard } = {},
-): Promise<number> {
-  const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
-  if (options.command === "setup" && !interactive) {
-    io.error(`Setup needs an interactive terminal. Run ${cliCommand("setup")} in a terminal, or start unattended with ${cliCommand("serve")}.`);
-    return 1;
-  }
-  process.env.DMZ_DATA_DIR = options.dataDir;
-  if (options.command !== "setup" && await (flow.running ?? isWorkspaceRunning)(options)) {
-    if (options.local || options.publicUrl) {
-      io.error("This workspace is already running. Stop it before changing local or remote access; the current connection was not changed.");
-      return 1;
-    }
-    io.log(`Your workspace is already running: http://127.0.0.1:${options.port}`);
-    io.log("No second server was started. Your existing bots and conversations are unchanged.");
-    if (interactive && options.open !== false) await (flow.open ?? openDashboard)(options.port);
-    return 0;
-  }
-  const { runSetup, isSetupComplete, readCliStartup, saveCliStartup } = await import("./cli-setup.ts");
-  const prompts = flow.prompts ?? defaultSetupIo();
-  try {
-    if (options.command === "setup" || !(await isSetupComplete(options.dataDir))) {
-      if (!interactive) {
-        io.error(`No setup yet. Run ${cliCommand("setup")} in an interactive terminal first, or start unattended with ${cliCommand("serve")}.`);
-        return 1;
-      }
-      if (!(await runSetup({ dataDir: options.dataDir, port: options.port }))) {
-        io.log(`Setup cancelled. Run ${cliPrefix()} when you're ready.`);
-        return 130;
-      }
-    }
-    const saved = readCliStartup(options.dataDir);
-    // Only setup revisits the access choice; normal starts reuse consent and never turn a local session public.
-    let launch = options.command === "setup" ? options : applyStartupPreferences(options, saved);
-    if (interactive && options.pair && !options.local && (options.command === "setup" || !saved)) {
-      io.log("\nOne optional step: connect your phone. You can skip this and start chatting here.");
-      const result = await (flow.phoneSetup ?? runPhoneSetup)(launch, prompts);
-      launch = { ...result.options, phone: result.phone };
-      saveCliStartup(options.dataDir, startupPreferences(launch));
-    }
-    if (options.command === "setup") {
-      io.log(`\nAll set. Start with: ${cliPrefix()}`);
-      if (options.dataDir !== join(homedir(), ".dmzbot") || options.port !== 8799) {
-        io.log(`Use the same --data-dir (${options.dataDir}) and --port (${options.port}) options when starting.`);
-      }
-      return 0;
-    }
-    if (saved) io.log("\nWelcome back. Using your saved AI connection.");
-    return startServer({ ...launch, guided: interactive });
-  } catch (error) {
-    if (!(error instanceof SetupCancelled)) throw error;
-    io.log(`\nSetup stopped. Any AI setup already saved is kept; no server was started. Run ${cliCommand("setup")} to continue.`);
-    return 130;
   }
 }
 
@@ -504,13 +243,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
   process.env.DMZ_DATA_DIR = options.dataDir;
   switch (options.command) {
-    case "setup":
-    case "start":
-      return runOnboardingCommand(options);
     case "serve":
       return serveUntilStopped(options);
-    case "status":
-      return runStatus(options);
     case "version":
       console.log(serverVersion());
       return 0;

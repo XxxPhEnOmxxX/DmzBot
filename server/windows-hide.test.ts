@@ -73,7 +73,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "server/browser/desktop/policy.ts", match: "execFileSync(candidate", why: "bwrap sandbox policy probe, Linux" },
   { file: "server/browser/desktop/displays.ts", match: "spawn(xvnc", why: "Xvnc per-display server, Linux desktops only" },
   { file: "server/browser/desktop/displays.ts", match: "spawnProcess(file, args", why: "Xvnc per-display server, Linux desktops only" },
-  { file: "server/caddy.ts", match: 'spawnSync("tar"', why: "ensureCaddy refuses win32 before any download; the tar extraction is POSIX-only" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("rm"', why: "GNU rm probe, Linux-gated" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("nice"', why: "GNU coreutils, Linux" },
   { file: "server/host/conversation-folder-cleanup.ts", match: 'execFile("chmod"', why: "GNU coreutils, Linux" },

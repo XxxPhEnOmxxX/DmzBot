@@ -20,7 +20,7 @@ export const RESTART_SECTIONS: ReadonlySet<string> = new Set([
   "vpsIdle", "vps", "vpsServers", "box", // computers and their idle timers
   "signIn", // signed-in people are checked again
   "cacheKeepWarm", "threads", "postiz", // their own timers and queues
-  "customDomain", "cliStartup", // read when the server starts
+  "customDomain", // read when the server starts
 ]);
 /** features.* flags whose change closes something that is open (a viewer, a lent computer, a phone being watched). */
 const RESTART_FEATURES = ["browser", "sharedComputers"] as const;

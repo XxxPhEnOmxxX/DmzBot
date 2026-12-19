@@ -63,7 +63,7 @@ const DATA_FOLDERS: Readonly<Record<string, StorageCategory>> = {
   // config.ts EVENTS_DIR and NATIVE_DIR: each conversation's event log; checkpoints.ts; memory-journal.ts.
   events: "conversations", native: "conversations", checkpoints: "conversations", "memory-journal": "conversations",
   // Sign-ins and settings: providers (provider logins), people and people-connections (team-connections.ts), caddy
-  // (caddy.ts), ssh (vps-ssh.ts), the skills folders (index.ts, skill-library.ts, imported-skills.ts, skills-for-all-bots.ts), themes
+  // (of older builds), ssh (vps-ssh.ts), the skills folders (index.ts, skill-library.ts, imported-skills.ts, skills-for-all-bots.ts), themes
   // (themes/store.ts), org-library (org-library.ts), share (share.ts), usage (usage-ledger.ts), decisions and
   // admin-activity (decision-log.ts, admin-activity.ts: the audit log readDecisions reads), prompt-split (drivers/prompt-split.ts),
   // codex-instructions (drivers/codex-instructions.ts), local-vm-stops, skill-switch, hook-tokens (drivers/claude.ts),

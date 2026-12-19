@@ -2,62 +2,31 @@
 import { describe, expect, it } from "vitest";
 
 import { parseArgs } from "./cli.ts";
-import { noRouteLines, reachLines } from "./cli-reach.ts";
 import { HEADLESS_VERB_NAMES, routeCli, usage } from "./cli-usage.ts";
 
-const PLACEHOLDERS: Record<string, string> = {
-  "https://…": "https://bots.example.com", "<id>": "a1", ID: "a1", NAME: "kitchen", FILE: "team.yaml", EMAIL: "you@example.com",
-  HOST: "bots.example.com", DIR: "/tmp/dmz", N: "8800", CODE: "ABCD-EFGH-JKLM", BOT: "Chief", URL: "https://bots.example.com", "…": "",
-};
-
-/** Each `dmzbot …` a line prints, up to the end of the command (two spaces, a quote, a comma or the line's end). */
-function printedCommands(text: string): string[][] {
-  const found: string[][] = [];
-  for (const line of text.split("\n")) {
-    for (const match of line.matchAll(/(?:npx )?dmzbot((?: (?!dmzbot)[^\s,;()`'"]+)*)/g)) {
-      const words = match[1]!.trim().split(/\s+/).filter(Boolean).map((word) => PLACEHOLDERS[word] ?? word.replace(/[.:]$/, "")).filter(Boolean);
-      if (words.length && !/[[\]|]/.test(words.join(" "))) found.push(words);
-    }
-  }
-  return found;
-}
-
-function accepted(words: string[]): string | null {
-  const routed = routeCli(words);
-  if (routed.headless) return null;
-  const parsed = parseArgs(routed.argv, {});
-  return "error" in parsed ? parsed.error : null;
-}
-
 describe("printed commands", () => {
-  const outputs = [
-    noRouteLines(8799, "dmzbot").join("\n"),
-    reachLines("public-url", "https://bots.example.com", 8799, "dmzbot", { ok: false, kind: "unreachable", reason: "connection refused" }).join("\n"),
-  ];
-
-  it("finds the commands in what serve prints", () => {
-    const commands = outputs.flatMap(printedCommands);
-    expect(commands.map((words) => words[0])).toEqual(expect.arrayContaining(["serve"]));
-    for (const words of commands) expect([words.join(" "), accepted(words)]).toEqual([words.join(" "), null]);
-  });
-
-  it("every flag the usage text lists is one its command takes", () => {
+  it("every command and flag the usage text lists is one the CLI takes", () => {
     let command: string | null = null;
     const checked: string[] = [];
     for (const line of usage().split("\n")) {
       const head = /^ {2}dmzbot ([a-z][a-z-]*)/.exec(line);
       if (head) command = head[1]!;
       else if (!/^ {10,}/.test(line) || /^ {2}dmzbot -/.test(line)) command = null;
-      if (!command || HEADLESS_VERB_NAMES.has(command) || command === "sentinel") continue;
+      if (!command || routeCli([command]).headless || HEADLESS_VERB_NAMES.has(command) || ["sentinel", "config", "owner", "identity"].includes(command)) continue;
+      const action = command === "browser" ? ["install"] : [];
+      expect(parseArgs([command, ...action], {}), command).not.toHaveProperty("error");
       for (const [flag] of line.matchAll(/--[a-z][a-z-]*/g)) {
-        const bare = accepted([command, flag]);
-        const valued = accepted([command, flag, flag === "--public-url" ? "https://bots.example.com" : flag === "--port" ? "8800" : flag === "--ttl" ? "24h" : flag === "--phone" ? "ios" : "x"]);
-        const unknown = (error: string | null) => error !== null && error.includes("unknown argument");
-        expect([command, flag, unknown(bare) && unknown(valued)]).toEqual([command, flag, false]);
+        const value = flag === "--public-url" ? "https://bots.example.com" : flag === "--port" ? "8800" : "x";
+        const answers = [parseArgs([command, ...action, flag], {}), parseArgs([command, ...action, flag, value], {})];
+        expect([command, flag, answers.every((answer) => "error" in answer && answer.error.includes("unknown argument"))]).toEqual([command, flag, false]);
         checked.push(`${command} ${flag}`);
       }
     }
-    expect(checked).toEqual(expect.arrayContaining(["serve --lan", "serve --public-url"]));
+    expect(checked).toEqual(expect.arrayContaining(["serve --public-url", "serve --port", "browser --with-deps"]));
+  });
+
+  it("says nothing of the commands that are gone", () => {
+    expect(usage()).not.toMatch(/dmzbot (setup|start|service|account|pair)\b|--lan|--domain|--no-pair|--no-open|--local/);
   });
 
   it("says how to run the CLI without sending anyone to npm, which does not carry DmzBot", () => {
@@ -67,7 +36,6 @@ describe("printed commands", () => {
   });
 
   it("writes commands the way the CLI was started", () => {
-    expect(usage("npx dmzbot")).toContain("  npx dmzbot serve");
-    expect(noRouteLines(8799, "docker compose exec dmz dmzbot").join("\n")).toContain("docker compose exec dmz dmzbot serve --lan");
+    expect(usage("docker compose exec dmz dmzbot")).toContain("  docker compose exec dmz dmzbot serve");
   });
 });
