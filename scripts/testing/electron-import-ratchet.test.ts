@@ -18,7 +18,6 @@ const ALLOWED = {
     "app-frame-guard.mjs",
     "app-permissions.mjs",
     "screen-preview.cjs",
-    "update-source.mjs",
   ],
 };
 

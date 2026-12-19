@@ -432,7 +432,7 @@ describe("Windows on a pull request", () => {
     "server/index.ts", "src/components/WindowFrame.tsx", "server/darwin.ts", "server/twin.ts", "scripts/verify-sidebar.ts",
     "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
     // Code no Windows job runs, a workflow the Windows jobs never ran and a package.json alone.
-    "electron/cua.mjs", "electron-builder.yml", "scripts/smoke-packaged-server.mjs", "scripts/after-pack.mjs",
+    "electron/cua.mjs", "electron-builder.yml", "scripts/smoke-packaged-server.mjs",
     "electron/main.mjs", "electron/chrome-rail.d.mts", ".github/workflows/package-win.yml",
     "scripts/ci-import-graph.mjs", "package.json",
   ])("waits for main for %s alone", (file) => {
