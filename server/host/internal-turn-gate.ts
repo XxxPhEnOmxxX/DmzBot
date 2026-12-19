@@ -10,8 +10,8 @@ import { createBodyNeeds, type BodyNeedsDeps, type BodyTurn } from "./internal-b
 import { userError } from "../user-errors.ts";
 
 export interface InternalTurnGateDeps {
-  /** Server mode's people; null in local mode, where no turn is judged. */
-  people: { permissionsOf(key: string): ReadonlySet<Permission> | null } | null;
+  /** The server's people. */
+  people: { permissionsOf(key: string): ReadonlySet<Permission> | null };
   bot(id: string): OwnedBot | null | undefined;
   /** What the rules for a body read (internal-body-needs.ts). */
   body: Omit<BodyNeedsDeps, "section">;
@@ -25,7 +25,7 @@ export function agentPermissionRefusal(permission: Permission) {
 }
 
 export function createInternalTurnGate({ people, bot, body, readsRoom }: InternalTurnGateDeps) {
-  const turns = people && createTurnAuthority({
+  const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
     useOnly: new Set(EVERYDAY_PERMISSIONS),
@@ -35,7 +35,6 @@ export function createInternalTurnGate({ people, bot, body, readsRoom }: Interna
     /** Null to let the call through; else the body of its 403. The line's own permission is asked for first, and the body is
      * read only where the line leaves the rest to it. */
     async refusal(capability: BodyTurn, method: string, path: string, readBody: () => Promise<unknown>) {
-      if (!turns) return null;
       const line = internalRuleOf(method, path);
       const undeclared = { error: `no route: ${method} ${path}`, code: "route_undeclared" as const };
       // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
@@ -57,7 +56,7 @@ export function createInternalTurnGate({ people, bot, body, readsRoom }: Interna
       }
       return null;
     },
-    /** Whether the turn holds a permission, for a route that leaves out what it may not read. Always, in local mode. */
-    holds: (capability: BodyTurn) => (permission: Permission): boolean => !turns || turns.mayTurn(capability, permission).ok,
+    /** Whether the turn holds a permission, for a route that leaves out what it may not read. */
+    holds: (capability: BodyTurn) => (permission: Permission): boolean => turns.mayTurn(capability, permission).ok,
   };
 }
