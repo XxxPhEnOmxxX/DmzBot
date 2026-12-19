@@ -88,7 +88,7 @@ beforeEach(() => {
   forgetSharedSession();
   requests = [];
   phoneApps = [];
-  session = { kind: "loopback", trust: "owner" };
+  session = { kind: "session", id: "s0", label: "Ada's Mac", expiresAt: 0 };
   sessions = [];
   openCodes = ["p1"];
   botRows = [];
@@ -170,7 +170,7 @@ async function render(over: Partial<SettingsShell["ctx"]> = {}, shellOver: Parti
 
 describe("the Devices page", () => {
   it("shows the paired-phone computer name on this computer when Advanced is enabled", async () => {
-    session = { kind: "loopback", trust: "owner" };
+    session = { kind: "session", id: "s0", label: "Ada's Mac", expiresAt: 0 };
     companion = { ...companion, routes: { wifi: off, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } }, tailnetShare: { on: true, origin: "https://ada.tail1.ts.net:8799", https: true, problem: null } };
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const path = new URL(String(input), "http://127.0.0.1").pathname;

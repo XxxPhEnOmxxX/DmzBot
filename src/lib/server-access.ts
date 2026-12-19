@@ -1,20 +1,21 @@
 import { useEffect, useState } from "react";
 
 import { readMembership } from "./membership";
-import { isOwnerOrAdmin, type SessionState } from "./session";
+import type { SessionState } from "./session";
 import { readSharedSessionState } from "./shared-session";
+import { serverGrants } from "./use-permission";
 import { api } from "@/state/api";
 
 /**
- * Security: only the owner on its own machine or an admin session may manage who signs in and which devices pair; a
- * chat-only session must not even see the offer.
+ * Security: only someone who manages the server (server.manage, as /api/identity/me says) may manage who signs in and
+ * which devices pair; anyone else must not even see the offer.
  */
 export function canPairDevices(state: SessionState | null): boolean {
-  return isOwnerOrAdmin(state);
+  return state?.kind === "session" && serverGrants("server.manage");
 }
 
 export function pairingBlockedReason(state: SessionState | null): "chat-only" | null {
-  return state?.kind === "session" && !state.scopes.includes("admin") ? "chat-only" : null;
+  return state?.kind === "session" && !serverGrants("server.manage") ? "chat-only" : null;
 }
 
 /** Who is asking here and whether this place makes pairing codes at all (an organization's Admin may sign people in

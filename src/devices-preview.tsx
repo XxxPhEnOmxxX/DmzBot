@@ -190,7 +190,7 @@ const botRows = !full || botMode === "none" ? [] : botMode === "unknown" ? [
 ];
 const ANSWERS: Record<string, unknown> = {
   "/api/computers/bots": { now, rows: botRows },
-  "/api/auth/session": { kind: "loopback", trust: "owner" },
+  "/api/auth/session": { kind: "session", id: "s1", label: "Ada’s MacBook Pro", expiresAt: 0 },
   "/api/auth/sessions": { sessions, current: null },
   "/api/phones": { phones: full ? [{ key: "k1", registration: { installId: "i1", name: "Ada’s iPhone 16", platform: "ios", appVersion: "2.4.0", timeZone: "UTC", capabilities: { calendar: true, reminders: true, location: true } }, registeredAt: now - 9e8, seen: now - MIN, lastUsedAt: null, online: true, busy: false }] : [] },
   "/api/auth/pairing": { id: "p1", code: "7KQ2-M9XD-H4TP", expiresAt: now + 10 * MIN, url: "http://ada-macbook.tail4c2e.ts.net:8799/pair#code=7KQ2-M9XD-H4TP", hint: null },

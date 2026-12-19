@@ -10,7 +10,7 @@ vi.mock("@/state/store", async (original) => {
   return { ...store, api: vi.fn(async () => ({})), useStore: () => ({ state: store.initialState, dispatch: vi.fn() }) };
 });
 vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
-  kind: "session", id: "s1", label: "Alice's laptop", scopes: ["client"], expiresAt: 1, reactor: "p_alice",
+  kind: "session", id: "s1", label: "Alice's laptop", expiresAt: 1, reactor: "p_alice",
 }))));
 const { setLocale } = await import("@/lib/i18n");
 const { ReactionChips } = await import("./Reactions");

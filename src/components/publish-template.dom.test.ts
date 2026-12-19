@@ -24,8 +24,9 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 vi.mock("@/lib/session", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/session")>(),
-  readSessionState: async () => ({ kind: "loopback" }),
+  readSessionState: async () => ({ kind: "session", id: "s", label: "", expiresAt: 0 }),
 }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, readAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.advanced }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null, MascotAvatar: () => null }));

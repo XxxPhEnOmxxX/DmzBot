@@ -12,7 +12,7 @@ import { ApprovalCard } from "./ApprovalCard";
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  vi.spyOn(session, "readSessionState").mockResolvedValue({ kind: "loopback" });
+  vi.spyOn(session, "readSessionState").mockResolvedValue({ kind: "session", id: "s", label: "", expiresAt: 0 });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

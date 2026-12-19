@@ -16,9 +16,9 @@ export function reactorOf(state: SessionState | null): string | null {
 }
 
 /** The id on this viewer's own lines where several people use the server, so the chat names everyone else's; null
- * where nobody else does. The person at this computer has no session but still gets one. */
+ * where nobody else does. */
 export function speakerOf(state: SessionState | null): string | null {
-  if (!state || (state.kind !== "session" && state.kind !== "loopback")) return null;
+  if (state?.kind !== "session") return null;
   return state.speaker ?? null;
 }
 
