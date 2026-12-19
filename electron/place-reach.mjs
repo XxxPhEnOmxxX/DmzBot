@@ -1,6 +1,6 @@
 // Why a computer or server saved by hand can't be used right now, as one code the rail, the Devices row and the
 // Connection check all word alike. Only what a check really saw: a cause it did not see stays the plain "can't reach".
-import { isLoopbackHost } from "./server-address.mjs";
+import { isLoopbackHost } from "../shared/server-address.mjs";
 import { inTailscaleRange, isTailnetName } from "./tailnet.mjs";
 
 const hostOf = (origin) => {

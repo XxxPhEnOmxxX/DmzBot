@@ -2,7 +2,7 @@
 // identity it carries, and the link it opens.
 import { createHash } from "node:crypto";
 
-export { launcherLink, validAppId } from "../app-link.mjs";
+export { launcherLink, validAppId } from "../../shared/app-link.mjs";
 
 export const FOLDER_NAME = "DmzBot Apps";
 export const HOST_BUNDLE_ID = "com.dmzbot.app";

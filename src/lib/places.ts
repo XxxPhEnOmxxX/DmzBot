@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { RailPlace, RailState } from "../../electron/cloud-rail.mjs";
+import type { RailPlace, RailState } from "../types/desktop-bridge";
 import { t } from "@/lib/i18n";
 
 const NONE: RailState = { places: [], add: { cloud: false, link: false, address: false } };

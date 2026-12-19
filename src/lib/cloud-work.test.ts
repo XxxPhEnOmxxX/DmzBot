@@ -5,10 +5,10 @@ import { ChatErrorBanner, chatErrorShape } from "@/components/ChatErrorBanner";
 import { homeScreenText } from "@/components/HomeScreen";
 import { setLocale, t } from "@/lib/i18n";
 import en from "@/locales/en.json";
-import { OPERATION_GRACE_MS } from "../../electron/cloud-operation.mjs";
+import { OPERATION_GRACE_MS } from "../../shared/cloud-operation.mjs";
 import { cloudWorkLine, cloudWorkNow, cloudWorkText, cloudWorkTitle, cloudWorkWhen, endCloudWork, setCloudWork } from "./cloud-work";
 
-// While an operation of the Admin's own has the person's Cloud down (electron/cloud-operation.mjs), every place that would say
+// While an operation of the Admin's own has the person's Cloud down (shared/cloud-operation.mjs), every place that would say
 // "can't be reached" says what is happening and when it is back, in plain words, with nothing to press.
 const MINUTE = 60_000, AT = Date.parse("2026-11-25T03:10:00Z");
 const update = { kind: "update", since: AT - 40_000, until: AT + 17 * MINUTE, expectedAt: AT + 2 * MINUTE };

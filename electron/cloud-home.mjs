@@ -1,6 +1,6 @@
 // A pairing code lives in main-process memory for one navigation: never persisted, never sent to a renderer, only in a link's hash.
 import environments from "./environments.cjs";
-import { parseCloudOperation } from "./cloud-operation.mjs";
+import { parseCloudOperation } from "../shared/cloud-operation.mjs";
 import nativeText from "./native-text.cjs";
 
 const { englishText } = nativeText;

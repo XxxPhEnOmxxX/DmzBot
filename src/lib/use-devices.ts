@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../types/desktop-bridge";
 import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
 import { desktopAppVersion } from "./app-links";

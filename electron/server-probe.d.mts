@@ -1,4 +1,4 @@
-import type { ServerInputProblem, ServerTransport } from "./server-address.mjs";
+import type { ServerInputProblem, ServerTransport } from "../shared/server-address.mjs";
 
 export type ServerProbeProblem = ServerInputProblem | "unreachable" | "dns" | "certificate" | "notDmzBot" | "desktopApp" | "loopback" | "localNetwork"
   | "desktopAppTailnet" | "tailscaleOff" | "otherTailnet" | "tailnetBlocked" | "tailnetSilent";
