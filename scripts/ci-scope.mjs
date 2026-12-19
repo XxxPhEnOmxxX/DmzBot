@@ -9,17 +9,16 @@ import { CODE, importGraph } from "./ci-import-graph.mjs";
 // name the vitest job's parts: "linux-tests", "host-tests" (Windows, and macOS
 // where the event runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
-  "build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "cloudflared-linux-arm64",
+  "build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "cloudflared-linux-arm64",
   "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box",
 ];
 
-// The server imports Electron and renderer modules, and the macOS smokes run
-// the packaged server inside Electron, so a server change and a desktop change
-// can affect the same checks, except the Linux package: building the installer
-// takes longer than any shard, so a server change leaves it to full-ci and the
+// The server imports Electron and renderer modules, so a server change and a
+// desktop change can affect the same checks, except the Linux package: building
+// the installer takes longer than any shard, so a server change leaves it to full-ci and the
 // full lane.
 const SERVER_CHECKS = [
-  "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
+  "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server",
   "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
 const DESKTOP_CHECKS = [...SERVER_CHECKS, "package-linux"];
@@ -227,7 +226,7 @@ export const VITEST_SUBSETS = {
 };
 
 /** Renderer files that also run outside the renderer: the server imports
- * them, or the macOS app-frame smoke bundles them. ci-scope.test.ts holds this
+ * them, or the sealed app frame test bundles them. ci-scope.test.ts holds this
  * equal to the import graph. The language packs are left out, though the
  * server reads their "server." lines: a change to English runs every Linux test,
  * and one to another language runs every test that reads it (the locale tests). */
@@ -272,13 +271,13 @@ export function areaOf(file) {
 
 export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort() };
 
-/** A push to main and a merge group: the build, every test file on Linux and the Windows shards, the macOS smokes and
+/** A push to main and a merge group: the build, every test file on Linux and the Windows shards and
  * the Linux checks no longer than a shard. The macOS shards, the Windows CUA smoke, the Linux package, the browser driver
  * and the ARM installer run in the full lane only: nightly, manual runs and the release lane. */
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
-    "behavior-evals", "browser-identity", "build", "electron-smokes", "host-tests", "linux-tests", "packaged-server",
+    "behavior-evals", "browser-identity", "build", "host-tests", "linux-tests", "packaged-server",
     "ui-smoke",
   ],
 };
@@ -325,7 +324,7 @@ export const JOB_TESTS = {
 /** Jobs a change selects only when it touches a file the job's tests load (`reach`, from the import graph), not for any
  * server change. The browser driver loads about a fifth of the server. Browser identity and the evals start the server
  * (scripts/control-dmz.ts, evals/live/live-server.ts), so the graph reaches nearly all of it; they skip only the rest.
- * The other jobs that run on a server change (the packaged app, the macOS smokes, the open-source edition, the
+ * The other jobs that run on a server change (the packaged app, the open-source edition, the
  * renderer smoke) start the whole server. */
 export const IMPORT_SCOPED_JOBS = {
   // `docker build --target runtime`: the runtime stage copies nothing from the repository but these.
@@ -481,7 +480,7 @@ export function selectPushScope(files, show) {
 // and only a couple of test blocks are macOS-only, so a PR runs the suite on
 // Linux, and on Windows only when its change can break Windows (windowsReason);
 // a push to main and a merge group run Linux and Windows. The full lane adds
-// macOS. A PR that can affect the macOS smokes still runs them.
+// macOS.
 export const ALL_OS = ["macos-latest", "ubuntu-latest", "windows-latest"];
 export const LINUX_OS = ["ubuntu-latest"];
 export const WINDOWS_OS = ["ubuntu-latest", "windows-latest"];
@@ -497,7 +496,7 @@ export function laneOf(event) {
 }
 
 /** The checks that take a macOS runner besides the macOS vitest shards. */
-export const MACOS_CHECKS = ["electron-smokes"];
+export const MACOS_CHECKS = [];
 
 /** A scope and its platforms with no macOS job: what DmzBot's private repository runs while its CI_MACOS variable is
  * not "on", since GitHub Free bills a macOS minute at about ten Linux minutes (docs/ci.md). */

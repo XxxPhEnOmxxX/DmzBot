@@ -1941,3 +1941,7 @@ AssertionError: expected 'about:srcdoc' to be 'cross-origin' // Object.is equali
 - Controle da ponte: a página-hospedeira define `window.ogb` por script (sem preload). Câmera e microfone falsos por `AGENT_BROWSER_ARGS`, como o smoke. O #3 compara o sandbox com o literal e o primeiro caso afirma o literal `default-src 'none'`.
 - R2 resolvido: `resolveAgentBrowserBinary` (`server/browser-engine.ts`) não chama `agentBrowserOff()`. R3 resolvido: o agent-browser 0.45.0 tem `mouse move/down/up`.
 - Observação para depois (todo o `ui-smoke`, não só este caso, lida no código e não vista no CI): `agentBrowserOff()` devolve sempre `true`, então `ensureChrome` não instala o Chrome for Testing e um runner limpo usa o Chrome do sistema.
+
+### Etapa 2, commit 2: CI sem o `electron-smokes` (19/12)
+
+Saem o job (com o smoke de permissões do desktop e o de frames, reposto no commit 1), a perna dele no `gate`, `MAIN_SCOPE`, `SERVER_CHECKS`, `SELECTABLE_JOBS` e `MACOS_CHECKS` (agora `[]`). `smoke-app-permissions.mjs` e `smoke-app-frames.mjs` ficam no repositório, sem chamador (exec-passo-6). Vermelho antes (expectativas mudadas, código igual): `ci-workflow` + `ci-scope`, `Tests  32 failed | 264 passed (296)`, entre eles `gives a PR no macOS job besides the vitest shards` e `drops the macOS shards from a scope`. Verde: `ci-workflow`, `ci-scope`, `ci-linux-lanes`, `verification-docs` e `comment-history`, 306/306.

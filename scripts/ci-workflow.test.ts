@@ -9,7 +9,7 @@ import { ciOutputs, JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.
 import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
-const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "bot-box"];
+const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "bot-box"];
 /** Which runs start at all on this private repository: the nightly run and pushes to main only while their repository
  * variable is "on" (docs/ci.md, DmzBot on GitHub Free). */
 const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on')";
@@ -116,25 +116,22 @@ describe("CI concurrency", () => {
     expect(units["timeout-minutes"]).toBe(5);
     // Once per platform's full run, and beside the locale tests, never once per shard.
     expect(units.if).toBe("matrix.node_tests");
-    // Browser jobs keep one job per platform, and the packaged server one per platform without the macOS smokes.
+    // Browser jobs keep one job per platform, and the packaged server one per platform ci-scope names.
     expect(workflow.jobs["browser-identity"].strategy.matrix.os).toBe("${{ fromJSON(needs.static.outputs.vitest_os) }}");
     expect(workflow.jobs["browser-driver"].strategy.matrix.os).toBe("${{ fromJSON(needs.static.outputs.vitest_os) }}");
     expect(workflow.jobs["packaged-server"].strategy.matrix.os).toBe("${{ fromJSON(needs.static.outputs.packaged_server_os) }}");
   });
 
-  it("runs the packaged server smoke on Linux alone, and the macOS job no longer starts a server", () => {
+  it("runs the packaged server smoke on Linux alone", () => {
     // The server mode with its bot box only comes up on Linux (14-28), so no Windows or macOS copy of the smoke remains.
     expect(ciOutputs({ checks: [] }, ["macos-latest", "ubuntu-latest", "windows-latest"]).packaged_server_os).toEqual(["ubuntu-latest"]);
-    const smokes = workflow.jobs["electron-smokes"].steps.map((step: { run?: string }) => step.run ?? "");
-    expect(smokes.filter((run: string) => /test:packaged-server|smoke-approval-modes/.test(run))).toEqual([]);
-    expect(workflow.jobs["electron-smokes"].name).not.toContain("packaged server");
   });
 
-  it("keeps each PR to one macOS job", () => {
+  it("gives a PR no macOS job besides the vitest shards", () => {
     const macosJobs = Object.entries(workflow.jobs as Record<string, { "runs-on": string; strategy?: { matrix?: { os?: unknown } } }>)
       .filter(([, job]) => job["runs-on"] === "macos-latest" || JSON.stringify(job.strategy?.matrix?.os ?? "").includes("macos"))
       .map(([name]) => name);
-    expect(macosJobs.sort()).toEqual(["electron-smokes"]);
+    expect(macosJobs.sort()).toEqual([]);
   });
 
   it("checks delegated approval modes on the receipt's work thread, not the selected sibling", () => {

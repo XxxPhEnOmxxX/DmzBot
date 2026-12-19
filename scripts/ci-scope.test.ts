@@ -22,8 +22,8 @@ const ALL = ["macos-latest", "ubuntu-latest", "windows-latest"];
 const PR = ["ubuntu-latest", "windows-latest"];
 const LINUX = ["ubuntu-latest"];
 const MAIN = ["ubuntu-latest", "windows-latest"];
-const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "browser-driver", "bot-box"];
-const DESKTOP_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box"];
+const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity", "browser-driver", "bot-box"];
+const DESKTOP_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box"];
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -72,8 +72,8 @@ function outputs(text: string) {
 const packaged = (_oses: string[]) => ["ubuntu-latest"];
 const everything = (oses: string[]) => ({ jobs: SELECTABLE_JOBS, vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: build ? ["build"] : [], vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
-/** What a push to main and a merge group run: Linux's and Windows' shards, the macOS smokes and the short Linux checks. */
-const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity"];
+/** What a push to main and a merge group run: Linux's and Windows' shards and the short Linux checks. */
+const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity"];
 const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(MAIN) });
 
 describe("vitest matrix", () => {
@@ -332,7 +332,7 @@ describe("CI outputs", () => {
     expect(new Set(windows.map((entry: { os: string }) => entry.os))).toEqual(new Set(["macos-latest", "windows-latest"]));
   });
 
-  it("runs Linux's and Windows' every shard, the macOS smokes and the short Linux checks for main", () => {
+  it("runs Linux's and Windows' every shard and the short Linux checks for main", () => {
     const out = ciOutputs(MAIN_SCOPE, MAIN);
     expect(out).toEqual(mainLane());
     expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual([...Array(12).fill("ubuntu-latest"), ...Array(8).fill("windows-latest")]);
@@ -613,7 +613,7 @@ describe("jobs that load only part of the server", () => {
     expect(reached("server/index.ts")).toEqual(["browser-identity", "behavior-evals"]);
     const scope = selectCiScope(["server/index.ts"], { reach });
     expect(scope.checks).not.toContain("browser-driver");
-    for (const job of ["build", "linux-tests", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "behavior-evals"]) {
+    for (const job of ["build", "linux-tests", "packaged-server", "ui-smoke", "browser-identity", "behavior-evals"]) {
       expect(scope.checks, job).toContain(job);
     }
   });
@@ -1214,12 +1214,12 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
 describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
   // A private repository on GitHub Free pays a macOS minute about ten times a Linux one (docs/ci.md), so ci.yml passes
   // the CI_MACOS repository variable, "off" unless it is set, and ci-scope then selects no macOS job.
-  it("drops the macOS smokes and the macOS shards from a scope", () => {
-    expect(MACOS_CHECKS).toEqual(["electron-smokes"]);
+  it("drops the macOS shards from a scope", () => {
+    expect(MACOS_CHECKS).toEqual([]);
     const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
-    expect(scope).toEqual({ areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "electron-smokes") });
+    expect(scope).toEqual(FULL_SCOPE);
     expect(oses).toEqual(PR);
-    expect(withoutMacos(MAIN_SCOPE, MAIN)).toEqual({ scope: { ...MAIN_SCOPE, checks: MAIN_SCOPE.checks.filter((check) => check !== "electron-smokes") }, oses: MAIN });
+    expect(withoutMacos(MAIN_SCOPE, MAIN)).toEqual({ scope: MAIN_SCOPE, oses: MAIN });
   });
 
   it.each(["schedule", "workflow_dispatch"])("runs the full lane on Linux and Windows only for %s", (event) => {
@@ -1227,12 +1227,11 @@ describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
     const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off" });
     const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
     expect(output).toEqual(ciOutputs(scope, oses));
-    expect(output.jobs).not.toContain("electron-smokes");
     expect(output.vitest_os).toEqual(PR);
     expect(output.vitest_matrix.include.some((entry: { os: string }) => entry.os === "macos-latest")).toBe(false);
   });
 
-  it("leaves the macOS smokes out of a server pull request", () => {
+  it("keeps a server pull request on Linux", () => {
     const source = "server/original.ts";
     const { directory, git, base } = fixture(source);
     git("rm", "--quiet", "--", source);
@@ -1240,7 +1239,7 @@ describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
     const { output, stderr } = run(directory, "pull_request", {
       pull_request: { base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } },
     }, { DMZ_CI_MACOS: "off" });
-    expect(output).toEqual({ jobs: SERVER_JOBS.filter((job) => job !== "electron-smokes"), vitest_os: LINUX, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(LINUX) });
+    expect(output).toEqual({ jobs: SERVER_JOBS, vitest_os: LINUX, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(LINUX) });
     expect(stderr).toBe("");
   });
 
@@ -1266,7 +1265,6 @@ describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
     expect(output.vitest_os).toEqual(LINUX);
     expect(output.packaged_server_os).toEqual(LINUX);
     expect(output.jobs).not.toContain("windows-cua");
-    expect(output.jobs).not.toContain("electron-smokes");
     expect(output.vitest_matrix.include.every((entry: { os: string }) => entry.os === "ubuntu-latest")).toBe(true);
   });
 });
