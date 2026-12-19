@@ -48,8 +48,6 @@ const ALLOWED = {
     "server-address.mjs",
     "startup-screen.mjs",
     "system-tray.mjs",
-    "tailnet.mjs",
-    "tailscale-check.mjs",
     "talk-panel.mjs",
     "talk-session.mjs",
     "update-source.mjs",
