@@ -23,7 +23,6 @@ const PR = ["ubuntu-latest", "windows-latest"];
 const LINUX = ["ubuntu-latest"];
 const MAIN = ["ubuntu-latest", "windows-latest"];
 const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity", "browser-driver", "bot-box"];
-const DESKTOP_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box"];
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -190,14 +189,13 @@ describe("CI path scope", () => {
     expect(selectCiScope([file])).toEqual({ areas: ["server"], checks: checks("server") });
   });
 
-  it.each([["electron/cua.mjs"], ["electron/shared-computer-access.mjs"], ["electron/capabilities.cjs"], ["electron/screen-status.mjs"]])(
-    "runs the Windows computer-control smokes too for %j, which they start as the installed app does", (file) => {
-      expect(selectCiScope([file])).toEqual({ areas: ["windows-computer-control"], checks: checks("server", "windows-computer-control") });
-      expect(selectCiScope([file]).checks).toContain("windows-cua");
+  it.each([["electron/cua.mjs"], ["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["rail.html"]])(
+    "treats %j, which no area names any more, as a change that can affect anything", (file) => {
+      expect(selectCiScope([file])).toEqual(FULL_SCOPE);
     });
 
-  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"]])("runs the server's checks and the Linux package for the desktop's %j", (file) => {
-    expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: [...checks("server"), "package-linux"].sort() });
+  it("runs the renderer's checks for the web app's own page", () => {
+    expect(selectCiScope(["index.html"])).toEqual({ areas: ["web"], checks: ["build", "ui-smoke", "web-tests"] });
   });
 
   it("runs nothing beyond static, which validates them, for the announcements file, its schema and pictures", () => {
@@ -331,17 +329,20 @@ describe("CI outputs", () => {
     expect(out).toEqual(mainLane());
     expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual([...Array(12).fill("ubuntu-latest"), ...Array(8).fill("windows-latest")]);
     expect(out.packaged_server_os).toEqual(LINUX);
-    for (const job of ["windows-cua", "package-linux", "browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
+    for (const job of ["browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
     expect(MAIN_SCOPE.checks.every((check) => FULL_SCOPE.checks.includes(check))).toBe(true);
+  });
+
+  it("has no Linux package and no Windows computer-control job", () => {
+    expect(SELECTABLE_JOBS.filter((job) => job === "package-linux" || job === "windows-cua")).toEqual([]);
   });
 
   it("leaves every Windows job out where the run's platforms leave Windows out", () => {
     const out = ciOutputs(FULL_SCOPE, LINUX);
-    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "windows-cua"));
+    expect(out.jobs).toEqual(SELECTABLE_JOBS);
     expect(out.vitest_matrix).toEqual(vitestMatrix(LINUX));
     expect(out.packaged_server_os).toEqual(LINUX);
     expect(out.vitest_os).toEqual(LINUX);
-    expect(ciOutputs(FULL_SCOPE, WINDOWS_OS).jobs).toContain("windows-cua");
     expect(LINUX_OS).toEqual(LINUX);
     expect(WINDOWS_OS).toEqual(PR);
   });
@@ -417,12 +418,12 @@ describe("Windows on a pull request", () => {
   });
 
   it.each([
-    "build/installer.nsh", "electron-builder.yml", "dmzbot.ps1", "scripts/build-cua-win.mjs", "electron/cua-windows-isolation.mjs",
+    "build/installer.nsh", "dmzbot.ps1", "scripts/build-cua-win.mjs", "electron/cua-windows-isolation.mjs",
     "scripts/smoke-cua-win-embedded.mjs", "server/win32-paths.ts", "server/shell/windows.ts", "server/foo.win32.test.ts",
     "pnpm-lock.yaml", "pnpm-workspace.yaml", ".gitattributes", "vite.config.ts",
     "third_party/browser/agent-browser-windows-stdio.patch", ".github/workflows/ci.yml", "scripts/ci-scope.mjs",
     "scripts/testing/host-e2e.ts", "scripts/testing/vitest-shard-weights.json", "server/testing/host-timeout.ts",
-    "scripts/bundle-server.mjs", "scripts/smoke-packaged-server.mjs", "scripts/after-pack.mjs", ...Object.keys(HOST_E2E),
+    "scripts/bundle-server.mjs", ...Object.keys(HOST_E2E),
   ])("runs for %s", (file) => {
     expect(reason(["src/App.tsx", file])).toBe(file);
   });
@@ -430,7 +431,8 @@ describe("Windows on a pull request", () => {
   it.each([
     "server/index.ts", "src/components/WindowFrame.tsx", "server/darwin.ts", "server/twin.ts", "scripts/verify-sidebar.ts",
     "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
-    // The desktop app's other code, a workflow the Windows jobs do not run, the macOS smokes and a package.json alone.
+    // Code no Windows job runs, a workflow the Windows jobs never ran and a package.json alone.
+    "electron/cua.mjs", "electron-builder.yml", "scripts/smoke-packaged-server.mjs", "scripts/after-pack.mjs",
     "electron/main.mjs", "electron/chrome-rail.d.mts", ".github/workflows/package-win.yml", "scripts/smoke-approval-modes.cjs",
     "scripts/ci-import-graph.mjs", "package.json",
   ])("waits for main for %s alone", (file) => {
@@ -470,14 +472,9 @@ describe("Windows on a pull request", () => {
     ])).toBeNull();
   });
 
-  it("runs for the Electron modules that start computer control, which the Windows CUA smoke runs", () => {
-    expect(reason(["electron/cua.mjs"])).toBe("electron/cua.mjs");
-    expect(reason(["electron/paced-typing.mjs"])).toBe("electron/paced-typing.mjs");
-  });
-
   it("reads the lines only when no label or path decided, and runs Windows when they cannot be read", () => {
     const unread = () => { throw new Error("diff too large"); };
-    expect(windowsReason({ files: ["electron-builder.yml"], lines: unread })).toBe("electron-builder.yml");
+    expect(windowsReason({ files: ["pnpm-lock.yaml"], lines: unread })).toBe("pnpm-lock.yaml");
     expect(windowsReason({ files: ["server/index.ts"], lines: unread })).toBe("a change whose lines could not be read (diff too large)");
   });
 });
@@ -609,14 +606,6 @@ describe("jobs that load only part of the server", () => {
     for (const job of ["build", "linux-tests", "packaged-server", "ui-smoke", "behavior-evals"]) {
       expect(scope.checks, job).toContain(job);
     }
-  });
-
-  it("builds the Linux package for the desktop app, its packaging and full-ci, not for a server change alone", () => {
-    const packages = (...files: string[]) => selectCiScope(files, { reach }).checks.includes("package-linux");
-    for (const file of ["server/index.ts", "shared/activity.ts", "deploy/install.sh", "Dockerfile", "src/App.tsx"]) expect(packages(file), file).toBe(false);
-    for (const file of ["electron/main.cjs", "electron/cua.cjs", "build/icon.png", "electron-builder.yml", "pnpm-lock.yaml", "scripts/bundle-server.mjs", "scripts/verify-linux-package.mjs", ".github/workflows/ci.yml"]) expect(packages(file), file).toBe(true);
-    expect(packages("server/index.ts", "electron/main.cjs")).toBe(true);
-    expect(FULL_SCOPE.checks).toContain("package-linux");
   });
 
   it("runs behavior evals for a file only its typecheck reads, through a type-only import", () => {
@@ -1041,7 +1030,6 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
   }
 
   const serverJobs = (oses: string[]) => ({ jobs: SERVER_JOBS, vitest_os: oses, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(oses, { lane: "pr" }) });
-  const desktopJobs = (oses: string[]) => ({ ...serverJobs(oses), jobs: DESKTOP_JOBS });
 
   it("runs the Windows jobs for a changed line that names Windows, and says why", async () => {
     const { directory, payload } = serverChange('if (process.platform === "win32") quote();\n');
@@ -1059,9 +1047,9 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     expect(stderr).toBe("");
   });
 
-  it("runs the Windows jobs for the desktop app's installer", async () => {
-    const { directory, payload } = serverChange("app\n", "electron-builder.yml");
-    expect((await runPullRequest(directory, payload)).output).toEqual(desktopJobs(PR));
+  it("runs the Windows jobs for a path that names Windows", async () => {
+    const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
+    expect((await runPullRequest(directory, payload)).output).toEqual(serverJobs(PR));
   });
 
   it("runs the Windows jobs for the label the pull request has now, so a re-run after labelling runs them", async () => {
@@ -1156,10 +1144,10 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     const off = { DMZ_CI_WINDOWS: "off" };
 
     it("runs a change that can break Windows on Linux only, and says to verify Windows locally and why", async () => {
-      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
       const { output, stdout, stderr } = await runPullRequest(directory, payload, off);
-      expect(output).toEqual(desktopJobs(LINUX));
-      expect(stdout).toContain("CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (electron-builder.yml)");
+      expect(output).toEqual(serverJobs(LINUX));
+      expect(stdout).toContain("CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (server/win32-paths.ts)");
       expect(stderr).toBe("");
     });
 
@@ -1177,7 +1165,6 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
         const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
         const { scope, oses } = withoutWindows(FULL_SCOPE, PR);
         expect(output).toEqual(ciOutputs(scope, oses));
-        expect(output.jobs).not.toContain("windows-cua");
         expect(output.vitest_os).toEqual(LINUX);
         expect(stdout).toContain(`verify Windows locally (the "${FULL_CI_LABEL}" label)`);
       } finally {
@@ -1186,20 +1173,20 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     });
 
     it("tells a draft that can break Windows to verify it locally before it is marked ready", async () => {
-      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
       const api = await fakeLabelsApi([], 200, true);
       try {
         const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
         expect(output).toEqual({ ...ciOutputs(DRAFT_SCOPE, LINUX), draft: true });
-        expect(stdout).toContain("verify Windows locally (electron-builder.yml)");
+        expect(stdout).toContain("verify Windows locally (server/win32-paths.ts)");
       } finally {
         await api.close();
       }
     });
 
     it("keeps the Windows jobs while the variable is on", async () => {
-      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
-      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(desktopJobs(PR));
+      const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
+      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(serverJobs(PR));
     });
   });
 });
@@ -1243,10 +1230,10 @@ describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
 });
 
 describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
-  it("drops the Windows CUA smoke and the Windows platform from a scope", () => {
-    expect(WINDOWS_CHECKS).toEqual(["windows-cua"]);
+  it("drops the Windows platform from a scope", () => {
+    expect(WINDOWS_CHECKS).toEqual([]);
     expect(withoutWindows(FULL_SCOPE, ALL)).toEqual({
-      scope: { areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "windows-cua") },
+      scope: FULL_SCOPE,
       oses: ["macos-latest", "ubuntu-latest"],
     });
   });
@@ -1257,7 +1244,6 @@ describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
     const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off", DMZ_CI_WINDOWS: "off" });
     expect(output.vitest_os).toEqual(LINUX);
     expect(output.packaged_server_os).toEqual(LINUX);
-    expect(output.jobs).not.toContain("windows-cua");
     expect(output.vitest_matrix.include.every((entry: { os: string }) => entry.os === "ubuntu-latest")).toBe(true);
   });
 });

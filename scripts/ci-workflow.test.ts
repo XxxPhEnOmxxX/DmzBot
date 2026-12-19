@@ -9,7 +9,7 @@ import { ciOutputs, JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.
 import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
-const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "bot-box"];
+const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "bot-box"];
 /** Which runs start at all on this private repository: the nightly run and pushes to main only while their repository
  * variable is "on" (docs/ci.md, DmzBot on GitHub Free). */
 const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on')";
@@ -441,13 +441,11 @@ describe("CI concurrency", () => {
         pinned += 1;
       }
     }
-    expect(pinned).toBeGreaterThan(80);
+    expect(pinned).toBeGreaterThan(70);
   });
 
-  it("gives the build and the Linux package the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
-    for (const id of ["build", "package-linux"]) {
-      expect(workflow.jobs[id].env?.NODE_OPTIONS, id).toBe("--max-old-space-size=4096");
-    }
+  it("gives the build the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
+    expect(workflow.jobs.build.env?.NODE_OPTIONS).toBe("--max-old-space-size=4096");
   });
 });
 

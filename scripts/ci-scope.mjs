@@ -9,20 +9,16 @@ import { CODE, importGraph } from "./ci-import-graph.mjs";
 // name the vitest job's parts: "linux-tests", "host-tests" (Windows, and macOS
 // where the event runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
-  "build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "cloudflared-linux-arm64",
-  "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box",
+  "build", "vitest", "behavior-evals", "packaged-server", "cloudflared-linux-arm64",
+  "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
 
-// The server imports Electron and renderer modules, so a server change and a
-// desktop change can affect the same checks, except the Linux package: building
-// the installer takes longer than any shard, so a server change leaves it to full-ci and the
-// full lane.
+// What a server change can affect.
 const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server",
   "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
-const DESKTOP_CHECKS = [...SERVER_CHECKS, "package-linux"];
-const EVERY_CHECK = [...DESKTOP_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
+const EVERY_CHECK = [...SERVER_CHECKS, "cloudflared-linux-arm64"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -35,9 +31,6 @@ export const AREA_CHECKS = {
   // A test runs in the shards and in any job that names it (JOB_TESTS), nowhere else: no other code loads a test file.
   "script-tests": ["linux-tests", "host-tests"],
   server: SERVER_CHECKS,
-  desktop: DESKTOP_CHECKS,
-  // The Windows CUA job starts these the way the installed app does, then lends the PC's screen through them.
-  "windows-computer-control": [...DESKTOP_CHECKS, "windows-cua"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],
@@ -244,10 +237,8 @@ const AREAS = [
   [/^(?:apps\/)?docs\//, "docs"],
   [/^scripts\/.+\.test\.[cm]?[jt]sx?$/, "script-tests"],
   [/^src\/locales\/(?:(?!en\.json$)[^/]+\.json|[^/]+\.test\.ts)$/, "locales"],
-  [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
+  [/^(?:src|public)\/|^index\.html$|^[^/]+-preview\.html$/, "web"],
   [/^(?:server|shared|packages\/phone-protocol|evals|skills|deploy)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
-  [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
-  [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html)$/, "desktop"],
   [/^announcements\//, "announcements"],
 ];
 
@@ -263,7 +254,7 @@ export function areaOf(file) {
 export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort() };
 
 /** A push to main and a merge group: the build, every test file on Linux and the Windows shards and
- * the Linux checks no longer than a shard. The macOS shards, the Windows CUA smoke, the Linux package, the browser driver
+ * the Linux checks no longer than a shard. The macOS shards, the browser driver
  * and the ARM installer run in the full lane only: nightly, manual runs and the release lane. */
 export const MAIN_SCOPE = {
   areas: ["main"],
@@ -375,18 +366,17 @@ export const DRAFT_SCOPE = { areas: ["draft"], checks: [] };
 export const WINDOWS_LABEL = "windows";
 
 /** Paths whose change can break Windows first: Windows by name (outside .github/, whose other workflows the Windows
- * jobs never run), the installer and its native parts, the dependencies, the scripts that build or package the app and
- * the packaged server smoke the Windows jobs run, and what decides how the Windows shards run. The rest of the desktop
- * app (electron/), the macOS-only smokes and package.json without a lockfile change run Windows on main; a changed line
- * of Windows code in them still runs it here (WINDOWS_TEXT). */
+ * jobs never run), the dependencies, the scripts that build the app, and what decides how the Windows shards run.
+ * A package.json without a lockfile change runs Windows on main; a changed line of Windows code still runs it here
+ * (WINDOWS_TEXT). */
 export const WINDOWS_PATH = new RegExp([
   String.raw`^(?!\.github/)(?:.*[/._-])?(?:win|win32|win64|windows|nsis|powershell|pwsh)(?:[/._-]|$)`,
   String.raw`\.(?:ps1|psm1|psd1|cmd|bat|exe|msi|nsh|nsi)$`,
-  String.raw`^(?:build|third_party)/`,
-  String.raw`^(?:electron-builder\.yml|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.gitattributes|vite\.config\.ts)$`,
+  String.raw`^third_party/`,
+  String.raw`^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.gitattributes|vite\.config\.ts)$`,
   String.raw`^\.github/workflows/ci\.yml$|^scripts/ci-scope\.mjs$`,
   String.raw`^scripts/testing/(?:host-e2e\.ts|duration-sequencer\.ts|vitest-shard-weights\.json|ci-retry-[^/]+)$|^server/testing/host-timeout\.ts$`,
-  String.raw`^scripts/(?:build|bundle|package|after-pack|stage)[^/]*$|^scripts/smoke-packaged-server\.mjs$`,
+  String.raw`^scripts/(?:build|bundle|package|stage)[^/]*$`,
 ].join("|"), "i");
 
 /** Code that behaves differently on Windows: its platform name, path module, shells, executables and environment
@@ -416,8 +406,7 @@ export function codeOfLine(text, file = "") {
  * an e2e file the Windows shards also run (`hostE2e`), or a changed line in `lines` (`git diff -U0` of its code). */
 export function windowsReason({ files, labels = [], hostE2e = [], lines = () => [] }) {
   if (labels.includes(WINDOWS_LABEL)) return `the "${WINDOWS_LABEL}" label`;
-  // The Electron modules that start computer control run on Windows in the Windows CUA smoke, which needs the Windows jobs.
-  const file = files.find((path) => WINDOWS_PATH.test(path) || areaOf(path) === "windows-computer-control" || hostE2e.includes(path));
+  const file = files.find((path) => WINDOWS_PATH.test(path) || hostE2e.includes(path));
   if (file) return file;
   let changed;
   try {
@@ -500,7 +489,7 @@ export function withoutMacos(scope, oses) {
 
 /** The checks that take a Windows runner besides the Windows vitest shards, packaged server smoke, browser identity and
  * browser driver, which follow the platforms. */
-export const WINDOWS_CHECKS = ["windows-cua"];
+export const WINDOWS_CHECKS = [];
 
 /** A scope and its platforms with no Windows job: what DmzBot's private repository runs while its CI_WINDOWS variable
  * is not "on", since its maintainer verifies Windows on their own Windows machine (docs/changes/pull-requests.md). */
@@ -592,8 +581,7 @@ export function ciOutputs({ checks }, oses, { lane = "main", skip = [] } = {}) {
       });
     }
   }
-  const jobs = SELECTABLE_JOBS.filter((job) => (job === "vitest" ? include.length > 0
-    : job === "windows-cua" ? checks.includes(job) && oses.includes("windows-latest") : checks.includes(job)));
+  const jobs = SELECTABLE_JOBS.filter((job) => (job === "vitest" ? include.length > 0 : checks.includes(job)));
   return {
     jobs,
     vitest_os: oses,

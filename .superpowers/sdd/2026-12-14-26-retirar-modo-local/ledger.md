@@ -2091,3 +2091,13 @@ Saem o job (com o smoke de permissões do desktop e o de frames, reposto no comm
 - Visto fora do escopo, para o 6.11 (não mexido): `docs/ci.md` ainda cita o job `control-plane` (não existe), `companion/` e o composio broker na área `server`, o "packaged server" entre os jobs de Windows, e não lista `desktop.e2e` no browser driver.
 - **6.7 (só conferência):** `git grep -nEi "electron|\.exe|nsis|smartscreen|windows" -- .github/workflows/release.yml docs/releasing.md` acha só a linha que diz que não há instalador Windows. `release-ci.test.ts` 49/49. Sem commit.
 - Correção do commit 1 (19/12): o caso do `ci-workflow.test.ts` escrevia o nome da variável dos testes de tela, e o `ui-e2e-ratchet` passava a contar o arquivo como teste de tela (vermelho visto: `expected [ 'scripts/ci-workflow.test.ts' ] to deeply equal []`). Passa a escolher os passos pelo nome. `vitest run scripts/` antes do merge: 1275 passam, 86 pulam, 10 falham em arquivos não tocados (8 de `deploy-update-podman` e `update-runner`, que recusam rodar como root nesta VM; `desktop-removed-ratchet` e `fixture-mode-ratchet`, iguais à base).
+
+### Etapa 2, commit 3: CI sem `windows-cua` e sem `package-linux` (19/12)
+
+Sobre a p4b45 publicada (`11b9b8f597`, PR #160), juntada antes (`f62a42bf31`). Conflitos, os dois previstos: o ledger (os dois acrescentaram no fim; ficou o arquivo da p4b45 inteiro mais a seção 6.6/6.7) e uma linha de `ci-scope.test.ts` (os dois cortes). Nenhum arquivo fora da lista da tarefa além do ledger.
+
+- Saem os dois jobs, as pernas do `gate`, as áreas `desktop` e `windows-computer-control`, `DESKTOP_CHECKS`; `index.html` passa a `web`; `electron/`, `build/`, `electron-builder.yml` e `rail.html` caem em `everything`; `WINDOWS_PATH` sem `build/`, `electron-builder.yml`, `after-pack` e `smoke-packaged-server.mjs` (`third_party/` fica: existe); `WINDOWS_CHECKS = []`.
+- Vermelho antes: `ci-workflow` + `ci-scope`, `Tests  13 failed | 277 passed (290)`.
+- O piso de ações fixadas por SHA caiu de 80 para 70 (76 hoje, todas fixadas; visto `expected 76 to be greater than 80`).
+- Verde: `ci-workflow`, `ci-scope`, `ci-linux-lanes`, `verification-docs`, `comment-history`, `duration-sequencer`, `ui-e2e-ratchet`, `host-e2e`.
+- Ficam para a exec-passo-6 (sem chamador no CI): `build:cua:*`, `smoke:cua-*`, `package:linux:offline`, `verify-linux-package.mjs`, `smoke-deb-upgrade.mjs`, `smoke-browser-bundle.mjs`, `smoke-linux-package.mjs`.
