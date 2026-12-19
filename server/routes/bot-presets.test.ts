@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { createPresetStore, type OrgInstallStatus } from "../presets.ts";
-import { memberBotCreateViolation, requiredScope } from "../request-auth.ts";
+import { memberBotCreateViolation } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { parsePackageDocument } from "../../shared/package-format.ts";
 import { createBotPresetRoutes } from "./bot-presets.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -67,9 +68,9 @@ describe("/api/bot-presets through the route table", () => {
   });
 
   it("is for admins only, like the New bot defaults, and so is creating a bot from a preset", () => {
-    expect(requiredScope("GET", "/api/bot-presets")).toBe("admin");
-    expect(requiredScope("DELETE", "/api/bot-presets/p1")).toBe("admin");
+    expect(routeRule("GET", "/api/bot-presets")).toBe("bots.manage");
+    expect(routeRule("DELETE", "/api/bot-presets/p1")).toBe("bots.manage");
     expect(memberBotCreateViolation({ name: "Sky", preset: "p1" }), "a Team Cloud member's own new bot takes no preset").toBe("preset");
-    expect(requiredScope("POST", "/api/teams/export")).toBe("admin");
+    expect(routeRule("POST", "/api/teams/export")).toBe("server.manage");
   });
 });

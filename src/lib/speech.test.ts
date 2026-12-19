@@ -4,7 +4,7 @@ import type { ConfigStatus } from "@/state/store";
 import { cacheDesktopCapabilities, initialDesktopCapabilities } from "./desktop";
 import { createEndpointer, fishSpeech } from "./fish-speech";
 import { t } from "./i18n";
-import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, listenKeyId, fishListeningReady, listensHere, missingListenKey, recordsClips, scribeChosen, speechBridge } from "./speech";
+import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, listenKeyId, fishListeningReady, listensHere, missingListenKey, recordsClips, scribeChosen, speechBridge, stopListening } from "./speech";
 
 const withDictation = (dictation: DesktopCapabilities["dictation"]): DesktopCapabilities =>
   ({ ...initialDesktopCapabilities(), dictation });
@@ -32,7 +32,16 @@ describe("speechBridge", () => {
     expect(speechBridge(null)).toBe(ogb);
   });
 
-  it("is nothing in a browser", () => {
+  it("is the page's own listener in a browser that can record, and nothing where it cannot", () => {
+    vi.stubGlobal("window", { isSecureContext: true });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => {} } });
+    cacheDesktopCapabilities(initialDesktopCapabilities());
+    expect(speechBridge(null)).toBe(fishSpeech);
+    expect(recordsClips(speechBridge(null))).toBe(true);
+    expect(() => stopListening()).not.toThrow();
+  });
+
+  it("is nothing in a browser that cannot record", () => {
     vi.stubGlobal("window", {});
     expect(speechBridge(null)).toBeUndefined();
   });
@@ -106,6 +115,13 @@ describe("manual recording cap", () => {
 });
 
 describe("listening readiness", () => {
+  it("lets the server's hearing flag decide when it is a boolean", () => {
+    expect(fishListeningReady({ hearing: true } as unknown as ConfigStatus)).toBe(true);
+    expect(fishListeningReady({ hearing: false, savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus)).toBe(false);
+    expect(listensHere(withDictation(FISH), { hearing: true } as unknown as ConfigStatus)).toBe(true);
+    expect(missingListenKey(withDictation(FISH), { hearing: false } as unknown as ConfigStatus)).toBe("fish");
+  });
+
   it("needs a saved Fish Audio key to listen through Fish Audio", () => {
     expect(fishListeningReady(savedFish)).toBe(true);
     expect(fishListeningReady(null)).toBe(false);

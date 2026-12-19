@@ -20,11 +20,9 @@ DmzBot turns agent CLIs into a messaging-style workspace. The harness normalizes
 ## Computers and tools
 
 - Local computer control with explicit opt-in and approval boundaries on supported hosts; Ubuntu currently fails closed under an input-safety hold
-- Isolated Local VM desktops through Docker or Podman
 - Hosted Boat cloud computers
 - A self-hosted Linux VPS backend over Docker's SSH transport
 - Live previews and in-app desktop takeover where the backend supports it
-- USB Android control through the Phone Harness skill
 - Connected apps through Composio, including multiple labeled accounts per toolkit
 
 ## Automation
@@ -38,7 +36,6 @@ DmzBot turns agent CLIs into a messaging-style workspace. The harness normalizes
 
 - Spoken replies and per-bot voices through ElevenLabs, Fish Audio, built-in Mac or Windows voices, or Chatterbox
 - Dictation and half-duplex call mode: native on macOS, through Fish Audio speech-to-text on Windows and Linux
-- Paired iOS companion with chat, approvals, search, transcript controls, and opt-in computer viewing
 
 ## Desktop experience
 
@@ -48,5 +45,5 @@ DmzBot turns agent CLIs into a messaging-style workspace. The harness normalizes
 - Manual updates: install each new Windows installer yourself
 
 <Callout type="info" title="Platform differences are intentional">
-  macOS has the broadest native integration. On Ubuntu, DmzBot runs from source, with chat, preview, and Local VM. Windows installers are not yet signed, and the iOS companion keeps sensitive workspace configuration on the computer.
+  macOS has the broadest native integration. On Ubuntu, DmzBot runs from source, with chat and preview. Windows installers are not yet signed.
 </Callout>

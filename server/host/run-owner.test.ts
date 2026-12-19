@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RequestAuth } from "../request-auth.ts";
-import { ownerTestSession } from "../testing/session.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 import { arrivalDecision, createRunOwners, mayJoinRun, mayRemoveQueued, mayRetry, mayStop, routeRunOwners, runActorOf, type RunOwnersDeps } from "./run-owner.ts";
 
 const PRIYA = "p_priyapriyapriyapriyapr";
@@ -124,10 +124,11 @@ describe("a route built without the rule", () => {
 describe("who counts as managing a run", () => {
   const session = (permissions: readonly string[], scopes: readonly string[]) => ({ kind: "session", scopes, session: { id: "s" }, principal: { permissions: new Set(permissions) } }) as never;
 
-  it("is whoever holds bots.manage in server mode, and the admin scope in local mode", () => {
+  it("is whoever holds bots.manage; the admin scope and the other permissions do not count", () => {
     expect(runActorOf(session(["bots.manage"], ["client"]), () => PRIYA)).toEqual({ person: PRIYA, admin: true });
     expect(runActorOf(session(["server.manage"], ["admin", "client"]), () => PRIYA)).toEqual({ person: PRIYA, admin: false });
-    expect(runActorOf({ kind: "session", scopes: ["admin"], session: { id: "s" } } as never, () => TOM)).toEqual({ person: TOM, admin: true });
-    expect(runActorOf({ kind: "session", scopes: ["client"], session: { id: "s" } } as never, () => TOM)).toEqual({ person: TOM, admin: false });
+    expect(runActorOf({ kind: "session", scopes: ["admin"], session: { id: "s" } } as never, () => TOM)).toEqual({ person: TOM, admin: false });
+    expect(runActorOf(ownerTestSession(), () => TOM)).toEqual({ person: TOM, admin: true });
+    expect(runActorOf(testSession({ permissions: [] }), () => TOM)).toEqual({ person: TOM, admin: false });
   });
 });

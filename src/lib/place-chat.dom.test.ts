@@ -6,7 +6,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StoreProvider, useStore } from "@/state/store";
-import { PlaceChatKeeper } from "@/components/PlacedBotMenu";
+import { PlaceChatKeeper } from "@/components/PlaceChatKeeper";
 import { openPlaceBot, openPlacedBotThere, placedWords, resetPlaceChatForTest } from "./place-chat";
 import { resetPlacesTogetherForTest, usePlacesTogether } from "./places-together";
 import { liveReplies, resetLiveReplies } from "@/state/live-reply";

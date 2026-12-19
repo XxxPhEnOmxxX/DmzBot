@@ -247,7 +247,7 @@ const AREAS = [
   [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
   [/^(?:server|shared|packages\/phone-protocol|evals|skills|deploy)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
   [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
-  [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
+  [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html)$/, "desktop"],
   [/^announcements\//, "announcements"],
 ];
 
@@ -297,7 +297,7 @@ export const JOB_TESTS = {
     "server/browser/saved-login.e2e.test.ts", "server/browser/sign-in-code.e2e.test.ts",
     "scripts/testing/app-frame-sealed-ui.e2e.test.ts",
   ],
-  "browser-identity": ["scripts/testing/browser-identity.e2e.test.ts", "scripts/testing/browser-passkey.e2e.test.ts"],
+  "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [
     "server/browser/cdp/s4-", "server/browser/checklist.e2e", "server/browser/passkey-wall.e2e", "server/browser/viewers/viewers.e2e",
     "server/browser/viewers/stream-v2.e2e", "server/browser/desktop/desktop.e2e",

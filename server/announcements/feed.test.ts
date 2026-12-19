@@ -138,7 +138,7 @@ describe("GET /api/announcements", () => {
   it("answers with the cards, and is open to every signed-in page", async () => {
     const { announcementRoutes, ANNOUNCEMENTS_PATH } = await import("../routes/announcements.ts");
     const { PASS } = await import("../routes/table.ts");
-    const { requiredScope } = await import("../request-auth.ts");
+    const { routeRule } = await import("../testing/route-rule.ts");
     const sent: Array<{ status: number; body: unknown }> = [];
     const json = ((_res: unknown, status: number, body: unknown) => { sent.push({ status, body }); }) as never;
     const context = (method: string, path: string) => ({ req: {} as never, res: {} as never, url: new URL(`http://x${path}`), path, method, auth: {} as never, json, readBody: (async () => ({})) as never });
@@ -147,7 +147,7 @@ describe("GET /api/announcements", () => {
     expect(sent[0]).toEqual({ status: 200, body: { cards: [], disabled: true } });
     await announcementRoutes(context("POST", ANNOUNCEMENTS_PATH));
     expect(sent[1]!.status).toBe(405);
-    expect(requiredScope("GET", ANNOUNCEMENTS_PATH)).toBe("client");
-    expect(requiredScope("POST", ANNOUNCEMENTS_PATH)).toBe("admin");
+    expect(routeRule("GET", ANNOUNCEMENTS_PATH)).toBe("base");
+    expect(routeRule("POST", ANNOUNCEMENTS_PATH)).toBeNull();
   });
 });

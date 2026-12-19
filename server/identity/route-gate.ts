@@ -20,8 +20,10 @@ const TABLE = createRouteTable(ROUTE_PERMISSIONS);
 /** Whether a path is one the entry covers (the method aside); the ratchet asks it of each line against the routes of the code. */
 export const routeMatches = (entry: RouteEntry, path: string): boolean => TABLE.covers(entry, path);
 
-/** The entry that rules a request, or null when the table does not know it. */
-export const findRoute = (method: string, path: string): RouteEntry | null => TABLE.find(method, path);
+/** The entry that rules a request, or null when the table does not know it.
+ * Security: a handler may decode its path (`/api/skill-burgers/x%2Fruns` is `x/runs` to it), so the table reads an encoded
+ * slash as the slash it will become, and a `%2F` cannot make one segment out of what the handler splits in two. */
+export const findRoute = (method: string, path: string): RouteEntry | null => TABLE.find(method, path.replace(/%2f/gi, "/"));
 
 const needed = (rule: RouteRule): readonly Permission[] | null =>
   rule === "public" || rule === "account" || rule === "base" || rule === "turn" || rule === "off" ? null : Array.isArray(rule) ? rule : [rule as Permission];

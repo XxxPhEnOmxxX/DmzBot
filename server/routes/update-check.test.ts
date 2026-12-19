@@ -3,8 +3,9 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
-import { ownerTestSession } from "../testing/session.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
+import { type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createRestartHold, type RestartHold } from "../restart-hold.ts";
 import type { ServerUpdater } from "../server-update.ts";
 import type { UpdateCheck } from "../update-check.ts";
@@ -35,7 +36,7 @@ async function serve(check: (options?: { fresh?: boolean }) => Promise<UpdateChe
 
 describe("update check route", () => {
   it("is open to chat-only sessions: it only reads a version", () => {
-    expect(requiredScope("GET", "/api/updates/check")).toBe("client");
+    expect(routeRule("GET", "/api/updates/check")).toBe("base");
   });
 
   it("answers with the check, and leaves other requests to the next handler", async () => {
@@ -73,13 +74,13 @@ describe("update check route", () => {
       request: async () => { asked.push("request"); return { status: 202, body: { ok: true } }; },
     };
     const check = async (): Promise<UpdateCheck> => ({ current: "0.1.150", install: "docker", available: true });
-    const admin = { kind: "session", session: {}, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const admin = ownerTestSession();
     const base = await serve(check, server, admin);
     expect((await fetch(`${base}/api/updates/server`)).status).toBe(200);
     expect((await fetch(`${base}/api/updates/server`, { method: "POST", body: '{"version":"0.0.1","image":"evil"}' })).status).toBe(202);
     expect((await fetch(`${base}/api/updates/server`, { method: "DELETE" })).status).toBe(404);
     expect(asked).toEqual(["status", "request"]);
-    const guest = { kind: "session", session: {}, via: "cookie", scopes: ["client"] } as unknown as RequestAuth;
+    const guest = testSession();
     const refused = await fetch(`${await serve(check, server, guest)}/api/updates/server`, { method: "POST" });
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ code: "admin_only" });
@@ -90,8 +91,8 @@ describe("update check route", () => {
     let pressed = 0;
     const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => { pressed += 1; }, activeTurns: () => 0 };
     const check = async (): Promise<UpdateCheck> => ({ current: "0.1.150", install: "docker", available: false });
-    const guest = { kind: "session", session: {}, via: "cookie", scopes: ["client"] } as unknown as RequestAuth;
-    const admin = { kind: "session", session: {}, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const guest = testSession();
+    const admin = ownerTestSession();
     for (const auth of [guest]) {
       const base = await serve(check, undefined, auth, engines);
       for (const method of ["GET", "POST"]) {
@@ -115,12 +116,12 @@ describe("update check route", () => {
     const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => {}, activeTurns: () => busy };
     const check = async (): Promise<UpdateCheck> => ({ current: "0.1.195", install: "desktop", available: true, latest: "0.1.196" });
     const send = (base: string, method: string, by: unknown = "update-all") => fetch(`${base}/api/updates/hold`, { method, body: JSON.stringify({ by }) });
-    const guest = { kind: "session", session: {}, via: "cookie", scopes: ["client"] } as unknown as RequestAuth;
+    const guest = testSession();
     for (const auth of [guest]) {
       const refused = await send(await serve(check, undefined, auth, engines, hold), "POST");
       expect(refused.status).toBe(403);
     }
-    const admin = { kind: "session", session: {}, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const admin = ownerTestSession();
     const base = await serve(check, undefined, admin, engines, hold);
     expect((await send(base, "POST", "anyone")).status).toBe(400);
     const whileBusy = await send(base, "POST");
@@ -149,8 +150,8 @@ describe("update check route", () => {
     };
     const check = async (): Promise<UpdateCheck> => ({ current: "0.1.198", install: "desktop", available: false });
     const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => {}, activeTurns: () => 0 };
-    const guest = { kind: "session", session: {}, via: "cookie", scopes: ["client"] } as unknown as RequestAuth;
-    const admin = { kind: "session", session: {}, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const guest = testSession();
+    const admin = ownerTestSession();
     const refusedBy: Array<[RequestAuth, boolean]> = [[guest, true]];
     for (const [auth] of refusedBy) {
       const base = await serve(check, undefined, auth, engines, undefined, clis);
@@ -171,8 +172,8 @@ describe("update check route", () => {
       expect((await fetch(`${base}/api/updates/clis`, { method: "POST" })).status).toBe(404);
     }
     expect(asked).toEqual([true]);
-    expect(requiredScope("GET", "/api/updates/clis")).toBe("admin");
-    expect(requiredScope("POST", "/api/updates/clis/claudeAgent-abc")).toBe("admin");
+    expect(routeRule("GET", "/api/updates/clis")).toBe("server.manage");
+    expect(routeRule("POST", "/api/updates/clis/claudeAgent-abc")).toBe("server.manage");
   });
 
   it("offers no AI app updates on a Cloud or hosted workspace", () => {

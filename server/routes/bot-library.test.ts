@@ -9,7 +9,8 @@ import type { BotLibrary } from "../../shared/bot-library.ts";
 import type { BotLibraryRows } from "../bot-library.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { PublishedPageRecord } from "../pages/store.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createBotLibraryRoutes } from "./bot-library.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -67,8 +68,8 @@ async function fixture(seen: { bot: boolean; hidden: readonly string[] }) {
 
 describe("GET /api/bots/:id/library", () => {
   it("is open to a client session, as the conversations' messages are", () => {
-    expect(requiredScope("GET", "/api/bots/scout/library")).toBe("client");
-    expect(requiredScope("POST", "/api/bots/scout/library")).toBe("admin");
+    expect(routeRule("GET", "/api/bots/scout/library")).toBe("base");
+    expect(routeRule("POST", "/api/bots/scout/library")).toBe("bots.manage");
   });
 
   it("lists what the bot made in all of its conversations, the archived one included", async () => {

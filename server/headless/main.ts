@@ -14,7 +14,7 @@ import { botsVerb, computersVerb, statusVerb, stopVerb, threadsVerb } from "./fl
 import { loginVerb, logoutVerb, serversVerb, useVerb, whoamiVerb } from "./login.ts";
 import { askOnTerminal, openInBrowser, terminalPresent } from "./prompt.ts";
 import { SavedServers, type SecurityRunner } from "./saved-servers.ts";
-import { operatorTeamVerb, type OperatorDeps } from "./team-operator.ts";
+import { isOperatorFleetVerb, operatorFleetVerb, operatorTeamVerb, type OperatorDeps } from "./team-operator.ts";
 import { tokenVerb } from "./token.ts";
 
 const T = "TARGET is a bot or room by name or id, or --bot ID, --channel ID, --thread ID; --task ID picks one of its conversations.";
@@ -53,7 +53,7 @@ dmzbot doctor --data [--fix] [--recover CHOICE] [--data-dir DIR]
   bots: `dmzbot bots [list]                    your bots and what each is doing
 dmzbot bots get BOT
 dmzbot bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]
-dmzbot bots pause | resume (BOT… | --team NAME | --all) [--dry-run]
+dmzbot bots pause | resume (BOT… | --team NAME | --all) --as EMAIL [--dry-run]
 dmzbot bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
   delete prints the bots it would delete and asks first; --yes skips the question (a script must pass it),
   --dry-run only prints the list. Pausing stops their work and lasts across restarts until resume; --team pauses
@@ -61,8 +61,8 @@ dmzbot bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
   "bots list": "dmzbot bots list\n  Your bots and what each is doing (the same as dmzbot bots).",
   "bots get": "dmzbot bots get BOT\n  One bot: its team, state, computer, model, approvals and conversations.",
   "bots delete": "dmzbot bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  Delete bots with their conversations. It prints the list and asks first; DmzBot itself and a busy bot are refused.",
-  "bots pause": "dmzbot bots pause (BOT… | --team NAME | --all) [--dry-run]\n  Pause bots: their work stops and nothing new starts, across restarts, until bots resume.",
-  "bots resume": "dmzbot bots resume (BOT… | --team NAME | --all) [--dry-run]\n  Resume paused bots.",
+  "bots pause": "dmzbot bots pause (BOT… | --team NAME | --all) --as EMAIL [--dry-run]\n  Runs inside the server container, for a person who holds server.manage. Pause bots: their work stops and nothing new starts, across restarts, until bots resume.",
+  "bots resume": "dmzbot bots resume (BOT… | --team NAME | --all) --as EMAIL [--dry-run]\n  Runs inside the server container, for a person who holds server.manage. Resume paused bots.",
   "bots stop": "dmzbot bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  The same as dmzbot stop.",
   stop: `dmzbot stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
   Stop the work these bots are doing now: every conversation, routine run and hand-off. Nothing is paused, so a new
@@ -217,10 +217,13 @@ async function execute(argv: readonly string[], options: HeadlessOptions, io: He
     openBrowser: options.openBrowser ?? openInBrowser,
   };
   const teamVerb = parsed.verb === "team apply" || parsed.verb === "team export";
+  const fleetVerb = isOperatorFleetVerb(parsed.verb, parsed.flags);
   const openForOperator = (operatorCredential: string) => openClient(parsed.flags, { env, ...(options.callTool ? { callTool: options.callTool } : {}),
     ...(options.request ? { request: options.request } : {}), operatorCredential }, true).then((opened) => (client = opened));
   try {
-    const outcome = teamVerb ? await operatorTeamVerb(ctx, openForOperator, options.operator) : await VERBS[parsed.verb]!(ctx);
+    const outcome = teamVerb ? await operatorTeamVerb(ctx, openForOperator, options.operator)
+      : fleetVerb ? await operatorFleetVerb(ctx, openForOperator, VERBS[parsed.verb]!, options.operator)
+        : await VERBS[parsed.verb]!(ctx);
     return { outcome, output, ...(client ? { client } : {}) };
   } catch (error) {
     throw await explain(error, client?.baseUrl, { botShell, ...(client ? { identity: client.identity } : {}) });

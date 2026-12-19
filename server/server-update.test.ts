@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { flushAdminActivity, readAdminActivityRange } from "./admin-activity.ts";
-import type { RequestAuth } from "./request-auth.ts";
-import { requiredScope } from "./request-auth.ts";
+import { holding, ownerTestSession, testSession } from "./testing/session.ts";
+import { routeRule } from "./testing/route-rule.ts";
 import { mayUpdateServer } from "./routes/update-check.ts";
 import {
   createServerUpdater, parseRun, parseRunner, readHostFacts, REQUEST_GAP_MS, runOf, serverUpdateStatus, START_WAIT_MS,
@@ -214,16 +214,16 @@ describe("a request", () => {
 });
 
 describe("who may press it", () => {
-  const session = (scopes: string[]) => ({ kind: "session", session: {}, via: "cookie", scopes }) as unknown as RequestAuth;
-
-  it("an admin's session; never a member, a bot's turn or anything else", () => {
-    expect(mayUpdateServer(session(["admin", "client"]))).toBe(true);
-    expect(mayUpdateServer(session(["client"]))).toBe(false);
+  it("a session holding server.manage; never a member without it, a bot's turn or anything else", () => {
+    expect(mayUpdateServer(holding("server.manage"))).toBe(true);
+    expect(mayUpdateServer(ownerTestSession())).toBe(true);
+    expect(mayUpdateServer(testSession())).toBe(false);
+    expect(mayUpdateServer(holding("bots.manage", "providers.manage"))).toBe(false);
     expect(mayUpdateServer({ kind: "turn" })).toBe(false);
   });
 
   it("is an admin route for the central check: a member's session never reaches it", () => {
-    expect(requiredScope("GET", "/api/updates/server")).toBe("admin");
-    expect(requiredScope("POST", "/api/updates/server")).toBe("admin");
+    expect(routeRule("GET", "/api/updates/server")).toBe("server.manage");
+    expect(routeRule("POST", "/api/updates/server")).toBe("server.manage");
   });
 });

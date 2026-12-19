@@ -171,8 +171,10 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, answeredIn, goals,
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
   const pinnedClientThread = pinnedClientThreadGuard(store);
-  /** Security: a bot's own shell must never approve its own card, so only an admin session counts. */
-  const ownerReview = (auth: RequestAuth) => auth.kind === "session" && auth.scopes.includes("admin");
+  /** Security: a bot's own shell must never approve its own card, so only a person who may set a team up counts. */
+  const teamReview = (auth: RequestAuth) => auth.kind === "session" && may(auth, "bots.manage") && may(auth, "bots.trust");
+  /** The same for the card of an MCP server: any person; whether they manage connectors is asked with `manages`, and answered in their words. */
+  const mcpReview = (auth: RequestAuth) => auth.kind === "session";
   /** widget -> sendId of a press on its way in: a second tap before acceptance must not send a second answer. */
   const pressesInFlight = new Map<string, string | undefined>();
   const appMessageRate = new AppMessageRate();
@@ -460,7 +462,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (!parsed.success) return json(res, 400, { error: "body must be { ai, apps?, threadId? }" });
       const threadId = parsed.data.threadId ?? bot.threadId;
       if (store.botByThread(threadId)?.id !== bot.id) return json(res, 404, { error: "no such conversation" });
-      const connects = auth.kind !== "turn" && auth.scopes.includes("admin") ? undefined : deps.teamAiOwnerName?.();
+      const connects = auth.kind !== "turn" && may(auth, "connectors.manage") ? undefined : deps.teamAiOwnerName?.();
       const next = helperFollowup(store.messagesFor(threadId), () => followupFacts(bot, parsed.data, store.bots, routines?.listRoutines() ?? [], connects));
       if (!next) return json(res, 409, { ...userError("serverError.setup.noIntroToFollowUp") });
       if ("existing" in next) return json(res, 200, { message: next.existing });
@@ -596,8 +598,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
         if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
         const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, manages: may(auth, "connectors.manage") };
-        if (await resolveAndSendTeamSetup(res, answer, ownerReview(auth))) return;
-        if (await resolveAndSendMcp(res, answer, ownerReview(auth))) return;
+        if (await resolveAndSendTeamSetup(res, answer, teamReview(auth))) return;
+        if (await resolveAndSendMcp(res, answer, mcpReview(auth))) return;
         if (resolveAndSendRoutine(res, {
           botId: bot.id,
           botName: bot.name,
@@ -704,13 +706,13 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (setupCard) {
           const setupBotId = setupCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!setupBotId) return json(res, 400, { error: "This team setup has no valid owner" });
-          if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior }, ownerReview(auth))) return;
+          if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior }, teamReview(auth))) return;
         }
         const mcpCard = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId && message.card.mcpRequest);
         if (mcpCard) {
           const mcpBotId = mcpCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!mcpBotId) return json(res, 400, { error: "This MCP server card has no valid owner" });
-          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") }, ownerReview(auth))) return;
+          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") }, mcpReview(auth))) return;
         }
         const profileCard = store.messagesFor(threadId).find(
           (message) => message.card?.requestId === requestId && message.card.profileRequest,

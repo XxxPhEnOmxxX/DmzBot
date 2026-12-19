@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BrowserSitesTarget } from "../browser-sites.ts";
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createBrowserSiteRoutes, type BrowserSitesRef } from "./browser-sites.ts";
 import { dispatchRoutes } from "./table.ts";
 import { ownerTestSession } from "../testing/session.ts";
@@ -42,8 +42,8 @@ async function serve() {
 
 describe("signed-in sites routes", () => {
   it("are for admins only, like the browser profiles", () => {
-    expect(requiredScope("GET", "/api/browser-sites")).toBe("admin");
-    expect(requiredScope("POST", "/api/browser-sites/sign-out")).toBe("admin");
+    expect(routeRule("GET", "/api/browser-sites")).toBe("server.manage");
+    expect(routeRule("POST", "/api/browser-sites/sign-out")).toBe("server.manage");
   });
 
   it("list one profile's or one bot's sites", async () => {

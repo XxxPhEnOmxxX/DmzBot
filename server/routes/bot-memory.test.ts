@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { json, onJsonBody, readBody } from "../harness/http.ts";
 import { recordMemoryChange } from "../memory-journal.ts";
 import { commitLearned, planLearned } from "../profile-learned.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import { createBotMemoryRoutes, type BotMemoryRouteDeps } from "./bot-memory.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -204,7 +204,7 @@ describe("the bot-memory module through the route table", () => {
     expect(await response.json()).toMatchObject({ botId: "bot-123", narrowed: true });
   });
 
-  it("is admin-scoped by path in request-auth.ts, every arm of it", () => {
+  it("asks for bots.manage on every arm of it, the one conversation's own memory apart (base)", () => {
     for (const [method, path] of [
       ["GET", "/api/bots/b1/memory"],
       ["PUT", "/api/bots/b1/memory"],
@@ -218,12 +218,10 @@ describe("the bot-memory module through the route table", () => {
       ["GET", "/api/profile/learned"],
       ["POST", "/api/profile/learned/e1/remove"],
       ["POST", "/api/bots/b1/memory/open"],
-      ["GET", "/api/bots/b1/memory/thread/t1"],
-      ["PUT", "/api/bots/b1/memory/thread/t1"],
-      ["DELETE", "/api/bots/b1/memory/thread/t1"],
     ] as const) {
-      expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+      expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
     }
+    for (const method of ["GET", "PUT", "DELETE"]) expect(routeRule(method, "/api/bots/b1/memory/thread/t1"), method).toBe("base");
   });
 });
 

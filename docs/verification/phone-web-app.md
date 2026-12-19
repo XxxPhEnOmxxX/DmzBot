@@ -2,7 +2,7 @@
 
 The HTML links a standalone web manifest and existing-brand PNG icons. The
 static server serves the manifest with `application/manifest+json`. Its start
-address, scope and identity stay at the workspace root with no pairing tokens.
+address, scope and identity stay at the workspace root with no sign-in tokens.
 Safe-area padding keeps the existing app layout away from the notch and home
 indicator; desktop browsers report zero insets.
 
@@ -33,9 +33,9 @@ device qualification:
   standalone window without Safari's address bar. Confirm that chat and Settings
   stay clear of the notch and home indicator in both orientations.
 - Android Chrome: Install app, launch from its icon and verify the same layout.
-- Pair the installed window if needed; send a fixture message, quit and reopen,
-  then confirm one stored message and its reply. Check that an unpaired or
-  revoked window must pair again.
+- Sign in in the installed window if needed; send a fixture message, quit and reopen,
+  then confirm one stored message and its reply. Check that a signed-out or
+  revoked window must sign in again.
 - Background and resume the app, then focus the composer with the software
   keyboard open. Confirm that the composer and Send remain reachable.
 - Disconnect and reconnect to the running fixture server; verify the existing
@@ -82,5 +82,5 @@ A production-renderer regression test failed at 15px and passed after this fix.
 ![Standalone landscape chat](assets/phone-web-app/landscape-ios.png)
 
 This was a simulator, not a physical iPhone. Physical iPhone and Android
-installation, remote HTTPS pairing/revocation and interrupted-network recovery
+installation, remote HTTPS sign-in/revocation and interrupted-network recovery
 remain device-checklist items; none is claimed as performed here.

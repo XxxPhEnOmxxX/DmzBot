@@ -305,8 +305,8 @@ describe("launch bundle", () => {
     expect(reached.has("lib/table-data.ts"), "papaparse stays in the table worker").toBe(false);
   });
 
-  it("keeps zod schema modules out of the main.tsx and rail.tsx boot entries", () => {
-    for (const entry of ["main.tsx", "rail.tsx"]) {
+  it("keeps zod schema modules out of the main.tsx boot entry", () => {
+    for (const entry of ["main.tsx"]) {
       const reached = launchModules(entry);
       expect(reached.has("../shared/theme.ts"), `${entry} should use shared/theme-tokens.ts`).toBe(false);
       expect(reached.has("../shared/app-settings.ts"), `${entry} should use shared/app-settings-ids.ts`).toBe(false);
@@ -323,13 +323,5 @@ describe("launch bundle", () => {
 
   it("carries English and no other language: the one a person chose loads before the first render", () => {
     expect([...launchModules()].filter((file) => file.startsWith("locales/")).sort()).toEqual(["locales/en.json", "locales/index.ts"]);
-  });
-
-  it("gives the window's rail a page of its own that leaves the app out", () => {
-    const rail = launchModules("rail.tsx");
-    expect(rail.has("components/PlacesRail.tsx")).toBe(true);
-    expect(rail.has("components/PlaceAddSheet.tsx")).toBe(true);
-    expect(["App.tsx", "state/store.tsx", "components/Sidebar.tsx", "components/ChatView.tsx"].filter((file) => rail.has(file))).toEqual([]);
-    expect([...rail].filter((file) => file.startsWith("locales/")).sort()).toEqual(["locales/en.json", "locales/index.ts"]);
   });
 });

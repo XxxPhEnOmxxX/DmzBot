@@ -8,7 +8,8 @@ import type { AppConfig } from "../config.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
 import { endpointBaseUrl, endpointDisplayUrl, endpointModelsReadable } from "../openai-compat-endpoints.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -76,8 +77,8 @@ const add = { displayName: "Zhipu", url: "https://open.bigmodel.cn/api/paas/v4/"
 
 describe("added OpenAI-compatible servers", () => {
   it("are admin-only", () => {
-    expect(requiredScope("POST", "/api/instances/openai-compat")).toBe("admin");
-    expect(requiredScope("DELETE", "/api/instances/openai-compat-1")).toBe("admin");
+    expect(routeRule("POST", "/api/instances/openai-compat")).toBe("providers.manage");
+    expect(routeRule("DELETE", "/api/instances/openai-compat-1")).toBe("providers.manage");
   });
 
   it("saves a new instance with its own key, base URL and models, and never sends the key back", async () => {
@@ -174,7 +175,7 @@ describe("changing an added server's base URL", () => {
   };
 
   it("is admin-only", () => {
-    expect(requiredScope("PATCH", `/api/instances/${ID}`)).toBe("admin");
+    expect(routeRule("PATCH", `/api/instances/${ID}`)).toBe("providers.manage");
   });
 
   it("changes the address in place, keeping the id, models, the bot using it and the saved key", async () => {

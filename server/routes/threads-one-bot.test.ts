@@ -11,7 +11,7 @@ import { json, readBody } from "../harness/http.ts";
 import { messagePages, pageSize } from "../host/message-pages.ts";
 import { closeMessageDb, importThread } from "../message-db.ts";
 import { ownerTestSession } from "../testing/session.ts";
-import { CLIENT_ALLOW } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { Store, type BotRecord } from "../store.ts";
 import { ThreadCache } from "../thread-cache.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -77,9 +77,8 @@ describe("GET /api/bots/:id", () => {
   });
 
   it("is a read a client session may make, like the list", () => {
-    const allowed = (path: string) => CLIENT_ALLOW.some((rule) => rule.methods.includes("GET") && rule.path.test(path));
-    expect(allowed("/api/bots")).toBe(true);
-    expect(allowed("/api/bots/bot-1")).toBe(true);
+    expect(routeRule("GET", "/api/bots")).toBe("base");
+    expect(routeRule("GET", "/api/bots/bot-1")).toBe("base");
   });
 });
 

@@ -1,6 +1,7 @@
 // A bot's Sign in card for an MCP server, end to end against a stand-in OAuth provider: the bot's mcp_server sign_in
 // posts the card, the card's routes start the provider's sign-in, the provider's callback settles the card and resumes
 // the bot, and the next turn mounts the server with the new token.
+import { testSession } from "./testing/session.ts";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -40,8 +41,11 @@ const REQUESTER: Record<string, string> = { "ada-chat": ADA, "main-chat": OLIVE 
 const ON_THE_MAC = { host: "127.0.0.1:8799" };
 const NOT_SIGNED_IN = "The person didn't sign in. The server stays on but signed out.";
 
-const session = (email: string, scopes: Scope[] = ["client"]): RequestAuth =>
-  ({ kind: "session", session: { id: `session-${email}`, email, scopes } as unknown as SessionRecord, via: "bearer", scopes });
+/** An admin of the installation holds connectors.manage; anyone else the everyday permissions. */
+const session = (email: string, scopes: Scope[] = ["client"]): RequestAuth => {
+  const base = testSession({ email, via: "bearer", permissions: scopes.includes("admin") ? "all" : "everyday" });
+  return { ...base, session: { id: `session-${email}`, email, scopes } as unknown as SessionRecord } as RequestAuth;
+};
 
 const DESKTOP: RequestAuth = session("olive@acme.test", ["admin", "client"]);
 

@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
 
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { BANNER_MAX_BYTES, type StoredBanner } from "../workspace-banner.ts";
 import { PASS } from "./table.ts";
 import { BANNER_PATH, bannerSummary, bannerVersion, createWorkspaceBannerRoutes } from "./workspace-banner.ts";
@@ -42,10 +42,10 @@ async function call(routes: ReturnType<typeof world>["routes"], method: string, 
 
 describe("a workspace's banner over HTTP", () => {
   it("only an admin session changes it; anyone signed in here sees it; nobody else reaches it", () => {
-    expect(requiredScope("GET", BANNER_PATH)).toBe("client");
-    expect(requiredScope("PUT", BANNER_PATH)).toBe("admin");
-    expect(requiredScope("DELETE", BANNER_PATH)).toBe("admin");
-    expect(requiredScope("POST", BANNER_PATH)).toBe("admin");
+    expect(routeRule("GET", BANNER_PATH)).toBe("base");
+    expect(routeRule("PUT", BANNER_PATH)).toBe("server.manage");
+    expect(routeRule("DELETE", BANNER_PATH)).toBe("server.manage");
+    expect(routeRule("POST", BANNER_PATH)).toBe("server.manage");
   });
 
   it("a picture is checked and cleaned before it is kept, the old one goes, and the page learns a version, never a file name", async () => {

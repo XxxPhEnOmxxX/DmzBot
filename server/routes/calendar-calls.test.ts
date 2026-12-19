@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CalendarCall } from "../calendar-calls.ts";
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import type { GroupRecord } from "../store.ts";
 import { createCalendarCallRoutes, type CalendarCallRouteDeps } from "./calendar-calls.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -154,7 +154,7 @@ describe("the calendar-calls module through the route table", () => {
 
   it("stays behind the admin scope gate", () => {
     for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
-      expect(requiredScope(method, "/api/calendar-calls"), method).toBe("admin");
+      expect(routeRule(method, "/api/calendar-calls"), method).toBe("server.manage");
     }
   });
 });

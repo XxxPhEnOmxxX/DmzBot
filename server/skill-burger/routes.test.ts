@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
+import { PERMISSIONS } from "../../shared/identity/permissions.ts";
 import type { RunMessage } from "../../shared/skill-burger/layers.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -40,7 +41,8 @@ async function serve(extra: Partial<SkillBurgerRouteDeps> = {}, scopes: readonly
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: !permissions && scopes.includes("admin") ? "loopback" : "session", scopes, ...(permissions ? { principal: { permissions: new Set(permissions) } } : {}) } as unknown as RequestAuth;
+    const held = permissions ?? (scopes.includes("admin") ? PERMISSIONS : []);
+    const auth = { kind: "session", scopes, principal: { permissions: new Set(held) } } as unknown as RequestAuth;
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

@@ -19,12 +19,13 @@ import {
   parseCookies,
   requestOrigin,
   requestSource,
-  requiredScope,
   resolveRequestAuth,
   sanitizeSource,
   serializeSessionCookie,
   sessionCookieName,
 } from "./request-auth.ts";
+import { routeRule } from "./testing/route-rule.ts";
+import { holding, ownerTestSession } from "./testing/session.ts";
 import { createSessionShell } from "./identity/session-record.ts";
 import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
 import { createIdentityGate, createSession, endSession } from "./identity/sessions.ts";
@@ -94,25 +95,22 @@ describe("request source for the lockout", () => {
 });
 
 describe("scopes", () => {
-  it("lets signed-in clients fork bot and room conversations without opening other task actions", () => {
-    for (const path of ["/api/bots/bot-1/tasks/thread-1/forks", "/api/groups/room-1/tasks/thread-1/forks"]) {
-      expect(requiredScope("POST", path), path).toBe("client");
-      for (const method of ["GET", "PATCH", "DELETE"]) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
-      expect(requiredScope("POST", `${path}/extra`)).toBe("admin");
-    }
+  it("lets signed-in people fork bot and room conversations without opening other task actions", () => {
+    for (const path of ["/api/bots/bot-1/tasks/thread-1/forks", "/api/groups/room-1/tasks/thread-1/forks"]) expect(routeRule("POST", path), path).toBe("base");
+    for (const method of ["GET", "PATCH", "DELETE"]) expect(routeRule(method, "/api/bots/bot-1/tasks/thread-1/forks"), method).toBe("bots.manage");
+    expect(routeRule("GET", "/api/groups/room-1/tasks/thread-1/forks")).toBe("server.manage");
+    expect(routeRule("POST", "/api/bots/bot-1/tasks/thread-1/forks/extra")).toBe("bots.manage");
+    expect(routeRule("POST", "/api/groups/room-1/tasks/thread-1/forks/extra")).toBe("server.manage");
   });
 
-  it("keys a Skill Burger's scope on its real name, so an encoded separator cannot open a sub-path to a client", () => {
-    for (const method of ["GET", "PATCH", "DELETE"] as const) expect(requiredScope(method, "/api/skill-burgers/deploy-prod"), method).toBe("client");
-    expect(requiredScope("POST", "/api/skill-burgers/deploy-prod/paths")).toBe("client");
-    for (const [method, path] of [
-      ["POST", "/api/skill-burgers/deploy-prod%2Fpaths"],
-      ["GET", "/api/skill-burgers/deploy-prod%2Fruns"],
-      ["GET", "/api/skill-burgers/deploy-prod%2Ffix"],
-      ["GET", "/api/skill-burgers/deploy%2Dprod%2Fruns"],
-      ["GET", "/api/skill-burgers/deploy-prod/runs"],
-      ["GET", "/api/skill-burgers/Deploy-Prod"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+  it("keys a Skill Burger's rule on its real name: only the exact paths are open to a member", () => {
+    for (const method of ["GET", "PATCH", "DELETE"] as const) expect(routeRule(method, "/api/skill-burgers/deploy-prod"), method).toBe("base");
+    expect(routeRule("POST", "/api/skill-burgers/deploy-prod/paths")).toBe("base");
+    expect(routeRule("GET", "/api/skill-burgers/deploy-prod/runs")).toBe("server.manage");
+    // An encoded slash is the slash the handler decodes it to: the same rule as the plain path, never a way past it.
+    expect(routeRule("POST", "/api/skill-burgers/deploy-prod%2Fpaths")).toBe("base");
+    expect(routeRule("GET", "/api/skill-burgers/deploy-prod%2Fruns")).toBe("server.manage");
+    expect(routeRule("POST", "/api/skill-burgers/deploy-prod%2ffix")).toBe("server.manage");
   });
 
   it("lets a member reach a connection card's authorize, whose handler decides who may sign in, and nothing past it", () => {
@@ -120,20 +118,20 @@ describe("scopes", () => {
       ["POST", "/api/bots/bot-1/connector-cards/card-1/authorize"],
       ["GET", "/api/bots/bot-1/connector-cards/card-1/status"],
       ["POST", "/api/bots/bot-1/connector-cards/card-1/dismiss"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("base");
     for (const [method, path] of [
       ["GET", "/api/bots/bot-1/connector-cards/card-1/authorize"],
       ["POST", "/api/bots/bot-1/connector-cards/card-1/authorize/extra"],
-      ["POST", "/api/connectors/gmail/authorize"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
+    expect(routeRule("POST", "/api/connectors/gmail/authorize")).toBe("connectors.manage");
   });
 
-  it("lets a client read a bot's Data and nothing that runs, changes or exports it", () => {
+  it("lets a member read a bot's Data and nothing that runs, changes or exports it", () => {
     for (const [method, path] of [
       ["GET", "/api/bots/bot-1/data"],
       ["POST", "/api/bots/bot-1/data/page"],
       ["GET", "/api/bots/bot-1/data/cards/c_12/image"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("base");
     for (const [method, path] of [
       ["POST", "/api/bots/bot-1/data/run"],
       ["POST", "/api/bots/bot-1/data/cancel"],
@@ -145,104 +143,57 @@ describe("scopes", () => {
       ["POST", "/api/bots/bot-1/data"],
       ["GET", "/api/bots/bot-1/data/page"],
       ["POST", "/api/bots/bot-1/data/cards/c_12/image"],
-      ["GET", "/api/bots/bot-1/data/cards/x/image"],
       ["GET", "/api/bots/bot-1/data/cards/c_12/image/extra"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
   });
 
-  it("keeps a card's \"Use a saved one\" an admin's, since picking one lets a bot use a Vault item", () => {
+  it("keeps a card's \"Use a saved one\" a manager's, since picking one lets a bot use a Vault item", () => {
     for (const [method, path] of [
       ["GET", "/api/bots/bot-1/secret-cards/card-1/saved"],
       ["POST", "/api/bots/bot-1/secret-cards/card-1/use"],
       ["GET", "/api/bots/bot-1/sign-in-cards/card-1/saved-logins"],
       ["POST", "/api/bots/bot-1/sign-in-cards/card-1/use-login"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
   });
 
-  it("keeps the attachments clear to the owner: a client may read one file, never empty the store", () => {
-    for (const method of ["GET", "POST"]) expect(requiredScope(method, "/api/attachment-storage"), method).toBe("admin");
-    expect(requiredScope("GET", "/api/attachments/a1b2.png")).toBe("client");
+  it("keeps the attachments clear to the owner: a member may read one file, never empty the store", () => {
+    for (const method of ["GET", "POST"]) expect(routeRule(method, "/api/attachment-storage"), method).toBe("server.manage");
+    expect(routeRule("GET", "/api/attachments/a1b2.png")).toBe("base");
   });
 
-  it("allows clients to list and read notifications with exactly the feed's methods and paths", () => {
+  it("allows members to list and read notifications with exactly the feed's methods and paths", () => {
     for (const [method, path] of [
       ["GET", "/api/notifications"],
       ["POST", "/api/notifications/read-all"],
       ["POST", "/api/notifications/n-1/read"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("base");
     for (const [method, path] of [
       ["POST", "/api/notifications"], ["DELETE", "/api/notifications"],
       ["GET", "/api/notifications/read-all"], ["PUT", "/api/notifications/read-all"],
       ["GET", "/api/notifications/n-1/read"], ["DELETE", "/api/notifications/n-1/read"],
       ["POST", "/api/notifications/n-1/read/extra"], ["GET", "/api/notifications/extra"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBeNull();
   });
 
-  it("keeps full backups, credentials and replacement behind admin scope", () => {
+  it("keeps full backups, credentials and replacement off in server mode", () => {
     for (const path of ["status", "export", "upload", "preview", "restore", "client-state", "download/123"]) {
-      for (const method of ["GET", "POST", "DELETE"]) expect(requiredScope(method, `/api/workspace-backup/${path}`)).toBe("admin");
+      for (const method of ["GET", "POST", "DELETE"]) expect(routeRule(method, `/api/workspace-backup/${path}`)).toBe("off");
     }
   });
-  it("is default deny: chat, approvals, rooms, attachments, routines and own session are client; everything else admin", () => {
-    for (const [method, path] of [
-      ["POST", "/api/bots/x/messages"], ["POST", "/api/bots/x/respond"], ["POST", "/api/threads/t/respond"],
-      ["POST", "/api/threads/t/undo"], ["POST", "/api/bots/x/compact"], ["POST", "/api/bots/x/tasks/t/title"],
-      ["PATCH", "/api/bots/x/cards/m"], ["POST", "/api/groups/g/messages"], ["PATCH", "/api/groups/g"],
-      ["PATCH", "/api/bots/x"], ["PATCH", "/api/bots/x/profile"], ["POST", "/api/attachments"], ["PUT", "/api/bots/order"],
-      ["GET", "/api/attachments/a.png"], ["POST", "/api/routines"], ["POST", "/api/routines/r/run"],
-      ["POST", "/api/routine-runs/seen-all"], ["POST", "/api/inbox/read-all"],
-      ["GET", "/api/bots"], ["GET", "/api/threads/t/messages"], ["GET", "/api/threads/t/goals"], ["GET", "/api/search"], ["GET", "/api/events"],
-      ["GET", "/api/config"], ["GET", "/api/webhooks"], ["POST", "/api/tts/speak"],
-      ["GET", "/api/auth/session"], ["POST", "/api/auth/stream-ticket"], ["POST", "/api/auth/logout"],
-      ["GET", "/api/bots/x/slack-management"], ["GET", "/api/bots/x/library"],
-      ["POST", "/api/bots/x/sign-in-cards/m/done"], ["POST", "/api/bots/x/sign-in-cards/m/cancel"], ["POST", "/api/bots/x/sign-in-cards/m/save-login"],
-      ["GET", "/api/bots/x/sign-in-cards/m/save-login"],
-      ["GET", "/api/bots/x/browser/live"], ["POST", "/api/bots/x/browser/action"],
-      ["GET", "/api/threads/t/messages/m/app"], ["GET", "/api/threads/t/messages/m/app/download"], ["POST", "/api/bots/x/apps/m/rpc"], ["POST", "/api/bots/x/apps/m/context"],
-      ["POST", "/api/bots/x/queue/q/steer"], ["POST", "/api/groups/g/queue/q/steer"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
-    for (const [method, path] of [
-      ["POST", "/api/cli-test"], ["GET", "/api/cli-candidates"], ["PATCH", "/api/instances/claude"],
-      ["POST", "/api/bots/x/computer/exec"], ["POST", "/api/bots/x/computer/join"], ["POST", "/api/local-computer/run"],
-      ["POST", "/api/bots/x/local-computer/join"], ["POST", "/api/bots/x/local-computer/screenshot"],
-      ["GET", "/api/computers/boxes"], ["POST", "/api/computers/boxes/bx_23456789/delete"],
-      ["POST", "/api/webhooks"], ["POST", "/api/webhooks/w/rotate"], ["POST", "/api/bots/x/skills"], ["PATCH", "/api/bots/x/skills/s"],
-      ["PATCH", "/api/bots/x/model"], ["PATCH", "/api/groups/g/setup"], ["POST", "/api/teams/import"], ["POST", "/api/share/import"], ["POST", "/api/share/export"],
-      ["POST", "/api/team-library/github"],
-      ["GET", "/api/bots/x/memory"], ["PUT", "/api/bots/x/memory"], ["PUT", "/api/sidebar-sections/coordination"], ["PUT", "/api/groups/order"], ["GET", "/api/threads/t/events"],
-      ["GET", "/api/mcp/servers"], ["POST", "/api/mcp/servers"], ["GET", "/api/bots/x/mcp-servers"], ["POST", "/api/connectors/slack/authorize"],
-      ["POST", "/api/bots/x/slack-management"], ["GET", "/api/bots/x/slack-management/extra"], ["POST", "/api/bots/x/library"], ["GET", "/api/bots/x/library/extra"],
-      ["PUT", "/api/config"], ["POST", "/api/auth/pairing"], ["GET", "/api/auth/sessions"], ["DELETE", "/api/auth/sessions/abc"],
-      ["POST", "/api/live/session"], ["POST", "/api/live/call/end"], ["GET", "/api/live/call"], ["PATCH", "/api/live/settings"],
-      ["POST", "/api/live/device-revoked"],
-      ["POST", "/api/auth/pair"],
-      ["GET", "/api/something-new"],
-      ["POST", "/api/bots/x/sign-in-cards/m/provide"], ["POST", "/api/browser-engine/install"],
-      ["GET", "/api/logins"], ["POST", "/api/logins"], ["PATCH", "/api/logins/l1"], ["DELETE", "/api/logins/l1"],
-      ["POST", "/api/logins/1password"], ["POST", "/api/logins/1password/refresh"], ["DELETE", "/api/logins/1password"],
-      ["POST", "/api/vault/secrets"], ["PATCH", "/api/vault/secrets/s1"], ["GET", "/api/vault/secrets/s1"], ["DELETE", "/api/vault/secrets"],
-      ["POST", "/api/threads/t/messages/m/app"], ["GET", "/api/bots/x/apps/m/rpc"], ["POST", "/api/bots/x/apps/m/delete"],
-      ["POST", "/api/bots/x/apps/m/rpc/extra"], ["DELETE", "/api/bots/x/apps/m/context"],
-      ["PATCH", "/api/logins/1password/vaults/v1"], ["GET", "/api/bots/x/sign-in-cards/m/done"],
-      ["GET", "/api/bots/x/queue/q/steer"], ["POST", "/api/bots/x/queue/q/steer/more"], ["POST", "/api/groups/g/queue/q/steer/more"],
-      ["POST", "/api/tts/voices/add"], ["GET", "/api/inbox/read-all"], ["PUT", "/api/inbox/read-all"], ["POST", "/api/inbox/read-all/extra"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+
+  it("lets any signed-in person read instance capabilities (queueing) so bots can be steered", () => {
+    expect(routeRule("GET", "/api/instances")).toBe("base");
   });
 
-  it("lets any signed-in client read instance capabilities (queueing) so bots can be steered", () => {
-    expect(requiredScope("GET", "/api/instances")).toBe("client");
-  });
-
-  it("lets a Team Cloud member reach only their own connections; who connects what stays an admin's", () => {
+  it("lets a Team Cloud member reach only their own connections; who connects what stays a connectors manager's", () => {
     for (const [method, path] of [
       ["GET", "/api/team/my-connections"], ["POST", "/api/team/my-connections/apps/gmail/connect"], ["DELETE", "/api/team/my-connections/apps/gmail"],
       ["POST", "/api/team/my-connections/mcp/mail/sign-in"], ["PUT", "/api/team/my-connections/mcp/mail/key"], ["DELETE", "/api/team/my-connections/mcp/mail"],
-      ["GET", "/api/vault"], ["DELETE", "/api/vault/secrets/s1"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
-    for (const [method, path] of [
-      ["PUT", "/api/team/connection-scopes"], ["GET", "/api/team/my-connections/mcp/mail/key"], ["POST", "/api/team/my-connections/apps/gmail"],
-      ["POST", "/api/connectors/gmail/authorize"], ["POST", "/api/mcp/servers/mail/sign-in"],
-    ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("connections.own");
+    for (const [method, path] of [["GET", "/api/vault"], ["DELETE", "/api/vault/secrets/s1"]] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("base");
+    for (const [method, path] of [["PUT", "/api/team/connection-scopes"], ["POST", "/api/connectors/gmail/authorize"], ["POST", "/api/mcp/servers/mail/sign-in"]] as const) {
+      expect(routeRule(method, path), `${method} ${path}`).toBe("connectors.manage");
+    }
   });
 
   it("limits a client's bot and room edits to display fields, naming the field it refused", () => {
@@ -275,7 +226,7 @@ describe("scopes", () => {
   it("refuses a session without the admin scope a bot's move into or out of a department", () => {
     expect(clientBotPatchViolation({ section: "Work" }, false, true)).toBe("section");
     expect(clientBotPatchViolation({ section: "" }, false, true)).toBe("section");
-    for (const method of ["POST", "PUT"]) expect(requiredScope(method, "/api/sidebar-sections"), method).toBe("admin");
+    for (const method of ["POST", "PUT"]) expect(routeRule(method, "/api/sidebar-sections"), method).toBe("bots.manage");
   });
 
   it("lets a bot's maker without the admin scope say who it is and how it looks, never what it may do or whom it directs", () => {
@@ -452,7 +403,6 @@ describe("resolveRequestAuth in server mode: sessions come from identity.db", ()
     ["POST", "/api/keys/test"],
     ["GET", "/api/computers/usage"],
   ])("requires a permission a member lacks for server Settings: %s %s", (method, path) => {
-    expect(requiredScope(method, path.split("?")[0]!)).toBe("admin");
     const member = signIn("member").token;
     const owner = signIn("owner").token;
     const headers = { host: HOST, "x-forwarded-proto": "https", origin: `https://${HOST}` };
@@ -534,8 +484,11 @@ describe("may: what a request may do", () => {
     expect(may(session([]), "bots.create")).toBe(false);
   });
 
-  it("a session with the admin scope may, one without it may not", () => {
+  it("a session holding the permission may, one without it may not, whatever its scopes say", () => {
     expect(may(session(), "providers.manage")).toBe(false);
-    expect(may({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s", scopes: ["admin", "client"] } } as unknown as Parameters<typeof may>[0], "server.manage")).toBe(true);
+    expect(may(holding("server.manage"), "server.manage")).toBe(true);
+    expect(may(holding("server.manage"), "providers.manage")).toBe(false);
+    expect(may(ownerTestSession(), "providers.manage")).toBe(true);
+    expect(may({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s" } } as unknown as Parameters<typeof may>[0], "server.manage")).toBe(false);
   });
 });

@@ -1,19 +1,20 @@
 // POST and DELETE /api/bots/:id/setup-request: a pick or Something else on the setup card, and the x on the card or chip.
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ownerTestSession } from "../testing/session.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { openSetupOffer, setupTurnText, takeSetupRequest } from "../setup-request.ts";
 import { Store } from "../store.ts";
 import { createSetupRequestRoutes } from "./setup-request.ts";
 import { PASS } from "./table.ts";
 
 const person: RequestAuth = ownerTestSession();
-const member = { kind: "session", scopes: ["client"], via: "bearer", session: { id: "s1" } } as unknown as RequestAuth;
-const admin = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s2" } } as unknown as RequestAuth;
+const member: RequestAuth = testSession({ email: "s1", via: "bearer" });
+const admin = ownerTestSession();
 
 function setup(options: { canSetUp?: boolean; sendFails?: boolean; hold?: Promise<void> } = {}) {
   const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }), undefined, undefined, "en");
@@ -137,13 +138,13 @@ describe("the Set me up route", () => {
   });
 
   it("on a server is cleared for someone else by who manages bots, not by who manages the server", async () => {
-    const signedIn = (permission: string, scopes: string[]) => ({ kind: "session", scopes, via: "cookie", session: { id: permission }, principal: { permissions: new Set([permission]) } }) as unknown as RequestAuth;
+    const signedIn = (permission: Permission): RequestAuth => testSession({ email: permission, permissions: [permission] });
     const s = setup();
     s.as("member-a");
     expect(await s.call("POST", { threadId: s.bot.threadId })).toMatchObject({ status: 200 });
-    s.as("otto", signedIn("server.manage", ["admin", "client"]));
+    s.as("otto", signedIn("server.manage"));
     expect(await s.call("DELETE", { threadId: s.bot.threadId })).toMatchObject({ status: 403 });
-    s.as("mia", signedIn("bots.manage", ["client"]));
+    s.as("mia", signedIn("bots.manage"));
     expect(await s.call("DELETE", { threadId: s.bot.threadId })).toMatchObject({ status: 200 });
   });
 
@@ -163,7 +164,7 @@ describe("the Set me up route", () => {
   });
 
   it("is open to anyone who may write to the bot, like sending a message", () => {
-    for (const method of ["POST", "DELETE"]) expect(requiredScope(method, "/api/bots/x/setup-request")).toBe("client");
-    expect(requiredScope("PUT", "/api/bots/x/setup-request")).toBe("admin");
+    for (const method of ["POST", "DELETE"]) expect(routeRule(method, "/api/bots/x/setup-request")).toBe("base");
+    expect(routeRule("PUT", "/api/bots/x/setup-request")).toBe("bots.manage");
   });
 });

@@ -27,7 +27,7 @@ import {
   canOpenOutsideWorkspaceMessageFile, listMessageFolder, MESSAGE_FILE_DOWNLOAD_MAX_BYTES, MESSAGE_FILE_MAX_BYTES, messageAttachmentName, messageFileDisposition, messageFileDownloadName, messageFolderEntryName,
   messageImageTargetAt, messageReferencesFile, openMessageFile, openMessageFolderEntry, openOutsideWorkspaceMessageFile, referencedFileName,
 } from "../message-file.ts";
-import { ownerOrAdmin, requireSender, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
+import { may, requireSender, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
@@ -298,7 +298,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (folderEntry === null) return json(res, 400, { error: "entry must be one file name" });
       // An inline image is read whole by the browser; a saved file is streamed below, so it may be larger.
       const maxBytes = streamsMessageImage ? MESSAGE_FILE_MAX_BYTES : MESSAGE_FILE_DOWNLOAD_MAX_BYTES;
-      const ownerCanOpenOutside = Boolean(deps.ownerOutsideFileRefuse) && ownerOrAdmin(auth) && method === "POST" && message.role === "bot" && !botAttachment && !folderEntry && !asksMediaLink;
+      const ownerCanOpenOutside = Boolean(deps.ownerOutsideFileRefuse) && may(auth, "bots.trust") && method === "POST" && message.role === "bot" && !botAttachment && !folderEntry && !asksMediaLink;
       let file: Awaited<ReturnType<typeof openMessageFile>> | undefined;
       try {
         try {

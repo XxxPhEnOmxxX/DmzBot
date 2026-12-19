@@ -9,7 +9,7 @@ import type { ModelSelection } from "../contracts.ts";
 import type { HandoffView } from "../coordinator.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import type { Assignment } from "../runtime/types.ts";
 import { Store } from "../store.ts";
 import { ownerTestSession } from "../testing/session.ts";
@@ -101,7 +101,7 @@ const get = async (base: string, path: string) => {
 
 describe("GET /api/threads/:id/job", () => {
   it("is a client read, like the transcript", () => {
-    expect(requiredScope("GET", "/api/threads/thread-1/job")).toBe("client");
+    expect(routeRule("GET", "/api/threads/thread-1/job")).toBe("base");
   });
 
   it("answers with the conversation's job now, and refuses what it cannot read", async () => {
@@ -233,7 +233,7 @@ describe("POST /api/threads/:id/job/:assignmentId/stop", () => {
   };
 
   it("is a client action, like stopping the conversation", () => {
-    expect(requiredScope("POST", "/api/threads/thread-1/job/as-1/stop")).toBe("client");
+    expect(routeRule("POST", "/api/threads/thread-1/job/as-1/stop")).toBe("base");
   });
 
   it("stops a hand-off this conversation made, a deeper one included, and says when it had already ended", async () => {

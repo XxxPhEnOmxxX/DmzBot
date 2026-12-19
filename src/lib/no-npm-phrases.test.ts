@@ -15,7 +15,6 @@ const TEST = /\.(?:test|spec)\.|[\\/]__tests__[\\/]/;
 const allowed: Array<{ file: string; why: string }> = [
   { file: "server/cli-invocation.ts", why: "detects a CLI started from an npx cache and names it; it is how the CLI recognises npx, not a sentence for the person" },
   { file: "server/environment.ts", why: "reads that same prefix to classify the install as npx; not a sentence for the person" },
-  { file: "src/components/devices/PairCodePanel.tsx", why: "2026-12-14-11 removes the Tailscale command and its panel; this line goes with it" },
 ];
 
 function walk(dir: string): string[] {

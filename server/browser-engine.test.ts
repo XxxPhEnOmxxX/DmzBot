@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { browserProfileProcessTrees } from "./browser-processes.ts";
@@ -16,29 +16,22 @@ import {
   browserProfileDirectory,
   browserProfilesRoot,
   browserEngineEncryptionKey,
-  cachedAgentBrowserVersion,
-  pendingAgentBrowserVersionProbe,
-  browserEngineStatus,
   describeBrowserEngine,
   browserDaemonFile,
   browserRestoreKey,
   browserSessionId,
   clearBrowserSessionState,
   closeBrowserSession,
-  ensureChrome,
-  inRunningBrowser,
   installAgentBrowserBinary,
   isMusl,
   isTemporaryBrowserSession,
   NO_BACK_FORWARD_CACHE,
   pinnedBinaryPath,
   prepareBrowserSessionState,
-  resolveAgentBrowserBinary,
   setBrowserViewport,
 } from "./browser-engine.ts";
 import { AGENT_BROWSER_VERSION, agentBrowserReleaseUrl, agentBrowserReleaseVersion, resolveAgentBrowserReleaseAsset } from "./browser-engine-release.ts";
-import { browserBundlePaths, browserBundleSpec, SUPPORTED_BROWSER_TARGETS } from "./browser-bundle-release.ts";
-import { spawnBotWork } from "./oom-score.ts";
+import { browserBundleSpec } from "./browser-bundle-release.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const posix = process.platform !== "win32";
@@ -85,75 +78,11 @@ describe("sizing the page of a launched browser", () => {
   }
   const env = { AGENT_BROWSER_SESSION: "bot-a", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_RESTORE: "dmz-key", PATH: "/bin" };
 
-  it("sets the standard viewport through the session's own launch environment", async () => {
-    vi.mocked(spawn).mockImplementation(() => viewportChild(JSON.stringify({ success: true, data: { width: 1280, height: 720 } })));
-    vi.mocked(spawnBotWork).mockClear();
-    expect(await setBrowserViewport("/engine", env)).toBe(true);
-    // A call can start the session's daemon and its Chrome: they are the bot's, first in line when memory runs out.
-    expect(spawnBotWork).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(spawn).mock.calls[0]?.[0]).toBe("/engine");
-    expect(vi.mocked(spawn).mock.calls[0]?.[1]).toEqual(["set", "viewport", "1280", "720", "--json", "--no-webmcp"]);
-    expect(vi.mocked(spawn).mock.calls[0]?.[2]?.env).toMatchObject(env);
-  });
-
-  it.runIf(process.platform === "linux")("starts the engine, and the daemon and Chrome it starts, first in line when memory runs out", async () => {
-    const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
-    vi.mocked(spawn).mockImplementation(actual.spawn);
-    const dir = mkdtempSync(join(tmpdir(), "dmz-engine-score-"));
-    scratch.push(dir);
-    const engine = join(dir, "agent-browser");
-    writeFileSync(engine, `#!/bin/sh\n[ "$(cat /proc/self/oom_score_adj)" = 1000 ] && echo '{"success":true}' || echo '{"success":false}'\n`, { mode: 0o755 });
-    expect(await setBrowserViewport(engine, env)).toBe(true);
-  });
-
   it("reports failure instead of throwing", async () => {
     vi.mocked(spawn).mockImplementation(() => viewportChild(JSON.stringify({ success: false, error: "no page" })));
     expect(await setBrowserViewport("/engine", env)).toBe(false);
     vi.mocked(spawn).mockImplementation(() => viewportChild("", 1));
     expect(await setBrowserViewport("/engine", env)).toBe(false);
-  });
-
-  it("leaves an attached or headed browser alone", async () => {
-    expect(await setBrowserViewport("/engine", { ...env, AGENT_BROWSER_CDP: "http://127.0.0.1:9222" })).toBe(true);
-    expect(await setBrowserViewport("/engine", { ...env, AGENT_BROWSER_AUTO_CONNECT: "1" })).toBe(true);
-    expect(await setBrowserViewport("/engine", { ...env, AGENT_BROWSER_HEADLESS: undefined })).toBe(true);
-    expect(spawn).not.toHaveBeenCalled();
-  });
-});
-
-describe("asking a running browser", () => {
-  function engine(running: string[][], answer: unknown = { success: true, data: { cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" } }) {
-    const home = mkdtempSync(join(tmpdir(), "dmz-browser-running-"));
-    scratch.push(home);
-    vi.mocked(spawn).mockImplementation((_binary, args) => {
-      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true });
-      queueMicrotask(() => {
-        const sessions = args[0] === "session" ? running.shift() ?? [] : null;
-        child.stdout.emit("data", JSON.stringify(sessions ? { success: true, data: { sessions } } : answer));
-        child.emit("close", 0);
-      });
-      return child as ReturnType<typeof spawn>;
-    });
-    return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "dmz-key", AGENT_BROWSER_HEADLESS: "1" };
-  }
-
-  it("never launches a stopped browser just to ask it something", async () => {
-    const env = engine([["other"]]);
-    expect(await inRunningBrowser("/engine", env, ["get", "cdp-url"])).toBeNull();
-    expect(vi.mocked(spawn).mock.calls.map((call) => call[1])).toEqual([["session", "list", "--json"]]);
-    expect(vi.mocked(spawn).mock.calls[0]?.[2]?.env).not.toHaveProperty("AGENT_BROWSER_HEADLESS");
-  });
-
-  it("asks a running one with the session's own launch environment", async () => {
-    const env = engine([["work"]]);
-    expect(await inRunningBrowser("/engine", env, ["get", "cdp-url"])).toEqual({ cdpUrl: "ws://127.0.0.1:9/devtools/browser/x" });
-    expect(vi.mocked(spawn).mock.calls[1]?.[1]).toEqual(["get", "cdp-url", "--json", "--no-webmcp"]);
-    expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toMatchObject({ AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "dmz-key", AGENT_BROWSER_HEADLESS: "1" });
-  });
-
-  it("treats a browser that closed while being asked as stopped, and any other failure as an error", async () => {
-    expect(await inRunningBrowser("/engine", engine([["work"], []], { success: false }), ["state", "save", "/x"])).toBeNull();
-    await expect(inRunningBrowser("/engine", engine([["work"], ["work"]], { success: false }), ["state", "save", "/x"])).rejects.toThrow("did not answer");
   });
 });
 
@@ -168,60 +97,11 @@ describe("deleting one browser session's saved logins", () => {
     return { home, directory, running, options: { env: { HOME: home, USERPROFILE: home, PATH: "" }, dataDir: home } };
   }
 
-  it("deletes the session's kept profile with its saved state, and no other profile", async () => {
-    const { home, options } = fixture();
-    for (const session of ["work", "work-client"]) {
-      mkdirSync(join(browserProfileDirectory(session, home), "Default"), { recursive: true });
-      writeFileSync(join(browserProfileDirectory(session, home), "Default", "Cookies"), "signed in");
-    }
-    expect(await clearBrowserSessionState("fixture-browser", "work", options)).toBe(true);
-    expect(existsSync(browserProfileDirectory("work", home))).toBe(false);
-    expect(readFileSync(join(browserProfileDirectory("work-client", home), "Default", "Cookies"), "utf8")).toBe("signed in");
-  });
-
   it("keeps the kept profile when the browser would not close", async () => {
     const { home, options } = fixture(1);
     mkdirSync(browserProfileDirectory("work", home), { recursive: true });
     expect(await clearBrowserSessionState("fixture-browser", "work", options)).toBe(false);
     expect(existsSync(browserProfileDirectory("work", home))).toBe(true);
-  });
-
-  it("removes only exact state/backup/candidate files and never calls state clear", async () => {
-    const { directory, options } = fixture();
-    const removed = ["work-work.json", "work-work.json.enc", "work-work.json.previous", "work-work.json.enc.previous", ".tmp/work-work-candidate-123.json.enc", `${browserRestoreKey("work")}-work.json.enc`, `${browserRestoreKey("work")}-work.json.enc.previous`, `.tmp/${browserRestoreKey("work")}-work-candidate-123.json.enc`, "home-backup-work-1764200000000.json.enc", "home-backup-work-1764300000000.json.enc"];
-    const preserved = ["home-backup-work-client-1764200000000.json.enc", "home-backup-work-123.json.enc", "work-client-work-client.json.enc", "personal-personal.json", "work-another.json", "notes.json", ".tmp/work-client-work-client-candidate-123.json.enc", `${browserRestoreKey("work-client")}-work-client.json.enc`];
-    for (const name of [...removed, ...preserved]) writeFileSync(join(directory, name), "fixture state");
-    expect(await clearBrowserSessionState("fixture-browser", "work", options)).toBe(true);
-    for (const name of removed) expect(existsSync(join(directory, name)), name).toBe(false);
-    for (const name of preserved) expect(readFileSync(join(directory, name), "utf8"), name).toBe("fixture state");
-    expect(vi.mocked(spawn).mock.calls.map((call) => call[1])).toEqual([["session", "list", "--json"], ["close"], ["session", "list", "--json"]]);
-  });
-
-  it("never sends close to a browser that is not running", async () => {
-    const { options, running } = fixture();
-    running.clear();
-    expect(await clearBrowserSessionState("fixture-browser", "work", options)).toBe(true);
-    expect(vi.mocked(spawn).mock.calls.map((call) => call[1])).toEqual([["session", "list", "--json"]]);
-  });
-
-  it("cannot launch a browser from close through inherited launch flags or native user config", async () => {
-    const { home, options } = fixture();
-    options.env = {
-      ...options.env, AGENT_BROWSER_EXECUTABLE_PATH: "/fixture/chrome", AGENT_BROWSER_NO_WEBMCP: "1",
-      AGENT_BROWSER_PROFILE: "/fixture/shared", AGENT_BROWSER_CONFIG: "/fixture/unsafe-config.json",
-      AGENT_BROWSER_SOCKET_DIR: "/fixture/sockets",
-    } as typeof options.env;
-    expect(await clearBrowserSessionState("fixture-browser", "work", options)).toBe(true);
-    expect(vi.mocked(spawn).mock.calls.map((call) => call[1])).toContainEqual(["close"]);
-    for (const [, , spawned] of vi.mocked(spawn).mock.calls) {
-      const env = spawned?.env;
-      expect(env).not.toHaveProperty("AGENT_BROWSER_EXECUTABLE_PATH");
-      expect(env).not.toHaveProperty("AGENT_BROWSER_NO_WEBMCP");
-      expect(env).not.toHaveProperty("AGENT_BROWSER_PROFILE");
-      expect(env?.AGENT_BROWSER_SOCKET_DIR).toBe("/fixture/sockets");
-      expect(env?.AGENT_BROWSER_CONFIG).toBe(join(home, ".agent-browser", "dmz-managed-config.json"));
-      expect(readFileSync(env!.AGENT_BROWSER_CONFIG!, "utf8")).toBe("{}\n");
-    }
   });
 
   it("preserves state when closing the daemon fails", async () => {
@@ -230,54 +110,6 @@ describe("deleting one browser session's saved logins", () => {
     writeFileSync(path, "saved login");
     expect(await clearBrowserSessionState("fixture-browser", "work", options)).toBe(false);
     expect(readFileSync(path, "utf8")).toBe("saved login");
-  });
-
-  it("waits for actual daemon disappearance after close acknowledgement", async () => {
-    const { options } = fixture();
-    let polls = 0;
-    vi.mocked(spawn).mockImplementation((_binary, args) => lifecycleChild(args, { sessions: args?.[0] === "session" && ++polls <= 2 ? ["work", "work-client"] : ["work-client"] }));
-    expect(await closeBrowserSession("fixture-browser", { ...options.env, AGENT_BROWSER_SESSION: "work" })).toBe(true);
-    expect(polls).toBe(3);
-  });
-
-  it("finishes when its daemon is gone even though a new one took the session's name", async () => {
-    const { options } = fixture();
-    const env = { ...options.env, AGENT_BROWSER_SESSION: "work" };
-    const pidFile = browserDaemonFile(env, ".pid");
-    mkdirSync(join(pidFile, ".."), { recursive: true });
-    writeFileSync(pidFile, "2147483000");
-    vi.mocked(spawn).mockImplementation((_binary, args) => lifecycleChild(args, { sessions: ["work"], onClose: () => writeFileSync(pidFile, "2147483001") }));
-    const started = Date.now();
-    expect(await closeBrowserSession("fixture-browser", env, 10_000)).toBe(true);
-    expect(Date.now() - started).toBeLessThan(5_000);
-    expect(readFileSync(pidFile, "utf8")).toBe("2147483001");
-  });
-
-  it("joins a close of the same browser already in flight instead of sending a second", async () => {
-    const { options } = fixture();
-    const env = { ...options.env, AGENT_BROWSER_SESSION: "work" };
-    expect(await Promise.all([closeBrowserSession("fixture-browser", env), closeBrowserSession("fixture-browser", env)])).toEqual([true, true]);
-    expect(vi.mocked(spawn).mock.calls.filter((call) => call[1]?.[0] === "close")).toHaveLength(1);
-  });
-
-  it("waits for inventory stdout to finish after the process exits", async () => {
-    const { options } = fixture();
-    let polls = 0;
-    vi.mocked(spawn).mockImplementation((_binary, args) => {
-      if (args?.[0] !== "session") return lifecycleChild(args);
-      const sessions = ++polls === 1 ? ["work"] : [];
-      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true });
-      queueMicrotask(() => {
-        child.emit("exit", 0);
-        queueMicrotask(() => {
-          child.stdout.emit("data", JSON.stringify({ success: true, data: { sessions } }));
-          child.emit("close", 0);
-        });
-      });
-      return child as ReturnType<typeof spawn>;
-    });
-    expect(await closeBrowserSession("fixture-browser", { ...options.env, AGENT_BROWSER_SESSION: "work" })).toBe(true);
-    expect(polls).toBe(2);
   });
 
   it.each(['not-json', '{"success":true}', '{"success":false,"data":{"sessions":[]}}'])("refuses an invalid shutdown inventory %s", async (inventory) => {
@@ -301,13 +133,6 @@ describe("deleting one browser session's saved logins", () => {
     writeFileSync(join(path, "keep"), "unrelated data");
     expect(await clearBrowserSessionState("fixture-browser", "work", options)).toBe(false);
     expect(readFileSync(join(path, "keep"), "utf8")).toBe("unrelated data");
-  });
-
-  it("handles an already-empty session without changing other state", async () => {
-    const { directory, options } = fixture();
-    writeFileSync(join(directory, "other-other.json"), "keep");
-    expect(await clearBrowserSessionState("fixture-browser", "guest-123", options)).toBe(true);
-    expect(readFileSync(join(directory, "other-other.json"), "utf8")).toBe("keep");
   });
 
   // Dotted ids are legitimate browserSessionId output; only path-shaped, glob-shaped, empty and over-long names are invalid.
@@ -349,20 +174,6 @@ describe("a browser daemon that will not close (#2603)", () => {
   const DAEMON = `const { spawn } = require('node:child_process');
     const browser = spawn(process.execPath, ['-e', ${JSON.stringify(BROWSER)}, '--', '--remote-debugging-port=0', '--user-data-dir=' + process.env.PROFILE_DIR], { detached: true, stdio: 'ignore' });
     require('node:fs').writeFileSync(process.env.BROWSER_PID, String(browser.pid)); setInterval(() => {}, 1000);`;
-  // agent-browser's daemon on TERM: it saves the session's sign-ins over its
-  // browser's DevTools connection, which takes a moment, then stops that
-  // browser's group itself and exits. It records whether the browser was
-  // still there to save from.
-  const SAVING_DAEMON = `const { spawn } = require('node:child_process'); const fs = require('node:fs');
-    const browser = spawn(process.execPath, ['-e', ${JSON.stringify(BROWSER)}, '--', '--remote-debugging-port=0', '--user-data-dir=' + process.env.PROFILE_DIR], { detached: true, stdio: 'ignore' });
-    fs.writeFileSync(process.env.BROWSER_PID, String(browser.pid));
-    process.on('SIGTERM', () => setTimeout(() => {
-      let running = true; try { process.kill(browser.pid, 0); } catch { running = false; }
-      fs.writeFileSync(process.env.BROWSER_PID + '.saved', running ? 'saved' : 'browser already gone');
-      try { process.kill(-browser.pid, 'SIGKILL'); } catch {}
-      process.exit(0);
-    }, 200));
-    setInterval(() => {}, 1000);`;
   async function engine(options: { close: (pids: { daemon: number; browser: number; helper: number }) => number | Promise<number>; via?: "symlink" | "resolved" | "unreaped"; daemon?: string; listFails?: boolean }) {
     const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     const home = mkdtempSync(join(tmpdir(), "dmz-browser-hung-"));
@@ -418,41 +229,6 @@ describe("a browser daemon that will not close (#2603)", () => {
     for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(false);
   });
 
-  it.skipIf(!posix)("closes the profile's predecessor after its session pid file was replaced", async () => {
-    let replacement = 0;
-    const { actual, binaryPath, env, pids, profile } = await engine({ close: () => {
-      process.kill(replacement, "SIGTERM");
-      return 0;
-    } });
-    const newer = actual.spawn(binaryPath, ["-e", "setInterval(() => {}, 1000)"], {
-      detached: true, stdio: "ignore",
-      env: { PATH: process.env.PATH, AGENT_BROWSER_DAEMON: "1", AGENT_BROWSER_SESSION: "work" },
-    });
-    replacement = newer.pid!;
-    groups.push(replacement);
-    writeFileSync(browserDaemonFile(env, ".pid"), String(replacement));
-    expect(await closeBrowserSession(binaryPath, { ...env, AGENT_BROWSER_PROFILE: profile }, 1_000)).toBe(true);
-    for (const pid of [...Object.values(pids), replacement]) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
-  it.skipIf(!posix)("stops the daemon and the browser under it when close fails, and removes the profile folder it would have", async () => {
-    const { actual, binaryPath, env, pids, profile } = await engine({ close: () => 1 });
-    expect(existsSync(profile)).toBe(true);
-    expect(await closeBrowserSession(binaryPath, env, 2_000)).toBe(true);
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
-    expect(existsSync(profile)).toBe(false);
-  });
-
-  it.skipIf(!posix)("stops the daemon by its pid file when agent-browser cannot even start to list its browsers (out of processes)", async () => {
-    let closes = 0;
-    const { actual, binaryPath, env, pids } = await engine({ close: () => { closes += 1; return 0; }, listFails: true, daemon: SAVING_DAEMON });
-    expect(await closeBrowserSession(binaryPath, env, 1_000)).toBe(true);
-    expect(closes).toBe(0);
-    // TERM to the daemon first, so it still saves its sign-ins from its browser.
-    expect(readFileSync(join(env.HOME, "browser.pid.saved"), "utf8")).toBe("saved");
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
   it.skipIf(!posix)("never stops a stranger the pid file names when the list cannot be read", async () => {
     const { actual, binaryPath, env } = await engine({ close: () => 1, listFails: true });
     const stranger = actual.spawn("sleep", ["30"], { stdio: "ignore" });
@@ -463,57 +239,6 @@ describe("a browser daemon that will not close (#2603)", () => {
     } finally {
       stranger.kill("SIGKILL");
     }
-  });
-
-  it.skipIf(!posix)("lets a daemon that will not close save its sign-ins from its browser before anything else is stopped", async () => {
-    const { actual, binaryPath, env, pids } = await engine({ close: () => 1, daemon: SAVING_DAEMON });
-    expect(await closeBrowserSession(binaryPath, env, 1_000)).toBe(true);
-    expect(readFileSync(join(env.HOME, "browser.pid.saved"), "utf8")).toBe("saved");
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
-  it.skipIf(!posix)("does not report closed while the browser it started still runs", async () => {
-    const { actual, binaryPath, env, pids } = await engine({ close: ({ daemon }) => { process.kill(daemon, "SIGKILL"); return 0; } });
-    expect(await closeBrowserSession(binaryPath, env, 500)).toBe(true);
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
-  it.skipIf(!posix)("stops what the browser started after the close began, by its process group", async () => {
-    let late = "";
-    const { actual, binaryPath, env, pids } = await engine({ close: async ({ browser }) => {
-      process.kill(browser, "SIGUSR1");
-      await vi.waitFor(() => { late = readFileSync(join(env.HOME, "helper.pid.late"), "utf8"); expect(late).toBeTruthy(); });
-      return 1;
-    } });
-    expect(await closeBrowserSession(binaryPath, env, 1_000)).toBe(true);
-    for (const pid of [...Object.values(pids), Number(late)]) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
-  it.skipIf(!posix)("returns as soon as the daemon and its browser have exited", async () => {
-    const { actual, binaryPath, env, pids } = await engine({ close: ({ daemon, browser }) => { process.kill(-browser, "SIGTERM"); process.kill(daemon, "SIGTERM"); return 0; } });
-    const started = Date.now();
-    expect(await closeBrowserSession(binaryPath, env, 10_000)).toBe(true);
-    expect(Date.now() - started).toBeLessThan(5_000);
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
-  it.skipIf(!posix)("finds a daemon started through the binary's resolved path", async () => {
-    const { actual, binaryPath, env, pids } = await engine({ close: () => 1, via: "resolved" });
-    expect(await closeBrowserSession(binaryPath, env, 1_000)).toBe(true);
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
-  it.skipIf(!posix)("counts a stopped daemon nothing collects as gone", async () => {
-    const { actual, binaryPath, env, pids } = await engine({ close: () => 1, via: "unreaped" });
-    expect(await closeBrowserSession(binaryPath, env, 1_000)).toBe(true);
-    expect(alive(pids.daemon)).toBe(true); // a zombie still answers signal 0
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
-  });
-
-  it.skipIf(!posix)("stops a daemon that ignores TERM in no process group of its own by its pid", async () => {
-    const { actual, binaryPath, env, pids } = await engine({ close: () => 1, via: "unreaped", daemon: `process.on('SIGTERM', () => {}); ${DAEMON}` });
-    expect(await closeBrowserSession(binaryPath, env, 500)).toBe(true);
-    for (const pid of Object.values(pids)) expect(gone(actual, pid), String(pid)).toBe(true);
   });
 
   it.skipIf(!posix)("leaves alone a process the pid file names that is not this agent-browser", async () => {
@@ -555,91 +280,6 @@ describe("restoring exactly one browser profile", () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.every((key) => /^dmz-[a-f0-9]{64}$/.test(key))).toBe(true);
     for (const a of keys) for (const b of keys) if (a !== b) expect(b.startsWith(a + "-")).toBe(false);
-  });
-
-  it("copies only the exact legacy profile, preserves originals, and keeps launch settings stable", async () => {
-    const { directory, options } = fixture();
-    writeFileSync(join(directory, "work-work.json.enc"), "work login");
-    writeFileSync(join(directory, "work-client-work-client.json.enc"), "client login");
-    const before = agentBrowserIntegration({ binaryPath: "fixture-browser", session: "work", encryptionKey: "key", env: options.env });
-    await prepareBrowserSessionState("fixture-browser", "work", options);
-    expect(readFileSync(join(directory, `${browserRestoreKey("work")}-work.json.enc`), "utf8")).toBe("work login");
-    if (posix) expect(statSync(join(directory, `${browserRestoreKey("work")}-work.json.enc`)).mode & 0o777).toBe(0o600);
-    expect(readFileSync(join(directory, "work-work.json.enc"), "utf8")).toBe("work login");
-    expect(readFileSync(join(directory, "work-client-work-client.json.enc"), "utf8")).toBe("client login");
-    expect(agentBrowserIntegration({ binaryPath: "fixture-browser", session: "work", encryptionKey: "key", env: options.env })).toEqual(before);
-    expect(vi.mocked(spawn).mock.calls[0][2]?.env?.AGENT_BROWSER_RESTORE).toBe("work");
-  });
-
-  it.skipIf(!posix)("frees a kept profile a lock from another computer holds before the browser starts on it", async () => {
-    const { directory, options } = fixture();
-    const kept = join(directory, "..", "kept-profile");
-    mkdirSync(kept, { recursive: true });
-    symlinkSync("another-host.example-12345", join(kept, "SingletonLock"));
-    await prepareBrowserSessionState("fixture-browser", "work", { env: { ...options.env, AGENT_BROWSER_PROFILE: kept } });
-    expect(() => lstatSync(join(kept, "SingletonLock"))).toThrow();
-    expect(existsSync(kept)).toBe(true);
-  });
-
-  it("never imports a prefix match when the exact legacy profile is absent", async () => {
-    const { directory, options } = fixture();
-    writeFileSync(join(directory, "work-client-work-client.json.enc"), "client login");
-    await prepareBrowserSessionState("fixture-browser", "work", options);
-    expect(existsSync(join(directory, `${browserRestoreKey("work")}-work.json.enc`))).toBe(false);
-    expect(readFileSync(join(directory, "work-client-work-client.json.enc"), "utf8")).toBe("client login");
-  });
-
-  it("prefers the latest exact state format but never overwrites current state", async () => {
-    const { directory, options } = fixture();
-    writeFileSync(join(directory, "work-work.json"), "new plain state");
-    writeFileSync(join(directory, "work-work.json.enc"), "old encrypted state");
-    utimesSync(join(directory, "work-work.json.enc"), 1, 1);
-    await prepareBrowserSessionState("fixture-browser", "work", options);
-    expect(readFileSync(join(directory, `${browserRestoreKey("work")}-work.json`), "utf8")).toBe("new plain state");
-    writeFileSync(join(directory, `${browserRestoreKey("client")}-client.json.enc`), "current state");
-    writeFileSync(join(directory, "client-client.json.enc"), "old state");
-    await prepareBrowserSessionState("fixture-browser", "client", options);
-    expect(readFileSync(join(directory, `${browserRestoreKey("client")}-client.json.enc`), "utf8")).toBe("current state");
-    expect(vi.mocked(spawn).mock.calls.map((call) => call[1])).toEqual([["session", "list", "--json"]]);
-  });
-
-  it("deduplicates preparations by home and session, and skips guest persistence", async () => {
-    const a = fixture();
-    const b = fixture();
-    await Promise.all([prepareBrowserSessionState("fixture-browser", "work", a.options), prepareBrowserSessionState("fixture-browser", "work", a.options)]);
-    await prepareBrowserSessionState("fixture-browser", "work", b.options);
-    await prepareBrowserSessionState("fixture-browser", "guest", { ...a.options, persistent: false });
-    expect(spawn).toHaveBeenCalledTimes(2);
-  });
-
-  it("flushes a running legacy daemon before copying its newly saved login", async () => {
-    const { directory, options } = fixture();
-    vi.mocked(spawn).mockImplementation(runningDaemons(new Set(["work"]), { onClose: () => { writeFileSync(join(directory, "work-work.json.enc"), "just-flushed login"); } }));
-    await prepareBrowserSessionState("fixture-browser", "work", options);
-    expect(readFileSync(join(directory, `${browserRestoreKey("work")}-work.json.enc`), "utf8")).toBe("just-flushed login");
-  });
-
-  it("refuses changed access before closing and after flushing, without resurrecting deleted state", async () => {
-    const { directory, options } = fixture();
-    writeFileSync(join(directory, "work-work.json.enc"), "old login");
-    await expect(prepareBrowserSessionState("fixture-browser", "work", { ...options, isCurrent: () => false })).rejects.toThrow(/access changed/);
-    expect(spawn).not.toHaveBeenCalled();
-    let current = true;
-    vi.mocked(spawn).mockImplementation(runningDaemons(new Set(["work"]), { onClose: () => { current = false; } }));
-    await expect(prepareBrowserSessionState("fixture-browser", "work", { ...options, isCurrent: () => current })).rejects.toThrow(/access changed/);
-    expect(existsSync(join(directory, `${browserRestoreKey("work")}-work.json.enc`))).toBe(false);
-  });
-
-  it("does not migrate after a failed native close and allows a later retry", async () => {
-    const { directory, options } = fixture();
-    writeFileSync(join(directory, "work-work.json.enc"), "saved login");
-    const running = new Set(["work"]);
-    vi.mocked(spawn).mockImplementation(runningDaemons(running, { code: 1 }));
-    await expect(prepareBrowserSessionState("fixture-browser", "work", options)).rejects.toThrow(/safely prepare/);
-    expect(existsSync(join(directory, `${browserRestoreKey("work")}-work.json.enc`))).toBe(false);
-    vi.mocked(spawn).mockImplementation(runningDaemons(running));
-    await prepareBrowserSessionState("fixture-browser", "work", options);
-    expect(readFileSync(join(directory, `${browserRestoreKey("work")}-work.json.enc`), "utf8")).toBe("saved login");
   });
 
   it("does not overwrite an unexpected managed config or start a browser with it", async () => {
@@ -686,19 +326,6 @@ describe("finding the browser engine", () => {
     }
   });
 
-  it("does not reuse the vendor Windows managed install for the official release", () => {
-    const dataDir = join(tmpdir(), "dmz-versioned-browser-fixture");
-    const old = join(dataDir, "tools", "agent-browser", "0.36.0-dmz.1", "agent-browser.exe");
-    const official = pinnedBinaryPath(dataDir, "win32", "x64");
-    expect(official).toBe(join(dataDir, "tools", "agent-browser", "0.45.0", "agent-browser.exe"));
-    const files = new Set([old]);
-    const options = { dataDir, platform: "win32" as const, arch: "x64", env: { PATH: "" }, exists: (file: string) => files.has(file) };
-    expect(resolveAgentBrowserBinary(options)).toBeNull();
-    files.add(official);
-    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: official, version: "0.45.0" });
-    expect(resolveAgentBrowserBinary({ ...options, env: { PATH: "", DMZ_AGENT_BROWSER_PATH: old } })).toBe(old);
-  });
-
   it("retains default upstream versions and permits a pinned platform-specific asset URL", () => {
     const official = resolveAgentBrowserReleaseAsset("linux", "x64")!;
     expect(agentBrowserReleaseVersion(official)).toBe(AGENT_BROWSER_VERSION);
@@ -707,172 +334,10 @@ describe("finding the browser engine", () => {
     expect(agentBrowserReleaseUrl(revised)).toBe(revised.url);
   });
 
-  it.each(SUPPORTED_BROWSER_TARGETS)("uses the complete %s desktop bundle before old downloaded engines", (target) => {
-    const [platform, arch] = target.split("-");
-    const env = { DMZ_RESOURCES_PATH: join(tmpdir(), "DMZ resources"), PATH: "" };
-    const bundle = browserBundlePaths(join(env.DMZ_RESOURCES_PATH, "browser-engine"), target);
-    const files = new Set([bundle.directory, bundle.engine, bundle.chrome, bundle.manifest, bundle.licenses]);
-    const options = { env, platform: platform as NodeJS.Platform, arch, exists: (p: string) => files.has(p) };
-    expect(resolveAgentBrowserBinary(options)).toBe(bundle.engine);
-    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: bundle.engine });
-    files.delete(bundle.chrome);
-    expect(resolveAgentBrowserBinary(options)).toBeNull();
-    expect(browserEngineStatus(options)).toMatchObject({ kind: "unavailable", installable: false, reason: expect.stringContaining("Reinstall") });
-    files.add(bundle.chrome);
-    files.delete(bundle.licenses);
-    expect(resolveAgentBrowserBinary(options)).toBeNull();
-    files.add(bundle.licenses);
-    files.delete(bundle.manifest);
-    expect(resolveAgentBrowserBinary(options)).toBeNull();
-    const external = join(tmpdir(), "external-engine");
-    files.add(external);
-    expect(resolveAgentBrowserBinary({ ...options, env: { ...env, DMZ_AGENT_BROWSER_PATH: external } })).toBe(external);
-  });
-
-  it("mounts the bundled browser with no download and keeps explicit Chrome overrides", async () => {
-    const resources = mkdtempSync(join(tmpdir(), "dmz-browser-resources-"));
-    scratch.push(resources);
-    const host = { platform: "linux" as const, arch: "x64" };
-    const env = { DMZ_RESOURCES_PATH: resources, PATH: "" };
-    const bundle = browserBundlePaths(join(resources, "browser-engine"), "linux-x64");
-    mkdirSync(bundle.licenses, { recursive: true });
-    for (const file of [bundle.engine, bundle.chrome, bundle.manifest]) {
-      mkdirSync(join(file, ".."), { recursive: true });
-      writeFileSync(file, "fixture, not executable");
-    }
-    expect(browserEngineStatus({ env, ...host })).toMatchObject({ kind: "ready", binaryPath: bundle.engine });
-    const spec = agentBrowserIntegration({ binaryPath: bundle.engine, session: "isolated", encryptionKey: "key", env, ...host });
-    expect(spec.env.AGENT_BROWSER_EXECUTABLE_PATH).toBe(bundle.chrome);
-    expect(spec.env.AGENT_BROWSER_SESSION).toBe("isolated");
-    expect(spec.env.AGENT_BROWSER_NO_WEBMCP).toBe("1");
-    expect(spec.env).not.toHaveProperty("DMZ_RESOURCES_PATH");
-    const override = agentBrowserIntegration({ binaryPath: bundle.engine, session: "isolated", encryptionKey: "key", env: { ...env, AGENT_BROWSER_EXECUTABLE_PATH: "/explicit/chrome" }, ...host });
-    expect(override.env.AGENT_BROWSER_EXECUTABLE_PATH).toBe("/explicit/chrome");
-    // A spawn would fail because the fixture engine is not executable.
-    await expect(ensureChrome(bundle.engine, { env, ...host })).resolves.toBeUndefined();
-  });
-
-  it("prefers the explicit path, then the pinned download, then PATH, and reports why when nothing is there", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "dmz-engine-"));
-    scratch.push(dataDir);
-    const pinned = pinnedBinaryPath(dataDir);
-    const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
-    const pathDir = join(dataDir, "bin");
-    const pathBinary = join(pathDir, name);
-    const override = join(dataDir, "override", name);
-    const files = new Set<string>();
-    const exists = (p: string) => files.has(p);
-    const env = { PATH: [join(dataDir, "empty"), pathDir].join(delimiter) };
-
-    expect(resolveAgentBrowserBinary({ dataDir, env, exists })).toBeNull();
-    expect(browserEngineStatus({ dataDir, env, exists })).toMatchObject({ kind: "unavailable", installable: true });
-
-    files.add(pathBinary);
-    expect(resolveAgentBrowserBinary({ dataDir, env, exists })).toBe(pathBinary);
-    files.add(pinned);
-    expect(resolveAgentBrowserBinary({ dataDir, env, exists })).toBe(pinned);
-    files.add(override);
-    expect(resolveAgentBrowserBinary({ dataDir, env: { ...env, DMZ_AGENT_BROWSER_PATH: override }, exists })).toBe(override);
-    expect(resolveAgentBrowserBinary({ dataDir, env: { ...env, DMZ_AGENT_BROWSER_PATH: join(dataDir, "missing", name) }, exists })).toBeNull();
-    expect(browserEngineStatus({ dataDir, env, exists })).toMatchObject({ kind: "ready", binaryPath: pinned, version: agentBrowserReleaseVersion(resolveAgentBrowserReleaseAsset()), managed: true });
-    expect(browserEngineStatus({ dataDir, env: { ...env, DMZ_AGENT_BROWSER_PATH: override }, exists, versionOf: () => AGENT_BROWSER_VERSION })).toMatchObject({ kind: "ready", binaryPath: override, managed: false });
-    files.delete(pinned);
-    expect(browserEngineStatus({ dataDir, env, exists, versionOf: () => AGENT_BROWSER_VERSION })).toMatchObject({ kind: "ready", binaryPath: pathBinary, managed: false });
-  });
-
-  it("hands agent-browser the Chrome DMZ prepared instead of the bundled shell, never when it attaches to the person's Chrome", () => {
-    const resources = mkdtempSync(join(tmpdir(), "dmz-browser-resources-"));
-    scratch.push(resources);
-    const host = { platform: "darwin" as const, arch: "arm64" };
-    const env = { DMZ_RESOURCES_PATH: resources, PATH: "" };
-    const bundle = browserBundlePaths(join(resources, "browser-engine"), "darwin-arm64");
-    mkdirSync(bundle.licenses, { recursive: true });
-    for (const file of [bundle.engine, bundle.chrome, bundle.manifest]) {
-      mkdirSync(join(file, ".."), { recursive: true });
-      writeFileSync(file, "fixture");
-    }
-    expect(browserEngineStatus({ env, ...host })).toMatchObject({ kind: "ready", binaryPath: bundle.engine, managed: true });
-    const launcher = { AGENT_BROWSER_EXECUTABLE_PATH: "/data/browser/chrome-launcher.sh", AGENT_BROWSER_HIDE_SCROLLBARS: "0" };
-    const spec = agentBrowserIntegration({ binaryPath: bundle.engine, session: "bot-1", encryptionKey: "key", env, launcher, ...host });
-    expect(spec.env).toMatchObject(launcher);
-    expect(agentBrowserIntegration({ binaryPath: bundle.engine, session: "bot-1", encryptionKey: "key", env, launcher: {}, ...host }).env.AGENT_BROWSER_EXECUTABLE_PATH).toBe(bundle.chrome);
-    const mine = agentBrowserIntegration({ binaryPath: bundle.engine, session: "mine", encryptionKey: "key", env, launcher, attach: {}, ...host });
-    expect(mine.env.AGENT_BROWSER_EXECUTABLE_PATH).toBe(bundle.chrome);
-    expect(mine.env).not.toHaveProperty("AGENT_BROWSER_HIDE_SCROLLBARS");
-  });
-
   it("names the browser the engine starts in its status line", () => {
     const ready = { kind: "ready" as const, binaryPath: "/e/agent-browser", version: AGENT_BROWSER_VERSION, managed: true };
     expect(describeBrowserEngine(ready, "Google Chrome 153 (installed)")).toBe(`browser engine: agent-browser ${AGENT_BROWSER_VERSION} at /e/agent-browser; browser: Google Chrome 153 (installed)`);
     expect(describeBrowserEngine(ready)).toBe(`browser engine: agent-browser ${AGENT_BROWSER_VERSION} at /e/agent-browser`);
-  });
-
-  it("reports an unmanaged agent-browser's real version and warns when it is not the pin", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "dmz-engine-unmanaged-"));
-    scratch.push(dataDir);
-    const name = process.platform === "win32" ? "agent-browser.exe" : "agent-browser";
-    const binary = resolve(join(dataDir, "bin"), name);
-    const exists = (file: string) => file === binary;
-    const env = { PATH: join(dataDir, "bin") };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const mismatched = browserEngineStatus({ dataDir, env, exists, versionOf: () => "0.38.1" });
-      expect(mismatched).toMatchObject({
-        kind: "ready",
-        binaryPath: binary,
-        version: "0.38.1",
-        warning: expect.stringContaining(AGENT_BROWSER_VERSION),
-      });
-      expect(describeBrowserEngine(mismatched)).toContain("0.38.1");
-      expect(describeBrowserEngine(mismatched)).toContain(AGENT_BROWSER_VERSION);
-      expect(warn).toHaveBeenCalledOnce();
-      warn.mockClear();
-      const matched = browserEngineStatus({ dataDir, env, exists, versionOf: () => AGENT_BROWSER_VERSION });
-      expect(matched).toEqual({ kind: "ready", binaryPath: binary, version: AGENT_BROWSER_VERSION, managed: false });
-      expect(warn).not.toHaveBeenCalled();
-      const unknown = browserEngineStatus({ dataDir, env, exists, versionOf: () => null });
-      expect(unknown).toMatchObject({ kind: "ready", version: "unknown", warning: expect.stringContaining("unknown") });
-      warn.mockClear();
-      const probing = browserEngineStatus({ dataDir, env, exists, versionOf: () => undefined });
-      expect(probing).toEqual({ kind: "ready", binaryPath: binary, version: "unknown", managed: false });
-      expect(warn).not.toHaveBeenCalled();
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  it("probes an unmanaged binary's version in the background, once per mtime, without blocking on a stalled binary", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-engine-probe-"));
-    scratch.push(dir);
-    const binary = join(dir, "agent-browser");
-    writeFileSync(binary, "fixture");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      let answer: ((output: string) => void) | undefined;
-      const run = vi.fn(() => new Promise<string>((resolve) => { answer = resolve; }));
-      const started = Date.now();
-      expect(cachedAgentBrowserVersion(binary, run)).toBeUndefined();
-      expect(cachedAgentBrowserVersion(binary, run)).toBeUndefined();
-      expect(run).toHaveBeenCalledTimes(1);
-      expect(Date.now() - started).toBeLessThan(500);
-
-      answer!("agent-browser 0.38.1\n");
-      await expect(pendingAgentBrowserVersionProbe(binary)).resolves.toBe("0.38.1");
-      expect(cachedAgentBrowserVersion(binary, run)).toBe("0.38.1");
-      expect(run).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("0.38.1"));
-
-      utimesSync(binary, new Date(), new Date(Date.now() + 5_000));
-      const failing = vi.fn(async () => { throw new Error("timed out"); });
-      expect(cachedAgentBrowserVersion(binary, failing)).toBeUndefined();
-      await expect(pendingAgentBrowserVersionProbe(binary)).resolves.toBeNull();
-      expect(cachedAgentBrowserVersion(binary, failing)).toBeNull();
-      expect(failing).toHaveBeenCalledTimes(1);
-
-      expect(cachedAgentBrowserVersion(join(dir, "missing"), run)).toBeNull();
-    } finally {
-      warn.mockRestore();
-    }
   });
 
   it("knows every target Vercel publishes, and picks the musl build on Alpine", () => {

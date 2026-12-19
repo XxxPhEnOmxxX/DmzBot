@@ -7,7 +7,8 @@ import { createSessionShell, type SessionRecord } from "./identity/session-recor
 import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
 import { createIdentityGate, createSession } from "./identity/sessions.ts";
 import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
-import { requiredScope, resolveRequestAuth, type RequestAuth } from "./request-auth.ts";
+import { resolveRequestAuth, type RequestAuth } from "./request-auth.ts";
+import { routeRule } from "./testing/route-rule.ts";
 
 const LIVE = "/api/live/session";
 const COOKIE = "dmz_session_test";
@@ -105,9 +106,10 @@ describe("the words for a local session without the admin scope", () => {
     expect(liveScopeRefusal({ live: { provider: "gemini" } }, "POST", LIVE)).toBe(LIVE_GEMINI_REFUSAL);
     expect(liveScopeRefusal({ live: { provider: "elevenlabs" } }, "POST", LIVE)).toBe(LIVE_ELEVENLABS_REFUSAL);
   });
-  it("change no one's scope: every Live route stays closed to a client session", () => {
-    for (const [method, path] of [["POST", LIVE], ["POST", "/api/live/call/end"], ["GET", "/api/live/call"], ["PATCH", "/api/live/settings"], ["POST", "/api/live/device-revoked"], ["POST", "/api/live/relay"]] as const) {
-      expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+  it("change no one's permission: the table keeps each Live route as it is", () => {
+    for (const [method, path, rule] of [["POST", LIVE, "base"], ["POST", "/api/live/call/end", "base"], ["GET", "/api/live/call", "base"], ["PATCH", "/api/live/settings", "providers.manage"],
+      ["POST", "/api/live/device-revoked", "providers.manage"], ["POST", "/api/live/relay", "base"]] as const) {
+      expect(routeRule(method, path), `${method} ${path}`).toBe(rule);
     }
   });
 });
@@ -157,6 +159,6 @@ describe("an ElevenLabs Live call", () => {
 describe("the Codex Live call", () => {
   it("is refused to everyone: it needed this machine's own desktop app, which the server does not have", () => {
     expect(codexLiveCallRefusal()).toBe(LIVE_CODEX_REFUSAL);
-    expect(liveScopeRefusal({ live: { provider: "codex" } }, "POST", LIVE)).toBe(LIVE_CODEX_REFUSAL);
+    expect(liveScopeRefusal({ live: { provider: "codex" } } as never, "POST", LIVE)).toBe(LIVE_CODEX_REFUSAL);
   });
 });

@@ -9,7 +9,7 @@ import { TurnAuthenticationRefusedError, type InstanceConfig, type ProviderInsta
 import { encodeInjectId } from "../drivers/local-inject.ts";
 import { API_KEY_FLEET, CLAUDE_API_INSTANCE } from "../instance-fleets.ts";
 import { personKey } from "../person-key.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { startFailureText } from "../start-failure-text.ts";
 import { EngineHomes } from "./engine-homes.ts";
 import { ENGINE_FOLDERS, audienceHome } from "./layout.ts";
@@ -213,12 +213,12 @@ describe("a Claude subscription sign-in on a Team Cloud is each person's own", (
     expect(ENGINE_FOLDERS.find((folder) => folder.drivers.includes("claudeAgent"))!.shared).toContain(".credentials.json");
   });
 
-  it("lets a member sign in their own only through its own route; the account's team routes stay an admin's", () => {
-    expect(requiredScope("POST", "/api/instances/claude/own-auth/start")).toBe("client");
-    expect(requiredScope("POST", "/api/instances/claude/own-auth/complete")).toBe("client");
-    expect(requiredScope("GET", "/api/instances/claude/own-auth/status")).toBe("client");
-    expect(requiredScope("POST", "/api/instances/claude/auth/start")).toBe("admin");
-    expect(requiredScope("POST", "/api/instances/claude/install")).toBe("admin");
+  it("lets a member sign in their own only through its own route (connections.own); the account's team routes stay providers.manage'", () => {
+    expect(routeRule("POST", "/api/instances/claude/own-auth/start")).toBe("connections.own");
+    expect(routeRule("POST", "/api/instances/claude/own-auth/complete")).toBe("connections.own");
+    expect(routeRule("GET", "/api/instances/claude/own-auth/status")).toBe("connections.own");
+    expect(routeRule("POST", "/api/instances/claude/auth/start")).toBe("providers.manage");
+    expect(routeRule("POST", "/api/instances/claude/install")).toBe("providers.manage");
   });
 });
 

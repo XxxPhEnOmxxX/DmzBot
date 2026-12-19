@@ -163,7 +163,6 @@ describe("CI path scope", () => {
     expect(selectCiScope(["scripts/generate-locale.test.mjs"])).toEqual({ areas: ["script-tests"], checks: ["host-tests", "linux-tests"] });
     expect(selectCiScope(["scripts/generate-locale.test.mjs", "scripts/testing/control-dmz-ui.e2e.test.ts"]))
       .toEqual({ areas: ["script-tests"], checks: ["host-tests", "linux-tests", "ui-smoke"] });
-    expect(selectCiScope(["scripts/testing/browser-passkey.e2e.test.ts"]).checks).toEqual(["browser-identity", "host-tests", "linux-tests"]);
     expect(selectCiScope(["server/browser/cdp/s4-dialogs.e2e.test.ts"], { reach: reachNothing }).checks).toContain("browser-driver");
   });
 
@@ -197,7 +196,7 @@ describe("CI path scope", () => {
       expect(selectCiScope([file]).checks).toContain("windows-cua");
     });
 
-  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"], ["rail.html"]])("runs the server's checks and the Linux package for the desktop's %j", (file) => {
+  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"]])("runs the server's checks and the Linux package for the desktop's %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: [...checks("server"), "package-linux"].sort() });
   });
 
@@ -430,7 +429,7 @@ describe("Windows on a pull request", () => {
 
   it.each([
     "server/index.ts", "src/components/WindowFrame.tsx", "server/darwin.ts", "server/twin.ts", "scripts/verify-sidebar.ts",
-    "scripts/testing/rail-preview.tsx", "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
+    "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
     // The desktop app's other code, a workflow the Windows jobs do not run, the macOS smokes and a package.json alone.
     "electron/main.mjs", "electron/chrome-rail.d.mts", ".github/workflows/package-win.yml", "scripts/smoke-approval-modes.cjs",
     "scripts/ci-import-graph.mjs", "package.json",
@@ -602,12 +601,12 @@ describe("jobs that load only part of the server", () => {
     // The bundled skills, which the server reads from skills/ when it starts.
     expect(reached("skills/pdf/SKILL.md")).toEqual(["behavior-evals"]);
     expect(reached("server/testing/setup.ts")).toEqual(["browser-driver", "browser-identity", "behavior-evals"]);
-    // Browser identity's fixture and the evals start the server by its path (join(ROOT, "server", "index.ts")); the
+    // The evals start the server by its path (join(ROOT, "server", "index.ts")); the
     // browser driver does not.
-    expect(reached("server/index.ts")).toEqual(["browser-identity", "behavior-evals"]);
+    expect(reached("server/index.ts")).toEqual(["behavior-evals"]);
     const scope = selectCiScope(["server/index.ts"], { reach });
     expect(scope.checks).not.toContain("browser-driver");
-    for (const job of ["build", "linux-tests", "packaged-server", "ui-smoke", "browser-identity", "behavior-evals"]) {
+    for (const job of ["build", "linux-tests", "packaged-server", "ui-smoke", "behavior-evals"]) {
       expect(scope.checks, job).toContain(job);
     }
   });

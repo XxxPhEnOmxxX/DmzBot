@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { SEES_EVERYTHING, VisibleSet } from "../bot-visibility.ts";
 import { DATA_DIR } from "../config.ts";
 import { closeMessageDb } from "../message-db.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { Store } from "../store.ts";
 import { ownerTestSession } from "../testing/session.ts";
 import { createTodayRoutes } from "./today.ts";
@@ -63,8 +64,8 @@ describe("GET /api/today", () => {
     const admin = await call("GET", `/api/today?since=${NOW - 3_600_000}`);
     expect(admin.body.needsYou.map((item: { kind: string }) => item.kind)).toEqual(["signed-out", "question"]);
     expect((await call("GET", `/api/today?since=${NOW - 3_600_000}`, ["client"], ["bots.create"])).body.needsYou.map((item: { kind: string }) => item.kind)).toEqual(["question"]);
-    expect(requiredScope("GET", "/api/today")).toBe("client");
-    expect(requiredScope("POST", "/api/today")).toBe("admin");
+    expect(routeRule("GET", "/api/today")).toBe("base");
+    expect(routeRule("POST", "/api/today")).toBe(null);
   });
 
   it("gives engine and app fixes in server mode to who holds the permission that fixes them, by the profile and not the scope", async () => {

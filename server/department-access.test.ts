@@ -1,7 +1,10 @@
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { requiredScope, type RequestAuth } from "./request-auth.ts";
+import type { RequestAuth } from "./request-auth.ts";
+import { may } from "./request-auth.ts";
+import { testSession } from "./testing/session.ts";
+import { routeRule } from "./testing/route-rule.ts";
 import { memberBot, sameAudience, VisibleSet, type DepartmentRule, type VisibilityBot, type VisibilityGroup, type Viewer } from "./bot-visibility.ts";
 import { DATA_DIR } from "./config.ts";
 import { audienceOf, configureDepartmentAccess, departmentHasExtraPeople, departmentLevel, departmentShares, inDepartment, leadsDepartment, mayManageDepartment, mayOpenDepartmentGroup } from "./department-access.ts";
@@ -23,8 +26,12 @@ const bot = (id: string, extra: Partial<VisibilityBot> & { hidden?: boolean; def
   ({ id, threadId: `t-${id}`, section: "Sales", visibility: "admins", access: { everyone: "none", people: {} }, ...extra });
 const member = (email: string): Viewer => ({ kind: "member", email });
 const seen = (bots: VisibilityBot[], email: string, groups: VisibilityGroup[] = []) => new VisibleSet(bots, groups, member(email), undefined, TEAM, RULE);
-const session = (email: string, scopes: readonly ("admin" | "client")[] = ["client"]): RequestAuth =>
-  ({ kind: "session", scopes, session: { id: "s", email, membershipAuthority: "team" } } as unknown as RequestAuth);
+/** A signed-in person: a member's everyday permissions, or `"admin"` for one who also holds bots.manage. */
+const session = (email: string, role: "member" | "admin" = "member"): RequestAuth => {
+  const auth = testSession({ email, permissions: role === "admin" ? ["bots.manage"] : "everyday" });
+  if (auth.kind === "session") (auth.session as { membershipAuthority?: string }).membershipAuthority = "team";
+  return auth;
+};
 
 beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
@@ -181,7 +188,7 @@ describe("who may change a department's people and brief", () => {
     wireBot: (record) => record as never,
     visibleFor: () => ({ everything: false, member: true, sections: () => ["Sales"] }),
     mayManage: mayManageDepartment,
-    mayEditBot: (auth, botId) => auth.kind !== "session" || auth.scopes.includes("admin") || editable.has(botId),
+    mayEditBot: (auth, botId) => auth.kind !== "session" || may(auth, "bots.manage") || editable.has(botId),
     peopleChanged: (section) => { broadcasts.push(section); },
   });
   const put = (auth: RequestAuth, section: string, people: unknown[]) =>
@@ -195,13 +202,13 @@ describe("who may change a department's people and brief", () => {
     writeDepartmentMembers("Support", [{ name: "Leo", email: LEO }]);
   });
 
-  it("lets a client session reach the two routes, whose handlers decide", () => {
-    expect(requiredScope("PUT", "/api/sidebar-sections/members")).toBe("client");
-    expect(requiredScope("PUT", "/api/section-context")).toBe("client");
-    expect(requiredScope("GET", "/api/section-context")).toBe("client");
+  it("lets any signed-in person reach the two routes, whose handlers decide", () => {
+    expect(routeRule("PUT", "/api/sidebar-sections/members")).toBe("base");
+    expect(routeRule("PUT", "/api/section-context")).toBe("base");
+    expect(routeRule("GET", "/api/section-context")).toBe("base");
     for (const [method, path] of [["PATCH", "/api/sidebar-sections"], ["DELETE", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections/coordination"],
       ["POST", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections"], ["POST", "/api/team-memory"]] as const) {
-      expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+      expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
     }
   });
 
@@ -225,8 +232,8 @@ describe("who may change a department's people and brief", () => {
   });
 
   it("still takes the owner and an admin", async () => {
-    expect((await put(session(LEO, ["admin", "client"]), "Support", [])).status).toBe(200);
-    expect((await put(session(LEO, ["admin", "client"]), "Sales", [])).status).toBe(200);
+    expect((await put(session(LEO, "admin"), "Support", [])).status).toBe(200);
+    expect((await put(session(LEO, "admin"), "Sales", [])).status).toBe(200);
   });
 
   it("keeps people who are not organization members through a save, with no access for them", async () => {
@@ -244,7 +251,7 @@ describe("who may change a department's people and brief", () => {
     const move = (auth: RequestAuth, section: string, addBotIds: string[], removeBotIds: string[] = [], path = "/api/sidebar-sections/bots") =>
       callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: `${path}?section=${section}`, auth, body: { addBotIds, removeBotIds } });
     editable.add("closer").add("quoter");
-    expect(requiredScope("PUT", "/api/sidebar-sections/bots")).toBe("client");
+    expect(routeRule("PUT", "/api/sidebar-sections/bots")).toBe("base");
     const moved = await move(session(MAYA), "Sales", ["quoter"], ["closer"]);
     expect(moved.status).toBe(200);
     expect(moved.body.sections, "only the departments she sees").toEqual(["Sales"]);
@@ -254,7 +261,7 @@ describe("who may change a department's people and brief", () => {
     expect((await move(session(MAYA), "Support", ["quoter"])).status, "another department").toBe(404);
     expect((await move(session(LEO), "Sales", ["quoter"])).status, "a member who is no Lead").toBe(404);
     expect(moves).toHaveLength(1);
-    expect((await move(session(LEO, ["admin", "client"]), "Support", ["helper"], [], "/api/sidebar-sections")).status, "an admin, as before").toBe(200);
+    expect((await move(session(LEO, "admin"), "Support", ["helper"], [], "/api/sidebar-sections")).status, "an admin, as before").toBe(200);
   });
 
   it("ignores what an older app still sends", async () => {
@@ -275,7 +282,7 @@ describe("who may change a department's people and brief", () => {
     expect((await brief(session(LEO), "Sales")).status).toBe(404);
     expect((await brief(session(LEO), "Sales", "GET")).status).toBe(404);
     expect(readSectionContext("Support")).toBeNull();
-    expect((await brief(session(LEO, ["admin", "client"]), "Support")).status).toBe(200);
+    expect((await brief(session(LEO, "admin"), "Support")).status).toBe(200);
   });
 });
 
@@ -297,13 +304,13 @@ describe("a department's own group opens for its people", () => {
     expect((await open(session(LEO), "Sales")).status).toBe(404);
     expect(opened).toEqual([]);
     expect((await open(session(MAYA), "Sales")).status).toBe(418);
-    expect((await open(session("admin@example.com", ["client", "admin"]), "Sales")).status).toBe(418);
+    expect((await open(session("admin@example.com", "admin"), "Sales")).status).toBe(418);
     expect(opened).toEqual(["Sales", "Sales"]);
   });
 
   it("is the owner's and admins' alone while a department's list names nobody", () => {
     expect(mayOpenDepartmentGroup(session(LEO), "Support")).toBe(false);
-    expect(mayOpenDepartmentGroup(session("admin@example.com", ["client", "admin"]), "Support")).toBe(true);
+    expect(mayOpenDepartmentGroup(session("admin@example.com", "admin"), "Support")).toBe(true);
     writeDepartmentMembers("Support", [{ name: "Maya Chen", email: MAYA }]);
     expect(mayOpenDepartmentGroup(session(LEO), "Support")).toBe(false);
     expect(mayOpenDepartmentGroup(session(MAYA), "Support")).toBe(true);

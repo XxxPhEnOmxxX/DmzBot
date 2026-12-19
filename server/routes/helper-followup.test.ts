@@ -13,14 +13,16 @@ import { createDefaultBot } from "../default-bot.ts";
 import { isContextMessage } from "../delta-context.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { testSession } from "../testing/session.ts";
 import { Store } from "../store.ts";
 import { createBotMessageRoutes, type BotMessageRouteDeps } from "./bot-messages.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
-const session = (email: string, admin = false) =>
-  ({ kind: "session", via: "cookie", scopes: admin ? ["admin", "client"] : ["client"], session: { email } }) as unknown as RequestAuth;
+/** A person told by their address alone (no identity key), as an address-keyed place sees them. */
+const session = (email: string, admin = false): RequestAuth =>
+  ({ ...testSession({ email, permissions: admin ? ["connectors.manage"] : "everyday" }), session: { email } }) as unknown as RequestAuth;
 const OWNER: RequestAuth = session("owner@example.com", true);
 const NO_SESSION: RequestAuth = { kind: "turn" };
 
@@ -90,15 +92,18 @@ describe("DmzBot's follow-up", () => {
 
   it("is a server person's own, by their key: another person's and an admin's request is refused, and what they see is counted by key", async () => {
     const ana = personKeyOf("ana"), diego = personKeyOf("diego");
-    const person = (id: string, scopes: string[]) => ({ kind: "session", via: "cookie", scopes, session: { id: `s-${id}`, userId: id, email: `${id}@acme.test`, identityPerson: true } }) as unknown as RequestAuth;
+    const person = (id: string, admin = false): RequestAuth => ({
+      ...testSession({ email: `${id}@acme.test`, permissions: admin ? ["connectors.manage"] : "everyday" }),
+      session: { id: `s-${id}`, userId: id, email: `${id}@acme.test`, identityPerson: true },
+    } as unknown as RequestAuth);
     const own = await fixture(ana);
     own.store.createBot({ name: "Hers", visibility: { people: [ana] } });
     own.store.createBot({ name: "His", visibility: { people: [diego] } });
     own.store.createBot({ name: "Everyone's", visibility: "everyone" });
-    expect((await own.post({ ai: "own" }, person("diego", ["admin", "client"]))).status, "not even an admin").toBe(403);
+    expect((await own.post({ ai: "own" }, person("diego", true))).status, "not even an admin").toBe(403);
     expect((await own.post({ ai: "own" }, NO_SESSION)).status, "no session, no person").toBe(403);
     expect((await own.post({ ai: "own" }, session("ana@acme.test"))).status, "an address is not a key").toBe(403);
-    const written = await own.post({ ai: "own" }, person("ana", ["client"]));
+    const written = await own.post({ ai: "own" }, person("ana"));
     expect([written.status, (written.body.message?.helperFollowup as { bots: number } | undefined)?.bots]).toEqual([201, 2]);
   });
 
