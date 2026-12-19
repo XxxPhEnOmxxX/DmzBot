@@ -17,6 +17,8 @@ const OUTSIDE_API = new Set([
   // CLIENT_ALLOW used to spell them out, and the scan found them there).
   "/api/draft-block", "/api/email-draft", "/api/presence/here", "/api/team-files/delete", "/api/team-files/folder", "/api/team-files/rename",
   "/api/github/sign-in/*", "/api/bots/:id/data/cards/:id/image",
+  // No route: the command line that polled it is gone (2026-12-14-26, step 5); the line stays so server mode keeps it closed.
+  "/api/auth/cli-login/*",
 ]);
 
 const server = serverApiRoutes();
