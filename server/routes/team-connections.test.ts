@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { TeamConnectionsHost } from "../host/team-connections-host.ts";
@@ -107,7 +108,7 @@ it("keeps an admin's choice of the whole team, so it is never made each person's
     const answers: Array<{ status: number; body: unknown }> = [];
     await route({
       req: {} as IncomingMessage, res: {} as ServerResponse, url: new URL("http://localhost/api/team/connection-scopes"), path: "/api/team/connection-scopes", method: "PUT",
-      auth: { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth,
+      auth: ownerTestSession(),
       json: (_res, status, answer) => { answers.push({ status, body: answer }); },
       readBody: async () => body,
     });
@@ -150,7 +151,7 @@ it("forgets everyone's once the server is the company's again, so each is asked 
   });
   const put = (scope: string) => route({
     req: {} as IncomingMessage, res: {} as ServerResponse, url: new URL("http://localhost/api/team/connection-scopes"), path: "/api/team/connection-scopes", method: "PUT",
-    auth: { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth,
+    auth: ownerTestSession(),
     json: () => {}, readBody: async () => ({ kind: "mcp", id: "mail", scope }),
   });
   await put("person");

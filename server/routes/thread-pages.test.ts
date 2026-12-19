@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { SETTLED_AFTER_MS, type WireBot, type WireTask } from "../../shared/wire.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
@@ -39,7 +40,7 @@ function harness(tasks: WireTask[], options: { hidden?: ReadonlySet<string>; del
     const url = new URL(`http://127.0.0.1${rawPath}`);
     const result = await handler({
       req: {} as IncomingMessage, res: {} as ServerResponse, url, path: url.pathname, method,
-      auth: { kind: "loopback", scopes: ["admin", "client"] } as never,
+      auth: ownerTestSession(),
       json: (_res: unknown, code: number, sent: unknown) => { status = code; body = sent; },
       readBody: async () => ({}),
     } as never);

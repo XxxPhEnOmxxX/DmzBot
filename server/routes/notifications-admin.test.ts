@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import type { NotificationLogEntry } from "../../shared/notification.ts";
 import { DATA_DIR } from "../config.ts";
@@ -21,7 +22,7 @@ const callers: Array<{ label: string; auth: RequestAuth; admin: boolean }> = [
   { label: "guest", auth: { ...client, via: "cookie" }, admin: false },
   { label: "paired client", auth: client, admin: false },
   { label: "service loopback", auth: { kind: "loopback", trust: "service", scopes: ["client"] }, admin: false },
-  { label: "owner loopback", auth: { kind: "loopback", scopes: ["admin", "client"] }, admin: true },
+  { label: "owner loopback", auth: ownerTestSession(), admin: true },
   { label: "admin session", auth: { ...client, session: { ...session, scopes: ["admin", "client"] },
     scopes: ["admin", "client"] }, admin: true },
 ];

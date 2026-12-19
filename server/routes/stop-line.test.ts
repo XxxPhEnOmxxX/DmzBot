@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
 import { requiredScope } from "../request-auth.ts";
@@ -17,7 +18,7 @@ async function ask(body: unknown): Promise<{ status: number; body: any }> {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody });
+      auth: ownerTestSession(), json, readBody });
     if (!handled) json(res, 404, { error: "not here" });
   });
   servers.push(server);

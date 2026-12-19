@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { personKeyOf } from "../person-key.ts";
 import { callRoute } from "./call-route.ts";
@@ -11,7 +12,7 @@ async function imported(people: string[], serverPeople: TeamRouteDeps["serverPeo
   const routes = createTeamRoutes({ serverPeople, routines: () => null, orgLibrary: () => null } as unknown as TeamRouteDeps);
   const query = new URLSearchParams({ visibility: JSON.stringify({ people }) });
   const path = `/api/teams/import?${query}`;
-  return String((await callRoute(routes, { method: "POST", path, body: {}, auth: { kind: "loopback", scopes: ["admin"] } })).body.error);
+  return String((await callRoute(routes, { method: "POST", path, body: {}, auth: ownerTestSession() })).body.error);
 }
 
 it("in server mode names who sees the imported bots by the key of someone active here, never by address", async () => {

@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import type { SecretCards } from "../host/secret-cards.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -17,7 +18,7 @@ const team = (owner: string | null, person: string | null): SecretAnswerContext 
 describe("who may type a secret into a card", () => {
   it("is this computer's own app, never a local service", () => {
     const desktop = { shared: false, owner: null, person: null };
-    expect(secretAnswerRefusal({ kind: "loopback", scopes: ["admin", "client"] }, desktop)).toBeNull();
+    expect(secretAnswerRefusal(ownerTestSession(), desktop)).toBeNull();
     expect(secretAnswerRefusal({ kind: "loopback", scopes: ["admin"], trust: "service" }, desktop)).toMatch(/local service cannot/u);
   });
 
