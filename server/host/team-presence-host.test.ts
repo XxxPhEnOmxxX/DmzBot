@@ -7,7 +7,7 @@ import type { Audience } from "../audience.ts";
 import type { Viewer } from "../bot-visibility.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import type { PresenceClock } from "../team-presence.ts";
 import { createTeamPresenceHost, type PresenceStream } from "./team-presence-host.ts";
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { memberLevel } from "../bot-visibility.ts";
 import { personKey, personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import type { BotRecord } from "../store.ts";
 import { callRoute } from "./call-route.ts";
 import { PASS } from "./table.ts";

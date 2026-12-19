@@ -6,8 +6,8 @@ import type { OwnProfile } from "../app-settings/owner-scope.ts";
 import type { MemberProfile, MemberProfilePatch } from "./cloud-team-host.ts";
 
 export interface OwnProfileDeps {
-  /** The person of identity.db with this key; null for anyone unknown. */
-  person(key: string): { id: string; email: string } | null;
+  /** The person of identity.db with this key, with the account's name; null for anyone unknown. */
+  person(key: string): { id: string; email: string; name: string } | null;
   /** The account's own rename. */
   rename(personId: string, name: string): void;
   profile(session: { id: string; email: string; userId: string; identityPerson: true }): MemberProfile;
@@ -25,7 +25,9 @@ export function createOwnProfile(deps: OwnProfileDeps): OwnProfile {
     read(key) {
       const session = sessionOf(key);
       const own = session ? deps.profile(session) : null;
-      return { name: own?.name ?? "", aboutMe: own?.aboutMe ?? "", avatarUrl: own?.avatarUrl ?? "" };
+      // The name is the account's, the one `rename` changes: a person who never chose one still has it, so the card and
+      // Undo read it here and never an empty name (the member profile shows only a chosen one).
+      return { name: deps.person(key)?.name ?? own?.name ?? "", aboutMe: own?.aboutMe ?? "", avatarUrl: own?.avatarUrl ?? "" };
     },
     async save(key, patch) {
       const session = sessionOf(key);

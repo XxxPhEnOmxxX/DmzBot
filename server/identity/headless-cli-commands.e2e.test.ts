@@ -1,0 +1,98 @@
+// The headless commands that act on bots and threads, with a script's own token against a server-mode instance: what
+// headless/login.e2e.test.ts proved around `dmzbot login` before the pairing it needed was retired (2026-12-14-26).
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
+
+const ENTRY = join(import.meta.dirname, "..", "dmzbot.ts");
+
+interface Ran { code: number | null; stdout: string; stderr: string }
+
+let session: VerificationServer;
+
+function cli(args: string[]): Promise<Ran> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--experimental-strip-types", ENTRY, ...args], {
+      env: { ...process.env, DMZ_PORT: "", ...session.auth!.env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`dmzbot ${args.join(" ")} did not finish: ${stderr}`)); }, 90_000);
+    child.on("error", reject);
+    child.on("close", (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
+  });
+}
+const json = (ran: Ran) => JSON.parse(ran.stdout);
+const said = (ran: Ran) => `${ran.stdout}\n${ran.stderr}`;
+
+beforeAll(async () => {
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  for (const [name, section] of [["QA Tester 1", "QA"], ["QA Tester 2", "QA"], ["Support Lead", "Support"]]) {
+    // A department is an admin's to set, which a script token is not: the owner's session makes the bots.
+    const made = await session.api!("POST", "/api/bots", { name, section });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+  }
+}, 120_000);
+
+afterAll(async () => {
+  await session?.close();
+});
+
+it("says who it acts as, and lists the bots with their state", async () => {
+  const whoami = await cli(["whoami"]);
+  expect(whoami.code, said(whoami)).toBe(0);
+  const status = await cli(["status", "--json"]);
+  expect(status.code, said(status)).toBe(0);
+  const bots = json(status).bots as { name: string; state: string }[];
+  expect(bots.map((bot) => bot.name)).toEqual(expect.arrayContaining(["QA Tester 1", "QA Tester 2", "Support Lead"]));
+  expect(bots.every((bot) => bot.state === "idle")).toBe(true);
+  expect((await cli(["status"])).stdout).toMatch(/BOT\s+STATE\s+COMPUTER\s+TEAM\s+ID/);
+});
+
+it("leaves pausing, resuming and stopping every bot to a session that manages the server, never a script token", async () => {
+  // These act on the whole server (`/api/paused`, server.manage), and a script token never holds server.manage, even the owner's.
+  for (const args of [["bots", "pause", "Support Lead"], ["bots", "resume", "Support Lead"], ["stop", "--all", "--yes"]]) {
+    const refused = await cli(args);
+    expect([args.join(" "), refused.code, said(refused).includes("server.manage")]).toEqual([args.join(" "), 5, true]);
+  }
+  expect(json(await cli(["status", "--json"])).bots.find((bot: { name: string }) => bot.name === "Support Lead").state).toBe("idle");
+});
+
+it("lists, archives, unarchives and clears a bot's threads", async () => {
+  const threads = json(await cli(["threads", "list", "Support Lead", "--json"])).threads as { id: string }[];
+  expect(threads).toHaveLength(1);
+  const threadId = threads[0]!.id;
+  expect(json(await cli(["threads", "archive", "Support Lead", threadId, "--json"]))).toMatchObject({ ok: true, action: "archive", archived: [threadId] });
+  expect(json(await cli(["threads", "list", "Support Lead", "--json"])).threads[0]).toMatchObject({ id: threadId, archived: true });
+  expect(json(await cli(["threads", "unarchive", "Support Lead", threadId, "--json"]))).toMatchObject({ ok: true, action: "unarchive", unarchived: [threadId] });
+  expect(json(await cli(["threads", "list", "Support Lead", "--json"])).threads[0]).toMatchObject({ id: threadId, archived: false });
+  expect((await cli(["threads", "archive", "Support Lead", "no-such-thread"])).code).toBe(7);
+  expect((await cli(["threads", "archive", "Support Lead"])).code).toBe(2);
+  const cleared = await cli(["threads", "clear", "Support Lead", "--yes", "--json"]);
+  expect(cleared.code, said(cleared)).toBe(0);
+  expect(json(cleared).deleted).toHaveLength(1);
+});
+
+it("plans a team delete, asks for --yes, then deletes the team's bots", async () => {
+  const plan = await cli(["bots", "delete", "--team", "qa", "--dry-run"]);
+  expect(plan.code, said(plan)).toBe(0);
+  expect(plan.stdout).toContain("Would delete 2 bots");
+  expect(plan.stdout).toContain("QA Tester 1");
+  expect(plan.stdout).toContain("Nothing was changed (--dry-run).");
+  const unconfirmed = await cli(["bots", "delete", "--team", "QA"]);
+  expect(unconfirmed.code).toBe(2);
+  expect(unconfirmed.stderr).toContain("add --yes");
+  const deleted = await cli(["bots", "delete", "--team", "QA", "--yes", "--json"]);
+  expect(deleted.code, said(deleted)).toBe(0);
+  expect(json(deleted)).toMatchObject({ ok: true, deleted: 2 });
+  expect((await cli(["bots", "get", "QA Tester 1"])).code).toBe(7);
+});
+
+it("refuses to start a computer that was never made for a bot", async () => {
+  expect((await cli(["computers", "start", "Support Lead"])).code).toBe(6);
+});

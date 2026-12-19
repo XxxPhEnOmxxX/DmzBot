@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { serverModePairingRefusal } from "../cli-pairing.ts";
 import { remoteAccessPaths } from "../cloud-team-policy.ts";
 import { findRoute } from "./route-gate.ts";
 import { readServerMode, serverModeRefusal } from "./server-mode.ts";
@@ -43,11 +42,5 @@ describe("server mode", () => {
 
   it("covers every way of remote access local mode has", () => {
     expect(remoteAccessPaths().filter((path) => findRoute("POST", path)?.rule !== "off")).toEqual([]);
-  });
-
-  it("tells the CLI why there is no pairing code", () => {
-    expect(serverModePairingRefusal(404, { code: "server_mode" })).toContain("server mode");
-    expect(serverModePairingRefusal(404, { error: "no route" })).toBeNull();
-    expect(serverModePairingRefusal(200, {})).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { type Audience, BOT_MANAGERS_KEY, baseBotId, layerAudience, layerId, may
 import { CLOUD_NOBODY_KEY } from "../cloud-sharing.ts";
 import { createPeopleAbout, type PeopleAbout, type PersonProfilePatch, type SeedField } from "../people-about.ts";
 import { personKey } from "../person-key.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { ensureWorkspace, loadMemory, workspaceDir } from "../workspace.ts";
 import type { EngineHomes } from "../engine-homes/engine-homes.ts";
 import { storeThreads, type StoreBotThreads } from "../engine-homes/migrate.ts";

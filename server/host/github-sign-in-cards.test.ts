@@ -8,7 +8,7 @@ import type { WireMessage as Message } from "../../shared/wire.ts";
 import { raiseGithubSignInCard, provideGithubSignInCards } from "../github/sign-in-card.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { createGithubSignInCards, GITHUB_CARD_SLUG, isGithubSignInCard } from "./github-sign-in-cards.ts";
 
 const OWNER: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };

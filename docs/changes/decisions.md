@@ -2866,3 +2866,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o Phone Harness sai inteiro: `phone-proxy`, `phone-screen`, `phone-gate`, a habilidade `phone-harness`, o servidor MCP `phone`, o `adb` com `build:android-tools`, `usbPhoneTakeover` e o painel de tela do celular;
   - o bot deixa de controlar um Android, por USB ou por app pareado;
   - um bot que tinha a habilidade ligada continua carregando: a habilidade some, sem migração.
+
+<a id="pausar-e-parar-pelo-cli-com-operador"></a>
+
+## 2026-12-18 — Pausar, retomar e parar pelo CLI com a credencial de operador
+
+- **Pergunta:** "Aprova que `bots pause`, `bots resume` e `stop --all` passem a usar a credencial de operador, só dentro do servidor e com `--as`?"
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-14-26, Tarefa 4b.5 (o atalho de dono do CLI sai) e passo 5 (CLI).
+- **Validade:** permanente; estende [`team` no servidor](#team-no-servidor) aos três comandos.
+- **Contexto:** os três chamam `/api/paused`, que exige `server.manage`. O token de script nunca tem essa permissão (`TOKEN_PERMISSIONS`), nem o do dono, e o atalho de dono do CLI sai no 4b. Sem esta decisão, os três comandos perderiam a função no terminal. Pela tela, nada muda.
+- **Efeito:**
+  - `bots pause`, `bots resume` e `stop --all` rodam só dentro do contêiner, com `--as EMAIL` obrigatório. Usam a mesma credencial de operador de 10 minutos do `team apply`, e a ação fica na atividade em nome da pessoa;
+  - a pessoa de `--as` precisa ter `server.manage`; sem ela, o comando recusa e diz o que falta;
+  - o token de script continua sem `server.manage`; nenhuma permissão administrativa passa a tokens;
+  - a troca entra junto com a saída do atalho de dono (4b.5), sem janela em que os comandos fiquem sem função.

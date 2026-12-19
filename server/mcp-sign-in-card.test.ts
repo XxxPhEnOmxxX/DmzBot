@@ -19,7 +19,7 @@ import { personKey } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { createInternalMcpRoutes, type InternalMcpDeps } from "./routes/internal-mcp.ts";
 import type { RouteContext } from "./routes/table.ts";
-import type { Scope, SessionRecord } from "./sessions.ts";
+import type { Scope, SessionRecord } from "./identity/session-record.ts";
 import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "./testing/fake-oauth-server.ts";
 import { startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";

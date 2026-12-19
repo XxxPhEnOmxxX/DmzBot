@@ -1,11 +1,8 @@
 import type { IncomingMessage } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
-  dmzbotMayReach,
   BROWSER_SIGN_IN,
   clearSessionCookie,
   fromBrowser,
@@ -31,7 +28,12 @@ import {
   sessionCookieName,
 } from "./request-auth.ts";
 import { desktopMainMover } from "./move-back.ts";
-import { SESSION_TTL_MS, SessionRegistry } from "./sessions.ts";
+import { createSessionShell } from "./identity/session-record.ts";
+import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
+import { createIdentityGate, createSession, endSession } from "./identity/sessions.ts";
+import { activePerson, manualClock, temporaryIdentity } from "./identity/test-fixtures.ts";
+
+const shell = createSessionShell();
 
 function request(headers: Record<string, string>, method = "GET"): IncomingMessage {
   // SAFETY: the resolver reads only headers and method; a bare object is the whole contract here
@@ -290,35 +292,11 @@ describe("scopes", () => {
   });
 });
 
-describe("resolveRequestAuth", () => {
-  let dir: string;
-  let sessions: SessionRegistry;
+describe("resolveRequestAuth: this machine, with no session", () => {
+  const sessions = shell;
   const cookieName = "dmz_session_8799_env";
   const resolve = (headers: Record<string, string>, path = "/api/bots", method = "GET") =>
-    resolveRequestAuth(request(headers, method), { sessions, cookieName, streamPath: "/api/events", url: new URL(path, "http://x") });
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "dmz-auth-"));
-    sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
-  });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-  it("keeps an owner-only page to the owner's own admin session: an anonymous or client-only request is refused", () => {
-    const path = `/api/published-pages/${"a".repeat(32)}/`;
-    expect(requiredScope("GET", path)).toBe("admin");
-    expect(resolve({ host: "bots.example.com" }, path)).toMatchObject({ auth: null, status: 403 });
-    const client = sessions.issue({ label: "phone", scopes: ["client"] });
-    expect(resolve({ host: "bots.example.com", authorization: `Bearer ${client.token}` }, path)).toMatchObject({ auth: null, status: 403 });
-    const owner = sessions.issue({ label: "owner", scopes: ["admin", "client"] });
-    expect(resolve({ host: "bots.example.com", authorization: `Bearer ${owner.token}` }, path).auth).toMatchObject({ kind: "session", scopes: ["admin", "client"] });
-  });
-
-  function pairedToken(scopes: Array<"admin" | "client"> = ["admin", "client"]): string {
-    const { code } = sessions.openPairing({ scopes });
-    const result = sessions.exchange({ code, label: "test", source: "1.2.3.4" });
-    if (!result.ok) throw new Error(result.error);
-    return result.token;
-  }
+    resolveRequestAuth(request(headers, method), { sessions: shell, cookieName, streamPath: "/api/events", url: new URL(path, "http://x") });
 
   it("keeps the loopback owner path exactly as before", () => {
     expect(resolve({ host: "127.0.0.1:8799" }).auth).toEqual({ kind: "loopback", scopes: ["admin", "client"] });
@@ -330,50 +308,6 @@ describe("resolveRequestAuth", () => {
     const foreignOrigin = resolve({ host: "127.0.0.1:8799", origin: "https://evil.example" });
     expect(foreignOrigin.status).toBe(403);
     expect(foreignOrigin.error).toBe("forbidden: cross-origin request");
-  });
-
-  it("rejects revoked email cookies, bearers and tickets without falling back to loopback ownership", () => {
-    let allowed: Array<"admin" | "client"> = ["admin", "client"];
-    sessions = new SessionRegistry({ file: join(dir, "sessions.json"), emailScopes: () => allowed });
-    const paired = pairedToken();
-    const email = sessions.issue({ label: "browser", email: "person@example.test", scopes: ["admin", "client"] });
-    const { ticket } = sessions.issueStreamTicket(email.session.id);
-    expect(resolve({ host: "localhost", cookie: `${cookieName}=${email.token}` }).auth?.kind).toBe("session");
-    allowed = ["client"];
-    for (const host of ["bots.example.com", "localhost"]) {
-      expect(resolve({ host, cookie: `${cookieName}=${email.token}` })).toMatchObject({ auth: null, status: 401 });
-      expect(resolve({ host, authorization: `Bearer ${email.token}` })).toMatchObject({ auth: null, status: 401 });
-      expect(resolve({ host }, `/api/events?ticket=${ticket}`)).toMatchObject({ auth: null, status: 401 });
-    }
-    expect(resolve({ host: "localhost", authorization: `Bearer ${paired}` }).auth?.kind).toBe("session");
-    expect(resolve({ host: "localhost" }).auth?.kind).toBe("loopback");
-  });
-
-  it("renews a session only for a request that passed the origin and scope checks", () => {
-    let clock = 1_700_000_000_000;
-    sessions = new SessionRegistry({ file: join(dir, "sessions.json"), now: () => clock });
-    const { code } = sessions.openPairing({ scopes: ["client"] });
-    const result = sessions.exchange({ code, label: "phone", source: "10.0.0.2" });
-    if (!result.ok) throw new Error(result.error);
-    const { token, session } = result;
-    clock += SESSION_TTL_MS / 2 + 1;
-    const csrf = resolve({ host: "bots.example.com", cookie: `${cookieName}=${token}`, origin: "https://evil.example" }, "/api/bots", "POST");
-    expect(csrf.error).toBe("forbidden: cross-origin request");
-    expect(sessions.list()[0]?.expiresAt).toBe(session.expiresAt);
-    const overScope = resolve({ authorization: `Bearer ${token}` }, "/api/webhooks", "POST");
-    expect(overScope.status).toBe(403);
-    expect(sessions.list()[0]?.expiresAt).toBe(session.expiresAt);
-    const { ticket } = sessions.issueStreamTicket(session.id);
-    const stream = resolve({ host: "bots.example.com" }, `/api/events?ticket=${ticket}`);
-    expect(stream.auth?.kind === "session" && stream.auth.via).toBe("ticket");
-    expect(sessions.list()[0]?.expiresAt).toBe(session.expiresAt);
-    const ok = resolve({ host: "bots.example.com", cookie: `${cookieName}=${token}`, origin: "http://bots.example.com" });
-    expect(ok.auth?.kind).toBe("session");
-    expect(sessions.list()[0]?.expiresAt).toBe(clock + SESSION_TTL_MS);
-    clock += SESSION_TTL_MS + 1;
-    const expired = resolve({ host: "bots.example.com", cookie: `${cookieName}=${token}`, origin: "http://bots.example.com" });
-    expect(expired.status).toBe(401);
-    expect(sessions.list()).toEqual([]);
   });
 
   it("requires the packaged desktop capability for public loopback mutations", () => {
@@ -466,44 +400,119 @@ describe("resolveRequestAuth", () => {
     expect(viaProxy.error).toMatch(/came through a proxy.*pair this device/);
     const rewritten = resolve({ host: "127.0.0.1:8799", "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.9" });
     expect(rewritten.auth).toBeNull();
-    const token = pairedToken();
-    expect(resolve({ host: "localhost", "x-forwarded-for": "203.0.113.9", authorization: `Bearer ${token}` }).auth?.kind).toBe("session");
+  });
+});
+
+
+describe("resolveRequestAuth in server mode: sessions come from identity.db", () => {
+  let identity: ReturnType<typeof temporaryIdentity>;
+  let clock: ReturnType<typeof manualClock>;
+  let gate: ReturnType<typeof createIdentityGate>;
+  const cookieName = "dmz_session_8799_env";
+  const HOST = "bots.example.com";
+  /** What a browser on the server's own page sends. */
+  const ownPage = { host: HOST, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.9", origin: `https://${HOST}`, "sec-fetch-site": "same-origin" };
+  const resolve = (headers: Record<string, string>, path = "/api/bots", method = "GET") =>
+    resolveRequestAuth(request(headers, method), { sessions: shell, identity: gate, cookieName, streamPath: "/api/events", url: new URL(path, "http://x") });
+  /** The owner is one person per server; the other profiles take as many as asked. */
+  let owner: ReturnType<typeof activePerson> | undefined;
+  const personOf = (role: "owner" | "admin" | "member") =>
+    role === "owner" ? (owner ??= activePerson(identity.db, "owner@example.test", "owner")) : activePerson(identity.db, `${role}-${Math.random().toString(36).slice(2)}@example.test`, role);
+  const signIn = (role: "owner" | "admin" | "member" = "owner", verified = true) =>
+    createSession(identity.db, { person: personOf(role), deviceId: null, verified }, clock.now());
+  const cookieOf = (token: string) => `${IDENTITY_SESSION_COOKIE}=${token}`;
+  const expiresAt = (id: string) => Number(identity.db.prepare("SELECT expires_at AS at FROM sessions WHERE id = ?").get(id)!.at);
+  const scriptToken = (role: "owner" | "admin" | "member" = "owner", permissions = "") => {
+    const token = `dmzt_synthetic-${Math.random().toString(36).slice(2)}`;
+    const person = personOf(role);
+    identity.db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at, permissions) VALUES (?, ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?, ?)")
+      .run(token.slice(-8), person.id, createHash("sha256").update(token).digest("hex"), clock.now() + 60_000, permissions);
+    return token;
+  };
+
+  beforeEach(() => {
+    identity = temporaryIdentity();
+    owner = undefined;
+    clock = manualClock(Date.now());
+    gate = createIdentityGate(identity.db, clock.now);
+  });
+  afterEach(() => identity.close());
+
+  it("keeps an owner-only page to a person who may publish: an anonymous or member's request is refused", () => {
+    const path = `/api/published-pages/${"a".repeat(32)}`;
+    expect(resolve({ host: HOST }, path)).toMatchObject({ auth: null, status: 401 });
+    expect(resolve({ ...ownPage, cookie: cookieOf(signIn("member").token) }, path)).toMatchObject({ auth: null, status: 403, refusal: { code: "permission", permission: "publish.create" } });
+    expect(resolve({ ...ownPage, cookie: cookieOf(signIn("owner").token) }, path).auth).toMatchObject({ kind: "session", via: "cookie" });
   });
 
-  it("admits a bearer session from any host and reports how it authenticated", () => {
-    const token = pairedToken();
-    const r = resolve({ host: "100.64.0.9:8799", authorization: `Bearer ${token}` });
+  it("rejects an ended session's cookie, bearer and ticket without falling back to anything else", () => {
+    const owner = signIn("owner");
+    const ticket = gate.issueTicket(owner.id).ticket;
+    expect(resolve({ ...ownPage, cookie: cookieOf(owner.token) }).auth?.kind).toBe("session");
+    endSession(identity.db, owner.id, "session_role_changed", clock.now());
+    for (const host of [HOST, "localhost"]) {
+      expect(resolve({ ...ownPage, host, cookie: cookieOf(owner.token) })).toMatchObject({ auth: null, status: 401, code: "session_role_changed" });
+      expect(resolve({ host }, `/api/events?ticket=${ticket}`)).toMatchObject({ auth: null, status: 401 });
+    }
+    expect(resolve({ host: "localhost", authorization: `Bearer ${owner.token}` })).toMatchObject({ auth: null, status: 401 });
+    expect(resolve({ host: "localhost" })).toMatchObject({ auth: null, status: 401 });
+  });
+
+  it("renews a session only for a request that passed the origin and permission checks", () => {
+    const { token, id } = signIn("member", false);
+    const first = expiresAt(id);
+    clock.advance(10 * 60_000);
+    const csrf = resolve({ ...ownPage, cookie: cookieOf(token), origin: "https://evil.example" }, "/api/bots", "POST");
+    expect(csrf.error).toBe("forbidden: cross-origin request");
+    expect(expiresAt(id)).toBe(first);
+    const overReach = resolve({ ...ownPage, cookie: cookieOf(token) }, "/api/keys/test", "POST");
+    expect(overReach.status).toBe(403);
+    expect(expiresAt(id)).toBe(first);
+    const { ticket } = gate.issueTicket(id);
+    const stream = resolve({ host: HOST }, `/api/events?ticket=${ticket}`);
+    expect(stream.auth?.kind === "session" && stream.auth.via).toBe("ticket");
+    expect(expiresAt(id)).toBe(first);
+    expect(resolve({ ...ownPage, cookie: cookieOf(token) }).auth?.kind).toBe("session");
+    expect(expiresAt(id)).toBeGreaterThan(first);
+    clock.advance(31 * 24 * 60 * 60_000);
+    expect(resolve({ ...ownPage, cookie: cookieOf(token) })).toMatchObject({ auth: null, status: 401, code: "session_expired" });
+  });
+
+  it("admits a script token's bearer from any host and reports how it authenticated", () => {
+    const r = resolve({ host: "100.64.0.9:8799", authorization: `Bearer ${scriptToken()}` });
     expect(r.auth?.kind).toBe("session");
     expect(r.auth?.kind === "session" && r.auth.via).toBe("bearer");
   });
 
+  it("never grants loopback trust to a request that came through a proxy, and a session still works through it", () => {
+    const { token } = signIn("owner");
+    expect(resolve({ ...ownPage, host: "localhost", origin: "https://localhost", cookie: cookieOf(token) }).auth?.kind).toBe("session");
+    expect(resolve({ host: "localhost", "x-forwarded-for": "203.0.113.9", authorization: `Bearer ${scriptToken()}` }).auth?.kind).toBe("session");
+    expect(resolve({ host: "localhost", "x-forwarded-for": "203.0.113.9" })).toMatchObject({ auth: null, status: 401 });
+  });
+
   it("admits the cookie only same-origin, so a foreign page cannot ride it", () => {
-    const token = pairedToken();
-    const ok = resolve({ host: "bots.example.com", cookie: `${cookieName}=${token}`, origin: "http://bots.example.com" });
-    expect(ok.auth?.kind).toBe("session");
-    const csrf = resolve({ host: "bots.example.com", cookie: `${cookieName}=${token}`, origin: "https://evil.example" }, "/api/bots", "POST");
+    const { token } = signIn();
+    expect(resolve({ ...ownPage, cookie: cookieOf(token) }).auth?.kind).toBe("session");
+    const csrf = resolve({ ...ownPage, cookie: cookieOf(token), origin: "https://evil.example" }, "/api/bots", "POST");
     expect(csrf.auth).toBeNull();
     expect(csrf.status).toBe(403);
     expect(csrf.error).toBe("forbidden: cross-origin request");
   });
 
   it("never takes the name X-Forwarded-Host gives as its own", () => {
-    const token = pairedToken();
+    const { token } = signIn();
     const forwarded = (origin: string) => ({
       host: "dmz-u-1.homes.example", "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.9", "x-forwarded-host": "dmz-u-1.fly.dev",
-      cookie: `${cookieName}=${token}`, origin,
+      cookie: cookieOf(token), origin,
     });
-    const unconfigured = resolve(forwarded("https://dmz-u-1.fly.dev"), "/api/bots", "POST");
-    expect(unconfigured).toMatchObject({ auth: null, status: 403, error: "forbidden: cross-origin request" });
+    expect(resolve(forwarded("https://dmz-u-1.fly.dev"), "/api/bots", "POST")).toMatchObject({ auth: null, status: 403, error: "forbidden: cross-origin request" });
     expect(isSameOrigin(request({ host: "dmz-u-1.homes.example", "x-forwarded-proto": "https", "x-forwarded-host": "dmz-u-1.fly.dev", origin: "https://dmz-u-1.fly.dev" }))).toBe(false);
   });
 
-  it("lets a browser sign-in's session make changes only when the browser says the request is its own page's", () => {
-    const { credential } = sessions.openPairing({ browser: true, owner: "ada@example.test" });
-    const signedIn = sessions.exchange({ code: credential, label: "Chrome on Mac", source: "1.2.3.4", browser: true });
-    if (!signedIn.ok) throw new Error(signedIn.error);
-    const cookie = `${cookieName}=${signedIn.token}`;
-    const cloud = { host: "dmz-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", cookie };
+  it("lets a browser session make changes only when the browser says the request is its own page's", () => {
+    const { token } = signIn("owner");
+    const cloud = { host: "dmz-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", cookie: cookieOf(token) };
     expect(resolve(cloud).auth?.kind).toBe("session");
     expect(resolve({ ...cloud, origin: "https://dmz-u-0123456789ab.fly.dev" }, "/api/bots", "POST").auth?.kind).toBe("session");
     expect(resolve({ ...cloud, "sec-fetch-site": "same-origin" }, "/api/bots", "DELETE").auth?.kind).toBe("session");
@@ -521,150 +530,88 @@ describe("resolveRequestAuth", () => {
     }
     expect(resolve({ ...cloud, "sec-fetch-site": "same-origin" }, connectorRefresh, "GET").auth?.kind).toBe("session");
     expect(resolve({ ...cloud, "sec-fetch-site": "same-site" }, "/api/bots", "GET").auth?.kind).toBe("session");
-    const paired = pairedToken();
-    expect(resolve({ host: "dmz-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", cookie: `${cookieName}=${paired}` }, "/api/bots", "POST").auth?.kind).toBe("session");
+    // A script token is no browser: it asks no page's proof.
+    expect(resolve({ host: "dmz-u-0123456789ab.fly.dev", "x-forwarded-proto": "https", authorization: `Bearer ${scriptToken("owner", "routines.create")}` }, "/api/routines", "POST")).toMatchObject({ auth: { kind: "session", via: "bearer" } });
     expect(provesSameOrigin(request({ host: "a.example", origin: "http://a.example" }))).toBe(true);
     expect(provesSameOrigin(request({ host: "a.example" }))).toBe(false);
     expect(provesSameOrigin(request({ host: "a.example", origin: "https://evil.example", "sec-fetch-site": "same-origin" }))).toBe(false);
   });
 
   it("accepts a stream ticket on the event stream only, once", () => {
-    const token = pairedToken();
-    const session = sessions.authenticate(token);
-    if (!session) throw new Error("no session");
-    const { ticket } = sessions.issueStreamTicket(session.id);
-    expect(resolve({ host: "bots.example.com" }, `/api/events?ticket=${ticket}`).auth?.kind).toBe("session");
-    expect(resolve({ host: "bots.example.com" }, `/api/events?ticket=${ticket}`).status).toBe(401);
-    const { ticket: other } = sessions.issueStreamTicket(session.id);
-    expect(resolve({ host: "bots.example.com" }, `/api/bots?ticket=${other}`).auth).toBeNull();
+    const { id } = signIn();
+    const { ticket } = gate.issueTicket(id);
+    expect(resolve({ host: HOST }, `/api/events?ticket=${ticket}`).auth?.kind).toBe("session");
+    expect(resolve({ host: HOST }, `/api/events?ticket=${ticket}`).status).toBe(401);
+    const { ticket: other } = gate.issueTicket(id);
+    expect(resolve({ host: HOST }, `/api/bots?ticket=${other}`).auth).toBeNull();
   });
 
-  it("enforces scope: a client-only session cannot manage pairing or write config", () => {
-    const token = pairedToken(["client"]);
-    const denied = resolve({ host: "bots.example.com", authorization: `Bearer ${token}` }, "/api/auth/pairing", "POST");
-    expect(denied.status).toBe(403);
-    expect(denied.error).toContain("lacks the admin scope");
-    const mcpDenied = resolve(
-      { host: "bots.example.com", authorization: `Bearer ${token}` },
-      "/api/mcp/servers/github/test",
-      "POST",
-    );
-    expect(mcpDenied.status).toBe(403);
-    expect(mcpDenied.error).toContain("lacks the admin scope");
-    expect(resolve({ host: "bots.example.com", authorization: `Bearer ${token}` }, "/api/bots").auth?.kind).toBe("session");
+  it("enforces permissions: a member cannot manage connectors or write config, an owner can", () => {
+    const member = { ...ownPage, cookie: cookieOf(signIn("member").token) };
+    const owner = { ...ownPage, cookie: cookieOf(signIn("owner").token) };
+    for (const [path, method] of [["/api/mcp/servers/github/test", "POST"], ["/api/config/anything", "PUT"], ["/api/config", "PATCH"]] as const) {
+      expect(resolve(member, path, method), `${method} ${path}`).toMatchObject({ auth: null, status: 403 });
+    }
+    expect(resolve(member, "/api/bots").auth?.kind).toBe("session");
+    expect(resolve(owner, "/api/mcp/servers/github/test", "POST").auth?.kind).toBe("session");
+    expect(resolve(owner, "/api/config", "PATCH").auth?.kind).toBe("session");
   });
 
   it.each([
     ["GET", "/api/settings/custom-domain"],
     ["POST", "/api/settings/custom-domain"],
     ["DELETE", "/api/settings/custom-domain"],
-    ["GET", "/api/instances/codex/auth/status?flowId=private-device-flow"],
-    ["POST", "/api/instances/codex/auth/start"],
-    ["POST", "/api/instances/codex/auth/cancel"],
-    ["POST", "/api/instances/codex/auth/sign-out"],
-    ["POST", "/api/instances/claude-work/auth/sign-out"],
     ["GET", "/api/usage?from=2026-09-01&to=2026-09-30"],
     ["GET", "/api/usage.csv?from=2026-09-01&to=2026-09-30"],
     ["GET", "/api/usage/insights?from=2026-09-01&to=2026-09-30"],
     ["POST", "/api/keys/test"],
-    ["GET", "/api/fleet"],
-    ["POST", "/api/fleet/workspaces"],
-    ["DELETE", "/api/fleet/workspaces/acme"],
-    ["POST", "/api/fleet/upgrade"],
-    ["POST", "/api/instances/antigravity/auth/complete"],
     ["GET", "/api/computers/usage"],
-  ])("requires admin for server Settings: %s %s", (method, path) => {
+  ])("requires a permission a member lacks for server Settings: %s %s", (method, path) => {
     expect(requiredScope(method, path.split("?")[0]!)).toBe("admin");
-    const client = pairedToken(["client"]);
-    const admin = pairedToken(["admin"]);
-    const headers = { host: "bots.example.com", "x-forwarded-proto": "https", origin: "https://bots.example.com" };
-    const clientCredentials: Record<string, string>[] = [{ authorization: `Bearer ${client}` }, { cookie: `${cookieName}=${client}` }];
-    for (const credential of clientCredentials) {
-      const denied = resolve({ ...headers, ...credential }, path, method);
-      expect(denied.auth).toBeNull();
-      expect(denied.status).toBe(403);
-      expect(denied.error).toContain("lacks the admin scope");
-    }
-    expect(resolve({ ...headers, authorization: `Bearer ${admin}` }, path, method).auth?.kind).toBe("session");
+    const member = signIn("member").token;
+    const owner = signIn("owner").token;
+    const headers = { host: HOST, "x-forwarded-proto": "https", origin: `https://${HOST}` };
+    const denied = resolve({ ...headers, cookie: cookieOf(member) }, path, method);
+    expect(denied.auth).toBeNull();
+    expect(denied.status).toBe(403);
+    expect(denied.refusal).toMatchObject({ code: "permission" });
+    expect(resolve({ ...headers, cookie: cookieOf(owner) }, path, method).auth?.kind).toBe("session");
     expect(resolve(headers, path, method).auth).toBeNull();
   });
 
   it("explains a dead credential instead of silently falling back, even on loopback", () => {
-    const token = pairedToken();
-    const session = sessions.authenticate(token);
-    if (!session) throw new Error("no session");
-    sessions.revoke(session.id);
-    const remote = resolve({ host: "bots.example.com", authorization: `Bearer ${token}` });
-    expect(remote).toMatchObject({ status: 401, code: "session_revoked", errorKey: "serverError.auth.sessionExpired" });
-    expect(resolve({ host: "127.0.0.1:8799", cookie: `${cookieName}=${token}` })).toMatchObject({ auth: null, status: 401, code: "session_revoked" });
-    const never = resolve({ host: "bots.example.com", authorization: `Bearer dmz_sess_${"x".repeat(43)}` });
+    const { token, id } = signIn();
+    endSession(identity.db, id, "session_revoked", clock.now());
+    expect(resolve({ ...ownPage, cookie: cookieOf(token) })).toMatchObject({ status: 401, code: "session_revoked", errorKey: "serverError.auth.sessionExpired" });
+    expect(resolve({ host: "127.0.0.1:8799", origin: "http://127.0.0.1:8799", "sec-fetch-site": "same-origin", cookie: cookieOf(token) }))
+      .toMatchObject({ auth: null, status: 401, code: "session_revoked" });
+    const never = resolve({ ...ownPage, cookie: cookieOf(`dmz_sess_${"x".repeat(43)}`) });
     expect(never).toMatchObject({ status: 401, code: "session_unknown", errorKey: "serverError.auth.sessionExpired" });
     expect(never.error).toMatch(/pair this device again/);
+    expect(resolve({ host: HOST }, "/api/events?ticket=dmz_tick_gone").code).toBeUndefined();
   });
 
-  it("says a removed copy of DmzBot was removed, and gives a stream ticket no code", () => {
-    const installation = "mbx_" + "Q".repeat(22);
-    const { code } = sessions.openPairing({ installation });
-    const paired = sessions.exchange({ code, label: "DmzBot (Chrome)", source: "a", installation });
-    if (!paired.ok) throw new Error(paired.error);
-    sessions.revokeInstallation(installation);
-    expect(resolve({ host: "bots.example.com", authorization: `Bearer ${paired.token}` }))
-      .toMatchObject({ auth: null, status: 401, code: "installation_removed", errorKey: "serverError.auth.installationRemoved" });
-    expect(resolve({ host: "bots.example.com" }, "/api/events?ticket=dmz_tkt_gone").code).toBeUndefined();
-  });
-
-  it("never lets DmzBot's own session act as admin, whatever role it records: a chat device's routes and its own only", () => {
-    const installation = "mbx_" + "Q".repeat(22);
-    const { code } = sessions.openPairing({ installation, scopes: ["admin", "client"] });
-    const paired = sessions.exchange({ code, label: "DmzBot (Chrome)", source: "a", installation });
-    if (!paired.ok) throw new Error(paired.error);
-    const as = (path: string, method = "GET") => resolve({ host: "bots.example.com", authorization: `Bearer ${paired.token}` }, path, method);
-    const chat = as("/api/bots/b1/messages", "POST");
-    expect(chat.auth, "it chats").not.toBeNull();
-    expect(chat.auth, "and handlers see a chat device's scope").toMatchObject({ scopes: ["client"] });
-    expect(as("/api/browser/extension-link/ticket", "POST").auth, "its browser link, whose handler decides").not.toBeNull();
-    for (const [path, method] of [["/api/auth/pairing", "POST"], ["/api/config", "PUT"], ["/api/auth/sessions", "GET"], ["/api/team/phone-pairing", "POST"], ["/api/shared-computers/connect", "POST"],
-      ["/api/bots/b1/bot-api", "POST"], ["/api/bots/b1/bot-api", "GET"], ["/api/bots/b1/bot-api/new-key", "POST"]] as const) {
-      expect(as(path, method), `${method} ${path}`).toMatchObject({ auth: null, status: 403 });
-    }
-    expect(dmzbotMayReach("POST", "/api/auth/pairing"), "no admin code, ever").toBe(false);
-    const phone = sessions.openPairing({ scopes: ["admin", "client"] });
-    const device = sessions.exchange({ code: phone.code, label: "Phone", source: "a" });
-    if (!device.ok) throw new Error(device.error);
-    expect(resolve({ host: "bots.example.com", authorization: `Bearer ${device.token}` }, "/api/auth/pairing", "POST").auth, "an ordinary device keeps its role").toMatchObject({ scopes: ["admin", "client"] });
-  });
-
-  it("hands DmzBot's handlers a chat device's scope, while its record stays the owner's", () => {
-    const installation = "mbx_" + "Q".repeat(22);
-    const { code } = sessions.openPairing({ installation, scopes: ["admin", "client"] });
-    const paired = sessions.exchange({ code, label: "DmzBot (Chrome)", source: "a", installation });
-    if (!paired.ok) throw new Error(paired.error);
-    const as = (path: string, method = "GET") => resolve({ host: "bots.example.com", authorization: `Bearer ${paired.token}` }, path, method);
-    const sent = as("/api/bots/b1/messages", "POST").auth;
-    expect(sent, "it can't delete or reconfigure bots as admin").toMatchObject({ scopes: ["client"] });
-    expect(sent?.kind === "session" && sent.session.scopes, "whose it is: the owner's").toEqual(["admin", "client"]);
-    expect(as("/api/auth/pairing", "POST"), "still never an admin route").toMatchObject({ auth: null, status: 403 });
+  it("still admits a signed-in browser on this machine's own address", () => {
+    const { token } = signIn();
+    const ownUi = { host: "127.0.0.1:8799", origin: "http://127.0.0.1:8799", "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" };
+    expect(resolve({ ...ownUi, cookie: cookieOf(token) }).auth?.kind).toBe("session");
   });
 });
+
 
 describe("a listener on the local network (dmzbot serve --lan)", () => {
   // SAFETY: only headers, method and the socket peer are read
   const fromPeer = (remoteAddress: string, headers: Record<string, string>) => ({ headers, method: "GET", socket: { remoteAddress } }) as unknown as IncomingMessage;
-  const gate = (dir: string) => ({ sessions: new SessionRegistry({ file: join(dir, "sessions.json") }), cookieName: "dmz_session_test", streamPath: "/api/events", url: new URL("/api/bots", "http://x") });
+  const gate = () => ({ sessions: shell, cookieName: "dmz_session_test", streamPath: "/api/events", url: new URL("/api/bots", "http://x") });
 
   it("never makes another machine the owner, whatever Host it writes", () => {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-auth-lan-"));
-    try {
-      for (const peer of ["192.168.1.50", "::ffff:192.168.1.50", "100.101.102.103", "fd12::5"]) {
-        const spoofed = resolveRequestAuth(fromPeer(peer, { host: "127.0.0.1:8799" }), gate(dir));
-        expect([peer, spoofed.auth]).toEqual([peer, null]);
-        expect(isProxied(fromPeer(peer, { host: "localhost" }))).toBe(true);
-      }
-      for (const peer of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
-        expect(resolveRequestAuth(fromPeer(peer, { host: "127.0.0.1:8799" }), gate(dir)).auth?.kind, peer).toBe("loopback");
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+    for (const peer of ["192.168.1.50", "::ffff:192.168.1.50", "100.101.102.103", "fd12::5"]) {
+      const spoofed = resolveRequestAuth(fromPeer(peer, { host: "127.0.0.1:8799" }), gate());
+      expect([peer, spoofed.auth]).toEqual([peer, null]);
+      expect(isProxied(fromPeer(peer, { host: "localhost" }))).toBe(true);
+    }
+    for (const peer of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
+      expect(resolveRequestAuth(fromPeer(peer, { host: "127.0.0.1:8799" }), gate()).auth?.kind, peer).toBe("loopback");
     }
   });
 });
@@ -686,28 +633,24 @@ describe("an IPC listener (a proxy on a unix socket) is remote by construction",
   });
 
   it("never grants loopback trust over the socket, even with a loopback Host and no forwarded headers; a session works", () => {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-auth-ipc-"));
+    const { db, close } = temporaryIdentity();
     try {
-      const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
-      const gate = { sessions, cookieName: "dmz_session_test", streamPath: "/api/events", url: new URL("/api/bots", "http://x") };
+      const gate = { sessions: shell, cookieName: "dmz_session_test", streamPath: "/api/events", url: new URL("/api/bots", "http://x") };
       const denied = resolveRequestAuth(overSocket({ host: "127.0.0.1:8799" }), gate);
       expect(denied.auth).toBeNull();
       expect(denied.status).toBe(403);
       expect(denied.error).toMatch(/through a proxy/);
-      const { code } = sessions.openPairing({ scopes: ["admin", "client"] });
-      const paired = sessions.exchange({ code, label: "phone", source: "203.0.113.9" });
-      if (!paired.ok) throw new Error(paired.error);
-      const admitted = resolveRequestAuth(overSocket({ host: "c-1.dmzbot.example", authorization: `Bearer ${paired.token}` }), gate);
+      const { token } = createSession(db, { person: activePerson(db, "boss@example.test", "owner"), deviceId: null, verified: true });
+      const admitted = resolveRequestAuth(overSocket({ host: "c-1.dmzbot.example", cookie: `${IDENTITY_SESSION_COOKIE}=${token}` }), { ...gate, identity: createIdentityGate(db) });
       expect(admitted.auth?.kind).toBe("session");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      close();
     }
   });
 });
 
 describe("loopback trust: owner on one person's machine, service on a shared workspace", () => {
-  let dir: string;
-  let sessions: SessionRegistry;
+  const sessions = shell;
   const cookieName = "dmz_session_8799_env";
   const local = { host: "127.0.0.1:8799" };
   const check = (method: string, path: string, options: { trust?: "owner" | "service"; headers?: Record<string, string>; desktopToken?: string } = {}) =>
@@ -716,12 +659,6 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
       ...(options.trust ? { loopbackTrust: options.trust } : {}),
       ...(options.desktopToken !== undefined ? { loopbackMutationToken: options.desktopToken } : {}),
     });
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "dmz-auth-trust-"));
-    sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
-  });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   // Every call the deployed cloud Slack worker makes (dmzbot-cloud server/slack-worker.ts, every released version): none may break.
   const SERVICE_CALLS: Array<[string, string]> = [
@@ -775,17 +712,6 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
     expect(check("GET", "/api/health/engines", { trust: "service" }).auth).toEqual({ kind: "loopback", scopes: ["client"], trust: "service" });
     expect(check("POST", "/api/health/engines", { trust: "service" }).auth).toBeNull();
     expect(check("GET", "/api/health/engines", { trust: "service", headers: { "x-forwarded-for": "203.0.113.9" } }).auth).toBeNull();
-  });
-
-  it("still admits a real session with its own scopes on a service-trust server", () => {
-    const admin = sessions.issue({ label: "Laptop", scopes: ["admin", "client"] });
-    const member = sessions.issue({ label: "Phone", scopes: ["client"] });
-    expect(check("PUT", "/api/config", { trust: "service", headers: { authorization: `Bearer ${admin.token}` } }).auth?.kind).toBe("session");
-    expect(check("POST", "/api/bots/bot-1/messages", { trust: "service", headers: { authorization: `Bearer ${member.token}` } }).auth?.kind).toBe("session");
-    expect(check("PUT", "/api/config", { trust: "service", headers: { authorization: `Bearer ${member.token}` } }).status).toBe(403);
-    // PATCH too: a member cannot flip owner switches such as "Open sites on this server" (browserEngine.egress).
-    expect(check("PATCH", "/api/config", { trust: "service", headers: { authorization: `Bearer ${member.token}` } }).status).toBe(403);
-    expect(check("PATCH", "/api/config", { trust: "service", headers: { authorization: `Bearer ${admin.token}` } }).auth?.kind).toBe("session");
   });
 
   it("ignores service trust while the desktop capability is in force", () => {
@@ -845,8 +771,7 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
 });
 
 describe("a browser on this machine is not the owner", () => {
-  let dir: string;
-  let sessions: SessionRegistry;
+  const sessions = shell;
   const cookieName = "dmz_session_8799_env";
   // What Chrome sends: Sec-Fetch-* on every request to a loopback address, Origin on every WebSocket handshake.
   const page = { host: "127.0.0.1:8799", "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors", "sec-fetch-dest": "empty" };
@@ -860,12 +785,6 @@ describe("a browser on this machine is not the owner", () => {
       ...(options.trust ? { loopbackTrust: options.trust } : {}),
       ...(options.localBrowsers ? { trustLocalBrowser: true } : {}),
     });
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "dmz-auth-browser-"));
-    sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
-  });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it("tells a browser request from a command-line one", () => {
     for (const headers of [page, navigation, socket, ownUi, { host: "localhost", "sec-fetch-dest": "image" }]) expect(fromBrowser(request(headers)), JSON.stringify(headers)).toBe(true);
@@ -928,14 +847,6 @@ describe("a browser on this machine is not the owner", () => {
     }
     expect(check({ ...navigation, ...owner }, "/api/bots", "GET", desktop).auth?.kind).toBe("loopback");
     expect(check({ ...ownUi, ...owner }, "/api/config", "PUT", desktop).auth?.kind).toBe("loopback");
-  });
-
-  it("still admits a browser that signed in", () => {
-    const { code } = sessions.openPairing({ scopes: ["admin", "client"] });
-    const paired = sessions.exchange({ code, label: "This browser", source: "127.0.0.1" });
-    if (!paired.ok) throw new Error(paired.error);
-    const signedIn = check({ ...ownUi, cookie: `${cookieName}=${paired.token}` });
-    expect(signedIn.auth?.kind).toBe("session");
   });
 
   it("trusts local browsers only on a development server that asked for it", () => {

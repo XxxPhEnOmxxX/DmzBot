@@ -120,6 +120,38 @@ describe("a person's own profile asked for through a bot on a server", () => {
     } finally { await settle(launch); }
   }, 90_000);
 
+  it("refuses a name with a control or direction character, and keeps the one they have", async () => {
+    const before = await meOf(ana), renamedBefore = renames().length;
+    const launch = await privately(ana, "try a bad name, said ana");
+    try {
+      for (const value of ["Ana\u0007Clara", "Ana\u202eClara", "Ana\u0000", ""]) {
+        const refused = await tool(launch, { action: "set", id: "profile.name", value });
+        expect([JSON.stringify(value), refused.status >= 400 || JSON.stringify(refused.body).includes("control characters") || JSON.stringify(refused.body).includes("1 to 80")]).toEqual([JSON.stringify(value), true]);
+      }
+      expect(await meOf(ana)).toEqual(before);
+      expect(renames()).toHaveLength(renamedBefore);
+    } finally { await settle(launch); }
+  }, 90_000);
+
+  it("undoes a name changed by chat back to the account's name, for a person who never chose one", async () => {
+    const carla = server.cookieFor([]);
+    const before = (await meOf(carla)).name;
+    expect(before, "the account has a name before any change").not.toBe("");
+    const launch = await privately(carla, "change my name, said carla");
+    try {
+      const named = await tool(launch, { action: "set", id: "profile.name", value: "Carla Dias" });
+      expect(named.status, JSON.stringify(named.body)).toBe(200);
+      expect(JSON.stringify(named.body)).toContain(before);
+      expect((await meOf(carla)).name).toBe("Carla Dias");
+      const lines = (await server.answer("GET", `/api/threads/${launch.threadId}/messages`, carla)).body.messages as Array<{ card?: { requestId: string; subtitle?: string; appSettingRequest?: { settingId: string } } }>;
+      const card = lines.flatMap((line) => (line.card?.appSettingRequest?.settingId === "profile.name" ? [line.card] : [])).at(-1)!;
+      expect(card.subtitle).not.toMatch(/not set/);
+      const undone = await server.answer("POST", `/api/threads/${launch.threadId}/undo`, carla, {}, { requestId: card.requestId });
+      expect(undone.status, JSON.stringify(undone.body)).toBe(200);
+      expect((await meOf(carla)).name).toBe(before);
+    } finally { await settle(launch); }
+  }, 90_000);
+
   it("is refused in a room, and nothing changes", async () => {
     const before = await meOf(ana);
     const launch = await inRoom(ana, "change my name in the hall, said ana");

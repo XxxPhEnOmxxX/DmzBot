@@ -14,14 +14,13 @@ import { createAdminIdentityRoutes } from "../routes/identity-admin.ts";
 import { createMyIdentityRoutes } from "../routes/identity-me.ts";
 import { createPublicIdentityRoutes } from "../routes/identity-public.ts";
 import type { RouteHandler } from "../routes/pass.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "./session-record.ts";
 import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
-import { importExistingPeople } from "./import.ts";
 import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
@@ -74,7 +73,6 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const { dataDir, env, environmentId, notify } = options;
   const publicUrl = env.DMZ_PUBLIC_URL!.trim();
   const db = openIdentityDb(dataDir);
-  importExistingPeople(db, { dataDir, signIn: loadConfig().signIn, env });
   const serverName = () => loadConfig().computerName?.trim() || env.DMZ_SERVER_NAME?.trim() || hostname();
   const context: IdentityContext = { db, publicUrl, serverName, mail: createMailQueue({ mailer: createMailer(env) }) };
   const services = createServices(context, env);
@@ -156,7 +154,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     recordAudit: services.administration.recordAudit,
 
     /** The registry of local mode answers the server's questions about sessions; here they are identity.db's. */
-    takeOverSessions(registry: SessionRegistry): void {
+    takeOverSessions(registry: SessionDirectory): void {
       registry.isLive = (id) => {
         const found = live(id);
         return watch(found ? id : undefined, found);

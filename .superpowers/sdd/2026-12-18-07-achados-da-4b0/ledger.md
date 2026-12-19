@@ -37,3 +37,9 @@ Item 9: foi para a 2026-12-14-26, Tarefa 4b.4, com a exec-4b0 (rota `guarded`, `
 ## Lacunas
 - Item 2: o teste é de módulo (`createPrivateRecords` com `VisibleSet`); falta um e2e de servidor do D5, que confirmaria que o store emite `thread.deleted` por conversa ao apagar o bot inteiro (`store.ts:1408`).
 - Tela do item 6: o e2e `team-canvas-ui` não rodou na VM (o Vite dev frio não dispara o `load` em 25 s, ambiente; Chrome 159 da própria pasta, mesmo erro nas duas tentativas). Ele já esperava "General" nesta base. Conferido em `.github/workflows/ci.yml`: o arquivo NÃO está nos passos que rodam com `DMZ_UI_E2E=1` (linhas ~570 e ~622); só aparece nos pesos de shard, onde sem a variável fica pulado. O que prova o item 6 é o teste de componente `TeamDialog.dom.test.ts` (vermelho "No department", verde "General").
+
+## Parte 3: o Undo do nome mudado pelo bot (18/12)
+- Defeito do #146 achado pela exec-4b0: quem nunca escolheu um nome mudava o nome pelo bot, o cartão dizia "from not set" e o Undo dava 409. A causa é que `own-profile.ts` `read()` lia o nome do perfil de membro, que só mostra um nome escolhido (`chosenNameOf`), e não o nome da conta que `account.rename` muda.
+- Correção: o valor anterior vem do nome da conta da própria pessoa (`people.byKey(key).name`). A foto e o "sobre você" já liam e gravavam pelo mesmo perfil de membro, então não tinham o erro.
+- Vermelho: `server-profile.e2e`, com Carla, que nunca escolheu nome. Sem a correção falha com "Changed Your name from not set"; com ela, o Undo devolve o nome da conta.
+- Sobre o `it.fails` do #143 (`app-settings.e2e`): ele passa com esta correção quando roda sozinho. Depois do caso anterior, que renomeia para "Ada", falha de novo, porque define o nome inicial por `PATCH /api/config`, e esse caminho não muda o nome da conta. O Undo devolve corretamente "Ada". O teste deve partir do nome da conta (o rename da tela), não de `PATCH /api/config`.
