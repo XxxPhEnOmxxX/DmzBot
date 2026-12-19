@@ -2,15 +2,15 @@
 
 A release is assembled by hand and left as a **draft prerelease**; a person
 publishes it ([ADR 0009](architecture/decisions/0009-release-manual-em-rascunho.md)).
-It carries the Windows installer (`DmzBot-<version>-setup.exe` and the
-byte-identical `DmzBot-setup.exe`), the provisioning package for a company's VM
+It carries the provisioning package for a company's VM
 (`dmzbot-deploy-<version>.tar.gz` and its cosign signature
 `dmzbot-deploy-<version>.tar.gz.sigstore.json`) and `SHA256SUMS.txt`. The
 server image and the VM's edge are published to `ghcr.io/xxxphenomxxx/dmzbot`
 and `ghcr.io/xxxphenomxxx/dmzbot-caddy` only when the release is published, and
-only into private packages. There is no macOS or Linux desktop build,
-no npm package in the release, no mirror repository and no update feed: the
-desktop and the server update by hand (`UPDATE_SOURCE` is `none`).
+only into private packages. There is no desktop or phone app (change
+2026-12-14-26, step 6), no Windows installer, no npm package in the release, no
+mirror repository and no update feed: the server updates by hand
+(`UPDATE_SOURCE` is `none`).
 
 ## Cut a release
 
@@ -19,30 +19,26 @@ desktop and the server update by hand (`UPDATE_SOURCE` is `none`).
    nothing. A bump by hand needs `node scripts/record-data-format.mjs` too
    (see Data format and rollback).
 2. **Write the notes** in `docs/releases/<version>.md`, in PT-BR: what the
-   version is, how to install the desktop and the server, the SmartScreen
-   warning and that nothing updates by itself. Merge them with the bump or
+   version is, how to install the server and that nothing updates by itself. Merge them with the bump or
    after it.
 3. **Assemble the draft.** Run **Actions → Release → Run workflow** on `main`
    (or give `ref`). From one pinned commit it:
    - refuses a version already published, or one with no notes file;
    - waits for `CI` on the commit (`scripts/release-ci.mjs`, see
      [CI job selection](ci.md#main-and-releases));
-   - builds the Windows installer and proves the packaged server, its browser
-     and that the package has no `app-update.yml`;
    - builds the server image and the edge image through `docker.yml` and
      proves the server, the UI, the browser and the sandbox in it, without
      publishing;
    - packs the provisioning package (`scripts/pack-deploy.sh`), signs it with
      cosign as `release.yml` at the ref it runs from, and checks that signature;
    - creates or updates the draft `v<version>`, marked prerelease, uploads the
-     installers, the package, its signature and `SHA256SUMS.txt`, and checks
+     package, its signature and `SHA256SUMS.txt`, and checks
      the uploaded bytes.
 
    It needs no secret. A re-run keeps notes edited on the draft and replaces
    its files. `ship_without_ci` skips the CI wait, for emergencies only.
-4. **Review the draft** on GitHub: install `DmzBot-setup.exe` on Windows with
-   throwaway data and check that the app opens and shows the version
-   (`.claude/skills/windows-release/SKILL.md`).
+4. **Review the draft** on GitHub: read the notes and check that the package,
+   its signature and `SHA256SUMS.txt` are attached.
 5. **Publish the draft.** Publishing creates the tag and starts `docker.yml`'s
    `publish` job. It pushes both images by digest, describes each with an
    SBOM, scans it (a critical vulnerability with a fix fails the job), and only
@@ -54,9 +50,6 @@ desktop and the server update by hand (`UPDATE_SOURCE` is `none`).
 6. Once published, add the notes to the Announcements list with
    `node scripts/release-notes-feed.mjs <version> <notes.md> --date <publishedAt>`
    and merge that change ([Announcements](announcements.md#what-each-release-brought)).
-
-The installer artifact in Actions lasts one day: on a public repository any
-signed-in GitHub user can download it.
 
 The docs changelog (`apps/docs`) lists published, non-prerelease releases of
 this repository and caches them for five minutes.
@@ -164,11 +157,3 @@ hand-cut releases of the project DmzBot comes from: stale build output, a bare
 import killing the packaged server on launch while every check stayed green,
 and helper paths resolving outside the app after bundling. Don't remove a
 gate without reading the comment above it.
-
-## Bundled browser gates
-
-Desktop builds also stage a pinned engine and Chromium Headless Shell before
-packaging. Checks before packaging validate complete resources and upstream hashes;
-native browser smoke tests run on the packaged output. See [browser packaging](browser-packaging.md) for update ownership,
-license provenance and Linux sandbox constraints. Missing browser resources
-must fail the build, not ship an installer that downloads them on first use.

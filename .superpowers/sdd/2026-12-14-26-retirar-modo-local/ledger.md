@@ -1353,6 +1353,31 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
 
+## Passo 6, pré-condições (18/12, exec-passo-6, base `76ff6ca366`)
+
+Desenho aceito pelo Chefe: seis PRs, 6a a 6f. O código espera o 4b. A pré-condição 2 do plano (`server/` só com `browser-pane-wire`, `launch-probes` e `server-address`) não vale na `main`; o que o servidor ainda importa de `electron/`, com o dono provável:
+
+| Módulo de `electron/` | Quem importa | O que faz no servidor | Dono provável |
+| --- | --- | --- | --- |
+| `tailnet.mjs` | `server/tailscale.ts`, `server/tailnet-listener.ts` (produção) | nomes e endereços da tailnet; escuta e origem Tailscale | lote E (move para `server/`) |
+| `boat-sign-in-store.mjs` | `server/boat-sign-in-store.ts` só cita no comentário; `server/boat-sign-in.test.ts` importa | o desktop guarda a chave do login Boat e a entrega em `DMZ_BOAT_SIGN_IN`; o servidor só lê | 4b.2 (some com o desktop gerenciado); teste migra ou sai em 6b |
+| `secure-credential-state.mjs` | `server/boat-sign-in.test.ts` | estado do cofre de credencial do desktop | 4b.2; senão 6b |
+| `cloud-sync-rules.mjs` | `server/secret-folder.test.ts` | regras de sincronização de pasta na nuvem do desktop | 6b (teste sai ou migra) |
+| `device-link.mjs` | `server/device-links.test.ts`, `server/browser/egress/hostile-pages.e2e.test.ts` | vínculo de dispositivo do desktop; o e2e o usa como hostil | lote E (pareamento); senão 6b |
+| `lent-screen-tools.mjs` | `server/computer-tool-list.test.ts` | lista de ferramentas de tela emprestada | 6b (teste migra; empréstimo é perda aceita) |
+| `talk-server.mjs` | `server/talk-server.e2e.test.ts` | "Quick asks" do atalho de fala do desktop falando com o servidor | 6b (sai com o atalho; perda aceita) |
+| `onboarding-record.mjs` | `server/themes.ui.e2e.test.ts`, `src/` | registro de onboarding | 6.1 (vai para `shared/`) |
+
+Também importam `electron/` e precisam de dono: `server/headless/connect.ts` e `shared/server-origin.mjs` (`server-address`, 6.1); `server/perf/launch-probe.ts` (`launch-probes`, 6.1); `server/browser/pane/*` e `cookies/requests.ts` (`browser-pane-wire`, 6.2); `shared/local-apps*` (`app-link`, 6.1); `shared/update-source.test.ts`; `server/windows-hide.test.ts` (8 módulos do desktop, sai no 6.8); `server/bot-box/env.test.ts` (`android-device`, sai no 6.8). `DESKTOP_MANAGED`, `DMZ_DESKTOP_PARENT` e `desktop-entry` seguem em 34 arquivos de `server/` e `shared/` (4b).
+
+Achado: o `release.yml` tem o job `deploy` (pacote de provisionamento); `assemble.needs` = `prepare, ci, windows, image, deploy`. O 6.7 e o teste vermelho de `ci-workflow.test.ts` passam a esperar `assemble, ci, deploy, image, prepare`. O job `package-linux` do `ci.yml` sai (decisão do Chefe: o `.deb` é do desktop). `server/container-computer.ts` (Cua em contêiner) e `prepare-duckdb` ficam.
+
+### AGENTS.md, linha 60 (aprovada em 18/12, via Chefe)
+
+- Pergunta ao usuário: "Aprova tirar o Electron da lista de tecnologias do AGENTS.md, no primeiro PR do passo 6?". Citação: "Aprovo".
+- Texto novo da linha 60 ("Stack oficial"): "Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind." Entra no 6a.
+- Linha 78 (CI não roda Windows; `verify Windows locally`): não aprovada e, por ora, sem proposta: o desenvolvimento no Windows segue por `windows-fora-do-ci`. Só volta ao usuário se o 6.6 tirar o gatilho `verify Windows locally` do job `static`.
+
 ## Lote E — passo 4a, tarefas 4a.3 (frota), 4a.8 (pareamento, sessões, lista de e-mails) e 4a.9 (Tailscale) (18/12)
 
 Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclada com a `main` depois dos lotes B, C, D e da 2026-12-12-09 (`76ff6ca366`). Quatro commits, um por folha: frota `457b2b84fa`, pareamento e sessões locais (4a.8a) `7dd79da90c`, lista de e-mails (4a.8b) `abf988c0c8`, Tailscale `15ddae64bb`. Desenho aceito pelo Chefe na etapa 1.
@@ -1491,3 +1516,57 @@ No navegador `window.ogb` é indefinido: `settings-context.ts:26-30` dá `deskto
 ### Reposição pedida pelo Chefe para o 6.8 a 6.10 (19/12)
 
 `scripts/testing/sidebar-attention-*` provavam a geometria do popover de atenção da barra lateral, que existe na web. Ao apagá-los, a prova volta como teste de tela (`DMZ_UI_E2E`, que o `ui-smoke` roda no CI): o popover abre dentro da janela, larga e estreita (390 px), no modo servidor. Fica como tarefa do 6.8, antes de apagar os `sidebar-attention-*`.
+
+## Passo 6, desenho atualizado e 6-cedo (19/12, exec-passo-6)
+
+- **6.2 passa ao 4b.2** (exec-4b0, confirmado pelo Chefe): `server/browser/pane/`, `cookies/requests.ts`, trechos de `host/browser.ts` e `engines.ts`, casos de `cookies.test` e `import-flow.test`. Ao passo 6 sobra conferir que `electron-import-ratchet` baixa `browser-pane-wire.mjs` e apagar `electron/`.
+- **6.1** (mover `launch-probes` e `server-address`) espera o 4b.2. **6.6** (`ci.yml`, `ci-scope`, `docs/ci.md`) espera o PR do 4b.8. **6.8 a 6.10** esperam o 4b.2 e o 6.6.
+- **PR "6-cedo"**: c2 `7bdd2e8c76` (release sem o job `windows`; saem `package-win`, `package-linux`, `windows-defender-check`, `browser-vendor-windows` e `shared-terminal-smoke` (workflows), `scripts/defender-check-win.mjs` e a skill `windows-release`) e c1 `22f915e0a7` (linha 60 do AGENTS.md, ADRs 0001, 0005, 0007, 0008, 0009, 0012, 0016, charters, `docs/releasing.md`, SECURITY, README, CONTRIBUTING).
+- Vermelho visto antes do c2 (`scripts/ci-workflow.test.ts`): os jobs de `release.yml` esperados (`assemble, ci, deploy, image, prepare`) e o conjunto de arquivos do rascunho (sem `.exe`) falhavam. Verde depois: `ci-workflow` 79/79; `release-ci`, `ci-scope` e `docker-image` verdes; `verification-docs` 6/6. O piso de ações fixadas por SHA caiu de 90 para 80 (86 hoje, sem os cinco workflows).
+- O rascunho agora leva o pacote de provisionamento, a assinatura e `SHA256SUMS.txt`; o job `deploy` fica.
+- Fica para o 6.6 e o 6.11: `docs/ci.md`, `pull-requests.md`, itens de CI no CONTRIBUTING, charter Interface e desktop (corpo), README (menções a `docs/desktop-companion.md`, `linux-desktop.md`).
+
+## Passo 5, desenho aceito
+
+Desenho de 18/12 (etapa 1, só leitura), aceito pelo Chefe no mesmo dia. Um PR só (`dev/2026-12-14-26-p5-cli-e-deploy`), depois do merge do passo 6 e do lote E. Subagente A: CLI (5.1); subagente B: `deploy/` e workflows (5.2 e 5.3); o 5.4 (catracas e pesos) é do executor.
+
+### CLI
+
+- **Saem (plano 5.1):** `dmzbot`/`start`/`setup`, `service`, `connect --code`, `cli-usage` clássico, `caddy*`, `custom-domain*`, `cli-reach`; `serve` perde `--lan`, `--tailscale`, `--domain` e `--no-pair`.
+- **Saem (decisão `#cli-e-avisos-do-chief`):** `login`, `logout`, `use`, `servers`, `saved-servers.ts`, `token create|list|revoke` (a mensagem aponta "Minha conta", que já cria, lista e revoga por `/api/identity/me/tokens`), `connect` inteiro. O 403 de `headless/client.ts` e os avisos do `doctor` apontam "Minha conta".
+- **Saem pelo lote E, 4a.8 e 4b.4:** `pair`, `sessions`/`devices`, `access`, `fleet`, `account status`, `service --sentinel`. O `status` clássico já é inalcançável (o headless vence em `routeCli`).
+- **Mudam:** `serve` enxuto (`--port`, `--data-dir`, `--label`, `--public-url` https), para `dev:server` e as sondas; `doctor` sem texto de loopback, escopo e login, e com o fallback de contagem 401/403 do contêiner.
+- **Ficam:** `owner create|recover`, `identity audit verify`, `identity sessions revoke --all`, `config backups|restore`, `sentinel`, `browser install|status`, `doctor` (`--host`, `--data`), `status`, `bots`, `threads`, `computers`, `channels`, `models`, `messages`, `send`, `send-channel`, `run`, `wait`, `interrupt`, `new-bot`, `new-channel`, `set-model`, `edit`, `export`, `events`, `engine`, `mcp`, `help`, `--version`; `whoami` só com token (`DMZBOT_TOKEN` ou `--token-file`); `team apply|export --as` (2026-12-17-42) sem mudança, só ajuda e teste.
+- **Cruzamento com o 4b.5:** fica `actor:"cli"` em `identity/cli.ts` (operador no contêiner); apaga-se o `kind:"cli"` do loopback (`AdminActor`), se o 4b.5 ainda não o tirou; `cli.ts:434` vai com `access`.
+
+### deploy/ e scripts
+
+- **Saem (5.2):** `deploy/podman/`, `deploy/local/`, `compose.yaml` da raiz, `deploy/e2e/podman.sh`, `podman-service.yml`, o ramo Podman do `update.sh` (`podman_compose`) e os testes `deploy-update-podman` e `podman-installer`; a linha `DMZ_MODE: server` do `docker-compose.yml`, do `install.sh` e do `update.sh` e o teste que a afirma; a lista de e-mails, `access add` e o texto de pareamento do instalador.
+- **Saem (5.3):** `npm-package.yml`, `scripts/build-npm-package.mjs`, `deploy/update-npm.sh`, `deploy/e2e/update-npm.sh`, `update-npm.test` e o script `pair` do `package.json`.
+- **Já saem em outro passo:** `deploy/e2e/ssh-install*.mjs` e `own-server-link-ssh` (6.8); Tailscale do `scripts/doctor.mjs` (depende do 6, que tira `electron/tailnet.mjs`).
+- **Ficam (produção):** `docker-compose.yml`, `caddy/`, `install.sh`, `update.sh`, `update-runner.sh`, `backup.sh`, `restore.sh`, `box/`, `lib/*.sh`, `e2e/{run,update,signing}`, o `Dockerfile` e o wrapper `dmzbot` do contêiner.
+
+### Provas
+
+- **Vermelho primeiro:** `cli-program.test.ts` e `cli.test.ts` (comandos retirados dão "unknown command"; `serve` recusa as flags; a mensagem de token aponta "Minha conta"); `DMZ_MODE` com qualquer valor é recusado (4b.1).
+- **Verde (nada se perde):** `team-operator`, `team-apply`, `headless-cli.e2e` (o caso "teammate hangs" já falha na `main`), `doctor`, `host-doctor`, `identity/cli`, `config-cli`, `deploy-update`, `deploy-e2e`, `deploy-package`, `deploy-backup`, `deploy-caddyfile`, `deploy-verify`, `update-runner`, `server-installer`.
+- **Fumaça na fixture do modo servidor:** `team export --as`, `doctor` e `owner create` pelo contêiner falso.
+- **Gate:** lint, typecheck, `build:server`, `test:packaged-server`, `docker build` focado e `docker-image.test`; catracas e `vitest-shard-weights.json` no 5.4.
+
+### Decisões do Chefe (18/12)
+
+`browser` e `sentinel` ficam; `connect` sai inteiro e `whoami` fica só com token; `serve` fica enxuto; `actor:"cli"` fica em `identity/cli.ts`.
+
+### Atualização do desenho (18/12, depois do reinício)
+
+- **`bots pause`, `bots resume` e `stop --all` ficam** no CLI, com a credencial de operador da 2026-12-17-42 (só dentro do contêiner, `--as` obrigatório). Decisão do usuário: `decisions.md#pausar-e-parar-pelo-cli-com-operador`. O código entra no 4b.5, não no passo 5; o passo 5 só ajusta o texto de ajuda e a documentação do CLI (`docs/headless-cli.md`). Isso corrige a lista "Ficam" acima, que os dava como verbos com token.
+- **`new-bot --section` (achado da exec-lote-e):** com token responde "section is an admin's to set". Desenho: o CLI recusa a flag antes de chamar o servidor, com mensagem que aponta a tela (Barra lateral, seções). Não ampliar o caminho do operador: é caminho privilegiado, e a 17-42 o limita a `team apply|export`. Se o Chefe preferir cobrir pelo operador, é código do 4b.5, não do passo 5. Teste vermelho em `headless/commands`/`args`: `new-bot X --section S` sai com 2 (uso) e a mensagem, sem requisição.
+- **Prova de ponta a ponta `send` + `wait` (achado da exec-lote-e):** hoje só o `send` está em `identity/headless-cli-send.e2e`. O passo 5 acrescenta o `wait` a esse e2e, com o bot de apoio e o motor falso: `send` com `--send-id`, depois `wait` até o fim do turno, exit 0 e resposta lida. Vale antes e depois da retirada (prova de que `run`/`wait` seguem iguais). Sem teste novo de produto; só cobertura.
+- **Aceito pelo Chefe (18/12):** os três itens acima. A mensagem da recusa de `new-bot --section` diz também que `team apply` (operador) cria bots em seções em lote. A âncora `pausar-e-parar-pelo-cli-com-operador` entra na `main` com o PR do ci-telas, depois do #143.
+
+### Passo 5, PR pequeno antecipado (19/12)
+
+- **`new-bot --section|--team` com token:** o servidor responde 403 (`"section" is an admin's to set`, texto, sem chave de erro). O CLI deixa a requisição ir e traduz a recusa: código 2, mensagem que aponta a barra lateral e `team apply --as`. Teste vermelho antes em `server/headless/commands.test.ts` (resposta simulada) e prova com servidor real em `identity/headless-cli-send.e2e` (nenhum bot criado).
+- **`new-channel --team` com token:** o servidor **não recusa** (conferido com servidor real: sai 0 e a sala é criada). Não há o que traduzir; a tradução em `new-channel` foi tirada (código que não dispara), a pedido do Chefe. Diverge do pedido inicial, que previa a recusa também para salas.
+- **`send` + `wait`:** caso novo em `identity/headless-cli-send.e2e` com motor falso roteirizado: `send --send-id`, `wait --for turn` sai 0, a resposta do bot é lida. Sem mudança de produto.
+- **Verde:** `commands.test`, `args.test`, `main.test`, o e2e, `ci-scope.test` e `duration-sequencer.test`, lint e typecheck. `vitest-shard-weights.json` só lista arquivos pesados (um teste de unidade novo não entra); nenhuma entrada nova.

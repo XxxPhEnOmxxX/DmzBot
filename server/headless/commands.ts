@@ -1,6 +1,7 @@
 // `--json` prints a tool's result unchanged; plain output is a line per item.
 import { EXIT, flag, parseCount, parseDuration, requiredFlag, usageError } from "./args.ts";
 import { conversationFor, conversationTitle, newSendId, readMessage, resolveTarget, type Target, type VerbContext, type VerbOutcome } from "./context.ts";
+import { serverWords } from "./client.ts";
 import { oneLine, shortId } from "./output.ts";
 import { stopConversation } from "./run.ts";
 
@@ -187,12 +188,27 @@ function modelArgs(ctx: VerbContext, required: boolean): Rec {
   return { instance_id: instanceId, model: modelId, ...(effort ? { effort } : {}) };
 }
 
+/** The server keeps a team (a sidebar section) an admin's to set; a token is never one. Its refusal names the field. */
+const SECTION_REFUSAL = /"section" is an admin's to set/;
+const sectionRefused = (error: unknown): error is Error => (error as { status?: unknown })?.status === 403 && SECTION_REFUSAL.test(serverWords(String((error as Error).message)));
+const TEAM_HINT = "put it in a team from the sidebar, or create bots in teams in bulk with `dmzbot team apply FILE --as EMAIL` inside the server container";
+
+async function inTeam<T>(team: string | undefined, create: () => Promise<T>): Promise<T> {
+  try {
+    return await create();
+  } catch (error) {
+    if (team && sectionRefused(error)) throw usageError("a token cannot place a bot in a team", TEAM_HINT);
+    throw error;
+  }
+}
+
 export async function newBot(ctx: VerbContext): Promise<VerbOutcome> {
   const name = (flag(ctx.flags, "name") ?? ctx.positionals[0])?.trim();
   if (!name) throw usageError("--name is required (the new bot's name)");
   const team = (flag(ctx.flags, "team") ?? flag(ctx.flags, "section"))?.trim();
   const title = flag(ctx.flags, "title");
-  const result = await (await ctx.client()).tool("create_bot", { name, ...(title ? { title } : {}), ...(team ? { section: team } : {}), ...modelArgs(ctx, false) });
+  const client = await ctx.client();
+  const result = await inTeam(team, () => client.tool("create_bot", { name, ...(title ? { title } : {}), ...(team ? { section: team } : {}), ...modelArgs(ctx, false) }));
   return { result, exitCode: EXIT.done, human: [`Created ${result.bot.name}${team ? ` in team ${team}` : ""} (id ${result.bot.id}).`] };
 }
 

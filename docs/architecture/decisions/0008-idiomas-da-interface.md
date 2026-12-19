@@ -1,5 +1,7 @@
 # ADR 0008 — A interface só em inglês e português do Brasil
 
+> **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): as tabelas por idioma do Electron saem junto com o desktop. O texto original fica onde é história.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -17,7 +19,7 @@ O DmzBot herdou 19 catálogos de `src/locales/` (inglês e 18 traduções). O pr
 1. A interface tem só `en` (catálogo-base e fallback universal) e `pt-br`. Os tags `pt` e `pt-*` mostram `pt-br`; todo o resto cai em inglês.
 2. Saem os 17 catálogos (de, es, fa, fr, hi, id, it, ja, ko, pl, ru, th, tr, uk, vi, zh, zh-tw), o seletor deles, os aliases de `zh-tw`, os hashes deles e o idioma deles em `ANNOUNCEMENT_LOCALES`. Sem código de compatibilidade para idioma salvo.
 3. A tradução `pt-br` continua obrigatória em toda chave nova; `pnpm i18n:check` segue como guarda. `scripts/generate-locale.mjs` fica.
-4. Continuam como estão: as palavras de `server/saved-steps/screen-words.ts` (dependem do idioma do app alvo, não da interface), os idiomas de reconhecimento de voz e as tabelas por idioma do servidor e do Electron, que caem em inglês. Limpar esse código morto é mudança à parte.
+4. Continuam como estão: as palavras de `server/saved-steps/screen-words.ts` (dependem do idioma do app alvo, não da interface), os idiomas de reconhecimento de voz e as tabelas por idioma do servidor e do Electron (retirado no passo 6 da 2026-12-14-26), que caem em inglês. Limpar esse código morto é mudança à parte.
 5. Adicionar um idioma passa a exigir decisão nova do usuário.
 
 ## Alternativas

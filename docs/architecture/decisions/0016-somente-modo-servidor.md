@@ -1,5 +1,7 @@
 # ADR 0016 — Só o modo servidor: o modo local sai do produto
 
+> **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): o §2 (desktop só cliente), a ponte de 11 chaves e o cliente `electron/` não seguem: o passo 6 retira o desktop inteiro, sem cliente nativo, e os passos 6a e 6b viram um só. Vale o que a ADR diz sobre o modo servidor. O texto original fica onde é história.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -73,6 +75,6 @@ Manter os dois modos dobra cada mudança (todo plano carrega “modo local intac
 
 - **Manter os dois modos e remover aos poucos:** é o que as ADRs anteriores faziam; dobra cada mudança e mantém superfícies recusadas.
 - **Desktop com servidor embutido em modo servidor (uma empresa no computador):** mantém o maior bloco de código e o lease da pasta de dados, sem uso numa instalação por VM.
-- **Sem desktop, só navegador:** perde notificações nativas, bandeja e janela própria (Q296).
+- **Sem desktop, só navegador (adotada pelo passo 6):** perde notificações nativas, bandeja e janela própria (Q296).
 - **Modo de teste com loopback dono:** barato, mas mantém o ramo local de autenticação no código (Q314).
 - **Credencial do provedor no processo do bot para os que o broker não cobre:** reverte a ADR 0012 e expõe a chave a um bot induzido por conteúdo malicioso (Q328).

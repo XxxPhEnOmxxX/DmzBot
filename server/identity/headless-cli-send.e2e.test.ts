@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -54,4 +55,27 @@ it("retries a new-task send in the original conversation", async () => {
   expect(room).toMatchObject({ success: true, messageId: expect.any(String) });
   expect(room.taskId).not.toBe(first.taskId);
   expect(json(await cli(roomArgs))).toMatchObject({ taskId: room.taskId, messageId: room.messageId });
+});
+
+it("waits for the turn a send started, then reads the reply", async () => {
+  const model = json(await cli(["models", "--json"])).instances.find((instance: any) => instance.instanceId === "claude").models.default;
+  const { bot } = json(await cli(["new-bot", "--name", "Wait probe", "--model", `claude/${model}`, "--json"]));
+  // The scripted fake engine answers from this plan, by bot id.
+  writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { turns: [{ reply: "Hello from the support bot." }] } }));
+  const sent = json(await cli(["send", "--bot", bot.id, "Say hello", "--task", "new", "--send-id", "cli-wait-turn-01", "--json"]));
+  expect(sent).toMatchObject({ success: true, taskId: expect.any(String) });
+  const waited = await cli(["wait", "--bot", bot.id, "--task", sent.taskId, "--for", "turn", "--timeout", "60s"]);
+  expect(waited.code, waited.stderr).toBe(0);
+  const messages = json(await cli(["messages", "--bot", bot.id, "--task", sent.taskId, "--json"])).messages as Array<{ role: string; text?: string }>;
+  expect(messages.some((m) => m.role === "user" && m.text === "Say hello")).toBe(true);
+  expect(messages.some((m) => m.role === "bot" && (m.text ?? "").includes("Hello from the support bot."))).toBe(true);
+});
+
+it("refuses a bot in a team from a token with code 2 and creates nothing", async () => {
+  const before = (await botsNow()).length;
+  const bot = await cli(["new-bot", "--name", "Team probe", "--section", "Work"]);
+  expect(bot.code, bot.stderr).toBe(2);
+  expect(bot.stderr).toMatch(/sidebar/i);
+  expect(bot.stderr).toMatch(/team apply/);
+  expect(await botsNow()).toHaveLength(before);
 });

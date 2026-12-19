@@ -1,5 +1,7 @@
 # ADR 0012 — Autoridade e rede dos agentes no modo servidor: interseção no turno, nenhum loopback confiável, caixa e broker obrigatórios
 
+> **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): no Windows e no macOS não há cliente desktop: a pessoa usa a interface web de um servidor que roda em Linux com a caixa. O texto original fica onde é história.
+
 > **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 3.2 (“o app local continua funcionando em todos eles”). O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
 
 > **Emendada em 2026-12-18** (mudanças 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54): o item 5.1 ganha duas exceções por endereço exato e a prévia do bot na própria caixa (itens 5.5 a 5.8). Origem: [endereços internos liberados](../../changes/decisions.md#enderecos-internos-liberados) e [prévia do bot](../../changes/decisions.md#previa-do-bot).
@@ -52,7 +54,7 @@ Vale só no modo servidor (`DMZ_MODE=server`). O modo local não muda.
 ### 3. Caixa e broker obrigatórios, só em Linux
 
 1. O servidor não abre a porta sem as quatro condições: plataforma Linux; a detecção da caixa a liga e o autoteste passa; a caixa está em `required` (o modo servidor assume `DMZ_BOT_BOX=required` e recusa `0`, `off` e `--no-sandbox`); o broker abre. A primeira que falha encerra a partida com o motivo.
-2. Daí decorre que Windows, macOS, Node sem caixa e Podman sem caixa não sobem no modo servidor. Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.1 e §3.3): não há app local nem modo local; no Windows e no macOS o desktop é só cliente de um servidor que roda em Linux com a caixa, e o desenvolvimento no Windows usa o gancho de build de teste do item 3.4, a partir da 2026-12-14-28. (Antes: o app local continuava funcionando em todos eles.)
+2. Daí decorre que Windows, macOS, Node sem caixa e Podman sem caixa não sobem no modo servidor. Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.1 e §3.3): não há app local nem modo local; no Windows e no macOS o desktop era só cliente (retirado no passo 6 da 2026-12-14-26; hoje só a interface web) de um servidor que roda em Linux com a caixa, e o desenvolvimento no Windows usa o gancho de build de teste do item 3.4, a partir da 2026-12-14-28. (Antes: o app local continuava funcionando em todos eles.)
 3. Todo processo de bot passa pela caixa. Os provedores por API, que rodam no processo do servidor, ficam como estão, e só os MCP deles vão para a caixa. Uma caixa que cai faz cada novo processo ser recusado, nunca solto.
 4. Um gancho que só existe em build de teste injeta caixa e broker falsos, para a fixture e os e2e do modo servidor. Um build de release o recusa.
 
