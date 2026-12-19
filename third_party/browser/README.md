@@ -17,9 +17,8 @@ The desktop application ships two separate components:
   SHA-256 checked against GitHub's release metadata on 2026-12-10. It does not
   carry the Windows handle-inheritance fix from upstream
   [PR1781](https://github.com/vercel-labs/agent-browser/pull/1781).
-  `agent-browser-windows-stdio.patch` and
-  `scripts/build-windows-browser-vendor.mjs` still describe and build a vendor
-  revision with that fix, but none is shipped.
+  `agent-browser-windows-stdio.patch` still describes a vendor revision with
+  that fix, but none is shipped.
 - **Chromium Headless Shell 153.0.8010.47**, Google's official
   `chrome-headless-shell` assets published through Chrome for Testing:
   <https://googlechromelabs.github.io/chrome-for-testing/153.0.8010.47.json>.

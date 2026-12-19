@@ -141,5 +141,3 @@ This channel and the runtime's handler for `dmzbot:managed-library`
 (`server/org-library.ts`) ship in the same release. A runtime without that
 handler never acknowledges, so main would relay again on every sync and wait
 out the 15 s timeout each time.
-
-How this is tested: [verification/desktop-library.md](verification/desktop-library.md).

@@ -1,7 +1,6 @@
 node_modules
 .worktrees/
 dist
-dist-electron
 dist-native
 # old sidecar build output, may still exist in older checkouts
 dist-companion
@@ -9,11 +8,6 @@ dist-server
 *.local
 .DS_Store
 *.tsbuildinfo
-electron/resources/speech-helper
-electron/resources/DmzBot Speech.app
-# stale helper from the removed Teach a skill recorder
-electron/resources/DmzBot Recorder.app
-release
 .dmz-scratch
 .tmpexp/
 /shots/

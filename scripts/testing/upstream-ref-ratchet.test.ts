@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { UPSTREAM, upstreamRefsIn } from "../tighten-ratchets.mjs";
 
 const ROOT = new URL("../../", import.meta.url);
-const ROOTS = ["server", "electron", "src", "shared", "deploy", "electron-builder.yml"];
+const ROOTS = ["server", "src", "shared", "deploy"];
 const SKIP = /(\.test\.|\.node-test\.|\.electron\.test\.|\/e2e\/|\/testing\/)/;
 
 const ALLOWED: Record<string, number> = {

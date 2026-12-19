@@ -4,6 +4,10 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
+import { allowLoopbackFakes } from "./testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 /** The endpoint event tells the client where to POST, and those POSTs carry the server's configured headers. A server
  * must not be able to point them at somebody else - a loopback port, a private address, another host. */
