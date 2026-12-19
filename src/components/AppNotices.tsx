@@ -15,7 +15,6 @@ import { useAdvancedBackDue, useNewLookDue } from "@/lib/new-look";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { promotionsEnabled } from "@/lib/feature-flags";
 import { useSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
-import { askServerSetup } from "@/lib/server-setup-request";
 import { reportWhatsNew, serverSetupHere, whatsNewCarousel, type WhatsNewAction, type WhatsNewSlide } from "@/lib/whats-new";
 import { welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
@@ -176,8 +175,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
       reportWhatsNew(action, slide);
     };
     const done = () => { close(); rememberNoticeSeen(WHATS_NEW_NOTICE, record, writer, WHATS_NEW_COVERS); };
-    return <WhatsNewPopup view={whatsNew} report={report} onDone={done}
-      onSetUpServer={() => { askServerSetup(); dispatch({ type: "toggleAppSettings", open: true, section: "devices" }); }} />;
+    return <WhatsNewPopup view={whatsNew} report={report} onDone={done} />;
   }
 
   if (notice === ANNOUNCEMENT_NOTICE && announcement) {

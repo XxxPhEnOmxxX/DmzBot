@@ -24,18 +24,15 @@ const ALLOWED = {
   ],
   src: [
     "app-link.mjs",
-    "chrome-rail.mjs",
     "cloud-list.mjs",
     "cloud-operation.mjs",
     "cloud-rail.mjs",
-    "desktop-notifications.mjs",
     "desktop-prefs.mjs",
     "home-window.mjs",
     "onboarding-record.mjs",
     "place-reach.mjs",
     "places-together.mjs",
     "server-address.mjs",
-    "server-probe.mjs",
     "server-status.mjs",
   ],
   scripts: [

@@ -50,8 +50,8 @@ describe("the device list", () => {
     expect(vps).toMatchObject({ route: "internet", status: "offline", note: "unreachable" });
     expect(vps!.actions.map((action) => action.type)).toEqual(["switch", "retry", "copy-address", "remove"]);
     expect(lan).toMatchObject({ route: "local", status: "attention", note: "signed-out" });
-    expect(lan!.actions.map((action) => action.type)).toEqual(["switch", "pair-again", "copy-address", "remove"]);
-    expect(mini!.actions.some((action) => action.type === "pair-again" || action.type === "retry")).toBe(false);
+    expect(lan!.actions.map((action) => action.type)).toEqual(["switch", "copy-address", "remove"]);
+    expect(mini!.actions.some((action) => action.type === "retry")).toBe(false);
   });
 
   it("reads a server set up over ssh by its tunnel first: Connecting… while it opens, whatever the last check said", () => {

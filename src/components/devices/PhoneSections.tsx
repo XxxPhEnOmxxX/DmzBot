@@ -6,7 +6,7 @@ import { phoneAppChips, type PublicPhone } from "@/lib/phones";
 import type { SessionState } from "@/lib/session";
 import { api } from "@/state/api";
 import { ComputerNameRow } from "../ComputerNameRow";
-import { pairingBlockedReason } from "../ServerPairingCard";
+import { pairingBlockedReason } from "@/lib/server-access";
 import { SettingsGroup, SettingsLinkRow, SettingsMark, SettingsRows } from "../SettingsPrimitives";
 import { useOtherPlaces, type OtherPlace } from "../settings/settings-context";
 import { useSettingsShell } from "../settings/settings-shell";
