@@ -1,13 +1,16 @@
 // The real server in a disposable home: what DMZ_MODE=server switches off, and what it refuses to start with.
 import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
 
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { freePortBlock } from "../testing/ports.ts";
 import { runIdentityCli } from "./cli.ts";
 import { internalRuleOf } from "./internal-route-permissions.ts";
@@ -32,7 +35,7 @@ async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<str
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
   }));
   const port = await freePortBlock([0, 1]);
-  const env = { ...verificationServerEnvironment(process.env, dataDir, port), ...extra };
+  const env = { ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }), ...extra };
   const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
   child.stdin?.end(stdin);
   let output = "";
@@ -160,18 +163,16 @@ describe("a server in server mode", () => {
   });
 });
 
-describe("a server without DMZ_MODE", () => {
+describe("a server in server mode told to trust loopback as a service", () => {
   let server: Server;
   beforeAll(async () => {
-    server = await ready(await start({}));
+    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_LOOPBACK_TRUST: "service" }));
   }, 60_000);
   afterAll(() => stop(server));
 
-  it("still pairs a device as before", async () => {
-    const opened = await post(server, "/api/auth/pairing", { label: "Fixture phone" });
-    expect(opened.status).toBe(200);
-    const { code } = (await opened.json()) as { code: string };
-    expect((await post(server, "/api/auth/pair", { code, label: "Fixture phone" })).status).toBe(200);
+  it("gives this machine no scope without a session", async () => {
+    for (const path of ["/api/config", "/api/bots", "/api/auth/sessions"]) expect([path, (await fetch(`${server.url}${path}`)).status]).toEqual([path, 401]);
+    expect((await post(server, "/api/bots", { name: "From this machine" })).status).toBe(401);
   });
 });
 
@@ -217,5 +218,87 @@ describe("a server that may not start", () => {
     } finally {
       await stop(server);
     }
+  }, 60_000);
+});
+
+describe("`dmzbot serve` in server mode, even with DMZ_LOOPBACK_TRUST=service beside it", () => {
+  let home = "", output = "", serve: ChildProcess | undefined, port = 0;
+  const here = (method: string, path: string) => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "content-type": "application/json" }, ...(method === "GET" ? {} : { body: "{}" }) });
+  beforeAll(async () => {
+    home = mkdtempSync(join(tmpdir(), "dmz-serve-server-mode-"));
+    port = await freePortBlock([0, 1]);
+    serve = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server", "dmzbot.ts"), "serve", "--port", String(port), "--data-dir", join(home, "data")], {
+      env: {
+        ...(process.env.PATH ? { PATH: process.env.PATH } : {}), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_LOOPBACK_TRUST: "service", DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    serve.stdout!.on("data", (chunk) => (output += chunk));
+    serve.stderr!.on("data", (chunk) => (output += chunk));
+    const deadline = Date.now() + 40_000;
+    // `data:` is the line after which `serve` has said everything it says about how to get in.
+    while (!/^data: /m.test(output)) {
+      if (serve.exitCode !== null) throw new Error(`serve exited:\n${output}`);
+      if (Date.now() > deadline) throw new Error(`serve never finished starting:\n${output}`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+  }, 60_000);
+  afterAll(async () => {
+    if (serve) await waitForExit(serve, { signal: "SIGINT" });
+    await removeTempDir(home);
+  });
+
+  it("not in a terminal, prints no code into a log, and keeps running", async () => {
+    expect(output).toContain("local requests: no trust (server mode)");
+    expect(output).not.toMatch(/Pairing code {3}[A-Z0-9]{4}-/);
+    expect(output).not.toMatch(/pairing code|\bpair\b/i);
+    expect(serve!.exitCode).toBeNull();
+    expect((await here("GET", "/api/health")).status).toBe(200);
+  });
+
+  it("answers a request from this machine with no session as 401, and has no pairing route to mint a code from", async () => {
+    for (const [method, path] of [["GET", "/api/bots"], ["GET", "/api/auth/sessions"], ["GET", "/api/config"]] as const) expect([path, (await here(method, path)).status]).toEqual([path, 401]);
+    for (const method of ["GET", "POST"]) expect((await here(method, "/api/auth/pairing")).status).toBe(404);
+  });
+});
+
+describe("the event socket of a server", () => {
+  let fixture: IdentityServer, base = "", cookie = "";
+  const proxied = { host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https" };
+  beforeAll(async () => {
+    fixture = await startIdentityServer();
+    base = /dmzbot server on (http:\/\/127\.0\.0\.1:\d+)/u.exec(fixture.output())![1]!;
+    cookie = fixture.cookieFor([]);
+  }, 120_000);
+  afterAll(async () => { await fixture?.stop(); });
+
+  async function refusedFeed(headers: Record<string, string>): Promise<number> {
+    const ws = new WebSocket(`${base}/api/events`, { headers });
+    try {
+      return await Promise.race([
+        once(ws, "unexpected-response").then(([, res]) => { res.resume(); return res.statusCode as number; }),
+        once(ws, "open").then(() => { throw new Error("unexpectedly subscribed"); }),
+      ]);
+    } finally { ws.on("error", () => {}); ws.terminate(); }
+  }
+
+  it("admits only a signed-in person's same-origin browser", async () => {
+    expect(await refusedFeed({ ...proxied, origin: PUBLIC_URL })).toBe(401);
+    expect(await refusedFeed({ origin: base })).toBe(401);
+    // Without a session nothing else is asked: the answer is 401 whatever the origin (local mode asked the origin first: 403).
+    expect(await refusedFeed({})).toBe(401);
+    expect(await refusedFeed({ ...proxied, cookie })).toBe(403);
+    expect(await refusedFeed({ ...proxied, cookie, origin: "https://another.example" })).toBe(403);
+    const ws = new WebSocket(`${base}/api/events`, { headers: { ...proxied, cookie, origin: PUBLIC_URL } });
+    try {
+      const message = once(ws, "message");
+      const ended = once(ws, "close");
+      const [first] = await message;
+      expect(JSON.parse(first.toString()).frame.kind).toBe("hello");
+      ws.send("not a command channel");
+      await ended;
+    } finally { ws.terminate(); }
   }, 60_000);
 });

@@ -49,12 +49,9 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
   dmzbot setup [--data-dir DIR]
   dmzbot start [the same options as serve]
   dmzbot serve [--port 8799] [--data-dir DIR] [--label NAME]
-                    [--public-url https://host | --domain HOST | --tailscale] [--lan]
-  dmzbot pair  [--label NAME] [--phone [ios|android]] [--ttl 24h] [--public-url https://host]
-  dmzbot devices [revoke ID]
+                    [--public-url https://host | --domain HOST] [--lan]
   dmzbot --version
   dmzbot account status
-  dmzbot access list | add EMAIL [--chat-only] | remove EMAIL
   dmzbot service install [the same way-in options as serve] [--port N] [--data-dir DIR] | uninstall
                     [--sentinel]   (the health scan below, every two minutes, instead of the server)
   dmzbot sentinel [--data-dir DIR] [--out DIR] [--once] [--json]   (read-only health scan; see --help)
@@ -63,26 +60,11 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
   dmzbot identity sessions revoke --all                 (DMZ_MODE=server; after a restore)
   dmzbot config backups | restore NAME    (dated copies of the settings file; see --help)
   dmzbot browser install [--with-deps] | status
-  dmzbot fleet init --domain HOST [--operator USER] | create NAME --admin EMAIL [--member EMAIL] [--brand FILE]
-                    [--anthropic-key-file FILE] [--cap USD] [--memory 1G]
-                  | list | users NAME add|remove EMAIL [--chat-only] | suspend NAME | resume NAME
-                  | delete NAME --yes [--keep-data] | upgrade   (all take --dry-run)
-                  | agent [--socket PATH] [--group USER]   (root; installed by init --operator)
 
 setup   choose AI access and optional phone access; keep existing bots and chats
 start   same as dmzbot: use your saved settings and open the workspace
-serve   starts the server without prompts; in a terminal it prints a pairing
-        code, the link to paste into the desktop app (＋ → Connect to a
-        server) and a QR for a phone
-pair    a new pairing code for the running server, with its link and QR
-        (--phone: chat and approvals only; --ttl keeps it open up to 24h,
-        still single use)
-devices lists paired devices; "devices revoke ID" signs one out
-account status: the running server, the address others reach it at, and
-        whether that address answers as it
-access  who may sign in with an emailed code at /pair: an address or
-        @domain; --chat-only gives chat and approvals without settings.
-        Takes effect at once, no restart.
+serve   starts the server without prompts
+account status: the running server
 service keep the server running across reboots: writes a systemd unit
         (Linux) or a launchd agent (macOS) for the same serve options and
         prints the commands that install it.
@@ -92,13 +74,6 @@ browser install: the bots' browser engine (agent-browser, pinned) into the
         the Linux libraries Chrome needs (run as root once). Then run
         browser install as the user running serve, from that user's home.
         status: what the current user and data directory have.
-fleet   many client workspaces on one Linux server, each its own account,
-        service, data folder, brand, sign-in list and keys at NAME.HOST
-        behind the system Caddy. Plans are printed unless run as root;
-        --dry-run always prints. Install the package permanently first.
-        init --operator USER also installs the fleet agent, a root service
-        on a Unix socket only USER may open, so the workspace running as
-        USER manages the others from Settings → Installations.
 
 Ways in (pick one; --lan can join any):
 --public-url you already have HTTPS in front (cloudflared, Caddy, nginx):
@@ -106,17 +81,13 @@ Ways in (pick one; --lan can join any):
              server. http:// is accepted only for a private network address.
 --lan        this network only, plain http: listens on this machine's
              private addresses and answers nobody on the open internet
---tailscale  serve over your tailnet: Tailscale terminates HTTPS and the
-             link uses this machine's MagicDNS name (needs Tailscale signed in
-             and HTTPS certificates enabled for the tailnet); the share ends
-             when serve stops
 --domain     serve at https://HOST on your own domain: a pinned Caddy is
              downloaded once and run alongside the server, and gets the
              certificate itself. Point the domain's DNS at this machine and
              open ports 80 and 443.
 
 --no-open   do not open a browser window
---no-pair   do not print a pairing code
+--no-pair   skip the optional phone step in setup
 --local     start locally this time, ignoring saved remote-access settings
 
 ${HEADLESS_USAGE}

@@ -8,13 +8,13 @@ import { mcpConnector } from "../postiz/release.ts";
 import type { AppConfig } from "../config.ts";
 import type { ChatAppsMcp } from "../chat-apps-mcp.ts";
 import type { BusyFlag } from "../routes/config.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "../identity/session-record.ts";
 import type { McpKeys } from "../vault/mcp-keys.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";
 
 export interface McpConfigDeps {
   cfg: Pick<AppConfig, "mcpServers" | "postiz">;
-  sessions: Pick<SessionRegistry, "isLive">;
+  sessions: Pick<SessionDirectory, "isLive">;
   mcpOAuth: McpOAuthManager;
   teamConnections: Pick<TeamConnectionsHost, "personMcp" | "people"> & Partial<Pick<TeamConnectionsHost, "serverAdded" | "rules">>;
   fallbackPublicUrl: string | null;

@@ -2801,6 +2801,45 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Complemento (2026-12-18):** pergunta "Aprova que o DmzBot da pessoa continue podendo passar trabalho a um bot de outro setor com que ela já pode conversar?", citação "Aprovo":
   - **E:** o DmzBot da pessoa, que não é de setor, pode passar trabalho a um bot de qualquer setor com que ela pode conversar, como um pedido dela; o muro entre setores vale só entre bots que têm setor. Comportamento que já está na main, sem correção.
 
+<a id="https-first-do-navegador-do-bot"></a>
+
+## 2026-12-18 — O navegador do bot volta a abrir sites que só têm http
+
+- **Pergunta:** "Aprova desligar o "HTTPS-First" do Chrome no navegador do bot, para ele voltar a abrir sites que só têm http?"
+- **Citação:** "Aprovo" (dada na sessão do Chefe e confirmada na sessão da 2026-12-14-26, passo 3d)
+- **Escopo:** o Chrome do navegador do bot em modo servidor (`server/browser/chrome/flags.ts`); o Chrome da pessoa não muda.
+- **Validade:** permanente; vale enquanto o Chrome do bot ligar o HTTPS-First sozinho.
+- **Efeito:**
+  - o Chrome 159 liga o modo "HTTPS-First balanceado" por conta própria; para uma página só http ele tenta a porta 443, é recusado e a navegação acaba em `ERR_BLOCKED_BY_CLIENT`, sem enviar nenhum pedido;
+  - `HttpsFirstBalancedModeAutoEnable` entra no `--disable-features=` do navegador do bot e ele volta a abrir sites só http, como a prévia do site que o próprio bot monta;
+  - a saída de rede continua passando pelo portão do DmzBot e pela política de rede do agente; o que o bot pode alcançar não muda, só o aviso do Chrome deixa de bloquear antes de o pedido sair.
+
+<a id="console-da-pagina-fora-do-navegador-do-bot"></a>
+
+## 2026-12-18 — O navegador do bot não lê o console nem os erros não tratados das páginas
+
+- **Pergunta:** "Aprova manter o navegador do bot sem ler os erros do código das páginas, para ele continuar difícil de detectar, aceitando que deixa de ver esse tipo de erro que o modo local mostrava?"
+- **Citação:** "Aprovo" (dada na sessão do Chefe e confirmada na sessão da 2026-12-14-26, passo 3d)
+- **Escopo:** o Chrome do navegador do bot em modo servidor (`server/browser/cdp/policy.ts`, `server/browser/cdp/health.ts`, `server/browser/health.ts`).
+- **Validade:** permanente; vale enquanto o navegador do bot tiver de ser difícil de detectar por quem serve a página.
+- **Efeito:**
+  - a política recusa os domínios Runtime e Console do CDP, porque os sites detectam um navegador dirigido por eles;
+  - a linha "Page reported after this action" traz as requisições que falham (documentos, APIs e scripts do próprio site) e as linhas de erro do próprio Chrome (rede, CORS, requisições bloqueadas), mas não o `console.error` da página nem os erros não tratados do código dela;
+  - o agent-browser do modo local mostrava esses erros; no modo servidor o bot deixa de vê-los, e um erro só do código da página, sem requisição que falhe, não aparece para ele.
+
+<a id="registro-do-bot-apagado-para-quem-criou"></a>
+
+## 2026-12-18 — Registro do bot apagado, lido por quem o criou
+
+- **Pergunta:** "Quer que quem criou um bot continue lendo o registro do que ele fez depois de apagá-lo, com os outros continuando sem ler?"
+- **Citação:** "Sim" (dada na sessão da Chefe, depois de pedir a recomendação dela, que era sim).
+- **Escopo:** 2026-12-18-07 (achado D5 da migração dos testes do modo local, item 2).
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - apagar um bot inteiro passa a gravar a pessoa de cada conversa dele, como já acontecia quando o bot continua; hoje (`server/host/deleted-owners.ts`, `threadGone`) a pessoa não é guardada e a auditoria do bot apagado fica mascarada para todos, o dono incluído;
+  - quem criou lê a auditoria inteira (ferramenta, regra, resumo); o administrador e os demais continuam vendo a linha mascarada ("Private bot"), sem resumo nem regra;
+  - nenhuma outra pessoa passa a ler; a ADR 0011 §2.1 ganha a frase correspondente.
+
 <a id="team-no-servidor"></a>
 
 ## 2026-12-18 — `team apply` e `team export` no modo servidor: só no contêiner, em nome de uma pessoa
@@ -2827,3 +2866,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o Phone Harness sai inteiro: `phone-proxy`, `phone-screen`, `phone-gate`, a habilidade `phone-harness`, o servidor MCP `phone`, o `adb` com `build:android-tools`, `usbPhoneTakeover` e o painel de tela do celular;
   - o bot deixa de controlar um Android, por USB ou por app pareado;
   - um bot que tinha a habilidade ligada continua carregando: a habilidade some, sem migração.
+
+<a id="pausar-e-parar-pelo-cli-com-operador"></a>
+
+## 2026-12-18 — Pausar, retomar e parar pelo CLI com a credencial de operador
+
+- **Pergunta:** "Aprova que `bots pause`, `bots resume` e `stop --all` passem a usar a credencial de operador, só dentro do servidor e com `--as`?"
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-14-26, Tarefa 4b.5 (o atalho de dono do CLI sai) e passo 5 (CLI).
+- **Validade:** permanente; estende [`team` no servidor](#team-no-servidor) aos três comandos.
+- **Contexto:** os três chamam `/api/paused`, que exige `server.manage`. O token de script nunca tem essa permissão (`TOKEN_PERMISSIONS`), nem o do dono, e o atalho de dono do CLI sai no 4b. Sem esta decisão, os três comandos perderiam a função no terminal. Pela tela, nada muda.
+- **Efeito:**
+  - `bots pause`, `bots resume` e `stop --all` rodam só dentro do contêiner, com `--as EMAIL` obrigatório. Usam a mesma credencial de operador de 10 minutos do `team apply`, e a ação fica na atividade em nome da pessoa;
+  - a pessoa de `--as` precisa ter `server.manage`; sem ela, o comando recusa e diz o que falta;
+  - o token de script continua sem `server.manage`; nenhuma permissão administrativa passa a tokens;
+  - a troca entra junto com a saída do atalho de dono (4b.5), sem janela em que os comandos fiquem sem função.

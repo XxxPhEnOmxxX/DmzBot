@@ -20,6 +20,7 @@ import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
+import { previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -31,7 +32,7 @@ const evidenceDir = process.env.DMZ_UI_EVIDENCE_DIR ? resolve(ROOT, process.env.
 afterAll(async () => { if (!process.env.DMZ_UI_EVIDENCE_DIR) await removeTempDir(evidenceDir); });
 
 async function launch(): Promise<{ child: ReturnType<typeof spawn>; info: { ui: string; url: string; botId: string; dataDir: string } }> {
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
   });
   let stdout = "", stderr = "";
@@ -62,7 +63,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 (enabled ? it : it.skip)("shows a room's threads as a feed, opens one beside it, and starts a new one without moving the room's current thread", async () => {
   const { child, info } = await launch();
   try {
-    const api = fixtureApi(info.url, { headers: { origin: info.url } });
+    const api = fixtureApi(previewOf(info));
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;
@@ -257,7 +258,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 (enabled ? it : it.skip)("folds a room's closed threads, says who closed one beside the feed, and opens it again", async () => {
   const { child, info } = await launch();
   try {
-    const api = fixtureApi(info.url, { headers: { origin: info.url } });
+    const api = fixtureApi(previewOf(info));
     const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const browser = JSON.parse(readFileSync(info.ui, "utf8")) as UiHandle;

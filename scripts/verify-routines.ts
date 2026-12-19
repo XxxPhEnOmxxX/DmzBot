@@ -9,11 +9,10 @@ import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "
 import { waitForExit } from "../server/testing/cleanup.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
 let ui: MountedPreview | undefined;
 const evidence: unknown[] = [];
-const api = fixtureApi(fixture.info.url, {
-  headers: { origin: fixture.info.url },
+const api = fixtureApi(fixture, {
   observe: (call) => { if (call.method !== "GET") evidence.push(call); },
 });
 async function until(check: () => boolean | Promise<boolean>) {
@@ -24,7 +23,7 @@ async function until(check: () => boolean | Promise<boolean>) {
   }
 }
 try {
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env });
   await control(["doctor"]);
   await control(["new-bot", "--name", "Pepper"]);
   await control(["new-bot", "--name", "Miso"]);

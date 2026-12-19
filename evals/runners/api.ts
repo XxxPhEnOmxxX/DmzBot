@@ -1,3 +1,4 @@
+import { fixtureFetch, type FixtureCaller } from "../../server/testing/fixture-fetch.ts";
 import type { ApiClient } from "./api-types.ts";
 
 export interface ApiResponse {
@@ -5,13 +6,15 @@ export interface ApiResponse {
   body: any;
 }
 
-export async function makeClient(base: string): Promise<ApiClient> {
+/** With `caller`, the requests go as that person of a server-mode fixture, through its reverse proxy's headers. */
+export async function makeClient(base: string, caller: FixtureCaller = null): Promise<ApiClient> {
   const request = async (method: string, path: string, body?: unknown): Promise<ApiResponse> => {
-    const response = await fetch(base + path, {
+    const init: RequestInit = {
       method,
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    };
+    const response = await (caller ? fixtureFetch(base + path, init, caller) : fetch(base + path, init));
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   return {

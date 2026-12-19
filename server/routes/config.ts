@@ -41,7 +41,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
 import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "../identity/session-record.ts";
 import { parseSkillMd } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
 import * as tts from "../tts/index.ts";
@@ -69,7 +69,7 @@ export interface ConfigRouteDeps {
   store: Pick<Store, "bots" | "patchBot" | "clearVoiceSelections">;
   cfg: AppConfig;
   registry: Pick<ProviderRegistry, "get" | "forgetSnapshots">;
-  sessions: Pick<SessionRegistry, "revalidateEmailSessions">;
+  sessions: Pick<SessionDirectory, "revalidateEmailSessions">;
   browserCleanup: Pick<BrowserCleanupCoordinator, "hasPendingProfile" | "prepare" | "abort" | "commit" | "ensure">;
   browserLive: Pick<BrowserLive, "closeAll" | "closeForSession">;
   browserRuntime: Pick<BrowserRuntime, "heldBy">;

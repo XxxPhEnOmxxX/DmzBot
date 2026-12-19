@@ -145,7 +145,7 @@ with no `needsKey`. Nothing reaches Azure or OpenAI: a refused call never falls
 back to another provider. `GET /api/config` and the stream tell a session
 without the admin scope `live.provider`, never `azureEndpoint` or
 `azureDeployment`. `server/live-access.test.ts` runs each caller above through
-the sign-in gate and the limit. `server/live-azure-access.e2e.test.ts` does it on
+the sign-in gate and the limit. `server/identity/voice-per-person.e2e.test.ts` does it on
 the full server with a made-up key and its `fetch` stubbed.
 
 ## A custom endpoint as the Live provider
@@ -330,9 +330,9 @@ standalone fake cannot be scripted from the shell, so nothing is asked on it:
 # terminal 1: the fake GPT-Live prints its base URL
 node --experimental-strip-types server/testing/fake-openai-live.ts
 # terminal 2: the renderer fixture, pointed at it (the key only ever reaches
-# the fake)
+# the fake); --local-mode because the steps below call it with no person
 DMZ_OPENAI_LIVE_URL=http://127.0.0.1:FAKE_PORT DMZ_OPENAI_LIVE_KEY=sk-fake \
-  node --experimental-strip-types scripts/control-dmz.ts ui launch
+  node --experimental-strip-types scripts/control-dmz.ts ui launch --local-mode
 # terminal 3, with the url, botId and ui handle it prints
 pnpm control:dmz messages --bot BOT_ID --url http://127.0.0.1:PORT
 curl -s -X POST http://127.0.0.1:PORT/api/live/session -H 'content-type: application/json' \

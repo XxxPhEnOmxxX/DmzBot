@@ -605,69 +605,8 @@ describe("harness HTTP API", () => {
     }
   });
 
-});
-
-// Local mode until step 4 of 2026-12-14-26 takes it out: a phone's pairing (M1 §4.3, §4.5) and the Local VM (M1 §4.2) are not in server mode.
-describe("harness HTTP API in local mode", () => {
-  useIndexServer({ serverMode: false });
-  afterEach(drainSharedServer);
-
-  it("releases a room bot when preparing its saved browser fails, then allows retry", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const failureMarker = join(home, "browser-clear-fails");
-    let room: any;
-    try {
-      expect((await api("PATCH", "/api/config", {
-        features: { browser: true }, browserProfiles: [{ id: "prep-failure", name: "Preparation failure" }],
-      })).status).toBe(200);
-      expect((await api("PATCH", `/api/bots/${bot.id}`, {
-        browserProfile: "prep-failure", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
-      })).status).toBe(200);
-      room = (await api("POST", "/api/groups", {
-        name: "Browser setup failure", memberIds: [bot.id],
-        setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } },
-      })).body.group;
-      writeFileSync(failureMarker, "fail only this fixture's browser close");
-      rmSync(fakeClaudeDump, { force: true });
-      expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "Check the website" })).status).toBe(202);
-      await expect.poll(() => readFileSync(join(home, "browser-calls.jsonl"), "utf8").includes('"session":"prep-failure"')).toBe(true);
-      await expect.poll(async () => {
-        const current = (await api("GET", "/api/bots?messages=20")).body;
-        const member = current.bots.find((candidate: { id: string }) => candidate.id === bot.id);
-        const group = current.groups.find((candidate: { id: string }) => candidate.id === room.id);
-        return { busy: member?.busy, working: group?.working, failed: group?.messages.some(
-          (message: { tool?: { name?: string } }) => message.tool?.name?.includes("Could not safely prepare saved browser logins"),
-        ) };
-      }, { timeout: 5_000 }).toEqual({ busy: false, working: false, failed: true });
-      expect(existsSync(fakeClaudeDump)).toBe(false);
-      rmSync(failureMarker, { force: true });
-      expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "Retry the website" })).status).toBe(202);
-      await expect.poll(async () => existsSync(fakeClaudeDump) ? "dispatched" : (await api("GET", "/api/bots?messages=20")).body.groups
-        .find((candidate: { id: string }) => candidate.id === room.id)?.messages
-        .filter((message: { tool?: unknown }) => message.tool).map((message: { tool: { name: string } }) => message.tool.name),
-      { timeout: 5_000 }).toBe("dispatched");
-    } finally {
-      rmSync(failureMarker, { force: true });
-      try {
-        if (room) {
-          await api("POST", `/api/groups/${room.id}/interrupt`, {}).catch(() => undefined);
-          await expect.poll(async () => {
-            const current = (await api("GET", "/api/bots?messages=20")).body;
-            const member = current.bots.find((candidate: { id: string }) => candidate.id === bot.id);
-            const group = current.groups.find((candidate: { id: string }) => candidate.id === room.id);
-            return { busy: member?.busy, working: group?.working };
-          }, { timeout: 5_000 }).toEqual({ busy: false, working: false });
-        }
-      } finally {
-        const configCleanup = await api("PATCH", "/api/config", { features: { browser: false }, browserProfiles: [] });
-        if (room) await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
-        const botCleanup = await api("DELETE", `/api/bots/${bot.id}`);
-        expect(configCleanup.status, JSON.stringify(configCleanup.body)).toBe(200);
-        expect(botCleanup.status, JSON.stringify(botCleanup.body)).toBe(200);
-      }
-    }
-  });
-
+  // The local-mode twin also asserted the agent-browser calls a removal made (browser-calls.jsonl): agent-browser is off in server mode
+  // (server/browser-engine.ts browserEngineStatus), where the browser is Chrome in the bot's box. What stays is the reference.
   it("clears bot references when a named browser profile is removed", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     try {
@@ -675,23 +614,17 @@ describe("harness HTTP API in local mode", () => {
         browserProfiles: [{ id: "client", name: "Client" }],
       })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${bot.id}`, { browserProfile: "client" })).body.bot.browserProfile).toBe("client");
-      const config = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
-      const profile = config.browserProfiles.find((entry: { id: string }) => entry.id === "client");
-      rmSync(join(home, "browser-calls.jsonl"), { force: true });
       expect((await api("PATCH", "/api/config", { browserProfiles: [] })).status).toBe(200);
-      const calls = readFileSync(join(home, "browser-calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-      expect(calls).toContainEqual({ args: ["session", "list", "--json"], session: profile.partitionId ?? profile.id });
-      expect(calls).not.toContainEqual({ args: ["close"], session: profile.partitionId ?? profile.id });
-      expect(calls.some((call: { args: string[] }) => call.args.includes("--all"))).toBe(false);
       const state = (await api("GET", "/api/bots")).body;
       expect(state.bots.find((candidate: { id: string }) => candidate.id === bot.id)).not.toHaveProperty("browserProfile");
+      expect(JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8")).browserProfiles ?? []).toEqual([]);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
       await api("PATCH", "/api/config", { browserProfiles: [] }).catch(() => undefined);
     }
   });
 
-  // Finding D1 (2026-12-14-26): in server mode a hold is not given back once its conversation is deleted (404 from server/host/team-private.ts:21).
+  // Finding D1 (2026-12-14-26).
   it("gives a hold back by its lease after the conversation it was taken through is deleted", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     const lease = "viewer-lease-0123456789";

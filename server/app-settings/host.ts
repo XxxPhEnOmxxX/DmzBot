@@ -14,7 +14,7 @@ import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardElsewhere, cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
 import { settingsAs, type SettingsAs } from "./owner-scope.ts";
-import { OWNER_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
+import { OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
 import type { TakenPicture } from "./picture-file.ts";
 import { advancedOnlyPlace, findPlaces, placePath, placesList } from "./places.ts";
 import { findSettings, personOnly, type SettingEntry, type WritableEntry } from "./registry.ts";
@@ -80,7 +80,7 @@ export interface AppSettingsDeps {
   ownerRefusal?(turn: Turn): TurnOwnerRefusal | null;
   guestDriven(threadId: string): boolean;
   /** Server mode: replaces turnOwner and ownerRefusal, and keeps values out of conversations others read. */
-  server?: Pick<ServerTurn, "refusal" | "shows" | "decidedBy" | "ownBot" | "person">;
+  server?: Pick<ServerTurn, "refusal" | "shows" | "decidedBy" | "ownBot" | "asker" | "person">;
   /** The turn answers a routine, webhook or other automation, owner-written ones included: no lasting move onto this computer. */
   automated?(turn: Turn): boolean;
   /** The secret card, as request_credential posts it. */
@@ -183,8 +183,13 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (!bot) return refuse(404, "This bot no longer exists.");
     if (entry.tier === "owner-only") return refuse(403, personOnly(entry.label, entry.where));
     const perBot = entry.where === "bot-settings";
-    // A secret has no card from here in server mode, whoever asks.
-    let notOwner = deps.server && entry.tier === "secret" ? "shared" : notOwners(turn);
+    let notOwner = notOwners(turn);
+    // A key's secure card goes to the person who asked for it themselves in their own private conversation, whatever they
+    // hold besides providers.manage, which the permission check already asked; a room, a routine, a webhook, a guest and
+    // another person's line stay refused (2026-12-18-07).
+    if (deps.server && entry.tier === "secret") notOwner = deps.guestDriven(turn.threadId) ? "guest" : deps.server.asker(turn) ? null : (notOwner ?? "shared");
+    // A person's own profile is theirs to change by asking, in their own private conversation and nowhere else (2026-12-18-07).
+    if (deps.server && SELF_SETTINGS.has(entry.id)) notOwner = deps.guestDriven(turn.threadId) ? "guest" : deps.server.asker(turn) ? null : (notOwner ?? "shared");
     if (notOwner === "server-permission" && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) notOwner = null;
     if (notOwner) {
       const why = whyNotOwners(notOwner, placePath(entry.where), perBot);
@@ -289,6 +294,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
       if (!entry) return ["server.manage"];
       // What an owner asks about their own bot takes no permission here: the write itself checks it.
       if (turn && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) return [];
+      if (turn && SELF_SETTINGS.has(entry.id) && deps.server?.asker(turn)) return [];
       const parsed = body.action === "set" && entry.tier === "safe" ? parseValue(entry, body.value) : null;
       return settingNeeds(entry.id, parsed?.success ? parsed.data : undefined);
     },
@@ -312,8 +318,8 @@ export function createAppSettings(deps: AppSettingsDeps) {
   async function handle(body: Record<string, unknown>, turn: Turn, mayRead: (permission: Permission) => boolean): Promise<{ status: number; body: Record<string, unknown> }> {
       if (body.action === "find") {
         const query = typeof body.query === "string" ? body.query : "";
-        const own = Boolean(deps.server?.ownBot(turn));
-        const hits = findSettings(entries.filter((entry) => mayRead(settingPermission(entry.id)) || (own && OWNER_SETTINGS.has(entry.id))), query, FIND_LIMIT).map((entry) => describe(entry, shows(turn)));
+        const own = Boolean(deps.server?.ownBot(turn)), self = Boolean(deps.server?.asker(turn));
+        const hits = findSettings(entries.filter((entry) => mayRead(settingPermission(entry.id)) || (own && OWNER_SETTINGS.has(entry.id)) || (self && SELF_SETTINGS.has(entry.id))), query, FIND_LIMIT).map((entry) => describe(entry, shows(turn)));
         if (hits.length) return reply(200, { text: JSON.stringify(hits) });
         const places = findPlaces(query);
         return reply(200, { text: `No setting you can change matches ${JSON.stringify(query)}.${places.length ? ` Where the person finds it in the app: ${places.join("; ")}.` : " Try other words, or use action places."}` });

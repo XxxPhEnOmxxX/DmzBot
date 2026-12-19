@@ -1,33 +1,36 @@
-// Real harness, real provider/control routes, inert browser executable and
-// throwaway home. No browser, VM, device, or user data is opened.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+// Real harness, real provider/control routes, throwaway home, in server mode. The bots' browser is the Chrome engine
+// (the only one a server runs: decisions.md#agent-browser-e-14-19), a fake Chrome process whose preview picture is held at
+// the gates (server/testing/gated-chrome-process.ts). No browser, VM, device, or user data is opened.
+import { spawn, type ChildProcess } from "node:child_process";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
-import { removeTempDir } from "./testing/cleanup.ts";
+import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
+import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 
-/** The picture the inert browser takes: a 1x1 JPEG. */
-const JPEG = "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+/** The picture the fake Chrome answers a JPEG capture with (server/browser/testing/fake-chrome.ts). */
+const JPEG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
 
 describe.skipIf(process.platform === "win32")("direct final-screen settlement", () => {
   let session: VerificationServer;
+  let restarted: ChildProcess | undefined;
   let fixture: string;
   let botId: string;
   let threadId: string;
   let evidence: unknown[];
   let events: SseRecorder;
   const api = async (method: string, path: string, body?: unknown, token?: string) => {
-    const response = await fetch(`${session.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: session.info.url,
-        ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const result = { status: response.status, body: await response.json() as any };
+    // The person acts in their own session; the turn's browser tool goes as the agent sends it, by its bearer alone.
+    const result = token
+      ? await fixtureFetch(`${session.info.url}${path}`, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, null).then(async (response) => ({ status: response.status, body: await response.json() as any }))
+      : await session.api!(method, path, body);
     if (method !== "GET") evidence.push({ method, path, status: result.status });
     return result;
   };
@@ -51,48 +54,23 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
   beforeEach(async () => {
     fixture = mkdtempSync(join(tmpdir(), "dmz-screen-settle-"));
     evidence = [];
-    const browser = join(fixture, "agent-browser");
-    // The harness takes every picture over the engine's loopback relay
-    // (browser-relay.ts), never a `screenshot` CLI spawn. So, run as `mcp`,
-    // the inert engine is also its own daemon: a FakeRelay whose port it
-    // writes to `<session>.stream` where agent-browser keeps it
-    // (browserDaemonFile), and whose screenshot holds at the capture gates.
-    writeFileSync(browser, [
-      "#!/usr/bin/env node",
-      'import { existsSync, mkdirSync, writeFileSync } from "node:fs";',
-      'import { homedir } from "node:os";',
-      'import { join } from "node:path";',
-      'import { createInterface } from "node:readline";',
-      `const dir = ${JSON.stringify(fixture)};`,
-      'const args = process.argv.slice(2);',
-      'if (args[0] === "mcp") {',
-      '  createInterface({ input: process.stdin }).on("line", line => {',
-      '    const message = JSON.parse(line); if (message.id === undefined) return;',
-      '    const result = message.method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "inert-browser", version: "1" } }',
-      '      : message.method === "tools/list" ? { tools: ["agent_browser_screenshot", "agent_browser_open"].map(name => ({ name, inputSchema: { type: "object" } })) }',
-      '      : { content: [{ type: "text", text: "inert browser action" }] };',
-      '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");',
-      '  });',
-      `  const { FakeRelay } = await import(${JSON.stringify(new URL("./testing/fake-relay.ts", import.meta.url).href)});`,
-      '  const env = process.env;',
-      '  const relay = new FakeRelay(env.AGENT_BROWSER_SESSION);',
-      `  relay.picture = Buffer.from(${JSON.stringify(JPEG)}, "base64");`,
-      '  relay.onCommand = async (command) => {',
-      '    if (command.action !== "screenshot") return;',
-      '    writeFileSync(join(dir, "capture.entered"), "started");',
-      '    while (!existsSync(join(dir, "capture.gate"))) await new Promise(resolve => setTimeout(resolve, 10));',
-      '    // Once the relay has written the picture and answered (right after this returns).',
-      '    setImmediate(() => writeFileSync(join(dir, "capture.finished"), "finished"));',
-      '  };',
-      '  await relay.start();',
-      '  const base = env.XDG_RUNTIME_DIR ? join(env.XDG_RUNTIME_DIR, "agent-browser") : join(env.HOME || homedir(), ".agent-browser");',
-      '  const run = env.AGENT_BROWSER_SOCKET_DIR || (env.AGENT_BROWSER_NAMESPACE ? join(base, "namespaces", env.AGENT_BROWSER_NAMESPACE, "run") : base);',
-      '  mkdirSync(run, { recursive: true });',
-      '  writeFileSync(join(run, env.AGENT_BROWSER_SESSION + ".stream"), String(relay.port));',
-      '} else if (args[0] === "session") process.stdout.write(JSON.stringify({ success: true, data: { sessions: [] } }));',
-      'else process.stdout.write("1.0.0\\n");',
-    ].join("\n"), { mode: 0o700 });
-    session = await launchVerificationServer(process.env, undefined, undefined, { binaryPath: browser, executablePath: browser });
+    // The harness takes every preview picture from the Chrome engine's page; the fake Chrome holds a JPEG capture at
+    // `capture.gate` (writing capture.entered when it arrives and capture.finished once answered).
+    const chrome = join(fixture, "chrome");
+    writeFileSync(chrome, `#!/bin/sh\nDMZ_GATED_CHROME_DIR='${fixture}' exec '${process.execPath}' --experimental-strip-types '${fileURLToPath(new URL("./testing/gated-chrome-process.ts", import.meta.url))}' "$@"\n`, { mode: 0o755 });
+    session = await launchVerificationServer(process.env);
+    // The fixture's own server cannot be told the Chrome to run, so it is stopped and started again on its folder with one named.
+    await waitForExit(session.child, { signal: "SIGTERM" });
+    const env = { ...verificationServerEnvironment(process.env, session.info.dataDir, Number(new URL(session.info.url).port)), DMZ_CHROME_PATH: chrome };
+    const log = openSync(session.info.logPath, "a", 0o600);
+    restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
+    closeSync(log);
+    for (const deadline = Date.now() + 20_000; ;) {
+      if (restarted.exitCode !== null) throw new Error(`restarted server exited; see ${session.info.logPath}`);
+      try { if ((await session.api!("GET", "/api/health", undefined, { signal: AbortSignal.timeout(1000) })).status === 200) break; } catch {}
+      if (Date.now() > deadline) throw new Error(`restarted server did not start; see ${session.info.logPath}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     evidence.push({ fixture: session.info });
     const wrapper = join(fixture, "screen-claude.mjs");
     writeFileSync(wrapper, [
@@ -121,8 +99,8 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
     expect(created.status).toBe(201);
     botId = created.body.bot.id;
     threadId = created.body.bot.threadId;
-    events = await openSse(`${session.info.url}/api/events`);
-  }, 30_000);
+    events = await openSse(`${session.info.url}/api/events`, {}, { as: session.auth! });
+  }, 60_000);
 
   afterEach(async () => {
     events?.close();
@@ -130,6 +108,7 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
     if (session) {
       writeFileSync(`${session.info.logPath}.json`, JSON.stringify(evidence, null, 2));
       console.info(JSON.stringify({ ...session.info, evidencePath: `${session.info.logPath}.json` }));
+      await waitForExit(restarted, { signal: "SIGTERM" });
       await session.close();
     }
     if (fixture) await removeTempDir(fixture);
@@ -180,12 +159,12 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
     expect(frame.message).toMatchObject({ hasImage: true, mime: "image/jpeg" });
     expect(frame.message.png).toBeUndefined();
     expect(JSON.stringify(frame)).not.toContain("/9j/4AAQ");
-    const image = await fetch(`${session.info.url}/api/threads/${threadId}/messages/${frame.message.id}/image`,
-      { headers: { origin: session.info.url } });
+    const image = await fixtureFetch(`${session.info.url}/api/threads/${threadId}/messages/${frame.message.id}/image`, {}, session.auth!);
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/jpeg");
     expect(image.headers.get("cache-control")).toBe("private, no-store");
-    expect(Buffer.from(await image.arrayBuffer()).toString("base64")).toBe(JPEG);
+    // Compared as bytes: the fake Chrome's constant is not canonical base64 (no re-encoding gives it back).
+    expect(Buffer.from(await image.arrayBuffer()).equals(Buffer.from(JPEG, "base64"))).toBe(true);
   }, 30_000);
 
   it("bounds capture settlement and discards a late frame after the thread is deleted", async () => {

@@ -40,7 +40,7 @@ import { may, memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolati
 import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "../identity/session-record.ts";
 import { parseConnectorTools } from "../connector-tools.ts";
 import { sectionKey, type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
 import * as vps from "../vps-computer.ts";
@@ -55,7 +55,7 @@ export interface BotPatchRouteDeps {
   store: Store;
   cfg: AppConfig;
   registry: Pick<ProviderRegistry, "get">;
-  sessions: Pick<SessionRegistry, "isLive">;
+  sessions: Pick<SessionDirectory, "isLive">;
   browserRuntime: Pick<BrowserRuntime, "heldBy">;
   browserLive: Pick<BrowserLive, "closeForBot">;
   memoryUpkeep: Pick<MemoryUpkeep, "dropBot">;

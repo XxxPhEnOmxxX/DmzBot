@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
@@ -25,11 +26,11 @@ let bot: { id: string; threadId: string };
 const plans: Record<string, { script: unknown[] }> = {};
 
 const api = async (method: string, path: string, body?: unknown, raw?: { bytes: Buffer; type: string }) => {
-  const response = await fetch(url + path, {
-    method, headers: { "content-type": raw?.type ?? "application/json", origin: url },
-    ...(raw ? { body: raw.bytes } : body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15_000),
-  });
-  return { status: response.status, body: await response.json().catch(() => ({})) as any };
+  const answer = raw
+    ? await fixtureFetch(url + path, { method, headers: { "content-type": raw.type }, body: raw.bytes, signal: AbortSignal.timeout(15_000) }, fixture.auth!)
+    : await fixture.api!(method, path, body, { signal: AbortSignal.timeout(15_000) });
+  if (raw) return { status: answer.status, body: await (answer as Response).json().catch(() => ({})) as any };
+  return { status: (answer as any).status as number, body: (answer as any).body as any };
 };
 const providerTurns = (): any[] => existsSync(`${planPath}.evidence.jsonl`)
   ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
@@ -48,7 +49,6 @@ const run = async (key: string, text: string, steps: unknown[]) => {
   return turn;
 };
 
-// The whole file stays in local mode: in server mode no turn is "the owner's", so the theme tool refuses everyone (finding C2 of PR 3c).
 beforeAll(async () => {
   fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
@@ -70,7 +70,7 @@ beforeAll(async () => {
   closeSync(log);
   for (const deadline = Date.now() + 20_000; ;) {
     if (child.exitCode !== null) throw new Error(`restarted server exited; see ${fixture.info.logPath}`);
-    try { if ((await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1000) })).ok) break; } catch {}
+    try { if ((await fixture.api!("GET", "/api/health", undefined, { signal: AbortSignal.timeout(1000) })).status === 200) break; } catch {}
     if (Date.now() > deadline) throw new Error(`restarted server did not start; see ${fixture.info.logPath}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -96,7 +96,7 @@ it("a picture attached in the chat becomes the chat background in two calls, wit
   expect(worn.isError).toBe(false);
   const active = (await api("GET", "/api/themes/active")).body;
   expect(active).toMatchObject({ id: "background", theme: { css: expect.stringContaining("/api/theme-assets/background/beach-day.png") } });
-  expect((await fetch(`${url}/api/theme-assets/background/beach-day.png`, { headers: { origin: url } })).status).toBe(200);
+  expect((await fixtureFetch(`${url}/api/theme-assets/background/beach-day.png`, {}, fixture.auth!)).status).toBe(200);
 
   const card = (await api("GET", `/api/threads/${bot.threadId}/messages?limit=200`)).body.messages.filter((message: any) => message.card?.appSettingRequest).at(-1);
   expect(card.card.appSettingRequest).toMatchObject({ settingId: "appearance.theme", after: "Update the theme Background and wear it" });

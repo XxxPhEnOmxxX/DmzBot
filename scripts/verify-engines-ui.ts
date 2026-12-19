@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import { createServer } from "vite";
 import type { InstanceInfo } from "../src/state/store.tsx";
+import { FIXTURE_PUBLIC_URL } from "../server/testing/fixture-fetch.ts";
+import { devProxy } from "./dev-proxy.ts";
 import { launchVerificationServer } from "./control-dmz.ts";
 import { providerIconError, type ProviderIcon } from "../shared/provider-icon.ts";
 import type { CliUpdateRow } from "../shared/cli-update.ts";
@@ -83,13 +85,13 @@ let fixture: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
 let ui: Awaited<ReturnType<typeof createServer>> | undefined;
 const httpServer = createHttpServer();
 try {
-  fixture = await launchVerificationServer(process.env, controller.signal);
+  fixture = await launchVerificationServer(process.env, controller.signal, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   controller.signal.throwIfAborted();
   ui = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
     cacheDir: fileURLToPath(new URL("../.dmz-scratch/engine-preview-vite", import.meta.url)),
     // Own the HTTP listener so Vite never installs a process-exit handler.
-    server: { middlewareMode: { server: httpServer }, hmr: { server: httpServer }, proxy: { "/api": { target: fixture.info.url } } },
+    server: { middlewareMode: { server: httpServer }, hmr: { server: httpServer }, proxy: devProxy(fixture.info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: fixture.auth!.cookie }) },
     plugins: [{ name: "isolated-engines", configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split("?")[0];

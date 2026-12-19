@@ -4,7 +4,7 @@
 import { nameFromEmail } from "../shared/bot-owner.ts";
 import type { OwnServer } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
-import type { SessionRecord } from "./sessions.ts";
+import type { SessionRecord } from "./identity/session-record.ts";
 
 export interface OwnServerFacts {
   /** A Cloud home, a team's Cloud or a hosted workspace: DmzBot or an organization runs it, never one person. */

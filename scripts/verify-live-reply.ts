@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { caseTokens, LIVE_REPLY_CASES, liveReplyScripts, type LiveReplyCase } from "../server/testing/live-reply-cases.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { runControlDmzUi } from "./testing/control-dmz-ui.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,7 +39,7 @@ const REAL_CASES: Array<LiveReplyCase & { prompt: string; tokens: string[] }> = 
 ];
 const STEERS = new Set(["claude"]);
 
-interface Handle { ui: string; url: string; botId: string }
+interface Handle { ui: string; url: string; botId: string; cookie: string }
 interface Verdict { engine: string; name: string; ok: boolean; problems: string[] }
 
 const { values } = parseArgs({ options: {
@@ -64,7 +65,7 @@ const evaluate = async (handle: Handle, js: string): Promise<any> => {
   return result.result ?? result.data?.result;
 };
 const api = async (handle: Handle, method: string, path: string, body?: unknown): Promise<any> => {
-  const response = await fetch(`${handle.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const response = await fixtureFetch(`${handle.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, { cookie: handle.cookie });
   const result = await response.json();
   if (!response.ok) throw new Error(`${method} ${path}: ${JSON.stringify(result)}`);
   return result;
@@ -73,7 +74,7 @@ const api = async (handle: Handle, method: string, path: string, body?: unknown)
 /** Starts a fixture and resolves with its handle once it has printed it. */
 function launch(engine: string): Promise<{ child: ChildProcess; handle: Handle }> {
   const flag = ENGINES[engine]!.flag;
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", ...(flag ? ["--engine", flag] : [])], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-dmz.ts"), "ui", "launch", "--server-mode", ...(flag ? ["--engine", flag] : [])], {
     cwd: ROOT, env: { ...process.env, FAKE_STREAM_SCRIPT: scripts, FAKE_STREAM_CADENCE: values.cadence }, stdio: ["ignore", "pipe", "pipe"],
   });
   return new Promise((resolve, reject) => {
@@ -85,7 +86,7 @@ function launch(engine: string): Promise<{ child: ChildProcess; handle: Handle }
       if (start < 0 || end < start) return;
       try {
         const parsed = JSON.parse(text.slice(start, end + 1));
-        resolve({ child, handle: { ui: parsed.ui, url: parsed.url, botId: parsed.botId } });
+        resolve({ child, handle: { ui: parsed.ui, url: parsed.url, botId: parsed.botId, cookie: parsed.cookie } });
       } catch {}
     });
     child.once("exit", (code) => reject(new Error(`ui launch exited ${code}: ${text.slice(-500)}`)));

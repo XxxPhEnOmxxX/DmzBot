@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
@@ -321,7 +321,7 @@ it("shows a settled delegation and its resume in the parent thread, and notifies
   } finally { stream.close(); }
 }), 45_000);
 
-// Local block: the guarded route is off in server mode (server/identity/route-permissions.ts).
+// Local block, kept: the guarded route is off in server mode (server/identity/route-permissions.ts:428-430) and no other route proves the link between a resumed reply and the request that asked for it.
 it.each(["resume", "stop", "failed resume", "failed root"] as const)("keeps a guarded Chief request exact through coordination and %s", action => localFixture(async f => {
   const threadId = f.chief.activeTaskId;
   const sendId = randomUUID();
@@ -900,47 +900,6 @@ it("hands a follow-up sent while the teammate still works to its running turn, a
   stream.close();
   expect(closed.filter((now, at) => now && !closed[at - 1])).toHaveLength(1);
 }), 60_000);
-
-// Local block: server mode refuses to run inside the desktop app, and its environment names no self-update kind.
-it.each<[string, NodeJS.ProcessEnv]>([
-  ["a headless server", {}],
-  ["the desktop app", { DMZ_TEST_DESKTOP_OWNER_TOKEN: randomBytes(32).toString("base64url") }],
-])("on %s, hands a follow-up sent while the teammate still works to its running turn, and one result comes back", (_where, env) => localFixture(async f => {
-  expect((await f.api("/.well-known/dmzbot/environment", undefined, "GET")).capabilities.selfUpdate)
-    .toBe(env.DMZ_TEST_DESKTOP_OWNER_TOKEN ? "desktop-managed" : "operator");
-  const gate = join(f.session.info.dataDir, "first-request.gate");
-  f.plan[f.lead.id] = { turns: [{ gateFile: gate, reply: "Export implemented, with the header row" }] };
-  f.plan[f.chief.id] = { turns: [
-    { steps: [{ arguments: { bot_ids: [f.lead.id], message: "Implement the CSV export" } }], reply: "Assigned the build" },
-    { steps: [{ arguments: { bot_ids: [f.lead.id], message: "Also add a header row to that export" } }], reply: "Sent the change" },
-    { reply: "Reviewed" },
-  ] };
-  const chiefTurns = () => f.evidence().filter((turn: any) => turn.botId === f.chief.id);
-  const stream = await openSse(`${f.session.info.url}/api/events`);
-  await f.start();
-  await expect.poll(() => f.nodes().find((node: any) => node.botId === f.lead.id)?.status, { timeout: 15_000 }).toBe("running");
-  await expect.poll(() => chiefTurns().length, { timeout: 15_000 }).toBe(1);
-  await f.api(`/api/bots/${f.chief.id}/messages`, { text: "Change of plan: the export also needs a header row.", threadId: f.chief.activeTaskId });
-  await expect.poll(() => chiefTurns().length, { timeout: 20_000 }).toBe(2);
-  expect(told(chiefTurns()[1])).toContain("send the change to the same teammate with coordinate_bots");
-  const [running, ...others] = f.nodes().filter((node: any) => node.botId === f.lead.id);
-  expect(others, "the change started no second job").toEqual([]);
-  expect(sendReceipts(f, f.chief.id)[1]).toMatchObject({ outcome: "injected", threadId: running.threadId, requestId: running.id });
-  expect((await f.messages(running.threadId)).filter((message: any) => message.peerAsk?.name === "Clive" && message.text === "Also add a header row to that export"))
-    .toHaveLength(1);
-  writeFileSync(gate, "go");
-  expect((await f.wait()).status).toBe("settled");
-  await expect.poll(() => f.nodes().filter((node: any) => node.parentId).every((node: any) => node.status === "completed"), { timeout: 15_000 }).toBe(true);
-  const leadTurns = f.evidence().filter((turn: any) => turn.botId === f.lead.id);
-  expect(leadTurns.map((turn: any) => [turn.turnIndex, turn.threadId])).toEqual([[0, running.threadId]]);
-  expect((await f.api("/api/bots")).bots.find((bot: any) => bot.id === f.lead.id).tasks).toHaveLength(2);
-  await stream.until(frame => frame.kind === "bot" && frame.bot?.id === f.lead.id
-    && frame.bot.tasks?.find((task: any) => task.threadId === running.threadId)?.closedBy);
-  const closed = stream.frames.filter(frame => frame.kind === "bot" && frame.bot?.id === f.lead.id)
-    .map(frame => Boolean(frame.bot.tasks?.find((task: any) => task.threadId === running.threadId)?.closedBy));
-  stream.close();
-  expect(closed.filter((now, at) => now && !closed[at - 1])).toHaveLength(1);
-}, env), 60_000);
 
 it("runs two assignments to one teammate from one turn in its thread, one after the other", () => fixture(async f => {
   f.plan[f.lead.id] = { turns: [{ reply: "Export implemented" }, { reply: "Benchmark finished" }] };

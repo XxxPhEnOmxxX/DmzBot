@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../control-dmz.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
+import { openOwnerFront, type OwnerFront } from "./owner-front.ts";
 import { ensureUiBrowser } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1";
@@ -53,12 +55,13 @@ async function connect(url: string) {
   let fixture: VerificationServer | undefined;
   let chrome: ChildProcess | undefined;
   let cdp: Awaited<ReturnType<typeof connect>> | undefined;
+  let front: OwnerFront | undefined;
   try {
     const tools = await ensureUiBrowser();
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
-    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build);
+    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build, undefined, { serverMode: true });
     const { url, dataDir, logPath } = fixture.info;
-    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", url]) as { bot: { id: string; activeTaskId: string } };
+    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", url], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
     const profile = join(dataDir, "chrome");
     mkdirSync(profile, { recursive: true });
     chrome = spawn(tools.chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
@@ -84,7 +87,9 @@ async function connect(url: string) {
     await request("Runtime.enable");
     await request("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await request("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    await request("Page.navigate", { url });
+    // The page goes through the owner's front: a server-mode server answers nobody else, and Chrome holds no session.
+    front = await openOwnerFront(url, fixture.auth!);
+    await request("Page.navigate", { url: front.url });
     await expect.poll(() => evaluate("document.querySelector('textarea[aria-label^=\"Message\"]') !== null"), { timeout: 20_000 }).toBe(true);
     // iOS automatically zooms small form text on focus, leaving a standalone
     // window shifted after the keyboard closes. Keep the mention mirror aligned.
@@ -96,7 +101,7 @@ async function connect(url: string) {
     expect(touchText.input).toBeGreaterThanOrEqual(16);
     expect(touchText.mirror).toBe(touchText.input);
     const parsed = await request("Page.getAppManifest");
-    expect(parsed.url).toBe(`${url}/manifest.webmanifest`);
+    expect(parsed.url).toBe(`${front.url}/manifest.webmanifest`);
     expect(parsed.errors).toEqual([]);
     const installability = await request("Page.getInstallabilityErrors");
     expect(installability.installabilityErrors).toEqual([]);
@@ -120,12 +125,12 @@ async function connect(url: string) {
     await request("Input.insertText", { text: "Phone web app fixture message" });
     await request("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await request("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    const settled = await runControlDmz(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", url]) as { status: string };
+    const settled = await runControlDmz(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", url], { env: fixture.auth!.env }) as { status: string };
     expect(settled.status).toBe("settled");
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
     await request("Page.reload");
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
-    const messages = await fetch(`${url}/api/threads/${bot.activeTaskId}/messages?limit=50`).then(r => r.json());
+    const messages = await fixtureFetch(`${url}/api/threads/${bot.activeTaskId}/messages?limit=50`, {}, fixture.auth!).then(r => r.json());
     expect(messages.messages.filter((message: { role: string; text: string }) => message.role === "user" && message.text === "Phone web app fixture message")).toHaveLength(1);
     expect(await evaluate("caches.keys()" )).toEqual([]);
     expect(await evaluate("navigator.serviceWorker.getRegistrations().then(items=>items.length)")).toBe(0);
@@ -133,6 +138,7 @@ async function connect(url: string) {
     console.log(`Web app evidence: ${logPath}.web-app.json`);
   } finally {
     cdp?.close();
+    await front?.close();
     if (chrome) await waitForExit(chrome, { signal: "SIGTERM" });
     await fixture?.close();
   }

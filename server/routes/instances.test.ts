@@ -16,7 +16,9 @@ import { ENGINE_LIST_REUSE_MS, ProviderRegistry } from "../harness/registry.ts";
 import { json, readBody } from "../harness/http.ts";
 import { ProviderAuthSessions } from "../provider-auth-sessions.ts";
 import { resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
-import { SessionRegistry } from "../sessions.ts";
+import { createSessionShell } from "../identity/session-record.ts";
+import { createIdentityGate, createSession } from "../identity/sessions.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
 import { appUpdateLock } from "../cli-updates.ts";
 import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
@@ -637,34 +639,34 @@ describe("the body a route reads", () => {
 });
 
 describe("the Claude sign-in a viewer is offered", () => {
-  const dirs: string[] = [];
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+  const closers: (() => void)[] = [];
+  afterEach(() => { for (const close of closers.splice(0)) close(); });
 
-  /** The server's own request check in front of the routes, as the desktop app's server runs it. */
-  async function desktopServer() {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-claude-viewer-"));
-    dirs.push(dir);
-    const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
+  /** The server's own request check in front of the routes, as a server in server mode runs it: identity.db opens the sessions. */
+  async function identityServer() {
+    const { db, close } = temporaryIdentity();
+    closers.push(close);
+    const gate = createIdentityGate(db);
     const served = await serve({}, (req, url) =>
-      resolveRequestAuth(req, { sessions, cookieName: "dmz_session", streamPath: "/api/events", url, loopbackMutationToken: "owner-token" }).auth);
-    const send = (method: string, path: string, headers: Record<string, string> = {}) => fetch(`${served.base}${path}`, {
-      method, headers: { "content-type": "application/json", ...headers }, ...(method === "GET" ? {} : { body: "{}" }),
+      resolveRequestAuth(req, { sessions: createSessionShell(), identity: gate, cookieName: "dmz_session", streamPath: "/api/events", url, loopbackTrust: "service" }).auth);
+    const cookieOf = (role: "admin" | "member") =>
+      `__Host-dmz_session=${createSession(db, { person: activePerson(db, `${role}@example.test`, role), deviceId: null, verified: true }).token}`;
+    const send = (method: string, path: string, cookie: string, headers: Record<string, string> = {}) => fetch(`${served.base}${path}`, {
+      method,
+      headers: { "content-type": "application/json", cookie, origin: served.base.replace("http:", "https:"), "sec-fetch-site": "same-origin",
+        "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", ...headers },
+      ...(method === "GET" ? {} : { body: "{}" }),
     });
-    return { ...served, sessions, send };
+    return { ...served, cookieOf, send };
   }
-  const owner = { "x-dmzbot-desktop-owner": "owner-token" };
 
-  it("is the two steps for every viewer, the desktop app at this computer included", async () => {
-    const { send, sessions } = await desktopServer();
-    expect(await (await send("GET", "/api/instances", owner)).json()).toMatchObject({ claudeSignIn: "in-app" });
-    const admin = sessions.issue({ label: "Laptop", scopes: ["admin", "client"] });
-    const member = sessions.issue({ label: "Phone", scopes: ["client"] });
-    expect(await (await send("GET", "/api/instances", { authorization: `Bearer ${admin.token}` })).json()).toMatchObject({ claudeSignIn: "in-app" });
-    expect(await (await send("GET", "/api/instances", { authorization: `Bearer ${member.token}` })).json()).toMatchObject({ claudeSignIn: "in-app" });
-    const proxied = await send("GET", "/api/instances", { authorization: `Bearer ${admin.token}`, "x-forwarded-for": "203.0.113.9" });
-    expect(await proxied.json()).toMatchObject({ claudeSignIn: "in-app" });
-    // Through a proxy the desktop's capability is no one at this computer: the request is refused before any route.
-    expect((await send("GET", "/api/instances", { ...owner, "x-forwarded-for": "203.0.113.9" })).status).toBe(401);
+  it("is the two steps for every viewer who is signed in, an admin or a member", async () => {
+    const { send, cookieOf } = await identityServer();
+    const admin = cookieOf("admin");
+    expect(await (await send("GET", "/api/instances", admin)).json()).toMatchObject({ claudeSignIn: "in-app" });
+    expect(await (await send("GET", "/api/instances", cookieOf("member"))).json()).toMatchObject({ claudeSignIn: "in-app" });
+    // A session credential carried as a bearer opens nothing in server mode: the browser's session is its cookie.
+    expect((await send("GET", "/api/instances", "", { authorization: `Bearer ${admin.split("=")[1]}` })).status).toBe(401);
   });
 
   it("is the two steps for a phone", async () => {

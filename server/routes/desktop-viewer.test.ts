@@ -1,27 +1,27 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
 import { Socket } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SessionRegistry } from "../sessions.ts";
+import { createSessionShell } from "../identity/session-record.ts";
+import { createIdentityGate, createSession, endSession, isSessionLive } from "../identity/sessions.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { resolveRequestAuth } from "../request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
 import { createDesktopViewer, desktopViewerUrl, type DesktopConnection } from "./desktop-viewer.ts";
 import { desktopViewerTargets } from "../desktop-viewer-targets.ts";
 
-let dir: string;
-let sessions: SessionRegistry;
+let identity: ReturnType<typeof temporaryIdentity>;
+let identityGate: ReturnType<typeof createIdentityGate>;
+const sessions = createSessionShell();
 let viewer: ReturnType<typeof createDesktopViewer>;
 let app: Server;
 let desktop: Server;
 let appPort: number;
 let desktopPort: number;
-let admin: ReturnType<SessionRegistry["issue"]>;
-let member: ReturnType<SessionRegistry["issue"]>;
+let admin: ReturnType<typeof createSession>;
+let member: ReturnType<typeof createSession>;
 let seenHeaders: IncomingHttpHeaders;
 let seenPath: string | undefined;
 let touched: string[];
@@ -37,14 +37,21 @@ let connectionOf: (botId: string) => DesktopConnection;
 let holds: number;
 const peers = new Set<Duplex>();
 const base = "/api/desktop-viewer/vps/test-bot";
-const remoteHeaders = { host: "workspace.example", origin: "https://workspace.example", "x-forwarded-proto": "https" };
+const remoteHeaders = { host: "workspace.example", origin: "https://workspace.example", "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7", "sec-fetch-site": "same-origin" };
+const SESSION_COOKIE = "__Host-dmz_session";
 
 async function listen(server: Server): Promise<number> {
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   return (server.address() as { port: number }).port;
 }
 
-function headers(token = admin.token) { return { ...remoteHeaders, cookie: `test_session=${token}` }; }
+/** What index.ts does when a session ends: the viewers it opened close. */
+function revoke(id: string) {
+  endSession(identity.db, id, "session_revoked", now);
+  viewer.closeForOwner(id);
+}
+
+function headers(token = admin.token) { return { ...remoteHeaders, cookie: `${SESSION_COOKIE}=${token}` }; }
 
 function get(path: string, extra: Record<string, string> = {}) {
   return new Promise<{ status: number; headers: IncomingHttpHeaders; body: unknown }>((resolve, reject) => {
@@ -75,15 +82,11 @@ function open(path = `${base}/websockify`, overrides: Record<string, string> = {
 }
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "dmz-viewer-"));
+  identity = temporaryIdentity();
   now = Date.now();
-  sessions = new SessionRegistry({
-    file: join(dir, "sessions.json"),
-    now: () => now,
-    emailScopes: (email) => (email === "member@example.test" ? ["client"] : null),
-  });
-  admin = sessions.issue({ label: "Mac", scopes: ["admin", "client"] });
-  member = sessions.issue({ label: "Member", scopes: ["client"] });
+  identityGate = createIdentityGate(identity.db, () => now);
+  admin = createSession(identity.db, { person: activePerson(identity.db, "admin@example.test", "admin"), deviceId: null, verified: true }, now);
+  member = createSession(identity.db, { person: activePerson(identity.db, "member@example.test", "member"), deviceId: null, verified: true }, now);
   inspected = []; touched = []; inspection = undefined; seenPath = undefined;
   targetLookups = 0; handled = () => {}; holds = 0;
   vpsBots = ["test-bot"]; joined = new Set(vpsBots);
@@ -119,13 +122,12 @@ beforeEach(async () => {
         return target.resolve();
       } };
     },
-    live: auth => auth.kind !== "session" || sessions.isLive(auth.session.id),
+    live: auth => auth.kind !== "session" || isSessionLive(identity.db, auth.session.id, now),
   });
-  sessions.onSessionRevoked(id => viewer.closeForOwner(id));
   const handle = async (req: Parameters<typeof resolveRequestAuth>[0], res: Parameters<typeof json>[0]) => {
     const url = new URL(req.url!, "http://localhost");
     const gate = resolveRequestAuth(req, {
-      sessions, cookieName: "test_session", url, streamPath: "/api/events", loopbackTrust: "service",
+      sessions, identity: identityGate, cookieName: "test_session", url, streamPath: "/api/events", loopbackTrust: "service",
     });
     if (!gate.auth) return json(res, gate.status, { error: gate.error });
     await viewer.route({ req, res, url, path: url.pathname, method: req.method!, auth: gate.auth, json, readBody });
@@ -141,11 +143,11 @@ afterEach(async () => {
   for (const peer of peers) peer.destroy();
   peers.clear();
   await Promise.all([app, desktop].map(server => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); })));
-  rmSync(dir, { recursive: true, force: true });
+  identity.close();
 });
 
 it("proxies opaque bytes and keeps workspace credentials out of the computer", async () => {
-  const answer = await open(`${base}/websockify?host=evil.example&token=do-not-forward`, { authorization: `Bearer ${admin.token}`, "sec-websocket-protocol": "binary" });
+  const answer = await open(`${base}/websockify?host=evil.example&token=do-not-forward`, { authorization: "Bearer workspace-secret", "sec-websocket-protocol": "binary" });
   expect(answer.status).toBe(101);
   const socket = answer.socket!;
   const echo = new Promise<Buffer>(resolve => socket.once("data", resolve));
@@ -162,8 +164,8 @@ it("proxies opaque bytes and keeps workspace credentials out of the computer", a
 
 it("protects HTTP and upgrade requests with the existing session and scope checks", async () => {
   for (const [extra, expected] of [
-    [{ cookie: "" }, 403], [{ cookie: `test_session=${member.token}` }, 403],
-    [{ origin: "https://evil.example" }, 403], [{ cookie: "test_session=revoked" }, 401],
+    [{ cookie: "" }, 401], [{ cookie: `${SESSION_COOKIE}=${member.token}` }, 403],
+    [{ origin: "https://evil.example" }, 403], [{ cookie: `${SESSION_COOKIE}=revoked` }, 401],
   ] as const) {
     expect((await open(undefined, extra)).status).toBe(expected);
     expect((await get(base, extra)).status).toBe(expected);
@@ -197,7 +199,7 @@ it("rejects ordinary HTTP on the socket path and invalid WebSocket handshakes", 
 it("closes an established viewer when its paired session is revoked", async () => {
   const socket = (await open()).socket!;
   const closed = new Promise<void>(resolve => socket.once("close", () => resolve()));
-  sessions.revoke(admin.session.id);
+  revoke(admin.id);
   await closed;
   expect((await open()).status).toBe(401);
 });
@@ -205,7 +207,7 @@ it("closes an established viewer when its paired session is revoked", async () =
 it("expires an open viewer without renewing its session in the background", async () => {
   const socket = (await open()).socket!;
   const closed = new Promise<void>(resolve => socket.once("close", () => resolve()));
-  now = sessions.list().find(session => session.id === admin.session.id)!.expiresAt + 1;
+  now = admin.expiresAt + 1;
   await closed;
   expect((await open()).status).toBe(401);
 }, 8000);
@@ -215,7 +217,7 @@ it("rechecks access after the connection is resolved", async () => {
   inspection = new Promise(resolve => { inspectedDone = resolve; });
   const result = get(base);
   await expect.poll(() => inspected.length).toBe(1);
-  sessions.revoke(admin.session.id);
+  revoke(admin.id);
   inspectedDone();
   expect((await result).status).toBe(401);
   expect(seenPath).toBeUndefined();
@@ -231,7 +233,7 @@ it.each(["shutdown", "revocation"])("closes a pending upgrade immediately on %s"
   const [socket] = await accepted;
   try {
     if (action === "shutdown") viewer.closeAll();
-    else sessions.revoke(admin.session.id);
+    else revoke(admin.id);
     await expect.poll(() => socket.destroyed, { timeout: 1000 }).toBe(true);
     await rejected;
   } finally {
@@ -315,7 +317,7 @@ it("releases only a viewer's own hold on the connection", async () => {
   await expect.poll(() => holds).toBe(1);
   expect(second.destroyed).toBe(false);
   const closed = once(second, "close");
-  sessions.revoke(admin.session.id);
+  revoke(admin.id);
   await closed;
   expect(holds).toBe(0);
 });
@@ -334,7 +336,7 @@ it("closes a session's viewers and no other's", async () => {
   const socket = (await open()).socket!;
   const closed = once(socket, "close");
   expect(viewer.closeForOwner("nobody")).toBe(0);
-  expect(viewer.closeForOwner(admin.session.id)).toBe(1);
-  expect(viewer.closeForOwner(admin.session.id)).toBe(0);
+  expect(viewer.closeForOwner(admin.id)).toBe(1);
+  expect(viewer.closeForOwner(admin.id)).toBe(0);
   await closed;
 });

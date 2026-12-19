@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   const pass = (process.env.DMZ_EVAL_LIVE_PASS_ENV ?? "").split(/[:,]/).map((name) => name.trim()).filter(Boolean);
   const session = await spawnLiveServer(process.env, instance, pass);
   const call = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(session.url + path, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+    const response = await session.fetch(path, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
     const parsed = await response.json().catch(() => null) as any;
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${JSON.stringify(parsed)}`);
     return parsed;

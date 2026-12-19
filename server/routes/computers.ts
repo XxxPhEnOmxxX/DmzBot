@@ -5,7 +5,7 @@ import type { ComputerControl } from "../computer-control.ts";
 import { isValidSshAlias, type AppConfig } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { RoutineManager } from "../routines.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "../identity/session-record.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
 import { teamComputerAssignment, teamComputerCreate, teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team-computers.ts";
 import * as vps from "../vps-computer.ts";
@@ -21,7 +21,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface ComputerRouteDeps {
   store: Pick<Store, "bot" | "bots" | "sections" | "tasks">;
   cfg: AppConfig;
-  sessions: Pick<SessionRegistry, "isLive">;
+  sessions: Pick<SessionDirectory, "isLive">;
   teamComputers: Pick<TeamComputers, "get" | "create" | "assign" | "setProblem" | "list" | "forBot">;
   computerControl: Pick<ComputerControl, "snapshot" | "take" | "release" | "acquireLease" | "releaseLease" | "beat">;
   routines(): Pick<RoutineManager, "activeRunForBot"> | null;

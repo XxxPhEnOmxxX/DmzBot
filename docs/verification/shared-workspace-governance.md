@@ -47,13 +47,14 @@ prompt or dialog: visibility is access control and the log is a record.
 ## Driving it
 
 ```sh
-pnpm exec vitest run server/bot-visibility.test.ts server/bot-visibility.e2e.test.ts \
-  server/admin-activity.test.ts server/admin-activity.e2e.test.ts server/peer-roster.test.ts \
+pnpm exec vitest run server/bot-visibility.test.ts server/identity/visibility-filters.e2e.test.ts \
+  server/identity/visibility-rooms.e2e.test.ts server/admin-activity.test.ts \
+  server/identity/admin-activity.e2e.test.ts server/identity/admin-activity-who.e2e.test.ts server/peer-roster.test.ts \
   server/cli.test.ts src/components/ActivitySection.test.ts \
   src/components/bot-settings/VisibilitySection.test.ts
 ```
 
-- `server/bot-visibility.e2e.test.ts` boots a server with an admin (Boss) and
+- `server/identity/visibility-filters.e2e.test.ts` boots a server with an admin (Boss) and
   two members (Ada, Bob) on the sign-in list and the fake ACP engine. Boss
   restricts "Payroll" to Ada and "Board" to admins, puts Payroll in a room
   with an everyone-visible bot, gives it a routine, a webhook, an image in
@@ -68,15 +69,14 @@ pnpm exec vitest run server/bot-visibility.test.ts server/bot-visibility.e2e.tes
   `group.deleted`, and later changes to it send them nothing). Finally, two
   bots with the same audience are teammates and a bot with a different one
   is not, in the real system prompt.
-- `server/admin-activity.e2e.test.ts` changes people, an engine key, a spend
+- `server/identity/admin-activity.e2e.test.ts` changes people, an engine key, a spend
   limit and settings (as Boss, as the owner on loopback, and with the
   command-line marker), adds an MCP server with a secret, creates, restricts,
   re-permissions and deletes a bot, creates and deletes a webhook, revokes a
-  session and creates a pairing code; then reads `GET /api/admin-activity`
+  session; then reads `GET /api/admin-activity`
   with each filter and the CSV. It checks who is named, that display-only
   and refused changes leave no row, that neither secret reaches the file or
   the CSV, that the file is 0600, and that a member gets 403.
-- `server/cli.test.ts` ("dmzbot access") checks the command line's rows.
 
 ## Not proven here
 
@@ -98,12 +98,12 @@ above passed. Before that rebase (main `0bb37982` plus #1708),
 `server/independent-threads-api.test.ts`,
 `server/notification-routing.e2e.test.ts`, `server/comms.test.ts`,
 `server/guarded-messages-api.test.ts`,
-`server/paired-thread-targets-api.test.ts`, `server/chief-rooms.e2e.test.ts`,
+`server/identity/thread-targets.e2e.test.ts`, `server/chief-rooms.e2e.test.ts`,
 `server/direct-coordination.e2e.test.ts`, `server/request-auth.test.ts`,
 `server/decision-log.test.ts`, `server/decision-log-wiring.test.ts`,
-`server/card-answerers.e2e.test.ts`,
+`server/identity/card-answerers.e2e.test.ts`,
 `server/runtime-coordinator.test.ts`, `server/chief-of-staff.test.ts`,
-`server/thread-capacity-api.test.ts`, `server/cli-service-trust.e2e.test.ts`
+`server/thread-capacity-api.test.ts`, `server/identity/server-mode.e2e.test.ts`
 and the Settings/People/session UI tests passed on macOS.
 
 Mutation checks, each restored afterwards, turned a named test red: the
@@ -126,7 +126,7 @@ A review of #1717 reproduced eight problems; each is now covered.
   `session_search`). Rooms whose bots have a narrower audience than the
   recalling bot are now left out (`roomFeeds` in `server/bot-visibility.ts`),
   and creating a room or adding a member with a different audience is
-  refused. `server/bot-visibility.e2e.test.ts` ("keeps a room fewer people
+  refused. `server/identity/visibility-filters.e2e.test.ts` ("keeps a room fewer people
   can see out of a visible bot's recall…") checks Bob's real reply and the
   real `/api/internal/session-search`.
 - **Restricted at creation.** `POST /api/bots` and `POST /api/teams/import`

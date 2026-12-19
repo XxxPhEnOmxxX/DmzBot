@@ -13,8 +13,8 @@ const models = (process.env.DMZ_VERIFY_MODELS ?? "gpt-5.6-luna").split(",").map(
 if (!models.length) throw new Error("Choose at least one acceptance model.");
 if (!cli || !auth || !output) throw new Error("Supply explicit CLI, sign-in and output. Uses real model quota.");
 mkdirSync(output, { recursive: true });
-const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["codex"]);
-const api = fixtureApi(fixture.info.url);
+const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+const api = fixtureApi(fixture);
 const report: any = { fixture: fixture.info, cases: [] };
 const save = () => writeFileSync(join(output, "acceptance.json"), JSON.stringify(report, null, 2));
 try {
@@ -33,15 +33,15 @@ try {
     const prompt = "Check the current official OpenAI documentation: is the built-in browser available in Codex CLI? After searching, open the source URL in a separate call, read it, and cite that exact URL in your answer.";
     const entry: any = { model, prompt, botId: bot.id };
     report.cases.push(entry); save();
-    entry.sent = await runControlDmz(["send", "--bot", bot.id, "--text", prompt, "--url", fixture.info.url]);
+    entry.sent = await runControlDmz(["send", "--bot", bot.id, "--text", prompt, "--url", fixture.info.url], { env: fixture.auth!.env });
     console.log(JSON.stringify({ model, sent: entry.sent }));
     const deadline = Date.now() + 240_000;
     do {
-      entry.wait = await runControlDmz(["wait", "--bot", bot.id, "--timeout", "30", "--url", fixture.info.url]);
+      entry.wait = await runControlDmz(["wait", "--bot", bot.id, "--timeout", "30", "--url", fixture.info.url], { env: fixture.auth!.env });
       save();
       if (["settled", "failed", "needs-user", "stalled"].includes(entry.wait?.status)) break;
     } while (Date.now() < deadline);
-    entry.messages = await runControlDmz(["messages", "--bot", bot.id, "--limit", "50", "--url", fixture.info.url]);
+    entry.messages = await runControlDmz(["messages", "--bot", bot.id, "--limit", "50", "--url", fixture.info.url], { env: fixture.auth!.env });
     const nativePath = join(fixture.info.dataDir, "native", `${entry.sent.taskId}.ndjson`);
     const records = readFileSync(nativePath, "utf8").trim().split("\n").map(line => JSON.parse(line));
     const searches = records.filter(record => record.msg?.method === "item/completed" && record.msg?.params?.item?.type === "webSearch");

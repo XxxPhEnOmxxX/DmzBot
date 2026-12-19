@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { createUploadOwners, uploadsFor } from "./member-uploads.ts";
 
 const made: string[] = [];

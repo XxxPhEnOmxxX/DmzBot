@@ -3,6 +3,7 @@
 import { expect, it, beforeAll, afterAll } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
+import { readHandoffs } from "./testing/handoff-rows.ts";
 
 const CAPABILITY_KEY = "post-to-room-limits-fixture-key-000000";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
@@ -135,4 +136,107 @@ it("lists to a bot only the rooms it belongs to", async () => {
   const ids = ((await response.json()) as { rooms: Array<{ id: string }> }).rooms.map((one) => one.id);
   expect(ids).toContain(mine.id);
   expect(ids, "a room the caller is not in was listed").not.toContain(theirs.id);
+}, 90_000);
+
+// What the local file post-to-room.test.ts proved about asking a peer from a room, and about listing a bot's rooms, from the
+// room a bot speaks in on a server (its private chat writes into no room: PRIVATE_CHAT_ROOM_WRITE).
+type Receipt = { botId: string; outcome: string; requestId: string };
+const asTurn = async (from: { id: string; desk: string }, threadId: string, method: string, path: string, body?: Record<string, unknown>) => {
+  const token = await startTurn(from.id, threadId);
+  const response = await fetch(`${fixture.info.url}${path}`, {
+    method, headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return { status: response.status, body: await response.json().catch(() => ({})) as Record<string, any> };
+};
+const textsOf = async (threadId: string) => (await ok("GET", `/api/threads/${threadId}/messages`)).messages as Array<{ role: string; kind: string; text?: string; tool?: { name: string }; comm?: { groupId: string; withName: string } }>;
+const groupsNow = async () => (await ok("GET", "/api/bots?messages=0")).groups as Array<{ id: string; dm?: boolean; memberIds: string[]; name: string; members?: string[] }>;
+
+it("lets a bot ask a peer while its source conversation is a room", async () => {
+  const [asker, helper] = [await poster("Room Asker"), await poster("Room Helper")];
+  const ask = await room("Ask room", [asker.id, helper.id]);
+  const asked = await asTurn(asker, ask.threadId, "POST", "/api/internal/coordinate-bots", {
+    fromBotId: asker.id, fromThreadId: ask.threadId, botIds: [helper.id], message: "what is the status?", consult: true,
+  });
+  expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+  expect(asked.body.error, `ask from a room was refused: ${JSON.stringify(asked.body)}`).toBeUndefined();
+  const receipts = (asked.body.receipts ?? []) as Receipt[];
+  expect(receipts).toHaveLength(1);
+  expect(receipts[0]).toMatchObject({ botId: helper.id, outcome: "queued" });
+
+  const rows = readHandoffs(fixture.info.dataDir);
+  expect(rows.find((node) => node.id === receipts[0]!.requestId)).toMatchObject({
+    botId: helper.id, groupId: ask.id, threadId: ask.threadId, mode: "consult", reply: "resume", text: "what is the status?", status: "queued",
+  });
+  expect(rows.find((node) => node.id === receipts[0]!.requestId)?.parentId).toBe(rows.find((node) => node.botId === asker.id && !node.parentId)?.id);
+  const chip = (await textsOf(ask.threadId)).find((m) => m.kind === "activity" && m.tool?.name === "Sent to Room Helper");
+  expect(chip?.comm).toMatchObject({ groupId: ask.id, withName: "Room Helper" });
+  // It was put to the helper in the room, not in a conversation of the helper's own, and no bot-to-bot channel was made.
+  expect(rows.filter((node) => node.botId === helper.id).map((node) => node.threadId)).toEqual([ask.threadId]);
+  expect((await groupsNow()).find((group) => group.dm === true && group.memberIds.includes(asker.id) && group.memberIds.includes(helper.id))).toBeUndefined();
+  await ok("POST", `/api/groups/${ask.id}/interrupt`, {});
+}, 90_000);
+
+it("refuses a conversation the sender does not belong to", async () => {
+  const [outsider, insider, helper] = [await poster("Outsider"), await poster("Insider"), await poster("Private Helper")];
+  const closed = await room("Closed room", [insider.id, helper.id]);
+  const before = readHandoffs(fixture.info.dataDir).filter((node) => node.botId === helper.id).length;
+  const throughRoom = await asTurn(outsider, closed.threadId, "POST", "/api/internal/coordinate-bots", {
+    fromBotId: outsider.id, fromThreadId: closed.threadId, botIds: [helper.id], message: "let me in", consult: true,
+  });
+  expect(throughRoom.status).toBe(403);
+  expect(String(throughRoom.body.error)).toContain("Coordination needs a room you are a member of, or your own conversation");
+  const throughPeerTask = await asTurn(outsider, insider.desk, "POST", "/api/internal/coordinate-bots", {
+    fromBotId: outsider.id, fromThreadId: insider.desk, botIds: [helper.id], message: "borrowing your thread", consult: true,
+  });
+  expect(throughPeerTask.status).toBe(403);
+  expect(String(throughPeerTask.body.error)).toMatch(/does not belong to sender|your own conversation|no longer exists/);
+  expect(readHandoffs(fixture.info.dataDir).filter((node) => node.botId === helper.id)).toHaveLength(before);
+}, 90_000);
+
+it("lists the rooms the caller belongs to, whichever departments their members are in, with their members' names", async () => {
+  const [scout, mate, stranger, third] = [await poster("Lister"), await poster("Lister Mate"), await poster("Lister Stranger"), await poster("Lister Third")];
+  const mine = await room("Lister room", [scout.id, mate.id]);
+  const theirs = await room("Their room", [mate.id, third.id]);
+  const mixed = await room("Mixed room", [scout.id, stranger.id]);
+  const listed = await asTurn(scout, scout.desk, "GET", `/api/internal/rooms?fromBotId=${scout.id}&fromThreadId=${scout.desk}`);
+  expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+  const rooms = (listed.body.rooms ?? []) as Array<{ id: string; members: string[] }>;
+  const ids = rooms.map((one) => one.id);
+  expect(ids).toContain(mine.id);
+  expect(ids, "a room the caller is not in was listed").not.toContain(theirs.id);
+  expect(ids, "a room mixing departments is a room like any other").toContain(mixed.id);
+  expect(listed.body.unpostable).toEqual([]);
+  expect(rooms.find((one) => one.id === mine.id)?.members).toEqual(["Lister", "Lister Mate"]);
+}, 90_000);
+
+it("lists no bot-to-bot channel after a consultation, and refuses a caller with no claim on the conversation", async () => {
+  const [a, b] = [await poster("Pair A"), await poster("Pair B")];
+  const together = await room("Pair room", [a.id, b.id]);
+  const asked = await asTurn(a, together.threadId, "POST", "/api/internal/coordinate-bots", {
+    fromBotId: a.id, fromThreadId: together.threadId, botIds: [b.id], message: "a quick question", consult: true,
+  });
+  expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+  const requestId = (asked.body.receipts as Receipt[])[0]!.requestId;
+  // From a room the consultation waits for the asker's turn to park, so it stays queued here: the row is what matters.
+  expect(readHandoffs(fixture.info.dataDir).find((node) => node.id === requestId)).toMatchObject({ botId: b.id, groupId: together.id, mode: "consult" });
+  const listed = await asTurn(a, a.desk, "GET", `/api/internal/rooms?fromBotId=${a.id}&fromThreadId=${a.desk}`);
+  const names = ((listed.body.rooms ?? []) as Array<{ name: string }>).map((one) => one.name);
+  expect(names.some((name) => name.includes("⇄")), `a bot-to-bot channel was listed: ${names.join(", ")}`).toBe(false);
+  expect((await groupsNow()).some((group) => group.dm === true)).toBe(false);
+  expect((await asTurn(a, b.desk, "GET", `/api/internal/rooms?fromBotId=${a.id}&fromThreadId=${b.desk}`)).status).toBe(403);
+}, 90_000);
+
+it("writes a bot-authored message that starts nobody's turn, and refuses the room the sender is already speaking in", async () => {
+  const [one, listener] = [await poster("Quiet Poster"), await poster("Quiet Listener")];
+  const standup = (await ok("POST", "/api/groups", { name: "Quiet standup", memberIds: [one.id, listener.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: listener.id } } })).group as { id: string; threadId: string };
+  const posted = await post(one, standup.id, "deploy is green");
+  expect(posted.status, JSON.stringify(posted.body)).toBe(201);
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  const lines = await textsOf(standup.threadId);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatchObject({ role: "bot", kind: "text", text: "deploy is green", from: { botId: one.id, name: "Quiet Poster" } });
+  expect(((await ok("GET", "/api/bots?messages=0")).bots as Array<{ id: string; busy?: boolean }>).find((bot) => bot.id === listener.id)?.busy).toBeFalsy();
+  const own = await postAs(await startTurn(one.id, standup.threadId), one.id, standup.threadId, standup.id, "hello again");
+  expect(own.status).toBe(409);
+  expect(String(own.body.error)).toContain("already speaking");
 }, 90_000);

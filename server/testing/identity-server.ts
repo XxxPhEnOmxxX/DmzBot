@@ -82,7 +82,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
   }));
   let port = await freePortBlock([0, 1]);
   const environment = () => ({
-    ...verificationServerEnvironment(process.env, dataDir, port),
+    ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }),
     DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_SERVER_NAME: "Fixture office",
     // Nothing here is mailed: the address only has to be configured.
     DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9", DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@example.test>",

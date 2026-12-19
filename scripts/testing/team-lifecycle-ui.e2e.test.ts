@@ -6,9 +6,11 @@ import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { request } from "../mcp-server.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner, previewOf, ownerRequest } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -24,9 +26,10 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
   try {
     let stdout = "", stderr = "";
     let info: { ui: string; url: string; botId: string; logPath: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });
     child.on("error", (error) => { stderr += error.message; });
@@ -70,11 +73,12 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
         { timeout: 10_000 }).toBe(true);
       await ui("eval", "--js", `(() => { const summary = document.querySelector(${JSON.stringify(selector)}); if (!summary.parentElement.open) summary.click(); return summary.parentElement.open; })()`);
     };
-    const api = (path: string, method = "GET", body?: unknown) => request(path, { method,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
-    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url]);
-    const a = (await control("new-bot", "--name", "Researcher", "--section", "Research") as any).bot;
-    const b = (await control("new-bot", "--name", "Engineer", "--section", "Engineering") as any).bot;
+    const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
+    // A section is an admin's to set, which a script token never is: the owner's session makes these, as the screen does.
+    const a = (await api("/api/bots", "POST", { name: "Researcher", section: "Research" })).bot;
+    const b = (await api("/api/bots", "POST", { name: "Engineer", section: "Engineering" })).bot;
 
     await click("New or share");
     await click("Add department");
@@ -220,7 +224,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await click("Delete department");
     await expect.poll(async () => (await api("/api/sidebar-sections")).sections.includes("Sidebar empty")).toBe(false);
     await expect.poll(() => evaluate('Boolean(document.querySelector("[data-sidebar-section-id=\\"section:Sidebar empty\\"]"))')).toBe(false);
-    expect((await fetch(`${info.url}/api/section-context?section=Sidebar%20empty`)).status).toBe(404);
+    expect((await fixtureFetch(`${info.url}/api/section-context?section=Sidebar%20empty`, {}, asOwner(info))).status).toBe(404);
 
     // The visible delete button shares the established keep-members behavior:
     // active, pinned and archived bots move to General with their chats intact.
@@ -284,7 +288,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
       preservedBotMessages: transcript.length, preservedGroupMessages: roomTranscript.length }));
     // Room confirmations also sit over the mobile drawer. Escape must cancel
     // just that confirmation, leaving the drawer and its room intact.
-    preview = await mountPreview({ info: { url: info!.url } }, {
+    preview = await mountPreview(previewOf(info!), {
       entry: "/__slow-sidebar-entry.js", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent",
       extraRoutes: [{ path: "/__slow-sidebar-entry.js", handler: async (_req, res) => {
         // Hold the actual sidebar import beyond expect.poll's default window,
@@ -319,7 +323,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await expect.poll(async () => (await api("/api/bots?messages=0")).groups.some((room: any) => room.id === group.id)).toBe(false);
     expect((await api("/api/bots?messages=0")).bots.map((bot: any) => bot.id)).toEqual(expect.arrayContaining([a.id, b.id]));
     await preview.close();
-    preview = await mountPreview({ info: { url: info!.url } }, {
+    preview = await mountPreview(previewOf(info!), {
       entry: "/scripts/testing/confirm-dialog-preview.tsx", route: "/__confirm-focus.html", title: "Confirmation focus regression", logLevel: "silent",
     });
     await ui("eval", "--js", `location.href = ${JSON.stringify(preview.previewUrl)}; true`);

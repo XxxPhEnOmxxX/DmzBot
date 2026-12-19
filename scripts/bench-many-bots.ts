@@ -2,6 +2,7 @@
 // many threads, are sent work at once. Reports send-to-start latency, stream volume, health stalls and what the
 // server's own diagnostics say. No AI account is used and no user data is touched.
 import { readFileSync, writeFileSync } from "node:fs";
+import { get, type IncomingMessage } from "node:http";
 import { randomUUID } from "node:crypto";
 import { arch, availableParallelism, platform } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { launchRestartableServer } from "../server/testing/restartable-server.ts";
+import { proxyHeaders } from "../server/testing/fixture-fetch.ts";
 
 const arg = (name: string, fallback: string): string => {
   const at = process.argv.indexOf(`--${name}`);
@@ -22,14 +24,21 @@ const quantile = (values: number[], q: number): number | null => values.length
 
 const WAIT_MS = Number(arg("wait", "90")) * 1_000;
 
-const server = await launchRestartableServer();
+const server = await launchRestartableServer({ serverMode: true });
 for (const signal of ["SIGINT", "SIGTERM", "SIGALRM"] as const) process.once(signal, () => { void server.close().finally(() => process.exit(1)); });
 const api = async (method: string, path: string, body?: unknown): Promise<any> => {
-  const response = await fetch(`${server.url}${path}`, { method, headers: { "content-type": "application/json", origin: server.url },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text.slice(0, 300)}`);
-  return text ? JSON.parse(text) : {};
+  const response = await server.api!(method, path, body);
+  if (response.status >= 300) throw new Error(`${method} ${path}: ${response.status} ${JSON.stringify(response.body).slice(0, 300)}`);
+  return response.body ?? {};
+};
+/** A response as it arrives, so the event stream can be read while it runs and every answer measured in bytes. */
+const open = (path: string, signal: AbortSignal) => new Promise<IncomingMessage>((resolve, reject) => {
+  get(`${server.url}${path}`, { headers: proxyHeaders(server.auth!), signal }, resolve).once("error", reject);
+});
+const bytesOf = async (path: string, signal: AbortSignal): Promise<Buffer> => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of await open(path, signal)) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
 };
 
 try {
@@ -63,9 +72,9 @@ try {
     while (!abort.signal.aborted) {
       try {
         const query = `window=1${FRAMES === "whole" ? "" : `&frames=${FRAMES}`}${cursor ? `&since=${encodeURIComponent(cursor)}` : ""}`;
-        const events = await fetch(`${server.url}/api/events?${query}`, { headers: { origin: server.url }, signal: abort.signal });
+        const events = await open(`/api/events?${query}`, abort.signal);
         let buffered = "";
-        for await (const chunk of events.body as unknown as AsyncIterable<Uint8Array>) {
+        for await (const chunk of events as AsyncIterable<Uint8Array>) {
           stream.bytes += chunk.byteLength;
           buffered += decoder.decode(chunk, { stream: true });
           for (let end = buffered.indexOf("\n\n"); end >= 0; end = buffered.indexOf("\n\n")) {
@@ -83,8 +92,7 @@ try {
             stream.byKind.set(kind, tally);
             if (kind === "hello" && frame.cursor) {
               if (cursor && frame.resumed === false) {
-                const snapshot = await fetch(`${server.url}/api/bots?messages=0`, { headers: { origin: server.url }, signal: abort.signal });
-                const body = await snapshot.arrayBuffer();
+                const body = await bytesOf("/api/bots?messages=0", abort.signal);
                 stream.snapshots += 1; stream.snapshotBytes += body.byteLength;
                 for (const bot of (JSON.parse(decoder.decode(body)) as { bots: Array<{ tasks?: Array<{ threadId: string; busy?: boolean }> }> }).bots) {
                   for (const task of bot.tasks ?? []) if (started.has(task.threadId) && !task.busy) completed.add(task.threadId);
@@ -153,8 +161,7 @@ try {
   await probe;
   const perf = await api("GET", "/api/diagnostics/performance").catch((error) => ({ error: String(error) }));
   console.log(JSON.stringify({ diagnostics: perf }).slice(0, 6_000));
-  const botsBody = await fetch(`${server.url}/api/bots`, { headers: { origin: server.url } });
-  console.log(JSON.stringify({ getBotsBytes: (await botsBody.arrayBuffer()).byteLength }));
+  console.log(JSON.stringify({ getBotsBytes: (await bytesOf("/api/bots", AbortSignal.timeout(20_000))).byteLength }));
   abort.abort();
 } finally {
   await server.close();

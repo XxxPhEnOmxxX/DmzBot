@@ -41,11 +41,11 @@ function freshHome(): string {
   return home;
 }
 
-async function boot(home: string, { serverMode }: { serverMode: boolean } = { serverMode: true }) {
+async function boot(home: string) {
   const port = await freePortBlock([0, 1]);
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-    cwd: ROOT, env: verificationServerEnvironment(process.env, home, port, serverMode ? { serverMode: true } : { serverMode: false }), stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: verificationServerEnvironment(process.env, home, port, { serverMode: true }), stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
   let output = "";
@@ -55,9 +55,9 @@ async function boot(home: string, { serverMode }: { serverMode: boolean } = { se
     if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
     try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
   }, { timeout: 30_000, interval: 50 }).toBe(true);
-  if (serverMode) owner = seedOwner(home, base);
+  owner = seedOwner(home, base);
   const get = async (path: string) => {
-    const response = serverMode ? await asOwner(base + path) : await fetch(base + path, { headers: { origin: base } });
+    const response = await asOwner(base + path);
     expect(response.status).toBe(200);
     return response.json() as Promise<any>;
   };
@@ -66,7 +66,7 @@ async function boot(home: string, { serverMode }: { serverMode: boolean } = { se
 
 function doctor(home: string, ...args: string[]) {
   const done = spawnSync(process.execPath, ["--experimental-strip-types", join(ROOT, "server/dmzbot.ts"), "doctor", "--data", "--json", ...args], {
-    cwd: ROOT, env: verificationServerEnvironment(process.env, home, 1), encoding: "utf8", timeout: 120_000,
+    cwd: ROOT, env: verificationServerEnvironment(process.env, home, 1, { serverMode: false }), encoding: "utf8", timeout: 120_000,
   });
   return { code: done.status, report: JSON.parse(done.stdout) as { ok: boolean; checks: { id: string; status: string; fixable: boolean }[]; backup: string | null } };
 }
@@ -109,10 +109,10 @@ function damage(home: string): string {
 
 const FIXED = ["lease", "folders", "registry", "temp-files", "engine-runs", "messages-db", ...(process.platform === "win32" ? [] : ["secret-modes"])];
 
-async function serverHasItsBots(home: string, bots: string, mode?: { serverMode: boolean }) {
-  const server = await boot(home, mode);
+async function serverHasItsBots(home: string, bots: string) {
+  const server = await boot(home);
   // Server mode gives the seeded owner a DmzBot of their own beside the bots in the data.
-  const listed = ((await server.get("/api/bots?messages=0")).bots as { id: string; name: string }[]).filter((bot) => mode?.serverMode === false || bot.name !== "DmzBot");
+  const listed = ((await server.get("/api/bots?messages=0")).bots as { id: string; name: string }[]).filter((bot) => bot.name !== "DmzBot");
   expect(listed.map((bot) => bot.id).sort()).toEqual((JSON.parse(bots) as { id: string }[]).map((bot) => bot.id).sort());
   return server;
 }
@@ -147,20 +147,19 @@ it("a new version's first start repairs the same damage itself and logs each fix
   const bots = damage(home);
 
   const server = await serverHasItsBots(home, bots);
-  // Server mode's health says only that the server is up (A9, 2026-12-14-26): the report is asserted in local mode below.
   for (const id of FIXED.filter((id) => id !== "lease" && id !== "folders")) expect(server.output()).toContain(`[doctor] ${id}:`);
   expect(server.output()).toMatch(/\[doctor\] registry: bots\.json is damaged.* Fixed: put back bots\.json/);
   expect(existsSync(join(home, `bots.json`))).toBe(true);
 }, 180_000);
 
-// Local mode only, leaves with step 4: server mode's /api/health has no doctor summary (A9).
-it("a new version's first start repairs the same damage itself and reports it in the health report, in local mode", async () => {
+it("a new version's first start repairs the same damage itself and reports it in the health report the owner reads", async () => {
   const home = freshHome();
-  const first = await boot(home, { serverMode: false });
+  const first = await boot(home);
   await first.stop();
   const bots = damage(home);
 
-  const server = await serverHasItsBots(home, bots, { serverMode: false });
+  const server = await serverHasItsBots(home, bots);
+  // A stranger through the proxy learns only that the server is up (A9); the signed-in owner (server.manage) reads the report.
   const health = await server.get("/api/health");
   // The server retires a dead lease itself as it takes the lease, before the doctor runs; ensureDirs() makes the folders.
   expect(health.doctor).toMatchObject({ thisStart: true, problems: [] });

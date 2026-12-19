@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
 import { personKey } from "../person-key.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { createGithubSignInRoutes, githubAudience } from "./github-sign-in.ts";
 import { PASS } from "./table.ts";
 

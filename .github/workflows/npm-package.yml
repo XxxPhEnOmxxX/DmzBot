@@ -10,8 +10,6 @@ on:
     paths:
       - server/cli.ts
       - server/tunnel.ts
-      - server/tailscale.ts
-      - server/pair-cli.ts
       - scripts/build-npm-package.mjs
       - scripts/bundle-server.mjs
       - .github/workflows/npm-package.yml
@@ -50,16 +48,10 @@ jobs:
           # The server answers /api/health before the CLI prints its "running" line, so wait for the line too.
           for i in $(seq 1 30); do grep -q "^Reach .*https://ci.example" serve.log && break; sleep 1; done
           grep -q "^Reach .*https://ci.example" serve.log
-          grep -q "Get a pairing code: dmzbot pair" serve.log
           DMZ_PORT=18799 node cli.js account status | grep -q 'Server "ci"'
-          DMZ_PORT=18799 node cli.js pair --label "CI phone" | grep -q "Link           https://ci.example/pair#code="
-          DMZ_PORT=18799 node cli.js sessions | grep -q "no paired devices yet"
           # the bundles also run directly by path (the image and docs do that), not only through cli.js:
           # a bundled module with a "run when executed directly" block would fire here
           node dist-server/dmzbot.js --help | grep -q "dmzbot serve"
-          DMZ_PORT=1 node dist-server/pair-cli.js > pair.out 2>&1 || true
-          cat pair.out
-          grep -q "No DmzBot server is running here" pair.out
           kill %1; wait %1 || true
       - name: Prove an npm install brings the Data engine's native modules
         working-directory: /tmp/dmz-pack/package

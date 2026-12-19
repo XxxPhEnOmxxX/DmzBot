@@ -129,7 +129,7 @@ export let fakeDockerLog: string;
 export let fakeSshLog: string;
 export let fakeSshUnavailable: string;
 export let stderr = "";
-/** Server mode only (`useIndexServer({ serverMode: true })`): the seeded owner, whom `api()` then goes as. */
+/** Server mode only (`useIndexServer()`): the seeded owner, whom `api()` then goes as. */
 export let owner: FixtureOwner | undefined;
 export const connectorLinkRequests: Array<{ toolkit: string; alias?: string }> = [];
 export const connectorSessionAuthConfigs: Array<Record<string, string> | undefined> = [];
@@ -167,7 +167,7 @@ export const waitForIsolatedServer = async (
   serverChild: ChildProcess,
   port: number,
   capturedStderr: () => string,
-  { serverMode = false }: { serverMode?: boolean } = {},
+  { serverMode = true }: { serverMode?: boolean } = {},
 ): Promise<void> => {
   const deadline = Date.now() + 20_000;
   let lastObservedHealth = "none";
@@ -263,7 +263,7 @@ export const departmentBotsOn = async ({ url, api, capabilityKey }: OwnedFixture
 
 /** `departmentBotsOn` this file's server, with the seeded "Test bot A" as the Chief nobody owns. */
 export const departmentBots = async (...names: string[]): Promise<any[]> => {
-  if (!owner) throw new Error("departmentBots needs useIndexServer({ serverMode: true })");
+  if (!owner) throw new Error("departmentBots needs useIndexServer()");
   return departmentBotsOn({ url: BASE, api, capabilityKey: TEST_CAPABILITY_KEY }, "test-bot-a", ...names);
 };
 
@@ -280,7 +280,7 @@ export const storedTitle = (botId: string, threadId: string): string | undefined
  * capability minted there then acts for the owner, for in server mode a turn acts for whoever asked
  * (server/host/testing-turn.ts); a conversation no person wrote in gives its turn no permission at all. */
 export const ownerAsks = async (target: { botId: string } | { groupId: string }, threadId: string, text = "Go ahead."): Promise<void> => {
-  if (!owner) throw new Error("ownerAsks needs useIndexServer({ serverMode: true })");
+  if (!owner) throw new Error("ownerAsks needs useIndexServer()");
   await asksAndStops(api, target, threadId, text);
 };
 
@@ -310,32 +310,8 @@ export const releaseTurn = async (botId: string) => {
 /** Server mode only: another person of this file's server, signed in, and requests through the proxy as them. A member
  * unless `person` says otherwise; where a test paired a device, it seeds one of these instead. */
 export const asPerson = (person: SeedPerson = { profile: "member" }): FixturePerson => {
-  if (!owner) throw new Error("asPerson needs useIndexServer({ serverMode: true })");
+  if (!owner) throw new Error("asPerson needs useIndexServer()");
   return seedFixturePerson(join(home, ".dmzbot"), BASE, person);
-};
-
-export const asPairedPerson = async (label: string) => {
-  const opened = await api("POST", "/api/auth/pairing", {});
-  expect(opened.status).toBe(200);
-  const paired = await fetch(`${BASE}/api/auth/pair`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "user-agent": label },
-    body: JSON.stringify({ code: opened.body.code }),
-  });
-  const body = await paired.json() as any;
-  expect(paired.status).toBe(200);
-  return {
-    token: body.token as string,
-    label: body.session.label as string,
-    call: async (method: string, path: string, payload?: unknown) => {
-      const res = await fetch(`${BASE}${path}`, {
-        method,
-        headers: { authorization: `Bearer ${body.token}`, ...(payload ? { "content-type": "application/json" } : {}) },
-        body: payload ? JSON.stringify(payload) : undefined,
-      });
-      return { status: res.status, body: await res.json() as any };
-    },
-  };
 };
 
 export const chiefRoomRequest = async (baseUrl: string, token: string, route: "create-room" | "manage-room", body: unknown) => {
@@ -467,6 +443,7 @@ function seededThreads(dataDir: string): string[] {
  * Chief role to a bot it then deleted, and every later test ran with no Chief. Each file starts that way too, unless it
  * asks for the starter as it comes (`starterChief`), as index.test.ts does since that test is its own. */
 export function useIndexServer(options: { starterChief?: boolean; serverMode?: boolean; env?: Readonly<Record<string, string>> } = {}): void {
+  const serverMode = options.serverMode !== false;
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "dmz-api-test-"));
     writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -1369,7 +1346,7 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
         // the real CLI runs Manual for these even when asked for auto
         FAKE_CLAUDE_AUTO_UNAVAILABLE_MODELS: "claude-haiku-4-5",
         DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
-        ...(options.serverMode ? serverModeEnvironment(process.env) : {}),
+        ...(serverMode ? serverModeEnvironment(process.env) : {}),
         ...options.env,
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -1377,7 +1354,7 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
 
     // Server mode: the owner is seeded before the start, and every conversation this fixture wrote is theirs, as if they
     // had started it. Otherwise a conversation with no person is nobody's, and nobody may read it (ADR 0011).
-    const seededOwner = options.serverMode ? seedIdentity({ dataDir: join(home, ".dmzbot"), people: [{ profile: "owner" }] })[0]! : null;
+    const seededOwner = serverMode ? seedIdentity({ dataDir: join(home, ".dmzbot"), people: [{ profile: "owner" }] })[0]! : null;
     if (seededOwner) writeFileSync(join(home, ".dmzbot", "thread-starters.json"), JSON.stringify(Object.fromEntries(
       seededThreads(join(home, ".dmzbot")).map((threadId) => [threadId, personKeyOf(seededOwner.person.id)]),
     )));

@@ -31,8 +31,8 @@ const imageBase = `http://127.0.0.1:${imagePort}/v1`;
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
 let ui: MountedPreview | undefined;
 try {
-  fixture = await launchVerificationServer();
-  await runControlDmz(["new-bot", "--name", "Avatar Scout", "--url", fixture.info.url]);
+  fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  await runControlDmz(["new-bot", "--name", "Avatar Scout", "--url", fixture.info.url], { env: fixture.auth!.env });
   ui = await mountPreview(fixture, {
     entry: "/src/testing/avatar-providers.tsx", route: "/__avatar-providers.html", title: "Avatar providers — isolated fixture",
     extraRoutes: [{
