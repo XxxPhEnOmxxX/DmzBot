@@ -18,7 +18,6 @@ import { fileURLToPath } from "node:url";
 import { serverVersion } from "./environment.ts";
 import { CRASH_EXIT_CODE, crashed, restartLine, restartPolicy } from "./restart.ts";
 import { ensureCaddy, normalizeDomainOption, startCaddy, type RunningCaddy } from "./caddy.ts";
-import { runServiceCommand } from "./service-cli.ts";
 import { runSentinelCli } from "./sentinel/cli.ts";
 import { runConfigCli } from "./config-cli.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
@@ -33,7 +32,7 @@ import type { AppConfig } from "./config.ts";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export interface CliOptions {
-  command: "setup" | "start" | "serve" | "status" | "service" | "browser" | "help" | "version";
+  command: "setup" | "start" | "serve" | "status" | "browser" | "help" | "version";
   port: number;
   dataDir: string;
   label?: string;
@@ -44,9 +43,6 @@ export interface CliOptions {
   lan?: boolean;
   pair: boolean;
   /** `access list|add|remove` */
-  /** `service install|uninstall` */
-  serviceAction?: "install" | "uninstall";
-  sentinel?: boolean;
   /** `browser install [--with-deps]` */
   browserAction?: "install" | "status";
   withDeps?: boolean;
@@ -58,7 +54,7 @@ export interface CliOptions {
   phone?: "ios" | "android";
 }
 
-const COMMANDS = ["setup", "start", "serve", "status", "service", "browser", "help", "--help", "-h", "--version", "-v", "version"];
+const COMMANDS = ["setup", "start", "serve", "status", "browser", "help", "--help", "-h", "--version", "-v", "version"];
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, homes: DataHomes = {}): CliOptions | { error: string } {
   const implicitStart = !argv.length || (argv[0]!.startsWith("--") && argv[0] !== "--help" && argv[0] !== "--version");
@@ -104,8 +100,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
       else if (arg === "--no-open") options.open = false;
       else if (arg === "--local") options.local = true;
       else if (arg === "--json") options.json = true;
-      else if (options.command === "service" && !options.serviceAction && (arg === "install" || arg === "uninstall")) options.serviceAction = arg;
-      else if (options.command === "service" && arg === "--sentinel") options.sentinel = true;
       else if (options.command === "browser" && (arg === "install" || arg === "status")) options.browserAction = arg;
       else if (options.command === "browser" && arg === "--with-deps") options.withDeps = true;
       else return { error: `unknown argument "${arg}"` };
@@ -116,7 +110,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
   if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65_535) return { error: "--port must be 1-65535" };
   const publicUrlRefusal = options.publicUrl ? publicUrlProblem(options.publicUrl) : null;
   if (publicUrlRefusal) return { error: publicUrlRefusal };
-  if (options.command === "service" && !options.serviceAction) return { error: "service needs one of: install [the same options as serve], uninstall" };
   if (options.domain && options.publicUrl) return { error: "--domain already gives the server its address; drop --public-url" };
   if (options.local && (options.publicUrl || options.lan)) return { error: "--local cannot be combined with a remote-access option" };
   if (options.command === "browser" && !options.browserAction) return { error: "browser needs an action: install or status" };
@@ -518,11 +511,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return serveUntilStopped(options);
     case "status":
       return runStatus(options);
-    case "service":
-      return runServiceCommand({
-        action: options.serviceAction ?? "install", dataDir: options.dataDir, port: options.port, domain: options.domain,
-        publicUrl: options.publicUrl, lan: options.lan, label: options.label, sentinel: options.sentinel, script: process.argv[1] ?? "", node: process.execPath,
-      }, { log: (line) => console.log(line), error: (line) => console.error(line) });
     case "version":
       console.log(serverVersion());
       return 0;

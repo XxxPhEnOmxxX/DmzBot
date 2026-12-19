@@ -45,11 +45,6 @@ describe("dmzbot command line", () => {
     expect(parseArgs(["browser", "install", "--with-deps"], {})).toMatchObject({ command: "browser", browserAction: "install", withDeps: true });
     expect(parseArgs(["browser", "status"], {})).toMatchObject({ command: "browser", browserAction: "status" });
     expect(parseArgs(["browser"], {})).toEqual({ error: "browser needs an action: install or status" });
-    expect(parseArgs(["service", "install", "--domain", "bots.example.com", "--port", "8799"], {})).toMatchObject({ command: "service", serviceAction: "install", domain: "bots.example.com", port: 8799 });
-    expect(parseArgs(["service", "uninstall"], {})).toMatchObject({ command: "service", serviceAction: "uninstall" });
-    expect(parseArgs(["service", "install", "--sentinel"], {})).toMatchObject({ command: "service", serviceAction: "install", sentinel: true });
-    expect(parseArgs(["serve", "--sentinel"], {})).toEqual({ error: expect.stringContaining("--sentinel") });
-    expect(parseArgs(["service"], {})).toEqual({ error: expect.stringContaining("service needs one of") });
     expect(parseArgs(["serve", "--domain", "Bots.Example.com"], {})).toMatchObject({ command: "serve", domain: "bots.example.com" });
     expect(parseArgs(["serve", "--domain", "localhost"], {})).toEqual({ error: expect.stringContaining("bare hostname") });
     expect(parseArgs(["serve", "--domain", "bots.example.com", "--public-url", "https://h"], {})).toEqual({ error: expect.stringContaining("--domain already gives") });

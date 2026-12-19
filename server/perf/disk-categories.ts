@@ -86,10 +86,9 @@ const DATA_FOLDERS: Readonly<Record<string, StorageCategory>> = {
   sync: "synced",
   // Workspace backup jobs and restore safety copies left by earlier builds; doctor/backup.ts.
   ".backups": "backups", "doctor-backups": "backups",
-  // cli.ts and service-unit.ts (service logs), decider/log.ts, engine-records.ts (what each server run started).
+  // Service and guided-start logs of older builds, decider/log.ts, engine-records.ts (what each server run started).
   logs: "logs", "decider-log": "logs", "engine-runs": "logs",
-  // scrcpy is left by older builds; made again on first use: service-cli.ts installs the app copy;
-  // tunnel.ts prepares cloudflared in dist-native again when it is missing.
+  // scrcpy and app (a service's copy of the CLI) are left by older builds; tunnel.ts prepares cloudflared in dist-native again when it is missing.
   scrcpy: "engine_clis", app: "engine_clis", "dist-native": "engine_clis",
   // Login profiles of older browser engines.
   "chrome-profile": "browser_profiles", ".agent-browser": "browser_profiles",
