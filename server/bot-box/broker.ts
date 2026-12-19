@@ -90,7 +90,7 @@ export interface CredentialBrokerOptions {
   now?: () => number;
   /** Test seam: the upstream request function. */
   request?: typeof httpRequest;
-  /** Server mode (DMZ_MODE=server): a grant's recorded upstream is resolved, every address checked against the fixed
+  /** Server mode (always): a grant's recorded upstream is resolved, every address checked against the fixed
    * blocks, and the connection made to the checked address; one on loopback, a private network or the metadata service
    * is refused. */
   fixedBlocks?: boolean;

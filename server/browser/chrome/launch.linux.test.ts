@@ -14,7 +14,7 @@ import { CHROME } from "../cdp/testing/real-chrome.ts";
 import { sandboxDisabled } from "./host-setup.ts";
 import { CHROME_SECCOMP_FD, FIRST_START_MS, launchChrome } from "./launch.ts";
 
-const env: NodeJS.ProcessEnv = { ...process.env, DMZ_MODE: "server", DMZ_BOT_BOX: "required" };
+const env: NodeJS.ProcessEnv = { ...process.env, DMZ_BOT_BOX: "required" };
 const detection = detectBox({ env });
 const available = detection.box === "bwrap" && detection.tools !== null && CHROME !== null;
 const root = mkdtempSync(join(tmpdir(), "dmz-chrome-box-"));

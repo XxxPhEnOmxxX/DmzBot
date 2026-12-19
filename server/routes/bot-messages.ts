@@ -248,7 +248,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (press && !press.ok) return json(res, press.status, { error: press.error });
       const answered = press ? serverPress(bot, threadId, press.messageId, press.action, auth) : null;
       if (answered === "handled") return json(res, 202, { ok: true, threadId, handled: true });
-      if (answered === "refused") return json(res, 403, userError("serverError.chat.ownerOrAdmin"));
+      if (answered === "refused") return json(res, 403, userError("serverError.chat.notAllowed"));
       if (answered === "someone-elses") return json(res, 403, userError("serverError.chat.someoneElsesCard"));
       // acceptDirectSend checks these again; nothing awaits between.
       const refused = directSendRefusal(bot.id, threadId);

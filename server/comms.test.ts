@@ -397,8 +397,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       HOME: home,
       USERPROFILE: home,
       DMZ_PORT: String(PORT),
-      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
+      ...serverModeEnvironment(process.env), DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
       // The suite's shared compile cache (server/testing/setup.ts).
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       // A rate-limited answer is retried with backoff first: at the suite's scale (server/testing/setup.ts), not real seconds.

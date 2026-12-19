@@ -416,7 +416,7 @@ describe("the box a bot's Chrome runs in", () => {
     const box = new BotBox();
     boxes.push(box);
     const dataDir = join(temp(), ".dmzbot");
-    await box.start({ dataDir, home: dirname(dataDir), port: 0, denyEnv: new Set(), log: () => {}, env: { DMZ_MODE: "server", DMZ_BOT_BOX: "required" }, detect: () => ({ box: "off", reason: "no-bwrap", tools: null }) });
+    await box.start({ dataDir, home: dirname(dataDir), port: 0, denyEnv: new Set(), log: () => {}, env: { DMZ_BOT_BOX: "required" }, detect: () => ({ box: "off", reason: "no-bwrap", tools: null }) });
     expect(() => box.browserBox(5, [])).toThrow(BoxRequiredError);
     expect(() => box.browserBox(5, [])).toThrow(/requires the bots' sandbox/);
   });

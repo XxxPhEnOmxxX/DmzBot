@@ -47,7 +47,6 @@ beforeAll(async () => { fake = await startFakePostiz(); });
 afterAll(async () => { await fake.close(); });
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-release-"));
-  process.env.DMZ_MODE = "server";
   cfg = managed();
   entries = [released(portOf(fake.url))];
   setReleaseSource({ entries: () => entries, ownPort: () => false });

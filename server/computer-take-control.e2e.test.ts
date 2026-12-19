@@ -127,8 +127,7 @@ describe("taking control never waits for the screen preview", () => {
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         DMZ_BOAT_API: `${relayBase}/relay/api/box/v1`,
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      },
+        ...serverModeEnvironment(process.env) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout?.on("data", chunk => { output += chunk; });
