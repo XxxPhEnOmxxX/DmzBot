@@ -6,7 +6,7 @@
 // `era=today` shows what each moment looks like without the Admin's `operation` (what an app before it, or an older Admin, shows).
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { HomeBridge, HomeView } from "../electron/home-window.mjs";
+import type { HomeBridge, HomeView } from "./types/desktop-bridge";
 import { ChatErrorBanner } from "@/components/ChatErrorBanner";
 import { HomeScreen } from "@/components/HomeScreen";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";

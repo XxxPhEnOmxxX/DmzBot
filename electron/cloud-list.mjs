@@ -1,7 +1,7 @@
 // The verified session's `clouds` (contract v1, additive): every Cloud this person owns and every team's Cloud they are
 // in, the account's primary Cloud first. Only the Admin lists a Cloud; a page never names one.
 import { CLOUD_SETUP_STEPS, homeOrigin, parseCloudPower, parseFormerOrigins } from "./cloud-home.mjs";
-import { parseCloudOperation } from "./cloud-operation.mjs";
+import { parseCloudOperation } from "../shared/cloud-operation.mjs";
 import environments from "./environments.cjs";
 
 export const MAX_CLOUDS = 20;

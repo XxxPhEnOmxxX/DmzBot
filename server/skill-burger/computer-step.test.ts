@@ -79,7 +79,7 @@ describe("a computer step replayed on the live screen", () => {
   });
 
   it("sends each driver tool only arguments its 0.41.3 schema takes, with the ones it requires", async () => {
-    const schemas = (JSON.parse(readFileSync(new URL("../../electron/fixtures/cua-driver-lent-tool-schemas.json", import.meta.url), "utf8")) as { tools: Record<string, { properties: Record<string, unknown>; required?: string[] }> }).tools;
+    const schemas = (JSON.parse(readFileSync(new URL("../testing/cua-driver-lent-tool-schemas.json", import.meta.url), "utf8")) as { tools: Record<string, { properties: Record<string, unknown>; required?: string[] }> }).tools;
     const driver = fakeDriver();
     const scroll: ComputerAction = { tool: "scroll", app: APP, window: WINDOW, element: { role: "AXTextArea", label: "Body", path: [] }, direction: "down", amount: 3 };
     const drag: ComputerAction = { tool: "drag", app: APP, window: WINDOW, point: { x: 1, y: 2 }, to: { x: 3, y: 4 } };

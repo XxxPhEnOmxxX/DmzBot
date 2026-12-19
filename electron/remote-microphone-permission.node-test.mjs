@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { appPermissionHandlers } from "./app-permissions.mjs";
-import { parseServerInput } from "./server-address.mjs";
+import { parseServerInput } from "../shared/server-address.mjs";
 
 const require = createRequire(import.meta.url);
 const environments = require("./environments.cjs");

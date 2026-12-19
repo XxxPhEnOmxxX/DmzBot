@@ -1,6 +1,6 @@
 // How each server saved by hand is doing, for Settings → Servers: connected, reconnecting after a passing problem, or
 // blocked on something only the person can fix. Clouds and teams are the Admin's to report, never checked here.
-import { allowedServerOrigin } from "./server-address.mjs";
+import { allowedServerOrigin } from "../shared/server-address.mjs";
 import { failureKind } from "./server-probe.mjs";
 import { placeReach } from "./place-reach.mjs";
 

@@ -74,3 +74,12 @@ export function catalogServer(names: readonly string[], { startMs = 0, after = [
   writeFileSync(script, CATALOG_SERVER);
   return { dir, server: { command: process.execPath, args: [script], env: { CATALOG_TOOLS: JSON.stringify(names), CATALOG_START_MS: String(startMs), CATALOG_AFTER: JSON.stringify(after) } } };
 }
+
+/** The screen tools a lent screen lends (the desktop app's lent-screen-tools). */
+export const LENT_SCREEN_TOOLS: readonly string[] = [
+  "bring_to_front", "click", "double_click", "right_click", "drag", "scroll", "move_cursor", "hotkey", "press_key",
+  "type_text", "set_value", "launch_app", "list_apps", "list_windows", "get_window_state", "get_accessibility_tree",
+  "get_desktop_state", "get_screen_size", "get_cursor_position", "zoom", "start_session", "end_session",
+  "get_agent_cursor_state", "set_agent_cursor_enabled", "set_agent_cursor_motion", "browser_click", "browser_type",
+  "browser_navigate", "browser_pointer", "browser_dialog", "get_browser_state",
+];

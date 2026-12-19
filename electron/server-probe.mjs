@@ -1,6 +1,6 @@
 // Before connecting, the Connect sheet asks the address who it is: the server's public descriptor names it, and a
 // failure is sorted into one thing the person can fix.
-import { EXAMPLE_ADDRESS, isLoopbackHost, parseServerInput, serverTransport } from "./server-address.mjs";
+import { EXAMPLE_ADDRESS, isLoopbackHost, parseServerInput, serverTransport } from "../shared/server-address.mjs";
 import { inTailscaleRange, isTailnetName } from "./tailnet.mjs";
 
 const DESCRIPTOR = "/.well-known/dmzbot/environment";
