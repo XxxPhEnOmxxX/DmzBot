@@ -98,16 +98,6 @@ const __APP_VERSION__: string;
     at: number | null;
     onBattery: boolean;
   }
-  /** Use this computer as an always-on home, as main reads it now. `available`: a packaged app, where Open at login works.
-   * `awake`: held awake on power, let sleep on battery, or off. `updates`: how an update arrives with nobody at the computer. */
-  interface AlwaysOnHomeState {
-    available: boolean;
-    on: boolean;
-    platform: string;
-    openAtLogin: boolean;
-    awake: "holding" | "battery" | "off";
-    updates: "by-itself" | "restart" | "package" | "none";
-  }
   interface DesktopRemoteClientState {
     active: boolean;
     endpoint?: string;
@@ -133,14 +123,33 @@ const __APP_VERSION__: string;
       /** This computer's page, and My Cloud's own page once it is the person's home: the window onto My Cloud. */
       home?: import("../../electron/home-window.mjs").HomeBridge;
       desktopNotices?: import("../../electron/desktop-prefs.mjs").DesktopNoticesBridge;
-      desktopNotifications?: import("../../electron/desktop-notifications.mjs").DesktopNotificationsBridge;
+      desktopNotifications?: {
+        /** Resolves false when main shows nothing (no system support, or not this window's page): the page shows its own. */
+        show(note: { title: string; body: string; tag?: string; silent?: boolean; picture?: string; botId: string; threadId: string }): Promise<boolean>;
+        /** A click on one of them brought this page up: open that thread. */
+        onOpen(cb: (target: { botId: string; threadId: string }) => void): () => void;
+        /** `unasked` and `asking` only on macOS; `settings`: the system has a page for this app's notifications. Null when this page may not ask. */
+        status?(): Promise<{ state: "on" | "blocked" | "unasked" | "asking" | "unsupported"; settings: boolean } | null>;
+        /** Shows a banner now and reports what the system did with it; `tested` is `unknown` when it said nothing in time. */
+        test?(note: { title: string; body: string; silent?: boolean }): Promise<{ state: "on" | "blocked" | "unasked" | "asking" | "unsupported"; settings: boolean; tested: "shown" | "failed" | "unknown"; detail?: string } | null>;
+        /** Opens the system's notification settings; false where there is no such page. */
+        openSettings?(): Promise<boolean>;
+      };
       /** This computer's own page only: the account's full name, for a first run's profile (system-name.mjs). */
       desktopProfile?: { systemName(): Promise<string | null> };
       desktopAnalytics?: import("../../electron/desktop-prefs.mjs").DesktopAnalyticsBridge;
       desktopLanguage?: import("../../electron/desktop-prefs.mjs").DesktopLanguageBridge;
       /** The window's own rail of places: its page at /rail (a sheet of its own covers the window while open; the skin of
        * the page beside it comes from main), and the button on the page beside it that hides and shows it. */
-      rail?: import("../../electron/chrome-rail.mjs").ChromeRailBridge;
+      rail?: {
+        state?(): Promise<{ available: boolean; hidden: boolean }>;
+        /** From the person's click. */
+        setHidden?(hidden: boolean): Promise<{ available: boolean; hidden: boolean }>;
+        /** The page beside the rail, each time its look changes. */
+        showLook?(look: { skin: string; paint: Record<string, string> }): void;
+        /** From the person's click on a page beside the rail: This computer opens, with Settings on that page when one is named. */
+        openComputer?(page?: string): Promise<void>;
+      };
       workspaces?: {
         /** `color`: a saved server's colour name (its owner chose it while setting the Cloud up); `home`: this window's
          * home is this Cloud, so there is nothing to switch to; `localPath`: a local workspace's folder, absent for This
@@ -155,53 +164,19 @@ const __APP_VERSION__: string;
         /** Opens a circle main listed, by its id, through main's own switch: only from the person's click. */
         /** Nothing for a place of the account in use; for another account's, how its switch went. */
         open?: (id: string) => Promise<{ outcome: "switched" | "moving" | "sign-in" | "gone" | "failed"; email?: string } | undefined>;
-        /** ＋'s fixed choices: buy a Cloud (this computer's own sheet), connect to a server (`link`: the sheet's link or
-         * address, `code` the pairing code typed apart; without `link`, the clipboard's), or type its address. With `code`
-         * (even empty) it resolves with the outcome; without, false when the person cancels Connect. */
-        add?: (choice: "cloud" | "link" | "address", link?: string, code?: string) => Promise<import("../../electron/server-probe.mjs").ConnectOutcome | boolean | void>;
-        /** Finds the DmzBot server at what the Connect sheet holds, without connecting. Absent on an older app. */
-        probe?: (address: string, code?: string) => Promise<import("../../electron/server-probe.mjs").ServerProbe>;
       tailscalePeers?: () => Promise<{
         tailnet: { name: string | null; magicDnsSuffix: string | null } | null;
         peers: Array<{ id: string; hostName: string; dnsName: string | null; tailnet: string | null; addresses: string[]; os: string | null; online: boolean; active: boolean }>;
       }>;
-        /** Make a server of the person's own, which the rail lists with `makeHome`, their bots' home: the move starts. */
-        makeHome?: (id: string) => Promise<{ started: true }>;
-        /** The ids of the servers main offers Make … my home for now (none once a move is done). Absent on an older app. */
-        homeOffers?: () => Promise<string[]>;
         /** How many places Settings can switch between; never their names. */
         settingsPlaces?: () => Promise<number>;
         /** Main's menu of the person's places at the pointer: the one chosen opens, with Settings on `page`. */
         settingsMenu?: (page: string) => Promise<void>;
         /** Main's word that the places or the sign-in changed: read them again. */
         onChanged?: (callback: () => void) => () => void;
-        /** A workspace of this computer's own (main refuses any page but the rail's and this computer's own): a new one,
-         * which main opens next; a name or colour for one the rail lists; its removal, once the person said yes. Absent on
-         * an older app. */
-        local?: {
-          create(name: string, color: import("../../electron/cloud-list.mjs").CloudSwatch | null): Promise<{ outcome: "made"; id: string } | { outcome: "name" | "taken" | "failed" }>;
-          edit(id: string, changes: { name: string } | { color: import("../../electron/cloud-list.mjs").CloudSwatch | null }): Promise<{ outcome: "saved" | "name" | "taken" | "full" | "gone" }>;
-          remove(id: string): Promise<{ outcome: "removed" | "gone" | "failed" }>;
-        };
-        /** The Server menu's New workspace on this computer: this computer's own page asks its name. */
-        onNewLocal?: (callback: () => void) => () => void;
       };
-      /** Buying another Cloud from the rail's ＋, on this app's page or a hosted Cloud's; absent on an older app. */
-      cloudAdd?: {
-        state(): Promise<import("../../electron/cloud-rail.mjs").AddCloudView>;
-        /** Opens that plan's checkout in the browser, for a Cloud of this name and swatch; only from the person's click. */
-        /** `source`: where the checkout started, one of the app's checkout sources (main ignores any other). */
-        start(tier: string, name: string, color: import("../../electron/cloud-list.mjs").CloudSwatch | null, source?: string): Promise<{ outcome: "opened" | "unsupported" | "failed" } | { outcome: "blocked"; blocked: "cap" | "checkout_open" | "rate" | "signups_closed" }>;
-        reopen(): Promise<boolean>;
-        copyLink(): Promise<boolean>;
-        /** Opens the Cloud just bought, once it is ready. */
-        open(): Promise<void>;
-        /** The sheet is open on this page (main then says "ready" here, not with a notification). */
-        sheet(open: boolean): Promise<void>;
-        /** A new organization on the Team plan this account pays for, of this name and swatch: no checkout; only from the person's click. */
-        organization?(name: string, color: import("../../electron/cloud-list.mjs").CloudSwatch | null): Promise<{ outcome: "added" | "taken" | "unsupported" | "failed" }
-          | { outcome: "blocked"; blocked: import("../../electron/cloud-list.mjs").OrganizationBlock }>;
-      };
+      /** Opens the Cloud checkout again, from Home. */
+      cloudAdd?: { reopen(): Promise<boolean> };
       /** Saved servers and the active one (desktop Server menu). Present on
        * the local server's UI; a remote server's page sees a reduced bridge. */
       environments?: {
@@ -427,8 +402,6 @@ const __APP_VERSION__: string;
       openLogsFolder?(): Promise<{ folder: string; opened: boolean; error?: string }>;
       /** This app's own login item, which opens the window. `available`: false in a build that cannot add one. */
       openAtLogin?: { state(): Promise<{ available: boolean; on: boolean }>; set(on: boolean): Promise<{ available: boolean; on: boolean }> };
-      /** Use this computer as an always-on home (this computer's own page only). Absent on an older app. */
-      alwaysOnHome?: { state(): Promise<AlwaysOnHomeState>; set(on: boolean): Promise<AlwaysOnHomeState> };
       /** Saved keys this launch could not read (this app's own page only). `reset` asks the person, moves the unreadable
        * file aside and restarts; it resolves "cancelled" when they say no, "quitting" (doing nothing) when the app began
        * to quit while they decided, "failed" (after telling them) when the file could not be moved, and "readable"
