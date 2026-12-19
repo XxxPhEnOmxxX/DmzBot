@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_SAMPLES, MCP_APP_SAMPLES } from "../../../shared/app-samples";
 import { botHtmlDocument, mcpAppDocument, ROOM_CAN } from "../../../shared/app-frame/document";
 import { APP_SELECTION_CHARS } from "../../../shared/app-frame/helper";
-import { APP_FRAME_SANDBOX, createAppIframe, mountAppFrame, trackAppEngagement, type AppFrameAdapter } from "./app-frame-host";
+import { APP_FRAME_SHELL_PATH, shellLoad, shellTheme } from "../../../shared/app-frame/shell";
+import { APP_FRAME_SANDBOX, createAppIframe, mountAppFrame, trackAppEngagement, type AppFrameAdapter, type AppFrameHost } from "./app-frame-host";
+import { stubFrameWindows } from "@/testing/frame-window";
 
 const doc = botHtmlDocument({ messageId: "m1", rev: 0, html: APP_SAMPLES.counter!.html });
 
@@ -22,8 +24,19 @@ function adapter(): AppFrameAdapter & { [key: string]: ReturnType<typeof vi.fn> 
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+const shellSays = (host: AppFrameHost, what: string, source: unknown = host.iframe.contentWindow) =>
+  window.dispatchEvent(new MessageEvent("message", { data: { dmzShell: what }, source: source as MessageEventSource }));
+
+/** Mounted with its shell already given the page, as a test of what comes after wants it. */
+function mount(options: Parameters<typeof mountAppFrame>[0]): AppFrameHost {
+  const host = mountAppFrame(options);
+  shellSays(host, "ready");
+  return host;
+}
+
 let container: HTMLDivElement;
 beforeEach(() => {
+  stubFrameWindows();
   container = document.createElement("div");
   document.body.appendChild(container);
 });
@@ -47,13 +60,15 @@ describe("the frame element", () => {
     }
   });
 
-  it("gets the document's srcdoc verbatim, and only after the router listens", () => {
+  it("is the server's shell by src, with no srcdoc and the same sandbox, and only after the router listens", () => {
     const listening = vi.spyOn(window, "addEventListener");
     const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: { theme: "light" }, hostVersion: "test", adapter: adapter() });
     const iframe = container.querySelector("iframe")!;
     expect(iframe).toBe(host.iframe);
-    expect(iframe.getAttribute("srcdoc")).toBe(doc.srcdoc);
-    expect(iframe.srcdoc.startsWith('<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="')).toBe(true);
+    expect(iframe.getAttribute("src")).toBe(APP_FRAME_SHELL_PATH);
+    expect(iframe.hasAttribute("srcdoc")).toBe(false);
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(listening).toHaveBeenCalledWith("message", expect.any(Function));
     host.destroy();
     expect(container.querySelector("iframe")).toBeNull();
@@ -63,7 +78,7 @@ describe("the frame element", () => {
     // A View that adopts the dark theme inside a frame still marked light gets
     // an opaque canvas from Chromium (the schemes differ), a dark slab on the
     // card instead of the card showing through.
-    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: { theme: "light" }, hostVersion: "test", adapter: adapter() });
+    const host = mount({ container, doc, title: "Coffee counter", height: 200, hostContext: { theme: "light" }, hostVersion: "test", adapter: adapter() });
     expect(host.iframe.style.colorScheme).toBe("light");
     host.contextChanged({ theme: "dark" });
     expect(host.iframe.style.colorScheme).toBe("dark");
@@ -76,9 +91,87 @@ describe("the frame element", () => {
   });
 });
 
+describe("the shell between the app and the page", () => {
+  const SELECTION = "dmzbot/notifications/selection";
+  const HEADING = "dmzbot/notifications/heading";
+
+  function framed(hostContext: { theme?: "light" | "dark" } = { theme: "light" }) {
+    const onSelection = vi.fn();
+    const onHeading = vi.fn();
+    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext, hostVersion: "1", adapter: adapter(), onSelection, onHeading });
+    const posted = vi.spyOn(host.iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+    const reload = vi.spyOn(host.iframe, "src", "set");
+    const send = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { data, source: host.iframe.contentWindow as unknown as MessageEventSource }));
+    const messages = () => posted.mock.calls.map(([message]) => message as any);
+    const initialize = () => {
+      send({ jsonrpc: "2.0", id: 1, method: "ui/initialize", params: {} });
+      send({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+    };
+    return { host, posted, reload, send, messages, initialize, onSelection, onHeading };
+  }
+
+  it("answers ready with the page's srcdoc verbatim and the theme", () => {
+    const { host, posted } = framed({ theme: "dark" });
+    expect(posted).not.toHaveBeenCalled();
+    shellSays(host, "ready");
+    expect(posted.mock.calls).toEqual([[shellLoad(doc.srcdoc, "dark"), "*"]]);
+    expect(doc.srcdoc.startsWith('<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="')).toBe(true);
+    host.destroy();
+  });
+
+  it("tells the shell a new theme, and only a theme", () => {
+    const { host, messages } = framed();
+    host.contextChanged({ containerDimensions: { width: 600, maxHeight: 500 } });
+    host.contextChanged({ theme: "dark" });
+    expect(messages().filter((message) => message.dmzShell)).toEqual([shellTheme("dark")]);
+    shellSays(host, "ready");
+    expect(messages().at(-1)).toEqual(shellLoad(doc.srcdoc, "dark"));
+    host.destroy();
+  });
+
+  it("on blocked, starts the page over once: a new bridge, the shell reloaded, nothing kept of the old page", () => {
+    const { host, reload, send, messages, initialize, onSelection, onHeading } = framed();
+    initialize();
+    host.contextChanged({ theme: "dark" });
+    send({ jsonrpc: "2.0", method: HEADING, params: { heading: true } });
+    shellSays(host, "blocked");
+    expect(reload.mock.calls).toEqual([[APP_FRAME_SHELL_PATH]]);
+    expect(onSelection.mock.calls).toEqual([[null]]);
+    // the new bridge has not met a View yet, and answers one with the context as it is now
+    send({ jsonrpc: "2.0", method: SELECTION, params: { text: "", left: 0, bottom: 0 } });
+    expect(onSelection).toHaveBeenCalledTimes(1);
+    send({ jsonrpc: "2.0", id: 9, method: "ui/initialize", params: {} });
+    expect(messages().find((message) => message.id === 9)).toMatchObject({ result: { hostContext: { theme: "dark" } } });
+    send({ jsonrpc: "2.0", method: HEADING, params: { heading: true } });
+    expect(onHeading.mock.calls).toEqual([[true], [true]]);
+    shellSays(host, "ready");
+    expect(messages().at(-1)).toEqual(shellLoad(doc.srcdoc, "dark"));
+    host.destroy();
+  });
+
+  it("does not start over a second time", () => {
+    const { host, reload, onSelection } = framed();
+    shellSays(host, "blocked");
+    shellSays(host, "blocked");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(onSelection).toHaveBeenCalledTimes(1);
+    host.destroy();
+  });
+
+  it("ignores a shell's word from any other window", () => {
+    const { host, posted, reload, onSelection } = framed();
+    shellSays(host, "ready", window);
+    shellSays(host, "blocked", window);
+    expect(posted).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(onSelection).not.toHaveBeenCalled();
+    host.destroy();
+  });
+});
+
 describe("the bridge on the desktop", () => {
   it("answers ui/initialize from the frame's own window, and nothing from any other", () => {
-    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: { theme: "dark" }, hostVersion: "9.9.9", adapter: adapter() });
+    const host = mount({ container, doc, title: "Coffee counter", height: 200, hostContext: { theme: "dark" }, hostVersion: "9.9.9", adapter: adapter() });
     const view = host.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     const request = { jsonrpc: "2.0", id: 1, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appInfo: { name: "x", version: "1" }, appCapabilities: {} } };
@@ -98,7 +191,7 @@ describe("the bridge on the desktop", () => {
 
   it("sizes the frame from size-changed, and asks the View before tearing down", async () => {
     const calls = adapter();
-    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: { containerDimensions: { width: 600, maxHeight: 500 } }, hostVersion: "1", adapter: calls });
+    const host = mount({ container, doc, title: "Coffee counter", height: 200, hostContext: { containerDimensions: { width: 600, maxHeight: 500 } }, hostVersion: "1", adapter: calls });
     const view = host.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     const send = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { data, source: view as unknown as MessageEventSource }));
@@ -121,7 +214,7 @@ describe("text the person selects in a page", () => {
 
   function page(over: { doc?: typeof doc } = {}) {
     const onSelection = vi.fn();
-    const host = mountAppFrame({ container, doc: over.doc ?? doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter(), onSelection });
+    const host = mount({ container, doc: over.doc ?? doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter(), onSelection });
     const view = host.iframe.contentWindow!;
     const send = (data: unknown, source: unknown = view) => window.dispatchEvent(new MessageEvent("message", { data, source: source as MessageEventSource }));
     const select = (params: Record<string, unknown>, source?: unknown) => send({ jsonrpc: "2.0", method: SELECTION, params }, source);
@@ -193,7 +286,7 @@ describe("text the person selects in a page", () => {
     expect(onSelection).toHaveBeenCalledTimes(0);
     host.destroy();
 
-    const noHandler = mountAppFrame({ container, doc: botHtmlDocument({ messageId: "m1", rev: 0, html: APP_SAMPLES.counter!.html, room: true }), title: "Counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter() });
+    const noHandler = mount({ container, doc: botHtmlDocument({ messageId: "m1", rev: 0, html: APP_SAMPLES.counter!.html, room: true }), title: "Counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter() });
     const send = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { data, source: noHandler.iframe.contentWindow as unknown as MessageEventSource }));
     send({ jsonrpc: "2.0", id: 1, method: "ui/initialize", params: {} });
     send({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
@@ -207,7 +300,7 @@ describe("a page's word on whether it opens with a heading", () => {
 
   it("is passed on each time the page says it, and only from the page's own window", () => {
     const onHeading = vi.fn();
-    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter(), onHeading });
+    const host = mount({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter(), onHeading });
     const send = (data: unknown, source: unknown = host.iframe.contentWindow) => window.dispatchEvent(new MessageEvent("message", { data, source: source as MessageEventSource }));
     send({ jsonrpc: "2.0", method: HEADING, params: { heading: true } });
     send({ jsonrpc: "2.0", method: HEADING, params: { heading: false } });
@@ -223,7 +316,7 @@ describe("a page's word on whether it opens with a heading", () => {
   it("is taken from the page's size report too, after the size", () => {
     const calls: unknown[] = [];
     const frame = { ...adapter(), resize: vi.fn((height: number) => { calls.push(height); }) };
-    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: frame, onHeading: (heading) => { calls.push(heading); } });
+    const host = mount({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: frame, onHeading: (heading) => { calls.push(heading); } });
     const send = (data: object) => window.dispatchEvent(new MessageEvent("message", { data: { jsonrpc: "2.0", ...data }, source: host.iframe.contentWindow as MessageEventSource }));
     send({ id: 1, method: "ui/initialize", params: {} });
     send({ method: "ui/notifications/initialized", params: {} });
@@ -236,7 +329,7 @@ describe("a page's word on whether it opens with a heading", () => {
 
   it("is passed on once however often the page repeats it", () => {
     const onHeading = vi.fn();
-    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter(), onHeading });
+    const host = mount({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: adapter(), onHeading });
     const say = (heading: boolean | null) => window.dispatchEvent(new MessageEvent("message", { data: { jsonrpc: "2.0", method: HEADING, params: { heading } }, source: host.iframe.contentWindow as MessageEventSource }));
     for (const heading of [null, null, true, true, true, false, false, null, true]) say(heading);
     expect(onHeading.mock.calls).toEqual([[null], [true], [false], [null], [true]]);
@@ -256,7 +349,7 @@ describe("a row leaving the page", () => {
 
   function initialized() {
     const calls = adapter();
-    const host = mountAppFrame({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: calls });
+    const host = mount({ container, doc, title: "Coffee counter", height: 200, hostContext: {}, hostVersion: "1", adapter: calls });
     const view = host.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     const send = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { data, source: view as unknown as MessageEventSource }));

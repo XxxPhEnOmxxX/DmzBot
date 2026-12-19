@@ -1,6 +1,7 @@
 import type { AppDocument } from "../../../shared/app";
 import { APP_FRAME_LIMITS, createAppBridge, type AppBridgeAdapter, type AppHostContext } from "../../../shared/app-frame/bridge";
 import { APP_HEADING_METHOD, APP_SELECTION_CHARS, APP_SELECTION_METHOD } from "../../../shared/app-frame/helper";
+import { APP_FRAME_SHELL_PATH, shellLoad, shellReport, shellTheme } from "../../../shared/app-frame/shell";
 
 /** Exactly these two tokens: never allow-same-origin, allow-popups or allow-top-navigation, and no `allow`
  * attribute. */
@@ -170,7 +171,7 @@ function parkingPlace(doc: Document): HTMLElement {
 
 type MovableParent = HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void };
 
-/** The caller sets its srcdoc, verbatim, only once the bridge listens. */
+/** The caller sets its src, the shell, only once it listens: the shell asks for the page. */
 export function createAppIframe(doc: Document, title: string, height: number, theme?: "light" | "dark"): HTMLIFrameElement {
   const iframe = doc.createElement("iframe");
   iframe.setAttribute("sandbox", APP_FRAME_SANDBOX);
@@ -199,9 +200,11 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   let gone = false;
   let leaving = false;
   let said: boolean | null | undefined;
-  const bridge = createAppBridge({
+  let context = options.hostContext;
+  let restarted = false;
+  const makeBridge = () => createAppBridge({
     doc,
-    hostContext: options.hostContext,
+    hostContext: context,
     hostVersion: options.hostVersion,
     source: () => iframe.contentWindow,
     ...(options.log ? { log: options.log } : {}),
@@ -218,7 +221,29 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
       now: () => Date.now(),
     },
   });
+  let bridge = makeBridge();
+  // An opaque origin cannot be named: "*" is the only target there is.
+  const tellShell = (message: unknown) => iframe.contentWindow?.postMessage(message, "*");
+  /** A blocked navigation leaves the browser's notice in place of the page: draw it again, once, so a page that
+   * navigates as it loads does not loop. */
+  const restart = () => {
+    if (restarted || leaving) return;
+    restarted = true;
+    bridge.dispose();
+    bridge = makeBridge();
+    said = undefined;
+    options.onSelection?.(null);
+    iframe.src = APP_FRAME_SHELL_PATH;
+  };
   const onMessage = (event: MessageEvent) => {
+    const shell = shellReport(event.data);
+    if (shell !== undefined) {
+      // Security: only the frame's own window, the shell, may ask for the page or have it drawn again.
+      if (event.source !== iframe.contentWindow) return;
+      if (shell === "ready") tellShell(shellLoad(doc.srcdoc, context.theme));
+      else if (shell === "blocked") restart();
+      return;
+    }
     const heading = event.source === iframe.contentWindow ? readPageHeading(event.data) : undefined;
     if (heading !== undefined) {
       // The size first, in the same turn, so the card is laid out once.
@@ -239,7 +264,7 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   };
   win?.addEventListener("message", onMessage);
   // The router listens before the frame can speak: it loads on insertion.
-  iframe.srcdoc = doc.srcdoc;
+  iframe.src = APP_FRAME_SHELL_PATH;
   container.appendChild(iframe);
 
   const destroy = () => {
@@ -258,7 +283,11 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
       // The frame's scheme follows the theme, as at creation: a View that
       // adopts the new theme in a frame still marked with the old one gets an
       // opaque canvas from Chromium instead of the card showing through.
-      if (partial.theme) iframe.style.colorScheme = partial.theme;
+      context = { ...context, ...partial };
+      if (partial.theme) {
+        iframe.style.colorScheme = partial.theme;
+        tellShell(shellTheme(partial.theme));
+      }
       bridge.contextChanged(partial);
     },
     async teardown() {
