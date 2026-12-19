@@ -1874,3 +1874,23 @@ Saíram: `deploy/e2e/ssh-install*.mjs` e `ssh-box.mjs`, `regenerate-blockmaps`, 
 ### 6.8, item 3 (20/12): três testes sem `electron/`
 
 `DevicesPage.dom.test` e `share-access.test` usavam `placeReach` (calculado só pelo desktop); agora trazem o código de alcance como literal, o mesmo que a função devolvia (`unreachable`, `not-running`, `access-removed`, `this-machine-only`, `not-answering`; `null` com o servidor conectado), conferido rodando a função antes. Perde-se só a prova de que o desktop calcula o código certo (sai com o desktop). `notices.test`: saíram o caso "the desktop keeps What's new for its every page" e as duas afirmações `DESKTOP_NOTICES` (paridade com o registro do desktop); as afirmações sobre `NOTICES` da web ficam. `AppNotices.test` espera o commit da exec-passo-7. O `doctor.mjs` sem Tailscale e a descida de `tailnet.mjs`/`tailscale-check.mjs` na catraca ficam com o PR A do passo 5 (revertido aqui em `741b89cd5e`; junto a main quando ele entrar).
+
+### 6.8, item 5: smokes de aprovação
+
+Smokes lidos: `approval-ui-smoke`, `model-switch-ui-smoke`, `skill-approval-ui-smoke` (todos rodam o desktop com `BrowserWindow`; só as afirmações de web/servidor entram). Teste novo: `server/identity/model-switch-approval.e2e.test.ts` (3 casos, verde).
+
+| Afirmação do smoke | Teste que a cobre |
+|---|---|
+| Aviso "Full access controls tool approvals, not provider safety checks" e sem Retry | `src/components/ChatView.controls.test.ts` ("explains provider safety errors without offering an ineffective Retry") |
+| Full no compositor vale na hora, sem diálogo, só para a conversa | `ChatView.controls.test.ts` ("applies Full access from the composer at once...") |
+| Nas configurações do bot, Full vale para o bot e todas as conversas, sem diálogo; botão "Apply Full access to all threads" | `src/components/bot-settings/PermissionsSection.test.ts` ("Full access in bot settings") |
+| No servidor: Full numa conversa não move o bot; Full com `applyToAllThreads` move todas | NOVO `model-switch-approval.e2e.test.ts` ("applies Full to one thread...") |
+| PATCH de tarefa Custom com `approvalMode:"ask"`+modelo ou `resetApprovalToAsk`+modelo dá 403 sem concessão | `server/identity/custom-approval.e2e.test.ts` (`resetApprovalToAsk`, 403 do manager) + NOVO ("refuses a model switch that also leaves Custom, in either form...") para a forma `approvalMode`+modelo |
+| Troca confirmada vale só para a conversa; bot, irmãs e nível do bot ficam; nova conversa começa na última escolha | NOVO ("scopes a confirmed switch to its thread...") |
+| Diálogo "Switch model with Ask permissions?" e "Switch with Ask" despacha `resetApprovalToAsk` sem escrever antes | `src/components/ModelPicker.ai-switch.test.ts` ("asks before a thread-only switch...") |
+| Provedor deslogado fica no seletor com cartão de entrada, sem modelos de nuvem; modelo local continua | `ModelPicker.interaction.test.ts` ("keeps a signed-out Claude on the rail...", "lets a signed-out Claude run a local model...") |
+| Modelo local escolhido aparece ao reabrir | `ModelPicker.simple.test.ts` ("keeps a provider's local models after its own...", "lists a local engine's models...") |
+| Cancelar mantém modelo e nível; foco inicial em Cancel | sem cobertura, anotado (foco em Cancel: o diálogo já é coberto, mas não o foco; o "cancela sem escrever" vale pelo caso do ai-switch, que não despacha antes do clique) |
+| Geometria do seletor em 1280/1000/800/390 e do diálogo em 390; `scrollWidth <= innerWidth` | sem cobertura, anotado (layout real do navegador; mesmo caminho do `ui-smoke`/e2e de tela do 6.6) |
+| Cartão pendente de skill: Deny o responde (`answered:"deny"`), Deny com estágio ausente, reuso do nome | sem cobertura no modo servidor, anotado: lá a skill do próprio bot se aplica na hora (recibo com Desfazer, `server/index-13.test.ts`), então o cartão pendente de skill única só existe no modo local; para lotes e colegas há `skill-batch-host.test.ts` ("releases pending stages when the card is dismissed") e `teammate-skills-host.test.ts` |
+| Apagar a conversa que tem o cartão pendente: segundo cliente (SSE) volta à conversa salva, conversa salva intacta, bot mantido, envio depois | sem cobertura, anotado (exige cartão pendente + dois clientes SSE; o caso do cliente só por SSE fica para o e2e de tela do 6.6) |
