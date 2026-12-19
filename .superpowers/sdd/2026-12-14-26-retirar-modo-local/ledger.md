@@ -1883,3 +1883,35 @@ Ficam para depois:
 - **7-C1b:** os ids em `WINDOW_PREFS` (`packages/phone-protocol`) e os leitores de `src/lib/window-prefs.ts` ficaram órfãos.
 - **7-C4:** `places.test.ts` ganhou uma exceção temporária para quatro chaves que ainda citam "Settings → Devices → Add a device" (`connect.otherComputerDevices` e `native.connect.{oldCodeDevices,desktopAppDevices,desktopAppTailnetDevices}`); o teste falha quando elas saírem do catálogo, para a exceção sair junto.
 - `SettingsModal.keys.dom.test` ("Advanced: false") falha igual na base sem a mudança (segundo o subagente, não reconferido por mim).
+
+### 7-C0b: o que muda na ferramenta `app_settings` dos bots (pedido do Chefe, 19/12)
+
+Medido com `createSettingsRegistry` antes (`main` `3727867383`) e depois (`af2206f1ae`). A lista vale para quem pode tudo (dono/admin); um membro vê um subconjunto, filtrado por permissão em `host.ts`.
+
+**Descrição da ferramenta (o que entra em todo turno): não muda** (`server/drivers/agents-app-settings-tool.ts` e os goldens do catálogo intactos; não cita nenhum desses ajustes). **Economia por turno: 0 tokens.** Muda só o que volta quando o bot chama `find`, `get` ou `places`; a lista de lugares (`places` sem acerto) caiu de 8.307 para 7.467 caracteres (cerca de 200 tokens, só nessa chamada; estimativa de 4 caracteres por token).
+
+**Ajustes: 109 antes, 104 depois.** Saem estes cinco; o texto é o que o bot recebia em `find`/`get` (`id`, nível, rótulo, ajuda, onde):
+
+| id | nível | rótulo e ajuda | onde dizia |
+| --- | --- | --- | --- |
+| `general.talkShortcut` | safe | "Talk shortcut": "A key held anywhere on this Mac to talk to DmzBot (desktop app)." | Settings → General → Talk shortcut (only in the desktop app) |
+| `remote.wifi` | safe | "Same Wi-Fi": "Paired phones reach this computer on the same Wi-Fi network." | Settings → Devices → How your phone reaches this computer → Same Wi-Fi (only in the desktop app) |
+| `remote.tailscale` | safe | "Tailscale": "Paired devices reach this computer over your Tailscale network (Tailscale must be installed and signed in)." | Settings → Devices → Private network (only in the desktop app) |
+| `remote.keepAwake` | safe | "Keep awake": "Keep this computer awake while a way in is on, so paired phones can reach it." | Settings → Devices → How your phone reaches this computer → Keep this computer awake (only in the desktop app) |
+| `phone.pairing` | owner-only | "Paired devices": "Pairing a phone or computer with a code, removing one, and what each paired device may do." | Settings → Devices → Phones and tablets → Add a phone |
+
+**Prova de que os quatro primeiros sempre falhavam no modo servidor.** O `set` passa por `server/routes/app-settings.ts:45`: `if (!values.has(id)) return "The open DmzBot window can't change this here. It is changed in DmzBot's desktop app on this computer.";`. `values` só recebe o que a janela reporta, e o navegador nunca reporta esses quatro, porque a leitura devolve `undefined`:
+
+- `general.talkShortcut`: `src/lib/window-prefs.ts:84-87`, lê `ogb()?.talkShortcut?.state()`; sem `window.ogb`, `undefined`.
+- `remote.wifi`, `remote.tailscale`: `window-prefs.ts:28` e `:88-89`, `companion()` é `companionBridge()` = `window.ogb.companion ?? null` (`lib/companion-bridge.ts:4-6`); `null` no navegador.
+- `remote.keepAwake`: `window-prefs.ts:90`, `(await companion()?.state())?.keepAwake`; `undefined`.
+
+Ou seja: o bot achava o ajuste, tentava e recebia uma recusa que mandava para o app de desktop, que saiu. Desligar Wi-Fi ou Tailscale ainda respondia "só a pessoa, em Settings → Devices → …", um lugar que não existe no servidor.
+
+**`phone.pairing`.** Era só informativo ("managed in Settings") sobre pareamento por código, que o servidor não tem (`server/identity/route-permissions.ts:410-412`, `off` para `/api/auth/pair`, `/api/pair` e `/api/auth/pairing/*`). O que continua existindo, ver e tirar um aparelho conectado, é a página Settings → Devices (no servidor, quem tem `server.manage` lista as sessões: `lib/use-devices.ts:65`), e o bot continua chegando nela: depois da mudança, `places` para "lost phone" responde "Settings → Devices | Settings → Devices → Phones and tablets" (antes incluía "Add a phone" e "Add a device", que não existem). Não verifiquei onde um membro sem `server.manage` encerra os próprios aparelhos.
+
+**Os 104 que ficam (ids):**
+
+`appearance.skin` `appearance.advanced` `appearance.font` `appearance.chatWidth` `appearance.usageIndicator` `appearance.composerOrder` `general.sendKey` `general.notificationSounds` `general.language` `bots.order` `bots.pinned` `bots.groups` `threads.maxConcurrentPerBot` `threads.eventLogRetentionDays` `rooms.turnTimeoutMinutes` `mcp.callTimeoutMinutes` `bots.defaultModel` `providers.anthropic.url` `providers.xai.url` `providers.groq.url` `providers.meta.url` `providers.openaiCompat.url` `providers.openaiCompat.model` `voice.baseUrl` `engines` `bots.approvalModes` `bots.name` `bots.color` `bots.model` `bots.archived` `sidebar.showHelper` `bots.tools` `bots.settings` `bots.picture` `profile.photo` `ai.backupModel` `ai.routing` `ai.images` `profile.name` `profile.email` `profile.aboutMe` `bots.everyBotRules` `bots.newBotEffort` `bots.newBotTemplate` `bots.keepWarm` `bots.teammateSkills` `bots.maxTurnToolCalls` `bots.skillAuthoring` `bots.skillReview` `bots.shareLearnedSkills` `threads.eventLogMaxBytes` `appearance.toolCalls` `desktops.browser` `desktops.browserLocalNetwork` `desktops.browserProxy` `desktops.browserEngine` `desktops.browserIdleTimeout` `desktops.savedSteps` `desktops.browserProfiles` `skills.library` `bots.skills` `appearance.userBubbles` `appearance.showThreads` `appearance.toolsLayout` `appearance.pinnedCircles` `appearance.universalPins` `appearance.pinnedPages` `appearance.showComputers` `appearance.windowFrame` `appearance.sidebarColor` `general.followUp` `general.finishedNotifications` `general.notificationFeed` `general.analytics` `general.openAtLogin` `keys.xaiApiKey` `keys.boxToken` `keys.opencodeGoApiKey` `keys.ttsKey` `keys.geminiTtsKey` `keys.fishAudioKey` `keys.openaiImageApiKey` `keys.onePasswordToken` `keys.composioApiKey` `keys.openaiApiKey` `keys.anthropicApiKey` `keys.openrouterApiKey` `keys.mistralApiKey` `keys.minimaxApiKey` `keys.cerebrasApiKey` `keys.groqApiKey` `keys.greenferenceApiKey` `keys.modelgoApiKey` `keys.metaApiKey` `keys.deepseekApiKey` `cloud.account` `vault.logins` `data.backups` `computer.lending` `data.keepHere` `appearance.sidebarPicture` `account.organization` `people.signIn` `remote.domain`
+
+Restam na lista ajustes e lugares que ainda dizem "only in the desktop app" (por exemplo `computer.lending`); não são deste PR e entram no 7-C1b/7-C2.
