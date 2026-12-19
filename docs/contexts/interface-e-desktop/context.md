@@ -64,6 +64,7 @@ Consumidos: snapshot inicial e frames ao vivo do servidor; nenhum dado de conver
 ## Contratos e relações
 
 - **Ponte desktop:** `electron/preload.cjs` expõe `window.ogb`; tipos em `src/types/ogb.d.ts`; uso no app via `src/lib/desktop.ts`. Preloads auxiliares: `electron/startup-screen-preload.cjs`, `electron/talk-panel-preload.cjs`.
+- **Casca da página do bot:** o servidor entrega `GET /app-frame-shell` (`shared/app-frame/shell.ts`, `server/static-files.ts`), com `frame-src 'none'`; o app a enquadra e ela enquadra o `srcdoc` da página, de modo que a página não navega sozinha no navegador (mudança 2026-12-19-01, [spec](specs/2026-12-19-guarda-da-pagina-do-bot.md)).
 - **HTTP:** `src/state/api.ts` (erros, leituras em segundo plano, Cloud dormindo) e `src/lib/relay-server.ts`.
 - **Stream ao vivo:** `src/lib/live-events.ts` (caminho `/api/events`, fases de conexão) e `src/lib/websocket-events.ts`; indicador em `src/components/LiveConnectionStrip.tsx`.
 - **Frames consumidos:** `ServerFrame` de `packages/phone-protocol/src/wire.ts`, reexportado por `shared/wire.ts` (`hello`, `message`, `message.patch`, `thread`, `bot`, `routine`, `notify`, entre outros), mais os eventos de runtime de `packages/phone-protocol/src/runtime-events.ts` que chegam dentro do frame `runtime`.
