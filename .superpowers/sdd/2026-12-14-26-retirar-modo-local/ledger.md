@@ -1912,6 +1912,54 @@ Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6;
 
 **Ficam para o 6.8:** `AppNotices.test`, `DevicesPage.dom.test`, `notices.test` e `share-access.test` ainda importam `electron/desktop-prefs` e `place-reach` (os dois primeiros montam a janela do desktop com o preload real). Para o 6.9: os testes do próprio desktop que leem `electron/`.
 
+## Passo 5, PR A (deploy e npm)
+
+Branch `dev/2026-12-14-26-p5a-deploy`, saída da `origin/main` (`3727867383`), 19/12. Commits: `a5aad9e080` (Podman), `ead3eef03c` (`deploy/local` e compose da raiz), `afb8b8f7c0` (pacote npm), `53b92d2160` (comentário do `Dockerfile`), `a40761b34e` (Tailscale do doctor). Sem push e sem PR.
+
+### O que saiu (conferido: `git ls-files` dos caminhos abaixo devolve zero)
+
+- Podman: `deploy/podman/`, `deploy/e2e/podman.sh`, `podman-service.yml`, `docs/verification/podman-self-hosting.md` e o parágrafo dela no índice, o ramo Podman do `update.sh` (`podman.unit`, `UNIT`, `STORE`, `unit_image`, `podman_compose`), os testes `deploy-update-podman`, `podman-installer` e `podman-containerfile`, o caso do `Containerfile` em `packaged-native-modules`, as linhas de `.gitattributes`, `.gitignore` e dos pesos de shard. A verificação de assinatura da imagem passa a valer sem exceção.
+- Local: `deploy/local/`, `compose.yaml` da raiz, os casos deles em `docker-image.test` e a alternativa `compose.yaml` em `ci-scope.mjs`.
+- npm: `npm-package.yml`, `build-npm-package.mjs`, `update-npm.sh`, `e2e/update-npm.sh`, `update-npm.test` e o caso do manifesto npm.
+- Instalador: não restava texto de pareamento, lista de e-mails nem `access add` (`server-installer.test` já afirma a ausência). `ALLOWED_IPS` é filtro de IP do Caddy e fica. No `Dockerfile`, só o comentário (`pair` virou `doctor`).
+- `scripts/doctor.mjs`: a seção do Tailscale e os imports de `electron/`; a catraca `electron-import-ratchet` desceu (`tailnet.mjs`, `tailscale-check.mjs`).
+- Piso de ações fixadas por SHA em `ci-workflow.test` de 80 para 70 (77 hoje, sem os dois workflows).
+
+### Provas de que a instalação por contêiner continua de pé
+
+- Podman: `deploy-update.test` (67 verdes, 1 pulado; o caminho Docker do `update.sh`), `server-update-e2e.test`, `update-runner.test`; `bash -n` dos `.sh` alterados.
+- Local e compose da raiz: `docker-image.test` (init, shm, sockets do Caddy e volume `edge` em `deploy/docker-compose.yml` e no template), `deploy-caddyfile`, `server-installer`, `ci-scope`.
+- npm: `ci-workflow`, `packaged-native-modules` (módulos nativos que o servidor carrega), `prepare-duckdb.test` e `docker-image.test` (a árvore nativa que vai para a imagem).
+- Instalador e `Dockerfile`: `server-installer`, `deploy-package`, `deploy-backup`, `deploy-e2e`, `deploy-verify`, `docker-image`.
+- Doctor: `node scripts/doctor.mjs` e `--json` saem 0; `electron-import-ratchet` verde.
+- Verde final: 19 arquivos pedidos e vizinhos, 705 testes, 5 pulados, lint e typecheck.
+
+### Vermelhos pré-existentes
+
+`update-runner.test`: "runs nothing when the install's folder, or one above it, can be changed by others" e "--install makes root's folder with the right owners and modes" (falham igual antes de qualquer mudança, nesta VM).
+
+### O que não rodou
+
+`deploy/e2e/{run,update,signing}.sh` (usam `sudo`, `/opt`, portas 80/443 e o Docker do host, que é compartilhado) e `docker build`: ficam para o CI.
+
+### Sobras vistas e não tocadas
+
+- `dmzbot.ps1` e `.env.example` da raiz só serviam ao `compose.yaml` da raiz e ficaram órfãos; não estavam na lista aprovada (`ci-scope.test` cita o `dmzbot.ps1` como exemplo de caminho).
+- `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts`, `src/lib/update-command.ts` e `electron/server-status.*` ainda conhecem os tipos de instalação `podman`, `podman-service` e `npm`, com comandos que apontam para o que saiu.
+- Charter de Distribuição (lista de workflows), `README.md`, `apps/docs` e `docs/self-hosting.md` ainda falam do que saiu (passo 7).
+
+Perda aceita pelo Chefe: `service` e `service --sentinel` saem no PR B, porque com o servidor só em contêiner e sem pacote npm não há systemd onde instalar; `dmzbot sentinel` manual fica.
+
+PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-existentes; falta o executor decidir sobre `dmzbot.ps1` e `.env.example` da raiz, revisar, publicar a branch e abrir o PR — próximo passo: decisão sobre os dois órfãos e PR em rascunho com `full-ci`.
+
+### Passo 5, PR A: decisões do Chefe depois da pausa (19/12)
+
+- **Órfãos:** `dmzbot.ps1` e `.env.example` da raiz saem (só serviam ao `compose.yaml` da raiz, que saiu). Decidido pelo Chefe dentro do aprovado. O exemplo `dmzbot.ps1` de `scripts/ci-scope.test.ts` sai da lista.
+- **Piso de ações fixadas por SHA** (`scripts/ci-workflow.test.ts`): piso = contagem de hoje, 77 (conferido: 78 falha com "expected 77"), no lugar de 70.
+- **Sobras que ficam fora do PR A:** `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts` e `src/lib/update-command.ts` ainda conhecem as instalações `podman`, `podman-service` e `npm`; vão para o PR B, se não cruzarem com outra executora. `electron/server-status.*` é do 6.9.
+- **Verde:** `ci-scope.test` e `ci-workflow.test` (293 testes) e `pnpm typecheck`.
+- **#162 (PR A) publicado como rascunho, `full-ci`, na fila depois do #160.** As sobras podman/npm (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`) ficam juntas, depois que o 4b.9 entrar, num commit pequeno do PR B (ou de um PR C, se o B já tiver saído). Combinado com o Chefe.
+
 ## Passo 6: 6.6 e 6.7 (CI e release)
 
 Etapa 1, só leitura (19/12, exec-p6ci). Base `829d1e9d28` (p4b3). **Aguardando aceite da Chefe.** A opção A (reposição da prova dos frames) e o `test:node` já foram aceitos por ela, com as quatro condições da seção "Condições da Chefe" abaixo. Nenhum código, nenhum commit; o código só começa depois de o #156 entrar e de a Chefe 2 liberar.
@@ -2137,3 +2185,6 @@ Sobre a p4b45 publicada (`11b9b8f597`, PR #160), juntada antes (`f62a42bf31`). C
 
 **Retomada 19/12 (depois da pausa).** Junções: `origin/dev/2026-12-14-26-p4b45` (#160, com a `main` junta `446e6719a4`; conflito só no ledger, resolvido com o dele inteiro mais esta seção) e `origin/main` (`66035c839d`, #161), que já estava contida. Piso das ações fixadas por SHA: **76**, contado com `grep` das linhas `uses: …@<40 hex>` nos workflows da ponta (76) e pelo teste (`expected 76 to be greater than or equal to 77` com 77). O #162 (passo 5) vai levar o piso a 77 quando entrar: quem juntar depois confere de novo a contagem, sem folga. Os `.ui.e2e` novos da exec-passo-6 entram no fim das listas do `ui-smoke`; quem entrar depois junta.
 Rodada final na ponta: `vitest run scripts/` 1272 passam, 83 pulam, **8 falham**, todas em `deploy-update-podman.test.ts` (6) e `update-runner.test.ts` (2), que recusam rodar como root (`id -u` = 0 nesta VM); `deploy/` e esses dois testes são idênticos aos da `origin/main` (`git diff --stat` vazio), então a falha é da base e não minha. As duas catracas vermelhas da rodada anterior (`desktop-removed-ratchet`, `fixture-mode-ratchet`) já passam. `ci-workflow`, `ci-scope`, `ci-linux-lanes`, as catracas, `verification-docs` e `release-ci`: 405/405 em 23 arquivos.
+
+**Junção com a `main` depois do #160 e do #162 (19/12).** Conflitos: o ledger (o da `main` inteiro mais esta seção) e três arquivos de CI. Em `ci-scope.mjs` ficou o que o #162 trouxe (`compose.yaml` fora do padrão `server`) com os cortes do 6.6 por cima (sem as duas linhas de `electron/`, `index.html` em `web`); em `ci-scope.test.ts`, a lista do `WINDOWS_PATH` sem `electron-builder.yml` e sem o `dmzbot.ps1` que o #162 já tirara; em `ci-workflow.test.ts`, o piso.
+**Piso das ações fixadas por SHA: 67**, o número real, sem folga. Conta: `grep -h "uses: .*@<40 hex>" .github/workflows/*.yml | wc -l` nos 9 workflows que restam = 67 (antes: 76 nesta branch, menos os passos que o #162 tirou com os 2 workflows que removeu). Com 68 o teste falha (`expected 67 to be greater than or equal to 68`), com 67 passa.

@@ -238,7 +238,7 @@ const AREAS = [
   [/^scripts\/.+\.test\.[cm]?[jt]sx?$/, "script-tests"],
   [/^src\/locales\/(?:(?!en\.json$)[^/]+\.json|[^/]+\.test\.ts)$/, "locales"],
   [/^(?:src|public)\/|^index\.html$|^[^/]+-preview\.html$/, "web"],
-  [/^(?:server|shared|packages\/phone-protocol|evals|skills|deploy)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
+  [/^(?:server|shared|packages\/phone-protocol|evals|skills|deploy)\/|^(?:Dockerfile|\.dockerignore)$/, "server"],
   [/^announcements\//, "announcements"],
 ];
 

@@ -441,7 +441,7 @@ describe("CI concurrency", () => {
         pinned += 1;
       }
     }
-    expect(pinned).toBeGreaterThanOrEqual(76);
+    expect(pinned).toBeGreaterThanOrEqual(67);
   });
 
   it("gives the build the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {

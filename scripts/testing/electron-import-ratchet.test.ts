@@ -33,8 +33,6 @@ const ALLOWED = {
     "screen-preview.cjs",
     "startup-screen.mjs",
     "system-tray.mjs",
-    "tailnet.mjs",
-    "tailscale-check.mjs",
     "talk-panel.mjs",
     "talk-session.mjs",
     "update-source.mjs",
