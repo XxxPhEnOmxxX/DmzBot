@@ -17,7 +17,6 @@ body:
         - Provider drivers (claude / codex / grok build / acp)
         - Computer use (cloud box / local)
         - Connected apps (Composio)
-        - Desktop shell / packaging (electron/)
         - Docs
         - Not sure
     validations:

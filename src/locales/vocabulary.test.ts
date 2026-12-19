@@ -37,7 +37,6 @@ function retiredIn(text: string, boat: RegExp = BOAT): string[] {
 }
 
 const PENDING_KEY_PREFIXES: string[] = [];
-const CHECKED_PACKS = ["pt-br"];
 const EN_ALLOWED: Record<string, string> = {
   "botAccess.cloud.boat": "the own-key provider picker names its two providers, Boat and a VPS",
   "botAccess.cloud.hostedBackendDescription": "the own-key provider picker names its two providers, Boat and a VPS",
@@ -48,7 +47,7 @@ const EN_ALLOWED: Record<string, string> = {
 };
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const SCANNED = ["src", "server", "electron", "shared", "packages/phone-protocol/src"];
+const SCANNED = ["src", "server", "shared", "packages/phone-protocol/src"];
 // Test fixtures and generated output are not copy anyone reads.
 const SKIPPED_DIRS = new Set(["node_modules", "resources", "testing", "dist"]);
 const isSource = (name: string) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(name) && !/\.test\.|\.node-test\.|\.d\.ts$/.test(name);
@@ -59,7 +58,6 @@ const ALLOWED: ReadonlyArray<{ file: string; snippet?: string; why: string }> = 
   { file: "server/boat-create-idempotency.ts", snippet: "unnamed Boat", why: "own-key repair: boat.dev's own name for a machine" },
   { file: "server/boat-call.ts", snippet: "Sign in to Boat again", why: "Sign in with Boat: the person's own Boat account, named as the key is" },
   { file: "server/boat-sign-in.ts", why: "Sign in with Boat: the person's own Boat account, named as the key is" },
-  { file: "electron/company-backups.mjs", snippet: "DMZ-WORKSPACE-1", why: "a backup file's format marker" },
 ];
 
 function* sources(dir: string): Generator<string> {
@@ -123,7 +121,7 @@ describe("one name per thing", () => {
     expect([...new Set(offending)]).toEqual([]);
   });
 
-  it("hard-coded strings in src, server, electron and shared use the same words", () => {
+  it("hard-coded strings in src, server and shared use the same words", () => {
     const findings = hardcodedFindings();
     const offending = findings
       .filter((finding) => !ALLOWED.some((entry) => allows(entry, finding)))
@@ -149,34 +147,6 @@ describe("one name per thing", () => {
         .filter(([, pattern]) => pattern.test(text))
         .map(([word, , use]) => `${relative(ROOT, path).split("\\").join("/")}:${index + 1}: "${word}" (say ${use})`)));
     expect(offending).toEqual([]);
-  });
-
-  it("copy that points at a control names it exactly as the control is labelled", () => {
-    const e = en as Record<string, string>;
-    const source = (file: string) => readFileSync(join(ROOT, file), "utf8");
-    const myCloud = /CLOUD_HOME_NAME = "([^"]+)"/.exec(source("electron/cloud-home.mjs"))?.[1];
-    const thisComputer = /id: "workspace-local", label: t\("([^"]+)"\)/.exec(source("electron/environments.cjs"))?.[1];
-    const serverMenuLocal = /\{ label: t\("([^"]+)"\), type: "radio", checked: !active/.exec(source("electron/menu.mjs"))?.[1];
-    expect([myCloud, thisComputer, serverMenuLocal]).toEqual([e["cloudSetup.myCloud"], "place.local", "place.local"]);
-    type Text = (key: string) => string;
-    const label = (key: string) => (text: Text) => text(key);
-    const settings = (...sections: string[]) => (text: Text) => [text("settings.title"), ...sections.map(text)].join(" → ");
-    const withoutEllipsis = (key: string) => (text: Text) => text(key).replace(/…$/, "");
-    const pointers: Array<[string, Array<(text: Text) => string>]> = [
-      ["native.dialog.org.consHosted", [label("native.menu.server")]],
-      ["native.dialog.unreachable.detail", [label("native.menu.server")]],
-      ["native.boot.folderMissing.body", [label("native.menu.server")]],
-      ["native.boot.unhealthy.body", [label("native.menu.server")]],
-      ["native.dialog.connectFailed.detailOther", [withoutEllipsis("native.menu.connectOther")]],
-      ["native.dialog.share.detail", [settings("settings.page.app", "settings.app.computers")]],
-    ];
-    const staleIn = (text: Text, prefix: string) => pointers.flatMap(([key, labels]) => labels.map((of) => of(text))
-      .filter((shown) => !text(key).includes(shown)).map((shown) => `${prefix}${key} → ${shown}`));
-    expect(staleIn((key) => e[key]!, "")).toEqual([]);
-    for (const code of CHECKED_PACKS) {
-      const pack = locales[code] as Record<string, string | undefined>;
-      expect(staleIn((key) => pack[key] ?? e[key]!, `${code}: `)).toEqual([]);
-    }
   });
 
   it("the check catches each retired word, and lets own-key Boat and env names through", () => {

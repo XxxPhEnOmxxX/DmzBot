@@ -13,9 +13,7 @@
     "email": "140838268+XxxPhEnOmxxX@users.noreply.github.com"
   },
   "license": "UNLICENSED",
-  "desktopName": "com.dmzbot.app.desktop",
   "type": "module",
-  "main": "electron/boot.mjs",
   "engines": {
     "node": ">=24"
   },
@@ -41,8 +39,7 @@
     "eval": "node --experimental-strip-types evals/runners/run-evals.ts",
     "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
     "typecheck": "tsc -b && tsc -p tsconfig.server.json && tsc -p packages/phone-protocol/tsconfig.json",
-    "test": "vitest run && pnpm test:electron && pnpm test:packaged-server",
-    "test:electron": "node --test \"electron/*.node-test.mjs\" \"shared/*.node-test.mjs\"",
+    "test": "vitest run && pnpm test:node && pnpm test:packaged-server",
     "test:node": "node --test \"shared/*.node-test.mjs\"",
     "bench:observation": "node --experimental-strip-types scripts/bench-observation.ts",
     "bench:persistence": "node --experimental-strip-types scripts/bench-persistence.ts",
@@ -52,10 +49,8 @@
     "bench:browser-stream": "node --experimental-strip-types scripts/bench-browser-stream.ts",
     "test:watch": "vitest",
     "test:cua-container": "node scripts/smoke-cua-container.mjs",
-    "check:electron": "node scripts/check-electron.mjs",
     "preview": "vite preview",
     "build:server": "tsc -p tsconfig.server.build.json && node scripts/bundle-server.mjs",
-    "build:speech": "node electron/build-speech-helper.mjs",
     "build:duckdb": "node scripts/prepare-duckdb.mjs",
     "test:packaged-server": "pnpm build:server && node scripts/smoke-packaged-server.mjs"
   },
@@ -77,7 +72,6 @@
     "@novnc/novnc": "1.7.0",
     "@resvg/resvg-js": "2.6.2",
     "@tanstack/react-virtual": "^3.14.13",
-    "@trycua/cua-driver": "0.63.3",
     "ag-grid-community": "36.2.0",
     "ag-grid-react": "36.2.0",
     "ajv": "8.20.0",
@@ -135,9 +129,6 @@
     "@types/ws": "8.18.2",
     "@typescript/typescript6": "^6.0.2",
     "@vitejs/plugin-react": "^4.7.0",
-    "electron": "^43.8.13",
-    "electron-builder": "^26.15.3",
-    "electron-updater": "^6.8.9",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
     "oxlint": "1.80.0",
