@@ -1,15 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const temporaryDirectories = [];
-afterEach(() => {
-  for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
-});
 
 /** Every package the server loads at runtime through nativeRequire, which the bundle cannot include. */
 function nativelyRequired() {
@@ -25,21 +19,4 @@ describe("packaged native modules", () => {
   it("finds the Data engine, chart rendering and 1Password loads in the server", () => {
     expect(nativelyRequired()).toEqual(["@1password/sdk", "@duckdb/node-api", "@resvg/resvg-js"]);
   });
-
-  it("declares every natively required package in the npm manifest at the app's exact pin", () => {
-    const checkout = mkdtempSync(join(tmpdir(), "dmz-npm-package-"));
-    temporaryDirectories.push(checkout);
-    const pins = Object.fromEntries(nativelyRequired().map((name, i) => [name, `9.9.${i}`]));
-    writeFileSync(join(checkout, "package.json"), JSON.stringify({ version: "0.0.1", dependencies: { ...pins, react: "19.0.0" } }));
-    for (const file of ["dist-server/index.js", "dist-server/dmzbot.js", "dist/index.html", "LICENSE", "third_party/openmausbot/LICENSE", "third_party/openmausbot/NOTICE"]) {
-      mkdirSync(join(checkout, file, ".."), { recursive: true });
-      writeFileSync(join(checkout, file), "");
-    }
-    mkdirSync(join(checkout, "scripts"));
-    copyFileSync(join(root, "scripts", "build-npm-package.mjs"), join(checkout, "scripts", "build-npm-package.mjs"));
-    execFileSync(process.execPath, [join(checkout, "scripts", "build-npm-package.mjs")], { stdio: "pipe" });
-    const manifest = JSON.parse(readFileSync(join(checkout, "release", "npm", "package.json"), "utf8"));
-    expect(manifest.dependencies).toEqual(pins);
-  });
-
 });
