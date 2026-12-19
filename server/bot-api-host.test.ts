@@ -18,6 +18,7 @@ vi.mock("./attachments.ts", async (original) => {
   };
 });
 
+import { ownerTestSession, testSession } from "./testing/session.ts";
 import { BotApiManager } from "./bot-api.ts";
 import { deleteAttachment, saveImageUpload } from "./attachments.ts";
 import { BOT_API_DEFAULT_WAIT_MS, createBotApiHost, type BotApiHostDeps, type BotApiTurnOptions } from "./bot-api-host.ts";
@@ -139,7 +140,7 @@ async function harness(script: Script, options: { waitMs?: number; full?: boolea
     });
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   };
-  const auth = (admin: boolean): RequestAuth => ({ kind: "loopback", scopes: admin ? ["admin", "client"] : ["client"] });
+  const auth = (admin: boolean): RequestAuth => (admin ? ownerTestSession() : testSession());
   /** The app's own route, called as index.ts's table would. */
   const app = async (method: string, path: string, body?: unknown, admin = true) => {
     let answered: { status: number; body: Record<string, any> } | undefined;
