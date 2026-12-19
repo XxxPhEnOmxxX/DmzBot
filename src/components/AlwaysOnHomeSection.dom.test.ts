@@ -183,76 +183,23 @@ describe("on the main computer", () => {
     expect(document.querySelector("[role=dialog]")).toBeNull();
   });
 
-  it("once added: how it is doing, Open its bots, and Make … my home in one tap while main offers it, as on the rail", async () => {
+  it("once added: how it is doing and Open its bots", async () => {
     const env = environments([
       { id: "local", name: "This computer", kind: "local" },
       { id: "cloud", name: "My Cloud", kind: "remote", origin: "https://cloud.example.test", home: true },
       { id: "mini", name: "Mac mini", kind: "remote", origin: "http://mini.tail1234.ts.net:8799" },
     ], [{ id: "mini", state: "connected", since: 1, version: "0.1.166", behind: false, install: null }]);
-    const makeHome = vi.fn(async () => ({ started: true }));
-    (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", environments: env, workspaces: { probe: vi.fn(), makeHome, places: vi.fn(async () => ({ places: [], add: {} })), homeOffers: vi.fn(async () => ["mini"]) } };
+    (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", environments: env, workspaces: { probe: vi.fn(), places: vi.fn(async () => ({ places: [], add: {} })) } };
     render(companionState(0));
+    expect($("[data-always-on-steps]"), "a saved server doesn't open the fold by itself").toBeNull();
     await unfold();
-    await vi.waitFor(() => expect($("[data-always-on-move]")).not.toBeNull());
+    await vi.waitFor(() => expect($("[data-always-on-computer=mini]")).not.toBeNull());
     expect($("[data-always-on-computer=cloud]"), "My Cloud is not a computer added by hand").toBeNull();
     await vi.waitFor(() => expect($("[data-always-on-health]")?.textContent).toBe("Online"));
     expect(text()).toContain("Mac mini has its own circle at the left edge of the window");
     expect(text()).toContain("Bots there use its screen, browser and files");
     flushSync(() => $<HTMLButtonElement>("[data-always-on-open]")!.click());
     expect(env.switch).toHaveBeenCalledWith("mini");
-    expect($("[data-always-on-move]")?.textContent).toBe("Make Mac mini my home");
-    expect(text()).toContain("Make Mac mini my home moves this computer's bots, chats, memory and routines there");
-    flushSync(() => $<HTMLButtonElement>("[data-always-on-move]")!.click());
-    const dialog = document.body.querySelector("[role=alertdialog]");
-    expect(dialog?.querySelector("h2")?.textContent, "asks first, as Your computers does").toBe("Make Mac mini my home");
-    expect(dialog?.textContent).toContain("To go back, remove Mac mini from that list");
-    expect(makeHome).not.toHaveBeenCalled();
-    const yes = [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => button.textContent === "Move my bots")!;
-    flushSync(() => yes.click());
-    await vi.waitFor(() => expect(makeHome).toHaveBeenCalledWith("mini"));
-    await vi.waitFor(() => expect(document.body.querySelector("[role=alertdialog]")).toBeNull());
-  });
-
-  it("says main's own words in the question when it can't move there", async () => {
-    const env = environments([{ id: "mini", name: "Mac mini", kind: "remote", origin: "http://mini.tail1234.ts.net:8799" }]);
-    const makeHome = vi.fn(async () => { throw new Error("This server can't be your bots' home."); });
-    (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", environments: env, workspaces: { probe: vi.fn(), makeHome, places: vi.fn(async () => ({ places: [], add: {} })), homeOffers: vi.fn(async () => ["mini"]) } };
-    render(companionState(0));
-    await unfold();
-    await vi.waitFor(() => expect($("[data-always-on-move]")).not.toBeNull());
-    flushSync(() => $<HTMLButtonElement>("[data-always-on-move]")!.click());
-    flushSync(() => [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => button.textContent === "Move my bots")!.click());
-    await vi.waitFor(() => expect(document.body.querySelector("[role=alertdialog] [role=alert]")?.textContent).toBe("This server can't be your bots' home."));
-  });
-
-  it("a server main doesn't offer it for (or no longer, once the move is done): no Make … my home; the fold stays closed until asked", async () => {
-    const env = environments([{ id: "mini", name: "Mac mini", kind: "remote", origin: "http://mini.tail1234.ts.net:8799" }],
-      [{ id: "mini", state: "connected", since: 1, version: "0.1.166", behind: false, install: null }]);
-    let offers = ["mini"];
-    let changed = () => {};
-    const homeOffers = vi.fn(async () => offers);
-    (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", environments: env,
-      workspaces: { probe: vi.fn(), makeHome: vi.fn(), homeOffers, onChanged: (cb: () => void) => { changed = cb; return () => {}; } } };
-    render(companionState(0));
-    await vi.waitFor(() => expect(homeOffers).toHaveBeenCalled());
-    expect($("[data-always-on-steps]"), "a saved server doesn't open the fold by itself").toBeNull();
-    await unfold();
-    await vi.waitFor(() => expect($("[data-always-on-move]")).not.toBeNull());
-    offers = [];
-    changed();
-    await vi.waitFor(() => expect($("[data-always-on-move]")).toBeNull());
-    expect($("[data-always-on-computer=mini]")).not.toBeNull();
-    expect(text()).not.toContain("Make Mac mini my home");
-    expect(text()).toContain("Mac mini has its own circle");
-  });
-
-  it("an older app with no offers to read shows no Make … my home", async () => {
-    const env = environments([{ id: "mini", name: "Mac mini", kind: "remote", origin: "http://mini.tail1234.ts.net:8799" }]);
-    (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", environments: env, workspaces: { probe: vi.fn(), makeHome: vi.fn() } };
-    render(companionState(0));
-    await unfold();
-    await vi.waitFor(() => expect($("[data-always-on-computer=mini]")).not.toBeNull());
-    expect($("[data-always-on-move]")).toBeNull();
   });
 
   it("nothing at all where neither part can run (an older app, or a browser)", () => {

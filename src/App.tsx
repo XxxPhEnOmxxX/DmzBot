@@ -46,7 +46,6 @@ import { CliLoginCard } from "@/components/CliLoginCard";
 import { ExtensionLoginCard } from "@/components/ExtensionLoginCard";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
-import { HomeLine } from "@/components/HomeLine";
 import { useTeamChats } from "@/state/team-chats";
 import { needsYouVersion, useTeamPeopleLoader } from "@/state/team-people";
 import { newChatBot } from "@/state/new-chat";
@@ -401,7 +400,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const strips = <>
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
-    <HomeLine />
     <LazyAppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
     <CliLoginCard />
     <ExtensionLoginCard />
