@@ -245,24 +245,6 @@ describe("the model picker in Simple mode", () => {
     expect(region(menu(used.html), "data-simple-effort-band")).toContain("Manage AI accounts");
   });
 
-  it("keeps a signed-out provider on a paired desktop, where provider settings stay on the host", () => {
-    const localClaude: InstanceInfo = {
-      ...claude(false, [...claudeModels, { id: "ollama::qwen3", label: "qwen3 (Ollama)", custom: true }]),
-      instanceId: "claude-local", displayName: "Claude Local",
-    };
-    fixture.instances = [claude(), signedOutGrok(), localClaude];
-    window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
-    try {
-      const opened = open(bot());
-      expect(group(opened, "grokBuild")!.body).toEqual({ kind: "signIn" });
-      expect(group(opened, "claude-local")!.body).toMatchObject({ kind: "models", signInForOwn: true });
-      expect(menu(opened.html)).toContain(">Grok Build</span>");
-      expect(menu(opened.html)).not.toContain("data-simple-manage");
-    } finally {
-      delete window.ogb;
-    }
-  });
-
   it("keeps a signed-out provider's local models without its own-models sign-in row", () => {
     const withLocal = claude(false, [...claudeModels, { id: "ollama::qwen3", label: "qwen3 (Ollama)", custom: true }]);
     fixture.instances = [codex, withLocal];
@@ -1115,28 +1097,6 @@ describe("every capability of the picker stays reachable", () => {
     const onMissing = open({ ...forBot, modelSelection: { instanceId: "cursor", model: "auto" } });
     expect(group(onMissing, "cursor")?.body.kind).toBe("setUp");
     expect(list(onMissing).current).toMatchObject({ meta: "Setup required", warning: true });
-  });
-
-  it.each([false, true])("on a paired desktop (Advanced: %s), still picks models but leaves provider settings to the host", (advanced) => {
-    fixture.advanced = advanced;
-    fixture.instances = rich();
-    const forBot = followed();
-    window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
-    try {
-      const html = menu(open(forBot).html);
-      expect(html).toContain("Sonnet 5.5");
-      for (const hostOnly of ["data-simple-manage", "Model providers and accounts", "data-model-add-api-keys"]) {
-        expect(html, hostOnly).not.toContain(hostOnly);
-      }
-      // Nothing follows the thinking levels, so no divider hangs under them.
-      if (!advanced) {
-        const band = region(html, "data-simple-effort-band");
-        expect(band).toContain(">X-High</button>");
-        expect(band.lastIndexOf('role="separator"')).toBeLessThan(band.indexOf(">X-High</button>"));
-      }
-    } finally {
-      delete window.ogb;
-    }
   });
 
   it("puts a starred model at the top of the Advanced list as soon as it is starred", () => {

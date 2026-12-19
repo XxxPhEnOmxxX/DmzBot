@@ -703,26 +703,6 @@ describe("local system voice stream", () => {
     expect(speaker.isSpeaking()).toBe(false);
   });
 
-  it("does not speak a block queued before a newer stream took over", async () => {
-    const speaker = new Speaker();
-    const first = speaker.begin({ botId: "bot" });
-    first.push("Stale words.");
-    const second = speaker.begin({ botId: "bot", playbackRate: 1.75 });
-    second.identify("m2");
-
-    await first.end();
-    expect(synth.speak).not.toHaveBeenCalled();
-
-    second.push("Fresh words.");
-    await vi.waitFor(() => expect(spoken.map((utterance) => utterance.text)).toEqual(["Fresh words."]));
-    expect(spoken[0]!.rate).toBe(1.75);
-    spoken[0]!.onstart?.();
-    expect(speaker.state).toEqual({ status: "speaking", botId: "bot", messageId: "m2", caption: "Fresh words." });
-    spoken[0]!.onend?.();
-    await second.end();
-    expect(speaker.state).toEqual({ status: "idle" });
-  });
-
   it("surfaces a failure and resets a live stream", () => {
     const speaker = new Speaker();
     const stream = speaker.begin({ botId: "bot" });

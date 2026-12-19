@@ -3,7 +3,7 @@ import App from "../../src/App";
 import { setAnalyticsEnabled, setEmailGateDone } from "../../src/lib/analytics";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "../../src/lib/interface-mode";
 import { languageChoice, setLanguageChoice } from "../../src/lib/language-preference";
-import { CLOUD_OFFER_NOTICE, STAR_NOTICE } from "../../src/lib/notices";
+import { CLOUD_OFFER_NOTICE } from "../../src/lib/notices";
 import { markSimpleModePromptSeen } from "../../src/lib/simple-mode-prompt";
 import { applySkinChoice, readSkinChoice } from "../../src/lib/skins";
 import "../../src/styles.css";
@@ -30,9 +30,8 @@ const cloudOffer = new URLSearchParams(location.search).get("cloudOffer");
 if (cloudOffer !== "1") localStorage.setItem(CLOUD_OFFER_NOTICE, "1");
 else localStorage.removeItem(CLOUD_OFFER_NOTICE);
 if (cloudOffer) {
-  // Each load is a new launch of the app, with the star card closed before, so nothing but the popup is due.
+  // Each load is a new launch of the app, so nothing but the popup is due.
   sessionStorage.removeItem("dmz.launch.notice");
-  localStorage.setItem(STAR_NOTICE, "1");
   installDesktopStandIn(cloudOffer === "seen" ? [CLOUD_OFFER_NOTICE] : []);
 }
 applySkinChoice(readSkinChoice());

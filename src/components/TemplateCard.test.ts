@@ -204,16 +204,6 @@ describe("a template's chat card", () => {
     } finally { unmount(); }
   });
 
-  it("saves the folder where the person picks on the desktop app", async () => {
-    (window as { ogb?: unknown }).ogb = { pickFolder: async () => "/Users/sam/Desktop" };
-    api.mockResolvedValueOnce({ path: "/Users/sam/Desktop/quill" });
-    const { container, unmount } = render({ ...draft, fallback: "sign_in" });
-    try {
-      button(container, "Save folder…")!.click();
-      await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/share/tpl1/save", { method: "POST", body: JSON.stringify({ path: "/Users/sam/Desktop" }) }));
-      await vi.waitFor(() => expect(container.textContent).toContain("Saved to /Users/sam/Desktop/quill"));
-    } finally { unmount(); }
-  });
 });
 
 describe("a template's details", () => {

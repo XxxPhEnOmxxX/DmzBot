@@ -10,7 +10,7 @@ vi.mock("react", async (original) => ({
 }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.showThreads }));
 
-import { useDesktopNotificationOpens, useExternalChatLinks } from "./use-external-chat-links";
+import { useExternalChatLinks } from "./use-external-chat-links";
 
 const scout: Bot = {
   id: "scout", threadId: "scout-main", name: "Scout", title: "", description: "", notifications: true,
@@ -30,44 +30,6 @@ function render(state: AppState, dispatch: (action: Action) => void) {
 afterEach(() => { vi.unstubAllGlobals(); fixture.effects = []; fixture.link = null; fixture.showThreads = true; });
 
 describe("useExternalChatLinks", () => {
-  it("opens a saved app's link on the apps page, in that app's view", async () => {
-    const { openLocalApp, openLocalAppId } = await import("@/lib/local-apps");
-    openLocalApp(null);
-    let deliver: ((link: string) => void) | undefined;
-    vi.stubGlobal("window", { ogb: { onChatLink: (cb: (link: string) => void) => { deliver = cb; return () => {}; } } });
-    const dispatch = vi.fn();
-    render(loaded, dispatch);
-    deliver!("dmzbot://app/la_AbCdEfGhIjKlMnOp");
-    render(loaded, dispatch);
-    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "showPublishedApps" }]);
-    expect(openLocalAppId()).toBe("la_AbCdEfGhIjKlMnOp");
-    openLocalApp(null);
-  });
-
-  it("holds a link that arrives at launch until the bots have loaded, then opens it once", () => {
-    let deliver: ((link: string) => void) | undefined;
-    const unsubscribe = vi.fn();
-    vi.stubGlobal("window", { ogb: { onChatLink: (cb: (link: string) => void) => { deliver = cb; return unsubscribe; } } });
-    const dispatch = vi.fn();
-
-    const [cleanup] = render(loading, dispatch);
-    expect(cleanup).toBe(unsubscribe);
-    deliver!("dmzbot://bot/scout");
-    render(loading, dispatch);
-    expect(dispatch).not.toHaveBeenCalled();
-
-    render(loaded, dispatch);
-    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
-      { type: "select", id: "scout" },
-      { type: "revealThread", threadId: "scout-main" },
-    ]);
-    expect(fixture.link).toBeNull();
-
-    dispatch.mockClear();
-    render(loaded, dispatch);
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-
   it("closes Settings and the shortcuts list so the linked chat is not left behind them", () => {
     vi.stubGlobal("window", {});
     fixture.link = "dmzbot://bot/scout";
@@ -125,42 +87,6 @@ describe("useExternalChatLinks", () => {
     vi.stubGlobal("window", {});
     const dispatch = vi.fn();
     expect(render(loaded, dispatch)).toEqual([undefined, undefined]);
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-});
-
-describe("useDesktopNotificationOpens", () => {
-  const work = { ...scout, tasks: [...scout.tasks!, { threadId: "scout-work", title: "@CoS · work", createdAt: 2 }] };
-  const ready: AppState = { ...initialState, bots: [work], selectedId: "scout", hydrated: true };
-  const opens = (state: AppState, dispatch: (action: Action) => void) => {
-    fixture.effects = [];
-    useDesktopNotificationOpens(state, dispatch);
-    return fixture.effects.map((effect) => effect());
-  };
-
-  it("holds a click until a page just loaded for it has its bots, then opens that thread once", () => {
-    let deliver: ((target: unknown) => void) | undefined;
-    const unsubscribe = vi.fn();
-    vi.stubGlobal("window", { ogb: { desktopNotifications: { onOpen: (cb: (target: unknown) => void) => { deliver = cb; return unsubscribe; } } } });
-    const dispatch = vi.fn();
-    const [cleanup] = opens(loading, dispatch);
-    expect(cleanup).toBe(unsubscribe);
-    deliver!({ botId: "scout", threadId: "scout-work" });
-    opens(loading, dispatch);
-    expect(dispatch).not.toHaveBeenCalled();
-    opens(ready, dispatch);
-    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
-      { type: "select", id: "scout" },
-      { type: "switchTask", botId: "scout", threadId: "scout-work" },
-      { type: "revealThread", threadId: "scout-work" },
-    ]);
-    expect(fixture.link).toBeNull();
-  });
-
-  it("subscribes to nothing on a browser or an older app", () => {
-    vi.stubGlobal("window", {});
-    const dispatch = vi.fn();
-    expect(opens(ready, dispatch)[0]).toBeUndefined();
     expect(dispatch).not.toHaveBeenCalled();
   });
 });

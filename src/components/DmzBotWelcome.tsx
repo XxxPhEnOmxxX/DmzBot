@@ -60,7 +60,7 @@ export function useDmzBotWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot | 
   // The app tour runs only when Settings starts it; one never taken does not hold this back.
   const touring = tourOpen;
   const onboardingDue = !viewer || welcomeDue(config, {
-    remoteClient: window.ogb?.remoteClient?.active === true, legacyDone: emailGateDone(),
+    remoteClient: false, legacyDone: emailGateDone(),
     hosted: viewer.hosted, canSave: viewer.canSave, cloudHome: viewer.cloudHome,
   });
   const due = Boolean(config) && dmzBotWelcomeDue({ bot, onboardingDue, welcomeOpen, tourOpen: touring })

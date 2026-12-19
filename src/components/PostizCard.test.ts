@@ -29,7 +29,7 @@ let calls: Array<[string, string, unknown]>;
 let refuseKey: Record<string, unknown> | null;
 let host: HTMLDivElement;
 let root: Root;
-let openExternal: ReturnType<typeof vi.fn<(url: string) => Promise<boolean>>>;
+let openExternal: ReturnType<typeof vi.fn<(url: string) => void>>;
 let onConnection: ReturnType<typeof vi.fn<(connected: boolean | null) => void>>;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 8; turn += 1) await Promise.resolve(); });
@@ -78,10 +78,11 @@ beforeEach(() => {
   fixture.api.mockReset();
   fixture.config = {};
   refuseKey = null;
-  openExternal = vi.fn<(url: string) => Promise<boolean>>(async () => true);
+  openExternal = vi.fn<(url: string) => void>();
   onConnection = vi.fn<(connected: boolean | null) => void>();
   window.confirm = vi.fn(() => true);
-  (window as unknown as { ogb: unknown }).ogb = { openExternal };
+  // The tab the click reserves, which the sign-in page then replaces.
+  window.open = (() => ({ closed: false, close: vi.fn(), opener: null, location: { replace: openExternal } })) as unknown as typeof window.open;
 });
 afterEach(async () => {
   await act(async () => root.unmount());

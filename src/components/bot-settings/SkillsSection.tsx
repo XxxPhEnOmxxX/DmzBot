@@ -341,7 +341,7 @@ const SKILL_FOLDER_PROBLEM: Record<SkillFolderProblem, LocaleKey> = {
 export function useSkillImport(botId: string, { refresh, setError }: Pick<ReturnType<typeof useManagedSkills>, "refresh" | "setError">, failure: string) {
   const { request: api, draft } = useBotEditor();
   const bridge = globalThis.window?.ogb;
-  const pick = draft || bridge?.remoteClient?.active ? undefined : bridge?.pickSkillFolder;
+  const pick = draft ? undefined : bridge?.pickSkillFolder;
   const [source, setSource] = useState("");
   const [importing, setImporting] = useState<"url" | "folder" | null>(null);
   const [imported, setImported] = useState<string[] | null>(null);

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { connectAiStep } from "./connect-ai-events";
 import { loadWaitingFor } from "./app-load";
-import { signInGateShown } from "./sign-in-gate";
 
 const ph = vi.hoisted(() => ({
   captured: [] as Array<{ event: string; props: unknown }>,
@@ -68,21 +67,5 @@ describe("the app's load", () => {
     expect(loadWaitingFor({ connected: true, config: null })).toBe("data");
     expect(loadWaitingFor({ connected: true, hydrated: true, config: null })).toBe("settings");
     expect(loadWaitingFor({ connected: true, hydrated: true, config: {} })).toBeNull();
-  });
-});
-
-describe("the sign-in gate", () => {
-  it("is counted on the desktop app's own page only", () => {
-    signInGateShown("signed_out");
-    expect(sent("sign_in_gate")).toEqual([]);
-    vi.stubGlobal("window", { ...globalThis.window, ogb: { environments: {} } });
-    try {
-      signInGateShown("service_trust");
-      signInGateShown("/pair?code=SECRET" as never);
-    } finally {
-      vi.unstubAllGlobals();
-      vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value), removeItem: (key: string) => void store.delete(key) });
-    }
-    expect(sent("sign_in_gate")).toEqual([{ reason: "service_trust" }, { reason: "other" }]);
   });
 });

@@ -21,13 +21,13 @@ export function useSettingsContext(): SettingsContext {
   const places = usePlaces();
   const known = useKnownPlaceCount();
   const ogb = typeof window === "undefined" ? undefined : window.ogb;
-  const client = ogb?.remoteClient?.active === true;
+  const client = false;
   const cloud = config?.cloudHome === true;
   const desktop = Boolean(ogb);
   const here = pageIsThisComputer();
   const home = here || Boolean(ogb?.home);
   const placesShown = known > 1 || (!ogb?.environments && railShown(places));
-  const organization = Boolean(ogb?.organization) && !client;
+  const organization = Boolean(ogb?.organization);
   const environments = Boolean(ogb?.environments);
   const installations = workspacesAvailable(config);
   const skills = skillsLibraryEnabled(config), savedSteps = savedStepsHere(config);
@@ -38,7 +38,7 @@ export function useSettingsContext(): SettingsContext {
     const held = permissions ? effectivePermissions(new Set(permissions)) : null;
     return (permission: Permission) => held ? held.has(permission) : admin;
   }, [permissions, admin]);
-  const storage = useStorageReport({ enabled: can("server.manage") && !client }).status === "ready";
+  const storage = useStorageReport({ enabled: can("server.manage") }).status === "ready";
   return useMemo(() => ({ desktop, here, home, cloud, client, admin, places: placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can }),
     [desktop, here, home, cloud, client, admin, placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can]);
 }
@@ -47,7 +47,7 @@ export function useSettingsContext(): SettingsContext {
 function useKnownPlaceCount(): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
-    const environments = window.ogb?.remoteClient?.active ? undefined : window.ogb?.environments;
+    const environments = window.ogb?.environments;
     if (!environments) return;
     let alive = true;
     void environments.state().then((next) => { if (alive) setCount(next?.environments?.length ?? 0); }).catch(() => {});
@@ -69,7 +69,7 @@ export interface OtherPlace {
 export function useOtherPlaces(page?: string): OtherPlace[] {
   const { places } = usePlaces();
   const [listed, setListed] = useState<OtherPlace[]>([]);
-  const environments = typeof window === "undefined" || window.ogb?.remoteClient?.active ? undefined : window.ogb?.environments;
+  const environments = typeof window === "undefined" ? undefined : window.ogb?.environments;
   useEffect(() => {
     if (!environments || places.length > 0) return;
     let alive = true;
@@ -92,7 +92,7 @@ export function useOtherPlaces(page?: string): OtherPlace[] {
     }));
   }
   // A Cloud's page in the desktop window can't read the rail's list, but This computer is always on it.
-  const openComputer = typeof window === "undefined" || window.ogb?.remoteClient?.active ? undefined : window.ogb?.rail?.openComputer;
+  const openComputer = typeof window === "undefined" ? undefined : window.ogb?.rail?.openComputer;
   if (listed.length === 0 && openComputer && !pageIsThisComputer()) {
     return [{ key: "computer", name: t("rail.thisComputer"), kind: "computer", color: null, open: () => void openComputer(page).catch(() => {}) }];
   }

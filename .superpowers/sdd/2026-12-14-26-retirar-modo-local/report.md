@@ -306,6 +306,10 @@ Critérios de verificação da spec fora da lista de aceite, também com PR:
 | telas que sobraram (CUA/Android do desktop, celular, pareamento, aba App, extensão, meetbot, frota, bot-link, backup) | extensão (#153: avisos de login), meetbot e frota nas rotas (#121, #147), celular nas rotas (#144) | 7-B2 (`PairPage` e `main.tsx`), 7-C2 (as demais) |
 | migração | nenhuma (nada a provar) | registrar como fato |
 
+### 7-C1a, a ponte do desktop sai dos leitores de `src/` (19/12)
+
+Quatro grupos de arquivos sem cruzamento (156 arquivos de produto) deixam de ler `window.ogb`, `remoteClient` e `localDesktopPage`; no navegador esses ramos já eram inertes, então nada muda para quem usa. Antes de cada ramo sair, o caminho web foi provado por teste (cerca de 12 testes novos); os testes que só provavam o desktop saíram e os que chegam a comportamento web foram convertidos (lista no ledger). Saíram também o cartão de estrela (só o desktop local o mostrava), o texto "Updating My Cloud…" e o campo `remote_client` do `app_snapshot` (com `docs/analytics.md` e o mdx). Restam 161 leituras em 67 arquivos, de ações e telas só do desktop, para o 7-C1b e o 7-C2. `SettingsModal.keys.dom.test` falha também na `main` pura. Sem escalada de escopo.
+
 ### PRs da mudança até 19/12 (para o 7-C7 completar)
 
 Passo 1 #54 · passo 2 #58, #59 · passo 3 #76 (3a), #77 (3b), #86 (3c), #109 (3d) · provas de segurança #108 · paridade #135 · 4a: #110 (módulos), #117 (auth do turno), #121 (lote A), #130 (lote C), #131 (lote B), #144 (lote D), #147 (lote E) · 4b.0 #143 (+ achados #145 e #146) · CI dos testes de tela #149 · planos e decisões #103, #123, #128 · em aberto: #150 (passo 6, primeira parte), #151 (passo 5), #152 e #153 (passo 7, ondas 1 e 2); 4b (`p4b1`, `p4b-par`) e 6c1/6c2 ainda sem PR.

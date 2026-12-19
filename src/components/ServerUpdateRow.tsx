@@ -15,12 +15,6 @@ import { sameFields, useStoreSelector } from "@/state/store-select";
 const STATUS = "/api/updates/server";
 const POLL_MS = 4_000;
 
-/** This desktop app's version when the window shows a server from the Server menu that may ask for the app's update. */
-function askableAppVersion(): string | null {
-  const ogb = typeof window === "undefined" ? undefined : window.ogb;
-  return ogb?.app?.ownPage === false && ogb.appUpdate && ogb.app.version ? ogb.app.version : null;
-}
-
 const settled = (status: ServerUpdateStatus | null) => status?.run?.outcome !== "requested" && status?.run?.outcome !== "running";
 
 /** The check every session may read, the admin's button state, and the press. While the server restarts the page's
@@ -116,7 +110,7 @@ export function useServerUpdate() {
   }, []);
 
   const waitedMs = waitingSince === null ? 0 : Math.max(0, now - waitingSince);
-  const view: ServerUpdateView = serverUpdateView({ check, status, app: askableAppVersion(), checking, failed, pressed, appAnswer, waitedMs });
+  const view: ServerUpdateView = serverUpdateView({ check, status, app: null, checking, failed, pressed, appAnswer, waitedMs });
   return { check, status, view: problem ? { ...view, note: problem, noteTone: "danger" as const } : view, load, readStatus, updateServer, updateApp };
 }
 

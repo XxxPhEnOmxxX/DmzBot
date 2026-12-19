@@ -961,7 +961,7 @@ export function LocalComputerSection({ privateOnly = false }: { privateOnly?: bo
     return next;
   };
 
-  const confirmAction = (message: string) => window.ogb?.confirm ? window.ogb.confirm(message) : window.confirm(message);
+  const confirmAction = (message: string) => window.confirm(message);
 
   const act = async (action: Action) => {
     if (pending !== null || actionController.current) return;

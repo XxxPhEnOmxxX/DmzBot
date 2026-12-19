@@ -71,7 +71,7 @@ function writeLegacy(text: string): boolean {
   }
 }
 
-/** Web Clipboard API, then the desktop bridge, then legacy execCommand (insecure-context mobile). Never throws. */
+/** Web Clipboard API, then legacy execCommand (insecure-context mobile). Never throws. */
 export async function copyText(content: string | Promise<string>): Promise<CopyResult> {
   if (typeof content === "string" && !content.trim()) return "empty";
   if (await writeWeb(content)) return "copied";
@@ -82,10 +82,6 @@ export async function copyText(content: string | Promise<string>): Promise<CopyR
     return "failed";
   }
   if (!text.trim()) return "empty";
-  try {
-    if (typeof window !== "undefined" && (await window.ogb?.copyText?.(text)) === true) return "copied";
-  } catch {
-  }
   return writeLegacy(text) ? "copied" : "failed";
 }
 

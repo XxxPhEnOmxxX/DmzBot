@@ -21,7 +21,6 @@ export function ImportDialog({ initialUrl, onClose, onAdded }: { initialUrl?: st
   const folderInput = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const fieldId = useId();
-  const pick = window.ogb?.remoteClient?.active ? undefined : window.ogb?.pickFolder;
 
   const preview = async (next: ImportSource) => {
     setBusy("preview");
@@ -42,11 +41,7 @@ export function ImportDialog({ initialUrl, onClose, onAdded }: { initialUrl?: st
     if (initialUrl?.trim()) void previewRef.current({ url: initialUrl.trim() });
   }, [initialUrl]);
 
-  const chooseFolder = async () => {
-    if (!pick) return folderInput.current?.click();
-    const path = await pick();
-    if (path) await preview({ path });
-  };
+  const chooseFolder = () => folderInput.current?.click();
 
   const add = async () => {
     if (!source || busy) return;

@@ -2587,3 +2587,280 @@ Branch `dev/2026-12-14-26-p7b3`, saída da `main` `f9077792af` (depois do #166).
   - `docs/mcp-server.md` e `docs/browser-packaging.md` ainda falam de "packaged desktop builds"/companion: 7.7.
   - `docs/voice-mode.md` e `docs/analytics.md` ainda citam vozes do Mac e desktop; o README ainda os linka.
   - Dúvidas a confirmar no código: a frase do OpenCode sobre chave de ambiente "só onde o ambiente é de uma pessoa" em `self-hosting.md`; se "Admin activity" grava sempre no modo servidor (`server/index.ts:964`); se um processo fora do contêiner alcança `/api/internal/*` pelo proxy (bridge `DMZ_HARNESS_URL`); menções a "DmzBot Cloud" em usage/quota; "the Cloud VM runner" nos gatilhos do README.
+
+## 7-C1a, desenho (19/12, etapa 1 só leitura, base `origin/main` `0218c391ef`)
+
+**Medido.** 176 arquivos de produto em `src/` leem `window.ogb`, `remoteClient` ou `localDesktopPage` (sem testes, prévias e `src/types`); 3 deles são catálogo (`locales/*.json`, texto) e 1 é `src/pair/PairPage.tsx` (sai com o #164), então **172 de código**. 188 arquivos de teste citam `ogb`. Por pasta: `components` 91, `lib` 46, `onboarding` 5, `settings` 4, `bot-settings` 4, `settings/pages` 3, `src` raiz 3, `state` 2, `hooks` 2, `keys` 2, `browser` 2, e 1 em cada: `lib/theme`, `identity`, `room-feed`, `published-apps`, `github`, `automations`, `app`, `announcements`.
+
+**O que se lê.** `remoteClient?.active` (90 leituras: ramo "este é um cliente do desktop pareado", sempre falso no navegador); chaves da ponte do desktop, as de maior uso: `setCredential` 14, `platform` 14, `updater` 12, `openExternal` 12, `desktopViewer` 11, `workspaces` 8, `environments` 8, `pickFolder` 7, `desktopWorkspace` 7, `organization` 6, `rail` 5, `permOpenSettings` 5, `approvals` 5, e uma cauda de 30 chaves de 1 a 4 leituras. No navegador `window.ogb` não existe; todo ramo guardado por ele já é inerte, então a retirada é: o ramo do desktop sai, fica o caminho da web, sem mudança para quem usa.
+
+**Cruzamento com o passo 6.** A branch `passo-6e` (6.8, ainda sem PR) só mexe em testes e scripts; **nenhum arquivo de produto de `src/` em comum** com a lista acima (comparado com `git diff --name-only origin/main...dev/2026-12-14-26-passo-6e`); toca em `scripts/testing/electron-import-ratchet`, `ui-e2e-ratchet` e três testes de `src` (`DevicesPage.dom`, `notices`, `share-access`), que o 7-C1a não edita. O 6.9 (`git rm electron/`) ainda vai tocar `ogb.d.ts` e os leitores dos módulos movidos: esses ficam no 7-C1b, depois dele. Refazer a comparação na hora de começar.
+
+**Divisão em subagentes (arquivos disjuntos, um commit por pasta, cada um compila):**
+- A `src/lib` (46) + `src/lib/theme` + `src/hooks` + `src/state` + `src` raiz (3: `main`, `App` e vizinhos).
+- B `src/components/*.tsx` soltos, metade A–L (≈46).
+- C `src/components/*.tsx` soltos, metade M–Z (≈45).
+- D subpastas: `onboarding`, `settings`, `settings/pages`, `bot-settings`, `keys`, `browser`, `room-feed`, `published-apps`, `github`, `automations`, `app`, `announcements`, `identity` (≈25).
+
+**Fica fora do 7-C1a** (vai ao 7-C1b, depois do 6.9): `src/types/ogb.d.ts` e `desktop-bridge.d.ts`, `lib/desktop.ts`, `lib/remote-desktop.ts`, `askResetBridge`, e o que o 6 ainda mexer. Sai do 7-C1a também o que seria 7-C2 (as telas inteiras do celular, CUA/Android, backup e Tailnet): se um arquivo é só um ramo de desktop, o 7-C1a tira o ramo e deixa a tela para o 7-C2.
+
+**Regra para cada leitura.** (1) `remoteClient?.active` e `window.ogb?.x` em condição: a condição some e fica o ramo do navegador. (2) Leitura que devolve valor (`platform`, `app`, `getCapabilities`): o valor do navegador vira constante só onde já era o resultado sem ponte. (3) Chamada de efeito (`openExternal`, `setCredential`, `pickFolder`): se o ramo do navegador faz outra coisa, fica ela; se só o desktop fazia, a ação e o botão saem, e o executor pára e pergunta se isso mudar o que alguém vê. (4) Testes: o que monta a ponte para provar o ramo do desktop sai; o resto roda sem ponte (já é o caso da web). (5) Nada de texto novo e nenhuma chave de catálogo mexida (chaves órfãs são do 7-C4).
+
+**Prova.** `typecheck`; testes dos arquivos tocados e dos que os importam, pela trava e com `--maxWorkers=2`; catracas `file-size`, `layer-import`, `store-read`, e a `electron-import-ratchet` verde; conferência em tela, no fim do passo, com a fixture do modo servidor. Medir antes e depois: `git grep -c` dos três nomes, que cai a zero fora do que o 7-C1b leva.
+
+**Risco para quem usa.** Nenhum esperado (ramos inertes no navegador); o risco real é um leitor que usa a ponte para algo que o navegador também precisa (por exemplo `openExternal` com fallback). A regra 3 cobre isso.
+
+**Não verificado.** A divisão por metades A–L e M–Z é estimativa (a contagem exata por arquivo sai na execução); a lista de `ogb.d.ts` que o 6.9 deixa.
+
+### 7-C1a aceito com três condições (Chefe, 19/12)
+1. Onde a ponte e o caminho web fazem a mesma coisa por vias diferentes (`setCredential`, `openExternal`, cópia, download), o caminho web fica provado por teste **antes** de o ramo do desktop sair; sem teste, escreve-se um que passe hoje.
+2. Nos 188 testes que citam `ogb`: o que só monta `window.ogb` para provar o ramo do desktop sai; o que monta `ogb` para chegar a um comportamento web é convertido. Mesma lista apagado/convertido do 7-B2a.
+3. Quando sumir botão ou ação, o executor registra a pergunta numa lista única (sem parar o resto) e ela vai ao Chefe de uma vez.
+Código começa da `main` depois do #164; refazer a comparação com a `passo-6e` e o 6.9 nessa hora.
+
+
+### 7-C1a, lista única de perguntas (19/12; grupos A–D; em todas o código ficou como estava)
+
+#### Grupo A
+# Perguntas do grupo A (7-C1a) — código deixado como estava
+
+1. src/lib/reveal-host-path.ts:12-13 (`revealBridge`, lido por ChatMarkdown.tsx, OutsideWorkspacePreview.tsx e outside-workspace-probe.ts): "Show in folder" (revealInFolder) só existia no desktop. Some o botão/ação de revelar o arquivo na pasta e o texto attach.revealMissing/revealFailed. Quem vê hoje: só usuário do desktop; no navegador já é inerte (revealBridge devolve undefined). Leitura mantida.
+2. src/lib/place-chat.ts:33 (`bridge`, usado em 60, 150, 216): módulo inteiro é "My Cloud junto com este computador" (placesTogether), tela inteira do desktop (7-C2). Sem a ponte, openPlaceBot cai em `there()` e o resto do módulo vira código morto. Testes place-chat.dom.test.ts e place-chat-live.test.ts montam ogb.placesTogether. Leitura mantida. (src/lib/places-together.ts:8 tem a mesma leitura e não está na lista do grupo A.)
+3. src/lib/room-panel.ts:54-59 (`simpleRoomHeader({ remoteClient })`) : parâmetro, não leitura da ponte; os chamadores GroupView.tsx:376 e RoomFeedView.tsx:77 estão fora da lista. Remover o parâmetro depende de quem fica com esses dois (e de ChatView.simple-only.test.ts:81-82, room-panel.test.ts:40-46). Mantido.
+4. src/lib/corner-popup.ts:11: `welcomeDue(..., { remoteClient: false, ... })` é literal para a assinatura de welcomeDue (components/onboarding), fora da lista. Mantido; some quando welcomeDue perder o campo.
+5. src/lib/usage-snapshot.ts (linhas 34, 151, 169, 230): campo `remote_client` enviado ao PostHog em app_snapshot (sempre false agora) e `platform: "desktop"`. Não lê a ponte; apagar muda o contrato de análise. Decisão: remover `remote_client`/`remoteClient` do snapshot (e do teste usage-snapshot.test.ts:198)? Mantido.
+6. src/lib/call-presence.ts: `useReportCallPresence()` ficou vazio (só reportava a chamada ao desktop). Chamador em src/components/LiveCallHost.tsx:26 (+ mock em LiveCallHost.dom.test.ts:15) está fora da lista; apagar o hook e o chamador é do grupo dono do LiveCallHost.
+7. src/lib/app-loading.ts: `updating` (texto "Updating My Cloud…", chave app.loading.updating) só o desktop ligava; agora o default é false e o texto não aparece mais. Chave órfã é do 7-C4. Confirmar que o texto pode sumir.
+8. src/lib/local-app-install.ts: virou módulo inerte (estado sempre null; install lança "unavailable"). Os botões Install/Uninstall/Add to Desktop já não apareciam no navegador. Os componentes LocalAppCard/LocalAppView/LocalAppsSection e LocalApps.test.ts (12 casos "an installed app's icon on the Desktop" quebram) são de outro grupo.
+9. src/lib/analytics.ts: analyticsSurface() agora devolve sempre "server" (tipo "local"|"server" mantido); src/lib/sign-in-gate.ts:9 (`!== "local"` retorna) fica morto. Fora da lista.
+10. src/lib/window-prefs.ts: as prefs appearance.showComputers, appearance.windowFrame, general.openAtLogin e general.talkShortcut ficaram `read/write` inertes (como já era appearance.sidebarColor). Remover as chaves exige mudar WindowPrefId (shared) e o servidor.
+11. src/lib/local-voice.ts: localSystemVoicesAvailable() devolve false; o restante do módulo (listLocalSystemVoices etc.) e VoiceSettings.tsx:74 ficam mortos. Fora da lista.
+12. src/lib/setup-import.ts: localSetupImport(_hosted) devolve false; passo "ver a configuração deste computador" do welcome nunca roda no navegador (já era assim).
+
+#### Grupo B
+# Perguntas do grupo B (7-C1a): ramos que só o desktop fazia, deixados como estão
+
+Critério: ação de efeito (ou texto/botão visível) que SÓ existe com a ponte `window.ogb` do desktop e não tem caminho web.
+O código desses pontos ficou intocado; só se tirou o que era condição pura (`remoteClient`, `localDesktopPage`, `platform`, `app`).
+
+1. src/components/AndroidDevicePanel.tsx:30 e :87 (`window.ogb?.androidDevice`) - painel do celular por USB direto no desktop
+   (captura de quadro `bridge.frame`, toque, tecla, rolagem `bridge.input`). Some: a tela de controle do celular plugado no
+   computador do desktop. Quem vê hoje: usuário do desktop com celular por USB. No navegador `bridge` é sempre indefinido: o
+   ramo `serverPhones` (servidor lista os celulares) segue. Decisão pedida: apagar o ramo `!serverPhones` inteiro (frame/input,
+   ~150 linhas) junto com a retirada do desktop (7-C2)?
+2. src/components/AppSettingsRows.tsx:27 e :86 (`window.ogb?.updater`) - linhas "Atualizações" e "Atualizar automaticamente".
+   Hoje só aparecem no desktop (no navegador devolvem null). Some: as duas linhas e os botões de baixar/instalar/verificar.
+   Quem vê: usuário do desktop. Decisão pedida: apagar os dois componentes (e quem os usa) agora ou em 7-C2?
+3. src/components/BrowserPanel.tsx:67 e :386 (`window.ogb?.browserPane`) - modo "painel nativo" do navegador do bot (o
+   desktop desenha o navegador sobre a página: `bridge.show`, posição, visibilidade). Some: o modo pane e o fluxo de
+   `followBounds`. Quem vê: usuário do desktop com `browserEngine.pane`. Apagar `paneMode` e o efeito agora?
+4. src/components/ComputerPanel.tsx:347, :777, :782, :909, :1392, :1528 (`desktopViewer`, `screenFrame`, `permOpenSettings`,
+   `desktopWorkspace`) - janela de visualização nativa do desktop, captura da tela local pelo preload, botão "Abrir
+   Ajustes" (permissão de tela do macOS) e botão do espaço de trabalho da VM local. Some: esses quatro controles/efeitos.
+   Quem vê: usuário do desktop (computador local, VM local). Tela inteira do desktop, parece 7-C2.
+5. src/components/LocalVmWorkspace.tsx:199, :208, :302, :508, :560, :607 (`desktopWorkspace`) - espaço de trabalho da VM
+   local aberto no desktop (abrir, fechar, redimensionar, iniciar). Arquivo inteiro é tela do desktop; só faz sentido em 7-C2.
+6. src/components/DiagnosticsRow.tsx:17-48 (`exportDiagnostics`, `openLogsFolder`) - linha "Diagnósticos": exportar pacote e
+   abrir pasta de logs. Hoje só o desktop mostra os botões (no navegador mostra só o texto de que os logs não estão ao
+   alcance). Some: os dois botões e a mensagem de sucesso/erro. Quem vê: usuário do desktop. O que fica no navegador: só o
+   subtítulo. Apagar a linha toda, ou deixar só o texto?
+7. src/components/EngineSetup.tsx:46 e :76 (`openInstallTerminal`) - botão "Abrir no terminal" do comando de instalação do
+   motor (o preload abre um terminal). No navegador `serverTerminal()` já é falso e fica "Copiar". Some: o botão de terminal.
+   Quem vê: usuário do desktop. Tirei só `remoteClient`; o resto ficou.
+8. src/components/HandoffSuggestion.tsx:73 (`browserCookies`) - oferta "importar a entrada do seu navegador" (cookies da
+   sessão do Chrome do usuário para o navegador do bot). No navegador `bridge` é indefinido e nunca oferece. Some: a
+   oferta de importar cookies. Quem vê: usuário do desktop. Apagar o hook inteiro (`useSignInImport` devolve sempre null)?
+9. src/components/LinuxLocalControl.tsx:42 e :53 (`localControl`) - botões "Ligar/Desligar/Tentar de novo" do controle local
+   no Linux (a ação chama o main do desktop). Componente inteiro é do desktop; no navegador `run` retorna sem fazer nada.
+10. src/components/LocalScreenPreview.tsx:61 e :72 (`beginScreenPreviewIntent`) - pré-visualização da tela local por
+    `getDisplayMedia` com intenção registrada pelo main. No navegador cai em "indisponível". Tela inteira do desktop (7-C2).
+11. src/components/AppNotices.tsx:52, :54, :62 (`desktopNotices`, `organization`) - avisos guardados pelo main do desktop e
+    estado da organização do desktop. Tirei só `remoteClient`/`localDesktopPage`. Consequência já aplicada: `localDesktop`
+    virou falso, então o cartão de estrela (`StarCard`, `STAR_NOTICE`) nunca mais aparece (antes só no desktop local
+    sem marca). O cartão e a entrada `[STAR_NOTICE]: false` ficaram no código; as chaves `star.*` ficam para o 7-C4.
+    Decisão pedida: apagar `StarCard`, `desktopNotices`, `organization` e a constante `STAR_NOTICE` (em `@/lib/notices`) agora?
+12. src/components/ChatMarkdown.tsx:392 (`revealInFolder`) - menu "Mostrar na pasta" de arquivo da mensagem e o aviso de
+    prévia que espera a sondagem do desktop. No navegador `revealHere` já é falso. Some: o item de menu e a sondagem. Quem
+    vê: usuário do desktop. Tirei só `remoteClient`.
+13. src/components/HtmlFilePreview.tsx:78 (`openHtmlInBrowser`) - botão "Abrir no navegador" da prévia de HTML. No
+    navegador `htmlBrowserBridge()` devolve indefinido. Some: o botão. Quem vê: usuário do desktop. Tirei só `remoteClient`.
+14. src/components/ComposerAttachments.tsx:`pathForFile` - virou constante "" (o navegador não sabe o caminho do arquivo).
+    Efeito: no desktop o chat anexava o caminho local do arquivo arrastado; isso some. Decisão tomada por ser leitura de
+    valor com resultado igual no navegador (regra 2), mas anoto por ser visível a quem usava no desktop: arrastar arquivo
+    local passa a anexar sempre pelo upload.
+15. src/components/computer-takeover.ts: removidos os ramos `desktopViewer`/`openExternal` de `openProviderDesktop`
+    (caminho web provado pelos testes existentes) e `recordViewerLease`/`forgetViewerLease`. `viewerClosedRelease` ficou
+    porque `src/App.tsx:374` (fora do grupo B) a usa; ele só lê uma chave que ninguém mais grava, então vira inerte. Os
+    parâmetros `botId` e `title` de `openProviderDesktop` ficaram no tipo (os chamadores, fora do B, ainda passam) mas não
+    são mais lidos.
+
+#### Grupo C
+# Perguntas do grupo C (7-C1a) — código deixado como está, sem decisão
+
+Em todos os pontos abaixo o navegador não faz nada (ou faz outra coisa) quando a ponte não existe; só o desktop via/fazia a ação.
+Quem vê hoje: só quem usa o desktop (no navegador o componente devolve null, o botão não existe ou a ação é no-op), salvo onde indicado.
+A leitura de `remoteClient` foi tirada de todos esses arquivos; ficou só a leitura da ponte própria do desktop.
+
+## A. Componentes que só existem para o desktop (provável 7-C2)
+- src/components/MacCuaRecoveryActions.tsx:19,23,32,47 (permOpenSettings, relaunch): botões "abrir Ajustes" e "reiniciar" da permissão do Mac. Navegador: null.
+- src/components/MacLocalControl.tsx:21,42 (permOpenSettings, localControl.retry): aviso de controle local do Mac. Navegador: null (platform != darwin).
+- src/components/WindowsLocalControl.tsx:19 (localControl.retry): aviso do controle de tela no Windows. Navegador: null.
+- src/components/OpenAtLoginRow.tsx:8 (openAtLogin): linha "abrir ao entrar". Navegador: null.
+- src/components/OpenSystemSettings.tsx:6 (permOpenSettings): botão "Abrir Ajustes do Sistema" ao lado de permissão de microfone/fala negada. Navegador: não aparece.
+- src/components/WindowCaptionButtons.tsx:12,26 (windowControls): botões minimizar/maximizar/fechar. Navegador: botões sem efeito (o componente só é montado com moldura do desktop).
+- src/components/WindowPlaceTitle.tsx:12 (workspaces): título do "lugar" da janela. Navegador: span vazio.
+- src/components/UpdateBanner.tsx:52,58 e src/components/UpdateIndicator.tsx:161 e src/components/SidebarProfileMenu.tsx:153 (useUpdateItem, updater): atualizador do app. Navegador: nada (a linha de atualização do servidor, useServerUpdateItem, ficou ligada com `true`).
+- src/components/ServerUpdateRow.tsx:106 (updateApp -> appUpdate.request): pedir a atualização do app a partir da janela de outro servidor. A leitura `askableAppVersion()` virou `app: null` (sempre null no navegador); `updateApp` ficou porque quem chama está fora da lista.
+- src/components/RemoteAccessCheck.tsx:93 (workspaces.tailscalePeers): checa se o computador está online na rede privada. Navegador: sem resposta, a linha não aparece.
+- src/components/SavedKeysReset.tsx:28 (credentialStore.reset): botão "Redefinir chaves salvas". Navegador: não aparece (savedKeysUnreadable é falso).
+- src/components/RevealOriginalMenu.tsx:17,33,74 (revealInFolder, openFolder, platform): menu "mostrar original no Finder/Explorer". Navegador: sem menu.
+- src/components/Sidebar.tsx:996 (onPackageInstall): abre o importador ao instalar um pacote pelo protocolo do app. Navegador: nada.
+- src/components/TriggersPage.tsx:264 (routines.wakeState): barra "manter o Mac acordado antes da rotina". Navegador: nada.
+- src/components/viewer-pill-host.tsx:45,50 (browserPane.hold): segura/solta a aba do navegador embutido. Navegador: nada.
+
+## B. Aqui o navegador mostra OUTRA coisa e o desktop mostra uma ação a mais (decidir se a ação do desktop sai)
+- src/components/WorkspaceBackupRecovery.tsx:40 (relaunch): no desktop, texto "backup.restartDesktop" + botão de reiniciar o app; no navegador, texto "backup.restart" + botão "tentar de novo". Só o ramo do desktop some se a ponte sair.
+- src/components/publish-template.tsx:38 (pickFolder): no desktop, a escolha "Salvar em pasta" (key "save") aparece junto de comunidade/repositório/baixar; no navegador são 3 escolhas. Quem vê hoje: só o desktop.
+- src/components/remote-desktop-panel.tsx:122,201 (desktopViewer): visualizador da área de trabalho remota em janela própria. No navegador o clique lança o erro "remoteDesktop.viewerUnavailable" (visto por quem usa a web).
+
+## C. Props vindas de arquivo fora da lista (GroupView.tsx)
+- src/components/RoomBulletin.tsx:41,64-71 e src/components/RoomHeader.tsx:153,164,183,283-285: recebem `remoteClient: boolean` como prop de GroupView.tsx:376,467,501 (fora do meu grupo). Intocados; quando o dono de GroupView sair do `remoteClient`, a prop e os ramos `remoteClient` saem juntos (no navegador é sempre false). Testes: src/components/RoomHeader.test.ts (usa remoteClient na prop).
+
+## D. Efeito colateral em testes de arquivos de OUTROS grupos (ver testes-C.md)
+- Ver a seção "Quebras fora do meu grupo" em testes-C.md, se houver.
+
+## Chaves de catálogo que ficaram órfãs (para o 7-C4; nenhuma foi tocada)
+noEngines.remote.title, noEngines.remote.body, connectors.setupNeededRemote, chat.secret.remoteClient, phone.pair.localNetworkHint, routines.scheduleNote.local, room.folder.choose, settings.updates.checkFrom (confirmar com i18n:check), possivelmente sidebar.new.
+
+#### Grupo D
+# Perguntas do grupo D (7-C1a): ações que só o desktop fazia; o código ficou como estava
+
+1. src/components/onboarding/WelcomeFlow.tsx:17-21 (`nameFromComputer`, `desktopProfile.systemName`): na primeira execução o desktop preenche o nome do perfil com o da conta do computador. Some: o nome pré-preenchido. Quem vê hoje: quem abre o desktop pela primeira vez (navegador: nunca, o ramo já retorna antes).
+2. src/components/bot-settings/AccessSection.tsx:52,67 (`pickFolder`, em `useWorkingFolder`; consumido também por bot-panel/pages.tsx e RoomWorkingFolder.tsx): botão "Escolher pasta" e o campo só-leitura com o caminho; no navegador fica o formulário de texto. Some: o seletor de pasta. Quem vê: usuário do desktop.
+3. src/components/bot-settings/SkillsSection.tsx:343-344 (`pickSkillFolder`): botão "importar de uma pasta" das skills. Some: o botão. Quem vê: usuário do desktop sem rascunho de bot. (Só tirei o `remoteClient` da condição.)
+4. src/components/browser/CookieImportDialog.tsx:72,87 e cookie-import.tsx:18 (`browserCookies`): importar cookies dos navegadores instalados no computador. Some: o botão/diálogo de importação (cookie-import.tsx só o oferece com a ponte). Quem vê: usuário do desktop com o motor de navegador que permite importar.
+5. src/components/published-apps/LocalAppsSection.tsx:37 (`localApps.openWindow`): abrir um app local em janela própria. Some: a ação de abrir em janela. Quem vê: usuário do desktop.
+6. src/components/settings/SettingsNav.tsx:259 (`workspaces.settingsPlaces`): o seletor de lugares (PlaceSwitch) do menu de Configurações. Some: o seletor. Quem vê: desktop com mais de um lugar. (Só tirei o `remoteClient`.)
+7. src/components/settings/SettingsWindow.tsx:80 (`onOpenAppSettings`): o menu nativo "Preferências" limpa a busca e abre as Configurações. Some: esse atalho do menu nativo. Quem vê: desktop.
+8. src/components/settings/pages/AppPages.tsx:41,66,93 (`updater`, `exportDiagnostics`, `openAtLogin`): linhas de atualização automática, exportar diagnóstico e abrir ao iniciar a sessão (e as versões inertes delas). Somem as linhas. Quem vê: desktop (todo o bloco está sob `ctx.desktop`).
+9. src/components/settings/pages/DevicesPage.tsx:198,211,238 (`environments.switch/retry/forget`, `serverInstall.reconnect/uninstall`): trocar de lugar, repetir, esquecer, reconectar e desinstalar servidor instalado; também liga `canShare`. Somem essas ações da página Dispositivos. Quem vê: desktop. (Só tirei `platform`, que virou indefinido.)
+10. src/components/settings/pages/OverviewPage.tsx:63,65 (`updater`): no desktop com atualizador, a Visão geral mostra só a linha da sandbox em vez do bloco de versão do servidor. Some: esse bloco para o desktop. Os dois pontos são uma decisão só; se o desktop sai, a linha 65 sai e a 63 perde `&& !window.ogb?.updater`.
+11. src/components/settings/settings-context.ts:49,71,87,94 (`environments`, `workspaces.open`, `rail.openComputer`): lista de lugares do desktop e abrir/ trocar para eles em `useOtherPlaces`/`useKnownPlaceCount`. Some: os outros lugares listados no menu de Configurações. Quem vê: desktop. Os campos `desktop`, `home`, `organization`, `environments` e `placesShown` de `useSettingsContext` (linhas 23-30) ficaram: decidem quais páginas e grupos o desktop vê, é a tela inteira do desktop (7-C2); só `client` virou falso. Constantes nesses campos quebram ~10 testes de SettingsWindow.test.ts, que montam o desktop como página padrão.
+
+### 7-C1a, testes apagados/convertidos (19/12)
+
+#### Grupo A
+# Testes do grupo A (7-C1a)
+
+- src/lib/analytics.desktop-wire.test.ts: APAGADO. Provava o posthog-js real numa página do desktop (user agent do app, opt_out_useragent_filter); só desktop.
+- src/lib/analytics.test.ts: caso convertido (tirada a asserção `analyticsSurface() === "local"` com ogb.environments; o caso "server" fica).
+- src/lib/app-links.test.ts: describe "opening a link from the desktop app" APAGADO (3 casos: openExternal do desktop com código único). Fica o caminho do navegador (window.open filtrado), já provado. Mock de @/state/api removido (sem uso).
+- src/lib/app-loading.test.ts: caso apagado "learns from the desktop app that the window reloaded..." (ogb.home.updating).
+- src/lib/call-presence.test.ts: caso apagado "tells main when a call starts and ends" (ogb.callActive); fica callInProgress.
+- src/lib/connector-oauth.test.ts: 3 casos apagados ("keeps Electron external opening", "opens straight to the page from a remote server's page in the desktop app", "says the page did not open when the desktop app refuses it"); só montavam ogb.
+- src/lib/copy-text.test.ts: apagados "falls back to the Electron bridge", "falls back to the bridge when navigator.clipboard is absent", "reports failure when the bridge declines or throws", "prefers the desktop bridge over the legacy path" e "times out and uses the bridge"; convertidos os demais (setEnv sem ponte; "second click"/"keeps the settled outcome" passam a esperar "failed" depois do timeout).
+- src/lib/language-preference.test.ts: describe "app language in the desktop app" APAGADO (6 casos de desktopLanguage); os do navegador ficam.
+- src/lib/live-call-media.test.ts: apagados "asks the desktop app through permStatus..." e "treats a desktop app that cannot answer..." (ogb.permStatus); beforeEach sem ogb.speechStop (convertido).
+- src/lib/local-voice.test.ts: apagado "defaults a paired Mac to its local installed voices"; "never offers Mac voices on a Windows client" virou "offers no local voices in a browser"; "keeps engine and per-agent voice choices" convertido (sem ogb).
+- src/lib/new-bot.test.ts: caso apagado "from a paired device, sends one request" (remoteClient.active).
+- src/lib/notify.test.ts: describe "on the desktop app, where main shows the banner..." APAGADO (5 casos de desktopNotifications.show); o caminho do navegador tem os casos próprios.
+- src/lib/phone-pairing.test.ts: "pairs with this computer only in the desktop app's own window", "pairs with the Cloud wherever..." e "reads the window's bridges" substituídos por um caso do navegador (server/cloud); phonePairingTarget removido junto.
+- src/lib/saved-keys-reset.test.ts: reescrito (um caso: false numa página); os de credentialStore eram do desktop.
+- src/lib/setup-import.test.ts: caso "looks only from the desktop app's own window" trocado por "looks nowhere from a browser".
+- src/lib/sidebar-fold.test.ts: casos de remoteClient apagados (a field some).
+- src/lib/software-rendering.test.ts: APAGADO com o arquivo (só o desktop sem GPU liga o atributo).
+- src/lib/speech.test.ts: apagado "is the desktop app's helper everywhere else"; convertidos os de Windows/DeepSeek/Scribe que montavam ogb.speechStart (agora sem ogb; onde esperavam a ponte do desktop esperam undefined).
+- src/lib/theme/runtime.dom.test.ts: caso apagado "tells the window's rail how the page looks" (ogb.rail.showLook).
+- src/lib/use-owner-or-admin.test.ts: caso apagado "shows owner controls on a paired desktop" (remoteClient.active).
+- src/lib/window-prefs.test.ts: caso apagado "reads and switches a remote route through the companion bridge" (ogb.companion).
+- src/local-app-window.test.ts: caso apagado "hands Go to chat to the main window as a chat link" (ogb.localApps.openChat).
+- src/hooks/use-external-chat-links.test.ts: apagados os 2 casos de onChatLink e o describe useDesktopNotificationOpens (2 casos).
+- src/hooks/use-usage-snapshot.test.ts: apagados "asks the desktop app's own window for paired phones" e "asks nothing of the desktop app as a remote client".
+- src/components/language-switch.render.test.ts (de outro arquivo, só a chamada usePageLanguage(…, true) -> sem o 2º argumento): ajuste mínimo.
+- Novos (commits à parte, passaram antes da retirada): src/lib/local-vm-workspace.test.ts (caso novo "opening the viewer in the browser", 2 casos), src/lib/template-share.save.test.ts (1 caso).
+- INTOCADO mas quebrado pela retirada: src/components/published-apps/LocalApps.test.ts (12 casos "an installed app's icon on the Desktop" montam ogb.appInstall; dono: o grupo de LocalApp*).
+- Sem teste tocado: corner-popup, fish-speech, keyboard-shortcuts, notification-status, skins, websocket-events, local-app-install, companion-bridge, engine-install, sign-in, store.tsx, App.tsx, usage-data, usage-snapshot.
+
+#### Grupo B
+# Testes do grupo B (7-C1a)
+
+Arquivos de teste dos arquivos da lista (ou que quebraram por causa deles).
+
+- src/components/AboutDialog.test.ts: 2 casos apagados. "in the app on this computer, shows the app's own version" e "in an app too old to say which version it is": só montavam `window.ogb` (app/platform) para provar a versão e a plataforma do desktop; o navegador mostra a versão do bundle (o caso "in a browser" ficou).
+- src/components/AppNotices.test.ts: 2 casos apagados, 1 convertido, restante intocado.
+  - apagado "holds every corner notice until the person has written and had a reply": a segunda metade só provava o cartão de estrela, que era do desktop local (`localDesktop`); a regra de espera segue coberta pelos casos de popup e de cartões.
+  - apagado "no Use my Mac popup": só provava, com os handlers do main do desktop (`cloud-lending:*`), que a página não pergunta; o cartão de estrela que ele usava de sentinela saiu.
+  - convertido "a card left up keeps the corner": usa um cartão remoto de anúncio no lugar do cartão de estrela.
+- src/components/CallView.voiceSetup.test.ts: 3 casos apagados ("opens the remote agent settings instead on a desktop paired to another computer", "opens the member's chat first from a room on a paired desktop", "opens the member's chat as its row does with threads hidden"): só montavam `remoteClient.active` para provar o ramo do desktop pareado, que saiu do CallView. Também saiu o mock de `useShowThreads`, que o CallView não usa mais.
+- src/components/ChatView.controls.test.ts (arquivo de outro dono; o caso testa o ramo `remoteClient` do ChatMoreMenu, que é do B): 1 caso apagado, "keeps the model, the computer and ⋯ in a remote client's Simple header": só montava `ogb.remoteClient` para provar o menu reduzido do cliente remoto. Restante intocado.
+- src/components/ComputerPanel.takeover.test.ts (arquivo de outro dono; quebrou pela mudança em computer-takeover.ts): 1 caso apagado, 2 convertidos, restante intocado.
+  - apagado "closing a cloud computer's viewer window gives back the hold its open took, by that lease": provava `viewerClosedRelease` da janela nativa, cuja gravação saiu.
+  - convertidos "a cloud computer's provider-hosted desktop ..." (agora "opens in a tab of its own") e "a cloud computer's desktop is taken before it opens ...": passam a afirmar `tab.location.replace(...)` em vez de `desktopViewer.open`; o `window.open` falso devolve uma aba falsa. O caso do it.each ("Advanced watches provider-hosted cloud full screen...") passou a funcionar com a mesma aba falsa.
+- src/components/DataResultChip.test.ts: 1 trecho convertido (no caso "opens the exact result..."): saiu a parte que montava `ogb.remoteClient` e esperava botão desabilitado com título "companion".
+- src/components/DecisionModelSettings.test.ts: 1 caso apagado, "on the desktop the key goes to the credential store under its own name": só provava `ogb.setCredential`; o caminho web ("saves the key on the server path") já existia e ficou.
+- src/components/EngineSetup.antigravity.test.ts: convertido. O auxiliar `startSignIn` deixou de montar `ogb` (openExternal e remoteClient) e passou a espiar `window.open`; "opens the same Google link again..." ficou como prova do caminho web; o `it.each([false,true])` do "other-computer wording" virou um caso só (o `true` era o remoteClient).
+- src/components/EngineSetup.test.ts: 2 trechos apagados: o final do caso "finishes the app's own signed-out copy..." (a parte do cliente remoto) e o caso "has no button on a remote client, whose settings hide the keys": só provavam o ramo `remoteClient` de EngineAppCopy/EngineSetup. Restante intocado.
+- src/components/FirstReplyRescueRow.test.ts: 1 linha do it.each apagada ("a remote client in Advanced mode, whose header has no model chip"): só montava `remoteClient`; a linha da sala ficou.
+- src/components/HtmlFilePreview.test.ts: 1 caso convertido: "is hidden in a web browser and when the window shows another computer" virou "is hidden in a web browser" (saiu a metade do `remoteClient`).
+- src/components/ImportDialog.test.ts: 1 caso apagado, "reads a folder the desktop app picks by its path" (só provava `ogb.pickFolder`); 1 caso novo de prova do caminho web ("in a browser, Choose folder opens the browser's own folder picker").
+- src/components/computer-takeover.test.ts: bloco "the app's viewer window" apagado (5 casos de it.each/it, mais 2 de borda: "leaves nothing for a close to give back..." e "opens and closes as if nothing were recorded when the page's storage refuses"): todos montavam `ogb.desktopViewer` para provar a gravação e a devolução da posse pela janela nativa (`recordViewerLease`/`viewerClosedRelease`) e a abertura com endereço inteiro; o caminho web (aba própria) tem os casos do bloco "a provider desktop's own tab", que ficaram.
+- src/components/remote-desktop-panel.open.test.ts (arquivo de OUTRO dono, apagado inteiro): os 6 casos montavam `ogb.desktopViewer` para provar o Take control do cliente remoto pela janela nativa do desktop através de `openProviderDesktop`; sem o ramo `desktopViewer` o painel remoto cairia na aba web e nenhum caso se aplica. Quem é dono de remote-desktop-panel.tsx deve saber (é tela inteira do desktop, parece 7-C2).
+- Testes novos (provas do caminho web, commitados antes das retiradas): LiveKeySetup.web.dom.test.ts, LiveCallSettings.removeKey.dom.test.ts, ChatGptPlanStatus.link.test.ts, LocalComputerSection.confirm.dom.test.ts; casos novos em ImportDialog.test.ts, ClaudeSignIn.interaction.test.ts, DeviceSignIn.server-place.test.ts (e um em EngineSetup.antigravity.test.ts, depois absorvido pela conversão acima).
+- Intocados (rodam e passam): os demais testes dos arquivos da lista (ver relatório).
+- src/components/EnginesSettings.test.ts (arquivo de outro dono; o trecho testa o ramo `remoteClient` do ApiKeyHint/EngineSetup, do B): 1 trecho apagado dentro de "keeps an API-key engine listed after its key is saved..." (o cliente remoto sem linha de chave); restante do caso intocado.
+
+#### Grupo C
+# Testes do grupo C (7-C1a)
+
+## Apagados / casos apagados (motivo)
+- src/components/SecretRequestCard.test.ts: describe "page reached through a desktop paired" apagado (2 casos): so provavam o ramo remoto do desktop (campo oculto / texto "salvar no host"). Caso "sends a provider key typed on a desktop paired..." CONVERTIDO (sem ponte: chave digitada no navegador vai ao servidor).
+- src/components/PluginsPanel.test.ts: caso `remoteClient: true` do aviso de conectores apagado (so provava a mensagem "setupNeededRemote"); parametro `remoteClient` de connectorSetupNotice saiu dos demais casos (convertido).
+- src/components/RoutineScheduleNote.test.ts: caso `local: true` apagado (so provava o lugar "local" do desktop); os casos cloud/server ficaram (convertido).
+- src/components/ReadyBotGallery.test.ts: caso apagado "on a paired device ... makes the bot at once" (so provava o ramo do cliente remoto).
+- src/components/SignInRequestCard.test.ts: caso apagado "does not offer to save a login from a desktop paired..." (so provava o ramo remoto).
+- src/components/SidebarBotRead.test.ts: 2 casos apagados ("does not expose bulk sibling reads to thread-pinned remote clients" e "keeps the pause items off a paired desktop's menu"): so provavam o menu do cliente remoto.
+- src/components/ModelPicker.simple.test.ts: 3 casos apagados (signed-out provider on a paired desktop; it.each "on a paired desktop (Advanced: %s)" = 2 execucoes): so provavam o seletor do cliente remoto.
+- src/components/ModelPicker.interaction.test.ts: 1 caso apagado ("on a paired desktop, sends a signed-out provider's sign-in to the host"): so provava o ramo remoto.
+- src/components/Sidebar.simple-mode.test.ts: trecho final do caso "Edit profile" apagado (a parte com `remoteClient: active`), o resto do caso ficou.
+
+## Convertidos
+- src/components/RevealOriginalMenu.test.ts: 2 casos convertidos (a asserção com `remoteClient: active` saiu; "reads the desktop bridge" e "does nothing on the web or a phone" ficaram).
+- src/components/SecretRequestCard.test.ts (ver acima), PluginsPanel.test.ts, RoutineScheduleNote.test.ts.
+
+## Novos (commit 61f6a96e9d, antes do refactor)
+- src/components/PaidPlanNotice.dom.test.ts: prova o link de planos como link comum sem ponte (clique nao prevenido).
+- src/components/RoomWorkingFolder.dom.test.ts: prova o campo de texto da pasta da sala salvando por PATCH sem ponte.
+(setCredential de VoiceSettings/WorkersAiKeyCard: caminho web ja provado por VoiceSettings.test.ts:196 e WorkersAiKeyCard.ime.test.ts, sem ponte.)
+
+## Intocados (dos meus arquivos, passam sem mudar)
+MacLocalControl.test.ts, OpenSystemSettings.test.ts, SavedKeysReset.test.ts, VaultSettings.test.ts, WindowPlaceTitle.test.ts, publish-template.dom.test.ts, UpdateBanner*.test.ts, UpdateIndicator.test.ts, viewer-pill-host.dom.test.ts, remote-desktop-panel.*.test.ts, PhoneDevicesSection.*.test.ts, VoiceSettings*.test.ts, WorkersAiKeyCard.ime.test.ts, SidebarProfileMenu*.test.ts, StorageNotice.dom.test.ts, RemoteAccessCheck.test.ts, RevealOriginalMenu.dom.test.ts, HelperIntro.test.ts, EngineSetup.grokBuild.test.ts, e ~130 outros de src/components que importam meus arquivos (todos verdes).
+
+## Quebras fora do meu grupo (arquivos de teste de outros grupos, INTOCADOS; falham por causa da minha retirada)
+- src/components/ChatMoreMenu.test.ts > "Publish's choices > offers Save folder... on the desktop, not to a remote client": monta `remoteClient: active` esperando 3 escolhas; publish-template.tsx (meu) nao le mais remoteClient, agora ha 4. O caso e do dono de ChatMoreMenu (tirar o trecho remoto).
+- src/components/EngineSetup.server-place.test.ts (2 casos: "says on a server's page that the sign-in opens in this browser..." e "offers Google's link to open or copy..."): montam ogb de desktop sem openExternal esperando que nada abra sozinho; `opensLinkLater()` (SignInPlace.tsx, meu) agora e `true` (valor do navegador). O caso e do dono de EngineSetup.
+- src/components/WorkspaceBackupSettings.test.ts > "never restarts the local app for a browser or remote workspace": monta relaunch + remoteClient ativo esperando o texto de servidor; WorkspaceBackupRecovery.tsx (meu) nao le mais remoteClient. O caso e do dono de WorkspaceBackupSettings.
+- Nao e meu: src/components/SettingsModal.keys.dom.test.ts (caso "lands on its row, focused") falha igual na base c44b88fa64 (conferido em worktree temporario, ja removido).
+
+#### Grupo D
+# Testes do grupo D (7-C1a)
+
+- src/components/onboarding/WelcomeGate.test.ts: convertido (LOCAL_PAGE/REMOTE_PAGE saem, a página é a do navegador). Caso apagado: "treats a hosted workspace opened inside the desktop app like a browser" (só montava a ponte reduzida do desktop; o caso do navegador já está nos vizinhos). Caso encolhido: "shows nothing to a remote client member..." ficou só com a parte do navegador (sessão desconhecida); a do cliente remoto some. Os 2 testes de `useWelcomeViewer` com ponte ficaram intocados porque welcome-viewer.ts não mudou.
+- src/components/app/app-host-context.test.ts: caso convertido; saiu a asserção `platform: "desktop"` com `ogb: {}` (só provava o ramo do desktop).
+- src/components/keys/key-save.test.ts: apagados 3 casos (guardar no cofre do desktop, escolha da 1ª chave Anthropic via setCredential, desktop pareado); o do navegador (`/api/config`) ficou como prova do caminho web, com título ajustado.
+- src/components/keys/KeyRow.analytics.test.ts: apagados 2 casos (chave Boat recusada "pela ponte do desktop"; chave xAI "pelo cofre do desktop"), só montavam setCredential.
+- src/components/SecretRequestCard.test.ts: apagado 1 caso ("desktop pareado a outro computador envia a chave ao servidor dele"), dependia da cláusula remoteClient de `desktopStore`; o resto (setCredential) ficou intocado porque `desktopStore` continua usado por SecretRequestCard.tsx.
+- src/components/SettingsModal.serverPairing.test.ts: apagado 1 caso ("desktop que dirige outro computador não tem a página Dispositivos"), só montava `remoteClient`.
+- src/components/settings/place-switch.dom.test.ts: caso convertido; saiu a metade "desktop pareado" (remoteClient ativo).
+- src/components/settings/pages/DevicesPage.dom.test.ts: caso convertido; o link do Tailscale agora é o genérico (sem plataforma).
+- src/components/github/GithubAppCard.dom.test.ts: teste NOVO que prova o caminho web dos links (commit separado antes da retirada).
+- Intocados (passaram): use-announcements.test.ts, FirstConversationTour/GuidedTour/WelcomeFlow tests, AccessSection, SkillsSection, useBotSettingsDerived, CookieImportDialog, RoomFeedView.dom, SettingsWindow.* , OverviewPage.picture, IdentityAccount.dom, RoomHeader.test.
+- Falha prévia (também na base c44b88fa64, não é do grupo): SettingsModal.keys.dom.test.ts "lists it by name and section and lands on its row".
+
+### 7-C1a, decisões do Chefe sobre a lista única (19/12)
+Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai com o código (`800a607c98`), só o desktop local o mostrava; a chave fica para o 7-C4. (2) "Updating My Cloud…": sai (`363e86986f`); conferido com `git grep` que nenhum caminho web o mostra (o `App.tsx` já não passa `updating` ao `loadingLine`); a chave `app.loading.updating` vai ao 7-C4. (3) `remote-desktop-panel`: no 7-C1b. (4) `remote_client` do `app_snapshot`: nenhum consumidor além da doc e de um teste, então o campo sai, com `docs/analytics.md` e o mdx de analytics no mesmo commit (`3dd0da5a5c`), `analytics-docs` verde. (5) Pasta, cookies, skills de pasta, "Mostrar na pasta", exportar diagnóstico e abrir ao iniciar: saem com o desktop, nunca existiram no navegador.
+
+### 7-C1a, provas e sobras (19/12, tip `d8477480b1`, com a main `9c59928987`)
+**Provas.** `pnpm typecheck` limpo; 281 testes de `src/` que citam `ogb|remoteClient|localDesktopPage|platform` e os vizinhos dos arquivos tocados, em 3 lotes pela trava; os 40 arquivos tratados (1.032 casos) e os testes dos três commits finais; oxlint, catracas file-size/layer-import/store-read/analytics-docs, `i18n:check`. Testes novos que provam o caminho web antes de tirar a ponte: ~12 (`GithubAppCard`, `PaidPlanNotice`, `RoomWorkingFolder`, `LiveKeySetup.web`, `LiveCallSettings.removeKey`, `ImportDialog`, `ClaudeSignIn.interaction`, `DeviceSignIn.server-place`, `ChatGptPlanStatus.link`, `LocalComputerSection.confirm` e os de abrir o visor da VM e salvar template). Os 23 casos que quebravam entre grupos e ~116 casos de 38 arquivos eram testes do ramo do desktop; nenhum era bug da retirada (⌘⇧K/N segue vindo de `navigator`; o seletor de aprovação segue em `bots.trust`).
+**Falha de base.** `src/components/SettingsModal.keys.dom.test.ts` ("lands on its row, focused", Advanced false e true) falha também na `origin/main` `9c59928987` pura (conferido em worktree temporário, 2 casos); não é desta mudança.
+**Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
+**Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.

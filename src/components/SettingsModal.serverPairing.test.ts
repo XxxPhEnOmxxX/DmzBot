@@ -51,13 +51,6 @@ describe("the old phone section, opened by Connect your phone or a link", () => 
     expect(render()).toContain("DEVICES_PAGE");
   });
 
-  it("is not a page for a desktop that drives another computer: it opens This app's place of that connection instead", () => {
-    vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
-    const html = render();
-    expect(html).not.toContain("DEVICES_PAGE");
-    expect(html).not.toContain('data-settings-page="devices"');
-  });
-
   it("on a DMZ Cloud home, which is personal, offers no People section to invite anyone", () => {
     vi.stubGlobal("window", {});
     expect(render()).toContain(">People<");

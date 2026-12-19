@@ -611,12 +611,11 @@ describe("the WebSocket feed", () => {
 });
 
 describe("browser transport selection", () => {
-  function browser(search = "", desktop = false) {
+  function browser(search = "") {
     const sockets: FakeEventSource[] = [];
     const streams: FakeEventSource[] = [];
     vi.stubGlobal("window", Object.assign(new FakeTarget(), {
       location: new URL(`https://example.test/${search}`),
-      ...(desktop ? { ogb: { platform: "linux" } } : {}),
     }));
     vi.stubGlobal("WebSocket", class extends FakeEventSource {
       constructor(url: URL) { super(url.href); sockets.push(this); }
@@ -639,16 +638,4 @@ describe("browser transport selection", () => {
     stop();
     expect(h.sockets[0]!.close).toHaveBeenCalledOnce();
   });
-
-  it.each([
-    { search: "", desktop: true },
-    { search: "?liveTransport=auto", desktop: true },
-  ])("keeps SSE for $search with desktop=$desktop", ({ search, desktop }) => {
-    const h = browser(search, desktop);
-    const stop = h.open();
-    expect(h.sockets).toHaveLength(0);
-    expect(h.streams).toHaveLength(1);
-    stop();
-  });
-
 });

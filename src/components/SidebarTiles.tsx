@@ -10,7 +10,7 @@ import { BOT_ROW_DRAG_TYPE } from "@/lib/sidebar-bot-drop";
 import { setPinnedCircleOrder } from "@/lib/sidebar-preferences";
 import { stateForBot } from "@/lib/mascot";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { api, openBotRow, type Bot } from "@/state/store";
+import { openBotRow, type Bot } from "@/state/store";
 
 import { BotAvatar } from "./Avatar";
 import { botTooltip } from "./BotModelBadge";
@@ -31,7 +31,6 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, dr
   const { bot, selected, deleting, pendingQueued, instances, liveCall, dispatch, onMenu, renameRequest } = row;
   const showThreads = useShowThreads();
   const liveMedia = useLiveMedia();
-  const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const [renaming, setRenaming] = useState(false);
   const visible = useVisibleMessages(bot);
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
@@ -42,12 +41,7 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, dr
   const label = [bot.name, bot.chiefOfStaff ? t("sidebar.bot.chiefOfStaff") : "", onLiveCall ? t("call.live.badge") : "", status, unread ? t("task.unread") : ""].filter(Boolean).join(" · ");
   const reorder = pinnedCircleDragHandlers(bot.id, { drag, dragging, prevId, nextId });
   const open = () => openBotRow(dispatch, bot, showThreads, selected);
-  const rename = (name: string) => {
-    if (!remoteClient) return dispatch({ type: "updateBot", botId: bot.id, patch: { name } });
-    void api(`/api/bots/${bot.id}/profile`, { method: "PATCH", body: JSON.stringify({ name }) })
-      .then(({ bot: updated }) => dispatch({ type: "botPatched", bot: updated }))
-      .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
-  };
+  const rename = (name: string) => dispatch({ type: "updateBot", botId: bot.id, patch: { name } });
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (renaming) return;
     if (event.key === "Enter" || event.key === " ") {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Folder, FolderOpen } from "lucide-react";
+import { Folder } from "lucide-react";
 import { api, type Group } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -16,7 +16,6 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const canPick = Boolean(window.ogb?.pickFolder);
   const pinned = group.pinnedCwd;
   const locked = pinned !== undefined;
   const shownCwd = locked ? (pinned ?? undefined) : group.cwd;
@@ -33,10 +32,6 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
       setSaving(false);
     }
   };
-  const pick = async () => {
-    const chosen = await window.ogb?.pickFolder?.(group.cwd);
-    if (chosen) void save(chosen);
-  };
 
   return (
     <div data-room-working-folder className="rounded-xl bg-card p-4">
@@ -52,20 +47,6 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
           <div className="mt-2 text-[12px] text-ink-secondary">
             {t("room.folder.locked")}
           </div>
-        </div>
-      ) : canPick ? (
-        <div className={cn("flex items-center gap-2", heading && "mt-3")}>
-          <div className="min-w-0 flex-1 truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={group.cwd}>
-            {group.cwd ? shortPath(group.cwd, home) : <span className="text-ink-secondary">{t("room.folder.own")}</span>}
-          </div>
-          <button onClick={() => void pick()} disabled={saving} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
-            <FolderOpen size={14} /> {t("room.folder.choose")}
-          </button>
-          {group.cwd && (
-            <button onClick={() => void save(null)} disabled={saving} className="shrink-0 rounded-lg px-2 py-2 text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50">
-              {t("keys.clear")}
-            </button>
-          )}
         </div>
       ) : (
         <form

@@ -53,15 +53,8 @@ export function showNotification(
     ...(spend ? { tag: `dmzbot:${frame.kind}`, icon: undefined } : {}),
     ...(notificationSoundsEnabled() ? {} : { silent: true }),
   };
-  const shownByPage = () => {
-    new Notification(title, options).onclick = () => {
-      window.focus();
-      onOpen({ botId: frame.botId, threadId: frame.threadId });
-    };
+  new Notification(title, options).onclick = () => {
+    window.focus();
+    onOpen({ botId: frame.botId, threadId: frame.threadId });
   };
-  const desktop = window.ogb?.desktopNotifications;
-  if (!desktop) return shownByPage();
-  void desktop.show({
-    title, body, tag: options.tag, silent: options.silent === true, picture: options.icon, botId: frame.botId, threadId: frame.threadId,
-  }).then((shown) => { if (!shown) shownByPage(); }, shownByPage);
 }
