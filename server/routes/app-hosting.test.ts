@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AppPublisher } from "../host/app-publisher.ts";
-import { outsideRouteRefused } from "../host/outside-fence.ts";
 import { createAppHostingInternalRoutes, type AppHostingContext } from "./app-hosting.ts";
 import { PASS } from "./table.ts";
 
@@ -63,9 +62,5 @@ describe("publish_app's internal route", () => {
     const publisher = fakePublisher(), vmWorkspace = join("/data", "vm", "bot-1");
     await call(publisher, { body: { path: "/home/cua/workspace/shop", title: "Shop" }, vmWorkspace });
     expect(publisher.publish).toHaveBeenCalledWith({ botId: "bot-1", roots: [vmWorkspace, "/work/bot-1"], path: join(vmWorkspace, "shop"), title: "Shop" });
-  });
-
-  it("is closed to a turn that came in from outside", () => {
-    expect(outsideRouteRefused("POST", "/api/internal/apps/publish")).toBe(true);
   });
 });

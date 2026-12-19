@@ -11,7 +11,6 @@ export const CHECK_BACK_MESSAGES = {
   notYours: "This conversation is not yours.",
   room: "A check-back is set in a one-to-one chat, not in a room. Tell the person you can do it from your own chat with them.",
   notPerson: "A check-back needs the person's own request behind this turn; work handed on by a bot, a routine or an outside event can't set one. Finish in this turn.",
-  guest: "Only the owner of this Cloud can have a bot check back later. Finish in this turn.",
 } as const;
 
 const bodySchema = z.object({
@@ -22,7 +21,7 @@ const bodySchema = z.object({
 }).strict();
 
 export interface CheckBackTurnFacts {
-  owned: boolean; room: boolean; depth: number; handedOff: boolean; routineRun: boolean; outsideDriven: boolean; personStarted: boolean; guest: boolean;
+  owned: boolean; room: boolean; depth: number; handedOff: boolean; routineRun: boolean; outsideDriven: boolean; personStarted: boolean;
 }
 
 /** Who may set or cancel a check-back: a turn the person's own request started in their one-to-one chat, or a check-back's
@@ -30,7 +29,6 @@ export interface CheckBackTurnFacts {
 export function checkBackRefusal(turn: CheckBackTurnFacts): string | null {
   if (!turn.owned) return CHECK_BACK_MESSAGES.notYours;
   if (turn.room) return CHECK_BACK_MESSAGES.room;
-  if (turn.guest) return CHECK_BACK_MESSAGES.guest;
   if (turn.depth > 0 || turn.handedOff || turn.routineRun || turn.outsideDriven || !turn.personStarted) return CHECK_BACK_MESSAGES.notPerson;
   return null;
 }

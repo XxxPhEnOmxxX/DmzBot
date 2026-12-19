@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { TaskRecord } from "../store.ts";
-import { OUTSIDE_STAYS_HERE } from "./outside-lineage.ts";
 import { besideBusy, workThreadFor } from "./work-thread.ts";
 
 const by = (botId: string, name: string, threadId: string): TaskRecord["openedBy"] => ({ botId, name, threadId, kind: "work", at: 0 });
@@ -21,7 +20,7 @@ const store = {
 };
 const fromLiaison = (thread: string, notice: boolean, also: (task: TaskRecord) => boolean = () => true,
   answering: { botId: string; threadId: string } | undefined = run1) => workThreadFor(store,
-  { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-work", thread, notice, answering, also, reach: () => true });
+  { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-work", thread, notice, answering, also });
 
 describe("workThreadFor", () => {
   it("keeps a thread the sender opened", () => {
@@ -32,7 +31,7 @@ describe("workThreadFor", () => {
     const archived = (more: Partial<TaskRecord>, oneShot = true) => workThreadFor({ ...store, taskByThread: () => task("finished-new",
       { botId: "liaison", name: "Liaison", threadId: "liaison-chat", at: 0, ...(oneShot ? { oneShot: true as const } : {}) }, more) },
     { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat", thread: "finished-new",
-      notice: false, answering: undefined, also: () => true, reach: () => true })?.threadId;
+      notice: false, answering: undefined, also: () => true })?.threadId;
     expect(archived({ archivedAt: 9, closedBy: { botId: "liaison", name: "Liaison", at: 9 } })).toBe("finished-new");
     // The person archived it (another moment than the close), or it was never one hand-off's: it stays in the archive.
     expect(() => archived({ archivedAt: 12, closedBy: { botId: "liaison", name: "Liaison", at: 9 } })).toThrow(/is not a thread you opened/);
@@ -48,19 +47,13 @@ describe("workThreadFor", () => {
   it("takes that notice only for the running assignment's requester, not a stale opener of a reused thread", () => {
     expect(() => fromLiaison("run-0", true)).toThrow(/is not a thread you opened on Bugfixer/);
     expect(() => workThreadFor(store, { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-work", thread: "run-1",
-      notice: true, answering: undefined, also: () => true, reach: () => true })).toThrow(/is not a thread you opened on Bugfixer/);
+      notice: true, answering: undefined, also: () => true })).toThrow(/is not a thread you opened on Bugfixer/);
     expect(() => fromLiaison("run-1", true, () => true, { botId: "someone", threadId: "run-1" })).toThrow(/is not a thread you opened on Bugfixer/);
-  });
-
-  it("says in plain words that confined work stays out of a thread it may not reach, opened by the sender or not", () => {
-    const reach = () => false;
-    expect(() => workThreadFor(store, { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat", thread: "opened-by-liaison", notice: false, answering: undefined, also: () => true, reach })).toThrow(OUTSIDE_STAYS_HERE);
-    expect(() => workThreadFor(store, { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat", thread: "run-1", notice: true, answering: run1, also: () => true, reach })).toThrow(OUTSIDE_STAYS_HERE);
   });
 
   it("refuses any other thread, an archived one, or one `also` rules out, even for a notice", () => {
     const anyOther = { ...store, taskByThread: () => task("someone-elses") };
-    expect(() => workThreadFor(anyOther, { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat", thread: "someone-elses", notice: true, answering: run1, also: () => true, reach: () => true }))
+    expect(() => workThreadFor(anyOther, { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat", thread: "someone-elses", notice: true, answering: run1, also: () => true }))
       .toThrow(/is not a thread you opened on Bugfixer/);
     expect(() => fromLiaison("archived-run", true, () => true, { botId: "bugfixer", threadId: "archived-run" })).toThrow(/is not a thread you opened/);
     expect(() => fromLiaison("run-1", true, () => false)).toThrow(/is not a thread you opened/);
@@ -68,14 +61,12 @@ describe("workThreadFor", () => {
 
   it("lets post_to_thread reach any open thread of the bot, not only one the sender opened, but never a closed or archived one", () => {
     const post = (thread: string, more: Partial<TaskRecord> = {}) => workThreadFor({ ...store, taskByThread: () => task(thread, undefined, more) },
-      { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat", thread, notice: true, answering: undefined, also: () => true, reach: () => true, any: true });
+      { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat", thread, notice: true, answering: undefined, also: () => true, any: true });
     expect(post("run-0")?.threadId).toBe("run-0");
     expect(() => post("closed", { closedBy: {} as TaskRecord["closedBy"] })).toThrow(/is not an open thread of Bugfixer/);
     expect(() => post("archived", { archivedAt: 1 })).toThrow(/is not an open thread of Bugfixer/);
     expect(() => workThreadFor({ ...store, taskByThread: () => undefined }, { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat",
-      thread: "nope", notice: true, answering: undefined, also: () => true, reach: () => true, any: true })).toThrow(/is not an open thread of Bugfixer/);
-    expect(() => workThreadFor({ ...store, taskByThread: () => task("x") }, { botId: "bugfixer", botName: "Bugfixer", fromBotId: "liaison", fromThreadId: "liaison-chat",
-      thread: "x", notice: true, answering: undefined, also: () => true, reach: () => false, any: true })).toThrow(OUTSIDE_STAYS_HERE);
+      thread: "nope", notice: true, answering: undefined, also: () => true, any: true })).toThrow(/is not an open thread of Bugfixer/);
   });
 });
 

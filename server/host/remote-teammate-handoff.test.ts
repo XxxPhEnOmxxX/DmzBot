@@ -39,7 +39,6 @@ function setup(more: Partial<RemoteHandoffDeps> = {}) {
     coordinator: () => coordinator!,
     localBots: () => [{ id: "chief-id", name: "Chief" }, { id: "local-ada-twin", name: "Builder" }],
     botName: (id) => (id === "chief-id" ? "Chief" : undefined),
-    outside: () => undefined,
     file: join(dir, "remote-teammate-work.json"),
     wait: vi.fn(async () => {}),
     log: () => {},
@@ -116,16 +115,14 @@ describe("remote teammate hand-off: list_bots and coordinate_bots", () => {
     expect(s.remote.resolve("LOCAL-ADA-TWIN")).toBeUndefined();
   });
 
-  it("refuses rooms, answers, posts, consult without a reply, and work that came in from outside", async () => {
-    const outside = "This work came in from outside, so it stays in this conversation.";
-    const s = setup({ outside: (threadId) => (threadId === "guest-chat" ? outside : undefined) });
+  it("refuses rooms, answers, posts, and consult without a reply", async () => {
+    const s = setup();
     local.mockClear();
     const cases: Array<[CoordinateBotsCall, RemoteHandoffContext, string]> = [
       [call([REMOTE]), { ...s.context, address: { ...s.context.address, groupId: "room-1" } }, "in no room here"],
       [call([REMOTE], { answers: "a-1" }), s.context, "plain work or a question"],
       [call([REMOTE], { post: { deliveryId: "d", wake: true } }), s.context, "plain work or a question"],
       [call([REMOTE], { consult: true, reply: "none" }), s.context, "leave reply out"],
-      [call([REMOTE]), { ...s.context, address: { ...s.context.address, threadId: "guest-chat" } }, "came in from outside"],
       [call([REMOTE]), { ...s.context, problem: "Your task is gone." }, "Your task is gone."],
     ];
     for (const [sent, context, said] of cases) {

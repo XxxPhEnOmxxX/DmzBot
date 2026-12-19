@@ -150,12 +150,10 @@ export function burstDefaultModel(input: { own: ModelSelection; catalog(instance
 }
 
 export const BURST_ROOM_REFUSAL = "A burst runs from a bot's own chat, not a room. Ask the person to start it there.";
-export const BURST_OUTSIDE_REFUSAL = "This work came in from outside, so it can't open a burst. Finish it here.";
 
 /** Who may open a burst: a person's own request in the bot's own chat, the same rule as opening a thread on yourself. */
-export function burstProposalRefusal(input: { owner: { group?: unknown } | null | undefined; outside: boolean; self: string | undefined }): string | null {
+export function burstProposalRefusal(input: { owner: { group?: unknown } | null | undefined; self: string | undefined }): string | null {
   if (!input.owner) return "source conversation does not belong to sender";
   if (input.owner.group) return BURST_ROOM_REFUSAL;
-  if (input.outside) return BURST_OUTSIDE_REFUSAL;
   return input.self ?? null;
 }
