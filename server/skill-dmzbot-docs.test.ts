@@ -64,7 +64,7 @@ describe("dmzbot-docs skill guide", () => {
     }
   });
 
-  it("sends questions about more than one device to the multi-device page", () => {
+  it("sends questions about more than one device to the web-app page, the one way left to reach the workspace", () => {
     for (const text of [
       "Why can't I see my bots on my second computer?",
       "what syncs between devices",
@@ -75,8 +75,9 @@ describe("dmzbot-docs skill guide", () => {
     ]) {
       expect(ids(text), text).toContain("dmzbot-docs");
     }
-    expect(guide).toContain("`multi-device.md`");
-    expect(existsSync(join(process.cwd(), "docs", "multi-device.md"))).toBe(true);
+    expect(guide).toContain("`phone-web-app.md`");
+    expect(guide).not.toContain("`multi-device.md`");
+    expect(existsSync(join(process.cwd(), "docs", "phone-web-app.md"))).toBe(true);
   });
 
   it("sends the reader to the app before the docs, and never asks for a key to be quoted", () => {
