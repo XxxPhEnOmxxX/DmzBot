@@ -37,7 +37,20 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   let tabAt = -Infinity;
   let entered = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** This page has seen focus outside the frame since it last judged an entry. */
+  let away = false;
   const now = () => Date.now();
+  // Focus that goes from another frame straight into this one says nothing to this page, so the entry is judged when
+  // the page next looks: once, by where the pointer is then.
+  const observe = () => {
+    if (doc.activeElement !== iframe) return;
+    if (away && (over || near())) entered = true;
+    away = false;
+  };
+  const elsewhere = () => {
+    away = true;
+    entered = false;
+  };
   const check = () => {
     timer = undefined;
     if (doc.activeElement !== iframe) return;
@@ -54,10 +67,23 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   const soon = () => {
     if (timer === undefined) timer = setTimeout(check, 0);
   };
-  const onEnter = () => { over = true; };
-  const onLeave = () => { over = false; };
+  // Security: focus already in the frame when the pointer arrives was not brought by it.
+  const onEnter = () => {
+    if (doc.activeElement === iframe) away = false;
+    else elsewhere();
+    over = true;
+  };
+  const onLeave = () => {
+    observe();
+    over = false;
+  };
   const onKey = (event: KeyboardEvent) => { if (event.key === "Tab") tabAt = now(); };
-  const onMove = (event: PointerEvent) => { last = { x: event.clientX, y: event.clientY }; };
+  const onMove = (event: PointerEvent) => {
+    // Before `last` moves: the entry is judged by where the pointer was when focus could have gone in.
+    if (doc.activeElement === iframe) observe();
+    else elsewhere();
+    last = { x: event.clientX, y: event.clientY };
+  };
   const onGone = () => { last = null; };
   const onLeft = () => { entered = false; };
   iframe.addEventListener("pointerenter", onEnter);
@@ -72,6 +98,7 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   return {
     engaged: () => {
       if (doc.activeElement !== iframe) entered = false;
+      else observe();
       return entered && doc.activeElement === iframe && doc.hasFocus();
     },
     dispose() {

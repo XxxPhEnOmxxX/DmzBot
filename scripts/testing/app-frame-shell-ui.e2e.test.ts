@@ -345,6 +345,22 @@ describe.skipIf(!enabled)("a bot's page in Chrome, framed through the shell", ()
     await browser.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", clickCount: 1 });
     await delay(300);
   };
+  /** The pointer walked from where it is in one frame to a point of another, step by step over the page between them, and
+   * a click there: no focus or blur event reaches the host page. */
+  let pointer = { x: 900, y: 700 };
+  const move = async (x: number, y: number, steps = 30) => {
+    const from = pointer;
+    for (let step = 1; step <= steps; step++) {
+      await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(from.x + ((x - from.x) * step) / steps), y: Math.round(from.y + ((y - from.y) * step) / steps) });
+    }
+    pointer = { x, y };
+    await delay(150);
+  };
+  const point = (name: string) => browser.evaluate(`(() => { const r = window.__hosts[${JSON.stringify(name)}].iframe.getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + 30) }; })()`) as Promise<{ x: number; y: number }>;
+  const press = async () => {
+    for (const type of ["mousePressed", "mouseReleased"]) await browser.send("Input.dispatchMouseEvent", { type, ...pointer, button: "left", clickCount: 1 });
+    await delay(300);
+  };
   const clickHostPage = async () => {
     await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 700 });
     await browser.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 900, y: 700, button: "left", clickCount: 1 });
@@ -463,20 +479,34 @@ describe.skipIf(!enabled)("a bot's page in Chrome, framed through the shell", ()
     expect(height).toBeGreaterThanOrEqual(300);
   }, 60_000);
 
-  it("is engaged by a click, moves engagement to another frame, and is not engaged by a page focusing itself", async () => {
+  it("is engaged by a click, moves engagement straight to another frame, and is not engaged by focus no pointer brought", async () => {
     await mount("first", doc(talker("first")));
     await mount("second", doc(talker("second")));
     await ready("first");
     await ready("second");
+    // Room between the two, as between two cards of a chat: the pointer crosses the host page on its way.
+    await browser.evaluate(`window.__hosts.second.iframe.parentElement.style.marginTop = "80px"; window.__hosts.first.iframe.scrollIntoView()`);
     const engaged = () => browser.evaluate(`[window.__hosts.first.engaged(), window.__hosts.second.engaged()]`);
     expect(await engaged()).toEqual([false, false]);
-    await click("first");
+    const [first, second] = [await point("first"), await point("second")];
+    await move(first.x, first.y);
+    await press();
     expect(await engaged()).toEqual([true, false]);
-    // Chrome moves focus from one child frame straight to another without a word to the host page, so the host looks
-    // again only after the person has been in the page in between (so it was before the shell too).
-    await clickHostPage();
-    await click("second");
+    await move(second.x, second.y);
+    await press();
     expect(await engaged()).toEqual([false, true]);
+    await move(first.x, first.y);
+    await press();
+    expect(await engaged()).toEqual([true, false]);
+    // A script puts the focus in the other frame while the pointer is away: not engaged, then or once the pointer is over it.
+    await clickHostPage();
+    pointer = { x: 900, y: 700 };
+    await browser.evaluate(`window.__hosts.second.iframe.focus()`);
+    await delay(300);
+    expect(await browser.evaluate(`document.activeElement === window.__hosts.second.iframe`)).toBe(true);
+    expect(await engaged()).toEqual([false, false]);
+    await move(second.x, second.y);
+    expect(await engaged()).toEqual([false, false]);
     await mount("grabber", doc(GRABBER));
     await ready("grabber");
     await delay(700);
