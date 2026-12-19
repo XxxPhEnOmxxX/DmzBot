@@ -1833,11 +1833,11 @@ is paused, so <bot> takes no new work. Resume every bot from any bot's menu in
 the sidebar." A message to a bot is refused with the same line. Resuming leaves
 a bot or department that was paused by itself paused.
 
-From a terminal, to stop spending at once:
+From a terminal inside the server container, to stop spending at once, as a person who holds `server.manage`:
 
 ```sh
-dmzbot bots pause --all      # dmzbot bots resume --all undoes it
-dmzbot stop --all            # or only stop the work running now, pausing nothing
+docker compose exec dmz dmzbot bots pause --all --as you@company.com   # `bots resume --all` undoes it
+docker compose exec dmz dmzbot stop --all --as you@company.com         # or only stop the work running now, pausing nothing
 ```
 
 Both are admin requests, so they need you signed in (`dmzbot login`),
