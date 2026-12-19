@@ -1751,3 +1751,7 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 - Entradas de busca (`add-device`, `pair`, `always-on`, `add-always-on` em `settings-index.ts`) já eram escondidas no modo servidor (`identity !== true`/`hereOnly`) e agora apontam para nada nos outros modos; `shared/settings-places.ts` é gerado e não foi tocado: passo 7 remove as entradas e regenera.
 - `devices-preview.tsx` perdeu os simulados dos membros que saíram; o resto da prévia (monta `DevicesPage`) fica.
 - Nada que a pessoa vê ou faz no modo servidor foi tirado: o fluxo era inalcançável para administrador e membro (tabela acima), e as provas novas de `DevicesPage.server.dom.test.ts` seguem verdes.
+
+### 6c3: prova de tela do membro (19/12)
+
+Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
