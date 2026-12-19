@@ -37,7 +37,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const removeButton = () => [...host.querySelectorAll("button")].find((button) => /^Delete/.test(button.textContent?.trim() ?? ""));
+const removeButton = () => [...host.querySelectorAll("button")].find((button) => (button.textContent?.trim() ?? "").startsWith("Delete"));
 
 describe("deleting the shared computer in a browser", () => {
   it("asks with the browser's own confirm, and sends nothing when it is refused", async () => {
