@@ -18,11 +18,9 @@ import { GITHUB_GRANT, boxGithubGit } from "../github/git-access.ts";
 import { brokerRewrite } from "./broker-env.ts";
 import { openCredentialBroker, type BrokerGrant, type CredentialBroker, type CredentialBrokerOptions } from "./broker.ts";
 import { assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
-import { readServerMode } from "../identity/server-mode.ts";
 import { boxWanted, detectBox, podmanContainer, serverImage, type BoxDetection, type BoxKind } from "./detect.ts";
 import { BOX_WARN_ONLY_CHECKS, mustPassFailures, type BotSandboxReason, type BotSandboxStatus } from "../../shared/bot-sandbox.ts";
 import { openBoxEgressGate, type BoxAgentNetwork, type BoxEgressGate, type EgressGateOptions } from "./egress-gate.ts";
-import { networkRoute } from "../network-route.ts";
 import { boxEnvironment } from "./env.ts";
 import { openHarnessGate, type HarnessGate } from "./harness-gate.ts";
 import { distrustHomePrograms } from "./program-trust.ts";
@@ -64,17 +62,14 @@ export interface WrappedSpawn {
 export type BoxAudienceScope = (input: { threadId: string; botId: string | null; sharedProcess: boolean }) => BoxAudience | null;
 
 /** What the box runtime offers the broker's callers: mint a conversation-bound grant (an MCP server's headers). */
-/** How the box's egress gate and broker are opened: in server mode under the fixed blocks and the agents' network policy,
- * which knows each process by its broker token, with the network connectors left out of the egress gate; in local mode
- * the connectors route the sites their admins listed. */
+/** How the box's egress gate and broker are opened: under the fixed blocks and the agents' network policy, which knows
+ * each process by its broker token. */
 export function boxGateOptions(
-  env: Record<string, string | undefined>,
   network: Required<Pick<EgressGateOptions, "identify" | "agentNetwork">>,
 ): { egress: Pick<EgressGateOptions, "fixedBlocks" | "upstream" | "identify" | "agentNetwork">; broker: Pick<CredentialBrokerOptions, "fixedBlocks"> } {
-  const serverMode = readServerMode(env);
   return {
-    egress: serverMode ? { fixedBlocks: true, identify: network.identify, agentNetwork: network.agentNetwork } : { fixedBlocks: false, upstream: networkRoute },
-    broker: { fixedBlocks: serverMode },
+    egress: { fixedBlocks: true, identify: network.identify, agentNetwork: network.agentNetwork },
+    broker: { fixedBlocks: true },
   };
 }
 
@@ -102,7 +97,8 @@ export interface RunnerOptions {
   toolCaches?: boolean;
   /** Makes and marks a HOME's cache folder (tool-caches.ts ensureToolCacheRoot); a test passes its own. */
   cacheRoot?: (root: string) => boolean | null;
-  /** DMZ_MODE=server: every SERVER_MODE_SIGN_INS file is masked, and a spawn that would hold a credential is refused. */
+  /** The server's own runner: every SERVER_MODE_SIGN_INS file is masked, and a spawn that would hold a credential is refused.
+   * Left off only by the box's own checks (self-check.ts, box-check.ts), which probe the box without the server's refusals. */
   serverMode?: boolean;
 }
 
@@ -459,7 +455,7 @@ export class BotBox {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const egressSocket = join(dir, "egress.sock"), harnessSocket = join(dir, "harness.sock"), brokerSocket = join(dir, "broker.sock");
     for (const socket of [egressSocket, harnessSocket, brokerSocket]) rmSync(socket, { force: true });
-    const gates = boxGateOptions(env, { identify: (token) => this.credentials?.identify(token) ?? null, agentNetwork: () => this.agentNetwork });
+    const gates = boxGateOptions({ identify: (token) => this.credentials?.identify(token) ?? null, agentNetwork: () => this.agentNetwork });
     this.egress = await openBoxEgressGate({ socketPath: egressSocket, ...gates.egress });
     this.harness = await openHarnessGate({ socketPath: harnessSocket, port: options.port });
     this.credentials = await openCredentialBroker({ socketPath: brokerSocket, ...gates.broker });
@@ -475,7 +471,7 @@ export class BotBox {
       setup: { dataDir: options.dataDir, home: options.home, codeRoots: options.codeRoots ?? defaultCodeRoots(), engineRoots: options.engineRoots ?? engineInstallRoots(options.dataDir), bridges },
       denyEnv: options.denyEnv, seccompFile: this.seccompFile,
       broker: { port: BOX_BROKER_PORT, mintForProcess: this.credentials.mintForProcess, revoke: this.credentials.revoke },
-      toolCaches: toolCachesOn(env), serverMode: readServerMode(env),
+      toolCaches: toolCachesOn(env), serverMode: true,
     });
     this.runner.scopeAudiences(this.audiences);
     this.runner.trustTurnBearers(this.turnBearers);
@@ -545,7 +541,7 @@ export class BotBox {
    * Chrome on. bubblewrap's options before `--`; null when turns are not boxed here. Security: in server mode, where the
    * box is required and refusing, it throws BoxRequiredError, and that Chrome must not start. */
   browserBox(seccompFd: number, ro: readonly string[]): { bwrap: string; options: string[]; seccomp: string | null } | null {
-    if (this.started && readServerMode(this.started.env ?? process.env) && (this.checkRefusal || this.refusing())) {
+    if (this.started && (this.checkRefusal || this.refusing())) {
       throw new BoxRequiredError(this.checkRefusal ? "self-check-failed" : this.detection.reason);
     }
     if (!this.runner || !this.detection.tools) return null;

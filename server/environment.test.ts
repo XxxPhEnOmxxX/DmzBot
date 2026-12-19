@@ -118,24 +118,23 @@ describe("environment identity", () => {
   it("describes the server for clients without leaking anything secret", () => {
     process.env.DMZ_APP_VERSION = "0.1.99";
     process.env.DMZ_ENVIRONMENT_LABEL = "cab mini";
-    const d = environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionTrusted: true });
+    const d = environmentDescriptor({ environmentId: "abc", extensionTrusted: true });
     expect(d).toEqual({
       environmentId: "abc",
       label: "cab mini",
       platform: process.platform,
       version: "0.1.99",
       capabilities: {
-        remoteSessions: true, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true,
+        remoteSessions: true, selfUpdate: "operator", install: serverInstall(), emailSignIn: false, jobs: true,
         extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: false, link: false, emailApp: false, hostedApp: false, bind: true },
       },
     });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities, "nothing trusted: nothing about DmzBot is advertised").not.toHaveProperty("extension");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "no trusted extension ID: nothing about DmzBot is advertised").not.toHaveProperty("extension");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, extensionTrusted: true }).capabilities.extension, "a server that trusts it binds DmzBot's codes")
+    expect(environmentDescriptor({ environmentId: "abc" }).capabilities, "nothing trusted: nothing about DmzBot is advertised").not.toHaveProperty("extension");
+    expect(environmentDescriptor({ environmentId: "abc" }).capabilities, "no trusted extension ID: nothing about DmzBot is advertised").not.toHaveProperty("extension");
+    expect(environmentDescriptor({ environmentId: "abc", extensionTrusted: true }).capabilities.extension, "a server that trusts it binds DmzBot's codes")
       .toMatchObject({ bind: true, login: false });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities.selfUpdate).toBe("operator");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "the desktop updates its own server").not.toHaveProperty("install");
+    expect(environmentDescriptor({ environmentId: "abc", link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
+    expect(environmentDescriptor({ environmentId: "abc" }).capabilities.selfUpdate).toBe("operator");
     const none = () => false;
     expect(serverInstall({}, "/home/me/.npm/_npx/1a2b/node_modules/dmzbot/dist-server/index.js", none)).toBe("npx");
     expect(serverInstall({ DMZ_CLI_PREFIX: "docker compose exec dmz dmzbot" }, "/app/dist-server/index.js", none)).toBe("docker");
@@ -144,17 +143,15 @@ describe("environment identity", () => {
     expect(serverInstall({}, "/usr/lib/node_modules/dmzbot/dist-server/index.js", none)).toBe("global");
     // The rootless Podman service: its unit marks it, whatever its CLI prefix says.
     expect(serverInstall({ DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot", DMZ_CLI_PREFIX: "podman exec -it dmzbot dmzbot" }, "/app/dist-server/index.js", none)).toBe("podman-service");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, sharedComputers: false }).capabilities)
+    expect(environmentDescriptor({ environmentId: "abc", sharedComputers: false }).capabilities)
       .not.toHaveProperty("sharedComputers");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities).not.toHaveProperty("cloudHome");
-    for (const desktopManaged of [false, true]) {
-      const capabilities = environmentDescriptor({ environmentId: "abc", desktopManaged, sharedComputers: true }).capabilities;
-      for (const key of ["deviceLink", "myChromeLink", "computerAsks"]) expect(capabilities, `${desktopManaged} ${key}`).not.toHaveProperty(key);
-    }
+    expect(environmentDescriptor({ environmentId: "abc" }).capabilities).not.toHaveProperty("cloudHome");
+    const capabilities = environmentDescriptor({ environmentId: "abc", sharedComputers: true }).capabilities;
+    for (const key of ["deviceLink", "myChromeLink", "computerAsks"]) expect(capabilities, key).not.toHaveProperty(key);
   });
 
   it("advertises lentMcp wherever computers are lent", () => {
-    const base = { environmentId: "abc", desktopManaged: false };
+    const base = { environmentId: "abc" };
     expect(environmentDescriptor({ ...base, sharedComputers: true }).capabilities.lentMcp).toBe(true);
     expect(environmentDescriptor({ ...base, sharedComputers: false }).capabilities).not.toHaveProperty("lentMcp");
   });

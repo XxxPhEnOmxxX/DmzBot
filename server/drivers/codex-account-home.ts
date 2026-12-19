@@ -28,7 +28,7 @@ const FROM_SOURCE = import.meta.url.endsWith(".ts");
 /** A ChatGPT-plan account on a server whose browser sign-in cannot call back: it signs in with Codex's device code.
  * That is a server of the person's own (installed with npm, npx, Docker or Podman, as
  * Settings → Devices → Your own server does): its browser sign-in could only finish in a browser on that machine, which a
- * VPS does not have. The desktop app's own server and a source checkout keep the browser sign-in, and a server account
+ * VPS does not have. A source checkout keeps the browser sign-in, and a server account
  * that already holds a browser sign-in (credentials.json in its folder) keeps it, so nobody is signed out. */
 export function chatgptAccountSignsInByDevice(
   config: unknown,
@@ -37,6 +37,6 @@ export function chatgptAccountSignsInByDevice(
   { dataDir = DATA_DIR, install = () => FROM_SOURCE ? "source" : serverInstall(env) }: { dataDir?: string; install?: () => ServerInstall } = {},
 ): boolean {
   if ((config as { authMode?: unknown } | null | undefined)?.authMode !== "chatgpt-plan") return false;
-  if (env.DMZ_DESKTOP_PARENT === "1" || install() === "source") return false;
+  if (install() === "source") return false;
   return instanceId === undefined || !existsSync(join(chatgptAccountDirectory(instanceId, dataDir), "credentials.json"));
 }

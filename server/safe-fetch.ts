@@ -11,7 +11,6 @@ import { isIP, type BlockList, type LookupFunction } from "node:net";
 import { Readable } from "node:stream";
 
 import { addressClass, ownAddresses } from "../shared/egress-addresses.mjs";
-import { readServerMode } from "./identity/server-mode.ts";
 import { released } from "./internal-addresses.ts";
 
 /** The `code` of the cause of a safeFetch refused by the fixed blocks: like ENOTFOUND, the request never left. */
@@ -148,8 +147,8 @@ export function connectorFetch(connector: Connector | undefined): typeof fetch {
   return connector ? (input, init) => fetchImpl(input, { ...init, connector } as RequestInit) : fetchImpl;
 }
 
-/** safeFetch in server mode; the global fetch in local mode, where a server on this machine or its network is the
- * person's own. */
+/** safeFetch when the process says DMZ_MODE=server (every real server does); the global fetch otherwise, which only the
+ * unit tests' fakes on loopback rely on. 4b.7 replaces that seam. */
 export function serverFetch(env: NodeJS.ProcessEnv = process.env): typeof fetch {
-  return readServerMode(env) ? (safeFetch as typeof fetch) : globalThis.fetch;
+  return env.DMZ_MODE === "server" ? (safeFetch as typeof fetch) : globalThis.fetch;
 }

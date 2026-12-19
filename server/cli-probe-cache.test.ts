@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const windows = process.platform === "win32";
 
-import { createCliProbeCache, probeCacheFile, probedProgram } from "./cli-probe-cache.ts";
+import { createCliProbeCache, probedProgram } from "./cli-probe-cache.ts";
 import { noteProbeUnsettled } from "./cli-program.ts";
 
 const roots: string[] = [];
@@ -46,14 +46,6 @@ const ask = (exec: ReturnType<typeof createCliProbeCache>["exec"], cli: string, 
   new Promise<{ err: Error | null; stdout: string; stderr?: string }>((resolve) => exec(cli, args, { env: { PATH: path } }, (err, stdout, stderr) => resolve({ err, stdout, stderr })));
 
 describe("engine probe answers kept between desktop starts", () => {
-  it("is kept only under the desktop app, in its own folder", () => {
-    expect(probeCacheFile({})).toBeNull();
-    expect(probeCacheFile({ DMZ_USER_DATA: "/tmp/u" })).toBeNull();
-    expect(probeCacheFile({ DMZ_DESKTOP_PARENT: "1" })).toBeNull();
-    expect(probeCacheFile({ DMZ_DESKTOP_PARENT: "1", DMZ_USER_DATA: "relative" })).toBeNull();
-    expect(probeCacheFile({ DMZ_DESKTOP_PARENT: "1", DMZ_USER_DATA: join(tmpdir(), "u") })).toBe(join(tmpdir(), "u", "engine-probes.json"));
-  });
-
   it("answers an unchanged program's --version and --help from the kept copy, also in the next start", async () => {
     const { bin, file } = place();
     program(bin, "engine");

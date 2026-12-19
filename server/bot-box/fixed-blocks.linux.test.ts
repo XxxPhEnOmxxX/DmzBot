@@ -74,11 +74,4 @@ describe.skipIf(process.platform === "win32")("BotBox's gates under the fixed bl
     expect(await call(broker, `/b/${token}/mcp-local`)).toEqual({ status: 403, body: JSON.stringify({ error: "blocked_upstream" }) });
     expect(seen).toEqual([]);
   });
-
-  it("local mode: the broker forwards to a loopback upstream as before", async () => {
-    const { box, broker } = await started({});
-    const token = box.broker()!.mintForThread({ botId: "bot-a", threadId: "t-1", grants: { "mcp-local": { upstream: await loopbackUpstream(), headers: {} } } }).token;
-    expect(await call(broker, `/b/${token}/mcp-local`)).toEqual({ status: 200, body: "upstream" });
-    expect(seen).toEqual(["/v1"]);
-  });
 });

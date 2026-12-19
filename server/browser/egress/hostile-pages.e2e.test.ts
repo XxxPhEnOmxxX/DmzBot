@@ -10,11 +10,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runDeviceLink } from "../../../electron/device-link.mjs";
 import { DeviceLinks } from "../../device-links.ts";
 
-import { botEngineSessions, killCliTree, spawnCli } from "../../procs.ts";
+import { killCliTree, spawnCli } from "../../procs.ts";
 import { findChrome, launchPipeChrome, type ChromePage } from "../../testing/chrome-pipe.ts";
 import { hostTimeout } from "../../testing/host-timeout.ts";
 import { gateChromeFlags, openGate, resolveTarget } from "./gate.ts";
-import { ListenerOwnership } from "./ownership.ts";
 import { refusalFor, type EgressHost } from "./policy.ts";
 import { BrowserEgress, OwnListeners } from "./registry.ts";
 
@@ -100,14 +99,9 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     return { results, navigations };
   }
 
-  /** On Linux the real check finds the site in a bot engine's session; elsewhere it cannot tell, so the test says so. */
-  const siteOwnership = () => process.platform === "linux"
-    ? new ListenerOwnership({ sessions: botEngineSessions })
-    : ({ botOwned: async (port: number) => port === sitePort } as unknown as ListenerOwnership);
-
   async function underHost(host: EgressHost, targets: string[], extra: (page: ChromePage) => Promise<void> = async () => {}) {
     const egress = new BrowserEgress();
-    egress.configure({ host, config: () => ({}), listeners: new OwnListeners(host, { env: {}, streamPorts: () => [], devToolsPorts: () => [] }), ownership: siteOwnership() });
+    egress.configure({ host, config: () => ({}), listeners: new OwnListeners(host, { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
     const refusals: Array<{ host: string; port: number; reason: string }> = [];
     const gate = await openGate({
       decide: (target, addresses) => refusalFor(target, addresses, egress.rules()),
@@ -202,7 +196,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
       },
     });
     const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => ({}), ownership: siteOwnership(), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
+    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
     await expect.poll(() => links.route("cloud-home") !== null, { timeout: 5_000 }).toBe(true);
     const refusals: Array<{ host: string; port: number; reason: string }> = [];
     const gate = await openGate({
@@ -243,7 +237,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
   it("tells the bot what its page tried in its next browser result, and loads public pages unchanged", async () => {
     const online = await fetch("https://example.com/", { signal: AbortSignal.timeout(5_000) }).then((response) => response.ok, () => false);
     const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }), ownership: siteOwnership() });
+    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
     const browser = await launchPipeChrome(chrome!, gateChromeFlags(await egress.open("s6-notice")));
     try {
       const page = await browser.page();

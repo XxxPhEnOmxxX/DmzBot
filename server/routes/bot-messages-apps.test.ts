@@ -86,7 +86,6 @@ async function fixture() {
   const deps = {
     store,
     routines: () => null,
-    desktopManaged: true,
     cloudHome: false,
     DirectSendRefused,
     acceptDirectSend: accept,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { BROWSER_CONTROL_REFUSAL } from "../browser-runtime.ts";
 import { capToolListResult } from "../tool-count-limit.ts";
-import { PERSON_HOLDS_TAB } from "./pane/endpoint.ts";
+import { PERSON_HOLDS_TAB } from "./backends.ts";
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "./prompt.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "../browser-engine.ts";
 import { actionableView, LOAD_WAIT_MS, runBrowserScript, SCRIPT_MAX_MS, SCRIPT_RESULT_BYTES, SCRIPT_RULE, SCRIPT_TOOL, scriptToolSpec, VIEW_BYTES, VIEW_BYTES_RETURNED, withoutTruncation, withScriptTool } from "./script-tool.ts";

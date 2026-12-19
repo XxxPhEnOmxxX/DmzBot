@@ -44,10 +44,8 @@ describe("loopbackNavigationHint", () => {
     expect(loopbackNavigationHint("agent_browser_read", { url: "http://127.0.0.1/" }, "failed")).toBe("");
   });
 
-  it("stays quiet where the browser runs on the person's computer or the setting does not exist", () => {
+  it("points to the setting when the browser runs on the server and the page is this machine's loopback", () => {
     const failed = ["agent_browser_open", { url: "http://127.0.0.1:8188/" }, "Navigation to http://127.0.0.1:8188/ failed: ERR_SOCKS_CONNECTION_FAILED"] as const;
-    expect(loopbackNavigationHint(...failed, {})).toMatch(/Settings → Desktops & browser → Built-in browser/);
-    // The desktop app: the browser and its loopback are the person's own computer.
-    expect(loopbackNavigationHint(...failed, { DMZ_DESKTOP_PARENT: "1" })).toBe("");
+    expect(loopbackNavigationHint(...failed)).toMatch(/Settings → Desktops & browser → Built-in browser/);
   });
 });

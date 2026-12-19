@@ -15,7 +15,7 @@ import { BROWSER_CALL_DEFAULTS, type BrowserTiming } from "../browser-runtime.ts
 import { SecretHolds, type SecretHold } from "../browser-secret-hold.ts";
 import { scrubBrowserResult } from "../browser-tool-shape.ts";
 import type { LoginBrowserInput } from "../login-fill.ts";
-import type { Backend, OpenedBrowser } from "./backends.ts";
+import { PERSON_HOLDS_TAB, type Backend, type OpenedBrowser } from "./backends.ts";
 import type { StepContext } from "../browser-steps.ts";
 import type { CdpBrowser } from "./cdp/browser.ts";
 import type { Download } from "./cdp/downloads.ts";
@@ -27,7 +27,6 @@ import { browserRoot, profileDir, profileHash, profileKind, removeProfile, works
 import { BROWSER_CONTROL_REFUSAL, ProfileControl, type TakeResult } from "./control.ts";
 import { executeTool, personUrl, readsDuringHold, toolFailure, type ToolContext } from "./dispatch.ts";
 import type { DesktopTarget } from "./desktop/views.ts";
-import { PERSON_HOLDS_TAB } from "./pane/endpoint.ts";
 import { fillDisplay, resizeDisplay } from "./desktop/window.ts";
 import { installedExtensions } from "./extensions.ts";
 import { HealthShown, pageHealthLine } from "./health.ts";

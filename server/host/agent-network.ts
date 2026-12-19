@@ -12,8 +12,6 @@ import type { TurnOwner } from "../turn-resources.ts";
 export const DESTINATIONS_FOLDER = "agent-network-destinations";
 
 export interface AgentNetworkHostDeps {
-  /** DMZ_MODE=server. Off, there is no wiring and nothing is made in the data folder. */
-  serverMode: boolean;
   dataDir: string;
   now?(): Date;
   /** Read at each new connection. */
@@ -42,8 +40,7 @@ export interface AgentNetworkHost {
   };
 }
 
-export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetworkHost | null {
-  if (!deps.serverMode) return null;
+export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetworkHost {
   const log = openDestinationsLog(join(deps.dataDir, DESTINATIONS_FOLDER), deps.now ?? (() => new Date()));
   log.prune();
   const source: AgentNetworkSource = {

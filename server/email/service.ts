@@ -3,11 +3,10 @@
 // move from the person's computer.
 import { EMAIL_SLUG, type EmailAccountView, type EmailConnectAnswer, type EmailConnectRequest, type EmailOutgoingAnswer, type EmailOutgoingFields, type EmailSignInHint, type EmailStatus, type EmailTestAnswer } from "../../shared/email.ts";
 import { resolveTarget } from "../browser/egress/gate.ts";
-import { readServerMode } from "../identity/server-mode.ts";
 import { isFixedBlock } from "../safe-fetch.ts";
 import { secretForms } from "../vault-store.ts";
 import { HELD_SECRET_MASK } from "../redact.ts";
-import { EmailError, LASTING_SENDING_FAULTS, openGuard, pinned, sendingError, sendMessage, SendingError, testMailbox, testSending, type EmailGuard, type SendingFault } from "./client.ts";
+import { EmailError, LASTING_SENDING_FAULTS, pinned, sendingError, sendMessage, SendingError, testMailbox, testSending, type EmailGuard, type SendingFault } from "./client.ts";
 import { discoverMailServers, liveDiscoverDeps, smtpBeside, type DiscoverDeps, type MailCandidates } from "./discover.ts";
 import { EmailStore, MAX_EMAIL_ACCOUNTS, parseEmailAccount, type EmailAccount, type EmailServer } from "./store.ts";
 
@@ -107,7 +106,7 @@ export function createEmailService(deps: EmailServiceDeps) {
   const store = new EmailStore(deps.dataDir);
   /** Masks every saved password, in every form it might be written, in whatever a bot or a transcript can read. */
   const scrub = (text: string) => maskForms(text, store.secretValues().flatMap(secretForms));
-  const guard = deps.guard ?? (readServerMode(process.env) ? fixedBlockGuard : openGuard);
+  const guard = deps.guard ?? fixedBlockGuard;
   const live = { mailbox: testMailbox, sending: testSending, send: sendMessage, ...deps.test };
   const discover = deps.discover ?? liveDiscoverDeps();
   const now = deps.now ?? Date.now;

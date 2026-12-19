@@ -10,7 +10,6 @@ import { writeFileAtomic } from "./atomic.ts";
 import { audienceMember, audienceRoom, layerAudience } from "./audience.ts";
 import { DATA_DIR } from "./config.ts";
 import { forgottenHash, mentionsForgotten, type ForgottenHash } from "./forgotten-hashes.ts";
-import { readServerMode } from "./identity/server-mode.ts";
 import { factIdentity, foldForMatch, passageMatcher } from "./memory-entries.ts";
 import { redactSecretsInText } from "./redact.ts";
 
@@ -45,13 +44,12 @@ function filePath(person?: string): string {
   return join(DATA_DIR, "people", person, "learned.json");
 }
 
-/** Where the list of a memory layer's audience is kept; null for the server's single list (local mode). */
-function forgottenFile(layer: string): string | null {
+/** Where the list of a memory layer's audience is kept. */
+function forgottenFile(layer: string): string {
   const audience = layerAudience(layer);
   const member = audienceMember(audience);
   if (member !== null && PERSON.test(member)) return filePath(member);
   const room = audienceRoom(audience);
-  if (member === null && room === null && !readServerMode(process.env)) return null;
   const name = member !== null ? `member-${member}` : room !== null ? `room-${room}` : `bot-${layer}`;
   return join(DATA_DIR, "forgotten", `${name.replace(/[^\w-]/g, "_")}.json`);
 }
@@ -181,11 +179,6 @@ export function clearForgotten(text: string, layer?: string): void {
   const kept = (file.forgotten ?? []).filter((passage) => !passageMatcher(passage)?.(text));
   if (kept.length === (file.forgotten ?? []).length) return;
   save({ ...file, forgotten: kept, removed: file.removed.filter((identity) => identity !== factIdentity(text)) });
-}
-
-/** A forget from this layer is kept for its audience: server mode. */
-export function forgetsPerAudience(layer: string): boolean {
-  return forgottenFile(layer) !== null;
 }
 
 /** Save About me before committing removal, so a failed profile save leaves the fact retryable. */

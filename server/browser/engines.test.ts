@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,11 +11,8 @@ import { ProcessRegistry } from "./chrome/processes.ts";
 import { BoxRequiredError } from "../bot-box/box.ts";
 import { browserRoot, profileDir } from "./chrome/profile.ts";
 import { createBrowserInputLog } from "./input-log.ts";
-import type { Backend } from "./backends.ts";
-import { PaneBackend } from "./pane/backend.ts";
-import { PaneLink } from "./pane/link.ts";
 import { SCRIPT_TOOL } from "./script-tool.ts";
-import { backendFor, CHROME_ENGINE, ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter, type RuntimeRouterOptions } from "./engines.ts";
+import { CHROME_ENGINE, ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter, type RuntimeRouterOptions } from "./engines.ts";
 
 const AGENT_BROWSER = { command: "/opt/agent-browser", args: ["--session", "s"], env: { AGENT_BROWSER_SESSION: "s" } };
 const CHROME = { command: CHROME_ENGINE, args: ["bot:a"], env: {} };
@@ -369,42 +366,6 @@ describe("the new engine's minute", () => {
   });
 });
 
-describe("which backend a profile's browser starts on", () => {
-  const local = { kind: "local" } as Backend;
-  const pane = (available: boolean) => ({ kind: "pane", available }) as unknown as PaneBackend;
-
-  it("stays on the local Chrome unless the pane is wanted and the desktop app shows panes", () => {
-    expect(backendFor(local, undefined)).toBe(local);
-    expect(backendFor(local, { backend: pane(true), wanted: () => false })).toBe(local);
-    expect(backendFor(local, { backend: pane(false), wanted: () => true })).toBe(local);
-    const shown = pane(true);
-    expect(backendFor(local, { backend: shown, wanted: () => true })).toBe(shown);
-  });
-});
-
-describe("deleting a bot's browser on the desktop app, pane off", () => {
-  it("does what it did without the pane: nothing for a profile that never ran, and no partition", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "dmz-chrome-engine-"));
-    const posted: object[] = [];
-    const link = new PaneLink({ on: () => undefined, postMessage: (message) => posted.push(message) });
-    const value = new ChromeEngine({
-      dataDir, host: "desktop", env: {}, platform: "darwin", egressPort: async () => 0, idleMs: () => 180_000, egressNotice: () => null,
-      pane: { backend: new PaneBackend(link, dataDir, async () => 0), wanted: () => false },
-    });
-    const erase = vi.spyOn(value.service, "erase");
-    try {
-      expect(await value.erase({ kind: "bot", id: "a", partitionId: "" })).toBe(true);
-      expect(await value.erase({ kind: "profile", id: "p", partitionId: "p1" })).toBe(true);
-      expect(erase).not.toHaveBeenCalled();
-      expect(existsSync(join(browserRoot(dataDir), "workspace-id"))).toBe(false);
-      expect(posted).toEqual([{ type: "dmzbot:browser-pane", op: "hello" }]);
-    } finally {
-      await value.close();
-      await removeTempDir(dataDir);
-    }
-  });
-});
-
 describe("the new engine's desktop view", () => {
   it.skipIf(process.platform === "win32")("never looks for bubblewrap while the setting is off, and looks once when it is on", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-chrome-engine-"));
@@ -444,8 +405,7 @@ describe("the new engine's desktop view", () => {
   });
 });
 
-describe("where a bot's browser shows: a desktop pane, a private display, or pictures of a headless Chrome", () => {
-  const local = { kind: "local" } as Backend;
+describe("where a bot's browser shows: a private display, or pictures of a headless Chrome", () => {
   const engines: ChromeEngine[] = [];
   const folders: string[] = [];
   afterEach(async () => {
@@ -453,36 +413,25 @@ describe("where a bot's browser shows: a desktop pane, a private display, or pic
     for (const folder of folders.splice(0)) await removeTempDir(folder);
   });
 
-  /** An engine on `host` with Xvnc on PATH (or not), the display setting, and the desktop app's panes when it has them. */
-  function surfaceOf({ host, xvnc = true, cloudDisplay, pane }: { host: "desktop" | "container"; xvnc?: boolean; cloudDisplay: boolean; pane?: { available: boolean; wanted: boolean } }) {
+  /** An engine on `host` with Xvnc on PATH (or not) and the display setting. */
+  function surfaceOf({ host, xvnc = true, cloudDisplay }: { host: "container"; xvnc?: boolean; cloudDisplay: boolean }) {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-chrome-engine-"));
     folders.push(dataDir);
     const bin = join(dataDir, "bin");
     mkdirSync(bin);
     if (xvnc) writeFileSync(join(bin, "Xvnc"), "", { mode: 0o755 });
-    const paneOption = pane ? { backend: { kind: "pane", available: pane.available, fallBackTo: () => undefined, used: () => false } as unknown as PaneBackend, wanted: () => pane.wanted } : undefined;
     const engine = new ChromeEngine({
       dataDir, host, env: { PATH: bin }, platform: "linux", egressPort: async () => 0, idleMs: () => 180_000, egressNotice: () => null,
-      cloudDisplay: () => cloudDisplay, probeBwrap: () => "/usr/bin/bwrap", ...(paneOption ? { pane: paneOption } : {}),
+      cloudDisplay: () => cloudDisplay, probeBwrap: () => "/usr/bin/bwrap",
     });
     engines.push(engine);
-    const backend = backendFor(local, paneOption);
-    return backend !== local ? "pane" : engine.desktopView() ? "display" : "pictures";
+    return engine.desktopView() ? "display" : "pictures";
   }
-
-  it.skipIf(process.platform === "win32")("takes the pane on the desktop app when it is on, and never a display there", () => {
-    expect(surfaceOf({ host: "desktop", cloudDisplay: false, pane: { available: true, wanted: true } })).toBe("pane");
-    expect(surfaceOf({ host: "desktop", cloudDisplay: true, pane: { available: true, wanted: true } })).toBe("pane");
-    expect(surfaceOf({ host: "desktop", cloudDisplay: true, pane: { available: true, wanted: false } })).toBe("pictures");
-    expect(surfaceOf({ host: "desktop", cloudDisplay: true, pane: { available: false, wanted: true } })).toBe("pictures");
-  });
 
   it.skipIf(process.platform === "win32")("takes a display on a server with the setting on and Xvnc, and pictures otherwise", () => {
     expect(surfaceOf({ host: "container", cloudDisplay: true })).toBe("display");
     expect(surfaceOf({ host: "container", cloudDisplay: true, xvnc: false })).toBe("pictures");
     expect(surfaceOf({ host: "container", cloudDisplay: false })).toBe("pictures");
-    // A server has no app to host a pane, so the pane setting on it changes nothing.
-    expect(surfaceOf({ host: "container", cloudDisplay: true, pane: { available: false, wanted: true } })).toBe("display");
   });
 });
 

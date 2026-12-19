@@ -41,7 +41,7 @@ import type { BrowserSitesRef } from "../routes/browser-sites.ts";
 import { chromeLauncher } from "../browser/chrome/launcher.ts";
 import { LAUNCHER_SECCOMP_FD, browserLanguage, launcherBoxed, type LauncherBox } from "../browser/chrome/wrapper.ts";
 import type { HostKind } from "../browser/chrome/flags.ts";
-import { agentBrowserRefusedField, browserEngineKind, browserPaneWanted, chromeEngineBoxed, cloudDisplayWanted, noteAgentBrowserRefusal, type AgentBrowserAsked, type BrowserEngineKind } from "../browser/config.ts";
+import { agentBrowserRefusedField, browserEngineKind, chromeEngineBoxed, cloudDisplayWanted, noteAgentBrowserRefusal, type AgentBrowserAsked, type BrowserEngineKind } from "../browser/config.ts";
 import { parseSocks5Proxy } from "../browser/egress/policy.ts";
 import { ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter } from "../browser/engines.ts";
 import { agentBrowserLoginFrames } from "../browser/login-frames.ts";
@@ -51,11 +51,6 @@ import { browserProcessTree } from "../browser-processes.ts";
 import { pssBytes } from "../bot-memory-cap.ts";
 import { boxMemory } from "../box-memory.ts";
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
-import { PaneBackend } from "../browser/pane/backend.ts";
-import { desktopPaneLink } from "../browser/pane/link.ts";
-import { cookieRequests } from "../browser/cookies/requests.ts";
-import { keyStoreFor, systemFiles } from "../browser/cookies/sources.ts";
-import { sweep as sweepCookieCopies } from "../browser/cookies/snapshot.ts";
 import { passkeyAnnotation } from "../browser/passkey-notice.ts";
 import type { EngineBrowsers } from "../engine-memory.ts";
 import { createBrowserReclaim, reclaimable } from "./browser-reclaim.ts";
@@ -81,7 +76,6 @@ export interface BrowserHostDeps {
     botId: string; threadId: string; generation: string; browserSession: string; kind: "browser";
     depth: number; skillAuthoring: boolean; createdBots: number; openedThreads: number;
   }): string;
-  DESKTOP_MANAGED: boolean;
   /** A shared company workspace: the server's network is the operator's, so the stored local-sites switch and allow-list are ignored. */
   PORT: number;
   /** The engine memory guard, told which browsers each thread's turn starts or holds. */
@@ -103,7 +97,7 @@ type Spec = { command: string; args?: readonly string[]; env: Record<string, str
 const BROWSER_IDLE_FLOOR_MS = 60_000;
 
 export function createBrowserHost(deps: BrowserHostDeps) {
-  const { cfg, turnResources, activeInternalGenerationByThread, mintInternalCapability, DESKTOP_MANAGED, PORT } = deps;
+  const { cfg, turnResources, activeInternalGenerationByThread, mintInternalCapability, PORT } = deps;
   chromeLauncher.setLanguageProvider(deps.language);
   const store: Pick<Store, "bots" | "bot" | "botByThread"> = { get bots() { return deps.store().bots; }, bot: (id: string) => deps.store().bot(id),
     botByThread: (threadId: string) => deps.store().botByThread(threadId) };
@@ -147,17 +141,15 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const agentBrowserLive = new BrowserLive({ runtime: agentBrowserRuntime, devTools: {
     url: (port) => relay(port, { action: "cdp_url" }, { timeoutMs: 5_000, maxBytes: 65_536 }).then((answer) => answer.data?.cdpUrl),
   } });
-  const host: HostKind = DESKTOP_MANAGED ? "desktop" : existsSync("/.dockerenv") ? "container" : "server";
+  const host: HostKind = existsSync("/.dockerenv") ? "container" : "server";
   // per-bot: a bot's browser, kept for any of its conversations; shorter as the server runs short of room (session-idle.ts).
   const idleMs = () => {
     const configured = browserIdleMs(cfg);
     return idleAfter(configured, Math.min(configured, BROWSER_IDLE_FLOOR_MS), deps.engineMemory?.roomFactor?.() ?? 1);
   };
-  const paneLink = desktopPaneLink(DESKTOP_MANAGED);
   const chromeEngine = new ChromeEngine({
     dataDir: DATA_DIR,
     host, ...(chromeEngineBoxed() && browserBox ? { browserBox } : {}),
-    ...(paneLink ? { pane: { backend: new PaneBackend(paneLink, DATA_DIR, (key) => browserEgress.open(chromeEngine.sessionOf(key)), { identity: () => cfg.browserEngine?.paneIdentity ?? "native" }), wanted: () => browserPaneWanted(cfg) } } : {}),
     egressPort: (key) => browserEgress.open(key),
     releaseEgress: (key, options) => browserEgress.release(key, options),
     egressNotice: (key) => browserEgress.takeNotice(key),
@@ -194,17 +186,16 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     // person's own Chrome runs outside this server, and a close frees room.
     room: (session, spec, params) => (!processRoom || attachesToChrome(spec.env) || (params as { name?: unknown } | null)?.name === "agent_browser_close"
       ? Promise.resolve(null) : processRoom.enter(session)),
-    annotate: (spec, result) => passkeyAnnotation(chromeEngine.onPane(spec) ? "pane" : DESKTOP_MANAGED ? "desktop" : "server")(spec, result),
+    annotate: (spec, result) => passkeyAnnotation("server")(spec, result),
     afterCall: async (session, _spec, answer) => withCeilingNote(session, answer),
   });
   const browserLive = new LiveRouter(agentBrowserLive, chromeEngine);
   const usedBrowserSessions = new Map<string, Spec>();
   const audiences = new AudienceBrowsers(join(DATA_DIR, "browser", "audiences.json"));
   const browserAudience = (threadId: string | undefined): Audience => (threadId && deps.audienceOf ? deps.audienceOf(threadId) : "team");
-  const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
-  // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
+    // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
   const network = deps.agentNetwork;
-  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)),
+  browserEgress.configure({ host: "server", config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)),
     preview: async (session: string, port: number) => {
       const who = network.who(session, browserRuntime.driver(session));
       if (!who?.threadId) return null;
@@ -259,7 +250,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   // Linux servers only: there a browser's proportional size can be read, and its memory is the home's. A Cloud home's root
   // supervisor may also have put the bots' Chrome under a kernel memory limit (browser/memory-cgroup.ts).
   const browserGroup = process.platform === "linux" ? browserCgroupDir(process.env[BROWSER_CGROUP_ENV]) : null;
-  const browserCeiling = process.platform === "linux" && !DESKTOP_MANAGED ? createBrowserCeiling({
+  const browserCeiling = process.platform === "linux" ? createBrowserCeiling({
     ...(browserGroup ? {
       kernelKills: () => groupOomKills(browserGroup),
       contain: ({ pids, daemon }: { pids: readonly number[]; daemon?: number }) => { containInGroup(browserGroup, pids.filter((pid) => pid !== daemon)); },
@@ -381,7 +372,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return cfg.browserProfiles?.find((profile) => profile.id === profileId && profile.browser === "chrome")?.cdpUrl;
   }
   function myChromeAvailable(): boolean {
-    return DESKTOP_MANAGED || browserEngineAttachCdpUrl(cfg) !== null;
+    return browserEngineAttachCdpUrl(cfg) !== null;
   }
   function browserProfilesForStatus() {
     return (cfg.browserProfiles ?? []).map(({ cdpUrl, ...profile }) => ({ ...profile, ...(cdpUrl && profileCdpUrl(profile.id) ? { attachedChrome: true as const } : {}) }));
@@ -414,31 +405,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const target = profile && profile !== "guest" ? browserProfilePartitionTarget(cfg, profile) : null;
     return { session, spec: chromeEngine.spec(session, profileKey(botId + suffix, session, { guest: profile === "guest", partitionId: target ? target.partitionId + suffix : null })) };
   }
-  /** The profile a bot's panel shows as desktop panes, or null when its browser is not one. */
-  paneLink?.resolveWith((botId, threadId) => {
-    const bot = store.bot(botId);
-    if (!bot || bot.browser === false || !browserPaneWanted(cfg) || !onChrome(bot.browserProfile)) return null;
-    const { session, spec } = chromeSpec(botId, bot.browserProfile, browserAudience(threadId ?? undefined));
-    return chromeTarget(session, spec)?.key ?? null;
-  });
-  // A person's sign-in import, from their own browsers into a bot's. agent-browser keeps its profiles in its own encrypted
-  // saved state, which only its running daemon writes: it takes none, and neither do temporary browsers or My Chrome.
-  const cookieScratch = join(DATA_DIR, "browser", "cookie-import");
-  // A copy an import left when the server stopped mid-read holds another browser's cookies in plain text.
-  if (paneLink) void sweepCookieCopies(cookieScratch);
-  paneLink?.answerCookieRequests(cookieRequests({
-    files: systemFiles,
-    keys: () => keyStoreFor(process.env),
-    scratch: cookieScratch,
-    destination: (botId, threadId) => {
-      const bot = store.bot(botId);
-      if (!bot || bot.browser === false || bot.browserProfile === "guest" || !onChrome(bot.browserProfile)) return null;
-      const { session, spec } = chromeSpec(botId, bot.browserProfile, browserAudience(threadId ?? undefined));
-      const target = chromeTarget(session, spec);
-      return target ? chromeEngine.cookieSink(target) : null;
-    },
-    log: (line) => console.warn(line),
-  }));
   /** Chrome for the new engine, the installed agent-browser otherwise. */
   function browserReady(profile: string | undefined): boolean {
     return onChrome(profile) ? chromeEngine.summary().kind === "engine" : browserEngineStatus().kind === "ready";
@@ -701,7 +667,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, profile, await browserEgress.open(session)).env, encryptionKey: browserEngineEncryptionKey() };
   }
   /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
-  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number; agentBrowserRefused?: { asked: AgentBrowserAsked[]; key: string } } {
+  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; noChrome?: true; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number; agentBrowserRefused?: { asked: AgentBrowserAsked[]; key: string } } {
     const engine = browserEngineKind(cfg);
     const proxyValue = cfg.browserEngine?.egress?.proxy;
     const proxySaved = typeof proxyValue === "string" && proxyValue.trim().length > 0;
@@ -709,8 +675,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const idleTimeoutMinutes = cfg.browserEngine?.idleTimeoutMinutes;
     return {
       ...(engine === "chrome" ? { ...chromeEngine.summary(), myChrome: agentBrowser.myChrome, engine } : { ...agentBrowser, engine }),
-      ...(paneLink?.available && browserPaneWanted(cfg) ? { pane: true as const } : {}),
-      ...(paneLink?.available && engine === "chrome" ? { cookieImport: true as const } : {}),
       ...(engine !== "chrome" && agentBrowser.kind === "engine" && chromeLauncher.runsShellForWantOfChrome() ? { noChrome: true as const } : {}),
       ...(proxyConfigured ? { proxyConfigured: true } : {}),
       ...(proxySaved ? { proxySaved: true } : {}),

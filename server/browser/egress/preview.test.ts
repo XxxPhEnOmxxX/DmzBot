@@ -5,11 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { AgentNetworkSource } from "../../agent-network/policy.ts";
 import { setReleaseSource } from "../../internal-addresses.ts";
-import type { ListenerOwnership } from "./ownership.ts";
 import { BrowserEgress, OwnListeners } from "./registry.ts";
 
 const noScans = { streamPorts: () => [], devToolsPorts: () => [] };
-const ownership = { botOwned: async () => false } as unknown as ListenerOwnership;
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => { setReleaseSource(null); for (const fn of cleanup.splice(0).reverse()) await fn(); });
 
@@ -25,7 +23,7 @@ async function gate(preview: ((session: string, port: number) => Promise<Socket 
   const source: AgentNetworkSource = { policy: () => ({ mode: "free", destinations: [] }), botAllow: () => botAllow, record: () => {} };
   const value = new BrowserEgress();
   value.configure({
-    host: "server", serverMode: true, config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership,
+    host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }),
     resolve: async (host) => [{ address: isIP(host) ? host : "127.0.0.1", family: isIP(host) || 4 }],
     who: () => ({ bot: "bot-a", person: null }), agentNetwork: () => source,
     ...(preview ? { preview } : {}),

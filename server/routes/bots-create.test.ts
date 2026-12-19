@@ -31,7 +31,6 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     cfg: { ...options.cfg } as AppConfig,
     presetStore: { resolve: () => null },
     orgInstallStatuses: () => new Map(),
-    desktopManaged: true,
     maxWorkspaceBots: 100,
     paused: () => false,
     cloudOwnerKey: null,

@@ -9,14 +9,12 @@ import { createInternalAddressRoutes, type AddressAuditEvent } from "../routes/i
 import type { RouteHandler } from "../routes/pass.ts";
 
 export interface InternalAddressHostDeps {
-  serverMode: boolean;
   config(): { internalAddresses?: InternalAddress[] } & Pick<AppConfig, "mcpServers" | "postiz">;
   save(patch: { internalAddresses: InternalAddress[] }): void;
   record(entry: { actor: string; event: AddressAuditEvent; details: Record<string, string> }): void;
 }
 
 export function createInternalAddressHost(deps: InternalAddressHostDeps): RouteHandler[] {
-  if (!deps.serverMode) return [];
   const listeners = new OwnListeners("server");
   const entries = () => deps.config().internalAddresses ?? [];
   const ownPort = (port: number) => listeners.has(port);

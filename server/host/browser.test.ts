@@ -47,7 +47,7 @@ afterEach(async () => { await Promise.all(hosts.splice(0).map((host) => host.bro
 
 const turn = { threadId: "thread-1", generation: "gen-1" };
 
-function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, holder, audienceOf, bots: botIds = ["scout"], browserBox, turnResources, browsersAtOnce, agentNetwork }: {
+function setup(engine: "chrome" | "agent-browser" | undefined, { holder, audienceOf, bots: botIds = ["scout"], browserBox, turnResources, browsersAtOnce, agentNetwork }: {
   cloudHome?: boolean; server?: boolean; holder?: (resource: string) => TurnOwner | undefined;
   audienceOf?: BrowserHostDeps["audienceOf"]; bots?: string[]; browserBox?: BrowserHostDeps["browserBox"];
   turnResources?: BrowserHostDeps["turnResources"]; browsersAtOnce?: BrowserHostDeps["browsersAtOnce"]; agentNetwork?: BrowserHostDeps["agentNetwork"];
@@ -68,7 +68,6 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = fal
     turnResources: turnResources ?? { free: () => true, holder: holder ?? (() => undefined) },
     activeInternalGenerationByThread: new Map([[turn.threadId, turn.generation]]),
     mintInternalCapability: (capability) => { minted.push(capability); return "capability-token"; },
-    DESKTOP_MANAGED: !cloudHome && !server,
     PORT: 4100,
     audienceOf,
     browserBox,
@@ -88,7 +87,6 @@ describe("the bots' browser host and the engine memory guard", () => {
       turnResources: { free: () => true, holder: () => undefined },
       activeInternalGenerationByThread: new Map(),
       mintInternalCapability: () => "capability-token",
-      DESKTOP_MANAGED: false,
       PORT: 4100,
       engineMemory: { useBrowsers: (browsers) => { told.push(browsers); } },
     });
@@ -172,15 +170,6 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     expect(listed.tools.map((tool) => tool.name)).toEqual(names);
   });
 
-  it("keeps a profile on the person's own Chrome on agent-browser: its prompt, and no sites list from either", () => {
-    const { host } = setup("chrome");
-    expect(host.browserSystemPrompt(undefined)).toBe(CHROME_BROWSER_SYSTEM_PROMPT);
-    expect(host.browserSystemPrompt("work")).toBe(CHROME_BROWSER_SYSTEM_PROMPT);
-    expect(host.browserSystemPrompt("mine")).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
-    expect(host.signedInSitesRefusal("mine")).toMatchObject({ errorKey: "serverError.browser.signedInSitesMyChrome" });
-    expect(host.signedInSitesRefusal("work")).toMatchObject({ errorKey: "serverError.browser.signedInSitesNewBrowser" });
-  });
-
   it("keeps the sign-in rules in the prompt when a browser is mounted and no computer is", () => {
     // With a browser mounted the computer section leaves SIGN_IN_PROMPT out, and with no computer it is empty: the
     // browser section is then the only copy, on either engine and every profile.
@@ -194,60 +183,9 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
       }
     }
   });
-
-  it("reports saved and active proxy status for both built-in browser engines", () => {
-    const { cfg, host } = setup("chrome");
-    cfg.browserEngine = { engine: "chrome", egress: { proxy: "socks5://127.0.0.1:1080" } };
-    expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true })).toMatchObject({
-      engine: "chrome", myChrome: true, proxySaved: true, proxyConfigured: true,
-    });
-    cfg.browserEngine = { engine: "agent-browser", egress: { proxy: "socks5://127.0.0.1:1080" } };
-    expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true })).toMatchObject({
-      kind: "unavailable", engine: "agent-browser", proxySaved: true, proxyConfigured: true,
-    });
-    cfg.browserEngine = { engine: "chrome", egress: { proxy: "invalid" } };
-    expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true })).toMatchObject({
-      engine: "chrome", proxySaved: true,
-    });
-    expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true }).proxyConfigured).toBeUndefined();
-    cfg.features!.browser = false;
-    cfg.browserEngine = { engine: "chrome", egress: { proxy: "socks5://127.0.0.1:1080" } };
-    expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true })).toMatchObject({ proxySaved: true });
-    expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true }).proxyConfigured).toBeUndefined();
-  });
-
-  it("keeps the owner's local-sites switch and allow-list on a self-hosted server", () => {
-    const { cfg } = setup("agent-browser", { server: true });
-    cfg.browserEngine = { engine: "agent-browser", egress: { localNetwork: true, allow: ["10.0.0.5"] } };
-    expect(browserEgress.rules().localNetwork).toBe(true);
-    expect(browserEgress.rules().allowed("10.0.0.5", 80)).toBe(true);
-    const desktop = setup("agent-browser");
-    desktop.cfg.browserEngine = { engine: "agent-browser", egress: { allow: ["10.0.0.5"] } };
-    // The desktop's own default stays: its browsers reach the local network unless egress.localNetwork is false.
-    expect(browserEgress.rules().localNetwork).toBe(true);
-  });
-
-  it("forgets the new engine's sessions when the engine is switched back", async () => {
-    const { cfg, host } = setup("chrome");
-    const browser = await host.browserIntegration("scout", undefined, turn);
-    cfg.browserEngine = { engine: "agent-browser" };
-    host.browserEngineSwitched();
-    expect(host.usedBrowserSessions.has(browser!.session)).toBe(false);
-    expect(host.browserSystemPrompt(undefined)).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
-  });
 });
 
 describe("what the memory guard sees of a bot's browser", () => {
-  it("counts a browser a bot's turn may start, but not one it can't use or the person's own Chrome", () => {
-    const { host, bots } = setup(undefined, { cloudHome: true });
-    const bot = bots[0] as { browser: boolean; browserProfile?: string };
-    expect(host.engineBrowsers.starts("thread-1")).toBe(true);
-    bot.browser = false;
-    expect(host.engineBrowsers.starts("thread-1")).toBe(false);
-    const desktop = setup(undefined);
-    (desktop.bots[0] as { browserProfile?: string }).browserProfile = "mine";
-    expect(desktop.host.engineBrowsers.starts("thread-1")).toBe(false);
-  });
 
   it("counts a temporary browser before its first call without making its session", () => {
     const { host, bots } = setup(undefined, { cloudHome: true });
@@ -323,33 +261,6 @@ describe("how long an unused browser stays open", () => {
     expect(desktop.host.browserIdleMs()).toBe(10 * 60_000);
     desktop.cfg.browserEngine = { idleTimeoutMinutes: 0 };
     expect(desktop.host.browserIdleMs()).toBe(0);
-  });
-});
-
-describe("the bots' browser host by default", () => {
-  it("keeps agent-browser's prompt and status, and exposes idleTimeoutMinutes only when set", () => {
-    const { cfg, host } = setup(undefined);
-    expect(host.browserSystemPrompt(undefined)).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
-    expect(host.signedInSitesRefusal("work")).toBeNull();
-    expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toEqual({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser" });
-    cfg.browserEngine = { idleTimeoutMinutes: 0 };
-    expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toEqual({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser", idleTimeoutMinutes: 0 });
-  });
-
-  it("says when agent-browser runs its headless shell because Google Chrome is not installed", () => {
-    const shell = vi.spyOn(chromeLauncher, "runsShellForWantOfChrome").mockReturnValue(true);
-    try {
-      const { cfg, host } = setup(undefined);
-      expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toMatchObject({ kind: "engine", engine: "agent-browser", noChrome: true });
-      expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true }).noChrome, "nothing runs yet").toBeUndefined();
-      cfg.browserEngine = { engine: "chrome" };
-      expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true }).noChrome, "the new browser needs Chrome and never runs the shell").toBeUndefined();
-      shell.mockReturnValue(false);
-      cfg.browserEngine = { engine: "agent-browser" };
-      expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true }).noChrome).toBeUndefined();
-    } finally {
-      shell.mockRestore();
-    }
   });
 });
 
@@ -614,7 +525,7 @@ describe("a Team Cloud's boxed browsers and the files a turn uploads", () => {
       symlinkSync(secret, source);
       opened({ frameId: "F", backendNodeId: 7, mode: "selectSingle" });
       await answering;
-      expect(uploaded).toEqual([{ method: "DOM.setFileInputFiles", files: [expect.stringMatching(/browser-uploads/)], bytes: ["report"] }]);
+      expect(uploaded).toEqual([{ method: "DOM.setFileInputFiles", files: [expect.stringMatching(boxed ? /dmz-uploads/ : /browser-uploads/)], bytes: ["report"] }]);
       expect(paths[0]).not.toBe(source);
       expect(readFileSync(paths[0]!, "utf8")).toBe("report");
     } finally {
@@ -688,19 +599,6 @@ describe("the bots' browser host in server mode", () => {
       expect(result.isError).toBe(true);
       expect(result.content[0]!.text).toMatch(/requires the bots' sandbox/);
       expect(asked.length).toBeGreaterThan(0);
-    } finally {
-      rmSync(work, { recursive: true, force: true });
-    }
-  });
-
-  it("leaves the Chrome engine's Chrome out of the box outside server mode, as it was on a Team Cloud", async () => {
-    const work = realpathSync(mkdtempSync(join(tmpdir(), "dmz-host-upload-")));
-    const file = join(work, "report.txt");
-    writeFileSync(file, "report");
-    try {
-      const { host } = setup("chrome", { cloudHome: true, browserBox: () => BOX });
-      const [given] = await host.uploadPaths([{ file, name: null }], "bot-scout", { command: "dmz-cdp", args: ["bot:scout"], env: {} });
-      expect(given!.startsWith(join(DATA_DIR, "browser-uploads"))).toBe(true);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

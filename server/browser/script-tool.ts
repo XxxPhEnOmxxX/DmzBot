@@ -11,7 +11,7 @@ import { Host, Runtime, type Json } from "psychoscript";
 import { BROWSER_CONTROL_REFUSAL } from "../browser-runtime.ts";
 import { isPageChangeLine, PAGE_MOVED } from "../browser-tool-shape.ts";
 import { TRUNCATION_MARK } from "../mcp-trim.ts";
-import { PERSON_HOLDS_TAB } from "./pane/endpoint.ts";
+import { PERSON_HOLDS_TAB } from "./backends.ts";
 
 export const SCRIPT_TOOL = "agent_browser_script";
 
