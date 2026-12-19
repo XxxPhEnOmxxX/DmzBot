@@ -1,5 +1,5 @@
 import { OfficeNetworkSection } from "../../devices/OfficeNetworkSection";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Laptop, Loader2 } from "lucide-react";
 import { deviceGroup, privateNetwork, groupByKind, type Device, type DeviceAction, type DeviceGroup, type PrivateNetwork } from "@/lib/devices";
 import { productName } from "@/lib/brand";
@@ -7,27 +7,24 @@ import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { revealPhonePairing, takePairOnOpen } from "@/lib/phone-pairing";
 import { phoneRemovePath } from "@/lib/phones";
-import { onServerSetupAsked, takeServerSetup } from "@/lib/server-setup-request";
 import { useDevices } from "@/lib/use-devices";
 import type { CompanionState, TailscaleProbe } from "@/lib/companion-types";
 import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
 import { Segmented } from "../../bot-panel/rows";
-import { AddDevicePanel, lastInputWasKeys, withinPage, type AddKind } from "../../devices/AddDevicePanel";
+import { withinPage } from "../../devices/page-input";
 import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type NetworkAction, type NetworkShare, type Opened } from "../../devices/DeviceRows";
-import { PhoneCodeInline } from "../../devices/CodeCard";
 import { DeviceMap, deviceMapShown } from "../../devices/DeviceMap";
 import { ComputerNameMore, OtherPlacesSection, PhoneAppFacts, ServerPhoneNotes } from "../../devices/PhoneSections";
 import { needsFirst, needsPerson } from "../../devices/device-parts";
 import { ShareComputerPanel } from "../../devices/ShareComputer";
 import { AccessList } from "../../devices/AccessList";
 import { networkLine, shortName, sshAliasOfAnchor } from "../../devices/device-words";
-import { AlwaysOnHomeSection } from "../../AlwaysOnHomeSection";
 import { ConfirmDialog } from "../../ConfirmDialog";
 import { PhoneControls } from "../../PairedPhones";
-import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionTailscale } from "../../PhoneDevicesSection";
+import { OpenCodeRow, ReachSection, RouteNotices, setCompanionTailscale } from "../../PhoneDevicesSection";
 import { companionBridge, usePhoneSetupController } from "../../PhoneSetupFlow";
-import { canPairDevices, pairingBlockedReason, usePairAccess } from "@/lib/server-access";
+import { canPairDevices, usePairAccess } from "@/lib/server-access";
 import { SettingsGroup, SettingsMark } from "../../SettingsPrimitives";
 import { PlaceBadge } from "../SettingsNav";
 import { SettingsSkeletonCard } from "../SettingsStates";
@@ -57,32 +54,23 @@ export function nextNetworkStep(network: PrivateNetwork | null, run: { check: ()
 const TAILSCALE_ADMIN = "https://login.tailscale.com/admin/machines";
 const RECHECK_MS = 5_000;
 
-const ADD_LABEL: Record<DeviceGroup, Parameters<typeof t>[0]> = { phones: "devicesPage.addGroup.phone", computers: "devicesPage.addGroup.computer", servers: "devicesPage.addGroup.cloudOrServer" };
-const ADD_KIND: Record<DeviceGroup, AddKind | null> = { phones: "phone", computers: "computer", servers: null };
-const PHONES_ADD = "[data-add-group=phones]";
-
 type DevicesTab = "devices" | "this-computer";
 type DevicesView = "list" | "map";
 const THIS_COMPUTER_ANCHORS = new Set(["here", "network", "computers", "reach", "always-on", "access", "computer-name"]);
 
-type Adding = { start: AddKind | null; from: string; keys: boolean };
-
 export function DevicesPage() {
-  const { ctx, place, go, setSub, setHeaderAction, anchor } = useSettingsShell();
+  const { ctx, place, go, setSub, anchor } = useSettingsShell();
   const config = useStoreSelector((state) => state.config);
   const focus = useStoreSelector((state) => state.appSettingsPhonePairing);
   // A server in server mode has no pairing, lent computers or Cloud phones: the page offers none and asks none of them.
   const server = ctx.identity === true;
-  const { devices: read, companion: polled, phoneApps, loaded, refresh } = useDevices({ here: ctx.here, client: ctx.client, name: place.name, kind: place.kind,
+  const { devices, companion: polled, phoneApps, loaded, refresh } = useDevices({ here: ctx.here, client: ctx.client, name: place.name, kind: place.kind,
     serverSessions: server ? ctx.can("server.manage") : undefined });
-  const devices = useMemo(() => (server ? read.map((device) => ({ ...device, actions: device.actions.filter((action) => action.type !== "pair-again" && action.type !== "setup-again") })) : read), [server, read]);
   const c = usePhoneSetupController();
   const access = usePairAccess();
   const [tab, setTab] = useState<DevicesTab>(() => (ctx.here && anchor && THIS_COMPUTER_ANCHORS.has(anchor) ? "this-computer" : "devices"));
   const [view, setView] = useState<DevicesView>(() => (anchor === "map" ? "map" : "list"));
   const [open, setOpen] = useState<string | null>(null);
-  const [pairing, setPairing] = useState(false);
-  const [adding, setAdding] = useState<Adding | null>(null);
   const [sharing, setSharing] = useState(false);
   const [accessVersion, setAccessVersion] = useState(0);
   const accessChanged = useCallback(() => setAccessVersion((n) => n + 1), []);
@@ -142,42 +130,24 @@ export function DevicesPage() {
     });
   };
   const focusNode = (id: string) => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-device-node="${CSS.escape(id)}"]`)?.focus());
-  const startAdding = useCallback((start: AddKind | null, from: string) => {
-    if (server) return;
-    setNotice(null);
-    setFailure(null);
-    setAdding({ start, from, keys: lastInputWasKeys() });
-  }, [server]);
-
-  // A link or the menu asked for pairing: Add a phone opens once (`pair=open`), else the section and its Add come into view.
-  const pairAsked = useRef(false);
+  // A link or the menu asked for pairing: no flow opens any more, so the request is used up and the phones section comes into view.
   const revealed = useRef(0);
   const pairReady = !ctx.here || Boolean(c.state);
   useEffect(() => {
     if (!focus) { revealed.current = 0; return; }
     if (revealed.current === focus || !pairReady) return;
     revealed.current = focus;
-    if (takePairOnOpen()) { pairAsked.current = true; startAdding("phone", PHONES_ADD); }
-    else {
-      setTab("devices");
-      setView("list");
-      window.requestAnimationFrame(() => revealPhonePairing(document.querySelector<HTMLElement>("[data-settings-block=phones]")));
-    }
-  }, [focus, pairReady, startAdding]);
-  useEffect(() => {
-    const openServer = () => { if (takeServerSetup()) startAdding("server", "[data-add-device]"); };
-    openServer();
-    return onServerSetupAsked(openServer);
-  }, [startAdding]);
+    if (takePairOnOpen()) return;
+    setTab("devices");
+    setView("list");
+    window.requestAnimationFrame(() => revealPhonePairing(document.querySelector<HTMLElement>("[data-settings-block=phones]")));
+  }, [focus, pairReady]);
 
   // Keep tab and view synchronized with Settings search anchors and deep links.
   const lastAnchor = useRef(anchor);
   useLayoutEffect(() => {
     if (lastAnchor.current === anchor) return;
     lastAnchor.current = anchor;
-    const kept = pairAsked.current && anchor === "phones";
-    pairAsked.current = false;
-    if (anchor && !kept) setAdding(null);
     if (!anchor) return;
     if (ctx.here && THIS_COMPUTER_ANCHORS.has(anchor)) setTab("this-computer");
     else if (anchor === "map") { setTab("devices"); setView("map"); }
@@ -189,7 +159,6 @@ export function DevicesPage() {
 
   const openRow = (id: string) => {
     setNotice(null);
-    setPairing(false);
     if (ctx.here && id === "here") setTab("this-computer");
     else {
       setTab("devices");
@@ -226,33 +195,20 @@ export function DevicesPage() {
   const phoneConnected = devices.some((device) => device.kind === "phone" && device.status === "online");
   useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou, phoneConnected }); }, [loaded, signalPlace, needsYou, phoneConnected]);
 
-  const isAdding = !server && (adding !== null || sharing);
-  const addButton = useMemo(() => <span data-settings-block="add" className="flex scroll-mt-4 items-center gap-2">
-    {!server && <button type="button" data-add-device="" onClick={() => startAdding(null, "[data-add-device]")} className="ui-button ui-button-primary ui-button-sm shrink-0">{t("devicesPage.add")}</button>}
-  </span>, [server, startAdding]);
-  useLayoutEffect(() => {
-    if (!setHeaderAction) return;
-    setHeaderAction(isAdding ? null : addButton);
-    return () => setHeaderAction(null);
-  }, [setHeaderAction, isAdding, addButton]);
-
   const environments = ctx.here ? window.ogb?.environments : undefined;
   const canShare = Boolean(environments) && !ctx.cloud && !policy;
-  const workspaces = ctx.here ? window.ogb?.workspaces : undefined;
-
+  
   const act = async (device: Device, action: DeviceAction) => {
     setFailure(null);
     try {
       switch (action.type) {
         case "switch": await environments?.switch(action.placeId); return;
         case "retry": await environments?.retry?.(action.placeId); break;
-        case "pair-again": setOpen(device.id); setPairing(true); return;
         case "copy-address": await copyText(action.address); return;
-        case "copy-update": setOpen(device.id); setPairing(false); return;
+        case "copy-update": setOpen(device.id); return;
         case "manage": go(action.page, action.anchor); return;
         case "turn-on-way": showReach(); return;
         case "reconnect": await window.ogb?.serverInstall?.reconnect(action.placeId); break;
-        case "setup-again": await window.ogb?.serverInstall?.start(action.input); startAdding("server", device.id); return;
         case "uninstall": setUninstall({ device, placeId: action.placeId, running: false }); return;
         case "remove": {
           const sources = device.kind === "phone" ? device.actions.flatMap((one) => (one.type === "remove" ? [one.source] : [])) : [action.source];
@@ -295,13 +251,12 @@ export function DevicesPage() {
   const close = () => {
     const id = open;
     setOpen(null);
-    setPairing(false);
     if (id) focusNode(id === "here" ? "here" : id);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
-    if (!open || adding) return;
+    if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !withinPage(document.activeElement)) return;
       event.preventDefault();
@@ -310,7 +265,7 @@ export function DevicesPage() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, adding]);
+  }, [open]);
 
   const phoneExtra = (device: Device) => {
     if (device.kind !== "phone") return undefined;
@@ -324,34 +279,12 @@ export function DevicesPage() {
     };
   };
   const opened: Opened = {
-    id: open, pairing,
-    toggle: (id) => { setNotice(null); setPairing(false); setOpen((now) => (now === id ? null : id)); },
+    id: open,
+    toggle: (id) => { setNotice(null); setOpen((now) => (now === id ? null : id)); },
     close,
-    onPairing: (device, on, connected) => { setPairing(on); if (connected) { setNotice({ text: t("devicesPage.pairedAgain", { name: device.name }), group: deviceGroup(device) }); refresh(); } },
     onRemoved: (text, device) => { setOpen(null); setNotice(text ? { text, group: deviceGroup(device) } : null); refresh(); },
     extra: phoneExtra,
   };
-
-  if (adding && !server) {
-    const leave = (id?: string) => {
-      const from = adding.from;
-      setAdding(null);
-      refresh();
-      if (id) {
-        setTab("devices");
-        setView("list");
-        setOpen(id);
-        focusNode(id);
-      } else window.requestAnimationFrame(() => document.querySelector<HTMLElement>(from)?.focus());
-    };
-    const phoneSteps = !ctx.here ? null
-      : c.state ? <PairPhoneSteps c={c} state={c.state} codeView={<PhoneCodeInline c={c} />} />
-      : <p aria-busy="true" className="text-ink-secondary"><Loader2 size={14} aria-hidden="true" className="motion-safe:animate-spin" /></p>;
-    return <AddDevicePanel here={ctx.here} cloud={ctx.cloud} devices={devices} loaded={loaded} network={network} networkAction={networkAction}
-      tailnetAddress={companion?.tailnetShare?.origin ?? null} start={adding.start} viaKeys={adding.keys} onBack={leave} onConnected={refresh}
-      phoneSteps={phoneSteps} advanced={ctx.advanced} setSub={setSub}
-      canConnectServer={Boolean(workspaces?.add)} onCheck={() => void check()} checking={c.busy} />;
-  }
 
   if (sharing) {
     return <ShareComputerPanel network={network} advanced={ctx.advanced} setSub={setSub} onChanged={() => { accessChanged(); refresh(); }}
@@ -385,8 +318,6 @@ export function DevicesPage() {
       : network.state === "ready" && !network.shared ? null : networkLine(network))
     : null;
   const phoneBlocked = policy ? t("policy.remoteBlocked", { organization: policy }) : null;
-  const teamMember = access.session?.kind === "session" && Boolean(access.session.team);
-  const canAddPhone = ctx.here ? !policy : !teamMember && access.pairingCodes !== false && pairingBlockedReason(access.session) !== "chat-only";
   const state = ctx.here ? c.state : null;
   const phoneNotes: ReactNode = server ? null : ctx.here ? <>
     {phoneBlocked && <p role="status" data-phone-policy="" className="px-4 text-[12px] leading-4 text-ink-secondary">{phoneBlocked}</p>}
@@ -401,7 +332,6 @@ export function DevicesPage() {
     {state && <RouteNotices c={c} notices={state.notices ?? []} />}
     {error && <p role="alert" className="px-4 text-[13px] leading-[18px] text-danger">{error}</p>}
     {notice && !notice.group && noticeLine}
-    {!setHeaderAction && addButton}
 
     {(ctx.here || mapShown) && (
       <div data-devices-toolbar="" className="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -454,9 +384,7 @@ export function DevicesPage() {
               return (
                 <GroupSection key={entry.group} group={entry.group} devices={entry.devices} opened={opened} onAction={onAction} now={now}
                   block={phones ? "phones" : undefined} notes={phones ? phoneNotes : undefined} notice={notice?.group === entry.group ? noticeLine : undefined}
-                  lead={!server && phones && ctx.here && state ? <OpenCodeRow c={c} state={state} /> : undefined}
-                  addLabel={server || (phones && !canAddPhone) ? null : t(ADD_LABEL[entry.group])}
-                  onAdd={() => startAdding(ADD_KIND[entry.group], `[data-add-group="${entry.group}"]`)} />
+                  lead={!server && phones && ctx.here && state ? <OpenCodeRow c={c} state={state} /> : undefined} />
               );
             })}
             <OfficeNetworkSection team={Boolean(config?.team)} />
@@ -472,10 +400,6 @@ export function DevicesPage() {
         {state
           ? <ReachSection c={c} state={state} managedBy={blocked} />
           : <SettingsGroup label={t("phone.reach.title")} block="reach"><SettingsSkeletonCard place={place.name} /></SettingsGroup>}
-        {server ? null : state
-          ? <AlwaysOnHomeSection c={c} state={state} blocked={blocked} onAddPhone={() => startAdding("phone", PHONES_ADD)}
-            onAddComputer={() => startAdding("computer", "[data-always-on-add-computer]")} onConnect={() => startAdding("server", "[data-always-on-connect]")} />
-          : <span data-settings-block="always-on" className="contents" />}
         {canShare && <AccessList version={accessVersion} pairing={!server} onChanged={() => { accessChanged(); refresh(); }}
           onCreateLink={server ? undefined : () => { setNotice(null); setFailure(null); setSharing(true); }} />}
       </>

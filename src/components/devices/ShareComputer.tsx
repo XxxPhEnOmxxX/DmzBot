@@ -13,9 +13,11 @@ import { Segmented } from "../bot-panel/rows";
 import { Select } from "../Select";
 import { SETTINGS_INPUT, SettingsMark } from "../SettingsPrimitives";
 import type { SettingsShell } from "../settings/settings-shell";
-import { lastInputWasKeys, withinPage } from "./AddDevicePanel";
+import { lastInputWasKeys, withinPage } from "./page-input";
 import { Waiting } from "./CodeCard";
-import { PAIR_WATCH_MS } from "./PairCodePanel";
+
+/** How often a link waits to see another device connect. */
+const PAIR_WATCH_MS = 2_000;
 
 const CARD = "settings-card relative flex flex-col gap-5 rounded-[12px] bg-menu p-4 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_0.5px_var(--settings-edge)] after:content-['']";
 const BODY = "text-[13px] leading-[18px] text-ink-secondary";

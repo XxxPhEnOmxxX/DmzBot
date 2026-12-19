@@ -1,7 +1,7 @@
 import { serverTransport, tailnetMismatch, tailnetSuffix } from "../../electron/server-address.mjs";
 import { vpsServerId, type BotComputerState } from "../../shared/bot-computers";
 import type { ServerInstall, ServerStatus } from "../../electron/server-status.mjs";
-import type { InstallInput, TunnelState } from "../../shared/server-setup.ts";
+import type { TunnelState } from "../../shared/server-setup.ts";
 import type { CompanionState, PhoneDevice, TailscaleProbe } from "./companion-types";
 import type { PublicPhone } from "./phones";
 import { kindFromLabel, resolveSessionDeviceKind, type SessionDeviceKind } from "../../shared/session-device.ts";
@@ -33,16 +33,13 @@ export type DeviceAction =
   | { type: "switch"; placeId: string }
   | { type: "remove"; source: DeviceSource }
   | { type: "copy-address"; address: string }
-  | { type: "pair-again"; placeId: string; address: string }
   | { type: "retry"; placeId: string }
   | { type: "copy-update"; install: ServerInstall | null }
   | { type: "manage"; page: "ai" | "desktops" | "app"; anchor?: string }
   | { type: "turn-on-way" }
   /** A server this app set up over ssh: open its tunnel again now, or stop and remove it there (its data stays). */
   | { type: "reconnect"; placeId: string }
-  | { type: "uninstall"; placeId: string }
-  /** Runs the setup again for it: repairs it, pairs again, or (`update`) brings it to this app's version. */
-  | { type: "setup-again"; placeId: string; update: boolean; input: InstallInput };
+  | { type: "uninstall"; placeId: string };
 
 export interface Device {
   /** Stable across reads: the first source's type and its own id there, never the name. */
@@ -200,15 +197,11 @@ function fromPlace(entry: SavedPlace, status: ServerStatus | undefined, lends: b
   const reach = !hand || state.note === "connecting" ? null : mismatch && status?.state !== "connected" ? "other-network" : status?.reach ?? null;
   const actions: DeviceAction[] = [{ type: "switch", placeId: entry.id }];
   if (hand && entry.ssh) {
-    const input: InstallInput = { target: entry.ssh.target, name: entry.name, port: entry.ssh.remotePort, folder: entry.ssh.folder, ...(entry.ssh.sshPort ? { sshPort: entry.ssh.sshPort } : {}) };
     if (state.note === "unreachable" || state.note === "reconnecting") actions.push({ type: "reconnect", placeId: entry.id });
-    if (state.note === "update" || state.note === "signed-out" || state.note === "insecure") actions.push({ type: "setup-again", placeId: entry.id, update: state.note === "update", input });
     actions.push({ type: "uninstall", placeId: entry.id });
   } else if (hand && entry.origin) {
     if (state.note === "unreachable") actions.push({ type: "retry", placeId: entry.id });
     if (state.note === "update") actions.push({ type: "copy-update", install: status?.install ?? null });
-    // One way back per case: Try again while it can't be reached, Pair again only once its sign-in is gone or unsafe.
-    if (state.note === "signed-out" || state.note === "insecure") actions.push({ type: "pair-again", placeId: entry.id, address: entry.origin });
     actions.push({ type: "copy-address", address: entry.origin });
   }
   if (!entry.home) actions.push({ type: "remove", source: { type: "place", id: entry.id } });
