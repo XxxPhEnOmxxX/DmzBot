@@ -13,10 +13,10 @@ describe("the start of a server", () => {
     expect(startRefusal({ ...good, DMZ_MODE: " server\n" })).toBeNull();
   });
 
-  it.each(["xyz", "Server", "local", "1"])("refuses DMZ_MODE=%s, names the variable and says to remove it", (value) => {
+  it.each(["xyz", "Server", "local", "1"])("refuses DMZ_MODE=%s, names the variable and says what to set", (value) => {
     const refusal = startRefusal({ ...good, DMZ_MODE: value });
     expect(refusal).toContain("DMZ_MODE");
-    expect(refusal).toContain("Remove DMZ_MODE");
+    expect(refusal).toContain("Set DMZ_MODE=server");
     expect(refusal).not.toContain("local mode");
   });
 

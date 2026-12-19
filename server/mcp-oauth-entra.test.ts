@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { McpOAuthManager } from "./mcp-oauth.ts";
+import { allowLoopbackFakes } from "./testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 const MCP_URL = "https://mcp.example.com/mcp";
 const TENANT = "https://login.microsoftonline.com/0b5c1d2e-0000-4000-8000-000000000001";

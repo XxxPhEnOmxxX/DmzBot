@@ -10,6 +10,10 @@ import { McpOAuthManager } from "../mcp-oauth.ts";
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "../testing/fake-postiz.ts";
 import { createPostiz } from "./service.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 let fake: FakePostiz;
 let dir: string;
