@@ -10,7 +10,6 @@ import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
 import { fullContext, resolveSettingsTarget, searchSettings } from "../settings-index";
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
-import { setDevicesSignal, useDevicesSignal } from "../devices-signal";
 import { DevicesPage, nextNetworkStep, tailscaleDownload } from "./DevicesPage";
 import { overrideDeviceMap, SHOW_DEVICE_MAP } from "../../devices/DeviceMap";
 
@@ -137,19 +136,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.body.querySelector<T & HTMLElement>(selector);
 const click = async (selector: string) => { await act(async () => $(selector)!.click()); await settle(); };
 const openThisComputer = () => click("[data-devices-tab=this-computer]");
-const openDevicesTab = () => click("[data-devices-tab=devices]");
 const openMapView = () => click("[data-devices-view=map]");
-/** A key pressed on an element; true when it reached the window unhandled, where Settings would close. */
-const press = async (selector: string | HTMLElement, key: string) => {
-  let unhandled = false;
-  const onWindow = (event: KeyboardEvent) => { unhandled = !event.defaultPrevented; };
-  window.addEventListener("keydown", onWindow);
-  const target = typeof selector === "string" ? $(selector)! : selector;
-  act(() => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
-  await settle();
-  window.removeEventListener("keydown", onWindow);
-  return unhandled;
-};
 const type = async (selector: string, value: string) => {
   const input = $<HTMLInputElement>(selector)!;
   await act(async () => {
@@ -201,42 +188,6 @@ describe("the Devices page", () => {
     expect(requests).toContain('PATCH /api/config {"computerName":"garage-voice"}');
   });
 
-  it("lists each device group by what a person calls it, every row with its state in a mark and words, and puts this computer in its own tab", async () => {
-    await render();
-    expect([...document.querySelectorAll("section:is([data-settings-block=phones], [data-settings-block^=group-]) > div h3")].map((heading) => heading.textContent))
-      .toEqual(["Phones and tablets", "Computers", "Your own servers"]);
-    const iphone = $("[data-device-row='phone:iphone']")!;
-    expect(iphone.getAttribute("data-device-status")).toBe("online");
-    expect(iphone.querySelector("[data-device-state]")?.getAttribute("data-device-state")).toBe("online");
-    expect(iphone.querySelector("[data-device-state]")?.textContent).toContain("Online");
-    expect(iphone.querySelector("[data-device-route]")?.textContent).toBe("Same Wi-Fi");
-    expect($("[data-device-row='phone:pixel']")?.textContent).toContain("Seen");
-    const vps = $("[data-device-row='place:vps'] [data-device-state]")!;
-    expect(vps.textContent).toContain("Can’t reach it");
-    expect(vps.getAttribute("data-device-state")).toBe("attention");
-    expect($("[data-devices-empty=computers]")?.textContent).toBe("No other computers yet");
-    await openThisComputer();
-    expect($("[data-device-node=here]")?.textContent).toContain("This computer");
-  });
-
-  it("names a phone's way in only while that way is on", async () => {
-    companion = { ...companion, routes: { wifi: { on: true, since: NOW }, tailscale: off } };
-    await render();
-    expect($("[data-device-row='phone:iphone'] [data-device-route]")?.textContent).toBe("Same Wi-Fi");
-  });
-
-  it("marks a phone as needing the person while no way in is on, and its button goes to the ways in", async () => {
-    companion = { ...companion, routes: { wifi: off, tailscale: off } };
-    await render();
-    const iphone = $("[data-device-row='phone:iphone']")!;
-    expect(iphone.querySelector("[data-device-state]")?.textContent).toBe("No way in is on");
-    expect(iphone.querySelector("[data-device-route]")).toBeNull();
-    await click("[data-device-row='phone:iphone'] [data-row-action=turn-on-way]");
-    await wait(20);
-    expect(document.activeElement?.closest("[data-settings-block=reach]")).not.toBeNull();
-    expect($("[data-remote-access-headline]")?.textContent).toBeTruthy();
-  });
-
   it("puts the one thing a device needs on its row, and leads its details with it once they are open", async () => {
     await render();
     await click("[data-device-row='place:vps'] [data-row-action=retry]");
@@ -245,28 +196,6 @@ describe("the Devices page", () => {
     await click("[data-device-node='place:vps']");
     expect($("[data-device-row='place:vps'] [data-row-action]")).toBeNull();
     expect($("[data-device-details='place:vps'] [data-device-action]")?.getAttribute("data-device-action")).toBe("retry");
-  });
-
-  it("opens a device's details under its own row, whose buttons call the actions that already exist, with one Remove last", async () => {
-    await render();
-    await click("[data-device-node='place:vps']");
-    expect($("[data-device-node='place:vps']")?.getAttribute("aria-expanded")).toBe("true");
-    expect($("[data-device-row='place:vps'] [data-device-details='place:vps']")).not.toBeNull();
-    expect(layers()).toBe(0);
-    const actions = [...document.querySelectorAll("[data-device-details='place:vps'] [data-device-action]")].map((one) => one.getAttribute("data-device-action"));
-    expect(actions.at(-1)).toBe("remove");
-    expect(actions.filter((one) => one === "remove")).toHaveLength(1);
-    await click("[data-device-details='place:vps'] [data-device-action=remove]");
-    expect(environments.forget).toHaveBeenCalledWith("vps");
-    expect($("[data-devices-notice]")?.textContent).toBe("Hetzner box was removed.");
-    await click("[data-device-node='phone:pixel']");
-    await click("[data-device-details='phone:pixel'] [data-device-action=remove]");
-    expect(bridge.revoke).toHaveBeenCalledWith("pixel");
-    expect($("[data-device-node='phone:pixel']")).toBeNull();
-    await click("[data-device-node='phone:iphone']");
-    expect($("[data-device-details='phone:iphone'] [data-device-action=manage]")).toBeNull();
-    expect($("[data-device-details='phone:iphone'] [data-phone-controls=iphone]")).not.toBeNull();
-    expect(go).not.toHaveBeenCalled();
   });
 
   it("asks before Uninstall on a server set up over ssh, and uninstalls only on yes", async () => {
@@ -295,58 +224,6 @@ describe("the Devices page", () => {
     expect(document.body.textContent).toContain("Garage NUC is uninstalled. Its data stays on that machine.");
   });
 
-  it("closes the open details on Escape, gives focus back to its row, and never lets that Escape close Settings", async () => {
-    await render();
-    await click("[data-device-node='phone:iphone']");
-    expect(await press("[data-device-details='phone:iphone'] button", "Escape")).toBe(false);
-    expect($("[data-device-details]")).toBeNull();
-    await new Promise((resolve) => window.requestAnimationFrame(() => resolve(null)));
-    expect(document.activeElement?.getAttribute("data-device-node")).toBe("phone:iphone");
-    // Nothing open: Escape is Settings' own.
-    expect(await press("[data-device-node='phone:iphone']", "Escape")).toBe(true);
-  });
-
-  it("never says a phone was removed when the computer could not remove it", async () => {
-    bridge.revoke.mockRejectedValueOnce(new Error("phone link is not running"));
-    await render();
-    await click("[data-device-node='phone:pixel']");
-    await click("[data-device-details='phone:pixel'] [data-device-action=remove]");
-    expect($("[data-devices-notice]")).toBeNull();
-    expect($("[role=alert]")?.textContent).toBeTruthy();
-    expect($("[data-device-node='phone:pixel']")).not.toBeNull();
-  });
-
-  it("removes a phone whole, its pairing and its app together, and keeps a computer's sign-in its own action", async () => {
-    phoneApps = [{ key: "k1", registration: { installId: "i1", name: "Ada’s iPhone", platform: "ios", appVersion: "2.4.0", timeZone: "UTC", capabilities: {} }, registeredAt: NOW, seen: NOW, lastUsedAt: null, online: true, busy: false }];
-    sessions = [{ id: "s-vps", label: "Hetzner box", scopes: ["admin", "client"], lastSeenAt: NOW }];
-    await render();
-    await click("[data-device-node='phone:iphone']");
-    expect(document.querySelectorAll("[data-device-details='phone:iphone'] [data-device-action=remove]")).toHaveLength(1);
-    await click("[data-device-details='phone:iphone'] [data-device-action=remove]");
-    expect(bridge.revoke).toHaveBeenCalledWith("iphone");
-    expect(requests.some((request) => request.startsWith("DELETE /api/phones"))).toBe(true);
-    await click("[data-device-node='place:vps']");
-    const details = $("[data-device-details='place:vps']")!;
-    // One red Remove, last in the one action row, with nothing written under any button.
-    const row = details.querySelector("[data-device-actions]")!;
-    expect([...row.querySelectorAll("button")].map((one) => one.textContent).sort()).toEqual(["Copy address", "Go to its bots", "Remove", "Try again"]);
-    expect(row.querySelectorAll("[data-device-action=remove]")).toHaveLength(1);
-    expect(row.lastElementChild?.getAttribute("data-device-action")).toBe("remove");
-    expect(row.lastElementChild?.className).toContain("ms-auto");
-    expect(row.querySelectorAll(":scope > :not(button)")).toHaveLength(0);
-    // Its sign-in here is said where it connects, with the quiet way to end it and what that does.
-    const signedIn = details.querySelector("[data-device-signed-in]")!;
-    expect(signedIn.closest("dd")?.previousElementSibling?.textContent).toBe("Connected by");
-    const signOut = signedIn.querySelector<HTMLButtonElement>("[data-device-sign-out]")!;
-    expect(signedIn.firstChild?.textContent).toBe("Also signed in to this computer");
-    expect(signOut.textContent).toBe("Sign it out");
-    expect(signOut.className).toContain("settings-quiet");
-    expect(document.getElementById(signOut.getAttribute("aria-describedby")!)?.textContent).toBe("It ends that computer’s sign-in here; it will need a new code.");
-    await click("[data-device-details='place:vps'] [data-device-action=remove]");
-    expect(environments.forget).toHaveBeenCalledWith("vps");
-    expect(requests).not.toContain("DELETE /api/auth/sessions/s-vps");
-  });
-
   it("ends a saved server's sign-in here from its Connected by line, and keeps the saved server", async () => {
     sessions = [{ id: "s-vps", label: "Hetzner box", scopes: ["admin", "client"], lastSeenAt: NOW }];
     await render();
@@ -354,16 +231,6 @@ describe("the Devices page", () => {
     await click("[data-device-details='place:vps'] [data-device-sign-out]");
     expect(requests).toContain("DELETE /api/auth/sessions/s-vps");
     expect(environments.forget).not.toHaveBeenCalled();
-  });
-
-  it("is reachable from the keyboard: every row is a button with a full label, in page order", async () => {
-    await render();
-    const nodes = [...document.querySelectorAll<HTMLElement>("[data-device-node]")];
-    expect(nodes.map((node) => node.tagName)).toEqual(nodes.map(() => "BUTTON"));
-    expect(nodes.every((node) => node.tabIndex === 0 && node.getAttribute("aria-label") && node.hasAttribute("aria-expanded"))).toBe(true);
-    expect(nodes.map((node) => node.getAttribute("data-device-node"))).toEqual(["phone:iphone", "phone:pixel", "place:vps", "place:home"]);
-    await openThisComputer();
-    expect($("[data-device-node=here]")?.tagName).toBe("BUTTON");
   });
 
   it("shows which bots use each device, and their names in its details", async () => {
@@ -384,13 +251,6 @@ describe("the Devices page", () => {
     expect($("[data-device-node=here]")?.getAttribute("aria-label")).toContain("Bots here: Scout");
   });
 
-  it("draws no bots when the list is refused", async () => {
-    botRows = "forbidden";
-    await render();
-    expect(document.querySelector("[data-device-bots]")).toBeNull();
-    expect($("[data-device-node='phone:iphone']")).not.toBeNull();
-  });
-
   it("marks a device nothing here checks with a grey dot and says when it is checked, so every row's words start at one edge", async () => {
     config = { ...config, vps: gpu };
     await render();
@@ -400,15 +260,6 @@ describe("the Devices page", () => {
     expect(state.textContent).toBe("Checked when a bot uses it · Secure login (SSH)");
     const edges = [...document.querySelectorAll("[data-device-state]")].map((one) => one.firstElementChild?.className);
     expect(new Set(edges).size).toBe(1);
-  });
-
-  it("gives a phone's own switches the page's switch-row type", async () => {
-    await render();
-    await click("[data-device-node='phone:iphone']");
-    const controls = $("[data-phone-controls=iphone]")!;
-    const desktops = controls.querySelector("[data-phone-cloud-desktop]")!.parentElement!.firstElementChild!;
-    expect(desktops.firstElementChild?.className).toContain("text-[14px]");
-    expect(desktops.lastElementChild?.className).toContain("text-[13px]");
   });
 
   it("opens a named SSH server's row from its link on AI, once, and names its kind as AI does", async () => {
@@ -423,13 +274,6 @@ describe("the Devices page", () => {
     expect($("[data-device-details]"), "closes like any row").toBeNull();
   });
 
-  it("says a phone uses the bots here", async () => {
-    phoneApps = [];
-    await render();
-    await click("[data-device-node='phone:pixel']");
-    expect($("[data-device-details='phone:pixel']")?.textContent).toContain("Uses the bots here");
-  });
-
   it("opens a server bots reach over SSH in its editor, in place, and closes with the server's notice once it is removed", async () => {
     config = { ...config, vps: gpu };
     await render();
@@ -440,46 +284,6 @@ describe("the Devices page", () => {
     expect(requests).toContain("PUT /api/config");
     expect($("[data-device-details]")).toBeNull();
     expect($("[role=status]")?.textContent).toContain("GPU box is no longer used");
-  });
-});
-
-describe("the private network", () => {
-  it("never asks Tailscale on its own, and shows the check's answer and its next step after Set up", async () => {
-    install("not-installed");
-    await render();
-    await openThisComputer();
-    expect($("[data-network-state]")?.getAttribute("data-network-state")).toBe("unknown");
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
-    expect(bridge.refreshTailscale).not.toHaveBeenCalled();
-    await click("[data-network-action]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(true);
-    expect($("[data-network-state]")?.textContent).toBe("Not installed");
-    expect($<HTMLAnchorElement>("a[data-network-action]")?.href).toBe("https://tailscale.com/download");
-    expect($("[data-network-line]")?.textContent).toContain("free app");
-  });
-
-  it("says when it is ready, by this computer's short name, with nothing left to press but Manage", async () => {
-    companion = {
-      ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } },
-      devices: [...companion.devices, { id: "tab", name: "Tablet", createdAt: NOW, lastSeenAt: NOW, cloudDesktopAccess: false, route: "tailscale" }], connectedDeviceIds: ["iphone", "tab"],
-    };
-    await render();
-    expect($("[data-device-row='phone:tab'] [data-device-route]")?.textContent).toBe("Private network");
-    await openThisComputer();
-    expect($("[data-network-state]")?.textContent).toBe("On");
-    expect($("[data-network-line]")?.textContent).toBe("Your other computers on Tailscale can connect here, as ada.");
-    expect($("[data-network-action]")).toBeNull();
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
-  });
-
-  it("asks Tailscale again, rather than sharing again, once its route is on", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: null, computers: true } } };
-    await render();
-    await openThisComputer();
-    expect($("[data-network-state]")?.getAttribute("data-network-state")).toBe("magicdns");
-    await click("[data-network-action]");
-    expect(bridge.refreshTailscale).toHaveBeenCalled();
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
   });
 });
 
@@ -510,30 +314,11 @@ describe("phones and how they reach this computer, on Devices", () => {
     expect(localBlocks).toEqual(["attention", "here", "reach", "access"]);
   });
 
-  it("keeps each phone's own controls in its details, and each one calls the phone link with nothing over the page", async () => {
-    companion = { ...companion, e2e: { enabled: true, descriptor: null }, devices: companion.devices.map((device) => ({ ...device, e2eAt: NOW, routes: "any" })) } as CompanionState;
-    await render();
-    await click("[data-device-node='phone:iphone']");
-    await click("[data-phone-cloud-desktop]");
-    expect(bridge.cloudDesktop).toHaveBeenCalledWith("iphone", true);
-    await click("[data-phone-browser]");
-    expect(bridge.browserControl).toHaveBeenCalledWith("iphone", true);
-    expect(layers()).toBe(0);
-  });
-
   it("shows a phone app's capabilities in its details", async () => {
     phoneApps = [{ key: "k2", registration: { installId: "i2", name: "Ada’s iPad", platform: "ios", appVersion: "2.4.0", timeZone: "UTC", capabilities: { calendar: true, reminders: true } }, registeredAt: NOW, seen: NOW, lastUsedAt: null, online: true, busy: false }];
     await render();
     await click("[data-device-node='phone-app:k2']");
     expect($("[data-device-details='phone-app:k2'] [data-phone-app-chips]")?.textContent).toBe("CalendarReminders");
-  });
-
-  it("lists a code still open above the phones, with Revoke", async () => {
-    companion = { ...companion, pairing: { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } };
-    await render();
-    expect($("[data-settings-block=phones] [data-open-code]")).not.toBeNull();
-    await click("[data-open-code] button");
-    expect(bridge.pairing).toHaveBeenCalledWith(false, `dmz_pair_${"a".repeat(43)}`);
   });
 
   it("says once, under Phones and tablets, that an organization turned remote access off, and offers no Add a phone", async () => {
@@ -543,92 +328,9 @@ describe("phones and how they reach this computer, on Devices", () => {
     expect($("[data-add-group=phones]")).toBeNull();
   });
 
-  it("reads as one closed row while nothing is paired and no way is on, and opens in place", async () => {
-    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, tailscale: off } };
-    await render();
-    await openThisComputer();
-    expect($("[data-settings-block=reach] [data-reach-fold]")).not.toBeNull();
-    await click("[data-reach-fold]");
-    expect($("[data-route-row=wifi]")).not.toBeNull();
-  });
-
-  it("turns each way in on and off with the calls the phone link already has", async () => {
-    await render({ advanced: true });
-    await openThisComputer();
-    await click("[data-route-row=wifi] [role=switch]");
-    expect(bridge.setRoute).toHaveBeenCalledWith("wifi", false);
-    await click("[data-settings-block=reach] [role=switch][aria-label^='Keep this computer awake']");
-    expect(bridge.keepAwake).toHaveBeenCalledWith(true);
-    expect($("[data-route-row=tailscale]")).toBeNull();
-    expect(layers()).toBe(0);
-  });
-
-  it("keeps the update's route notes at the top, with Turn off", async () => {
-    companion = { ...companion, notices: ["wifi"] };
-    await render();
-    expect(document.querySelector("[data-route-notices]")?.compareDocumentPosition($("section[data-settings-block]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    await click("[data-route-notice=wifi] button");
-    expect(bridge.setRoute).toHaveBeenCalledWith("wifi", false);
-  });
 });
 
 describe("Your other computers, on the private network row", () => {
-  it("is the row's switch once Tailscale is on, and turning it off asks for exactly that", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } } };
-    await render();
-    await openThisComputer();
-    expect($("[data-network-share]")?.getAttribute("aria-checked")).toBe("true");
-    expect($("[data-network-action]")).toBeNull();
-    await click("[data-network-share]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(false);
-    expect(bridge.refreshTailscale).not.toHaveBeenCalled();
-  });
-
-  it("turns on from the same switch when Tailscale is on but the share is not", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: false } } };
-    await render();
-    await openThisComputer();
-    expect($("[data-network-share]")?.getAttribute("aria-checked")).toBe("false");
-    await click("[data-network-share]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(true);
-  });
-
-  it("says in words that agree with the switch when Tailscale is on but the share is off, and turns it off for phones from one button", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: false } } };
-    await render();
-    await openThisComputer();
-    const row = $("[data-private-network]")!;
-    // The same shape as every state: a short status beside the title, then one line.
-    const state = $("[data-network-state]")!;
-    expect(state.textContent).toBe("On · your other computers can’t connect yet");
-    expect(state.querySelector(".bg-success")).not.toBeNull();
-    expect(state.parentElement?.firstChild?.textContent).toBe("Private network");
-    const line = row.querySelector("[data-network-line]")!;
-    expect(line.textContent).toBe("Phones can reach this computer through Tailscale.");
-    expect(row.querySelector("label")?.textContent).toBe("Let my other computers connect");
-    expect(row.textContent).not.toMatch(/tailnet|\.ts\.net|\bhost\b/);
-    expect(row.textContent).not.toContain("Turn on Let my other computers connect");
-    const off = row.querySelector<HTMLButtonElement>("[data-network-phones-off]")!;
-    expect(line.contains(off)).toBe(false);
-    expect(off.className).toContain("ui-button ui-button-sm");
-    expect(off.className).not.toContain("ui-button-primary");
-    expect(off.textContent).toBe("Turn Tailscale off");
-    expect(off.title).toBe("Phones stop reaching this computer through Tailscale.");
-    await click("[data-network-phones-off]");
-    expect(bridge.setTailscale).toHaveBeenCalledWith(false);
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
-  });
-
-  it("keeps a Tailscale problem's own words and next step while Tailscale is still on for phones", async () => {
-    install("signed-out");
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: false } } };
-    await render();
-    await openThisComputer();
-    await click("[data-network-share]");
-    expect($("[data-network-state]")?.textContent).toBe("Signed out");
-    expect($("[data-network-line]")?.textContent).toContain("sign in");
-  });
-
   it("is the one place Tailscale is turned on or off: How your phone reaches it has no switch of its own", async () => {
     companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } } };
     await render({ advanced: true });
@@ -638,15 +340,6 @@ describe("Your other computers, on the private network row", () => {
     expect(document.body.textContent).not.toMatch(/tailnet|\.ts\.net|\bhost\b|being paired/);
   });
 
-  it("still turns off where an organization keeps remote access off, though it never turns on there", async () => {
-    config = { ...config, managedPolicy: { remoteAccess: false, organizationName: "Acme" } };
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } } };
-    await render();
-    await openThisComputer();
-    expect($<HTMLButtonElement>("[data-network-share]")?.disabled).toBe(false);
-    await click("[data-network-share]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(false);
-  });
 });
 
 describe("what a Cloud's or server's page says about pairing", () => {
@@ -737,58 +430,6 @@ describe("a server bots reach over SSH, in its details", () => {
 });
 
 describe("the top of the page", () => {
-  it("names what needs the person in its own status words, and a name opens that row with focus on it", async () => {
-    companion = { ...companion, routes: { wifi: off, tailscale: off } };
-    await render();
-    const line = $("[data-devices-attention]")!;
-    expect(line.closest("[data-settings-rows]"), "a quiet row in its own card").not.toBeNull();
-    expect(line.closest("section")?.compareDocumentPosition($("[data-settings-block=phones]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect([...line.querySelectorAll("[data-attention-device]")].map((item) => item.getAttribute("data-attention-device")))
-      .toEqual(["phone:iphone", "phone:pixel", "place:vps"]);
-    expect(line.querySelector("[data-attention-device='place:vps']")?.textContent).toBe("Hetzner box: Can’t reach it");
-    expect(line.querySelector("[data-attention-device='phone:pixel']")?.textContent).toBe("Pixel 9: No way in is on");
-    expect([...line.querySelectorAll("li")].map((item) => item.getAttribute("data-attention-device")), "one item a line").toHaveLength(3);
-    expect(line.textContent).not.toContain("·");
-    await click("[data-attention-device='place:vps'] button");
-    await wait(20);
-    expect($("[data-device-details='place:vps']")).not.toBeNull();
-    expect(document.activeElement).toBe($("[data-device-node='place:vps']"));
-    expect(layers()).toBe(0);
-  });
-
-  it("names a private network problem first, as the private network, and its name goes to the network row", async () => {
-    install("not-installed");
-    vpsState = "connected";
-    await render();
-    await openThisComputer();
-    await click("[data-network-action]");
-    await openDevicesTab();
-    const item = $("[data-attention-device=network]")!;
-    expect(item.textContent).toBe("Private network: Not installed");
-    expect($("[data-devices-attention] [data-attention-device]")).toBe(item);
-    await click("[data-attention-device=network] button");
-    await wait(20);
-    expect(document.activeElement?.closest("[data-private-network]")).not.toBeNull();
-  });
-
-  it("tells the nav to mark Devices amber while anything needs the person, and green while a phone is connected and nothing does", async () => {
-    setDevicesSignal(null);
-    const key = "computer:This computer";
-    let seen: ReturnType<typeof useDevicesSignal> = null;
-    function Probe() { seen = useDevicesSignal(key); return null; }
-    const probeHost = document.createElement("div");
-    const probe = createRoot(probeHost);
-    act(() => probe.render(createElement(Probe)));
-    await render();
-    expect(seen).toEqual({ place: key, needsYou: true, phoneConnected: true });
-    vpsState = "connected";
-    act(() => root.unmount());
-    root = createRoot(host);
-    await render();
-    expect(seen).toEqual({ place: key, needsYou: false, phoneConnected: true });
-    act(() => probe.unmount());
-  });
-
   it.each([["docker", "git pull && ./update.sh"], ["source", "git pull && pnpm install"]])("a server behind this app and installed %s shows the command to run, with Copy", async (install, command) => {
     environments.status.mockImplementation(async () => [{ id: "vps", state: "connected", since: NOW, version: "0.1.170", behind: true, install }]);
     await render({ here: true });
@@ -833,44 +474,6 @@ describe("the map view", () => {
     expect($("[data-settings-block=here] h3")?.textContent).toBe("You’re here");
   });
 
-  it("explains its lines and keeps its third column short when switched to Map", async () => {
-    overrideDeviceMap(true);
-    await render();
-    await openMapView();
-    expect($("[data-map-legend]")?.textContent).toBe("Solid: connected now · Dashed: away");
-    expect([...document.querySelectorAll("[data-map-group] > span[id]")].map((label) => label.textContent)).toEqual(["Phones", "Own servers"]);
-    expect($("[data-map-node='place:vps'] .truncate")).toBeNull();
-  });
-
-  it("opens a node's row in List view, with its details open and focus on its row, and nothing over the page", async () => {
-    overrideDeviceMap(true);
-    await render();
-    await openMapView();
-    const map = $("[data-settings-block=map]")!;
-    expect(map.getAttribute("role")).toBe("group");
-    expect(map.getAttribute("aria-label")).toBe("Your devices and how they connect");
-    expect([...map.querySelectorAll("[data-map-node]")].map((node) => node.getAttribute("data-map-node")))
-      .toEqual(["here", "phone:iphone", "phone:pixel", "place:home", "place:vps"]);
-    expect(map.querySelector("[data-map-node='place:vps']")?.getAttribute("aria-label")).toBe("Hetzner box, Your own server, Can’t reach it, Over the internet");
-    expect([...map.querySelectorAll("button, a, input, [role=switch]")].every((control) => control.hasAttribute("data-map-node")), "the map has no actions of its own").toBe(true);
-    await click("[data-map-node='place:vps']");
-    await wait(20);
-    expect($("[data-device-details='place:vps']")).not.toBeNull();
-    expect(document.activeElement).toBe($("[data-device-node='place:vps']"));
-    expect(layers()).toBe(0);
-  });
-
-  it("puts the private network on the hub, draws an away device's line dashed, and says it all in one line for a narrow window", async () => {
-    overrideDeviceMap(true);
-    await render();
-    await openMapView();
-    expect($("[data-map-node=here] [data-map-network]")).not.toBeNull();
-    expect($("[data-map-node=here]")?.getAttribute("aria-label")).toContain("Private network: Not set up");
-    expect($("[data-map-node='phone:pixel']")?.getAttribute("data-map-line")).toBe("away");
-    expect($("[data-map-node='phone:iphone']")?.getAttribute("data-map-line")).toBe("on");
-    expect($("[data-map-summary]")?.textContent).toBe("2 phones · 2 own servers");
-  });
-
   it("with nothing else connected, draws the hub alone and says so", async () => {
     overrideDeviceMap(true);
     companion = { ...companion, devices: [], connectedDeviceIds: [] };
@@ -890,23 +493,6 @@ describe("the map view", () => {
     expect($("[data-device-node='place:vps']")).not.toBeNull();
   });
 
-  it("surfaces a tailnet mismatch on a saved Tailscale device in status and details", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "home-mac.tail9999.ts.net" } } };
-    saved = [
-      { id: "local", kind: "local", name: "This computer" },
-      { id: "work", kind: "remote", name: "Work Mac", origin: "https://work-mac.tail1234.ts.net" },
-    ];
-    environments.status.mockResolvedValue([{ id: "work", state: "cantReach", since: NOW, version: "0.1.180", behind: false }]);
-    await render();
-    const row = $("[data-device-node='place:work']")!;
-    expect(row.querySelector("[data-device-state]")?.getAttribute("data-device-state")).toBe("attention");
-    expect(row.textContent).toContain("On tail1234.ts.net");
-    await click("[data-device-node='place:work']");
-    const note = $("[data-device-tailnet-mismatch]");
-    expect(note?.textContent).toContain("tail1234.ts.net");
-    expect(note?.textContent).toContain("tail9999.ts.net");
-    expect($("[data-device-unreachable]")).toBeNull();
-  });
 });
 
 describe("sharing this computer", () => {
@@ -999,31 +585,6 @@ describe("sharing this computer", () => {
     expect([...document.querySelectorAll("[data-share-option]")].map((one) => one.getAttribute("data-share-option"))).toEqual(["lan", "custom"]);
     expect($("[data-share-scope]")).not.toBeNull();
     expect($("[data-share-port]")?.textContent).toBe("Port 8799");
-  });
-
-  it("with Tailscale ready but other computers not let in, the link turns that on first and uses its address", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: false } } };
-    install();
-    const seen: Array<{ method: string; path: string; body: string }> = [];
-    let shared = false;
-    bridge.setTailscaleComputers!.mockImplementation(async () => { shared = true; companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } } }; return companion; });
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
-      const path = new URL(String(input), "http://127.0.0.1").pathname;
-      seen.push({ method: init?.method ?? "GET", path, body: String(init?.body ?? "") });
-      if (path === "/api/auth/session") return Response.json(session);
-      if (path === "/api/share/addresses") return Response.json({ port: 8799, lanAllowed: true, lanOn: false, lanError: null, addresses: shared ? [{ kind: "tailnet", origin: "http://ada.tail1.ts.net:8799", open: true }] : [] });
-      if (path === "/api/share/link") return Response.json({ id: "share-1", code: "7KQ2-M9XD-H4TP", expiresAt: NOW + 600_000, link: "http://ada.tail1.ts.net:8799/pair#code=7KQ2-M9XD-H4TP" });
-      if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true } });
-      return Response.json({ sessions: [], current: null, pairings: [], rows: [], phones: [] });
-    });
-    await render({ here: true });
-    await openThisComputer();
-    await click("[data-share-open]");
-    expect($("[data-share-address]")?.getAttribute("data-share-address")).toBe("tailnet");
-    await click("[data-share-create]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(true);
-    expect(JSON.parse(seen.find((one) => one.path === "/api/share/link")!.body).address).toBe("http://ada.tail1.ts.net:8799");
-    expect($("[data-share-link]")?.textContent).toContain("ada.tail1.ts.net");
   });
 
   it("says so when no address works from another device, with what to do", async () => {

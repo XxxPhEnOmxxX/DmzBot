@@ -12,6 +12,11 @@ import type { AppState, Bot, Group } from "@/state/store";
 
 type Desktop = { capabilities: DesktopCapabilities; ready: boolean };
 const fixture = vi.hoisted(() => ({ desktop: null as Desktop | null }));
+// The page's listener, stood in by the bridge each test builds on window.ogb.
+vi.mock("@/lib/speech", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/speech")>(),
+  speechBridge: () => globalThis.window?.ogb,
+}));
 vi.mock("./DesktopCapabilities", async (importOriginal) => {
   const real = await importOriginal<typeof import("./DesktopCapabilities")>();
   return {

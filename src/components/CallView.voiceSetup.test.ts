@@ -19,6 +19,11 @@ const fixture = vi.hoisted(() => ({
   track: vi.fn(),
   dialog: null as Record<string, unknown> | null,
 }));
+// The page's listener, stood in by the bridge each test builds on window.ogb.
+vi.mock("@/lib/speech", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/speech")>(),
+  speechBridge: () => globalThis.window?.ogb,
+}));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
