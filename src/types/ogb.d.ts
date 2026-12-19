@@ -117,11 +117,6 @@ const __APP_VERSION__: string;
         state(): Promise<{ status: string; organization?: unknown }>;
         onState(callback: (state: { status: string; organization?: unknown }) => void): () => void;
       };
-      /** This computer's page and My Cloud's own page: the other one's bots in this sidebar (electron/places-together.mjs). */
-      placesTogether?: import("./desktop-bridge").PlacesTogetherBridge;
-      /** Settings on the person's own Cloud: the plan, read only. */
-      /** This computer's page, and My Cloud's own page once it is the person's home: the window onto My Cloud. */
-      home?: import("./desktop-bridge").HomeBridge;
       desktopNotices?: import("./desktop-bridge").DesktopNoticesBridge;
       desktopNotifications?: {
         /** Resolves false when main shows nothing (no system support, or not this window's page): the page shows its own. */
@@ -139,44 +134,12 @@ const __APP_VERSION__: string;
       desktopProfile?: { systemName(): Promise<string | null> };
       desktopAnalytics?: import("./desktop-bridge").DesktopAnalyticsBridge;
       desktopLanguage?: import("./desktop-bridge").DesktopLanguageBridge;
-      /** The window's own rail of places: its page at /rail (a sheet of its own covers the window while open; the skin of
-       * the page beside it comes from main), and the button on the page beside it that hides and shows it. */
-      rail?: {
-        state?(): Promise<{ available: boolean; hidden: boolean }>;
-        /** From the person's click. */
-        setHidden?(hidden: boolean): Promise<{ available: boolean; hidden: boolean }>;
-        /** The page beside the rail, each time its look changes. */
-        showLook?(look: { skin: string; paint: Record<string, string> }): void;
-        /** From the person's click on a page beside the rail: This computer opens, with Settings on that page when one is named. */
-        openComputer?(page?: string): Promise<void>;
-      };
       workspaces?: {
-        /** `color`: a saved server's colour name (its owner chose it while setting the Cloud up); `home`: this window's
-         * home is this Cloud, so there is nothing to switch to; `localPath`: a local workspace's folder, absent for This
-         * computer's own; `profile`: this computer's page is a profile of its own (This Mac), by its id, and
-         * `profileName` its own name when it has one (a workspace added from ＋). */
-        state: () => Promise<{ local: boolean; name: string; origin?: string; color?: string; home?: boolean; role?: string; localPath?: string; profile?: string; profileName?: string }>;
-        /** Back to This computer, from a saved server's sign-in page: only from the person's click. Absent on an older app. */
-        thisComputer?: () => Promise<unknown>;
-        /** The rail's circles, for this app's page and a hosted Cloud's only (empty elsewhere, and with fewer than two
-         * places). Absent on an older app. */
-        places?: () => Promise<import("./desktop-bridge").RailState>;
-        /** Opens a circle main listed, by its id, through main's own switch: only from the person's click. */
-        /** Nothing for a place of the account in use; for another account's, how its switch went. */
-        open?: (id: string) => Promise<{ outcome: "switched" | "moving" | "sign-in" | "gone" | "failed"; email?: string } | undefined>;
-      tailscalePeers?: () => Promise<{
-        tailnet: { name: string | null; magicDnsSuffix: string | null } | null;
-        peers: Array<{ id: string; hostName: string; dnsName: string | null; tailnet: string | null; addresses: string[]; os: string | null; online: boolean; active: boolean }>;
-      }>;
-        /** How many places Settings can switch between; never their names. */
-        settingsPlaces?: () => Promise<number>;
-        /** Main's menu of the person's places at the pointer: the one chosen opens, with Settings on `page`. */
-        settingsMenu?: (page: string) => Promise<void>;
-        /** Main's word that the places or the sign-in changed: read them again. */
-        onChanged?: (callback: () => void) => () => void;
+        tailscalePeers?: () => Promise<{
+          tailnet: { name: string | null; magicDnsSuffix: string | null } | null;
+          peers: Array<{ id: string; hostName: string; dnsName: string | null; tailnet: string | null; addresses: string[]; os: string | null; online: boolean; active: boolean }>;
+        }>;
       };
-      /** Opens the Cloud checkout again, from Home. */
-      cloudAdd?: { reopen(): Promise<boolean> };
       /** Saved servers and the active one (desktop Server menu). Present on
        * the local server's UI; a remote server's page sees a reduced bridge. */
       environments?: {
