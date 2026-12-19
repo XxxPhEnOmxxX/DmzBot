@@ -9,7 +9,6 @@ import { placeInitials, refreshPlaces } from "@/lib/places";
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("./cloud-buy/CloudMascotScene", () => ({ CloudMascotScene: () => null }));
 const { PlacesRail, matchingPlaces, placeLabel, shownPlaces } = await import("./PlacesRail");
-const { DesktopWorkspaceSwitcher } = await import("./DesktopWorkspaceSwitcher");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const place = (id: string, name: string, extra: Partial<RailPlace> = {}): RailPlace => ({ id, name, color: null, kind: "cloud", opens: true, ...extra });
@@ -173,20 +172,6 @@ it("a rail drawn on a page draws no shell of its own: its page is the one going 
   expect(pending()).toEqual(["a"]);
   expect(host.querySelector("[data-rail-veil]")).toBeNull();
   await act(async () => { main.resolve(undefined); await main.promise; });
-});
-
-it("one place or none, an older app, or a browser: no rail, and the switcher stays", async () => {
-  rail = { places: [], add: { cloud: true, link: true, address: true } };
-  await mount(createElement("div", null, createElement(PlacesRail), createElement(DesktopWorkspaceSwitcher, { inline: true })));
-  expect(host.querySelector("[data-places-rail]")).toBeNull();
-  expect(host.querySelector("[data-switcher-beside-rail]")).toBeNull();
-  expect(host.querySelector('[data-workspace-switcher="inline"]')).toBeTruthy();
-});
-
-it("beside the rail, the switcher at the top of the sidebar steps aside on a wide window", async () => {
-  await mount(createElement("div", null, createElement(PlacesRail), createElement(DesktopWorkspaceSwitcher, { inline: true })));
-  expect(host.querySelector("[data-places-rail]")?.className).toContain("md:flex");
-  expect(host.querySelector("[data-switcher-beside-rail]")?.className).toContain("md:hidden");
 });
 
 it("past eight places, ⋯ opens every place, searchable; the place on screen stays among the circles", async () => {
@@ -442,17 +427,6 @@ it("the window's own rail: drawn at every width, 36px wide with small rounded ti
   await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   await act(async () => { await Promise.resolve(); });
   expect(expand.mock.calls.at(-1), "and gives it back once closed").toEqual([false]);
-});
-
-it("beside the window's own rail (main says so; the page never reads the list), the sidebar's switcher and Switch to… step aside at every width", async () => {
-  rail = { places: [], add: { cloud: false, link: false, address: false }, beside: true };
-  await mount(createElement("div", null, createElement(PlacesRail), createElement(DesktopWorkspaceSwitcher, { inline: true })));
-  expect(host.querySelector("[data-places-rail]"), "no rail drawn on the page itself").toBeNull();
-  expect(host.querySelector("[data-switcher-beside-rail]")?.className).toBe("hidden");
-  const { placeMenuItems } = await import("./SidebarProfileMenu");
-  const place = { bridge: workspaces, current: { local: false, name: "Office" }, cloudHome: false, onLine: "", openMenu: () => {}, switchable: true } as never;
-  expect(placeMenuItems(place, { owner: null, onCloudSettings: () => {} }).map((item) => item.key)).toEqual(["place", "switch-place"]);
-  expect(placeMenuItems(place, { owner: null, onCloudSettings: () => {}, besideRail: true }).map((item) => item.key), "one switcher: the rail").toEqual(["place"]);
 });
 
 it("a right-click on a circle opens its place's menu: its colour, saved by main whatever its server runs, This computer's too; a member sees who may change it", async () => {

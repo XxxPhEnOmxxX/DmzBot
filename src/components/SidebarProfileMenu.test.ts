@@ -7,7 +7,6 @@ import {
   helpMenuItems,
   phoneDevicesItem,
   phoneDevicesSubtitle,
-  placeMenuItems,
   planUsageSummary,
   profileInitials,
   profileMenuItems,
@@ -374,15 +373,6 @@ describe("Announcements in the profile menu", () => {
 describe("Simple mode's account menu", () => {
   const noop = () => {};
   const tools = toolMenuItems({ activeView: "routines", automationsNeedYou: true, onAutomations: noop, onTeamMap: noop });
-  const place = (patch: Partial<Parameters<typeof placeMenuItems>[0]> = {}) => ({
-    bridge: { state: async () => ({ local: true, name: "This computer" }), menu: async () => {} },
-    current: { local: true, name: "This computer" },
-    cloudHome: false,
-    onLine: "",
-    openMenu: vi.fn(),
-    switchable: true,
-    ...patch,
-  });
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
     phone: { key: "phone-devices", label: "Phone & devices", onSelect: noop },
     update: { key: "update", label: "Check for updates", onSelect: noop },
@@ -535,30 +525,6 @@ describe("Simple mode's account menu", () => {
 
   it("marks Automations open and needing attention, and Team map plain", () => {
     expect(tools.map((item) => [item.key, item.active, item.attention])).toEqual([["automations", true, true], ["team-map", false, undefined]]);
-  });
-
-  it("ticks the current place and switches through the same native menu as the server pill", () => {
-    const here = place();
-    const items = placeMenuItems(here, { owner: null, onCloudSettings: noop });
-    expect(items.map((item) => [item.key, item.label])).toEqual([["place", "This computer"], ["switch-place", "Switch to…"]]);
-    expect(items[0]!.trailing).toBeTruthy();
-    items[0]!.onSelect();
-    items[1]!.onSelect();
-    expect(here.openMenu).toHaveBeenCalledTimes(2);
-  });
-
-  it("names My Cloud and opens its settings when it is the window's only place, and offers nothing without either", () => {
-    const onCloudSettings = vi.fn();
-    const home = placeMenuItems(place({ switchable: false, cloudHome: true, onLine: "always on" }), { owner: "ada@example.test", onCloudSettings });
-    expect(home.map((item) => [item.label, item.subtitle])).toEqual([["My Cloud", "always on · ada@example.test’s Cloud"]]);
-    home[0]!.onSelect();
-    expect(onCloudSettings).toHaveBeenCalledOnce();
-    expect(placeMenuItems(place({ bridge: undefined, switchable: false }), { owner: null, onCloudSettings })).toEqual([]);
-  });
-
-  it("names a team's Cloud by the team", () => {
-    const team = placeMenuItems(place({ switchable: false, cloudHome: true, onLine: "" }), { owner: null, name: "Acme Labs", onCloudSettings: noop });
-    expect(team.map((item) => item.label)).toEqual(["Acme Labs"]);
   });
 });
 

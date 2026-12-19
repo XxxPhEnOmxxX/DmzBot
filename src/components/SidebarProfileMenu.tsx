@@ -4,13 +4,10 @@ import {
   ArrowUpRight,
   Archive,
   ArrowDownToLine,
-  ArrowLeftRight,
   Check,
-  Cloud,
   Info,
   HelpCircle,
   Keyboard,
-  Laptop,
   LifeBuoy,
   Loader2,
   LogOut,
@@ -37,8 +34,6 @@ import { useSettingsPlace } from "./settings/settings-place";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
-import { CloudTile } from "./cloud-buy/parts";
-import type { WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { railShown, usePlaces } from "@/lib/places";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
@@ -48,7 +43,6 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import { serverCheckPhase, serverUpdateRow, type ServerUpdateCheck, type ServerUpdatePhase } from "@/lib/server-update";
 import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
-import { cloudColor } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
@@ -59,7 +53,7 @@ import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLi
 import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
-import { useOtherServerName } from "@/lib/other-server"; import { useFeature } from "@/lib/use-feature";
+import { useFeature } from "@/lib/use-feature";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import {
   phonePairingSettingsAction,
@@ -210,7 +204,6 @@ export function useUpdateItem(): UpdateEntry | null {
 export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
   const [phase, setPhase] = useState<ServerUpdatePhase>("idle");
   const [check, setCheck] = useState<ServerUpdateCheck | null>(null);
-  const otherServer = useOtherServerName(enabled);
 
   useEffect(() => {
     if (phase !== "up-to-date") return;
@@ -219,7 +212,7 @@ export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
   }, [phase]);
 
   if (!enabled) return null;
-  const row = serverUpdateRow(phase, check, appVersion(), otherServer);
+  const row = serverUpdateRow(phase, check, appVersion());
   return {
     phase,
     pending: false,
@@ -335,29 +328,6 @@ export function accountDot({ automationsNeedYou, update, move, announcements = f
   return update ? "accent" : null;
 }
 
-/** `besideRail`: the window's rail of places stands beside the page and switches places, so Switch to… isn't offered twice. */
-export function placeMenuItems(place: Pick<WorkspacePlace, "bridge" | "current" | "cloudHome" | "onLine" | "openMenu" | "switchable">, { owner, name, onCloudSettings, besideRail = false }: {
-  owner: string | null;
-  /** A team's name on a team's Cloud. */
-  name?: string;
-  onCloudSettings: () => void;
-  besideRail?: boolean;
-}): SidebarMenuItem[] {
-  const here = <Check size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />;
-  if (!place.switchable) {
-    if (!place.cloudHome && !place.current?.home) return [];
-    const subtitle = [place.onLine, owner ? t("sidebar.cloudOwner", { email: owner }) : ""].filter(Boolean).join(" · ");
-    return [{ key: "place", label: name || t("cloudSetup.myCloud"), ...(subtitle ? { subtitle } : {}), icon: <Cloud size={16} />, trailing: here, onSelect: onCloudSettings }];
-  }
-  const current = place.current;
-  const icon = cloudColor(current?.color) ? <CloudTile color={current?.color} size={16} />
-    : current?.local === false || (place.cloudHome && !current) ? <Cloud size={16} /> : <Laptop size={16} />;
-  return [
-    ...(current ? [{ key: "place", label: current.name, ...(place.cloudHome && place.onLine ? { subtitle: place.onLine } : {}), icon, trailing: here, onSelect: place.openMenu }] : []),
-    ...(besideRail ? [] : [{ key: "switch-place", label: t("sidebar.menu.switchTo"), icon: <ArrowLeftRight size={16} />, onSelect: place.openMenu }]),
-  ];
-}
-
 type PlanWindowUse = { available: boolean; usedPercent: number | null; resetsAt: string | null };
 export type PlanUsageWindows = { providers: Array<{ ok: boolean; plan: string | null; weekly: PlanWindowUse; fiveHour: PlanWindowUse; extra?: Array<{ label: string; usedPercent: number }> }> };
 
@@ -438,7 +408,6 @@ export function profileMenuItems({
   move = [],
   header,
   invite = null,
-  switchPlace = null,
   simple,
   onSettings,
   onShortcuts,
@@ -460,8 +429,6 @@ export function profileMenuItems({
   header: AccountHeader;
   /** a team's Invite people, for its Owner and Admins: under the header */
   invite?: (() => void) | null;
-  /** only when the rail is hidden and there is another place to go to */
-  switchPlace?: SidebarMenuItem | null;
   simple?: { tools: SidebarMenuItem[] };
   onSettings: () => void;
   onShortcuts: () => void;
@@ -495,8 +462,8 @@ export function profileMenuItems({
   const out: SidebarMenuItem[] = signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }] : [];
   // Both modes end with Help, then Sign out.
   const groups = simple
-    ? [move, present(raised), present(account, inviting), present(phone, connectPhone, settings), simple.tools, present(switchPlace), present(news, support), out]
-    : [move, present(raised), present(account, inviting), present(phone, connectPhone, settings), present(switchPlace, news, support), out];
+    ? [move, present(raised), present(account, inviting), present(phone, connectPhone, settings), simple.tools, present(news, support), out]
+    : [move, present(raised), present(account, inviting), present(phone, connectPhone, settings), present(news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -507,14 +474,13 @@ export interface ArchivedBots {
 }
 
 export interface SimpleAccount {
-  place: WorkspacePlace;
   owner: string | null;
   automationsNeedYou: boolean;
   archived?: ArchivedBots;
 }
 
-export function useSimpleAccount(place: WorkspacePlace, owner: string | null, archived?: ArchivedBots): SimpleAccount {
-  return { place, owner, automationsNeedYou: useAutomationsNeedYou(), archived };
+export function useSimpleAccount(owner: string | null, archived?: ArchivedBots): SimpleAccount {
+  return { owner, automationsNeedYou: useAutomationsNeedYou(), archived };
 }
 
 export function useSessionState(): SessionState | null {
@@ -623,8 +589,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
       onOpen: () => openSettings("account"),
     },
     invite: invite ? () => void openExternalLink(invite) : null,
-    switchPlace: !besideRail && desktop && !remote && window.ogb?.workspaces && account?.place.switchable
-      ? { key: "switch-place", label: t("sidebar.menu.switchPlace"), icon: <ArrowLeftRight size={16} />, chevron: true, onSelect: account.place.openMenu } : null,
     // Simple's own places to go, at every width: the phone's round avatar has them too.
     ...(account || (circle && !advancedMode) ? { simple: {
       tools: toolMenuItems({
@@ -667,7 +631,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         triggerClassName={iconOnly || simple ? cn("shrink-0", circle || simple ? "rounded-full" : "rounded-xl") : "w-full"}
         triggerTitle={iconOnly || simple ? label : undefined}
         triggerLabel={label}
-        triggerTour={account?.place.switchable ? "server-switcher" : undefined}
         renderTrigger={({ open }) => simple ? (
           <span
             ref={triggerRef}

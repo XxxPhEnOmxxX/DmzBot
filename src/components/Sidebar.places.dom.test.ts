@@ -263,21 +263,6 @@ describe("all places", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "devices" });
     expect(host.lastElementChild?.querySelector("[data-place-add]")?.textContent).toContain("Add a computer or server");
   });
-
-  it("hides the place switcher once main took the rail away for the list", async () => {
-    mode.advanced = true;
-    window.ogb = { placesTogether: page, workspaces: { state: async () => ({ local: true, name: "This computer" }), places: async () => ({ places: [], add: {} }), menu: async () => {}, onChanged: () => () => {} } } as never;
-    answer = async () => said([computer, cloud()]);
-    await render();
-    expect(q("[data-place-filter]")).not.toBeNull();
-    expect(q("[data-workspace-switcher]"), "a rail that still stands, or that the person hid, leaves the switcher").not.toBeNull();
-    await act(async () => root.unmount());
-    resetPlacesTogetherForTest(); resetPlaceRowsForTest(); resetPlaceListForTest();
-    root = createRoot(host);
-    answer = async () => said([computer, cloud()], { railAside: true });
-    await render();
-    expect(q("[data-workspace-switcher]")).toBeNull();
-  });
 });
 
 describe("one place chosen in the pill", () => {

@@ -89,7 +89,7 @@ describe("sidebar top row", () => {
   const desktop = () => vi.stubGlobal("window", {
     innerWidth: 1280,
     location: { protocol: "http:", search: "" },
-    ogb: { workspaces: { state: () => new Promise(() => {}), menu: () => Promise.resolve() } },
+    ogb: {},
   });
   const topRow = (html: string) => {
     const start = html.indexOf("data-sidebar-top-row");
@@ -107,37 +107,28 @@ describe("sidebar top row", () => {
     lights: row.indexOf("data-traffic-light-space"),
     slot: row.indexOf("data-sidebar-top-slot"),
     spacer: row.indexOf("data-sidebar-top-spacer"),
-    switcher: row.indexOf('data-workspace-switcher="inline"'),
     buttons: row.indexOf("data-sidebar-top-buttons"),
   });
 
-  it("leaves the traffic lights to the window frame's top bar on macOS: a drag space, then the compact server switcher beside the buttons in Advanced mode", () => {
+  it("leaves the traffic lights to the window frame's top bar on macOS: a drag space, then the buttons in Advanced mode", () => {
     fixture.windowChrome = "mac-inset";
     desktop();
     const html = render();
     const row = topRow(html);
     expect(row).toMatch(/^data-sidebar-top-row="true" class="[^"]*\bitems-center\b[^"]*\bh-12\b[^"]*" style="-webkit-app-region:drag"/);
-    const { lights, slot, spacer, switcher, buttons } = order(row);
+    const { lights, slot, spacer, buttons } = order(row);
     expect(lights).toBe(-1);
     expect(slot).toBeGreaterThan(-1);
     expect(spacer).toBeGreaterThan(slot);
-    expect(switcher).toBeGreaterThan(spacer);
-    expect(buttons).toBeGreaterThan(switcher);
+    expect(buttons).toBeGreaterThan(spacer);
     expect(row.slice(buttons).match(/<button/g)).toHaveLength(1);
     const rowClasses = classesOf(row, "data-sidebar-top-row");
     expect(rowClasses).toEqual(expect.arrayContaining(["relative", "pl-4", "pr-2"]));
     expect(rowClasses).not.toContain("px-4");
     expect(classesOf(row, "data-sidebar-top-slot")).toEqual(expect.arrayContaining(["@container/sidebar-top", "min-w-0", "flex-1"]));
     expect(row).toContain('<div data-sidebar-top-spacer="true" class="min-w-0 flex-1 @min-[96px]/sidebar-top:min-w-6"></div>');
-    const switcherClasses = classesOf(row, "data-sidebar-top-switcher");
-    expect(switcherClasses).toEqual(expect.arrayContaining(["min-w-0", "max-w-[140px]"]));
-    expect(switcherClasses).not.toContain("flex-1");
     expect(classesOf(row, "data-sidebar-top-buttons")).toEqual(expect.arrayContaining(["shrink-0", "gap-0.5"]));
-    expect(row).toMatch(/aria-label="Switch server: Servers"[^>]*title="Servers"[^>]*class="[^"]*\bh-7\b[^"]*\boverflow-hidden\b[^"]*\btext-\[13px\][^"]*" style="-webkit-app-region:no-drag"/);
-    expect(row).toContain('<span class="min-w-0 truncate @max-[96px]/sidebar-top:hidden">Servers</span>');
-    expect(row).toContain("focus-visible:outline-2");
     expect(html).toContain('title="New or share"');
-    expect(html.match(/Switch server:/g)).toHaveLength(1);
   });
 
   it.each(["mac-inset", "win-caption"] as const)("in Simple mode on %s keeps only the top corner: plain Inbox, search and + at its right end, no drag region, no server pill, nothing on the edge", (windowChrome) => {
@@ -177,13 +168,11 @@ describe("sidebar top row", () => {
       expect(row).not.toContain("data-traffic-light-space");
       expect(row).not.toContain("bg-[#ff5f57]");
       expect(classesOf(row, "data-sidebar-top-row")).toEqual(expect.arrayContaining(["relative", "h-12", "pl-4", "pr-2"]));
-      const { slot, spacer, switcher, buttons } = order(row);
+      const { slot, spacer, buttons } = order(row);
       expect(slot).toBeGreaterThan(-1);
       expect(spacer).toBeGreaterThan(slot);
-      expect(switcher).toBeGreaterThan(spacer);
-      expect(buttons).toBeGreaterThan(switcher);
-      expect(html.match(/Switch server:/g)).toHaveLength(1);
-    },
+      expect(buttons).toBeGreaterThan(spacer);
+      },
   );
 
   it("with the frame turned off on macOS, makes room for the traffic lights in its corner again", () => {
@@ -272,7 +261,7 @@ describe("sidebar top row", () => {
     expect(html.match(/aria-label="New or share"/g)).toHaveLength(1);
   });
 
-  it("stacks the icons rail unchanged and keeps the icon-only switcher beneath it", () => {
+  it("stacks the icons rail unchanged", () => {
     fixture.density = "icons";
     fixture.windowChrome = "mac-inset";
     desktop();
@@ -283,7 +272,6 @@ describe("sidebar top row", () => {
     expect(classesOf(row, "data-sidebar-top-row")).toEqual(["flex", "items-center", "flex-col", "gap-1", "px-2", "pt-3.5", "pb-1"]);
     expect(row).not.toContain("data-traffic-light-space");
     expect(classesOf(row, "data-sidebar-top-buttons")).toEqual(["relative", "flex", "shrink-0", "items-center", "flex-col", "gap-1"]);
-    expect(html.match(/Switch server:/g)).toHaveLength(1);
   });
 });
 
