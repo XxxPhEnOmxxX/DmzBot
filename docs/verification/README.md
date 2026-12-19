@@ -150,7 +150,7 @@ Use only mapped, tested commands:
 - [Computer panel focus hand-off](computer-panel-focus.md)
 - [Taking control of a bot's computer](take-control.md)
 - [Saved steps: repeating a computer task without AI](saved-steps.md)
-- [Native dictation retention and send-to-stop](dictation.md)
+- [Dictation in the browser](dictation.md)
 - [Proactive routines and the brief](proactive-routines.md)
 - [Waits: tell me when, with no AI while waiting](waits.md)
 - [Check-backs: a bot comes back later by itself](check-backs.md)
@@ -308,11 +308,6 @@ The [sidebar fixture](sidebar.md) checks archive and delete confirmations, their
 default focus, keyboard wrapping and focus return against two disposable bots;
 its departments recipe drags bots to reorder them and into new departments.
 
-The [sidebar attention geometry fixture](sidebar-attention.md) measures the
-Active Threads popover's width and inset in the open sidebar and its column of
-avatars in a headless Electron window, so the menu never crosses the window's
-left edge and loses its title.
-
 The [avatar provider fixture](avatar-providers.md) checks image-provider settings,
 keyless local generation, saved-key handling, and safe errors with a local fake API.
 
@@ -326,9 +321,6 @@ settings and catalogs after restart with an offline ACP engine.
 The [GitHub Copilot engine checks](copilot-engine.md) cover its ACP catalog,
 model and effort selection, sign-in detection, and moving a bot or conversation
 between Claude, Copilot and a custom ACP agent with fake engines.
-
-The [mobile generated-image checks](mobile-generated-images.md) cover native image
-attachments and message-scoped download authorization using isolated fixtures.
 
 The [Live calls fixture](live-calls.md) checks the call id on spoken requests,
 the one "call" row a finished call leaves, its generated title and the desktop's
@@ -373,9 +365,8 @@ The [automatic recovery fixture](automatic-recovery.md) checks opt-in, one-shot
 backup model dispatch after proven pre-prompt ACP failures, preserving the
 conversation, approval level and Stop/new-message precedence.
 
-The [skill approval lifecycle recipe](skill-approval-lifecycle.md) checks Deny,
-missing staged records and active-thread deletion in two isolated app windows,
-including the surviving conversation and sending again without deleting the bot.
+The [skill approval lifecycle recipe](skill-approval-lifecycle.md) checks the ordering of a bot's
+transcript snapshots and events, so Deny always targets the thread the person sees.
 
 The [Codex account recipe](codex-account.md) checks account switching against an
 offline Codex CLI whose identity is synthetic and whose credential directory is empty.
