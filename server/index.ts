@@ -24,7 +24,7 @@ import { createOwnHome, oneOwner, selfHostedPersonName } from "./own-home.ts"; i
 import { STATUS_REPLY_TIMEOUT_MS } from "./runtime/status-reply.ts"; import { createCoordinator, sameTurnReturns, type ComposedTurn, type CoordinateBotsCall, type Coordinator, type HandoffOpener, type HandoffOptions, type HandoffView, type HostTurnResult } from "./coordinator.ts"; import { handoffReply } from "./runtime-coordinator.ts";
 import { queuedBehindPersonText, turnWaitedOnPerson, UnansweredApprovals } from "./waiting-on-person.ts";
 import { createPersonWaits } from "./host/person-waits.ts"; import { askToolName, createAskCards, settleRequestCard } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { besideBusy, workThreadFor } from "./host/work-thread.ts"; import { createHandedClose, keepHandedThread, reopenHandedThread, SYSTEM_STOP } from "./host/finished-work.ts"; import { leaveThreadPost, postToThread, threadWaitsOn, unreadThreadPosts } from "./host/thread-posts.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts"; import { createConnectCardSettle } from "./host/connect-card-settle.ts"; import { tellRoomStartFailure } from "./host/room-start-failure.ts"; import { tellDeferredRun, tellRoutineAuthor } from "./host/routine-author-notice.ts";
-import { assertRequestTarget, guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
+import { requestNeedsInput } from "./request-needs-input.ts";
 import { botAvatarUrlFromStoredPath } from "../shared/bot-avatar.ts"; import { botOwner } from "../shared/bot-owner.ts"; import { saverOf } from "./skill-burger/store.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import { CLOUD_COMPUTER_BUSY_ERROR } from "../shared/computer-contention.ts";
@@ -287,7 +287,7 @@ import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
 import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, OUTSIDE_EVENT, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
 import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
-import { messagePages, pageMessage, pageSize, slimMessage } from "./host/message-pages.ts"; import { SUGGESTION_MAX_AGE_MS, suggestedSelection } from "./host/suggested-selection.ts"; import { otherProviderSelection } from "./checker-model.ts"; import { checkWorkFile, createCheckWork } from "./host/check-work.ts";
+import { messagePages, pageMessage, pageSize } from "./host/message-pages.ts"; import { SUGGESTION_MAX_AGE_MS, suggestedSelection } from "./host/suggested-selection.ts"; import { otherProviderSelection } from "./checker-model.ts"; import { checkWorkFile, createCheckWork } from "./host/check-work.ts";
 import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createPersonalReach } from "./host/personal-reach.ts"; import { createDmzBotOwnChat } from "./host/dmzbot-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts";
 import { createQueuedReason } from "./host/queued-reason.ts"; import { roomReasonFor } from "./host/room-queued-reason.ts";
 import { ReplayBuffer, type ReplayFrame } from "./host/sse-replay.ts";
@@ -601,7 +601,7 @@ import { clearInternalTurn, isInternalTurn, markInternalTurn } from "./internal-
 import { createReactionRoutes } from "./routes/reactions.ts";
 import { createReactions, createRoomReactionNotes, withReactionNotes, type Reactor } from "./reactions.ts";
 import { createPersonReplies } from "./person-replies.ts";
-import { personKey, relayedPersonKey } from "./person-key.ts";
+import { personKey } from "./person-key.ts";
 import { createOutsideLineage, outsideEvent, OUTSIDE_STAYS_HERE } from "./host/outside-lineage.ts"; import { OUTSIDE_REFUSAL, outsideRouteRefused } from "./host/outside-fence.ts"; import { createOutsideWrites } from "./host/outside-writes.ts"; import { retryRefusal } from "./host/retry-refusal.ts";
 import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { isPeopleOnlyGroupSend } from "./team-mentions.ts"; import { createPlaceInbox, placeInboxViewer } from "./host/place-inbox.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
 import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { afterLaunchSettles, launchListening, launchServerPart, whenListening } from "./perf/launch-probe.ts"; import { footprintOwners } from "./host/bot-footprint-owners.ts"; import { engineOwners } from "./engine-owners.ts"; import { startBotMemoryCapHost } from "./host/bot-memory-cap-host.ts"; import { botMemoryCapReport } from "./bot-memory-cap.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { createCachesRoutes } from "./routes/caches.ts"; import { botEnginesLive, createCacheSweepHost, withCacheCounters } from "./cache-sweep/host.ts"; import { createShareAnswer } from "./host/share-answer.ts";
@@ -1788,11 +1788,6 @@ function stopCards(threadId: string, ids: ReadonlySet<string>): void {
 
 function directRootQueued(threadId: string): boolean {
   return coordinator.active().some((n) => !n.parentId && !n.groupId && n.threadId === threadId && n.status === "queued");
-}
-
-function directRootPending(threadId: string): boolean {
-  return coordinator.active().some((n) => !n.parentId && !n.groupId && n.threadId === threadId &&
-    (n.status === "waiting" || n.status === "resume" || n.status === "queued"));
 }
 
 function settleDirectFollowup(generation: string | undefined, outcome: DirectTurnOutcome = { ok: false, text: "The coordinated turn was interrupted" }): void {
@@ -4224,36 +4219,6 @@ store.onChange((change) => {
 
 const DEFAULT_PAGE = 50;
 
-function guardedRequestSnapshot(botId: string, threadId: string, sendId: string) {
-  if (!store.taskByThread(botId, threadId)) throw requestConflict("No such conversation for this bot");
-  const activeLeafId = store.activeLeaf(threadId);
-  const messages = guardedRequestPath(store.messagesFor(threadId), activeLeafId, sendId);
-  const messageId = messages[0].id;
-  const owner = directRequestOwners.get(threadId);
-  const busy = threadBusy(botId, threadId);
-  const waiting = messages.some(requestNeedsInput) || directRootPending(threadId);
-  const latestTerminal = messages.findLast(message => message.role === "bot" && message.kind === "text" && message.turnTerminal);
-  const latestTurn = messages.findLast(message => message.turnId);
-  const latestOutcome = messages.findLast(message => message.turnSucceeded !== undefined);
-  // A restart keeps proven annotations, not an execution lease: unproven output or another live owner always requires the workspace.
-  const untracked = messages[0].requestCancelled || (owner && (owner.messageId !== messageId || owner.stopped)) ||
-    (busy && !owner) || messages.slice(1).some(message =>
-      (message.turnId || (message.role === "bot" && message.kind === "text")) && message.requestMessageId !== messageId) ||
-    (!busy && !waiting && (messages[0].requestPending !== false || !latestTerminal?.turnSucceeded || latestTurn?.turnId !== latestTerminal.turnId ||
-      latestOutcome?.turnSucceeded !== true || (owner && owner.turnId !== latestTerminal.turnId)));
-  const snapshot = {
-    messageId, activeLeafId,
-    phase: untracked ? "untracked" : waiting ? "waiting" : busy ? "working" : "settled",
-    activeTurnId: busy ? owner?.turnId ?? null : null,
-    executionId: owner?.generation ?? null,
-    messages: messages.map(slimMessage),
-  };
-  if (Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 1024 * 1024) {
-    throw Object.assign(new Error("Open this request in the workspace; its transcript exceeds the response limit"), { status: 413 });
-  }
-  return snapshot;
-}
-
 /** A durable completion fence, not a replay queue: a Chief's earlier handoff must not become a final after a crash. */
 function settleTrackedRequest(threadId: string, incoming: ReadonlySet<string> = new Set()): void {
   const owner = directRequestOwners.get(threadId);
@@ -6551,10 +6516,7 @@ function directSendRefusal(botId: string, threadId: string): DirectSendRefused |
   return null;
 }
 
-async function acceptDirectSend(
-  input: DirectSendInput,
-  guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
-): Promise<DirectSendReceipt> {
+async function acceptDirectSend(input: DirectSendInput): Promise<DirectSendReceipt> {
   const { botId, threadId, text, sendId, replyTo, sender, trigger, via, callId, dataContext, personPresent, app, followUp, mentions, apps, admin } = input, lead = (app?.context ?? "") + appMentionPrompt(apps);
   const refused = directSendRefusal(botId, threadId);
   if (refused) throw refused;
@@ -6602,8 +6564,6 @@ async function acceptDirectSend(
       if (!store.taskByThread(currentAtStart.id, threadId)) {
         throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
       }
-
-      if (guardedStart) return guardedStart(currentAtStart);
 
       const typedStop = await stopOnTypedCommand({ botId, threadId, text, trigger, personPresent, fromApp: Boolean(app) && !app?.onlyTab, busy: currentAtStart.busy === true, row: { replyToId: replyTo?.id, sendId, sender, ...spokenLineFields(via, callId) }, by: { ...(sender?.id ? { person: sender.id } : {}), admin: admin === true } });
       if (typedStop) return typedStop;
@@ -6877,7 +6837,6 @@ async function beginTurn(
     replyTo?: ReplyTarget;
     sendId?: string;
     via?: "call"; callId?: string;
-    relayed?: boolean;
     dataContext?: DataContext; mentions?: string[]; /** Slugs of the connected apps the person @-tagged in this message. */ apps?: string[];
     app?: DirectApp;
     onDispatchError?: (message: string) => void;
@@ -7008,7 +6967,7 @@ async function beginTurn(
           peerAsk: opts?.peerAsk,
           sender: opts?.sender,
           ...spokenLineFields(opts?.via, opts?.callId),
-          ...(opts?.relayed ? { relayed: true } : {}), ...(automated ? { automated: true, ...waitLineFields(routines?.runForThread(threadId) ?? null, opts?.automationRunId) } : {}),
+          ...(automated ? { automated: true, ...waitLineFields(routines?.runForThread(threadId) ?? null, opts?.automationRunId) } : {}),
         });
   } if (imageRoute.fallback) store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.imageRouteFallback", undefined, { ok: true }) });
   const personLine = !opts?.coordination && !opts?.cardContinuation && !opts?.automationSource && !opts?.compactOnly
@@ -10861,16 +10820,14 @@ ROUTES.push(createBotMessageRoutes({
   routines: () => routines, reviewSkillsNow: (botId, threadId, focus, later) => skillReviewEnabled(cfg) ? skillReview.reviewNow(botId, threadId, focus, later) : null, reviewSkillsLine: (botId, threadId, state) => { store.appendMessage(threadId, { role: "bot", kind: "text", text: serverLine(threadLanguage(threadId), state === "started" ? "server.skillReview.started" : state === "nothing" ? "server.skillReview.nothing" : state === "queued" ? "server.skillReview.queued" : "server.skillReview.failed"), from: { botId, name: store.bot(botId)?.name ?? "" } } as Parameters<typeof store.appendMessage>[1]); },
   ownConversation: createOwnConversation({ store, sees: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), privateTo: teamHost.privateTo, actorKey, starters: threadStarters, startsOn: (bot) => ownThreads.startsOn(bot), startable: (selection) => checkedModelSelection(selection).ok }),
   desktopManaged: DESKTOP_MANAGED, DirectSendRefused,
-  acceptDirectSend, directSendRefusal, startTurn, botApiRetry: botApi.retry, usageTriggerFor, messageSender, runOwners, runActor, relayRefusal: undefined,
+  acceptDirectSend, directSendRefusal, startTurn, botApiRetry: botApi.retry, usageTriggerFor, messageSender, runOwners, runActor,
   skipBotForPersonMention: undefined, cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
-  botAtThreadCapacity, parksBehindCoordination, activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
+  activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
   turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp,
   resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
   deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
   cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, answeredIn: (threadId, requestId) => automationReports.answeredIn(teamMessages.inbox.answeredIn(threadId, requestId), requestId), pressRecords: proactive.pressRecords, serverPress: (bot, threadId, messageId, action, auth) => proactive.serverPress(bot, threadId, messageId, action, auth),
   goals: oneOnOneGoals, inboxReply: teamMessages.replyIn, typedCardAnswer: askCards.typed,
-  relayedReaction: (threadId, messageId, person, emoji) => void store.setReaction(threadId, messageId, relayedPersonKey(person),
-    { emoji, name: person.name ?? person.email, at: Date.now() }),
 }));
 const liveRoots = (threadId: string, botId: string | undefined) => { const bot = botId ? store.bot(botId) : store.botByThread(threadId); return bot ? messageFileRootsForThread(bot.id, threadId).filter((root) => root !== ATTACHMENTS_DIR) : null; }; const chatApps = createChatApps({ store, dataDir: DATA_DIR, references: withLocalAppDocs(DATA_DIR), liveRows: liveAppRows, liveRoots, });
 const chatAppsMcp = createChatAppsMcp({ store, apps: chatApps, dataDir: DATA_DIR, keys: mcpKeys, storedServers: () => cfg.mcpServers ?? {}, mountedServers: (bot) => ({ ...teamConnections.engineMcp(bot), ...Object.fromEntries(Object.entries(mcpServersHost.mounted(bot)).filter(([name]) => personMcp.isOwn(name))) }), personMcp, probeAs: (server) => mcpServersHost.probeAs(server), oauth: mcpOAuth }); const mcpSkills = createMcpSkills({ mountedServers: (bot) => ({ ...teamConnections.engineMcp(bot), ...Object.fromEntries(Object.entries(mcpServersHost.mounted(bot)).filter(([name]) => personMcp.isOwn(name))) }), personMcp, signedInServer: chatAppsMcp.signedInServer }); const localApps = createLocalApps({ chat: store, docs: chatApps.docs, dataDir: DATA_DIR, sweep: () => void chatApps.sweep(), starters: bundledStarterApps() }); ROUTES.push(createLocalAppsRoutes({ apps: localApps, store, visibleFor: (auth) => visibleTo(viewerFor(auth)), live: (auth) => auth.kind !== "session" || sessions.isLive(auth.session.id) }));
@@ -13230,32 +13187,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       });
       return json(res, 200, { message: patched });
     }
-    m = path.match(/^\/api\/bots\/([\w-]+)\/requests\/([A-Za-z0-9_-]{16,80})(\/interrupt)?$/);
-    if (m && ((method === "GET" && !m[3]) || (method === "POST" && m[3]))) {
-      const body = method === "GET" ? { threadId: url.searchParams.get("threadId") } : await readBody(req);
-      const id = z.string().regex(/^[\w-]+$/);
-      const parsed = (method === "GET" ? z.object({ threadId: id }).strict() : z.object({
-        threadId: id, messageId: id, expectedActiveLeafId: id.nullable(),
-        expectedTurnId: z.string().min(1).max(200).nullable(), expectedExecutionId: id.nullable(),
-      }).strict()).safeParse(body);
-      if (!parsed.success) return json(res, 400, { error: "A pinned thread and exact request snapshot are required" });
-      const threadId = parsed.data.threadId;
-      const snapshot = guardedRequestSnapshot(m[1], threadId, m[2]);
-      res.setHeader("cache-control", "private, no-store");
-      if (method === "GET") return json(res, 200, snapshot);
-      assertRequestTarget(snapshot, body);
-      const owner = directRequestOwners.get(threadId);
-      if (snapshot.phase === "untracked" || !owner || owner.messageId !== snapshot.messageId) {
-        return json(res, 409, { error: "This continuation cannot be safely stopped from this interface", code: "guarded_request_untracked" });
-      }
-      if (snapshot.phase === "settled") throw requestConflict("This request has already settled"); const notYours = runOwners.stopRefusal(threadId, runActor(auth)); if (notYours) return json(res, 403, { error: notYours, code: "stop_not_yours" });
-      // No await between comparing the exact lease and revoking it.
-      owner.stopped = true;
-      handoffs.stoppedByPerson(threadId); personStops.stop(threadId, liveTurns.running(threadId), directTurnDispatchClaims.has(threadId), messageSender(auth));
-      const free = idleThreads.stopping(m[1], threadId); await interruptDirectThread(m[1], threadId); free();
-      return json(res, 200, { ok: true, outcome: "stopped" });
-    }
-
     m = path.match(/^\/api\/bots\/([\w-]+)\/computer$/);
     if (m && method === "GET") {
       const bot = computerPreviewBot(m[1], url);
@@ -13464,7 +13395,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
   } catch (e) {
     const status = (e as any)?.status ?? 500;
     const candidateCode = (e as { code?: unknown })?.code;
-    const code = typeof candidateCode === "string" && ["guarded_busy", "guarded_branch", "guarded_permissions", "guarded_request_changed", "guarded_request_untracked", "outside_workspace", "file_too_large", "no_ai", BOT_PAUSED_CODE, BOT_HELD_CODE].includes(candidateCode)
+    const code = typeof candidateCode === "string" && ["outside_workspace", "file_too_large", "no_ai", BOT_PAUSED_CODE, BOT_HELD_CODE].includes(candidateCode)
       ? candidateCode : undefined;
     return json(res, status, { error: e instanceof Error ? e.message : String(e), ...(code ? { code } : {}), ...userErrorFields(e), ...cloudLimitFields(e) });
   }
@@ -13476,7 +13407,7 @@ upgrades.attach(server, handleRequest);
 calendarCalls.start();
 
 console.log(SERVER_MODE ? `local requests: no trust (${LOOPBACK.reason}); without a session, this machine reaches only what is public` : LOOPBACK.trust === "service"
-  ? `local requests: service trust (${LOOPBACK.reason}); without a session, loopback may use only health, the Slack worker's guarded routes and bot capability routes`
+  ? `local requests: service trust (${LOOPBACK.reason}); without a session, loopback may use only health and bot capability routes`
   : `local requests: owner trust (${LOOPBACK.reason})`);
 if (LOOPBACK.warning) console.warn(`local requests: ${LOOPBACK.warning}`);
 // Every room's floor once, before any request: a room already mixed at start keeps its narrowest audience.

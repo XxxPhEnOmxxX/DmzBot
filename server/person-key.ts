@@ -15,12 +15,6 @@ export function personKey(session: Pick<SessionRecord, "id" | "email" | "userId"
   return hashed(session.email ? `email:${session.email.trim().toLowerCase()}` : `session:${session.id}`);
 }
 
-/** A person another app relays (the Slack worker's onBehalfOf): the key their own session would have, by email,
- * or one by name when the app knows no email. */
-export function relayedPersonKey(person: { email?: string; name?: string }): string {
-  return person.email ? personKey({ id: "", email: person.email }) : hashed(`name:${(person.name ?? "").trim()}`);
-}
-
 /** A server of one person's own (own-home.ts oneOwner), with that person's address when its sign-in list names one admin.
  * Null on any other server. */
 export type OwnServer = { admin: string | null } | null;

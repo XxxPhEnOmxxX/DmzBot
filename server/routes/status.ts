@@ -54,7 +54,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
     const decision = deps.records?.decisionRow(auth) ?? ((row: DecisionRow) => row);
     // The packaged app's port fallback: the forked child proves it is ours by echoing its pid.
     if (method === "GET" && path === "/api/health") {
-      const capabilities = { ipeAvatars: 1, guardedMessages: 1, guardedRequests: 1, guardedFullAccess: 1, guardedOnBehalfOf: 1 };
+      const capabilities = { ipeAvatars: 1 };
       // Security: a server's member learns what it can do, never what it runs (version, data checks, box, process).
       if (auth.kind === "session" && auth.session.identityPerson && !may(auth, "server.manage")) return json(res, 200, { app: "dmzbot", capabilities });
       // The data checks of this version's first start (server/doctor/start.ts): counts and check names only.

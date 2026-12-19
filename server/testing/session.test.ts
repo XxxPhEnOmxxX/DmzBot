@@ -23,7 +23,9 @@ describe("testSession", () => {
   });
 
   it("gives the admin scope only to who holds every administrative permission", () => {
-    expect(ownerTestSession().kind === "session" && ownerTestSession().scopes).toContain("admin");
-    expect(holding("bots.manage").kind === "session" && holding("bots.manage").scopes).not.toContain("admin");
+    const owner = ownerTestSession();
+    const member = holding("bots.manage");
+    expect(owner.kind === "session" && owner.scopes).toContain("admin");
+    expect(member.kind === "session" && member.scopes).not.toContain("admin");
   });
 });

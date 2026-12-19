@@ -12,7 +12,7 @@ describe("sentRow", () => {
   it("marks a hand-off it sent as a spawn of the turn that sent it, so the chat can group that turn's children; a room's chip opens none", () => {
     const sent = sentRow({ sender, recipient, threadId: "buyer-work", via: "direct", turnId: "turn-1" });
     expect(sent.spawn).toEqual({ turnId: "turn-1" });
-    // The row's own turnId stays unset: a guarded request reads a row with one as its turn's output (guardedRequestSnapshot).
+    // The row's own turnId stays unset: a row with one reads as a turn's own output.
     expect(sent).not.toHaveProperty("turnId");
     expect(sentRow({ sender, recipient, threadId: "buyer-work", via: "direct" }).spawn).toEqual({});
     expect(sentRow({ sender, recipient, threadId: "sales-thread", room: sales, via: "room" })).not.toHaveProperty("spawn");

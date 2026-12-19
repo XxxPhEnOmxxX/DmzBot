@@ -1,7 +1,6 @@
 // A restartable fixture home lets tests seed bots.json between boots: the sourceless pin shapes only exist on disk.
 // Server mode: the owner is the signed-in person. The computers a pin can name there are the cloud one and the built-in browser.
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -328,38 +327,6 @@ describe("surface pin provenance against the real server", () => {
     await idle(bot.id, task.threadId);
     expect(await lastRow()).toBe("error: Cloud desktops can't start right now. It isn't anything you did. Clear this conversation's place in the composer to continue.");
     expect(savedTask(bot.id, task.threadId)).toMatchObject({ surface: "cloud", surfaceSource: "user" });
-    boatDown = false;
-    await apiOk("DELETE", `/api/bots/${bot.id}`);
-    await stop();
-  });
-
-  // N, kept and skipped on purpose: the relayed line is the guarded send of a service loopback caller (the Cloud's Slack worker),
-  // which server mode refuses (404 server_mode, identity/route-permissions.ts:428). No server-path test proves the same
-  // experience yet, so it is not deleted: it waits for the user's decision (see the ledger notes of group F).
-  it.skip("never takes a relayed line's conversation for where the person writes, when select_computer continues its turn", async () => {
-    await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Relayed place bot" });
-    // An Ask thread, as a Slack relay's guarded send expects.
-    const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, { approvalMode: "ask" });
-    await apiOk("PUT", "/api/config", { box: { token: "box_fixture" } });
-    const lastRow = async () => {
-      const { messages } = await apiOk("GET", `/api/threads/${task.threadId}/messages?limit=30`);
-      return String(messages.filter((message: any) => message.kind !== "digest").at(-1)?.tool?.name ?? "");
-    };
-    resetTurn();
-    await apiOk("POST", `/api/bots/${bot.id}/messages/guarded`, {
-      threadId: task.threadId, sendId: randomUUID(), text: "Check the dashboard on the cloud computer.", expectedActiveLeafId: null,
-    });
-    const sent = await dump();
-    const token = sent.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
-    const selected = await fetch(base + "/api/internal/computer/select", { method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ surface: "cloud" }) });
-    expect(await selected.json()).toMatchObject({ status: "pending", surface: "cloud" });
-    boatDown = true;
-    writeFileSync(finishFile, "finish");
-    await until(() => lastRow(), row => row.startsWith("error:"));
-    await idle(bot.id, task.threadId);
-    expect(savedTask(bot.id, task.threadId)).not.toHaveProperty("askedAt");
     boatDown = false;
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
