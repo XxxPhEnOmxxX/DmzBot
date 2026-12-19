@@ -1,29 +1,24 @@
-# Install the phone web app
+# Use DmzBot on a phone or another computer
 
-The browser UI can be added to your phone's Home Screen. It opens in its own
-window and uses the same workspace, conversations and pairing as the browser.
+DmzBot is a web app served by your company's server. Every device reaches the same
+bots, conversations and memory by opening the workspace's **HTTPS web link** and
+signing in with your own account; nothing is copied from one device to another.
+On a phone the same page adapts to the narrow window, and it can be added to the
+Home Screen so it opens in its own window.
 
 1. Open your workspace's **HTTPS web link** in Safari on iPhone or Chrome on
-   Android. Use an existing hosted address, Tailscale HTTPS address or your own
-   HTTPS reverse proxy. A phone cannot reach the computer through a localhost
-   link. See [self-hosting](self-hosting.md) for remote access and pairing.
-2. Pair the browser with that workspace using its normal pairing flow.
-3. On iPhone, open Safari's **Share** menu, choose **Add to Home Screen**, keep
+   Android, and sign in with your account. If you have none, ask a person who
+   manages the server to invite you.
+2. On iPhone, open Safari's **Share** menu, choose **Add to Home Screen**, keep
    **Open as Web App** enabled if Safari offers it, then tap **Add**. On Android,
    open Chrome's menu and choose **Install app** or **Add to Home screen**.
-4. Open **DmzBot** from the Home Screen. If that browser keeps Home Screen
-   apps in separate storage, pair this new window too. Installation does not
-   grant access to a workspace by itself.
+3. Open **DmzBot** from the Home Screen. If that browser keeps Home Screen
+   apps in separate storage, sign in in this new window too. Installation does
+   not grant access to a workspace by itself.
 
-The installed start address is the workspace root; pairing codes and URL tokens
-are not saved in the manifest. Use a new pairing invitation if access expires
-or the device is revoked.
-
-A plain `http://` link on your home network (such as `http://192.168.1.20:8799`)
-works only while the phone is on the same Wi-Fi as the computer; the pairing
-screen says so. To use it away from home, give the computer an HTTPS address
-(Tailscale or your own proxy or tunnel with `--public-url`). Without a domain or
-a proxy of your own, the server stays on your local network.
+The installed start address is the workspace root; no sign-in token is saved in
+the manifest. Signing in again is all it takes if access expires or the device is
+revoked. See [self-hosting](self-hosting.md) for how the server is reached.
 
 Your server must be running and reachable. This web app does not add offline
 chat, push notifications or native phone computer control.
