@@ -1867,3 +1867,10 @@ Prova de cada PR: teste vermelho onde há comportamento (achado 3, `useCan` por 
 ### Não verificado
 
 O achado 3 em tela; o mapa permissão-por-leitor do 7-B1 (os 42 arquivos um a um); o que o 6.8 a 6.10 realmente vai tocar além do desenhado no ledger dela.
+
+### Aceite do desenho e pendências anotadas (19/12)
+
+- Aceito pelo Chefe com a ordem por cruzamento. 7-B2a vai já (só depende do #156); a CLI do `scopes` é da exec-passo-5 (7-B1 só depois do PR B dela); `private-network`, `wifi` e `keep-awake` saem no 7-C0b; um subagente por PR, e no 7-C1a um por grupo de pasta.
+- Achado 3 confirmado por teste vermelho e corrigido (`a9f0dbcac8`, vai no PR como correção de defeito).
+- **Para o 7-C4 (catálogo, depois do 6.9):** aviso curto na tela de entrada quando a sessão terminou, algo como "Sua sessão terminou. Entre de novo.", em en e pt-br, com teste. Sem ele, quem é jogado para fora não sabe por quê. O estado já existe (`endedBeforeReload` em `lib/session-ended`).
+- O 6.1 está no #161 (atrás do #160): quando entrar, `src/lib` fica livre para o 7-C1a.
