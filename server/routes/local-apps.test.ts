@@ -20,6 +20,7 @@ import { ownerTestSession } from "../testing/session.ts";
 import { createLocalAppsRoutes } from "./local-apps.ts";
 import { dispatchRoutes } from "./table.ts";
 
+const OWNER_ID = (ownerTestSession() as Extract<RequestAuth, { kind: "session" }>).session.id;
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
 const closers: Array<{ close(): void }> = [];
@@ -40,10 +41,10 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
   closers.push(chatApps, localApps);
   const routes = [createLocalAppsRoutes({
     apps: localApps, store,
-    visibleFor: (auth) => auth.kind === "session" && auth.session.id !== ownerTestSession().session.id
+    visibleFor: (auth) => auth.kind === "session" && auth.session.id !== OWNER_ID
       ? { everything: options.everything === true, thread: (threadId) => seen(auth.session.id, threadId) }
       : { everything: true, thread: () => true },
-    live: (auth) => auth.kind !== "session" || auth.session.id === ownerTestSession().session.id || (options.live?.(auth.session.id) ?? true),
+    live: (auth) => auth.kind !== "session" || auth.session.id === OWNER_ID || (options.live?.(auth.session.id) ?? true),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");

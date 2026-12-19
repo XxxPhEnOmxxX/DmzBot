@@ -77,7 +77,7 @@ async function setup(options: { team?: boolean; origins?: string[]; lifetimeMs?:
   /** What the parked turn heard; `parked` false: the turn hasn't parked on its card yet, so nothing can answer it. */
   const answers: Array<{ messageId: string; text: string }> = [];
   const turn = { parked: true };
-  const isOwnerLive = (owner: string) => owner === "loopback" || isCardOwnerLive(store, owner);
+  const isOwnerLive = (owner: string) => isCardOwnerLive(store, owner);
   const onSettled = (name: string, phase: McpSignInPhase, owner: string) => cards.settled(name, phase, owner);
   const mcpOAuth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json"), isOwnerLive, onSettled, ...(options.lifetimeMs ? { lifetimeMs: options.lifetimeMs } : {}) });
   const team = createTeamConnectionsHost({

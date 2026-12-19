@@ -20,7 +20,7 @@ function sharedServer(engines: number | "old server", refusal = 403) {
       return { app: "dmzbot", engines };
     }
     if (path === "/.well-known/dmzbot/environment") return { version: "0.1.160", label: "bots.example.com", capabilities: {} };
-    if (path === "/api/auth/session") return { kind: "loopback", scopes: ["client"], trust: "service" };
+    if (path === "/api/auth/session") return { kind: "session", scopes: ["client"] };
     throw refused(403);
   });
   const out: string[] = [];

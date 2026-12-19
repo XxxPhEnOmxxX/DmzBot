@@ -201,7 +201,7 @@ describe("who may read it", () => {
         const token = createSession(db, { person: activePerson(db, `${role}@acme.test`, role), deviceId: null, verified: true }).token;
         const headers = { host: "dmz.example.test", "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", cookie: `__Host-dmz_session=${token}`, origin: "https://dmz.example.test", "sec-fetch-site": "same-origin" };
         return resolveRequestAuth({ method: "GET", headers, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage,
-          { sessions: createSessionShell(), identity: createIdentityGate(db), cookieName: "c", streamPath: "/api/events", url: new URL(`https://dmz.example.test${BOT_COMPUTERS_PATH}`), loopbackTrust: "service" });
+          { sessions: createSessionShell(), identity: createIdentityGate(db), cookieName: "c", streamPath: "/api/events", url: new URL(`https://dmz.example.test${BOT_COMPUTERS_PATH}`) });
       };
       expect(ask("member")).toMatchObject({ auth: null, status: 403 });
       expect(ask("admin").auth).toMatchObject({ kind: "session" });

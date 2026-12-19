@@ -29,9 +29,9 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-async function fixture(person?: string, teamAiOwnerName?: () => string) {
+async function fixture(person = "owner@example.com", teamAiOwnerName?: () => string) {
   const store = new Store(() => sonnet);
-  const maus = createDefaultBot(store, person ? { person } : {});
+  const maus = createDefaultBot(store, { person });
   const routines = [{ botId: maus.id, enabled: true }, { botId: maus.id, enabled: false }, { botId: "elsewhere", enabled: true }];
   const deps = { store, routines: () => ({ listRoutines: () => routines }), ...(teamAiOwnerName ? { teamAiOwnerName } : {}) } as unknown as BotMessageRouteDeps;
   const routes = [createBotMessageRoutes(deps)];
