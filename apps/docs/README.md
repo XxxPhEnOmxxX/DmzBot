@@ -28,8 +28,8 @@ other still renders; if both fail, the page links directly to GitHub.
 
 ## Deploy to Vercel
 
-This deploys only the public documentation. It does not deploy the Electron app,
-local harness, credentials, agents, or user data. The changelog page uses Next.js
+This deploys only the public documentation. It does not deploy the
+harness, credentials, agents, or user data. The changelog page uses Next.js
 incremental regeneration so published releases appear without a source commit.
 
 Create a second Vercel project beside the existing `dmzbot.example` project:
@@ -40,7 +40,7 @@ Create a second Vercel project beside the existing `dmzbot.example` project:
 4. Set the production branch to `main` and deploy.
 5. Add `docs.dmzbot.example` under **Settings → Domains**.
 
-For an immediate changelog refresh after each desktop release, create a Vercel
+For an immediate changelog refresh after each release, create a Vercel
 Deploy Hook for the production branch and save it in the GitHub repository as
 the `DOCS_DEPLOY_HOOK_URL` Actions secret. Without the optional hook, the next
 normal docs deployment still pulls the current published releases.
