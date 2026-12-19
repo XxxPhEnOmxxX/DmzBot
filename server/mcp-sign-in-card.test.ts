@@ -37,12 +37,13 @@ const ROSTER = [
 /** Ada's private chat, where her turns act for her, and the bot's main chat, where Olive's do. */
 const AUDIENCES: Record<string, string> = { "ada-chat": `member:${ADA}` };
 const REQUESTER: Record<string, string> = { "ada-chat": ADA, "main-chat": OLIVE };
-const DESKTOP: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 const ON_THE_MAC = { host: "127.0.0.1:8799" };
 const NOT_SIGNED_IN = "The person didn't sign in. The server stays on but signed out.";
 
 const session = (email: string, scopes: Scope[] = ["client"]): RequestAuth =>
   ({ kind: "session", session: { id: `session-${email}`, email, scopes } as unknown as SessionRecord, via: "bearer", scopes });
+
+const DESKTOP: RequestAuth = session("olive@acme.test", ["admin", "client"]);
 
 const fixtures: Array<{ close(): Promise<void> }> = [];
 afterEach(async () => {
@@ -259,21 +260,6 @@ describe("the Sign in card", () => {
     const second = await f.authorize(card);
     expect(second).toEqual(first);
     expect(f.provider.counts.register).toBe(1);
-  });
-
-  it("a companion phone on a local home gets \"Open this chat on your Mac to sign in to Linear.\"", async () => {
-    const phone: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], companionDevice: "iphone-1" };
-    const local = await setup();
-    const { card } = await local.signIn();
-    expect(await local.authorize(card, phone)).toEqual({ status: 409, body: { error: "Open this chat on your Mac to sign in to Linear." } });
-    expect(local.provider.counts.register).toBe(0);
-    expect(local.current(card).connector).toMatchObject({ status: "required" });
-    expect(local.current(card).connector!.error).toBeUndefined();
-
-    const reachable = await setup({ origins: ["https://dmz.example.com"] });
-    const other = (await reachable.signIn()).card;
-    const link = new URL((await reachable.authorize(other, phone)).body.url as string);
-    expect(link.searchParams.get("redirect_uri")).toBe("https://dmz.example.com/mcp-oauth/callback");
   });
 
   it("a remote session uses the public callback origin", async () => {

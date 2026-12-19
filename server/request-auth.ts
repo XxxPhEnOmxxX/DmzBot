@@ -16,23 +16,9 @@ import type { Principal } from "./identity/sessions.ts";
 import { onParsedBody } from "./harness/http.ts";
 import type { Permission } from "../shared/identity/permissions.ts";
 
-/** `owner`: the machine's owner. `service`: a shared server where every bot's shell is a loopback caller too,
- * so loopback without a session may reach only SERVICE_ALLOW. `none`: server mode, where it is a stranger like any other. */
-export type LoopbackTrust = "owner" | "service" | "none";
-
 export type RequestAuth =
   /** A bot's live turn, on the internal routes alone. Who asked for it is turnActors.turnActorOf; what it may do, mayTurn. */
   | { kind: "turn" }
-  | {
-    kind: "loopback"; scopes: readonly Scope[]; trust?: "service";
-    /** Set only on the verified companion-token path: the sidecar's id for the phone that authenticated. */
-    companionDevice?: string;
-    /** Set only when the desktop's capability came from no browser page: the app's own main process (move-back.ts). */
-    desktopMain?: true;
-    /** Set only for a person at this computer: the desktop app's own window or main process with its verified capability,
-     * or, on a development server run from source, this machine's own browser. Never a phone, a proxy or another machine. */
-    desktopViewer?: true;
-  }
   | {
     kind: "session"; session: SessionRecord; via: "bearer" | "cookie" | "ticket"; scopes: readonly Scope[];
     /** Server mode only: who is calling and what their profile gives them now. */
@@ -97,25 +83,7 @@ export function serviceAllowed(method: string, path: string): boolean {
 /** Owner-trust loopback (the desktop app) or an admin-scoped session (a paired owner device, the owner's Cloud session);
  * never service-trust loopback (a shared server's bot shells) or a guest. */
 export function ownerOrAdmin(auth: RequestAuth): boolean {
-  return auth.kind === "loopback" ? auth.trust !== "service" : auth.kind === "session" && auth.scopes.includes("admin");
-}
-
-/** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a headless server gets `owner`. Any other value fails closed. Server mode: always `none`.
- * `localBrowsers`: see localBrowserTrust. */
-export function resolveLoopbackTrust(input: {
-  env?: NodeJS.ProcessEnv;
-  /** This server runs from TypeScript source rather than a build. */
-  fromSource?: boolean;
-}): { trust: LoopbackTrust; reason: string; warning?: string; localBrowsers: boolean } {
-  const resolved = loopbackTrust(input);
-  const browsers = localBrowserTrust(input.env ?? process.env, input.fromSource === true, resolved.trust);
-  const warning = [resolved.warning, browsers.warning].filter(Boolean).join("; ");
-  return { trust: resolved.trust, reason: resolved.reason, ...(warning ? { warning } : {}), localBrowsers: browsers.trusted };
-}
-
-function loopbackTrust(_input: Parameters<typeof resolveLoopbackTrust>[0]): { trust: LoopbackTrust; reason: string; warning?: string } {
-  // The server is always a company's: a request from this machine is a stranger like any other (4b.3 removes this resolver).
-  return { trust: "none", reason: "server mode" };
+  return auth.kind === "session" && auth.scopes.includes("admin");
 }
 
 export function isLoopbackHost(host: string | undefined): boolean {
@@ -149,18 +117,6 @@ export function fromBrowser(req: IncomingMessage): boolean {
   const headers = req.headers;
   if (headers["sec-fetch-site"] !== undefined || headers["sec-fetch-dest"] !== undefined) return true;
   return headerValue(headers.upgrade)?.toLowerCase() === "websocket" && headers.origin !== undefined;
-}
-
-const LOCAL_BROWSER_TRUST = "DMZ_DEV_TRUST_LOCAL_BROWSER";
-
-/** Development only: a server run from a source checkout (`pnpm dev:server`, test fixtures) lets this machine's browsers in
- * as before, because Vite's dev proxy forwards them; a packaged, bundled, hosted or service-trust server ignores it. */
-function localBrowserTrust(env: NodeJS.ProcessEnv, fromSource: boolean, trust: LoopbackTrust): { trusted: boolean; warning?: string } {
-  if (env[LOCAL_BROWSER_TRUST] !== "1") return { trusted: false };
-  if (!fromSource || trust !== "owner") {
-    return { trusted: false, warning: `${LOCAL_BROWSER_TRUST} is ignored: it applies only to a development server run from source with owner trust` };
-  }
-  return { trusted: true, warning: `${LOCAL_BROWSER_TRUST}=1: browsers on this machine act as the owner (development only)` };
 }
 
 export const BROWSER_SIGN_IN = userError("serverError.auth.browserNotSignedIn").error;
@@ -202,8 +158,8 @@ export function isProxied(req: IncomingMessage): boolean {
 
 /** A paired phone's request. The companion marks everything it forwards and the mark only narrows, so this also
  * covers the standalone companion, which has no desktop token and so never sets `companionDevice`. */
-export function fromPairedDevice(req: IncomingMessage, auth: RequestAuth): boolean {
-  return (auth.kind === "loopback" && auth.companionDevice !== undefined) || req.headers?.["x-dmzbot-companion"] === "1";
+export function fromPairedDevice(req: IncomingMessage, _auth: RequestAuth): boolean {
+  return req.headers?.["x-dmzbot-companion"] === "1";
 }
 
 const LOOPBACK_PEER = /^(?:127\.|::1$|::ffff:127\.)/;
@@ -722,15 +678,7 @@ export interface ResolveOptions {
   cookieName: string;
   streamPath: string;
   url: URL;
-  /** Desktop capability over Electron's private child port: with it, every public loopback mutation must come through the desktop's web session. */
-  loopbackMutationToken?: string;
   features?: { sharedComputers?: boolean; perBotLocalVm?: boolean };
-  /** Absent is `owner`; ignored while loopbackMutationToken is in force. */
-  loopbackTrust?: LoopbackTrust;
-  /** Under `service`: a per-launch secret from `dmzbot serve` over stdin (never env, which other children read); it opens only pairing codes. */
-  cliOwnerToken?: string;
-  /** resolveLoopbackTrust's `localBrowsers`: a development server lets this machine's browsers use loopback trust. */
-  trustLocalBrowser?: boolean;
   /** Why a session made for one task may not make this request (a Team Cloud's sign-in that moves one bot in), else null. */
   restricted?(session: SessionRecord, method: string, path: string, url: URL): string | null;
   /** The sentence a person reads when their session lacks the scope for this request; null keeps the bare refusal. */

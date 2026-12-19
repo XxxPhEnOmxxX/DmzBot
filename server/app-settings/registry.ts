@@ -383,7 +383,13 @@ export function routeBackedRegistry(deps: {
   /** Server mode: each person's own name, "about you" and photo. */
   profiles?: OwnProfile | null;
 }): SettingEntry[] {
-  const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+  // The owner's own turn, asked to change a setting by name: the routes the Settings window calls answer it as an admin
+  // session of the server itself. (Passing the asking person's own session is a later step; 4b.3 keeps who may ask.)
+  const now = Date.now();
+  const auth: RequestAuth = {
+    kind: "session", via: "bearer", scopes: ["admin", "client"],
+    session: { id: "app-settings", tokenHash: "", label: "app settings", scopes: ["admin", "client"], createdAt: now, lastSeenAt: now, expiresAt: now + 24 * 60 * 60 * 1000 },
+  };
   const refusal = async (reply: Promise<RouteReply>) => {
     try {
       const { status, body } = await reply;

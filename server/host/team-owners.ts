@@ -31,7 +31,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
   /** Whose a session's asks are: its person's, and when nobody owns the bot those of whoever manages bots too. */
   const viewer = (auth: RequestAuth): AskViewer => ({
     person: auth.kind === "session" && (auth.session.identityPerson || auth.session.email) ? personKey(auth.session) : null,
-    admin: auth.kind === "loopback" || may(auth, "bots.manage"),
+    admin: may(auth, "bots.manage"),
     ...(serverPeople && auth.kind !== "session" ? { service: true as const } : {}),
   });
   /** Whom a room's conversation may be given to in server mode: the active people who read it. */

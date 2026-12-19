@@ -225,7 +225,7 @@ describe("who may change a department's people and brief", () => {
   });
 
   it("still takes the owner and an admin", async () => {
-    expect((await put({ kind: "loopback", scopes: ["admin", "client"] }, "Support", [])).status).toBe(200);
+    expect((await put(session(LEO, ["admin", "client"]), "Support", [])).status).toBe(200);
     expect((await put(session(LEO, ["admin", "client"]), "Sales", [])).status).toBe(200);
   });
 

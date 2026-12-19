@@ -169,13 +169,11 @@ describe("finished work reaches the inbox once", () => {
 
 describe("who is asking for the inbox", () => {
   const session = { kind: "session", session: { id: "s" } } as unknown as RequestAuth;
-  const ownerShell = { kind: "loopback", trust: "owner" } as unknown as RequestAuth;
-  const service = { kind: "loopback", trust: "service" } as unknown as RequestAuth;
+  const turn = { kind: "turn" } as RequestAuth;
 
-  it("the desktop's page and a paired device are the person's, and a local service nobody's", () => {
-    expect(placeInboxViewer(ownerShell)).toEqual({ kind: "owner" });
+  it("a signed-in session is the person's, and a bot's live turn nobody's", () => {
     expect(placeInboxViewer(session)).toEqual({ kind: "owner" });
-    expect(placeInboxViewer(service)).toEqual({ kind: "nobody" });
+    expect(placeInboxViewer(turn)).toEqual({ kind: "nobody" });
   });
 });
 
