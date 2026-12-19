@@ -22,7 +22,7 @@ function fakeFish({ goneAgents = [] as string[], refuseConfig = false } = {}) {
 function wiring(fetchImpl: typeof fetch, env: NodeJS.ProcessEnv = {}, speech: { language?: string; fishAgentLanguage?: string } = {}) {
   const saveAgent = vi.fn();
   const wired = liveSessionWiring({
-    bot: () => ({ name: "Rigel" }), history: () => [], othersOnLoopback: () => false, saveAgent, productName: () => "Acme", env, fetchImpl,
+    bot: () => ({ name: "Rigel" }), history: () => [], saveAgent, productName: () => "Acme", env, fetchImpl,
     language: () => speech.language, fishAgentLanguage: () => speech.fishAgentLanguage,
   });
   return { ...wired, saveAgent };
@@ -160,7 +160,7 @@ describe("a Gemini Live call's session", () => {
   it("starts a verbatim call hearing only, without the chat so far, and says so to the client", async () => {
     const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({ name: "auth_tokens/t1" }), { status: 200 }));
     const history = vi.fn(() => [{ role: "user" as const, text: "my private question" }]);
-    const input = { bot: () => ({ name: "Rigel" }), history, othersOnLoopback: () => false, saveAgent: vi.fn(), fetchImpl: fetchImpl as unknown as typeof fetch };
+    const input = { bot: () => ({ name: "Rigel" }), history, saveAgent: vi.fn(), fetchImpl: fetchImpl as unknown as typeof fetch };
     const w = liveSessionWiring(input);
     const answer = await w.calls.createSession({ ...start, key: "g", endpoint: gemini, verbatim: true });
     expect(answer).toMatchObject({ gemini: { verbatim: true } });
@@ -236,7 +236,6 @@ describe("an ElevenLabs call's session", () => {
     const wireWith = (fetchImpl: typeof fetch) => liveSessionWiring({
       bot: () => ({ name: "Rigel" }),
       history: () => history,
-      othersOnLoopback: () => false,
       saveAgent: vi.fn(),
       env: {},
       fetchImpl,

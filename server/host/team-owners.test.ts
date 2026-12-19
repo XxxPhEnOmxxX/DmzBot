@@ -12,7 +12,7 @@ const person = (id: string, permissions: string[] = [], admin = false): RequestA
   session: { id: `s-${id}`, userId: id, identityPerson: true }, principal: { permissions: new Set(permissions) },
 }) as unknown as RequestAuth;
 const ana = person("ana"), diego = person("diego"), mia = person("mia", ["bots.manage"]), otto = person("otto", ["server.manage"], true);
-const LOOPBACK = { kind: "loopback", trust: "service", scopes: ["admin", "client"] } as unknown as RequestAuth;
+const SERVICE = { kind: "turn" } as RequestAuth;
 
 const BOTS = [
   { id: "reports", createdBy: ANA }, { id: "handed", createdBy: ANA, reportsTo: DIEGO }, { id: "stray" },
@@ -63,7 +63,7 @@ describe("whose a bot's question is on a server", () => {
 
   it("still reaches a local service, which sees everything", () => {
     const host = owners();
-    expect(host.routing.notificationReaches(host.viewer(LOOPBACK), { kind: "question", botId: "reports", threadId: "main" })).toBe(true);
+    expect(host.routing.notificationReaches(host.viewer(SERVICE), { kind: "question", botId: "reports", threadId: "main" })).toBe(true);
   });
 
   it("reaches a Chief of Staff only of the same person, in a notices chat that is theirs", () => {

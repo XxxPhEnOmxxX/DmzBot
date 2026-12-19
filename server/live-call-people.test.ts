@@ -55,9 +55,8 @@ describe("a call per person", () => {
 
 describe("who may hold a call in server mode", () => {
   const member = { kind: "session", session: { id: "s" }, scopes: ["client"], principal: { permissions: new Set() } } as unknown as RequestAuth;
-  const place = { othersOnLoopback: true };
   it("is anyone on a relayed provider, and only who manages providers on Azure or a custom endpoint", () => {
-    expect([fishLiveCallRefusal(member, place), geminiLiveCallRefusal(member, place), elevenLabsLiveCallRefusal(member, place)]).toEqual([null, null, null]);
-    expect(azureLiveCallRefusal(member, place)).toBe(LIVE_AZURE_REFUSAL);
+    expect([fishLiveCallRefusal(member), geminiLiveCallRefusal(member), elevenLabsLiveCallRefusal(member)]).toEqual([null, null, null]);
+    expect(azureLiveCallRefusal(member)).toBe(LIVE_AZURE_REFUSAL);
   });
 });

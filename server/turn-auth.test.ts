@@ -54,8 +54,8 @@ describe("a live turn's auth", () => {
     expect([may(turn, "bots.manage"), may(turn, "server.manage"), mayOrAdminScope(turn, "bots.manage"), ownerOrAdmin(turn)]).toEqual([false, false, false, false]);
     expect([mayOpenDepartmentGroup(turn, "Ops"), mayManageDepartment(turn, "Ops")]).toEqual([false, false]);
     expect(githubAudience(turn, false)).toBeNull();
-    expect(codexLiveCallRefusal(turn, true)).not.toBeNull();
-    expect(azureLiveCallRefusal(turn, { othersOnLoopback: false })).not.toBeNull();
+    expect(codexLiveCallRefusal()).not.toBeNull();
+    expect(azureLiveCallRefusal(turn)).not.toBeNull();
   });
 
   it("does not see everything", () => {

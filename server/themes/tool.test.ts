@@ -3,11 +3,10 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createAppSettings } from "../app-settings/host.ts";
+import { createAppSettings, type TurnOwnerRefusal } from "../app-settings/host.ts";
 import { themeGuide } from "../../shared/theme.ts";
 import { pictureKind } from "./store.ts";
 import type { BotRecord } from "../store.ts";
-import type { TurnOwnerRefusal } from "../host/desktop-owner.ts";
 import { createThemeStore } from "./store.ts";
 import { createThemeTool } from "./tool.ts";
 import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";

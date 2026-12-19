@@ -4,10 +4,10 @@
 // still win, and it is never written to any git config file. Only off Clouds and off a team (a Cloud's loopback is every
 // bot's shell, and a boxed bot gets the broker's github grant instead). An unboxed bot runs as the person and can read
 // what their own gh holds anyway; here it could ask the helper's address for the token too.
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
-import { GIT_CREDENTIAL_HEADER, GIT_CREDENTIAL_PATH, unboxedGitEnv } from "./git-env.ts";
-import { githubSignedIn, githubToken } from "./token.ts";
+import { GIT_CREDENTIAL_PATH, unboxedGitEnv } from "./git-env.ts";
+import { githubSignedIn } from "./token.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 
 /** A secret lives this long at most; its process's exit ends it sooner. */
@@ -35,29 +35,14 @@ export function unboxedGitCredential(env: Record<string, string | undefined>): {
   return { env: { ...env, ...unboxedGitEnv({ port: served.port, secret, existing: env.GIT_CONFIG_PARAMETERS }) }, release: () => { secrets.delete(secret); } };
 }
 
-const known = (presented: string, now: number): boolean => {
-  const given = Buffer.from(presented);
-  for (const [secret, expires] of secrets) {
-    const held = Buffer.from(secret);
-    if (expires > now && held.length === given.length && timingSafeEqual(held, given)) return true;
-  }
-  return false;
-};
-
-/** The route git's helper asks: the owner-trust loopback only (never a shared server's bot shells), with a live spawn's secret; the answer is git's credential lines. */
+/** The route git's helper asks. It used to answer only the owner-trust loopback; no request is trusted that way any more, so it
+ * always refuses (403) and the helper gets no token. Kept as the refusal until the unboxed-git feature is decided. */
 export function createGitCredentialRoutes(deps: { port: number; enabled(): boolean; now?(): number }): RouteHandler {
   const now = deps.now ?? Date.now;
   served = { port: deps.port, enabled: deps.enabled, now };
-  return async ({ req, res, path, method, auth }) => {
+  return async ({ res, path }) => {
     if (path !== GIT_CREDENTIAL_PATH) return PASS;
     res.setHeader("cache-control", "no-store");
-    const presented = req.headers[GIT_CREDENTIAL_HEADER];
-    if (method !== "GET" || auth.kind !== "loopback" || auth.trust === "service" || !deps.enabled() || typeof presented !== "string" || !known(presented, now())) {
-      res.writeHead(403, { "content-type": "text/plain" }).end("forbidden\n");
-      return;
-    }
-    const token = await githubToken("owner");
-    if (!token) { res.writeHead(204).end(); return; }
-    res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }).end(`username=x-access-token\npassword=${token}\n`);
+    res.writeHead(403, { "content-type": "text/plain" }).end("forbidden\n");
   };
 }
