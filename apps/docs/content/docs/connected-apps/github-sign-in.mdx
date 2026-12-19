@@ -8,7 +8,7 @@ DmzBot can sign in to GitHub once, so the server can clone, push and open pull r
 
 ## How the sign-in works
 
-1. You start the sign-in. Where GitHub CLI is not installed, as on a DmzBot Cloud or a computer without it, the first sign-in first downloads it (about 15 MB). DmzBot checks the download against the release it pins before anything runs.
+1. You start the sign-in. Where GitHub CLI is not installed on the server, as on a DmzBot Cloud, the first sign-in first downloads it (about 15 MB). DmzBot checks the download against the release it pins before anything runs.
 2. DmzBot shows a one-time code, such as `ABCD-1234`, and the address **https://github.com/login/device**.
 3. Open that address, sign in to GitHub if asked, type the code and approve the request.
 4. DmzBot shows **Signed in as** your GitHub username.
@@ -29,9 +29,7 @@ DmzBot asks GitHub for a sign-in that does not expire, and GitHub normally gives
 
 - **DmzBot Cloud and self-hosted servers.** Each sign-in has its own private folder in the server's data folder. Where bots run in their sandbox, as on every DmzBot Cloud, that folder is never inside it. The folder is never part of a backup, so a Cloud restored from a backup or moved to another server starts without the sign-in: sign in again there. The server uses the token for git and GitHub actions on the bots' behalf and never hands it to a bot.
 - **Team Cloud.** Each member signs in with their own GitHub account. Nobody can use another member's sign-in.
-- **This computer.** If you already signed in with GitHub CLI yourself (`gh auth login`), DmzBot shows **signed in via GitHub CLI** and asks nothing more. DmzBot reads that sign-in and never changes it. To sign out of it, run `gh auth logout` in your own terminal.
-
-On Windows, GitHub CLI keeps sign-ins in Windows Credential Manager, which DmzBot cannot keep separate. So on Windows DmzBot starts its own sign-in only when your own GitHub CLI says it is signed out, or when Credential Manager holds no GitHub CLI entry at all. Otherwise it asks you to paste a token instead.
+- **A server where you already use GitHub CLI.** If you already signed in with GitHub CLI yourself on the machine the server runs on (`gh auth login`), DmzBot shows **signed in via GitHub CLI** and asks nothing more. DmzBot reads that sign-in and never changes it. To sign out of it, run `gh auth logout` in a terminal on that machine.
 
 ## Using a token instead
 

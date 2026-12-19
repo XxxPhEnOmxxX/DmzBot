@@ -1,45 +1,37 @@
 ---
 title: Where are my logs?
-description: Where DmzBot writes its logs on Windows, macOS and Linux, what each file holds, and how to share them safely.
+description: Where a DmzBot server writes its logs, where its data lives, and how to share them safely.
 ---
 
-The quickest way: **Settings → This app → Help → Logs and diagnostics**, then **Open logs folder**. It opens
-the folder in Explorer or Finder and shows its path.
+A DmzBot server writes its log lines to its standard output and standard error. Where you read them depends on how you run it.
 
-## On this computer
+## Where to read the server log
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| **App logs** | `%APPDATA%\DmzBot\logs` (that is `C:\Users\<you>\AppData\Roaming\DmzBot\logs`) | `~/Library/Logs/DmzBot` | `~/.config/DmzBot/logs` |
-| **Bots, chats and their history** | `%USERPROFILE%\.dmzbot` (`C:\Users\<you>\.dmzbot`) | `~/.dmzbot` | `~/.dmzbot` |
+| How you run DmzBot | Where the log is |
+|---|---|
+| The installer on a VPS | `cd /opt/dmzbot && sudo docker compose logs dmz --tail 100`. The edge's log is `sudo docker compose logs caddy` |
+| Docker without the installer | `docker compose logs dmz`, or `docker logs <container>` |
+| A checkout (`pnpm dev:server`) | The terminal that runs it |
 
-Workspaces you add are in `.dmzbot-profiles`, next to `.dmzbot`; once this computer's bots have moved to My Cloud, This Mac's (or This PC's) is there too, as `default`, and `.dmzbot` keeps the copy from before the move.
+The log holds what the server prints: engines starting and stopping, sign-in problems and errors. It is the one support asks for.
 
-In the app logs folder:
+## Where the data lives
 
-- **`server.log`**: the app's own messages and everything DmzBot's local server
-  prints: engines starting and stopping, sign-in problems, errors. This is the one
-  support asks for.
-- **`desktop-crashes.log`**: crashes of the app itself. It is emptied when it reaches
-  512 KB.
+| How you run DmzBot | Bots, chats and their history |
+|---|---|
+| The installer on a VPS | `/opt/dmzbot/data/.dmzbot` |
+| The Docker image | `/data/.dmzbot` inside the container, on its `data` volume |
+| A checkout | `~/.dmzbot` (`DMZ_DATA_DIR` names another) |
 
-`%APPDATA%` is a hidden folder: paste the path into the address bar of File
-Explorer, or press <kbd>Win</kbd>+<kbd>R</kbd> and type `%APPDATA%\DmzBot\logs`.
+Workspaces you add are in `.dmzbot-profiles`, next to `.dmzbot`. See [Data and backups](/docs/self-hosting/data-and-backups).
 
-The data folder holds your bots and conversations, including each conversation's
-event history in `events\`. It is not a log to share: it contains what you and your
-bots wrote.
+The data folder holds your bots and conversations, including each conversation's event history in `events/`. It is not a log to share: it contains what you and your bots wrote.
 
 ## Sharing them with support
 
-**Settings → This app → Help → Logs and diagnostics → Export diagnostics…** saves one text file with
-the app's version, which features are on, and the most recent part of `server.log`
-and `desktop-crashes.log`. API keys, passwords, tokens, the parameters
-of every web address (where sign-in codes travel), cookies and private keys are
-replaced with `«redacted …»` in every line. Read the file before you send it.
+Read what you copy before you send it, and remove any API key, password, token or private key. Web addresses can carry sign-in codes in their parameters, so cut those out too.
 
-Avoid sending the raw log files or anything from the data folder unless support asks
-for a specific one.
+Avoid sending raw files or anything from the data folder unless support asks for a specific one.
 
 ## My Cloud
 

@@ -90,12 +90,11 @@ keyboard-accessible owner-row New thread/New folder controls. The matching
 sole thread must still appear during search even when its normal tree is hidden.
 
 In Settings → Appearance, **Notification sounds** controls the operating
-system alert sound on this computer only; it does not disable notification
+system alert sound on the browser's device only; it does not disable notification
 banners or the bot's own notification setting. `src/lib/notification-preferences.test.ts`
 and `src/lib/notify.test.ts` cover persisted preferences, blocked storage, cross-window
-reads after Settings unmounts, and the silent flag sent to the desktop bridge.
-Actual operating-system sound delivery requires a native Electron smoke test;
-the isolated browser cannot prove it.
+reads after Settings unmounts. Actual operating-system sound delivery needs
+a real browser on a real device; the isolated browser cannot prove it.
 
 ## Departments: dragging bots and naming them in place
 

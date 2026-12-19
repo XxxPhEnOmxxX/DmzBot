@@ -2618,6 +2618,7 @@ Receitas de `docs/verification/` que citavam `electron/` (apagado). `git grep -n
 ### 6.11, entregue (20/12, exec-passo-6)
 
 Grupos A (docs de recurso e `docs/ci.md`), B (CONTRIBUTING, ROADMAP, `apps/docs`, analytics, `.oss-scanner`) e C (charters de Interface, Distribuição, Identidade e Servidor, com os pontos do 4b) em commits próprios, uma linha por arquivo nas seções "6.11, grupo A/B/C". `server/model-providers-docs.test` passou a ler "which a service or container doesn't see". Fica para os outros: README (linhas 284 e 289 citam docs apagados), `docs/self-hosting` e `cli-onboarding` (exec-passo-5); `src/components/LinuxLocalControl.tsx:19,21` aponta para `docs/linux-desktop.md`, apagado (o componente é do modo local, sai no 7); `apps/docs/.../features/index.mdx` "A Windows installer (x64)" que o `analytics-docs.test` exige (sair junto com o teste); `*.dmg` em `.oss-scanner/Dockerfile.dockerignore`; "Telemetria:" do charter de Interface ainda cita `electron/analytics-target.mjs` porque `privacy-words.test:33` a lê; conferir "Take turns" em `voice-and-memory.mdx` (Fish Audio e ElevenLabs). `skill-library.test` (6 casos de chmod) falha como root nesta VM, sem relação.
+
 ### 4b.9, main juntada (19/12)
 `origin/main` (com o #166) em `377d05ea9a`: conflito em `src/state/team-chats.ts` (a main já tirou `usePerPerson` e a leitura de `openedThreads`; ficou a versão da main com o comentário ajustado) e em `team-chats.session.test.ts` (apagado: só provava `openedThreads`). tsc -b, tsc server e phone-protocol limpos; oxlint limpo; 95 arquivos de teste (tocados pelo 4b.9, pelo merge e as 3 catracas): 1534 casos verdes, 3 arquivos pulados como antes.
 
@@ -2668,3 +2669,110 @@ Branch `dev/2026-12-14-26-p4b10`, sobre a main com o #165. Escopo combinado com 
 **Desvio combinado:** `docs/contexts/*/specs` e `*/plans`, `docs/architecture/decisions`, `docs/superpowers/plans` e `.superpowers/sdd/**` ficam fora do grep: são registro histórico, como `docs/history`.
 
 **Verificação:** `tsc` 0; `oxlint` limpo nos arquivos alterados; `i18n:check` ok; 82 arquivos de teste dos alterados em 4 blocos, todos verdes. `server/bot-wire-privacy.e2e.test.ts` deu timeout de 20 s com a VM em carga 13 (mesmo código) e passou com `--testTimeout=90000`: o CI confirma.
+
+## Passo 7: 7-C5 e 7-C6 (docs, charters e receitas)
+
+Executora: exec-p7docs, base `origin/dev/2026-12-14-26-passo-6g` (6.11, ainda fora da `main`). O produto fica só servidor + web (`docs/changes/decisions.md#sem-desktop-e-celular`). Não se reescreve o que a passo-6g já mudou (`git diff --name-only origin/main...origin/dev/2026-12-14-26-passo-6g`); exceções: a linha "Telemetria:" do charter de Interface e a linha do link do `desktop-companion.md` no `CONTRIBUTING.md`.
+
+Recorte:
+
+- **S1, `apps/docs/content/docs`**: `features/index` (seção "Desktop experience", junto com `analytics-docs.test.ts`), `computers/{index,cloud-and-vps}`, `troubleshooting/{logs,connected-apps}`, `providers/{grok-build,antigravity}`, `index`, `getting-started/first-bot`, `features/skills`, `connected-apps/{index,github-sign-in}`, `changelog/index` e os `self-hosting/*` que citam o desktop (conferidos contra `docs/deploy-vps.md` e `deploy/`, sem mudar `deploy/`).
+- **S2, `docs/` de produto**: `desktop-companion.md` sai; `desktop-chat-links.md` e `org-library.md` conforme o código; trechos do desktop em `bot-box`, `routine-schedules`, `feature-flags`, `approval-levels`, `memory`, `voice-mode`, `custom-engines`, `tool-selection`, `team-incidents`, `team-files`, `opencode-go`, `notification-and-proactivity-qa`, `decision-model`, `bot-api`, `bitwarden`, `agents-tool-bridge`. Fora: `self-hosting.md`, `byo-vps.md`, `deploy-vps.md`, `headless-cli.md`, `cli-onboarding.md` (7-B3/passo 5).
+- **S3, 7-C6**: charter de Integrações (companion, pareamento por QR, pairing-link, telefones, VM local, lugares; comentário "unidades"), linha "Telemetria:" do charter de Interface com `privacy-words.test.ts`, `DESIGN.md`, `skills/wrap-api/SKILL.md`, comentários "in local mode" em `server/` e `scripts/` (só texto, commit próprio). Não mexe em `ELECTRON_RUN_AS_NODE` nem em `process.versions.electron` (7-C1b; decisão C da 6f).
+- **S4, `docs/verification`**: receitas que a passo-6g não tocou e citam o desktop; a que só existia no desktop sai (e a linha do `docs/verification/README.md` com ela), a que existe no servidor perde só os trechos do desktop.
+- **Fica**: registro histórico (`docs/changes`, `docs/history`, `docs/architecture`, `docs/superpowers`, `docs/design`, `.superpowers`, `docs/contexts/*/specs` e `*/plans`, evidências e imagens, `docs/plans`), `third_party`, CHANGELOG, "desktop" como largura de tela, loopback de rede do servidor e local model.
+
+Decisões por arquivo (preenchidas por S, ao fim de cada commit):
+
+### S1, `apps/docs/content/docs`
+
+- `features/index.mdx`: REESCREVE. "Desktop experience" (instalador Windows) virou "In the browser"; sem controle do computador local nem vozes nativas. `analytics-docs.test.ts:203` passou a exigir "with no installer" nessa seção, no mesmo commit.
+- `index.mdx`, `changelog/index.mdx` (só a apresentação; entradas ficam), `getting-started/first-bot.mdx`, `features/skills.mdx`, `features/chat-and-teams.mdx`: REESCREVE de trechos (servidor e navegador no lugar de desktop, "this computer" e celular).
+- `computers/{index,cloud-and-vps}.mdx`: REESCREVE. Ficam Boat, VPS, navegador e desligado; sem brew/winget, "host control" e "local fallback".
+- `troubleshooting/logs.mdx`: REESCREVE inteira (`docker compose logs`, pastas de dados do servidor; sem "Export diagnostics", que só existia com `window.ogb`). `troubleshooting/connected-apps.mdx`: REESCREVE de trechos.
+- `connected-apps/{index,github-sign-in}.mdx`, `providers/{grok-build,antigravity}.mdx`: REESCREVE de trechos (o `gh` lido é o da máquina do servidor).
+- `self-hosting/redundancy.mdx`: REESCREVE (saiu `sync/index.db`, sync de pastas do desktop sem código no servidor).
+- `self-hosting/{deploy-vps,connected-servers,server-plan}.mdx`: FICA. "installer" é o `deploy/install.sh`; flags conferidas com `docs/deploy-vps.md` e `deploy/`, sem mudar `deploy/`.
+- Sobras: "installer" (do servidor, do CLI do Google e a asserção do teste), "desktop" (cloud desktop, noVNC, Take control), `redundancy` "On macOS (SQLite 3.51)" (resultado de teste datado).
+- Fora do recorte, ainda com sobra e já mudados pela passo-6g: `self-hosting/{index,networking,data-and-backups}.mdx` (macOS/Windows, companion, "phone pairing keys"), `computers/byo-vps.mdx` (pareamento de telefone), `features/voice-and-memory.mdx` (vozes e ditado por plataforma), `security/{analytics,permissions-and-secrets}.mdx` ("this computer", "Local VM"). Ficam para a dona da passo-6g ou para um passo seguinte.
+
+### S2, `docs/` de produto
+
+- `desktop-companion.md`: SAI (guia do app desktop; nenhum link vivo sobrou).
+- `desktop-chat-links.md`: REESCREVE. Fica o que a web faz (links `?thread=&bot=`, referências `dmzbot://thread|bot` e `dmzbot://settings/<page>` com as páginas de `SETTINGS_PAGE_IDS`); sai o que abria o app.
+- `org-library.md`: SAI. `pendingOrgLibraryRelay` (`server/index.ts`) nunca é atribuída, não há `process.on('message')` e só `POST /api/testing/org-library` (exige `DMZ_TEST_ORG_LIBRARY_KEY`, só repassada por `scripts/control-dmz.ts`) alimenta o catálogo; sem ele `GET /api/org-library` devolve `{organization:null}`. Links acertados: `README.md` (parágrafo saiu) e `docs/presets.md` (dois links viraram texto, uma frase diz "server"); comentário de `server/org-library-releases.ts:106` sem o "(see docs/org-library.md)". O código vai para a lista de sobras do 7-C1b (abaixo).
+- `bot-box`, `routine-schedules`, `feature-flags`, `approval-levels`, `memory`, `custom-engines`, `team-incidents`, `team-files`, `opencode-go`, `notification-and-proactivity-qa`, `decision-model`, `bot-api`, `bitwarden`: REESCREVE de trechos. `feature-flags` perdeu `sharedComputers`, `placesWorkTogether`, `allPlaces` e `moveBetweenPlaces` (o servidor não as lê; as chaves seguem aceitas em `server/config.ts:213` e `src/lib/feature-flags.ts`: sobra do 7-C1b). `memory`: `POST /api/bots/:id/memory/open` responde 403 sempre.
+- `voice-mode.md` (decisão histórica datada), `tool-selection.md` ("local models") e `agents-tool-bridge.md` ("local model" e loopback): FICA.
+- Dúvida registrada: `approval-levels.md` perdeu a frase do aviso de Auto "on this computer" porque não se achou onde `LocalComputerAutoWarning` é montado; o comentário em `server/bot-patch.ts:597` ainda diz "desktop's private channel" (7-C1b).
+
+### S3, 7-C6
+
+- `docs/contexts/integracoes-e-servicos/context.md`: REESCREVE. Sem companion, pareamento por QR como recurso vivo, telefones, VM local, computador emprestado e lugares; comentário "unidades" só com caminhos que existem (`git ls-tree`). Ficam descritos como "a sair no passo 7" os rastros que ainda existem: `shared/pairing-link.ts`, `shared/phone-apps.ts`, `shared/place-ids.ts`, `PhoneSetupFlow.tsx`, `src/lib/phones.ts`, `src/lib/place-chat.ts`.
+- `docs/contexts/interface-e-desktop/context.md`: só a linha "Telemetria:" (sem `electron/analytics-target.mjs`; continua dizendo que nada é enviado). `privacy-words.test.ts` lê a linha por âncora e não cita o arquivo: passa sem mudança. Resto do charter intacto (é da passo-6g).
+- `DESIGN.md`: REESCREVE linhas 4 ("the web app"), bandeja e exceção de 16 px (só o favicon). Linha ~438 "This computer": FICA, o termo ainda está em `src/locales/en.json`.
+- `skills/wrap-api/SKILL.md:82`: REESCREVE. O `mcp_server` é um processo `node` filho do servidor, por stdio; a mensagem diz que roda no servidor.
+- Comentários "in local mode" em `server/` e `scripts/`: NÃO MUDADOS (nenhum commit). São 153 linhas em 107 arquivos (`/tmp/claude-0/s/104131536855/scratchpad/lm.txt`) e quase todas descrevem ramos que ainda existem no código (`serverMode: false`, `scripts/control-dmz.ts:138` "until step 4b removes local mode"). Reescrever para "não há modo local" seria falso agora; fica com o 4b/7-C1b, que remove o ramo e o comentário juntos. Pendente de decisão da Chefe.
+
+### S4, `docs/verification`
+
+- `saved-steps.md`: SAI (depende de "this computer" e de `DMZ_TEST_DESKTOP_CUA_CONNECTION`; `server/surface.ts` diz que não existe no servidor). `org-library.md`: SAI (catálogo só vinha do relay do desktop). Linhas das duas saíram de `docs/verification/README.md`.
+- `live-calls.md` (Codex Live sempre 403, Azure por `providers.manage`), `chatgpt-plan.md` (login por loopback recusado no servidor; só device-code), `full-access.md`, `postiz.md`, `bot-continuity`, `chat-ui`, `digests`, `sidebar`, `take-control`, `teams`, `tool-selection` (sem `check:electron`), `websocket-browser`, `app-settings`, `automatic-recovery`, `chat-polish`, `chat-turns`, `codex-helpers`, `command-allowlist`, `connected-apps-oauth`, `data`, `engines-ui`, `engines`, `cloud-preview`, `mentions`, `published-apps`, `proactive-routines`, `shared-workspace-governance`, `claude-endpoint`, `openai-tools`, `waits`: REESCREVE só dos trechos do desktop, com os passos de prova mantidos.
+- `company-install` (conferida com `deploy/install.sh`, `restore.sh`, `deploy/lib/verify.sh` e `docs/deploy-vps.md`), `hetzner-launch-2026-09-07` (registro datado), `vps-recovery` ("desktop" é o desktop remoto do computador do bot), `usage-ledger` (rótulo de `server/usage-ledger.ts:327`), `kimi-models`, `qwen-models`, `widget-prompts`: FICA.
+- Sobras: "local model", "installer" (de `deploy/` e de CLIs), `tool-selection` 143-178 e `hetzner` (registro de CI e de lançamento datados), `live-calls:55` (cita o app antigo só para explicar a recusa do Codex).
+
+### Sobras de código para a lista do 7-C1b
+
+- `server/org-library.ts`, `server/org-library-releases.ts`, seus testes, as rotas `/api/org-library*` em `server/routes/teams.ts`, o mount e a rota de teste em `server/index.ts`, `TeamLibraryPanel(Org)`, `src/lib/org-library*` e `DMZ_TEST_ORG_LIBRARY_KEY` em `scripts/control-dmz.ts`.
+- `server/saved-steps/*` e `server/testing/fake-cua-driver.ts` (fluxo só do "this computer").
+- `server/live-codex.ts` e seu teste (Codex Live é sempre recusado); `server/drivers/chatgpt-plan-auth.ts` (PKCE por loopback, recusado no servidor).
+- Chaves `sharedComputers`, `placesWorkTogether`, `allPlaces`, `moveBetweenPlaces` em `server/config.ts:213` e `src/lib/feature-flags.ts`; comentário de `server/bot-patch.ts:597`.
+
+### Pendência nomeada: comentários "in local mode" (para o 7-C7 conferir)
+
+`git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` (menos "local model"): 151 linhas em 115 arquivos, na `bea65813a7`. Não foram reescritos: descrevem ramos vivos (`serverMode: false`, `scripts/control-dmz.ts` "until step 4b removes local mode") e saem junto com o código que descrevem. Dono por linha, pela palavra da própria linha: **4b.10** = modo servidor e auth; **7-C1b** = desktop, CUA, companion, telefone, "this computer", computador emprestado, lugares. A classificação é por palavra-chave e o 7-C7 confere o contexto de cada uma.
+
+| Pasta | linhas 4b.10 | linhas 7-C1b |
+|---|---|---|
+| `server/host/` | 37 | 0 |
+| `server/` | 31 | 1 |
+| `server/identity/` | 19 | 4 |
+| `server/routes/` | 16 | 0 |
+| `server/drivers/` | 13 | 0 |
+| `server/bot-box/` | 9 | 0 |
+| `scripts/` | 6 | 0 |
+| `server/github/` | 3 | 0 |
+| `scripts/testing/` | 2 | 0 |
+| `server/app-settings/` | 2 | 0 |
+| `server/browser/` | 2 | 0 |
+| `server/drivers/acp/` | 2 | 0 |
+| `server/email/` | 2 | 0 |
+| `server/browser/egress/` | 1 | 0 |
+| `server/testing/` | 1 | 0 |
+
+Arquivos com linha do 7-C1b: `server/identity/chief-other-persons-bot.e2e.test.ts`, `server/identity/route-permissions.ts`, `server/identity/thread-targets.e2e.test.ts`, `server/identity/trust-fields.ts`, `server/room-roots.e2e.test.ts`.
+
+Regra de saída: quem apagar o ramo apaga o comentário na mesma mudança; depois do 4b.10 e do 7-C1b, `git grep -n -i -E "local[ -]mode|modo local" -- server scripts` deve devolver só nomes de teste e strings que são código.
+
+### Segunda rodada: sobras (após juntar a `bea65813a7`)
+
+Merge de `bea65813a7` (passo-6g local, 6.11 fechado; a `origin/dev/2026-12-14-26-passo-6g` ainda estava em `7791c263fa`). Conflitos: o `ledger.md` (as duas seções mantidas, a deste passo no fim) e `docs/verification/org-library.md` (apagado aqui, alterado lá em 1 linha; a receita fica apagada). `README.md` e `docs/verification/README.md` entraram sem conflito e a 6.11 já tinha tirado `README.md:158,413,426` e `verification/README.md:53,117`.
+
+- `self-hosting/index.mdx`: REESCREVE. `pair`/`devices` são "unknown command" (`server/cli.test.ts`); `serve` só aceita `--port`, `--data-dir`, `--label`, `--public-url` e exige https. Sem pareamento por QR nem "your current computer".
+- `self-hosting/networking.mdx`: REESCREVE. Saem as portas do companion (8810/8811), `serve --lan`, "The phone app is stricter" e "loopback conta como dono" (confiança de loopback retirada). Webhook = porta + 1.
+- `self-hosting/data-and-backups.mdx`: REESCREVE. A seção "Export and import in Settings" (`.dmzbackup`, REPLACE) saiu: `/api/workspace-backup/*` está `off` em `route-permissions.ts:408`; entra o backup do instalador e `dmzbot identity sessions revoke --all`. "Device pairing state" virou `identity.db`.
+- `computers/byo-vps.mdx`: REESCREVE de trechos (sem telefone pareado; "server running DmzBot"). O desktop remoto do bot FICA.
+- `features/voice-and-memory.mdx`: REESCREVE. O navegador grava e o servidor transcreve (Fish, ElevenLabs ou DeepSeek); sem vozes embutidas Mac/Windows nem "phone".
+- `security/analytics.mdx` e `docs/analytics.md`: REESCREVE nos dois, idênticos. `phones_paired`, `remote_client`, `sign_in_gate`, `local_vm_mode`, `bots_local_vm` e `bots_this_computer` ficam na tabela (o teste exige uma linha por `track()`), ditos como retirados, "left out" ou sempre o mesmo valor, conforme `usage-snapshot.ts` e `sign-in-gate.ts`.
+- `security/permissions-and-secrets.mdx`: REESCREVE (sem celular pareado por QR, "This computer / Local VM" nem "paired phone"). Cortada a frase do cartão de sign-in sobre "Cloud home ... Settings → Devices" por não se confirmar no código.
+- `docs/verification/README.md:304`: "the web app's record row". `scripts/testing/analytics-docs.test.ts`: só o título do `it()` e o comentário da linha 180; a asserção não mudou.
+- Sobras que não são desta rodada, para o 7-C1b/7-C7: `window.ogb`, `remoteClient`, `companion` e `analyticsSurface` em `src/`; `server/drivers/agents-call.ts:64-65,571,824,839` e `agents-catalog.ts:450` ("this computer", "Local VM", "QR-paired phone" em descrições de ferramenta dos bots, que afetam o que o bot diz); `src/locales/en.json:625,8809` ("paired device", "Settings → Devices"); alt do print em `computers/index.mdx:9`; `~/.dmzbot-profiles` em `getting-started/installation.mdx:41` e `troubleshooting/logs.mdx:26` (sem diretório correspondente no código); frase "On Windows and Linux, Fish Audio..." em `apps/docs/.../index.mdx` (3ºs); aviso 0.1.151/0.1.152 em `byo-vps.mdx` (versão atual 0.2.0); `docs/byo-vps.md` ("stays on your machine", é do 7-B3).
+
+## Passo 5, PR C: sobras de Podman, npm e desktop-ssh no servidor (19/12)
+
+Branch `dev/2026-12-14-26-p5c`, a partir da `main` depois do #166, com a `main` junta depois do #172 (4b.9) e do #171 (6.9). Três grupos, um commit cada. `container=podman` e a razão "podman" da caixa do bot FICAM (proteção de quem roda a imagem sob Podman).
+
+- **Podman e npm no update-check e no detect** (`a46c772041`): `InstallKind` perde `podman`, `podman-service` e `npm`; saem `PODMAN_SERVICE_DIR`, `podmanServiceDir`, o ramo de `DMZ_PODMAN_SERVICE` e os de `/run/.containerenv` e `node_modules` (viram `unknown`, sem comando). `podmanContainer` só olha `container=podman`. Prova: 4 testes vermelhos antes (update-check x3, detect x1), 21 verdes depois; `server-update.test` e `SidebarProfileMenu.server-update.test` verdes antes e depois, com o comando docker `git pull && ./update.sh [--version X]` ainda asserido. Fixtures "npm" viraram "git".
+- **`ServerInstall` docker|source|other** (`d55001d189`): saem `npx`, `global` e `podman-service` de `server/environment.ts`, `packages/phone-protocol/src/environment.ts`, `src/types/desktop-bridge.d.ts` e `src/lib/update-command.ts`; o que não é docker nem source dá `other`. O login por código da conta ChatGPT segue valendo para tudo o que não é `source`. Prova: revertendo só o código de produção, `server/environment.test.ts` falha (os demais só aparecem no typecheck, 2 erros antes, 0 depois); verde depois nos testes de environment, codex-account-home, update-command e devices.
+- **`desktop-ssh`** (`b18ff10da3`): sem produtor depois do #171 (`electron/server-install-plan.mjs` saiu; `git grep` achou só update-check, server-update e o teste). Saem o valor de `InstallKind`, o ramo de `DMZ_INSTALLED_BY` em `installKind` e o parâmetro `env` dele, que ficou sem uso. Prova: o caso novo ("a marca não vale nada") falhou antes e passa depois; 58 testes verdes em update-check, server-update, src/lib/server-update e SidebarProfileMenu.server-update; typecheck 0 e oxlint limpo.
+- **Para o CI:** 5 testes de bwrap falham só na VM (na primeira rodada eram 6 vermelhos; o sexto era `src/lib/devices.test.ts`, que corrigi), por `listen EACCES` em porta bloqueada, sem relação com a mudança: 4 em `server/bot-box/command-line-paths.linux.test.ts` e 1 em `server/bot-box/retained-upload.linux.test.ts`. Só o CI os confirma. Suíte inteira não rodada na VM.
+- **Sobra para o 7-C1b (exec-passo-6):** o valor `"desktop"` de `InstallKind` (servidor e `src/lib/server-update.ts`) e seus ramos em `serverUpdateStatus` e na linha de atualização da barra lateral: o servidor nunca é "desktop" depois do 6; remover com o resto do desktop.
