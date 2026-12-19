@@ -2940,3 +2940,26 @@ Critério: a web não muda; sai só o que lia `window.ogb` (indefinido no navega
 `src/components/SettingsModal.keys.dom.test.ts`, caso "lands on its row, focused" (com o modo avançado desligado) falha também na base `9dcc1ce49b` da p7c1a, conferido pela leva A num worktree temporário sobre essa base antes de qualquer mudança do 7-C1b, e de novo na ponta da leva B1; antes, no 6.8, já tinha sido visto falhando na main (campo `fishAudio`). Não é da retirada do desktop e não foi alterado aqui.
 
 `DMZ_INSTALLED_BY=desktop-ssh` em `installKind()` (`server/update-check.ts`) ficou: quem definia essa variável era o `electron/` apagado e nada no repositório a define hoje; retirar o valor muda o que um servidor com essa variável mostra (cairia em `npm` ou `unknown`). Pergunta ao Chefe/usuário. `withDownloadedUpdate` em `announcement-history.ts` ficou sem chamador de produção (só teste): decidir no 7-C6.
+
+### 7-C1b, leva C (19/12): withDownloadedUpdate, launch-marks, tipos da ponte, catraca (e) por `\bogb\b`
+
+Commits: `ea3a371ef9` (anúncios), `ef351acf10` (launch-marks, fish-speech, notification-status), e o da catraca logo depois. Web não muda em nenhum.
+
+- `src/lib/announcement-history.ts`: sai `withDownloadedUpdate` (sem chamador de produção, conferido com `git grep`), o campo `pending` do item de release e o ramo `item.pending` de `releaseCounts`; `releaseItem` perde o parâmetro `at`.
+- `src/lib/announcement-history.test.ts`: sai o caso "a downloaded update the list lacks gets a row on top…"; no caso "raise the dot…" saem as duas últimas linhas (`pending`) e o fim do título.
+- `src/lib/launch-marks.ts` (arquivo inteiro): `startDesktopLaunchMarks` começava com `if (!("ogb" in window) …) return`, então na web era no-op; sem ela `startLaunchMarks`/`pageHostKind` ficavam sem chamador. Apagado, com a chamada e o import em `src/main.tsx`.
+- `src/lib/launch-marks.test.ts` (arquivo inteiro, 4 casos de `startLaunchMarks`/`pageHostKind`): saem junto.
+- `src/lib/fish-speech.ts`: `SpeechBridge` deixa de derivar de `Window["ogb"]` e passa a declarar os cinco métodos (só tipo; nada lia `window.ogb` ali).
+- `src/lib/notification-status.ts`: `DesktopNotificationStatus` e o resultado do teste viram tipos próprios (só tipo). **Sobra:** o ramo `desktop` de `notificationStatus` e os `kind` `check`/`asking` e `system` mac/windows só são alcançáveis por teste (`refreshNotificationStatus` fixa `desktop = null`); remover mexe em `NotificationSettingsRows`/`SimpleHelperIntro`, fica como proposta.
+- `src/lib/friendly-activity.ts`: `"ogb"` ali é o nome de um servidor MCP, não a ponte; fica (e conta na catraca).
+- `src/lib/server-update.ts`: já não menciona `ogb`.
+- `remoteClient`/`localDesktopPage`: nada a apagar; todo leitor restante é do 7-B1 (`onboarding.ts` opção, `WelcomeFlow`, `WelcomeGate`, `welcome-viewer`, `DmzBotWelcome`, `FirstConversationTour`, `corner-popup`) ou do 7-C2 (`reveal-host-path.ts`); EngineSetup e CallView já não leem. A chave `chat.secret.remoteClient` vai ao 7-C4.
+- Catraca (e) em `scripts/testing/no-desktop-ratchet.test.ts`: conta `\bogb\b` em produção fora de comentários de linha, `/** */` e previews; `BRIDGE_READERS` = 91 em 41 arquivos. Antes (mesma métrica na ponta `f75845af2b`): 94 em 44; o `window.ogb` literal era 76 em 37.
+
+Leitores vivos que sobram (fora desta leva), por dono:
+- **7-B1:** `lib/use-devices.ts`, `lib/onboarding.ts`, `WelcomeFlow`, `welcome-viewer`, `AppNotices` (`desktopNotices`/`organization`).
+- **7-C2a (CUA/Android/permissões/desktopWorkspace):** `ComputerPanel`, `MacCuaRecoveryActions`, `MacLocalControl`, `WindowsLocalControl`, `LinuxLocalControl`, `LocalScreenPreview`, `LocalVmWorkspace`, `AndroidDevicePanel`, `OpenSystemSettings`, `WorkspaceBackupRecovery`, `RemoteAccessCheck` (tailscalePeers), `DevicesPage`, `lib/devices.ts`.
+- **7-C2b (pasta, cookies, janela, credenciais etc.):** `ChatMarkdown`, `HtmlFilePreview`, `RevealOriginalMenu`, `reveal-host-path`, `DiagnosticsRow`, `OpenAtLoginRow`, `AppPages`, `AccessSection`, `SkillsSection`, `publish-template`, `HandoffSuggestion`, `CookieImportDialog`, `cookie-import`, `BrowserPanel`, `viewer-pill-host`, `WindowCaptionButtons`, `SavedKeysReset`, `key-save`, `key-catalog` (tipo), `TriggersPage`, `LocalAppsSection`, `SettingsWindow`, `lib/desktop.ts`.
+- **Sem dono, só tipo/nome:** `friendly-activity.ts` (nome de servidor MCP).
+
+Sobra de servidor: `POST /api/diagnostics/launch` (`server/routes/perf-diagnostics.ts`, `server/perf/launch-timings.test.ts`) perdeu o único cliente da página; decidir no 7-C6.
