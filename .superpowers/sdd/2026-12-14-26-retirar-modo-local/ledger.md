@@ -1761,3 +1761,9 @@ Conferido contra `origin/main` (com o PR 1 já aplicado, onde o modo servidor é
 
 ## 4b.6: descritor público
 O descritor perde `remoteSessions`, `install`, `extension` e `jobs` (o do proxy fica `identity: true`); o `doctor` perde a checagem "too old" (lia `jobs`); `EXTENSION_ORIGINS`/`DMZ_EXTENSION_IDS` no `index.ts` só alimentava `extension` e saiu (a extensão já tinha saído em `d9f041f0a8`). `serverInstall()` fica: a telemetria e a conta do Codex o usam. Vermelhos `a4390c3771` reaplicados e verdes. Leitores que restam são do desktop (`electron/server-status.mjs`, `extension-grants.mjs`, passo 6).
+
+## 4b.7, sobras da catraca de escopos
+- `own-home.ts` não é só do empréstimo (chave que age como o dono, leitura entre conversas, `own` da sessão, nome nas linhas): migrado para `may(auth, "server.manage")`. O ramo "aparelho sem endereço" de `selfHostedPersonName` sai: (a) `people.email` é `NOT NULL` e `record()` sempre o põe; (b) os casos por endereço em `own-home.test.ts`.
+- `seedFromPairing` (`person-names.ts`) saiu: (a) nenhum chamador (o pareamento saiu); o nome escolhido segue por `createPersonNames` (`me.test.ts`).
+- `cloudOwnerDevice` sai: (a) `createSessionShell().list()` devolve `[]`, então já respondia sempre `false`; `noProvenOwnerDevice` mantém o mesmo.
+- A catraca de escopos fica só com `headless/*` (passo 5). **Achado para decidir:** por (a), nenhuma fala é hoje reconhecida como "de dono provado" por aparelho (o que ia ao computador emprestado, memória e recall); já era assim antes deste PR.
