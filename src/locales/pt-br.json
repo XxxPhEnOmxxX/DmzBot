@@ -6918,6 +6918,8 @@
   "call.capability.turnsNeedFishKeyReason": "Neste computador, o modo Um de cada vez usa o Fish Audio ou o ElevenLabs para transformar sua fala em texto. Adicione uma das chaves em Configurações → IA → Outros serviços.",
   "call.capability.turnsNeedDesktop": "Chamadas com falas alternadas precisam do app para computador",
   "call.capability.turnsNeedDesktopReason": "Elas captam sua voz neste computador, então precisam do app {app} em um Mac ou em um computador com Windows ou Linux.",
+  "call.capability.turnsNeedSecureMic": "Chamadas com falas alternadas precisam de uma página segura com microfone",
+  "call.capability.turnsNeedSecureMicReason": "O navegador só deixa uma página usar o microfone por HTTPS ou em localhost. Abra este servidor por um endereço https://.",
   "call.capability.turnsOnThisComputerAnyOs": "Chamadas com falas alternadas funcionam com os bots deste computador",
   "call.capability.turnsOnThisComputerAnyOsReason": "Elas captam sua voz pela janela do app neste computador, então só os bots deste computador podem usá-las.",
   "call.capability.turnsOnThisComputer": "Chamadas com falas alternadas funcionam com os bots deste Mac",

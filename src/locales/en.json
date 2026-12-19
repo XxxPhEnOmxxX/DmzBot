@@ -7269,6 +7269,8 @@
   "call.capability.turnsNeedFishKeyReason": "On this computer, Take turns hears you through Fish Audio or ElevenLabs speech-to-text. Add either key in Settings → AI → Other services.",
   "call.capability.turnsNeedDesktop": "Calls where you take turns need the desktop app",
   "call.capability.turnsNeedDesktopReason": "They listen from this computer, so they need {app} on a Mac, Windows or Linux computer.",
+  "call.capability.turnsNeedSecureMic": "Calls where you take turns need a secure page with a microphone",
+  "call.capability.turnsNeedSecureMicReason": "The browser lets a page use the microphone only over HTTPS or on localhost. Open this server through an https:// address.",
   "call.capability.turnsOnThisComputerAnyOs": "Calls where you take turns work with bots on this computer",
   "call.capability.turnsOnThisComputerAnyOsReason": "They listen from this computer's own window, so only bots on this computer can use them.",
   "call.capability.turnsOnThisComputer": "Calls where you take turns work with bots on this Mac",
