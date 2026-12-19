@@ -6,7 +6,6 @@ import { lastSeen } from "@/lib/pairing-time";
 import type { Device, DeviceAction } from "@/lib/devices";
 import { vpsServerId } from "../../../shared/bot-computers";
 import { VpsServerEditor } from "../keys/VpsServerEditor";
-import { LendComputerSwitch } from "../LendComputerSwitch";
 import { OwnServerLink } from "../PlaceAddSheet";
 import { PlaceConnectionCheck } from "../RemoteAccessCheck";
 import { updateCommand } from "@/lib/update-command";
@@ -41,9 +40,6 @@ export const vpsOf = (device: Device): string | null => {
   const source = device.sources.find((one) => one.type === "vps");
   return source ? vpsServerId(source.id) : null;
 };
-
-/** A server saved by hand on This computer's own page: the saved id its lend switch is about. */
-const lendsHere = (device: Device) => (window.ogb?.lendComputer?.wish && device.address && device.kind !== "cloud" ? device.sources.find((source) => source.type === "place")?.id ?? null : null);
 
 export function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -128,7 +124,6 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
   const actions = lead.filter((action) => action.type !== "copy-update");
   const act = (chosen: Device, action: DeviceAction) => (action.type === "pair-again" ? onPairing(true) : onAction(chosen, action));
   const vps = vpsOf(device);
-  const lend = lendsHere(device);
   const pairForm = useRef<HTMLDivElement>(null);
   // Pair again keeps the device it is for in view: the row's own name sits right above its form.
   useEffect(() => { if (pairing) pairForm.current?.closest("[data-device-row]")?.scrollIntoView?.({ block: "start" }); }, [pairing]);
@@ -159,8 +154,7 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
           </div>
         );
       })()}
-      {device.usesThisComputer && !lend && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
-      {lend && <LendComputerSwitch id={lend} look="setting" />}
+      {device.usesThisComputer && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
       {vps && <div data-device-ssh-editor=""><VpsServerEditor serverId={vps} onRemoved={onRemoved} /></div>}
       {pairing && pairAgain?.type === "pair-again"
         ? <div ref={pairForm} data-device-pair-again="" className="flex flex-col gap-3">
