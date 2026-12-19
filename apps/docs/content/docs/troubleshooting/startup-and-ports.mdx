@@ -1,39 +1,21 @@
 ---
-title: App startup and ports
-description: Diagnose launch failures and local server conflicts.
+title: Startup and ports
+description: Diagnose launch failures and server port conflicts.
 icon: Power
 ---
 
-The Electron app starts a local harness and serves the interface from the same machine. The normal port is `8799`. If another process already owns it, packaged builds may select a fallback port automatically.
+The harness serves the interface from the same process. The normal port is `8799` (`DMZ_PORT` changes it). If another process already owns the port, the harness does not start on it.
 
-## Loading screen and system tray
+## The server never becomes ready
 
-A loading screen appears while the desktop workspace starts. It gives way to the main window after the interface mounts.
+1. Stop DmzBot (the process, container or service that runs it).
+2. Confirm no old DmzBot process remains and nothing else listens on the port.
+3. Start it once and wait for the harness to answer.
+4. If it still fails, inspect the server log. See [Where are my logs?](/docs/troubleshooting/logs).
 
-On Windows, **X** hides DmzBot to the system tray, including during startup. Bots and scheduled routines can continue running. To reopen it, click its tray icon (which Windows may place behind the **Show hidden icons** arrow), choose **Open DmzBot Bot** from the tray menu, or launch DmzBot again. To exit completely, right-click the tray icon and choose **Quit DmzBot Bot**.
+## Port overrides
 
-Closing the loading screen on macOS or Linux quits startup. Their existing main-window close behavior is unchanged.
-
-## App opens but never becomes ready
-
-1. Quit DmzBot. On Windows, use **Quit DmzBot Bot** in the system tray; closing the window only hides it.
-2. Confirm no old DmzBot process remains.
-3. Start the app once and wait for the local harness.
-4. If it still fails, inspect the desktop log.
-
-On macOS, packaged logs are under `~/Library/Logs/DmzBot`. On Windows they are in `%APPDATA%\DmzBot\logs`. See [Where are my logs?](/docs/troubleshooting/logs), or open them from **Settings → This app → Help → Logs and diagnostics**, then **Open logs folder**.
-
-## Windows computer-control helper
-
-Packaged Windows builds run the computer-control helper in the background
-without opening a command window. If the desktop log reports that the
-background CUA driver is missing, reinstall the complete application package.
-Custom developer executables selected with `CUA_DRIVER_PATH` keep their own
-console behavior.
-
-## Development port overrides
-
-Use `DMZ_PORT` for a source-run harness. A packaged desktop build owns its server lifecycle and may choose a fallback if the preferred port is unavailable.
+Set `DMZ_PORT` to run the harness on another port, for example when `8799` is taken.
 
 ## Isolate a test profile
 

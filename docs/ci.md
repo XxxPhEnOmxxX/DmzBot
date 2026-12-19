@@ -21,10 +21,9 @@ too) into areas, and runs only the jobs some area can affect:
 | web | the rest of `src/`, `public/`, `index.html`, the root `*-preview.html` pages | the build, the renderer tests (every `src/` and `scripts/` test, the `*.ui.e2e` journeys, and the tests elsewhere that load or read a renderer file, `RENDERER_TESTS_ELSEWHERE`) in two Linux shards with the node tests, the renderer smoke |
 | web shared | `src/locales/en.json`, `src/locales/index.ts`, `src/testing/all-locales.ts` | the build, the twelve Linux shards, the renderer smoke |
 | script tests | `scripts/**/*.test.*` | the Linux shards (and Windows', see Windows), and a job that runs the changed test itself (`JOB_TESTS`: the renderer smoke) |
-| server | `server/`, `shared/`, `companion/`, `evals/`, `skills/`, `deploy/`, the composio broker, the Dockerfile, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server, renderer smoke; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below) |
-| control plane | `cloudflare/control-plane/` | the control-plane job |
+| server | `server/`, `shared/`, `packages/phone-protocol/`, `evals/`, `skills/`, `deploy/`, the Dockerfile and `.dockerignore`, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server (Linux), the bot box, renderer smoke; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below) |
 | announcements | `announcements/`: the cards file, its JSON Schema and pictures | nothing beyond `static`, which validates them |
-| everything | anything else: `.github/` workflows, `package.json`, the lockfile and workspace, tsconfig, vite and vitest config, `third_party/`, `electron/`, `build/`, `electron-builder.yml`, `scripts/` code, unknown paths | every job |
+| everything | anything else: `.github/` workflows, `package.json`, the lockfile and workspace, tsconfig, vite and vitest config, `third_party/`, `scripts/` code, unknown paths | every job |
 
 `static` also validates `server/model-manifest/model-manifest.json` with `scripts/check-model-manifest.mjs`: installs
 download that file from main within hours of a change, so it is checked on every event and fails on any invalid edit.
@@ -38,8 +37,7 @@ run the union of their jobs. Why the mapping is what it is:
 - The server imports a few renderer files (`SRC_OUTSIDE_RENDERER`), so those
   count as server. `scripts/ci-scope.test.ts` holds the list equal to the import
   graph.
-- A renderer change runs no Windows or macOS shard: the renderer's tests read
-  the platform from the desktop bridge, never the host. The full lane still
+- A renderer change runs no Windows or macOS shard. The full lane still
   runs both.
 - Behavior evals, browser identity and the browser driver run on a server
   change only when it touches a file their tests load. `jobReach` in
@@ -106,8 +104,7 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
 - **Branch cleanup is the agent's.** No workflow deletes branches. The agent runs `scripts/clean-branches.mjs`
   after it merges the pull request and when it marks a change `verificada` (and Claude Code runs it at session
   start); it deletes only what passes every check there (ADR 0004).
-- **No Boat, no secrets.** `BOAT_CI` is not set, so every job runs on GitHub's runners; the CI jobs read no secret
-  (the broker deploy warns and skips without `CLOUDFLARE_API_TOKEN`).
+- **No Boat, no secrets.** `BOAT_CI` is not set, so every job runs on GitHub's runners; the CI jobs read no secret.
 - **Labels.** `full-ci` must exist in the repository before a PR can carry it; `windows` matters only with `CI_WINDOWS` on.
 
 ## Lanes: pull requests, main and the full lane
@@ -135,7 +132,7 @@ lane, which only an emergency `ship_without_ci` release skips.
   that check a replaced run's code would never be tested. Every other push runs
   the main lane.
 - A push whose commit already passed the `CI` gate in a merge group runs only
-  the control-plane job (the broker deploy needs it). The merge queue lands
+  `static`. The merge queue lands
   its group's own commit, so the merge group's run tested exactly what the push
   brings; `ci-scope.mjs` reads that run's gate job, which can pass before the
   run's last job has finished.
@@ -179,7 +176,7 @@ every OS, and they were 70% of a Windows shard's time, so only Linux runs
 them: the Windows and macOS shards set `DMZ_VITEST_E2E=host`, and
 `vite.config.ts` then leaves out every e2e file not listed in
 `scripts/testing/host-e2e.ts`. The list keeps an e2e file on every host when
-it has a test that never runs on Linux (Auto on the person's own desktop, the
+it has a test that never runs on Linux (Auto on the person's own computer, the
 built-in Mac voices) or depends on the OS (PowerShell and Windows process
 trees, junctions, a running process's folder, Windows paths, Chrome behind the
 egress gate). Every unit and API test file runs on every host. A new e2e file
@@ -268,14 +265,14 @@ Windows runners are slow to get and a Windows shard takes as long as a Linux
 one, so a pull request runs the Windows jobs (four shards, and browser identity
 and the browser driver when its change selects them) only when its change can
 break Windows first (`windowsReason` in `scripts/ci-scope.mjs`). The packaged
-server smoke runs on Linux alone:
+server smoke never takes a Windows runner: it runs on Linux alone. Windows runs for a change when:
 
 - the PR carries the `windows` label;
 - a path names Windows (`win`, `win32`, `windows`, `nsis`, `powershell` as a
   word of the path, outside `.github/`, whose other workflows the Windows jobs
   never run; `.ps1`, `.cmd`, `.bat`, `.exe`), or is the dependencies (the
   lockfile and workspace, `.npmrc`, `third_party/`), `.gitattributes`,
-  `vite.config.ts`, a script that builds, bundles, packages or stages the app,
+  `vite.config.ts`, a script that builds, bundles, packages or stages the server,
   or what decides how the Windows shards run (`ci.yml`, `ci-scope.mjs`, the
   host e2e list, the shard weights, the retry list and runner,
   `server/testing/host-timeout.ts`). A `package.json` change without a lockfile
@@ -295,7 +292,7 @@ other PR leaves Windows to main's push run after it merges, the nightly run and
 the release lane. Over October 2026's last 300 merges this ran Windows on 37%
 of PRs instead of 81%. Of 61 PR runs on December 5-6 2026 it ran Windows on 14;
 the narrower paths and lines of December 2026 leave four of those to main (a
-desktop module and a `.d.mts` with no Windows code, a macOS-only smoke, and a
+module and a `.d.mts` with no Windows code, a macOS-only smoke, and a
 workflow the Windows jobs never ran).
 
 To run Windows on any PR, add the `windows` label, then re-run the CI workflow
@@ -515,7 +512,7 @@ instead (Settings → Secrets and variables → Actions → Variables; anything 
   when it ends. GitHub keeps only 10 error annotations per step, so when many
   tests fail, the lane groups in the log are the full record. `ci-scope.mjs` leaves those jobs out of the selection, so the
   `CI` gate reads them as skipped by design and `static`'s result covers
-  them. The Windows jobs, the advisory Linux jobs (control plane, renderer smoke, browser identity and driver,
+  them. The Windows jobs, the advisory Linux jobs (renderer smoke, browser identity and driver,
   ARM installer) and the `CI` gate stay on GitHub's runners.
 - **The VM made like a GitHub runner.** Boat's runner gives its processes
   `cap_dac_read_search`, and its image has a desktop (`DISPLAY`), the
@@ -608,7 +605,7 @@ JSON
 
 `ci-stop-closed.yml` only cancels a closed PR's own group (`ci-pr-<n>`), so it
 never touches a merge group's run. The push that lands a group's commit runs
-only the control-plane job and the broker deploy, because the merge group
+no job beyond `static`, because the merge group
 already tested that exact commit. To turn the queue off, remove the **Require
 merge queue** rule; nothing in the workflow needs to change.
 

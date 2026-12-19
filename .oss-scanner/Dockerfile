@@ -5,7 +5,7 @@
 # so the unit tests and docs stay in while node_modules, build output and .env
 # files stay out),
 # then runs the image with NO network. Everything the server, the web UI and
-# the unit tests need is fetched here. Electron, the bots' Chrome and the
+# the unit tests need is fetched here. The bots' Chrome and the
 # mobile apps are left out: neither the harness server nor its unit tests use
 # them. See .oss-scanner/threat_model.md for what to look at and how to run it.
 #

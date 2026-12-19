@@ -2566,6 +2566,58 @@ Receitas de `docs/verification/` que citavam `electron/` (apagado). `git grep -n
 - Verificação: typecheck, lint, `i18n:check`, `pnpm install --frozen-lockfile`, `build:server` e `vite build` limpos; focados verdes (catracas, ci-scope, ci-workflow, locales, windows-hide, places, verification-docs). Falham aqui, sem relação: 5 casos `bot-box/*.linux.test` (bubblewrap com timeout nesta VM, como root).
 - Fica para o 6.11/7: `npm-package.yml` já não existe; referências a `electron/` em docs (README, self-hosting e cli-onboarding são da exec-passo-5), charters e `.oss-scanner/threat_model.md`.
 
+## 6.11, grupo C
+
+- `docs/contexts/interface-e-desktop/context.md`: título virou "Interface" (a pasta e o slug `interface-e-desktop` ficam; renomear é do passo 7); saíram Electron, `window.ogb` descrito como shell, rail, capabilities, `electron/` (userData, preloads, testes), `pnpm dev:desktop`, lease do servidor embutido e a atualização do desktop. Ficam como resto do passo 7: `src/lib/desktop.ts`, `src/types/ogb.d.ts`, `src/types/desktop-bridge.d.ts` e `src/lib/places.ts`. A linha "Telemetria:" ficou idêntica (lê-a `privacy-words.test.ts`), embora cite `electron/analytics-target.mjs` e "o desktop": o texto de um teste manda, e quem o troca é o passo 7. `usePerPerson`/`src/state/per-person.ts` não existem mais (só mocks em testes). Contagens e `src/lib/e2e`, `src/pair`, `rail.html` conferidas e corrigidas.
+- `docs/contexts/distribuicao-e-operacao/context.md`: sem instalador, `electron-builder.yml`, `build/`, pacotes Linux/npm/Podman, `check:electron`, jobs `electron-smokes`/`package-linux`, workflows `package-*`/`npm-package`, `.well-known/`, `server/fleet-*`; jobs e workflows listados conforme `ci.yml` e `.github/workflows/` de hoje; origem de atualização só do servidor.
+- `docs/contexts/identidade-e-acesso/context.md`: `server/sessions.ts`, `server/session-ends.ts`, `server/account-signin.ts`, `server/cli-pairing.ts`, `src/pair/`, `resolveLoopbackTrust`, `requiredScope`/`CLIENT_ALLOW` como portão e `PER_PERSON` não existem mais e foram reescritos como "saiu"; ficam (existem no código) `shared/pairing-*.ts`, as rotas de pareamento `off` na tabela, os escopos `admin`/`client` derivados do perfil e a lista `signIn` de `config.json`.
+- `docs/contexts/servidor-e-conversas/context.md`: "um modo só" reescrito sem o futuro de 4a/4b já feito; `PER_PERSON` e `DMZ_MODE` como interruptor não existem; contagens de linhas de `server/index.ts` (12.965) e dos 3 arquivos grandes atualizadas; `server/bot-link/` tirado.
+
+### 6.11, grupo B
+
+- `CONTRIBUTING.md`: saíram a linha `electron/` do mapa, o checklist de lançamento Ubuntu, o link para `docs/linux-desktop.md`, as regras de plataforma de CUA/Linux/AppImage, os itens de CI de Electron e o item de pacote Ubuntu do checklist de PR; a regra de plataforma agora só pede `process.platform` para código específico.
+- `ROADMAP.md`: a fronteira de "Interface e desktop" não cita mais a shell Electron (nome e slug do contexto ficam).
+- `apps/docs/README.md`: o deploy não menciona o app Electron nem "release do desktop".
+- `apps/docs/content/docs/contributing/index.mdx`: sem `pnpm check:electron`.
+- `apps/docs/content/docs/getting-started/installation.mdx`: sem seção de download/instalador do Windows e sem `dev:desktop`; dados sem perfis do modo local nem pasta do Electron; link para a página de organização saiu.
+- `apps/docs/content/docs/getting-started/organisation.mdx` (apagado) e `meta.json`: a página só tratava do login do app desktop na organização.
+- `docs/analytics.md` e `apps/docs/content/docs/security/analytics.mdx`: iguais entre si; saíram `electron/analytics-target.mjs`, `electron/update-source.mjs`, check-in do desktop, seção "launch" do desktop, ids e ambiente do app; ficam as linhas de `sign_in_gate`, `phones_paired`, `remote_client` marcadas como do app retirado porque o código de `src/` ainda as tem.
+- `apps/docs/content/docs/troubleshooting/startup-and-ports.mdx`: reescrita para o servidor (sem tela de carregamento, bandeja, logs do desktop, helper de CUA).
+- `apps/docs/content/docs/troubleshooting/updates.mdx` e `index.mdx`: "Server updates"; atualização manual do servidor (o teste exige a frase "checks for no updates").
+- `apps/docs/content/docs/troubleshooting/google-sign-in-cloud-browser.mdx`: caminho 3 (navegador do próprio PC pelo app desktop) removido.
+- `apps/docs/content/docs/providers/{custom-acp,index,model-providers,troubleshooting}.mdx`, `getting-started/configuration.mdx`: sem "app desktop", Terminal do desktop, cofre do sistema; ficam os trechos sobre o app Codex da OpenAI (terceiro).
+- `apps/docs/content/docs/security/permissions-and-secrets.mdx`: saiu a seção de permissões do SO para o CUA local e as menções ao desktop.
+- `apps/docs/content/docs/self-hosting/{index,data-and-backups,networking}.mdx`: saíram a instalação por SSH pelo app, "mover do app desktop" e o pareamento colado no app.
+- `apps/docs/content/docs/features/{automation,themes,voice-and-memory}.mdx` e `computers/byo-vps.mdx`: sem desktop; saiu o parágrafo de Live via Codex em "This computer".
+- `.oss-scanner/threat_model.md`: sem o bullet do app desktop, o item de capability do desktop, `electron/` e o gateway `:8812`; `.oss-scanner/Dockerfile`: comentário sem Electron; `Dockerfile.dockerignore` (`*.dmg`) ficou, fora da lista.
+- Ficou: `features/index.mdx` ("A Windows installer (x64)", exigido por `analytics-docs.test.ts`) e o teste, fora do grupo B.
+
+## 6.11, grupo A
+
+- `docs/linux-desktop.md` (apagado): guia do app Electron no Ubuntu (pacotes, AppImage, controle local); só tratava do desktop. Sobram links em `README.md`, `CONTRIBUTING.md` e `src/components/LinuxLocalControl.tsx`, fora do grupo.
+- `docs/desktop-library.md` (apagado): metade da biblioteca da organização que rodava no Electron main.
+- `docs/organization-branding.md` (apagado): marca da organização nos apps desktop conectados; sem código de marca em `src/` nem `server/`.
+- `docs/files.md` (apagado): página Files do app desktop com cópia em My Cloud (`electron/lent-*`); `server/lent-*.ts` não existe mais. Saiu também da tabela de `skills/dmzbot-docs/SKILL.md`.
+- `docs/computer-use-integration.md` (apagado): decisão de CUA e navegador embutido do Electron; saiu da tabela de `skills/dmzbot-docs/SKILL.md`.
+- `docs/plans/local-environments.md` (apagado): ambientes locais do app desktop (`electron/environments.cjs`); o spec e o plano datados em `docs/superpowers` ficam como história.
+- `docs/org-library.md`: o "Electron main" virou "processo pai" que entrega o catálogo; diz que o repositório não tem mais esse pai (só a rota de teste alimenta o catálogo); ficam rotas, atualizações e arquivos.
+- `docs/browser-packaging.md`: reescrito como motor do navegador no servidor (busca do motor, Chrome, sites logados, egress, higiene); saíram instaladores, `package:prepare`, AppImage/.deb, sandbox do Ubuntu desktop, verificação nativa e o Chrome emprestado por My Cloud; coluna "Desktop" da tabela de egress removida.
+- `docs/composio.md`: seção "Packaged desktop app" virou "Connect from the web interface"; a chave fica no `config.json` do servidor (sem `safeStorage`).
+- `docs/grok-build.md`: sem `ELECTRON_RUN_AS_NODE` na descrição do processo.
+- `docs/mcp-server.md`: servidor MCP é do servidor, não do app; saiu a seção "From the installed desktop app" (macOS, Windows, .deb) e o `ELECTRON_RUN_AS_NODE` do exemplo; descoberta de portas descrita sem "desktop".
+- `docs/sentinel.md`: agendamento usa o Node e o script que rodaram o comando; saiu a tabela do app instalado (`.app`, `.deb`).
+- `docs/custom-mcp-servers.md`: o import vem do "setup import", não do tour do app; saiu a seção `dmzbot/caller` (computador emprestado, sem código) e menções a My Cloud/desktop; `ELECTRON_RUN_AS_NODE` continua aceito como `1` (código ainda trata).
+- `docs/localization-pt-br.md`: saíram o escopo da shell Electron (menu, bandeja), `companion/`, as linhas "desktop app", "Quit (app menu, tray)" e a nota do menu Electron em My Cloud; o catálogo `pt-br.json` ainda usa "app para computador" (fora do grupo).
+- `docs/announcements.md`: sem desktop/janela/Restart to update/registro do app; `surfaces` explica que `desktop` ainda é valor válido mas nenhuma página é do desktop; `electron/desktop-prefs.mjs` saiu da lista.
+- `docs/releasing.md`: já dizia a verdade (sem app desktop, sem instalador); não mudou.
+- `docs/ci.md`: sem `companion/`, `electron/`, `build/`, `electron-builder.yml`, o job control-plane e o deploy do broker; o servidor de empacotamento ("packaged server") sai do parágrafo de Windows (roda só no Linux); `bot-box` entra nas verificações de uma mudança de servidor; `.github/` e `ci-scope.mjs` conferidos, não tocados.
+- `docs/plans/browser-engine.md`: história mantida, com notas de que o Electron saiu; "Where it applies" do My Chrome sem o Chrome emprestado (`lent-chrome.ts` e `device-chrome.mjs` não existem).
+- `docs/plans/agent-harness-upgrades-v2.md`: sem "Electron" na stack e sem "(Electron dialog)".
+- `docs/bootstrap/grilling.md`: Electron saiu da lista de tecnologias.
+
+### 6.11, entregue (20/12, exec-passo-6)
+
+Grupos A (docs de recurso e `docs/ci.md`), B (CONTRIBUTING, ROADMAP, `apps/docs`, analytics, `.oss-scanner`) e C (charters de Interface, Distribuição, Identidade e Servidor, com os pontos do 4b) em commits próprios, uma linha por arquivo nas seções "6.11, grupo A/B/C". `server/model-providers-docs.test` passou a ler "which a service or container doesn't see". Fica para os outros: README (linhas 284 e 289 citam docs apagados), `docs/self-hosting` e `cli-onboarding` (exec-passo-5); `src/components/LinuxLocalControl.tsx:19,21` aponta para `docs/linux-desktop.md`, apagado (o componente é do modo local, sai no 7); `apps/docs/.../features/index.mdx` "A Windows installer (x64)" que o `analytics-docs.test` exige (sair junto com o teste); `*.dmg` em `.oss-scanner/Dockerfile.dockerignore`; "Telemetria:" do charter de Interface ainda cita `electron/analytics-target.mjs` porque `privacy-words.test:33` a lê; conferir "Take turns" em `voice-and-memory.mdx` (Fish Audio e ElevenLabs). `skill-library.test` (6 casos de chmod) falha como root nesta VM, sem relação.
 ### 4b.9, main juntada (19/12)
 `origin/main` (com o #166) em `377d05ea9a`: conflito em `src/state/team-chats.ts` (a main já tirou `usePerPerson` e a leitura de `openedThreads`; ficou a versão da main com o comentário ajustado) e em `team-chats.session.test.ts` (apagado: só provava `openedThreads`). tsc -b, tsc server e phone-protocol limpos; oxlint limpo; 95 arquivos de teste (tocados pelo 4b.9, pelo merge e as 3 catracas): 1534 casos verdes, 3 arquivos pulados como antes.
 

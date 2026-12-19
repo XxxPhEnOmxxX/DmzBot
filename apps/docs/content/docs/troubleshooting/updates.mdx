@@ -1,6 +1,6 @@
 ---
-title: Desktop updates
-description: Install a new version of the desktop app by hand, and recover when the installer does not take.
+title: Server updates
+description: Update a DmzBot server by hand, and recover when an update does not take.
 icon: RefreshCw
 ---
 
@@ -8,19 +8,15 @@ This build checks for no updates of its own: it names no place to look, so it do
 
 ## Install a new version
 
-Download the current installer from the [official releases page](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest) and run it over the existing copy. Your conversations and settings live outside the application folder and are not removed by installing over it.
+Update the server the way you installed it: run `/opt/dmzbot/update.sh` on a server set up with the installer (see [Deploy on a VPS](/docs/self-hosting/deploy-vps)), or pull the new image for Docker. Your conversations and settings live in the data folder, outside the application, and are not removed by an update.
 
 ## The new version did not take
 
-Quit DmzBot completely and run the installer again. If the version in **Settings → This app → Updates** did not change, download the installer again from the releases page before you run it. Do not delete your DmzBot data directory.
+Stop the server completely and start it again. If the version in **Settings → This app → Updates** did not change, repeat the update from the official [releases page](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest). Do not delete your DmzBot data directory.
 
-## Report an install failure
+## Verify the running version
 
-Open **Settings → This app → Help → Logs and diagnostics → Export diagnostics…**. Include your operating system, the version you had, the version you tried to install, and what the installer showed. Review the exported file before sharing it privately with support.
-
-## Verify the installed version
-
-Open **Settings → This app** and read the version in the **Updates** row. A commit merged to `main` is not in the desktop app until a release workflow publishes a new version and you install it.
+Open **Settings → This app** and read the version in the **Updates** row. A commit merged to `main` is not on your server until a release workflow publishes a new version and you install it.
 
 <Callout type="warn" title="Use official artifacts">
   Do not install files forwarded through chat or uploaded to an unrelated repository. Use the DmzBot releases repository and its checksums.
