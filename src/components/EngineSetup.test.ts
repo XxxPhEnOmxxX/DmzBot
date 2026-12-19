@@ -10,7 +10,7 @@ import { StoreSourceContext, type StoreSource } from "@/state/store-context";
 afterEach(() => vi.unstubAllGlobals());
 
 it("chooses the server installer when the client OS differs (remote or browser)", () => {
-  vi.stubGlobal("window", { ogb: { platform: "win32", remoteClient: { active: true }, openInstallTerminal: async () => true } });
+  vi.stubGlobal("window", { ogb: { platform: "win32", remoteClient: { active: true } } });
   expect(installCommandFor({ platform: "linux", command: { linux: "linux-install", win32: "windows-install" } })).toBe("linux-install");
   vi.stubGlobal("window", { ogb: { platform: "win32" } });
   expect(installCommandFor({ platform: "linux", command: { linux: "linux-install", win32: "windows-install" } })).toBe("linux-install");
@@ -19,7 +19,7 @@ it("chooses the server installer when the client OS differs (remote or browser)"
 
 it("chooses the Windows installer on a local Windows desktop when the server is Windows too", () => {
   vi.stubGlobal("window", {
-    ogb: { platform: "win32", remoteClient: { active: false }, openInstallTerminal: async () => true },
+    ogb: { platform: "win32", remoteClient: { active: false } },
   });
   expect(installCommandFor({
     platform: "win32",

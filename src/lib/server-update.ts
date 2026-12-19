@@ -1,5 +1,4 @@
 import type { ServerUpdateReason, ServerUpdateStatus } from "../../shared/server-update";
-import type { AppUpdateAnswer } from "@/types/ogb";
 import type { LocaleKey } from "@/locales";
 import { appVersion } from "./app-links";
 import { t } from "./i18n";
@@ -32,13 +31,10 @@ export function serverCheckPhase(check: ServerUpdateCheck, bundle = appVersion()
   return bundle !== "dev" && check.current !== bundle ? "reload" : "up-to-date";
 }
 
-/** `otherServer`: the name of the server the desktop app's window shows when it isn't this computer's own; its update is
- * for whoever runs it, never this app's. */
 export function serverUpdateRow(
   phase: ServerUpdatePhase,
   check: ServerUpdateCheck | null,
   bundle = appVersion(),
-  otherServer: string | null = null,
 ): { label: string; subtitle?: string } {
   if (phase === "checking") return { label: t("sidebar.update.checking") };
   if (phase === "error") return { label: t("sidebar.update.checkFailed") };
@@ -46,40 +42,27 @@ export function serverUpdateRow(
   if (check?.install === "managed") return { label: t("sidebar.update.managed") };
   if (check?.manual) return { label: t("sidebar.update.manual") };
   if (phase === "available" && check?.latest) {
-    const how = otherServer
-      ? (check.restart ? "sidebar.update.howOtherRestart" : "sidebar.update.howOther")
-      : (check.restart ? "sidebar.update.howRestart" : "sidebar.update.how");
+    const how = check.restart ? "sidebar.update.howRestart" : "sidebar.update.how";
     const subtitle = check.command ? t(how, { command: check.command }) : undefined;
-    const label = otherServer
-      ? t("sidebar.update.availableOther", { name: otherServer, version: check.latest })
-      : t("sidebar.update.availableServer", { version: check.latest });
+    const label = t("sidebar.update.availableServer", { version: check.latest });
     return { label, subtitle };
   }
   if (phase === "reload" && check) {
     return { label: t("sidebar.update.reloadPage", { version: check.current }), subtitle: t("sidebar.update.pageVersion", { version: bundle }) };
   }
   if (phase === "up-to-date") {
-    const label = otherServer ? t("sidebar.update.upToDateOther", { name: otherServer }) : t("sidebar.update.upToDate");
+    const label = t("sidebar.update.upToDate");
     return { label, subtitle: check ? `v${check.current}` : undefined };
   }
   return { label: t("sidebar.update.check") };
 }
 
-/** X.Y.Z only; anything else is never newer. */
-export function newerVersion(a: string, b: string): boolean {
-  const parse = (value: string) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(value.trim())?.slice(1).map(Number);
-  const x = parse(a), y = parse(b);
-  if (!x || !y) return false;
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!;
-  return false;
-}
-
 /** An update that has not come back after this long is said to be stuck, with what to run on the server. */
 export const SERVER_UPDATE_DEADLINE_MS = 15 * 60_000;
 
-export type ServerUpdateAction = "check" | "update-server" | "update-app" | "reload" | null;
+export type ServerUpdateAction = "check" | "update-server" | "reload" | null;
 
-/** The one row Settings → Updates shows for a self-hosted server: what is behind (the server, this app, or both) and the
+/** The one row Settings → Updates shows for a self-hosted server: what is behind (the server) and the
  * one action that fixes it, with the last update's outcome as `note`. */
 export interface ServerUpdateView {
   label: string;
@@ -115,13 +98,6 @@ function reasonText(reason: ServerUpdateReason, status: ServerUpdateStatus, run?
   });
 }
 
-const APP_ANSWER_TEXT: Partial<Record<AppUpdateAnswer, LocaleKey>> = {
-  downloading: "serverUpdate.appDownloading",
-  current: "serverUpdate.appCurrent",
-  failed: "serverUpdate.appFailed",
-  unavailable: "serverUpdate.appUnavailable",
-};
-
 export function runNote(status: ServerUpdateStatus | null): Pick<ServerUpdateView, "note" | "noteTone"> {
   const run = status?.run;
   switch (run?.outcome) {
@@ -144,13 +120,9 @@ export function serverUpdateView(input: {
   status: ServerUpdateStatus | null;
   /** The version of the page's own code. */
   bundle?: string;
-  /** This desktop app's own version, when the page is another server's and the app can be asked for its update; null in
-   * a browser and on this computer. */
-  app?: string | null;
   checking?: boolean;
   failed?: boolean;
   pressed?: boolean;
-  appAnswer?: AppUpdateAnswer | null;
   /** How long this page has been waiting for the server to come back from an update. */
   waitedMs?: number;
 }): ServerUpdateView {
@@ -168,8 +140,7 @@ export function serverUpdateView(input: {
     return { label: t("serverUpdate.updating"), subtitle: t("serverUpdate.updatingDetail"), action: null, busy: true };
   }
   const note = runNote(status);
-  const appNote = input.appAnswer && APP_ANSWER_TEXT[input.appAnswer] ? { note: t(APP_ANSWER_TEXT[input.appAnswer]!) } : {};
-  const extra = { ...note, ...appNote };
+  const extra = note;
   if (input.checking) return { label: t("sidebar.update.checking"), action: null, busy: true, ...extra };
   if (input.failed) return { label: t("sidebar.update.checkFailed"), action: "check", busy: false, ...extra };
   if (!check) return { label: t("sidebar.update.check"), action: "check", busy: false, ...extra };
@@ -180,21 +151,17 @@ export function serverUpdateView(input: {
     return { label: t("sidebar.update.reloadPage", { version: check.current }), subtitle: t("sidebar.update.pageVersion", { version: bundle }), action: "reload", busy: false, ...extra };
   }
   if (check.manual) return { label: t("sidebar.update.manual"), action: null, busy: false };
-  const appBehind = Boolean(input.app && newerVersion(check.current, input.app));
   if (status?.why === "unreleased") {
     const label = check.available && check.latest ? t("serverUpdate.available", { version: check.latest }) : `v${check.current}`;
     return { label, subtitle: reasonText("unreleased", status), action: null, busy: false, ...extra };
   }
   if (check.available && check.latest) {
-    const label = t(appBehind ? "serverUpdate.availableBoth" : "serverUpdate.available", { version: check.latest });
+    const label = t("serverUpdate.available", { version: check.latest });
     if (status?.mode === "button") return { label, action: "update-server", busy: false, ...extra };
     if (status?.mode === "held") return { label, subtitle: t("serverUpdate.reason.held"), action: null, busy: false, ...extra };
     const how = check.restart ? "sidebar.update.howRestart" : "sidebar.update.how";
     const command = status?.command ?? check.command;
     return { label, ...(command ? { subtitle: t(how, { command }) } : {}), action: null, busy: false, ...extra };
-  }
-  if (appBehind && input.app) {
-    return { label: t("serverUpdate.appBehind", { appVersion: input.app, serverVersion: check.current }), action: "update-app", busy: false, ...extra };
   }
   return { label: t("sidebar.update.upToDate"), subtitle: `v${check.current}`, action: "check", busy: false, ...extra };
 }

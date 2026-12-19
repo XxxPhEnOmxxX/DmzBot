@@ -15,7 +15,6 @@ import { devicesDot, devicesPlaceKey, useDevicesSignal, type NavDot } from "./de
 import { usePhonePlaceState } from "./phone-status";
 import type { SettingsPlace } from "./settings-context";
 import { OWNERS, pageById, type SearchHit, type SettingsContext, type SettingsOwner, type SettingsPage, type SettingsPageId } from "./settings-index";
-import { useUpdaterState } from "@/lib/updater";
 import { keySection, type KeyEntry } from "../keys/key-catalog";
 import { HELP_CENTER_URL, desktopAppVersion } from "@/lib/app-links";
 import { preloadSettingsPage } from "./pages/SettingsPageBody";
@@ -54,8 +53,6 @@ export function YouAvatar({ size }: { size: number }) {
 /** The place's one status line under its name: bots on This computer, power on a Cloud. */
 export function usePlaceSubLine(place: SettingsPlace): string {
   const count = useStoreSelector((state) => (place.kind === "computer" ? state.bots.length : 0));
-  const update = useUpdaterState();
-  if (update?.status === "downloaded" && place.kind === "computer") return t("sidebar.update.readyShort");
   if (place.kind === "computer") {
     return count === 0 ? t("settings.place.botsNone") : count === 1 ? t("settings.place.botsOne") : t("settings.place.botsMany", { count });
   }
@@ -63,9 +60,7 @@ export function usePlaceSubLine(place: SettingsPlace): string {
 }
 
 export function useAppSubLine(desktop: boolean): string {
-  const update = useUpdaterState();
   if (!desktop) return t("settings.scope.browser");
-  if (update?.status === "downloaded") return t("settings.app.updateReadyLine", { version: desktopAppVersion() });
   return t("settings.app.upToDateLine", { version: desktopAppVersion() });
 }
 

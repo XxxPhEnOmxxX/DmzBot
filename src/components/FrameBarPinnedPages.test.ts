@@ -9,7 +9,6 @@ const fixture = vi.hoisted(() => ({
   activeView: null as string | null,
   webPanelId: null as string | null,
 }));
-vi.mock("@/lib/updater", () => ({ useUpdaterState: () => null }));
 vi.mock("@/state/store", () => ({
   useStore: () => ({ state: { config: {}, notifications: [], notificationsOpen: false, activeView: fixture.activeView, webPanelId: fixture.webPanelId }, dispatch: fixture.dispatch }),
 }));

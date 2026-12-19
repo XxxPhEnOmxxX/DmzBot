@@ -263,9 +263,6 @@ const __APP_VERSION__: string;
       permOpenSettings(pane: "mic" | "screen" | "speech" | "accessibility"): Promise<void>;
       /** Relaunch the local desktop app through its normal shutdown cleanup. */
       relaunch?(): Promise<boolean>;
-      /** Copies an engine install command and opens a blank terminal. False
-       * when no terminal could be launched; the clipboard still has it. */
-      openInstallTerminal?(command: string): Promise<boolean>;
       /** Writes plain text to the system clipboard; false on failure. Absent on older builds. */
       copyText?(text: string): Promise<boolean>;
       /** Opens an http(s) link in the user's default browser. */
@@ -287,8 +284,6 @@ const __APP_VERSION__: string;
         state(): Promise<{ maximized: boolean }>;
         onMaximizedChanged(cb: (maximized: boolean) => void): () => void;
       };
-      /** Receives a GitHub package URL opened through dmzbot://install. */
-      onPackageInstall?(cb: (url: string) => void): () => void;
       /** Receives a chat link (dmzbot://thread/… or dmzbot://bot/…)
        * opened from outside the app. */
       onChatLink?(cb: (link: string) => void): () => void;
@@ -367,21 +362,6 @@ const __APP_VERSION__: string;
         value: string,
         options?: { everyClaudeBot?: false },
       ): Promise<ConfigStatus>;
-      /** In-app auto-update (packaged app only; dormant in dev). Updates
-       * download by themselves. On this computer's page and the person's own
-       * Cloud page; any other server's page gets no state. onState fires
-       * with the current state, then on transitions. */
-      updater?: {
-        check(): Promise<void>;
-        /** apply the download: quit-and-install, or copy the command and open
-         * a terminal. On a server's page, only from the person's click. */
-        install(): Promise<void>;
-        /** The person saw the line that the app updated itself: it is not shown again. */
-        seen?(): Promise<void>;
-        /** Settings → Updates: whether the app fetches and installs updates by itself. Answers the new state. */
-        setAutomatic?(on: boolean): Promise<UpdaterState>;
-        onState(cb: (s: UpdaterState) => void): () => void;
-      };
       /** DmzBot, the Chrome extension, signing in through this app, this computer's own page only: `connect(id, code)`
        * allows waiting request `id` once `code` is the one DmzBot shows (the server checks it; a few wrong ones deny it),
        * with grants main gathers from the saved places. Absent in older desktop builds and on any other page. */
@@ -421,11 +401,6 @@ const __APP_VERSION__: string;
         /** `ids`: every saved app's id; launchers of any other app are removed. Absent in older desktop builds. */
         cleanup?(ids: string[]): Promise<string[]>;
       };
-      /** On a server's page from the Server menu: asks for this app's own update, from the person's click. The page
-       * learns only what was done; the app asks in its own dialog before it restarts. Absent in older desktop builds. */
-      appUpdate?: {
-        request(): Promise<AppUpdateAnswer>;
-      };
     };
   }
 }
@@ -441,52 +416,6 @@ export interface LinuxLocalControlStatus {
   session?: "x11" | "wayland" | "headless" | "unknown";
   compositor?: "gnome-mutter" | "hyprland";
   warnings?: Array<{ label: string; status: string; message: string; detail?: string }>;
-}
-
-/** What asking for this app's update from a server's page did (electron/updater.mjs `updateForServerPage`). */
-export type AppUpdateAnswer = "installing" | "later" | "downloading" | "current" | "failed" | "unavailable";
-
-export interface UpdaterState {
-  status:
-    | "idle"
-    | "checking"
-    | "downloading"
-    /** downloaded bytes are being staged by the native macOS updater */
-    | "preparing"
-    | "downloaded"
-    | "installing"
-    /** the command is on the clipboard; the user finishes in a terminal */
-    | "handed-off"
-    | "error"
-    /** this build has no update source: new versions are installed by hand */
-    | "manual";
-  version?: string;
-  /** the release's notes as published (HTML or Markdown), when the feed has them */
-  releaseNotes?: string;
-  percent?: number;
-  message?: string;
-  /** `message` as a code the window words in its own language; absent when main has only the updater's own words */
-  messageCode?: "tls" | "integrity" | "disk" | "permission" | "busy" | "feed" | "network" | "prepareTimeout" | "slowRestart" | "unavailable";
-  /** native work may still be running; recovery requires an app restart */
-  retryable?: boolean;
-  /**
-   * How the download gets applied. "restart" quits and installs in place (an
-   * Ubuntu .deb asks for the password once, installs and reopens);
-   * "handoff" copies the install command and opens a terminal so the user
-   * can finish — rpm/pacman builds, and a .deb where no password prompt
-   * can be shown, use this.
-   */
-  installMode?: "restart" | "handoff";
-  /** hand-off only: the install command, already on the clipboard */
-  command?: string;
-  /** hand-off only: whether a terminal was opened to paste it into */
-  terminalOpened?: boolean;
-  /** downloaded only: the app installs it by itself the next time the person is away and nothing is running */
-  installsByItself?: boolean;
-  /** the version the app updated itself to while the person was away, until they have seen it said */
-  updated?: string;
-  /** false once the person turned automatic updates off: nothing is checked, downloaded or installed until they ask */
-  automatic?: boolean;
 }
 
 export type AndroidUsbDevice = {

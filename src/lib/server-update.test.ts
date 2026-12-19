@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { setLocale } from "./i18n";
-import { newerVersion, SERVER_UPDATE_DEADLINE_MS, serverCheckPhase, serverUpdateConfirmBody, serverUpdateRow, serverUpdateView, type ServerUpdateCheck, type ServerUpdateStatus } from "./server-update";
+import { SERVER_UPDATE_DEADLINE_MS, serverCheckPhase, serverUpdateConfirmBody, serverUpdateRow, serverUpdateView, type ServerUpdateCheck, type ServerUpdateStatus } from "./server-update";
 
 const check = (patch: Partial<ServerUpdateCheck> = {}): ServerUpdateCheck => ({
   current: "0.1.92",
@@ -71,42 +70,15 @@ describe("self-hosted update row", () => {
   });
 });
 
-describe("the update row for another server the app shows", () => {
+describe("the update row of the server the page is on", () => {
   const npm = check({ current: "0.1.116", install: "npm", available: true, latest: "0.1.127", command: "npm install -g dmzbot@latest", restart: true });
 
-  it("says whose update it is, and that whoever runs that server installs it", () => {
-    expect(serverUpdateRow("available", npm, "0.1.116", "Office Mac")).toEqual({
-      label: "Office Mac can update to 0.1.127",
-      subtitle: "Whoever runs that server updates it with: npm install -g dmzbot@latest, then restarts it",
-    });
-    const docker = check({ available: true, latest: "0.1.127", command: "git pull && ./update.sh", restart: false });
-    expect(serverUpdateRow("available", docker, "0.1.116", "Office Mac").subtitle).toBe(
-      "Whoever runs that server updates it with: git pull && ./update.sh",
-    );
-    expect(serverUpdateRow("up-to-date", check({ current: "0.1.127" }), "0.1.127", "Office Mac")).toEqual({
-      label: "Office Mac is up to date",
-      subtitle: "v0.1.127",
-    });
-  });
-
-  it("keeps the rows of servers updated for their owner, and the row of this computer", () => {
-    expect(serverUpdateRow("up-to-date", check({ install: "desktop" }), "0.1.116", "Office Mac").label).toBe(
+  it("keeps the rows of servers updated for their owner, and says a release is available", () => {
+    expect(serverUpdateRow("up-to-date", check({ install: "desktop" }), "0.1.116").label).toBe(
       "Updates come from the DmzBot app on the computer these bots run on",
     );
-    expect(serverUpdateRow("up-to-date", check({ install: "managed" }), "0.1.116", "Office Mac").label).toBe("Kept up to date for you");
-    expect(serverUpdateRow("available", npm, "0.1.116", null).label).toBe("Version 0.1.127 available (release notes)");
-  });
-
-  it("says it in Portuguese too", () => {
-    setLocale("pt-br");
-    try {
-      expect(serverUpdateRow("available", npm, "0.1.116", "Office Mac")).toEqual({
-        label: "Office Mac pode ser atualizado para a versão 0.1.127",
-        subtitle: "Quem cuida desse servidor pode atualizá-lo com: npm install -g dmzbot@latest. Depois, precisa reiniciá-lo",
-      });
-    } finally {
-      setLocale("en");
-    }
+    expect(serverUpdateRow("up-to-date", check({ install: "managed" }), "0.1.116").label).toBe("Kept up to date for you");
+    expect(serverUpdateRow("available", npm, "0.1.116").label).toBe("Version 0.1.127 available (release notes)");
   });
 });
 
@@ -117,7 +89,7 @@ describe("the Update server row", () => {
     command: "cd /opt/dmzbot && sudo ./update.sh", rollback: "cd /opt/dmzbot && sudo ./update.sh --rollback",
     logs: "cd /opt/dmzbot && sudo docker compose logs --tail 50 dmz", setup: "cd /opt/dmzbot && sudo ./update-runner.sh --install", ...patch,
   });
-  const view = (input: Partial<Parameters<typeof serverUpdateView>[0]>) => serverUpdateView({ check: behind, status: button(), bundle: "0.1.150", app: null, ...input });
+  const view = (input: Partial<Parameters<typeof serverUpdateView>[0]>) => serverUpdateView({ check: behind, status: button(), bundle: "0.1.150", ...input });
 
   it("says a manual server's updates are manual, never up to date, with nothing to press", () => {
     const manual = check({ current: "0.1.150", manual: true });
@@ -207,17 +179,10 @@ describe("the Update server row", () => {
     );
   });
 
-  it("in the desktop app, offers the app's own update once the server is newer, and both when both are behind", () => {
+  it("never offers an app update: a server newer than the page only asks for a check", () => {
     const current = check({ current: "0.1.151", available: false, latest: "0.1.151" });
-    expect(view({ check: current, bundle: "0.1.151", app: "0.1.149", status: button({ available: false, current: "0.1.151" }) })).toEqual({
-      label: "This app is on v0.1.149, the server on v0.1.151", action: "update-app", busy: false,
-    });
-    expect(view({ app: "0.1.149" })).toEqual({ label: "This server can update to 0.1.151, and this app is behind too", action: "update-server", busy: false });
-    // An app as new as the server, or newer, is not behind: the skew rule never forces an update.
-    expect(view({ check: current, bundle: "0.1.151", app: "0.1.152", status: button({ available: false }) }).action).toBe("check");
-    expect(view({ check: current, bundle: "0.1.151", app: "0.1.149", status: button({ available: false }), appAnswer: "downloading" }).note).toBe(
-      "This app is getting its update. It installs when you restart the app.",
-    );
+    expect(view({ check: current, bundle: "0.1.151", status: button({ available: false }) }).action).toBe("check");
+    expect(view({}).action).toBe("update-server");
   });
 
   it("asks first, saying the server restarts, running work stops, and how much is running", () => {
@@ -225,12 +190,5 @@ describe("the Update server row", () => {
     expect(serverUpdateConfirmBody(0)).toBe(body);
     expect(serverUpdateConfirmBody(1)).toBe(`${body} A bot is answering in 1 chat right now.`);
     expect(serverUpdateConfirmBody(3)).toBe(`${body} Bots are answering in 3 chats right now.`);
-  });
-
-  it("compares released versions only", () => {
-    expect(newerVersion("0.1.151", "0.1.150")).toBe(true);
-    expect(newerVersion("0.2.0", "0.1.999")).toBe(true);
-    expect(newerVersion("0.1.150", "0.1.150")).toBe(false);
-    expect(newerVersion("dev", "0.1.150")).toBe(false);
   });
 });

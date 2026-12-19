@@ -39,7 +39,6 @@ import { closeFilePreview, previewHoldsChatSide, useFilePreview } from "@/lib/fi
 import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupRecovery";
 import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
-import { UpdateBanner } from "@/components/UpdateBanner";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
 import { useTeamChats } from "@/state/team-chats";
@@ -336,16 +335,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     pluginsOpen;
 
   const framed = windowFramed(capabilities);
-  // The sidebar is on screen, so its update button is too. In Simple that button is the one; the top bar leaves its own out.
-  const sidebarShown = !calendarFocus && (sidebarInline || drawerOpen);
   const strips = <>
-    <UpdateBanner sidebarIndicator={framed || sidebarShown} />
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
     <LazyAppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
   </>;
   return (
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
-      <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />
+      <WindowFrameBar notifications={notificationTray} />
       <LazyPublishTemplateHost />
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip">

@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initialDesktopCapabilities } from "@/lib/desktop";
 import { setLocale } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
-import type { UpdaterState } from "@/lib/updater";
 import { StoreProvider } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({
@@ -17,12 +16,6 @@ const fixture = vi.hoisted(() => ({
   windowChrome: undefined as "mac-inset" | "win-caption" | "native" | undefined,
   windowFrame: undefined as boolean | undefined,
   hostLabel: undefined as string | undefined,
-  updater: null as UpdaterState | null,
-}));
-
-vi.mock("@/lib/updater", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/lib/updater")>(),
-  useUpdaterState: () => fixture.updater,
 }));
 
 vi.mock("@/lib/sidebar-preferences", async (importOriginal) => ({
@@ -51,7 +44,6 @@ beforeEach(() => {
   fixture.windowChrome = undefined;
   fixture.windowFrame = undefined;
   fixture.hostLabel = undefined;
-  fixture.updater = null;
   vi.stubGlobal("window", { innerWidth: 1280, location: { protocol: "http:", search: "" } });
   setLocale("en");
 });
@@ -320,27 +312,6 @@ describe("sidebar foot in Simple mode", () => {
     expect(foot).toMatch(/data-tour="nav-apps" data-sidebar-nav="apps"[^>]*>(<[^>]*>)*Connect apps</);
     expect(foot.match(/data-app-face="/g)).toHaveLength(3);
     expect(foot).not.toContain("data-sidebar-quiet");
-  });
-
-  it("puts the update button after the Connect apps pill in the foot once an update is downloaded", () => {
-    fixture.advanced = false;
-    expect(render()).not.toContain("data-update-indicator");
-    fixture.updater = { status: "downloaded", version: "9.9.9" } as UpdaterState;
-    const html = render();
-    const foot = html.slice(html.indexOf('data-glass-bar="bottom"'));
-    expect(foot.indexOf('data-sidebar-nav="apps"')).toBeGreaterThan(-1);
-    expect(foot.indexOf('data-update-indicator="downloaded"')).toBeGreaterThan(foot.indexOf('data-sidebar-nav="apps"'));
-  });
-
-  it("stacks Connect apps, the update button and the account at the rail's foot", () => {
-    fixture.advanced = false;
-    fixture.density = "icons";
-    fixture.updater = { status: "downloaded", version: "9.9.9" } as UpdaterState;
-    const html = render();
-    const foot = html.slice(html.indexOf("data-sidebar-rail-footer"));
-    const positions = [foot.indexOf('data-sidebar-nav="apps"'), foot.indexOf('data-update-indicator="downloaded"'), foot.indexOf("data-sidebar-account")];
-    expect(Math.min(...positions)).toBeGreaterThan(-1);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 
   it("keeps one Automations row in the foot and no Routines row in Advanced mode, and still one Apps", () => {

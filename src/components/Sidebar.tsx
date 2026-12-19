@@ -993,10 +993,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   usePopoverDismiss(plusOpen, plusMenuRef, () => setPlusOpen(false));
 
   useEffect(() => {
-    return window.ogb?.onPackageInstall?.((url) => setImportUrl(url));
-  }, []);
-
-  useEffect(() => {
     if (!teamFeedback) return;
     const timer = window.setTimeout(() => setTeamFeedback(null), 5000);
     return () => window.clearTimeout(timer);
