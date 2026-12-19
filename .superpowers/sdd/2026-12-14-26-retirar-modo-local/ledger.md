@@ -1353,6 +1353,31 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
 
+## Passo 6, pré-condições (18/12, exec-passo-6, base `76ff6ca366`)
+
+Desenho aceito pelo Chefe: seis PRs, 6a a 6f. O código espera o 4b. A pré-condição 2 do plano (`server/` só com `browser-pane-wire`, `launch-probes` e `server-address`) não vale na `main`; o que o servidor ainda importa de `electron/`, com o dono provável:
+
+| Módulo de `electron/` | Quem importa | O que faz no servidor | Dono provável |
+| --- | --- | --- | --- |
+| `tailnet.mjs` | `server/tailscale.ts`, `server/tailnet-listener.ts` (produção) | nomes e endereços da tailnet; escuta e origem Tailscale | lote E (move para `server/`) |
+| `boat-sign-in-store.mjs` | `server/boat-sign-in-store.ts` só cita no comentário; `server/boat-sign-in.test.ts` importa | o desktop guarda a chave do login Boat e a entrega em `DMZ_BOAT_SIGN_IN`; o servidor só lê | 4b.2 (some com o desktop gerenciado); teste migra ou sai em 6b |
+| `secure-credential-state.mjs` | `server/boat-sign-in.test.ts` | estado do cofre de credencial do desktop | 4b.2; senão 6b |
+| `cloud-sync-rules.mjs` | `server/secret-folder.test.ts` | regras de sincronização de pasta na nuvem do desktop | 6b (teste sai ou migra) |
+| `device-link.mjs` | `server/device-links.test.ts`, `server/browser/egress/hostile-pages.e2e.test.ts` | vínculo de dispositivo do desktop; o e2e o usa como hostil | lote E (pareamento); senão 6b |
+| `lent-screen-tools.mjs` | `server/computer-tool-list.test.ts` | lista de ferramentas de tela emprestada | 6b (teste migra; empréstimo é perda aceita) |
+| `talk-server.mjs` | `server/talk-server.e2e.test.ts` | "Quick asks" do atalho de fala do desktop falando com o servidor | 6b (sai com o atalho; perda aceita) |
+| `onboarding-record.mjs` | `server/themes.ui.e2e.test.ts`, `src/` | registro de onboarding | 6.1 (vai para `shared/`) |
+
+Também importam `electron/` e precisam de dono: `server/headless/connect.ts` e `shared/server-origin.mjs` (`server-address`, 6.1); `server/perf/launch-probe.ts` (`launch-probes`, 6.1); `server/browser/pane/*` e `cookies/requests.ts` (`browser-pane-wire`, 6.2); `shared/local-apps*` (`app-link`, 6.1); `shared/update-source.test.ts`; `server/windows-hide.test.ts` (8 módulos do desktop, sai no 6.8); `server/bot-box/env.test.ts` (`android-device`, sai no 6.8). `DESKTOP_MANAGED`, `DMZ_DESKTOP_PARENT` e `desktop-entry` seguem em 34 arquivos de `server/` e `shared/` (4b).
+
+Achado: o `release.yml` tem o job `deploy` (pacote de provisionamento); `assemble.needs` = `prepare, ci, windows, image, deploy`. O 6.7 e o teste vermelho de `ci-workflow.test.ts` passam a esperar `assemble, ci, deploy, image, prepare`. O job `package-linux` do `ci.yml` sai (decisão do Chefe: o `.deb` é do desktop). `server/container-computer.ts` (Cua em contêiner) e `prepare-duckdb` ficam.
+
+### AGENTS.md, linha 60 (aprovada em 18/12, via Chefe)
+
+- Pergunta ao usuário: "Aprova tirar o Electron da lista de tecnologias do AGENTS.md, no primeiro PR do passo 6?". Citação: "Aprovo".
+- Texto novo da linha 60 ("Stack oficial"): "Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind." Entra no 6a.
+- Linha 78 (CI não roda Windows; `verify Windows locally`): não aprovada e, por ora, sem proposta: o desenvolvimento no Windows segue por `windows-fora-do-ci`. Só volta ao usuário se o 6.6 tirar o gatilho `verify Windows locally` do job `static`.
+
 ## Lote E — passo 4a, tarefas 4a.3 (frota), 4a.8 (pareamento, sessões, lista de e-mails) e 4a.9 (Tailscale) (18/12)
 
 Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclada com a `main` depois dos lotes B, C, D e da 2026-12-12-09 (`76ff6ca366`). Quatro commits, um por folha: frota `457b2b84fa`, pareamento e sessões locais (4a.8a) `7dd79da90c`, lista de e-mails (4a.8b) `abf988c0c8`, Tailscale `15ddae64bb`. Desenho aceito pelo Chefe na etapa 1.
@@ -1515,3 +1540,163 @@ Ordem em 3 commits de produção, cada um com o compilador como lista:
 3. `resolveLoopbackTrust`, `LOOPBACK`, `trustLocalBrowser`, `DMZ_DEV_TRUST_LOCAL_BROWSER` e o atalho `cliOwnerToken` ficam para o 4b.5 só no que depende do CLI (`team apply` etc. usam a credencial de operador de 10 min).
 Testes: os ~170 arquivos com `{ kind:"loopback" }` migram para `testSession`/`ownerTestSession`/`holding` (`server/testing/session.ts`); a exec-4b-par já converteu parte na p4b-par. Os 9 que o PR 1 tocou (`request-auth.test`, `routes/bot-*.test`, `bots-create`, `sign-in`, `update-check`) entram no PR 2.
 Risco: `desktop-owner.ts` (162 linhas) e `routes/desktop-viewer.ts`/`desktop-viewer-targets.ts` são o "espelho do desktop da pessoa" (VM/Chrome local); perguntar ao Chefe se saem inteiros no 4b.3 (proposta: sim, nenhum cliente desktop, `#sem-desktop-e-celular`).
+
+## Passo 7, desenho (19/12, exec-passo-7, etapa 1 só leitura, base `0176c0995f`)
+
+Insumos: plano 7.1 a 7.9, M2 §4, ledgers do 4b (`p4b1`), do passo 5 e do passo 6 (pré-condições), e medições na `main` (scripts em scratch, nada no repositório). Não escrevi código nem docs. Números abaixo são da `main` de hoje; o executor refaz a conta na hora.
+
+### Achados que mudam o desenho
+
+1. **"phone" tem dois sentidos em `src/`.** `SidebarPhoneBar`, `SidebarPhoneHero`, `PhonePlus`, `phone-back`, `use-phone-back` são o layout de janela estreita (390 px) do modo servidor: **ficam**. O M2 listou `SidebarPhone*` como celular por engano. O celular (companion) é `SidebarPhoneButton`, `PhoneSetupFlow`, `PhoneDevicesSection`, `PairedPhones`, `TeamPhoneCard`, `PhonePairingQr`, `PhoneScreenPanel`, `PhoneAppDialog`, `PhoneAppsCard`, `UsbPhoneTakeoverSettings`, `lib/companion-*`, `lib/phone-{pairing,setup,stream-client}`, `lib/phones`, `settings/phone-status`.
+2. **Os bots leem o que o 7 mexe.** `server/self-help.ts` lê `docs/*.md` ao lado do servidor (tabela "Where a question goes" da skill `dmzbot-docs`, mais busca por palavras em todas as páginas) e `skills/` (raiz) são skills embutidas, ligadas por palavra-chave. Apagar uma página de `docs/` sem acertar a tabela quebra a resposta do bot. `skills/phone-connection` (defaultEnabled) ensina o app de celular e depende de uma linha "Phone link:" que **nenhum código de produção emite** (`git grep` só acha o teste): é morta e custa tokens nos turnos que casam "same wi-fi", "on cellular".
+3. **M2 §4.4 lista `team-sharing.md` como "sai", mas é o compartilhamento de modelos de bot/departamento pela comunidade** (receita `team-sharing`): recurso que o servidor mantém. Fica; o executor confere antes de qualquer exclusão.
+4. **`remote-desktop.ts` não é só ponte:** `remoteScreenshotSource`, `isActiveTurnRefusal`, `cloudEngineOf`, `boatCapableEngine` servem o painel do VPS; só `localVmScreenshotSource` e o que cita `localDesktopPage` saem. "Somem" do plano 7.1 vira "encolhe".
+5. **Buraco entre 6 e 7 (pedir ao Chefe/exec-passo-6):** estas telas importam `electron/cloud-send*.mjs` e o 6.9 não compila sem tirá-las, mas 6.3 a 6.5 não as nomeiam: `AccountMove`, `CloudSendStrip`, `CloudKeepHere`, `MoveToMyCloud` (+ `move-preview`), e os que importam `ipcErrorText` de `lib/cloud-send` (`MoveBack`, `MoveToPlace`, `PlaceGroups`, `TwoPlacesCard`, `LivesOn`, `DeviceMoveBots`), mais `lib/cloud-{extra,look,send,work}`, `desktop-notices`, `cloud-work-preview`. Proposta: o 6 leva (obrigação de compilação); o 7 não toca. Idem **14 receitas de `docs/verification` que citam `electron/`** (`avatar-providers`, `bot-settings`, `cloud-rail`, `desktop-library`, `desktop-server-connection`, `desktop-server-recovery`, `dictation`, `inbox`, `local-environments`, `onboarding`, `provider-recovery`, `routines`, `startup-tray`, `talk-shortcut`): `verification-docs.test.ts` exige que o arquivo citado exista, então o 6.9 as quebra; o dono tem de ser o 6.
+6. **Zona do 6 em `src/`** (cálculo: arquivos que importam `electron/` (39) + os que o 6.3/6.4 apagam + quem os importa + `ogb.d.ts` = **87 arquivos de produto**): é do exec-passo-6 e o 7-A não entra nela. É estimativa; assim que a branch do 6 tiver commits, a lista se refaz com `git diff --name-only main...dev/…passo-6`. A mensagem ao Chefe pede à exec-passo-6 o mapa dos PRs 6a a 6f.
+7. **4b quase não toca `src/`**; toca `docs/verification` (README, `automatic-recovery`, `shared-workspace-governance`) e `skills/verify-dmz` (via 4b.1/4b.7). Esses ficam B.
+
+### Classificação (A já, B espera o 4b, C espera o 6)
+
+| Item | A (já) | B (4b) | C (6) |
+| --- | --- | --- | --- |
+| 7.1 `window.ogb`, `remoteClient`, `localDesktopPage` | leituras em **161 arquivos de produto fora da zona do 6** (de 211; `remoteClient` 89 de 112; `localDesktopPage` 5 de 7) e os testes que montam a ponte (216 arquivos de teste citam `ogb`) | — | os 50 dentro da zona; `ogb.d.ts`, `desktop.ts`, `askResetBridge`; `remote-desktop.ts` encolhe |
+| 7.2 restos e catraca (e) | — | — | a catraca (e) só existe depois do 6.10; o 7-A diminui a lista antes, sem depender dela |
+| 7.3 `scopes` fora do fio | — | **B**: `routes/identity-me.ts:41`, `identity/session-record.ts`, `scopesForPermissions` saem no 4b.4; o cliente (`lib/session.ts:31,68,96`, `access-list`, `BrowserPanel:547`, `PeopleSection:79`, 145 arquivos citam `isOwnerOrAdmin`/`SessionState`, 17 de produto usam `useOwnerOrAdmin`) vira permissão com a tabela do 4b.4, no mesmo commit | — |
+| 7.3 telas | `src/pair/{PairPage,BrowserSignInPage}`, `CliLoginCard`, `ExtensionLoginCard` e a ligação em `App.tsx`, `main.tsx`, `PeopleSection` (`/pair`): rotas já `off`/removidas, nenhuma ponte na zona do 6 | `usePerPerson` constante (27 de produto, 6 testes; só depois do 4b.1), leituras do descritor (`selfUpdate`, `remoteSessions`, `install`, `extension`, `jobs`, tipo em `lib/session.ts:12`, depois do 4b.6) | celular (11 de 19 pontes na zona do 6: `DevicesPage`, `AddDevicePanel`, `AlwaysOnHomeSection`, `TailnetComputers`, `use-devices`, `devices.ts`, `window-prefs`…), CUA e Android do desktop (2 pontes: `ComputerPanel`, `Sidebar`), aba App (3 membros já na zona), backup (`ImportExportPage`), Tailnet |
+| 7.4 prévias e testes | prévias de recurso que já saiu e que não importam `electron/` (conferir `local-apps-`, `placed-model-`, `people-`: as duas últimas montam componentes que ficam; só saem se o componente sair) | — | `devices-`, `lend-`, `phone-relay-`, `one-home-`, `together-`, `places-`, `lives-on-`, `move-`, `cloud-work-` (já no 6.3/6.4 ou no buraco 5) |
+| 7.5 catálogo | **1.091 chaves sem nenhum uso** em `src`, `server`, `shared`, `scripts`, `electron`, `apps`, `deploy`, `docs` (1.002 sem nenhum padrão dinâmico plausível; 89 com sufixo montado por `${x}.sufixo`, que o executor revisa; 548 cobertas por 110 prefixos dinâmicos não entram; 17 só em teste/prévia), maioria resto do Cloud (`cloudBuy` 142, `cloudAccount` 57, `cloudWelcome` 54, `cloudSetup` 33, `cloudAdd` 24, `cloudSignIn` 21, `cloudIntent` 18, `cloudHome` 15), `teamMove` 19, `rail` 15, `phone` 19, `remote` 16, `devicesPage` 50 | — | 2ª varredura depois do 6 e dos outros itens do 7 (`native.*` já sai com o 6.9) |
+| 7.6 `apps/docs` | páginas de recurso que já saiu: `computers/{lend-to-your-server,local-computer,local-vm}`, `mobile/` inteira (+ `meta.json`), `getting-started/using-the-desktop-app-with-my-cloud`, `troubleshooting/google-sign-in-cloud-browser` (Cloud, resto da 13-06), `self-hosting/connected-servers` (servidores ligados; ver correção aberta da 14-29), e as frases sobre esses recursos em `computers/index`, `cloud-and-vps`, `byo-vps`, `features/*`, `security/*`, `index` | `self-hosting/*` espera o passo 5 e a 12-09 (compose sem Podman, sem lista de e-mails) | páginas que dizem o que o desktop é (`installation`, `configuration`, `quick-tour`, `first-bot`, `organisation`, `updates`, `startup-and-ports`) e `security/analytics` (acoplada ao teste `analytics-docs` que lê `electron/`, 6.10) |
+| 7.7 `docs/` | páginas de recurso que já saiu: `desktop-companion`, `ios-companion`, `ios-privacy`, `meeting-notes`, `multi-device` (a linha da tabela do `dmzbot-docs` passa a `phone-web-app.md`), e receitas cujo assunto já saiu (triagem por script e leitura, candidatas: `people`, `team-backups`, `mobile-generated-images`, `computer-wait`, `take-control`, `mcp-sign-in`; conferir uma a uma) | `docs/verification/README.md` e as duas receitas que o 4b mexe; `headless-cli`, `cli-onboarding`, `deploy-vps`, `byo-vps`, `self-hosting` esperam o passo 5 | `linux-desktop`, `desktop-library`, `org-library`, `organization-branding`, `docs/plans/local-environments*`, as 14 receitas que citam `electron/` (buraco 5), `releasing`, `ci` (6.11) |
+| 7.8 sobras | **skill dos bots `phone-connection`** (some com o bloco de `server/skill-library.test.ts`) e a tabela da `dmzbot-docs`; charter de Integrações (celular, Tailscale, pareamento: lotes D e E já saíram e o texto está no futuro) | `skills/verify-dmz` (4b.7 tira `--local-mode`), charters de Identidade e Servidor (4b) | `windows-release` apagada no 6.7; charters de Interface e desktop e Distribuição (6.11); varredura final com `git grep -niE "modo local|loopback|pareamento|servidor local|embutid" docs/contexts/*/context.md` |
+| 7.9 tela no modo servidor | — | — | no fim, com tudo na `main` (uma passada parcial depois do 7-A6 é só de fumaça) |
+
+### PRs e ordem
+
+O plano diz "um PR por passo" para o 7; com esta divisão o passo 7 vira vários PRs, e a mudança de regra é para o `decisions.md` do Chefe. Branches `dev/2026-12-14-26-p7<id>-<slug>`, cada uma da `main` do dia, aprovadas pelo Code Review do #8; o último leva os critérios de aceite e o relatório final.
+
+**Onda 1 — agora, em paralelo (pastas que não se cruzam entre si, com o 4b nem com o 6):**
+
+| PR | Conteúdo | Pastas (dono) | Prova antes e depois | Risco para quem usa |
+| --- | --- | --- | --- | --- |
+| 7-A1 | 7.5: 1.002 chaves seguras mais as 89 revisadas | `src/locales/{en,pt-br}.json`, `source-hashes.json` | lista das chaves no ledger; script de busca antes (0 usos) e depois; `pnpm i18n:check`, `src/locales/*.test.ts` (data-keys, sent-keys, native-keys, server-lines, settings/welcome/screen-words, pt-br-voice, vocabulary, command-words, credential-store-words), `pnpm build`. Sem vermelho (retirada pura) | chave montada que a busca não viu aparece crua: por isso as 89 e os 110 prefixos são revisados. Refazer a lista a cada rebase; conflito de JSON se resolve regenerando, não à mão. Vai primeiro entre os PRs de catálogo |
+| 7-A2 | o que os bots leem: sai a skill `phone-connection`, as 5 páginas de `docs/` de recursos que saíram, a tabela e o texto da `dmzbot-docs` | `skills/phone-connection`, `skills/dmzbot-docs`, `docs/{desktop-companion,ios-companion,ios-privacy,meeting-notes,multi-device}.md`, `server/skill-library.test.ts` | **vermelho/verde antes:** teste "toda página da tabela da `dmzbot-docs` existe" (verde hoje, protege a exclusão); `self-help.test`, `self-help.e2e`, `host/self-help-host.test`, `skill-dmzbot-docs.test`, `skill-library.test`, `turn-prompt-budget.test`; medir o tamanho do prompt de um turno que casa "same wi-fi" antes e depois | bot que explicava um app de celular que não existe deixa de explicá-lo; custo de turno só cai. Texto da `dmzbot-docs` não ganha frase nova além da linha de `phone-web-app.md` |
+| 7-A3 | 7.6 só das páginas de recurso que saiu | `apps/docs/` | `pnpm docs:build` (instruções próprias de `apps/docs/AGENTS.md`), nenhum link para página removida, `meta.json` e `llms` coerentes | nenhum; conteúdo que descrevia o que já não existe |
+| 7-A4 | 7.7 receitas e páginas sem dono no 4b/5/6 | `docs/verification/*.md` (menos `README` e as duas do 4b), `docs/` (as de A2 não) | `scripts/testing/verification-docs.test.ts`; lista de cada receita e o motivo no ledger | nenhum; só quem lê as receitas |
+| 7-A5 | 7.3 telas mortas livres | `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard`, `src/App.tsx`, `src/main.tsx`, `PeopleSection` (+ testes e prévia `people-` só se sobrar link) | **vermelho antes:** `/pair` no modo servidor mostra a entrada normal (hoje monta o `PairPage`); `identity/*` e `identity-root` verdes antes e depois; confirmar que `BrowserSignInPage`/`signInWithBrowserGrant` não é o login do modo servidor (se for, fica); se um teste de tela sair, sai de `JOB_TESTS` e do `ci.yml`; catracas `file-size`, `store-read`, `layer-import` | nenhum se a conferência acima passar: nada do login por e-mail e senha do modo servidor muda |
+| 7-A6a | 7.1 leituras, `src/lib`, `src/hooks`, `src/state`, `src/*.tsx` raiz (≈44 arquivos, fora da zona do 6) | essas pastas | por arquivo, o teste dele sem montar a ponte e com a ponte ausente (já é o caso da web); o que só provava o ramo do desktop sai com ele; `use-owner-or-admin` (linha 17) passa a decidir só pela sessão | `window.ogb` é indefinido no navegador, os ramos já eram inertes |
+| 7-A6b | idem, `src/components/*.tsx` planos (≈93, fora da zona) | `src/components/` (arquivos soltos) | idem | idem |
+| 7-A6c | idem, subpastas (`onboarding`, `settings`, `bot-settings`, `browser`, `keys`, `automations`, `github`, `published-apps`, `app`) | essas subpastas | idem | idem |
+
+7-A5 e 7-A6 mexem em `src/`: 7-A5 é dona de `App.tsx`, `main.tsx`, `PeopleSection` e dos arquivos que lista; 7-A6 as exclui. Cada 7-A6 trabalha por pasta, um commit por pasta, compilando; cada um recalcula a zona do 6 na hora e exclui o que a branch do 6 já tocou. O desktop de `main` perde, com 7-A6, o que dependia da ponte; a decisão de 18/12 (sem desktop) e a janela A5 já o dão por fora de uso, mas é o Chefe que confirma (pergunta 1).
+
+**Onda 2 — depois do 4b na `main` (B):**
+- 7-B1: 7.3 `scopes` fora do fio, servidor e cliente no mesmo commit, com a tabela do 4b.4 (permissão por leitor); some `access-list` por escopo e o campo em `shared/`.
+- 7-B2: `usePerPerson` constante (4b.1), leituras do descritor (4b.6, `selfUpdate`, `remoteSessions`, `install`, `extension`, `jobs`).
+- 7-B3 (se o 4b não fechar): `docs/verification/README.md` e `skills/verify-dmz` no modo único.
+
+**Onda 3 — depois do 6 na `main` (C), nesta ordem:**
+- 7-C1: 7.1 e 7.2: o que sobrou de `ogb`, `ogb.d.ts`, `desktop.ts`, `askResetBridge`, `remote-desktop.ts` encolhido, e a catraca (e) do `no-desktop-ratchet` a zero (a linha sai).
+- 7-C2: 7.3 telas (celular, CUA e Android do desktop, aba App, backup, Tailnet) com as pontes que o 6 deixar; mesmas provas.
+- 7-C3: 7.4 prévias e testes que sobraram.
+- 7-C4: 7.5 2ª varredura do catálogo.
+- 7-C5: 7.6 e 7.7 do que descreve o desktop e o que espera o passo 5.
+- 7-C6: 7.8 charters, skills e a varredura de `git grep`.
+- 7-C7: 7.9 conferência na tela (dono e pessoa, Marinho e Marfim, larga e estreita: Configurações, Computadores, onboarding, avisos, barra lateral), critérios de aceite, relatório final e linha `entregue`.
+
+### Subagentes (precisam do aceito do Chefe e de linha no `decisions.md`)
+
+Um por PR da onda 1, cada um só nas pastas da sua linha: A1 (JSON), A2 (skills, `docs/*.md` de bots, `server/skill-library.test.ts`), A3 (`apps/docs`), A4 (`docs/verification`), A5 (as telas listadas), A6a, A6b e A6c (pastas de `src/`). Cada subagente recebe a lista de arquivos que não pode tocar. Testes pela trava `/tmp/claude-0/s/588710829375/scratchpad/vaga`, `--maxWorkers=2`; A1 a A4 só rodam checks baratos (`i18n:check`, `verification-docs`, `docs:build`, os poucos testes de `server/` de A2), então só A5 e A6 disputam a trava com exec-4b0 e exec-passo-6. Dentro do limite de três executores, rodar A5 e A6a em sequência, não juntos.
+
+### Perguntas ao Chefe
+
+1. O desktop de `main` já está fora de uso (decisão 18/12 e janela A5)? Se sim, 7-A6 é A; se o desktop precisa seguir abrindo até o 6, 7-A6 passa a C.
+2. Quem leva o buraco do achado 5 (telas `cloud-send*` e as 14 receitas que citam `electron/`): proposta, o 6.
+3. Mapa dos PRs 6a a 6f da exec-passo-6 (quais commits em qual PR), para a onda 3 saber o que espera qual.
+4. Passo 7 em vários PRs: registrar no `decisions.md`.
+5. Aceito um teste permanente de chaves sem uso (hoje o `i18n:check` não pega, A8)? Custa uma varredura de ~1 min; a alternativa é só a varredura pontual do 7-A1 e do 7-C4.
+
+### O que este desenho não verificou
+
+Não rodei teste, build nem `docs:build`; a classificação das receitas (7-A4) e de cada página de `apps/docs` é por título e contagem de termos, a leitura de cada uma é da etapa 2; a zona do 6 é estimativa pelo plano, não pela branch dele (sem commits ainda).
+
+### Passo 7, desenho aceito pelo Chefe com ajustes (19/12)
+
+- Achados 1 a 3 confirmados: `SidebarPhone*`, `PhonePlus`, `phone-back` e `team-sharing.md` ficam; nenhuma página de `docs/` sai sem acertar a tabela da `dmzbot-docs`.
+- **7-A6 vira C** (conflito, não uso): 6c1 e 6c2 (exec-passo-6) mexem em `App`, `Sidebar`, `AppPages`, `DevicesPage`, `PeopleSection`, `SignInAccessCard`, `devices/*`, e a 18-08 (ditado) em `desktop.ts`, `speech.ts`, `call-capability.ts`, `CallView`, `ComposerPlusMenu`, `Composer`, `bot-panel/SettingsPage`. O 7-A6 entra depois do 6c2, junto com o 7-C1.
+- O buraco do achado 4 (telas `cloud-send*`, `lib/cloud-*` e as 14 receitas que citam `electron/`) é do 6; sai do 7-A4.
+- Mapa do 6: #150 = 6-cedo (publicado); 6c1 = 6.3; 6c2 = 6.4 + 6.5; 6.6 depois do PR 4 do 4b; 6.8 a 6.10 depois do 4b.2; 6.11 docs restantes.
+- Vários PRs no passo 7: detalhe técnico dentro do aprovado; vale ledger e relatório, não `decisions.md`.
+- Catraca permanente de chave sem uso: sim, se rodar em ~1 min, com lista fechada e revisada das chaves dinâmicas; senão varredura pontual (A1 e C4).
+- 7-A5 não toca `PeopleSection` (do 6c2); só `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard` e as ligações em `App`/`main`.
+- 7-A1 primeiro e rápido (cruza com as chaves que o 6c2 apaga). Subagentes aprovados, um por PR. Ordem de início: A1 e A2.
+
+### 7-A1 e 7-A2 prontos, locais (19/12)
+
+**7-A1** — branch `dev/2026-12-14-26-p7a1-catalogo`, commit `77af190ad6`, da `main` `0176c0995f`.
+- Saem 1.002 chaves de `en.json`, `pt-br.json` e `source-hashes.json` (as 89 com sufixo montado por `${x}.sufixo` ficam para revisão; os 548 cobertos por prefixo dinâmico e os 17 só em teste também ficam). A lista removida e o script de busca (conjunto de literais entre aspas em todos os arquivos rastreados, menos `docs/history`, `docs/changes` e `.superpowers`, mais prefixos `a.b.${}`/`"a.b." +`) estão no scratch; refazer a lista a cada rebase, não resolver conflito de JSON à mão.
+- `source-hashes.json`: só as entradas das chaves removidas saem; `--record-hashes` não serve aqui porque grava hashes ausentes e muda uma tradução que a `main` considera em dia.
+- Testes que só provavam texto morto do Cloud saíram ou perderam as chaves mortas: `src/locales/trial-days.test.ts` (as cinco chaves de "dias de teste" eram do Cloud; todas sem uso), três ponteiros de `vocabulary.test.ts` (`cloudAccount.*`), um de `computer.routines.offWarning`, e quatro prefixos sem chave em `everyday-words.test.ts`.
+- Verde: `pnpm i18n:check` (12.690 chaves), `vitest src/locales` (19 arquivos, 64 testes), `pnpm typecheck`.
+- Risco: chave montada em tempo de execução que a busca não viu apareceria crua. O typecheck cobre os `t("…")` tipados; a limitação é de quem monta a chave sem prefixo literal.
+
+**7-A2** — branch `dev/2026-12-14-26-p7a2-bots-leem`, commit abaixo, da mesma `main`.
+- Saem a skill embutida `phone-connection` (dependia de uma linha "Phone link:" que nenhum código emite) e as páginas `docs/{ios-companion,ios-privacy,meeting-notes,multi-device}.md`.
+- **`docs/desktop-companion.md` fica**: o `README.md` a linka (6.11 reescreve o README; some com ele).
+- `docs/phone-web-app.md` reescrita para o modo servidor (abrir o link HTTPS e entrar com a conta; sem pareamento nem Tailscale). A linha da tabela da `dmzbot-docs` que ia para `multi-device.md` vai para `phone-web-app.md`; os termos de gatilho da skill ficam.
+- Vermelhos antes (dois, vistos na primeira rodada, com a skill e a página ainda presentes): `skill-library.test.ts` "no bundled skill teaches the retired phone app" e `skill-dmzbot-docs.test.ts` "sends questions about more than one device to the web-app page". Verdes depois. A tabela já era checada por "toda página citada existe".
+- Verde: `skill-dmzbot-docs`, `self-help`, `self-help.e2e`, `host/self-help-host`, `app-settings/self-help`, `turn-prompt-budget`. Seis falhas em `skill-library.test.ts` "renaming a library skill" são da `main` (mesmas seis sem a mudança; a VM roda como root e os testes dependem de permissão de arquivo): fora do escopo, não tocadas.
+- Para os bots: a pergunta sobre celular que antes montava a skill morta ("same wi-fi", "on cellular", "phone won't connect") deixa de montar instruções; custo de turno só cai. A resposta sobre "meus bots no celular ou em outro computador" passa a ser a verdade do modo servidor.
+
+## Passo 6, desenho atualizado e 6-cedo (19/12, exec-passo-6)
+
+- **6.2 passa ao 4b.2** (exec-4b0, confirmado pelo Chefe): `server/browser/pane/`, `cookies/requests.ts`, trechos de `host/browser.ts` e `engines.ts`, casos de `cookies.test` e `import-flow.test`. Ao passo 6 sobra conferir que `electron-import-ratchet` baixa `browser-pane-wire.mjs` e apagar `electron/`.
+- **6.1** (mover `launch-probes` e `server-address`) espera o 4b.2. **6.6** (`ci.yml`, `ci-scope`, `docs/ci.md`) espera o PR do 4b.8. **6.8 a 6.10** esperam o 4b.2 e o 6.6.
+- **PR "6-cedo"**: c2 `7bdd2e8c76` (release sem o job `windows`; saem `package-win`, `package-linux`, `windows-defender-check`, `browser-vendor-windows` e `shared-terminal-smoke` (workflows), `scripts/defender-check-win.mjs` e a skill `windows-release`) e c1 `22f915e0a7` (linha 60 do AGENTS.md, ADRs 0001, 0005, 0007, 0008, 0009, 0012, 0016, charters, `docs/releasing.md`, SECURITY, README, CONTRIBUTING).
+- Vermelho visto antes do c2 (`scripts/ci-workflow.test.ts`): os jobs de `release.yml` esperados (`assemble, ci, deploy, image, prepare`) e o conjunto de arquivos do rascunho (sem `.exe`) falhavam. Verde depois: `ci-workflow` 79/79; `release-ci`, `ci-scope` e `docker-image` verdes; `verification-docs` 6/6. O piso de ações fixadas por SHA caiu de 90 para 80 (86 hoje, sem os cinco workflows).
+- O rascunho agora leva o pacote de provisionamento, a assinatura e `SHA256SUMS.txt`; o job `deploy` fica.
+- Fica para o 6.6 e o 6.11: `docs/ci.md`, `pull-requests.md`, itens de CI no CONTRIBUTING, charter Interface e desktop (corpo), README (menções a `docs/desktop-companion.md`, `linux-desktop.md`).
+
+## Passo 5, desenho aceito
+
+Desenho de 18/12 (etapa 1, só leitura), aceito pelo Chefe no mesmo dia. Um PR só (`dev/2026-12-14-26-p5-cli-e-deploy`), depois do merge do passo 6 e do lote E. Subagente A: CLI (5.1); subagente B: `deploy/` e workflows (5.2 e 5.3); o 5.4 (catracas e pesos) é do executor.
+
+### CLI
+
+- **Saem (plano 5.1):** `dmzbot`/`start`/`setup`, `service`, `connect --code`, `cli-usage` clássico, `caddy*`, `custom-domain*`, `cli-reach`; `serve` perde `--lan`, `--tailscale`, `--domain` e `--no-pair`.
+- **Saem (decisão `#cli-e-avisos-do-chief`):** `login`, `logout`, `use`, `servers`, `saved-servers.ts`, `token create|list|revoke` (a mensagem aponta "Minha conta", que já cria, lista e revoga por `/api/identity/me/tokens`), `connect` inteiro. O 403 de `headless/client.ts` e os avisos do `doctor` apontam "Minha conta".
+- **Saem pelo lote E, 4a.8 e 4b.4:** `pair`, `sessions`/`devices`, `access`, `fleet`, `account status`, `service --sentinel`. O `status` clássico já é inalcançável (o headless vence em `routeCli`).
+- **Mudam:** `serve` enxuto (`--port`, `--data-dir`, `--label`, `--public-url` https), para `dev:server` e as sondas; `doctor` sem texto de loopback, escopo e login, e com o fallback de contagem 401/403 do contêiner.
+- **Ficam:** `owner create|recover`, `identity audit verify`, `identity sessions revoke --all`, `config backups|restore`, `sentinel`, `browser install|status`, `doctor` (`--host`, `--data`), `status`, `bots`, `threads`, `computers`, `channels`, `models`, `messages`, `send`, `send-channel`, `run`, `wait`, `interrupt`, `new-bot`, `new-channel`, `set-model`, `edit`, `export`, `events`, `engine`, `mcp`, `help`, `--version`; `whoami` só com token (`DMZBOT_TOKEN` ou `--token-file`); `team apply|export --as` (2026-12-17-42) sem mudança, só ajuda e teste.
+- **Cruzamento com o 4b.5:** fica `actor:"cli"` em `identity/cli.ts` (operador no contêiner); apaga-se o `kind:"cli"` do loopback (`AdminActor`), se o 4b.5 ainda não o tirou; `cli.ts:434` vai com `access`.
+
+### deploy/ e scripts
+
+- **Saem (5.2):** `deploy/podman/`, `deploy/local/`, `compose.yaml` da raiz, `deploy/e2e/podman.sh`, `podman-service.yml`, o ramo Podman do `update.sh` (`podman_compose`) e os testes `deploy-update-podman` e `podman-installer`; a linha `DMZ_MODE: server` do `docker-compose.yml`, do `install.sh` e do `update.sh` e o teste que a afirma; a lista de e-mails, `access add` e o texto de pareamento do instalador.
+- **Saem (5.3):** `npm-package.yml`, `scripts/build-npm-package.mjs`, `deploy/update-npm.sh`, `deploy/e2e/update-npm.sh`, `update-npm.test` e o script `pair` do `package.json`.
+- **Já saem em outro passo:** `deploy/e2e/ssh-install*.mjs` e `own-server-link-ssh` (6.8); Tailscale do `scripts/doctor.mjs` (depende do 6, que tira `electron/tailnet.mjs`).
+- **Ficam (produção):** `docker-compose.yml`, `caddy/`, `install.sh`, `update.sh`, `update-runner.sh`, `backup.sh`, `restore.sh`, `box/`, `lib/*.sh`, `e2e/{run,update,signing}`, o `Dockerfile` e o wrapper `dmzbot` do contêiner.
+
+### Provas
+
+- **Vermelho primeiro:** `cli-program.test.ts` e `cli.test.ts` (comandos retirados dão "unknown command"; `serve` recusa as flags; a mensagem de token aponta "Minha conta"); `DMZ_MODE` com qualquer valor é recusado (4b.1).
+- **Verde (nada se perde):** `team-operator`, `team-apply`, `headless-cli.e2e` (o caso "teammate hangs" já falha na `main`), `doctor`, `host-doctor`, `identity/cli`, `config-cli`, `deploy-update`, `deploy-e2e`, `deploy-package`, `deploy-backup`, `deploy-caddyfile`, `deploy-verify`, `update-runner`, `server-installer`.
+- **Fumaça na fixture do modo servidor:** `team export --as`, `doctor` e `owner create` pelo contêiner falso.
+- **Gate:** lint, typecheck, `build:server`, `test:packaged-server`, `docker build` focado e `docker-image.test`; catracas e `vitest-shard-weights.json` no 5.4.
+
+### Decisões do Chefe (18/12)
+
+`browser` e `sentinel` ficam; `connect` sai inteiro e `whoami` fica só com token; `serve` fica enxuto; `actor:"cli"` fica em `identity/cli.ts`.
+
+### Atualização do desenho (18/12, depois do reinício)
+
+- **`bots pause`, `bots resume` e `stop --all` ficam** no CLI, com a credencial de operador da 2026-12-17-42 (só dentro do contêiner, `--as` obrigatório). Decisão do usuário: `decisions.md#pausar-e-parar-pelo-cli-com-operador`. O código entra no 4b.5, não no passo 5; o passo 5 só ajusta o texto de ajuda e a documentação do CLI (`docs/headless-cli.md`). Isso corrige a lista "Ficam" acima, que os dava como verbos com token.
+- **`new-bot --section` (achado da exec-lote-e):** com token responde "section is an admin's to set". Desenho: o CLI recusa a flag antes de chamar o servidor, com mensagem que aponta a tela (Barra lateral, seções). Não ampliar o caminho do operador: é caminho privilegiado, e a 17-42 o limita a `team apply|export`. Se o Chefe preferir cobrir pelo operador, é código do 4b.5, não do passo 5. Teste vermelho em `headless/commands`/`args`: `new-bot X --section S` sai com 2 (uso) e a mensagem, sem requisição.
+- **Prova de ponta a ponta `send` + `wait` (achado da exec-lote-e):** hoje só o `send` está em `identity/headless-cli-send.e2e`. O passo 5 acrescenta o `wait` a esse e2e, com o bot de apoio e o motor falso: `send` com `--send-id`, depois `wait` até o fim do turno, exit 0 e resposta lida. Vale antes e depois da retirada (prova de que `run`/`wait` seguem iguais). Sem teste novo de produto; só cobertura.
+- **Aceito pelo Chefe (18/12):** os três itens acima. A mensagem da recusa de `new-bot --section` diz também que `team apply` (operador) cria bots em seções em lote. A âncora `pausar-e-parar-pelo-cli-com-operador` entra na `main` com o PR do ci-telas, depois do #143.
+
+### Passo 5, PR pequeno antecipado (19/12)
+
+- **`new-bot --section|--team` com token:** o servidor responde 403 (`"section" is an admin's to set`, texto, sem chave de erro). O CLI deixa a requisição ir e traduz a recusa: código 2, mensagem que aponta a barra lateral e `team apply --as`. Teste vermelho antes em `server/headless/commands.test.ts` (resposta simulada) e prova com servidor real em `identity/headless-cli-send.e2e` (nenhum bot criado).
+- **`new-channel --team` com token:** o servidor **não recusa** (conferido com servidor real: sai 0 e a sala é criada). Não há o que traduzir; a tradução em `new-channel` foi tirada (código que não dispara), a pedido do Chefe. Diverge do pedido inicial, que previa a recusa também para salas.
+- **`send` + `wait`:** caso novo em `identity/headless-cli-send.e2e` com motor falso roteirizado: `send --send-id`, `wait --for turn` sai 0, a resposta do bot é lida. Sem mudança de produto.
+- **Verde:** `commands.test`, `args.test`, `main.test`, o e2e, `ci-scope.test` e `duration-sequencer.test`, lint e typecheck. `vitest-shard-weights.json` só lista arquivos pesados (um teste de unidade novo não entra); nenhuma entrada nova.

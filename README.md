@@ -10,7 +10,6 @@ Talk to them like contacts. Watch them work. Approve what matters.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![Electron](https://img.shields.io/badge/Electron-macOS%20%C2%B7%20Windows%20%C2%B7%20Ubuntu-2B2E3A?logo=electron&logoColor=9FEAF9)
 ![Agents](https://img.shields.io/badge/agents-Claude%20·%20Codex-d97757)
 [![Release](https://img.shields.io/github/v/release/XxxPhEnOmxxX/DmzBot?label=release&color=1084fe&cacheSeconds=300)](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest)
 
@@ -168,7 +167,6 @@ follow the conversation · screenshots of the bot's work folded into the transcr
 ![Claude](https://img.shields.io/badge/Claude-d97757?logo=claude&logoColor=white)
 ![Codex](https://img.shields.io/badge/Codex-000000)
 ![Grok Build](https://img.shields.io/badge/Grok%20Build-000000?logo=x&logoColor=white)
-![Electron](https://img.shields.io/badge/Electron-2B2E3A?logo=electron&logoColor=9FEAF9)
 ![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
 ![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-0F172A?logo=tailwindcss&logoColor=38BDF8)
@@ -184,7 +182,6 @@ follow the conversation · screenshots of the bot's work folded into the transcr
 | Service | Purpose |
 |---|---|
 | **Claude · Codex · Grok Build** | The agents behind every bot: Claude and Codex through their local CLIs, Grok Build through its SDK, which ships with the app |
-| **Electron** | Desktop shells for macOS, Windows, and Ubuntu |
 | **React + Vite + Tailwind CSS** | The chat app UI and its build |
 | **Boat** ([boat.dev](https://boat.dev)) | Each bot's cloud computer · our sponsor |
 | **Composio** | Connected apps — Gmail, Slack, GitHub, and more |
@@ -227,7 +224,6 @@ flowchart LR
 | API | `server/index.ts` | Bots, turns, approvals, model catalog, computer lifecycle, connectors, config — HTTP + SSE. |
 | Voice | `server/tts/` | ElevenLabs, Fish Audio, Grok (xAI), built-in Mac voices, or local Chatterbox. Cloud keys stay on the harness; markdown is rewritten into something worth hearing before it is spoken. |
 | App | `src/` | The chat shell. Server-backed store, one reducer, zero client-side transports. |
-| Desktop | `electron/` | macOS, Windows, and Ubuntu shells with an embedded harness and platform capabilities; Apple speech stays macOS-only, Ubuntu Xorg has opt-in local control, and Wayland remains fail-closed. |
 
 ### Orchestrate DmzBot over MCP
 
@@ -254,18 +250,7 @@ See [Run DmzBot from scripts and CI](docs/headless-cli.md).
 
 ## Quick start
 
-The [latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest) includes a Windows installer with the harness server embedded.
-
-| Platform | Download | Install |
-|---|---|---|
-| **Windows** (x64) | [DmzBot-setup.exe](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-setup.exe) | Run the per-user installer. Administrator rights are not required. |
-
-macOS and Linux do not have published desktop builds. Run DmzBot from source using **From source** below. For Linux packaging and troubleshooting, see the [Ubuntu Desktop guide](docs/linux-desktop.md).
-
-The installer is unsigned, so Windows SmartScreen may show “Unknown publisher.” Verify the download came from the DmzBot releases page before choosing **More info → Run anyway**. The app installs to `%LOCALAPPDATA%\Programs\DmzBot` by default. Keep it in the recorded install folder so subsequent installs update that copy.
-
-Any desktop build can also open the bots of another Windows, macOS, or Ubuntu computer over Tailscale; see [open one computer's bots from another computer](docs/desktop-companion.md).
-
+There is no desktop or phone app: the product is the server with the web interface (change 2026-12-14-26, step 6). The [latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest) carries the provisioning package for a company's VM, its signature and `SHA256SUMS.txt`; see [Releasing](docs/releasing.md).
 
 **From source:**
 
@@ -275,20 +260,11 @@ pnpm install
 
 pnpm dev:server    # harness server → 127.0.0.1:8799
 pnpm dev           # app → http://127.0.0.1:5199
-pnpm dev:desktop   # Electron shell; keep the two commands above running
 ```
 
 Requirements: **macOS, Windows, or Ubuntu 24.04 x64**, **Node 24+**, **pnpm**, and at least one engine: an agent CLI — [`claude`](https://claude.com/claude-code) or
 [`codex`](https://github.com/openai/codex) — installed and logged in, or Grok Build, which ships with the app and
 signs in from it. They appear in the model picker automatically.
-
-Package the desktop application:
-
-```sh
-pnpm package:mac      # macOS: DMG + ZIP; requires Swift/Xcode tools
-pnpm package:win      # Windows: installer + ZIP
-pnpm package:linux    # Linux x64: .deb + .rpm + AppImage + verified CUA runtime
-```
 
 ### Desktop capability status
 
@@ -336,9 +312,6 @@ its trial, and using a cloud computer may incur charges.
 pnpm typecheck     # app + server
 pnpm test          # unit, driver, API, and desktop capability tests
 pnpm build         # typecheck + production build
-pnpm check:electron # syntax-check Electron main/preload files
-pnpm package:win   # Windows installer + zip → release/
-pnpm package:linux # Linux x64 .deb + .rpm + AppImage → release/
 ```
 
 ### Triggers: schedules and webhooks
