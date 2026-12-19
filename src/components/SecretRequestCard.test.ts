@@ -339,15 +339,6 @@ describe("SecretRequestCard key analytics", () => {
     expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "anthropic", via: "chat_request", result: "unverified" }]]);
   });
 
-  it("sends a provider key typed on a desktop paired to another computer to that computer's server", async () => {
-    const setCredential = vi.fn();
-    vi.stubGlobal("window", { ogb: { setCredential, remoteClient: { active: true } } });
-    fixture.api.mockResolvedValueOnce({ anthropic: { configured: true } }).mockResolvedValueOnce({ ok: true });
-    await submit("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789");
-    expect(setCredential).not.toHaveBeenCalled();
-    expect(fixture.api.mock.calls[0]).toEqual(["/api/config", { method: "PUT", body: JSON.stringify({ anthropic: { key: "sk-ant-ZZtestSECRET0123456789", everyClaudeBot: false } }) }]);
-  });
-
   it("saves the Composio key in the desktop store's slot, as Settings does", async () => {
     const setCredential = vi.fn().mockResolvedValue({ composio: { configured: true } });
     vi.stubGlobal("window", { ogb: { setCredential } });

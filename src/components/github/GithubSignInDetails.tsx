@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 
 import type { GithubSignInStatus } from "../../../shared/github-sign-in";
-import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { copyText, COPY_FEEDBACK_MS } from "@/lib/copy-text";
 import {
@@ -83,14 +82,6 @@ function DeviceCode({ status }: { status: Extract<GithubSignInStatus, { state: "
       reset.current = setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     });
   };
-  const open = (event: MouseEvent<HTMLAnchorElement>) => {
-    copy();
-    // The desktop app hands links to the person's browser; a browser or the phone's web view follows the link itself.
-    if (window.ogb && url) {
-      event.preventDefault();
-      void openExternalLink(url);
-    }
-  };
   const expires = new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit" }).format(new Date(status.expiresAt));
   return (
     <div data-github-device-code className="mt-1 flex flex-col gap-2">
@@ -110,7 +101,7 @@ function DeviceCode({ status }: { status: Extract<GithubSignInStatus, { state: "
       </div>
       {url && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <a data-github-open href={url} target="_blank" rel="noopener noreferrer" onClick={open} className={cn(GITHUB_PRIMARY, "gap-1.5")}>
+          <a data-github-open href={url} target="_blank" rel="noopener noreferrer" onClick={copy} className={cn(GITHUB_PRIMARY, "gap-1.5")}>
             {t("githubSignIn.copyAndOpen")}
             <ExternalLink size={14} aria-hidden="true" />
           </a>
@@ -134,8 +125,7 @@ function SignedIn({ status }: { status: Extract<GithubSignInStatus, { state: "si
         {orgs.length > 0 && <> · {t("githubSignIn.orgs", { orgs: new Intl.ListFormat(intlLocale(), { style: "narrow", type: "conjunction" }).format(orgs) })}</>}
       </p>
       {status.source === "cli" && <p data-github-cli-reason className={NOTE}>{t("githubSignIn.cliReason")}</p>}
-      <a href={githubManageUrl(status.source)} target="_blank" rel="noopener noreferrer" className={LINK}
-        onClick={(event) => { if (window.ogb) { event.preventDefault(); void openExternalLink(githubManageUrl(status.source)); } }}>
+      <a href={githubManageUrl(status.source)} target="_blank" rel="noopener noreferrer" className={LINK}>
         {t("githubSignIn.manage")}
         <ExternalLink size={11} aria-hidden="true" />
       </a>
@@ -150,8 +140,7 @@ function Revoke({ source }: { source: "dmzbot" | "token" | "cli" }) {
   return (
     <p data-github-revoke className={NOTE}>
       {t("githubSignIn.revokeNote")}{" "}
-      <a href={url} target="_blank" rel="noopener noreferrer" className={LINK}
-        onClick={(event) => { if (window.ogb) { event.preventDefault(); void openExternalLink(url); } }}>
+      <a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>
         {t("githubSignIn.revoke")}
         <ExternalLink size={11} aria-hidden="true" />
       </a>
@@ -196,8 +185,7 @@ function TokenForm({ view, store }: { view: GithubSignInView; store: GithubSignI
           </div>
           <p className="text-[12px] leading-4">
             <a href={GITHUB_NEW_TOKEN_URL} target="_blank" rel="noopener noreferrer"
-              className="rounded-sm font-medium text-accent-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              onClick={(event) => { if (window.ogb) { event.preventDefault(); void openExternalLink(GITHUB_NEW_TOKEN_URL); } }}>
+              className="rounded-sm font-medium text-accent-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
               {t("githubSignIn.tokenCreate")}{"\u00a0"}
               <ExternalLink size={11} aria-hidden="true" className="inline-block align-[-1px]" />
             </a>

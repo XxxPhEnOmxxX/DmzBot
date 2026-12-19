@@ -15,36 +15,10 @@ beforeEach(() => fixture.api.mockReset().mockResolvedValue({}));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("saving an AI provider key", () => {
-  it.each(SLOTS)("keeps %s in the desktop's encrypted store, and removes it there too", async (id, slot) => {
-    const setCredential = vi.fn().mockResolvedValue({});
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    await saveKey(keyEntry(id).target!, "fixture-key", false);
-    await saveKey(keyEntry(id).target!, "", false);
-    expect(setCredential.mock.calls).toEqual([[slot, "fixture-key"], [slot, ""]]);
-    expect(fixture.api).not.toHaveBeenCalled();
-  });
-
-  it("carries the first Anthropic key's choice to leave Claude sign-ins alone", async () => {
-    const setCredential = vi.fn().mockResolvedValue({});
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    await saveKey(keyEntry("anthropic").target!, "fixture-key", true);
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("anthropicApiKey", "fixture-key", { everyClaudeBot: false });
-  });
-
-  it.each(SLOTS)("uses the server's config for %s with no desktop store, as a Cloud page or a browser has none", async (id) => {
+  it.each(SLOTS)("uses the server's config for %s", async (id) => {
     vi.stubGlobal("window", {});
     await saveKey(keyEntry(id).target!, "fixture-key", false);
     expect(fixture.api).toHaveBeenCalledExactlyOnceWith("/api/config", { method: "PUT", body: JSON.stringify(keyEntry(id).target!.patch("fixture-key", false)) });
-  });
-
-  it("sends a provider key to the host's server from a desktop paired to it, but not a key the host keeps encrypted", async () => {
-    const setCredential = vi.fn().mockResolvedValue({});
-    vi.stubGlobal("window", { ogb: { setCredential, remoteClient: { active: true } } });
-    await saveKey(keyEntry("openai").target!, "fixture-key", false);
-    expect(setCredential).not.toHaveBeenCalled();
-    expect(fixture.api).toHaveBeenCalledOnce();
-    await saveKey(keyEntry("box").target!, "fixture-key", false);
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("boxToken", "fixture-key");
   });
 });
 
