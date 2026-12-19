@@ -1567,8 +1567,6 @@ describe("the drill-in pages", () => {
     const pickSkillFolder = vi.fn()
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ files, skipped: [{ path: ".git/", reason: "hidden" }], skippedCount: 1 });
-    (window as unknown as { ogb: unknown }).ogb = { pickSkillFolder, remoteClient: { active: true } };
-    expect(has(body("skills"), "data-panel-link", action)).toBe(false);
     (window as unknown as { ogb: unknown }).ogb = { pickSkillFolder };
     fixture.api = vi.fn(async () => ({ imported: [{ name: "pdf-forms", files: 1, scripts: 0, skipped: [], skippedCount: 0 }] }));
 

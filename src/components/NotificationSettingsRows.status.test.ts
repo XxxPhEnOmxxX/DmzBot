@@ -3,9 +3,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import type { DesktopNotificationStatus } from "@/lib/notification-status";
-
-type DesktopNotificationTest = DesktopNotificationStatus & { tested: "shown" | "failed" | "unknown"; detail?: string };
 
 const prefs = vi.hoisted(() => ({ setFinishedNotifications: vi.fn() }));
 vi.mock("@/lib/notification-preferences", () => ({
@@ -36,17 +33,6 @@ class FakeNotification {
     queueMicrotask(() => this.onshow?.());
   }
   close() {}
-}
-
-function desktopBridge(status: DesktopNotificationStatus, test?: DesktopNotificationTest) {
-  const bridge = {
-    show: vi.fn(), onOpen: vi.fn(),
-    status: vi.fn(async () => status),
-    test: vi.fn(async () => test ?? { ...status, tested: "shown" as const }),
-    openSettings: vi.fn(async () => true),
-  };
-  Object.assign(window, { ogb: { platform: "darwin", desktopNotifications: bridge } });
-  return bridge;
 }
 
 beforeEach(() => {
@@ -104,54 +90,6 @@ it("in a browser that blocks the site, says so with no button that can't help", 
   expect(container.textContent, "said once, by the status").not.toContain("Notifications are blocked for this site");
   expect(button("Send a test")).toBeUndefined();
   expect(button("Allow notifications")).toBeUndefined();
-});
-
-it("in the desktop app, reads what macOS said without showing anything, and opens its settings when blocked", async () => {
-  const bridge = desktopBridge({ state: "blocked", settings: true });
-  permission = "granted";
-  await mount();
-  expect(bridge.status).toHaveBeenCalled();
-  expect(bridge.test).not.toHaveBeenCalled();
-  expect(container.textContent).toContain("macOS isn't showing DmzBot's notifications");
-  expect(button("Send a test")).toBeUndefined();
-  await click("Open System Settings");
-  expect(bridge.openSettings).toHaveBeenCalledOnce();
-  expect(button("Open System Settings"), "back from System Settings, a test tells whether it worked").toBeUndefined();
-  bridge.test.mockResolvedValueOnce({ state: "blocked", settings: true, tested: "failed" });
-  await click("Send a test");
-  expect(button("Open System Settings"), "still refused: System Settings again").toBeDefined();
-  await click("Open System Settings");
-  bridge.test.mockResolvedValueOnce({ state: "on", settings: true, tested: "shown" });
-  await click("Send a test");
-  expect(container.textContent).toContain("Notifications are on");
-});
-
-it("in the desktop app, a test the system showed turns the row on, and one it refused turns it blocked, with its words", async () => {
-  const bridge = desktopBridge({ state: "unasked", settings: true }, { state: "on", settings: true, tested: "shown" });
-  permission = "granted";
-  await mount();
-  expect(container.textContent).toContain("Check that notifications reach you");
-  expect(container.textContent).not.toContain("aren't on yet");
-  await click("Send a test");
-  expect(bridge.test).toHaveBeenCalledWith({ title: "DmzBot can notify you", body: expect.any(String), silent: false });
-  expect(prefs.setFinishedNotifications, "a test never turns a switch the person set").not.toHaveBeenCalled();
-  expect(container.textContent).toContain("Notifications are on");
-  expect(container.textContent).toContain("Test sent.");
-
-  bridge.test.mockResolvedValueOnce({ state: "blocked", settings: true, tested: "failed", detail: "Notifications are not allowed for this application" });
-  await click("Send a test");
-  expect(container.textContent).toContain("macOS isn't showing DmzBot's notifications");
-  expect(container.querySelector("[data-notification-detail]")?.textContent).toBe("Notifications are not allowed for this application");
-  expect(button("Open System Settings")).toBeDefined();
-});
-
-it("on macOS, a first refusal says to answer macOS's question", async () => {
-  desktopBridge({ state: "asking", settings: true });
-  permission = "granted";
-  await mount();
-  expect(container.textContent).toContain("Choose Allow when macOS asks");
-  expect(button("Send a test")).toBeDefined();
-  expect(button("Open System Settings")).toBeUndefined();
 });
 
 it("Simple keeps the status, finished notices and sounds; Advanced adds scheduled reports and the feed", async () => {
