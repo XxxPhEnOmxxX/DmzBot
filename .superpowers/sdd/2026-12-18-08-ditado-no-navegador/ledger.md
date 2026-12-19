@@ -20,3 +20,8 @@ Trilha: ajuste. Aprovação: [decisions.md#ditado-no-navegador](../../../docs/ch
 3. feat(interface): mensagens de microfone e permissão, locales
 4. docs: charter e `docs/verification/dictation.md`
 Restrições: `server/index.ts` ≤ 14505 linhas e saldo ≤ 0 contra a main; e2e novo em `RENDERER_TESTS_ELSEWHERE`.
+
+## Etapa 2 (2026-12-19)
+- `hearing` sai de `hearingReady(cfg)` (`server/tts/hearing.ts`), a mesma escolha de credencial que a rota de transcrição usa; entra em `configStatus()` sem linha nova em `server/index.ts`. `configForAccess` não mudou: o membro recebe o booleano pelo `withoutKeyHints`.
+- Navegador: `src/lib/listening.ts` (`browserCanRecord`, `serverHears`); `desktop.ts` só troca a fonte de `dictation.available` (motivo `microphone-unavailable`); `live-call-media.ts` reconhece o navegador pelo rótulo `Browser`, para a chamada ao vivo continuar `web`.
+- `scripts/testing/dictation.e2e.test.ts` fica fora de `RENDERER_TESTS_ELSEWHERE`: o `ci-scope.test.ts` só lê o grafo de `server/`, `shared/`, `packages/` e `evals/` e rejeita a entrada ("for nothing").
