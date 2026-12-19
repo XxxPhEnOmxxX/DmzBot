@@ -1487,3 +1487,7 @@ No navegador `window.ogb` é indefinido: `settings-context.ts:26-30` dá `deskto
 ### Buraco entre o 6 e o 7 (exec-passo-7)
 
 `AccountMove`, `CloudSendStrip`, `CloudKeepHere`, `MoveToMyCloud`, `MoveBack`, `MoveToPlace`, `PlaceGroups`, `TwoPlacesCard`, `LivesOn`, `DeviceMoveBots` e `src/lib/cloud-*` importam `electron/cloud-send*` e o plano não os nomeava; entram no 6c1 ou no 6c2 com a mesma prova de "não aparece no modo servidor". As 14 receitas de `docs/verification` que citam `electron/` saem no PR do 6.9. O 7-A5 apaga `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard`; `PeopleSection` fica para o 6c2. O 7-A1 apaga cerca de mil chaves do catálogo: quem entrar depois junta os JSON.
+
+### Reposição pedida pelo Chefe para o 6.8 a 6.10 (19/12)
+
+`scripts/testing/sidebar-attention-*` provavam a geometria do popover de atenção da barra lateral, que existe na web. Ao apagá-los, a prova volta como teste de tela (`DMZ_UI_E2E`, que o `ui-smoke` roda no CI): o popover abre dentro da janela, larga e estreita (390 px), no modo servidor. Fica como tarefa do 6.8, antes de apagar os `sidebar-attention-*`.
