@@ -54,7 +54,7 @@ audit verify` confirms the chain.
 The same server is covered in tests that boot it for real:
 
 ```sh
-pnpm exec vitest run server/identity/routes.e2e.test.ts server/identity/server-mode.e2e.test.ts server/identity/authorization.e2e.test.ts server/identity/per-person.e2e.test.ts scripts/testing/browser-identity.e2e.test.ts
+pnpm exec vitest run server/identity/routes.e2e.test.ts server/identity/server-mode.e2e.test.ts server/identity/authorization.e2e.test.ts server/identity/per-person.e2e.test.ts server/browser/cdp/s4-identity.e2e.test.ts
 ```
 
 ## Profiles walk
@@ -127,7 +127,7 @@ in the gallery `people-preview.html`.
 ## The fixture
 
 `server/identity/routes.e2e.test.ts` walks the HTTP routes with cookies, and
-`scripts/testing/browser-identity.e2e.test.ts` opens the served pages in a
+`server/browser/cdp/s4-identity.e2e.test.ts` opens the served pages in a
 browser. `server/testing/identity-server.ts` is the fixture they share.
 
 To drive it by hand, start an isolated server with

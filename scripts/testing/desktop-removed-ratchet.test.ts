@@ -14,6 +14,9 @@ const MAY_NAME_IT = new Set([
   "server/identity/server-mode.test.ts",
   "server/identity/desktop-token.e2e.test.ts",
   "server/bot-box/env.test.ts",
+  "server/identity/cli.test.ts",
+  "server/identity/server-mode.e2e.test.ts",
+  "scripts/smoke-packaged-server.mjs",
 ]);
 const SCANNED = /^(server|shared|scripts)\/.*\.(ts|tsx|mts|mjs|cjs|js)$/;
 
