@@ -2,7 +2,7 @@
 export type ServerPlatform = "aix" | "android" | "cygwin" | "darwin" | "freebsd" | "haiku" | "linux" | "netbsd" | "openbsd" | "sunos" | "win32";
 
 /** How an operator's server was installed. */
-export type ServerInstall = "npx" | "global" | "docker" | "source" | "podman-service";
+export type ServerInstall = "docker" | "source" | "other";
 
 /** GET /.well-known/dmzbot/environment, served without auth, and the `environment` of a POST /api/auth/pair answer:
  * a saved connection checks it still reaches the same server. */

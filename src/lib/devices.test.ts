@@ -10,7 +10,7 @@ import type { PublicPhone } from "./phones";
 
 const NOW = 1_800_000_000_000;
 const here = { name: "This computer", kind: "computer" as const, version: "0.1.180", desktop: true };
-const status = (id: string, over: Partial<ServerStatus> = {}): ServerStatus => ({ id, state: "connected", since: NOW, version: "0.1.180", behind: false, install: "npx", ...over });
+const status = (id: string, over: Partial<ServerStatus> = {}): ServerStatus => ({ id, state: "connected", since: NOW, version: "0.1.180", behind: false, install: "other", ...over });
 const phone = (id: string, name: string, over: Partial<PhoneDevice> = {}): PhoneDevice => ({ id, name, createdAt: NOW - 1e9, lastSeenAt: NOW - 3_600_000, cloudDesktopAccess: false, ...over });
 const app = (key: string, name: string, online = true): PublicPhone => ({
   key, registration: { installId: key, name, platform: "ios", appVersion: "2.4.0", timeZone: "UTC", capabilities: {} }, registeredAt: NOW - 1e9, seen: NOW - 60_000, lastUsedAt: null, online, busy: false,
@@ -36,7 +36,7 @@ describe("the device list", () => {
         { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://bots.example.com" },
         { id: "lan", kind: "remote", name: "Old PC", origin: "http://192.168.1.40:8799" },
       ]),
-      statuses: [status("mini", { behind: true, version: "0.1.170", install: "global" }), status("vps", { state: "cantReach" }), status("lan", { state: "signedOut" })],
+      statuses: [status("mini", { behind: true, version: "0.1.170", install: "other" }), status("vps", { state: "cantReach" }), status("lan", { state: "signedOut" })],
       lending: [{ id: "mini", enabled: true }, { id: "lan", enabled: false }],
     });
     expect(devices.map((device) => device.id)).toEqual(["here", "place:home", "place:mini", "place:vps", "place:lan"]);
@@ -46,7 +46,7 @@ describe("the device list", () => {
     expect(home!.address).toBeUndefined();
     expect(home!.actions.map((action) => action.type)).toEqual(["switch"]);
     expect(mini).toMatchObject({ kind: "server", route: "tailscale", status: "attention", note: "update", version: "0.1.170", address: "http://studio-mini.tail1234.ts.net:8799" });
-    expect(mini!.actions).toContainEqual({ type: "copy-update", install: "global" });
+    expect(mini!.actions).toContainEqual({ type: "copy-update", install: "other" });
     expect(vps).toMatchObject({ route: "internet", status: "offline", note: "unreachable" });
     expect(vps!.actions.map((action) => action.type)).toEqual(["switch", "retry", "copy-address", "remove"]);
     expect(lan).toMatchObject({ route: "local", status: "attention", note: "signed-out" });
