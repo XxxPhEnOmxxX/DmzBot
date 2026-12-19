@@ -20,7 +20,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function fixture(options: { person?: string | null; guest?: boolean; refusal?: TurnOwnerRefusal } = {}) {
+function fixture(options: { person?: string | null; refusal?: TurnOwnerRefusal } = {}) {
   const root = mkdtempSync(join(tmpdir(), "theme-tool-"));
   dirs.push(root);
   const dataDir = join(root, "data");
@@ -52,7 +52,7 @@ function fixture(options: { person?: string | null; guest?: boolean; refusal?: T
   const person = options.person === undefined ? "owner" : options.person;
   const host = createAppSettings({
     store: store as never, dataDir, entries: [],
-    turnOwner: () => (options.refusal ? null : "owner"), ownerRefusal: () => options.refusal ?? null, guestDriven: () => options.guest === true,
+    turnOwner: () => (options.refusal ? null : "owner"), ownerRefusal: () => options.refusal ?? null,
     requestCredential: async () => ({ status: 500, body: {} }), connectorThread: () => null, language: () => undefined,
     themes: createThemeTool({
       store: themes, person: () => person, changed: (who, skin) => changed.push({ person: who, ...(skin ? { skin } : {}) }),
@@ -83,7 +83,6 @@ describe("app_settings theme actions", () => {
     expect(body.builtIn).toContain("midnight");
     expect(body.guide).toContain('[data-look="composer"]');
     expect((await fixture({ person: null }).call({ action: "theme" })).status).toBe(403);
-    expect((await fixture({ guest: true }).call({ action: "set_theme", id: "midnight" })).status).toBe(403);
   });
 
   it("says why the owner's own chat was refused, as other settings do, and keeps the general words where each person has a theme", async () => {
@@ -217,7 +216,6 @@ describe("app_settings theme actions", () => {
     expect((await call({ action: "undo_theme", steps: 99 })).status).toBe(400);
     expect((await fixture().call({ action: "undo_theme" })).status).toBe(400);
     expect((await fixture({ person: null }).call({ action: "undo_theme" })).status).toBe(403);
-    expect((await fixture({ guest: true }).call({ action: "theme_history" })).status).toBe(403);
   });
 
   it("goes back to the default look with none, and that is a change undo goes back on", async () => {

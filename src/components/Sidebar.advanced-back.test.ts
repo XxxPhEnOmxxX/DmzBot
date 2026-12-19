@@ -12,7 +12,6 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true }));
 
 // What the one-time cleanup left: the record that this browser was on Advanced, no mode key, no threads choice.
 const stored = new Map<string, string>([["dmz-new-look", "seen"], ["dmz-skin", "midnight"]]);

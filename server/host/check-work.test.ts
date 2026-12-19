@@ -18,7 +18,7 @@ const CHAPTER = `The door opened. "Hello," she said. ${"She crossed the harbour 
 
 /** One bot that answered the person, a checker, and engines that answer from a script, on a clock the test moves. */
 function fixture(options: { checkWork?: CheckWorkBot["checkWork"]; checkerReplies?: Reply[]; fixes?: Reply[]; answer?: string; request?: string; typed?: boolean;
-  saved?: Array<{ botId: string; threadId: string; answer: string }>; attached?: boolean; copies?: boolean; excluded?: "guest" | "outside" | "asking" } = {}) {
+  saved?: Array<{ botId: string; threadId: string; answer: string }>; attached?: boolean; copies?: boolean; excluded?: "outside" | "asking" } = {}) {
   const excluded = options.excluded;
   let ids = 0, clock = 0;
   const id = () => `m${++ids}`;
@@ -68,7 +68,7 @@ function fixture(options: { checkWork?: CheckWorkBot["checkWork"]; checkerReplie
     changed: (botId) => changed.push(botId),
     saved: { read: () => saved, write: (list) => { saved = list; } },
     turn: { ownChat: () => true, internal: () => false, unattended: () => false, routine: () => false, awaitingTeammates: () => false, stopped: () => false,
-      guest: () => excluded === "guest", outside: () => excluded === "outside", asking: () => excluded === "asking" },
+      outside: () => excluded === "outside", asking: () => excluded === "asking" },
     folder: (place) => { if (!options.copies) return null; const root = join(TEMP, place.threadId + Math.random().toString(36).slice(2)); mkdirSync(root, { recursive: true }); return root; },
     now: () => clock,
     timer: (run, ms) => { const timer = { at: clock + ms, run, off: false }; timers.push(timer); return () => { timer.off = true; }; },
@@ -122,7 +122,7 @@ describe("check before done", () => {
     expect(await fixture({ answer: "Attached.", attached: true }).start()).toBe(true);
   });
 
-  it.each(["guest", "outside", "asking"] as const)("never checks a turn a %s drove or that ends waiting on the person", async (excluded) => {
+  it.each(["outside", "asking"] as const)("never checks a turn a %s drove or that ends waiting on the person", async (excluded) => {
     const f = fixture({ excluded });
     expect(await f.start()).toBe(false);
     expect(f.runs).toEqual([]);
