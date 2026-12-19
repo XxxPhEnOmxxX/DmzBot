@@ -6,7 +6,7 @@ import { connect as tcpConnect, createServer as createTcpServer, type AddressInf
 import type { Duplex } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runDeviceLink } from "../electron/device-link.mjs";
+import { runDeviceLink } from "./testing/device-link-client.ts";
 import { LINK_ENDED, linkPath } from "../shared/device-link-protocol.mjs";
 import { DeviceLinks, type LinkedComputer } from "./device-links.ts";
 
