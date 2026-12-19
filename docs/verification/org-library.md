@@ -76,8 +76,7 @@ checks the following:
 ## HTTP through a fixture server
 
 The server-mode fixture has no source for the shelf: the organization's catalog reached a server only through the
-desktop's relay, and the fixture's test-only routes are off on a server (2026-12-14-26, decisions.md#navegador-e-biblioteca). The
-local-mode test of this route, left with the local mode; `GET /api/org-library` still
+desktop's relay, and the fixture's test-only routes are off on a server (2026-12-14-26, decisions.md#navegador-e-biblioteca). `GET /api/org-library` still
 answers `{organization: null, packages: []}` on a server, and the importer of a library file is verified in
 [presets.md](presets.md).
 
@@ -96,8 +95,6 @@ checks:
 - "Included skills — switched on";
 - a skills-only preview with no team;
 - the provenance line, which a bot imported from a file does not get.
-
-The screen test that ran a disposable `control-dmz ui` app left with local mode (`docs/changes/decisions.md#navegador-e-biblioteca`).
 
 ## 2026-09-24: what was actually run
 
