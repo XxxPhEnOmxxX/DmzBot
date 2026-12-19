@@ -11,7 +11,6 @@ import { OwnServerLink } from "../PlaceAddSheet";
 import { PlaceConnectionCheck } from "../RemoteAccessCheck";
 import { updateCommand } from "@/lib/update-command";
 import { needOf, useBotsOn } from "./device-parts";
-import { DeviceMoveControls } from "./DeviceMoveBots";
 import { CommandRow } from "./CommandRow";
 import { kindLabel, routeList } from "./device-words";
 
@@ -162,7 +161,6 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
       })()}
       {device.usesThisComputer && !lend && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
       {lend && <LendComputerSwitch id={lend} look="setting" />}
-      {!device.here && !pairing && <DeviceMoveControls device={device} />}
       {vps && <div data-device-ssh-editor=""><VpsServerEditor serverId={vps} onRemoved={onRemoved} /></div>}
       {pairing && pairAgain?.type === "pair-again"
         ? <div ref={pairForm} data-device-pair-again="" className="flex flex-col gap-3">

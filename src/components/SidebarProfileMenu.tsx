@@ -31,7 +31,6 @@ import { accountLine } from "./settings/account-summary";
 import { usePhonePlaceState, type PhonePlaceState } from "./settings/phone-status";
 import { usePairingPlace, type PairingPlace } from "@/lib/use-pairing-place";
 import { useSettingsPlace } from "./settings/settings-place";
-import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -55,7 +54,6 @@ import { useAnnouncements } from "./announcements/use-announcements";
 import { useFeature } from "@/lib/use-feature";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import {
-  phonePairingSettingsAction,
   phonePairNowAction,
 } from "@/lib/phone-pairing";
 
@@ -303,27 +301,23 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   ];
 }
 
-/** The account button's name: the person, then whatever its dot is raised for, then the move to My Cloud while it goes.
- * A failing move and automations that need the person share one segment. */
-export function accountLabel(name: string, { automationsNeedYou, update, move = null, announcements = false }: {
-  automationsNeedYou: boolean; update: string | null; move?: AccountMoveKind | null; announcements?: boolean;
+/** The account button's name: the person, then whatever its dot is raised for. */
+export function accountLabel(name: string, { automationsNeedYou, update, announcements = false }: {
+  automationsNeedYou: boolean; update: string | null; announcements?: boolean;
 }): string {
-  const needsYou = move === "failed"
-    ? t(automationsNeedYou ? "sidebar.account.moveAndAutomationsNeedYou" : "sidebar.account.moveNeedsYou")
-    : automationsNeedYou ? t("sidebar.account.automationsNeedYou") : "";
-  return [name, needsYou, move === "sending" ? t("sidebar.account.moving") : "", update ?? "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
+  const needsYou = automationsNeedYou ? t("sidebar.account.automationsNeedYou") : "";
+  return [name, needsYou, update ?? "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
 }
 
 export type AccountDot = "danger" | "accent";
 const DOT_COLOR: Record<AccountDot, string> = { danger: "bg-danger", accent: "bg-accent" };
 
-/** The avatar's dot: red while automations, a failed update or the failing move to My Cloud need the person, or while
- * an announcement is new to them; the accent for an update; none for the move on its way or done (what it brought waits
- * in the menu). */
-export function accountDot({ automationsNeedYou, update, move, announcements = false }: {
-  automationsNeedYou: boolean; update: "failed" | "news" | null; move: AccountMoveKind | null; announcements?: boolean;
+/** The avatar's dot: red while automations or a failed update need the person, or while an announcement is new to
+ * them; the accent for an update. */
+export function accountDot({ automationsNeedYou, update, announcements = false }: {
+  automationsNeedYou: boolean; update: "failed" | "news" | null; announcements?: boolean;
 }): AccountDot | null {
-  if (automationsNeedYou || update === "failed" || move === "failed" || announcements) return "danger";
+  if (automationsNeedYou || update === "failed" || announcements) return "danger";
   return update ? "accent" : null;
 }
 
@@ -404,7 +398,6 @@ export function profileMenuItems({
   connectPhone = null,
   update,
   updateTop = null,
-  move = [],
   header,
   invite = null,
   simple,
@@ -422,8 +415,6 @@ export function profileMenuItems({
   connectPhone?: SidebarMenuItem | null;
   update: SidebarMenuItem | null;
   updateTop?: { label: string; action: string } | null;
-  /** the move to My Cloud's own rows, first of all (AccountMove) */
-  move?: SidebarMenuItem[];
   header: AccountHeader;
   /** a team's Invite people, for its Owner and Admins: under the header */
   invite?: (() => void) | null;
@@ -458,8 +449,8 @@ export function profileMenuItems({
   const out: SidebarMenuItem[] = signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }] : [];
   // Both modes end with Help, then Sign out.
   const groups = simple
-    ? [move, present(raised), present(account, inviting), present(phone, connectPhone, settings), simple.tools, present(news, support), out]
-    : [move, present(raised), present(account, inviting), present(phone, connectPhone, settings), present(news, support), out];
+    ? [present(raised), present(account, inviting), present(phone, connectPhone, settings), simple.tools, present(news, support), out]
+    : [present(raised), present(account, inviting), present(phone, connectPhone, settings), present(news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -554,14 +545,12 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   // Signed in to a company's server, the desktop's window names the account as a browser does, never "this device".
   const browser = useIdentity().status === "server" || !desktop;
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
-  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("account"), onPairPhone: pairing.server ? undefined : () => dispatch(phonePairingSettingsAction()) });
   const news = useAnnouncements();
 
   const items = profileMenuItems({
     ...(remote ? { phone: null } : accountDeviceRows(phoneState, place.name, pairing, { open: () => openSettings("phone"), pairNow: () => dispatch(phonePairNowAction()) })),
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
-    move: move.items,
     header: teamName !== null ? {
       name: teamName,
       line: [teamRole && ROLE_WORDS[teamRole] ? t(ROLE_WORDS[teamRole]) : "", name].filter(Boolean).join(" · "),
@@ -602,10 +591,10 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);
   const nameless = simple && initials === "?" ? <UserRound size={16} aria-hidden /> : undefined;
-  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, move: move.kind, announcements: newsDot });
-  const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, move: move.kind, announcements: newsDot });
-  // Advanced's full row has its own update badge: its avatar's dot is the move's and the announcements' alone.
-  const moveDot = accountDot({ automationsNeedYou: false, update: null, move: move.kind, announcements: newsDot });
+  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, announcements: newsDot });
+  const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, announcements: newsDot });
+  // Advanced's full row has its own update badge: its avatar's dot is the announcements' alone.
+  const avatarDot = accountDot({ automationsNeedYou: false, update: null, announcements: newsDot });
 
   return (
     <>
@@ -649,11 +638,10 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
           >
             <span className="relative flex shrink-0">
               <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={28} />
-              {moveDot && <span aria-hidden data-account-dot={moveDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[moveDot])} />}
+              {avatarDot && <span aria-hidden data-account-dot={avatarDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[avatarDot])} />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
-              <AccountMoveStatus kind={move.kind} place={move.place} />
             </span>
             {noteworthy && (
               <span

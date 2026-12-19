@@ -31,7 +31,6 @@ const ALLOWED = {
     "cloud-list.mjs",
     "cloud-operation.mjs",
     "cloud-rail.mjs",
-    "cloud-send-parts.mjs",
     "cloud-send.mjs",
     "company-backups.mjs",
     "computer-sharing.mjs",
