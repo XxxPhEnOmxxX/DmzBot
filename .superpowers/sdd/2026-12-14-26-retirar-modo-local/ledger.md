@@ -1545,3 +1545,20 @@ Não rodei teste, build nem `docs:build`; a classificação das receitas (7-A4) 
 - Catraca permanente de chave sem uso: sim, se rodar em ~1 min, com lista fechada e revisada das chaves dinâmicas; senão varredura pontual (A1 e C4).
 - 7-A5 não toca `PeopleSection` (do 6c2); só `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard` e as ligações em `App`/`main`.
 - 7-A1 primeiro e rápido (cruza com as chaves que o 6c2 apaga). Subagentes aprovados, um por PR. Ordem de início: A1 e A2.
+
+### 7-A1 e 7-A2 prontos, locais (19/12)
+
+**7-A1** — branch `dev/2026-12-14-26-p7a1-catalogo`, commit `77af190ad6`, da `main` `0176c0995f`.
+- Saem 1.002 chaves de `en.json`, `pt-br.json` e `source-hashes.json` (as 89 com sufixo montado por `${x}.sufixo` ficam para revisão; os 548 cobertos por prefixo dinâmico e os 17 só em teste também ficam). A lista removida e o script de busca (conjunto de literais entre aspas em todos os arquivos rastreados, menos `docs/history`, `docs/changes` e `.superpowers`, mais prefixos `a.b.${}`/`"a.b." +`) estão no scratch; refazer a lista a cada rebase, não resolver conflito de JSON à mão.
+- `source-hashes.json`: só as entradas das chaves removidas saem; `--record-hashes` não serve aqui porque grava hashes ausentes e muda uma tradução que a `main` considera em dia.
+- Testes que só provavam texto morto do Cloud saíram ou perderam as chaves mortas: `src/locales/trial-days.test.ts` (as cinco chaves de "dias de teste" eram do Cloud; todas sem uso), três ponteiros de `vocabulary.test.ts` (`cloudAccount.*`), um de `computer.routines.offWarning`, e quatro prefixos sem chave em `everyday-words.test.ts`.
+- Verde: `pnpm i18n:check` (12.690 chaves), `vitest src/locales` (19 arquivos, 64 testes), `pnpm typecheck`.
+- Risco: chave montada em tempo de execução que a busca não viu apareceria crua. O typecheck cobre os `t("…")` tipados; a limitação é de quem monta a chave sem prefixo literal.
+
+**7-A2** — branch `dev/2026-12-14-26-p7a2-bots-leem`, commit abaixo, da mesma `main`.
+- Saem a skill embutida `phone-connection` (dependia de uma linha "Phone link:" que nenhum código emite) e as páginas `docs/{ios-companion,ios-privacy,meeting-notes,multi-device}.md`.
+- **`docs/desktop-companion.md` fica**: o `README.md` a linka (6.11 reescreve o README; some com ele).
+- `docs/phone-web-app.md` reescrita para o modo servidor (abrir o link HTTPS e entrar com a conta; sem pareamento nem Tailscale). A linha da tabela da `dmzbot-docs` que ia para `multi-device.md` vai para `phone-web-app.md`; os termos de gatilho da skill ficam.
+- Vermelhos antes (dois, vistos na primeira rodada, com a skill e a página ainda presentes): `skill-library.test.ts` "no bundled skill teaches the retired phone app" e `skill-dmzbot-docs.test.ts` "sends questions about more than one device to the web-app page". Verdes depois. A tabela já era checada por "toda página citada existe".
+- Verde: `skill-dmzbot-docs`, `self-help`, `self-help.e2e`, `host/self-help-host`, `app-settings/self-help`, `turn-prompt-budget`. Seis falhas em `skill-library.test.ts` "renaming a library skill" são da `main` (mesmas seis sem a mudança; a VM roda como root e os testes dependem de permissão de arquivo): fora do escopo, não tocadas.
+- Para os bots: a pergunta sobre celular que antes montava a skill morta ("same wi-fi", "on cellular", "phone won't connect") deixa de montar instruções; custo de turno só cai. A resposta sobre "meus bots no celular ou em outro computador" passa a ser a verdade do modo servidor.
