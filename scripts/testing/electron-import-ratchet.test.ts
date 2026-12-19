@@ -9,14 +9,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const ALLOWED = {
-  server: [
-    "boat-sign-in-store.mjs",
-    "cloud-sync-rules.mjs",
-    "secure-credential-state.mjs",
-  ],
-  shared: [
-    "update-source.mjs",
-  ],
+  server: [],
+  shared: [],
   src: [
     "desktop-prefs.mjs",
     "place-reach.mjs",
