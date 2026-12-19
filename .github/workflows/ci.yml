@@ -566,6 +566,12 @@ jobs:
           DMZ_UI_E2E: "1"
           DMZ_UI_EVIDENCE_DIR: .dmz-scratch/verify-evidence
         run: pnpm exec vitest run scripts/testing/control-dmz-ui.e2e.test.ts scripts/testing/bot-tools-ui.e2e.test.ts scripts/testing/thinking-timer-ui.e2e.test.ts scripts/testing/team-share-ui.e2e.test.ts scripts/testing/browser-evidence.e2e.test.ts scripts/testing/browser-fill.e2e.test.ts scripts/testing/browser-input.e2e.test.ts scripts/testing/rich-table-composer-ui.e2e.test.ts scripts/testing/computer-panel-focus-ui.e2e.test.ts scripts/testing/mobile-code-blocks-ui.e2e.test.ts scripts/testing/inline-page-height-ui.e2e.test.ts scripts/testing/room-pages-ui.e2e.test.ts scripts/testing/room-feed-ui.e2e.test.ts
+      - name: Build the web app the web-app screen test serves
+        # scripts/testing/web-app-ui.e2e.test.ts serves dist/ and stops when it is missing. After the first step, so those
+        # tests run as before; vite build runs out of memory at Node's default heap.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm exec vite build
       - name: Drive the real renderer through control-dmz ui (the other screen tests)
         env:
           DMZ_UI_E2E: "1"

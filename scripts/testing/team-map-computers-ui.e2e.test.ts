@@ -8,6 +8,7 @@ import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
+import { previewOf } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -92,7 +93,7 @@ type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<
     await expect.poll(async () => (await screens()).length, { timeout: 20_000 }).toBe(14);
 
     // The map's composer: nothing goes out without a tag; each tagged bot gets one normal message in its own chat.
-    const api = fixtureApi(fixture.url);
+    const api = fixtureApi(previewOf(fixture));
     const said = async (text: string) => Object.fromEntries(((await api("GET", "/api/bots?messages=20")).bots as Array<{ name: string; messages: Array<{ role: string; text?: string }> }>)
       .map((bot) => [bot.name, bot.messages.filter((message) => message.role === "user" && message.text === text).length]));
     const sendButton = () => evaluate("document.querySelector('button[aria-label=\"Send to tagged bots\"]')?.disabled");

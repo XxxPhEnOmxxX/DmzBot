@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { launchUi } from "./control-dmz-ui.ts";
 import { fakeDesktopFrame } from "./fake-desktop-frame.ts";
 import { fixtureApi, type PreviewFixture } from "./preview-fixture.ts";
+import { previewOf } from "./ui-owner.ts";
 
 const MAP_TEAMS = [
   { team: "Research", bots: ["Iris", "Theo", "Mira", "Jonah"] },
@@ -122,7 +123,7 @@ export async function launchTeamComputersPreview(options: { frames?: boolean; ma
       process.stdout.write(`${JSON.stringify({ ...info, boatFixtureApi }, null, 2)}\n`, done);
       return;
     }
-    seedTeamMap({ info, auth: info.cookie ? { cookie: info.cookie } : undefined }).then(
+    seedTeamMap(previewOf(info)).then(
       (seeded) => process.stdout.write(`${JSON.stringify({ ...info, boatFixtureApi, ...seeded }, null, 2)}\n`, done),
       (error) => done(error instanceof Error ? error : new Error(String(error))),
     );
