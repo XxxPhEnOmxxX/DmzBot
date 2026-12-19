@@ -31,7 +31,7 @@ vi.mock("./Avatar", async original => ({ ...await original<typeof import("./Avat
 vi.mock("@/components/EngineLibrary", () => ({ engineReady: (instance: { snapshot: { state: string; authenticated?: boolean } }) =>
   instance.snapshot.state === "available" && instance.snapshot.authenticated !== false }));
 import { AppNotices } from "./AppNotices";
-import { launchNotice, STAR_NOTICE } from "@/lib/notices";
+import { launchNotice } from "@/lib/notices";
 import { track } from "@/lib/analytics";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_MODE_PROMPT_KEY } from "@/lib/simple-mode-prompt";
@@ -138,7 +138,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setLocale("en"); })
 
 describe("the launch announcements of the project of origin are gone", () => {
   it("no Product Hunt card, for anyone, new or returning, however many launches", async () => {
-    storage.clear(); launchCardsSeen(); storage.delete(STAR_NOTICE);
+    storage.clear(); launchCardsSeen();
     for (const bots of [structuredClone(FIRST_REPLY), []]) {
       f.state.bots = bots;
       for (const html of [await launch(), await relaunch()]) expect(html).not.toMatch(/Product Hunt|product-hunt/i);
