@@ -80,7 +80,7 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
       request.on("end", () => { sent.push(Object.fromEntries(new URLSearchParams(raw))); });
       return { type: "application/json", body: JSON.stringify(accept ? { next: accept } : { error: "Incorrect password." }) };
     });
-    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true });
     planPath = join(fixture.info.dataDir, "room-plan.json");
     expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
     for (const address of [own(), other(), ...HOSTS.map(host)]) expect((await api("POST", "/api/agent-addresses", { use: "browser", address })).status).toBe(200);

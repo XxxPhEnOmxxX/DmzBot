@@ -9,7 +9,7 @@ import { startFakeHttpMcp } from "../server/testing/fake-http-mcp-server.ts";
 
 // Node cannot import the app's table (it pulls in a PNG), so the official addresses are named here too.
 const OFFICIAL = { whop: "https://mcp.whop.com/mcp", agentcard: "https://mcp.agentcard.sh/mcp" };
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer();
 const oauth = await startFakeOAuth();
 const mcp = await startFakeHttpMcp({ acceptBearer: oauth.isValid, wwwAuthenticate: oauth.challenge,
   tools: [{ name: "list_products", inputSchema: { type: "object", properties: {} } }] });

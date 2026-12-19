@@ -31,7 +31,7 @@ const botsNow = async () => json(await cli(["bots", "--json"])).bots as any[];
 
 beforeAll(async () => {
   // The script's own token (DMZBOT_TOKEN from the fixture) against a server-mode instance; a port range of its own.
-  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true }, []);
 }, 60_000);
 
 afterAll(async () => {

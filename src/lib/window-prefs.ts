@@ -13,7 +13,6 @@ import { readFollowUpDefault, setFollowUpDefault } from "./follow-up";
 import { readAdvancedMode, setAdvancedMode } from "./interface-mode";
 import { finishedNotificationsEnabled, notificationFeedEnabled, notificationSoundsEnabled, setFinishedNotifications, setNotificationFeed, setNotificationSounds } from "./notification-preferences";
 import { requestNotificationPermission } from "./notify";
-import { choosePlaceColor } from "./place-look";
 import { readSendKey, setSendKey } from "./send-key";
 import { loadPinnedCircles, loadSidebarToolsLayout, loadUniversalPins, setPinnedCircles, setSidebarToolsLayout, setUniversalPins } from "./sidebar-preferences";
 import { applySkinChoice, readSkinChoice } from "./skins";
@@ -70,14 +69,8 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
     write: (on) => ogb()?.rail?.setHidden?.(!on),
   },
   "appearance.windowFrame": { read: async () => (await ogb()?.windowFrame?.state())?.on, write: (on) => ogb()?.windowFrame?.set(on) },
-  "appearance.sidebarColor": {
-    read: async () => {
-      const workspaces = ogb()?.remoteClient?.active ? undefined : ogb()?.workspaces;
-      const look = await workspaces?.look?.();
-      return look?.change ? look.swatch ?? "none" : undefined;
-    },
-    write: (swatch) => choosePlaceColor(swatch === "none" ? null : swatch),
-  },
+  // The colour of a place belongs to the desktop app, which is gone: nothing here reads or changes it.
+  "appearance.sidebarColor": { read: () => undefined, write: () => undefined },
   "general.followUp": { read: () => readFollowUpDefault(), write: (choice) => setFollowUpDefault(choice) },
   "general.finishedNotifications": {
     read: () => finishedNotificationsEnabled(),

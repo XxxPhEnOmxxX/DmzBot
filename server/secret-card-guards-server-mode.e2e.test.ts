@@ -10,7 +10,7 @@ let fixture: VerificationServer | undefined;
 afterEach(async () => { await fixture?.close(); fixture = undefined; });
 
 it("never answers 409 for a credential being saved when tasks, channels and their members change", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const api = async (method: string, path: string, body?: unknown) => {
     const result = await fixture!.api!(method, path, body);
     expect(result.status, `${method} ${path}: ${JSON.stringify(result.body).slice(0, 300)}`).toBeLessThan(300);

@@ -29,7 +29,7 @@ it("launches on another port when a stranger's DmzBot already answers on the one
   const { port } = stranger.address() as { port: number };
   taken.port = port;
   try {
-    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env);
     try {
       expect(new URL(fixture.info.url).port).not.toBe(String(port));
       expect((await fixture.api!("GET", "/api/bots?messages=0")).status).toBe(200);

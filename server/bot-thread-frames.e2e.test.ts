@@ -9,7 +9,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 // A person's stream is narrowed to what they may see and keeps whole frames even when it asks for `frames=thread`
 // (server/index.ts, threadFramesFor), so in server mode nobody gets the thread frame alone.
 it("sends the whole bot to a person's stream, asked for thread frames or not, and saves the turn's bookkeeping together", async () => {
-  const fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, []);
   const { url, dataDir } = fixture.info;
   const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {

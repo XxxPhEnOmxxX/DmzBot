@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 let ui: MountedPreview | undefined;
 try {
   for (const name of ["Sidebar Atlas", "Sidebar Juniper"]) {

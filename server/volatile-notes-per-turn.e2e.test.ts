@@ -9,7 +9,7 @@ import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 const LEADING = /^(?:<system-reminder>\n[\s\S]*?<\/system-reminder>\n\n)+/;
 
 it("sends the instruction reminders once, not on every turn, when nothing changed", async () => {
-  const fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, ["codex"]);
   const table: unknown[] = [];
   const control = async (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
   try {

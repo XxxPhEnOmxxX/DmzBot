@@ -8,7 +8,6 @@ import type { MascotState } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { BotAvatar } from "../Avatar";
-import { LivesOnLine } from "../LivesOn";
 import type { BotPatch } from "../bot-settings/useBotSettingsDerived";
 
 const inlineInputCls =
@@ -159,7 +158,6 @@ export function PanelHero({ bot, activeState, patch, editorOpen, onToggleEditor 
           {title}
         </button>
       )}
-      <div className="mt-1 max-w-full empty:hidden"><LivesOnLine bot={bot} /></div>
     </div>
   );
 }

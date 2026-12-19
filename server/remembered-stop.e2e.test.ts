@@ -10,7 +10,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 const SETTLED = "Your downstream room requests have settled.";
 
 it("keeps a teammate the person stopped from getting the same request back, until the person asks again", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
     session.api!(body === undefined ? "GET" : method, path, body).then((answer) => {

@@ -6,35 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import type { Message } from "@/state/store";
-import type { CompanionState } from "./PhoneSetupFlow";
 
-const f = vi.hoisted(() => ({ here: true, state: null as object | null, act: null as unknown }));
-vi.mock("@/lib/companion-bridge", () => ({ pageIsThisComputer: () => f.here }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: {} }, dispatch: () => {} }), api: async () => ({}) }));
-vi.mock("./ServerPairingCard", async () => {
-  const { createElement: h } = await import("react");
-  return { ServerPairingCard: (props: { forComputer?: boolean }) => h("div", { "data-pairing-card": props.forComputer ? "computer" : "phone" }) };
-});
-vi.mock("./PhoneSetupFlow", () => ({
-  companionBridge: () => ({}),
-  usePhoneSetupController: () => ({ state: f.state, busy: false, act: f.act, error: null }),
-  PhoneSetupFlowView: () => null,
-}));
-
 const { RichMessageRow, richRowKind } = await import("./RichMessageRow");
 
 const TEXT = "Let my other computers connect: this is turned on in DmzBot on the computer itself, in Settings → Devices, with the switch on the Private network row.";
 const message = { id: "m1", role: "bot", kind: "text", text: TEXT, settingsCard: { id: "other-computers" } } as unknown as Message;
-const off = { on: false, since: null };
-const state = (tailscale: object = off, extra: Partial<CompanionState> = {}) => ({ enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null, notices: [], routes: { wifi: off, relay: off, https: off, tailscale }, ...extra });
-
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   setLocale("en");
-  f.here = true;
-  f.state = state();
-  f.act = vi.fn(async () => null);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -56,29 +37,7 @@ describe("a settings card in chat", () => {
     expect(richRowKind(message)).toBe("widget");
   });
 
-  it("draws Let my other computers connect as a Settings row, with its switch", async () => {
-    const chat = await show();
-    const inChat = rowOf(chat)!;
-    expect(inChat).not.toBeNull();
-    expect(chat.querySelector('[data-settings-card="other-computers"][data-settings-look="simple"]')).not.toBeNull();
-    expect(chat.textContent).not.toContain(TEXT);
-    expect(inChat.textContent).toContain("Let my other computers connect");
-    expect(inChat.textContent).toContain("Needs Tailscale on both.");
-    const toggle = inChat.querySelector<HTMLButtonElement>('[data-route-row="tailscale-computers"] [role="switch"]')!;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    toggle.click();
-    expect(f.act).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the state the app has now when the row is drawn again later", async () => {
-    f.state = state({ on: true, since: 1, name: "macmini.tail1234.ts.net", computers: true }, { tailnetShare: { on: true, origin: "http://macmini.tail1234.ts.net:8799", https: false, problem: null } });
-    const chat = await show();
-    expect(chat.querySelector('[data-route-row="tailscale-computers"] [role="switch"]')!.getAttribute("aria-checked")).toBe("true");
-    expect(chat.querySelector('[data-pairing-card="computer"]')).not.toBeNull();
-  });
-
-  it("on a Cloud's page, a browser or another computer's window, says where it is set and draws no switch", async () => {
-    f.here = false;
+  it("in the browser, says where it is set and draws no switch", async () => {
     const chat = await show();
     expect(chat.querySelector("[data-settings-card-elsewhere]")!.textContent).toBe("This is set on the computer itself: open DmzBot there, then Settings → Devices → Private network → Let my other computers connect.");
     expect(chat.querySelector('[role="switch"]')).toBeNull();

@@ -16,7 +16,7 @@ import { openSse, type SseRecorder } from "./testing/sse.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("denies a never-list command a grant would have allowed, at a saved command and at Full access, and leaves a person's card alone", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   const sockets: Socket[] = [];
   let restarted: ChildProcess | undefined;
@@ -139,7 +139,7 @@ it("denies a never-list command a grant would have allowed, at a saved command a
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang" }, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_SAFETY_FLOOR: "1" },
+      env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang" }, dataDir, Number(new URL(url).port)), DMZ_SAFETY_FLOOR: "1" },
       stdio: ["ignore", log, log],
     });
     closeSync(log);

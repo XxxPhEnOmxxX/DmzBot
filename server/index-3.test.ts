@@ -13,7 +13,7 @@ import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("searches transcripts and exports a conversation", async () => {
@@ -666,7 +666,7 @@ describe("harness HTTP API", () => {
     let roomBotId = "";
     let roomId = "";
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
       fx.managedBoatCreateMode = "success";
       fx.managedBoatCreateId = "bx_parkdskt";
       expect((await isolatedApi("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);

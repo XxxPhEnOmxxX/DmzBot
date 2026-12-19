@@ -37,7 +37,7 @@ const replies = async (ok: ReturnType<typeof client>["ok"], threadId: string) =>
   ((await ok("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[]).filter((line) => line.role === "bot" && line.kind === "text").length;
 
 it("stops unattended work at a reached cap with one line each and one notice, keeps the owner's own message running, and resumes when raised", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, []);
   const { url, logPath } = fixture.info;
   const { call, ok } = client(url);
   const scout = await newBot("Scout");
@@ -131,7 +131,7 @@ it("stops unattended work at a reached cap with one line each and one notice, ke
 }, hostTimeout(300_000));
 
 it("takes a headless server's caps from the environment, and they win over the saved ones", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", DMZ_USAGE_CAP_DAILY_TOKENS: "1", DMZ_USAGE_CAP_STOPS: "unattended" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", DMZ_USAGE_CAP_DAILY_TOKENS: "1", DMZ_USAGE_CAP_STOPS: "unattended" }, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   const { ok } = client(url);
   const scout = await newBot("Scout");
@@ -146,7 +146,7 @@ it("takes a headless server's caps from the environment, and they win over the s
 }, hostTimeout(180_000));
 
 it("lets a run that already started carry on when its hand-off comes back after the cap is reached, and the owner's webhook test run", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true }, []);
   const { url, dataDir } = fixture.info;
   const { ok } = client(url);
   const pepper = await newBot("Pepper");

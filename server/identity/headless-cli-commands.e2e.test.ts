@@ -31,7 +31,7 @@ const json = (ran: Ran) => JSON.parse(ran.stdout);
 const said = (ran: Ran) => `${ran.stdout}\n${ran.stderr}`;
 
 beforeAll(async () => {
-  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, []);
   for (const [name, section] of [["QA Tester 1", "QA"], ["QA Tester 2", "QA"], ["Support Lead", "Support"]]) {
     // A department is an admin's to set, which a script token is not: the owner's session makes the bots.
     const made = await session.api!("POST", "/api/bots", { name, section });

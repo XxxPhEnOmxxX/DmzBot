@@ -49,7 +49,7 @@ const file = (name: string, text: string) => { const path = join(dir, name); wri
 const LEAD = "version: 1\nbots:\n  - name: Container Lead\n    soul: Keeps the team file honest.\n";
 
 beforeAll(async () => {
-  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, []);
   dir = mkdtempSync(join(tmpdir(), "dmz-team-container-"));
 }, 60_000);
 

@@ -26,7 +26,7 @@ const messagesSchema = z.object({ messages: z.array(z.object({ role: z.string(),
 
 /** Runs one scripted generate_speech call in a person's chat turn, and answers what the bot was told. */
 async function speakInATurn(tts: Record<string, unknown>, text: string) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env });
   const api = async (path: string, body?: unknown, method = "POST") => {
     const answered = await fixtureFetch(session.info.url + path, body === undefined ? {} : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, session.auth!);

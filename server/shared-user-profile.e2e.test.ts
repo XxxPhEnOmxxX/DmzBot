@@ -6,7 +6,7 @@ import type { WireBot } from "../shared/wire.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("persists shared user context and gives it to the person's own turns only", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const api = async <T = { profile: { name: string; email: string; aboutMe: string } }>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
     const response = await fixtureFetch(fixture.info.url + path, {

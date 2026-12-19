@@ -15,7 +15,7 @@ type Row = { id: string; parentId?: string | null; role: string; kind: string; t
 
 it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs its stuck message again once Antigravity is signed in in the app", async () => {
   const cli = nativeFixture(mkdtempSync(join(tmpdir(), "dmz-sign-in-resume-agy-")));
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   let server: ChildProcess | undefined;
   const evidence: unknown[] = [];
@@ -29,7 +29,7 @@ it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs 
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }),
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)),
       stdio: ["ignore", log, log],
     });
     closeSync(log);

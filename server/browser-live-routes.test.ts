@@ -25,7 +25,7 @@ async function call(method: string, path: string, body?: unknown, who: Who = asO
 
 describe("in server mode", () => {
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     expect((await runControlDmz(["doctor"], { env: fixture.auth!.env }) as any).ok).toBe(true);
     const created = await fixture.api!("POST", "/api/bots", { name: "Browser profile fixture" });
     expect(created.status).toBe(201);

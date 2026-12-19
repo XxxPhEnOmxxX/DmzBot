@@ -52,7 +52,7 @@ async function conversation(name: string, ...used: number[]) {
 }
 
 async function withAcpServer(run: () => Promise<void>): Promise<void> {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   auth = fixture.auth!;
   const { dataDir, logPath } = fixture.info;
   let server: ChildProcess | undefined;
@@ -75,7 +75,7 @@ async function withAcpServer(run: () => Promise<void>): Promise<void> {
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

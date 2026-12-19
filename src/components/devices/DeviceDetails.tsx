@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { BotAvatar } from "@/components/Avatar";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
@@ -6,12 +6,9 @@ import { lastSeen } from "@/lib/pairing-time";
 import type { Device, DeviceAction } from "@/lib/devices";
 import { vpsServerId } from "../../../shared/bot-computers";
 import { VpsServerEditor } from "../keys/VpsServerEditor";
-import { LendComputerSwitch } from "../LendComputerSwitch";
-import { OwnServerLink } from "../PlaceAddSheet";
 import { PlaceConnectionCheck } from "../RemoteAccessCheck";
-import { updateCommand } from "../ServerList";
+import { updateCommand } from "@/lib/update-command";
 import { needOf, useBotsOn } from "./device-parts";
-import { DeviceMoveControls } from "./DeviceMoveBots";
 import { CommandRow } from "./CommandRow";
 import { kindLabel, routeList } from "./device-words";
 
@@ -19,14 +16,12 @@ export function actionLabel(action: DeviceAction, device?: Device): string {
   switch (action.type) {
     case "switch": return t("devicesPage.action.goToBots");
     case "retry": return t("devicesPage.action.tryAgain");
-    case "pair-again": return t("servers.pairAgain");
     case "copy-address": return t("servers.copyAddress");
     case "copy-update": return t("devicesPage.action.howToUpdate");
     case "manage": return t("devicesPage.action.manage");
     case "turn-on-way": return t("devicesPage.action.turnOnWay");
     case "reconnect": return t("serverSetup.reconnect");
     case "uninstall": return t("serverSetup.uninstall");
-    case "setup-again": return action.update ? t("serverSetup.update") : t("serverSetup.setUpAgain");
     case "remove":
       return device && signOutOf(device) === action ? t("devicesPage.action.signOut") : t("remote.devices.removeShort");
   }
@@ -42,9 +37,6 @@ export const vpsOf = (device: Device): string | null => {
   const source = device.sources.find((one) => one.type === "vps");
   return source ? vpsServerId(source.id) : null;
 };
-
-/** A server saved by hand on This computer's own page: the saved id its lend switch is about. */
-const lendsHere = (device: Device) => (window.ogb?.lendComputer?.wish && device.address && device.kind !== "cloud" ? device.sources.find((source) => source.type === "place")?.id ?? null : null);
 
 export function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -113,26 +105,17 @@ function BotsDetail({ device }: { device: Device }) {
  * A device's details, open under its row: what it is, how it connects and which bots work on it; the update command when
  * it needs one; the lend switch or a server's own editor; then its other actions. Pair again opens its form right here.
  */
-export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPairing, extra }: {
+export function DeviceDetails({ device, onAction, onRemoved, now, extra }: {
   device: Device; onAction: (device: Device, action: DeviceAction) => void; onRemoved: (notice: string | null) => void; now: number;
-  /** Pair again's form is open in place of the actions. */
-  pairing: boolean;
-  onPairing: (open: boolean, connected?: boolean) => void;
   /** What only the page knows of it: more facts for the list, and its own controls (a paired phone's). */
   extra?: DeviceExtra;
 }) {
   const need = needOf(device);
   const update = device.actions.find((action) => action.type === "copy-update");
-  const pairAgain = device.actions.find((action) => action.type === "pair-again");
   const { lead, remove } = orderActions(device);
   const signOut = signOutOf(device);
   const actions = lead.filter((action) => action.type !== "copy-update");
-  const act = (chosen: Device, action: DeviceAction) => (action.type === "pair-again" ? onPairing(true) : onAction(chosen, action));
   const vps = vpsOf(device);
-  const lend = lendsHere(device);
-  const pairForm = useRef<HTMLDivElement>(null);
-  // Pair again keeps the device it is for in view: the row's own name sits right above its form.
-  useEffect(() => { if (pairing) pairForm.current?.closest("[data-device-row]")?.scrollIntoView?.({ block: "start" }); }, [pairing]);
   return (
     <div className="flex flex-col gap-4">
       <dl className="flex flex-col gap-2">
@@ -160,19 +143,11 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
           </div>
         );
       })()}
-      {device.usesThisComputer && !lend && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
-      {lend && <LendComputerSwitch id={lend} look="setting" />}
-      {!device.here && !pairing && <DeviceMoveControls device={device} />}
+      {device.usesThisComputer && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
       {vps && <div data-device-ssh-editor=""><VpsServerEditor serverId={vps} onRemoved={onRemoved} /></div>}
-      {pairing && pairAgain?.type === "pair-again"
-        ? <div ref={pairForm} data-device-pair-again="" className="flex flex-col gap-3">
-          <p className="text-[13px] font-semibold leading-[18px] text-ink">{t("servers.pairAgainTitle", { name: device.name })}</p>
-          <OwnServerLink inline onBack={null} onConnected={() => onPairing(false, true)} start={{ address: pairAgain.address, locked: true, title: "" }} expect={device.name}
-            aside={<button type="button" className="ui-button" data-pair-again-cancel="" onClick={() => onPairing(false)}>{t("common.cancel")}</button>} />
-        </div>
-        : (actions.length > 0 || remove) && <div data-device-actions="" className="flex flex-wrap items-center gap-2">
-          {actions.map((action) => <ActionButton key={actionKey(action)} device={device} action={action} main={action === need} onAction={act} />)}
-          {remove && <ActionButton device={device} action={remove} onAction={act} />}
+      {(actions.length > 0 || remove) && <div data-device-actions="" className="flex flex-wrap items-center gap-2">
+          {actions.map((action) => <ActionButton key={actionKey(action)} device={device} action={action} main={action === need} onAction={onAction} />)}
+          {remove && <ActionButton device={device} action={remove} onAction={onAction} />}
         </div>}
     </div>
   );

@@ -3,7 +3,7 @@ import { launchVerificationServer } from "../../scripts/control-dmz.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 it("a direct turn's setup shows in the diagnostics: its total over the hour and on the turn's own line", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json", }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     expect(response.ok).toBe(true);

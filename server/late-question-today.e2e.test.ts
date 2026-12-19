@@ -10,7 +10,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 it("keeps a question nobody answered on Today after its turn ends, and a late answer wakes the bot and clears it", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-late-question-today-"));
   const release = join(gates, "release");
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method,

@@ -65,7 +65,7 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
 `, { mode: 0o700 });
   fixture = await launchVerificationServer(process.env, undefined, {
     binDir: bin, host: "ssh://127.0.0.1:1", sshKey: join(scratch, "unused-key"), staticDir: join(root, "dist"),
-  }, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+  });
   console.log(JSON.stringify(fixture.info));
   const api = fixtureApi(fixture.info.url);
   await api("PATCH", "/api/config", { vps: { sshAlias: "viewer-fixture" } });

@@ -279,7 +279,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
   const { launchVerificationServer } = await import("./control-dmz.ts");
   const { devProxy } = await import("./dev-proxy.ts");
   const { FIXTURE_PUBLIC_URL } = await import("../server/testing/fixture-fetch.ts");
-  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer();
   const output = mkdtempSync(join(tmpdir(), "dmz-organization-ui-"));
   for (const name of ["home", "user-data"]) mkdirSync(join(output, name));
   const ui = await createServer({ configFile: false, root, resolve: { alias: { "@": join(root, "src") } },

@@ -6,7 +6,7 @@ import { openSse } from "./testing/sse.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("gives the snapshot's cursor, and a stream opened from it carries what changed after the snapshot", async () => {
-  const fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env });
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);

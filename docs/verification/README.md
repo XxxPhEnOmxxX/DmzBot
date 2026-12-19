@@ -46,15 +46,10 @@ recipe from sending messages to the user's running app by accident.
 
 DmzBot is server mode only (2026-12-14-26). The fixture starts in server mode:
 no request is trusted for coming from this machine, and every one goes as a
-person. The `serverMode: false` option of the launchers stays until step 4b.7
-removes it.
+person.
 
 **In a test.** `launchVerificationServer`, `launchRestartableServer` and
-`useIndexServer` need no option. Local mode is the exception, said as
-`serverMode: false` with its reason, for what only exists there.
-`scripts/testing/fixture-mode-ratchet.test.ts` lists the test files that still
-ask for it; that list only goes down, and step 4b removes the mode. In server
-mode the fixture:
+`useIndexServer` take no mode option. The fixture:
 
 - runs with `DMZ_MODE=server`, the public address `https://dmz.example.test`
   (nothing resolves it) and a sign-in mail server nobody listens on. The
@@ -217,11 +212,6 @@ creating, switching between and recovering named local environments by hand on
 a packaged desktop install; the control surface cannot drive it, so it is not
 in the map above.
 
-The [talk shortcut recipe](talk-shortcut.md) checks hold-to-talk from any app, the
-reply box and the Quick asks chat by hand on a packaged side-by-side build; the
-control surface cannot drive a global shortcut or the microphone, so it is not
-in the map above.
-
 The [MCP sign-in fixture](mcp-sign-in.md) checks remote sign-in, callback URL
 paste-back, MCP tools and logout cancellation through the real settings panel
 and a synthetic OAuth provider in a disposable workspace.
@@ -255,10 +245,6 @@ real Settings connection component in disposable Electron windows.
 
 The [loading screen and tray smoke](startup-tray.md) checks the startup close
 button, hidden handoff, tray restore, and Quit in a disposable Electron profile.
-
-The [rail of Clouds](cloud-rail.md) checks the session's list of Clouds, which
-pages may read the rail, opening a place by its id, hiding the rail, and buying
-another Cloud, with a loopback Admin and the real app in a disposable preview.
 
 The [SSH server setup runs](ssh-install.md) set up a server from the real
 desktop app over SSH on a throwaway Docker machine: install, pairing, a

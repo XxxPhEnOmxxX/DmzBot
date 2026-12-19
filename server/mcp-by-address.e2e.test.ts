@@ -17,7 +17,7 @@ const HOOK = new URL("./testing/loopback-fakes-file-hooks.mjs", import.meta.url)
 const PUBLIC = "https://dmz.example.test";
 
 describe("MCP servers by address on a server", () => {
-  useIndexServer({ serverMode: true, env: { NODE_OPTIONS: `--import=${HOOK}` } });
+  useIndexServer({ env: { NODE_OPTIONS: `--import=${HOOK}` } });
   afterEach(drainSharedServer);
 
   const open = new Set<string>();
