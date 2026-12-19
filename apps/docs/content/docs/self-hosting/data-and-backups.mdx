@@ -4,107 +4,36 @@ description: Know what DmzBot stores locally and what to preserve.
 icon: DatabaseBackup
 ---
 
-DmzBot keeps its application state in its data folder, including configuration, transcripts, message attachments, device pairing state, and the SQLite message store. Where that folder is:
+DmzBot keeps its application state in its data folder, including configuration (`config.json`), the people and sign-in sessions (`identity.db`), each bot's workspace under `workspaces/`, transcripts, message attachments, and the SQLite message store. Where that folder is:
 
-- A checkout: `~/.dmzbot` (`DMZ_DATA_DIR` names another). Workspaces you add are in `~/.dmzbot-profiles/` (`<that folder>-profiles` with `DMZ_DATA_DIR`).
+- A checkout: `~/.dmzbot` (`DMZ_DATA_DIR` or `dmzbot serve --data-dir` names another).
 - The Docker image: `/data/.dmzbot` inside the container, on its `data` volume (named `deploy_data` with path B's `deploy/docker-compose.yml`, `dmzbot_data` with the repository's root `compose.yaml`).
 - A server set up with the installer: `/opt/dmzbot/data/.dmzbot` on the server, a folder rather than a volume.
 
-## Export and import in Settings
+## Back up a company's VM
 
-Open **Settings → Import & export → Export full backup**. Choose a password of at least
-12 characters and save the encrypted `.dmzbackup` file. Keep the password
-separately: there is no password recovery.
+A server set up with the installer backs itself up every day, encrypted with the `age` key you gave at install, without stopping the server, and keeps 7 daily and 4 weekly copies. Restoring puts the backup's data in place and ends every restored session, so everyone signs in again. See [Back up](/docs/self-hosting/deploy-vps#back-up) and [Restore](/docs/self-hosting/deploy-vps#restore).
 
-The backup contains this server workspace's bots, threads and complete message
-records, attachments, custom avatars, instructions, memory, skills and supporting
-files, routines and run logs, and non-secret settings. Drafts and preferences
-from the browser performing the export are included too. It does not collect
-another browser's unsent drafts.
+DmzBot has no export or import in **Settings**: a backup is made outside the app, because it carries everyone's private conversations. After restoring a filesystem copy yourself, end the restored sessions with `dmzbot identity sessions revoke --all`.
 
-**Saved account credentials and connections are not included.** Reconnect your
-accounts on a new machine. Restoring does not overwrite credentials or connections
-already present on the destination.
+Treat every backup as private: conversations, instructions and user files may contain secrets that were pasted into them, and nothing is redacted.
 
-Encryption still matters: conversations, drafts, instructions and user files
-are private and may contain secrets you pasted into them. These contents are
-not automatically redacted, so do not treat the archive as safe to share.
+## What stays outside a data-folder backup
 
-If you have explicitly put a provider's login home inside ordinary workspace
-files, move it into the excluded `providers/` directory or outside the workspace
-before exporting or restoring. The app refuses that layout rather than copying
-or replacing its credentials.
+- External project directories and default CLI login homes such as `.claude` and `.codex`. Reinstall providers and sign in again if needed on another host.
+- Saved account credentials, API keys and connection settings kept outside the data folder, operating-system keychains and browser login or session homes. Sign in or reconnect on the new server.
+- Remote Boat and VPS files, and container disk layers. Durable mounted files inside the data folder are included, but the container or VM itself is not.
+- Downloaded tools, caches and running processes.
 
-Wait for bots, approvals, provider sign-ins, and computer actions to finish.
-Stop external editors and managed desktops that write workspace files. The app
-temporarily pauses its own writers and takes a consistent SQLite snapshot. The
-current limit is **50 GB of workspace files and 100,000 entries**; exceeding it
-fails explicitly, never silently produces a partial backup.
-
-Remote proxies and tunnels may impose smaller upload or timeout limits. For a
-large import, use a direct connection to the server,
-or configure your own reverse proxy's limits appropriately.
-
-To restore, choose **Import backup**, select the file, and enter its password.
-Validation shows its date, version, contents and exclusions before anything is
-replaced. Type **REPLACE** to confirm, then restart the server process.
-
-Restore **replaces**, rather than combines, workspace data. The previous data is
-kept under `.dmzbot/.backups/safety-<restore-id>/`. A failed or interrupted
-replacement recovers the previous files before the server loads them. Keep that
-safety directory until you have checked the restored workspace. It contains
-private data; do not share it.
-
-The downloaded file is encrypted. Import validation and recovery also create
-private, unencrypted staging and safety files under `.backups`. They contain
-private workspace data and may contain secrets already present in conversations
-or files. Protect the server's disk and account accordingly; these recovery files
-are not protected by the export password. Allow extra free disk space for staging
-and the previous workspace.
-
-Only restore backups you trust: instructions, skills and bot permissions are
-included. Scheduled routines and webhooks are paused, calendar
-calls are not automatically restarted, and unfinished delegated work is not
-replayed. Review and re-enable automation deliberately after restoring.
-
-The old partial export is no longer offered in the sidebar. Team
-copies in the current format can still be imported through **Teams** as independent
-copies. Shareable team templates remain separate from full backups.
-
-## What stays outside a workspace backup
-
-- External project directories and default CLI login homes such as `.claude`
-  and `.codex`. Reinstall providers and sign in again if needed on another host.
-- Saved account credentials, API keys, connection settings, operating-system
-  keychains, browser login/session homes, and phone pairing keys. Sign in or
-  reconnect on the new machine; destination credentials remain untouched.
-- VM/container disk layers and remote Boat/VPS files. Durable mounted files
-  inside the workspace data directory are included, but the VM itself is not.
-- Bots' Data tables (`bots/<id>/data.duckdb` and its working files in the data
-  folder). A filesystem-level backup taken with the server stopped includes them.
-- Other fleet workspaces, downloaded tools, caches, running processes, and
-  active device sessions. Existing destination pairing and server identity stay
-  in place; moving to a new server requires pairing with that server.
-
-App-owned paths inside the data directory are adjusted on import. External
-paths are not copied. When both computers keep the data directory at its default
-place in a home folder of the same kind (`/Users/<name>`, `/home/<name>` or
-`C:\Users\<name>`) under different names, paths inside the old home folder,
-such as bots' working folders, are pointed at the new home folder; copy those
-folders over yourself. Other external paths, and every external path on a move
-to My Cloud, are kept as they were; check them when moving between computers.
+Bots' Data tables (`bots/<id>/data.duckdb` and its working files in the data folder) are inside the data folder: a filesystem-level backup taken with the server stopped includes them.
 
 ## Filesystem-level backups
 
-Close DmzBot before taking a filesystem-level backup so SQLite and configuration files are captured consistently. Preserve the entire `.dmzbot` directory rather than selecting individual database files.
+Stop the server before taking a filesystem-level backup so SQLite and configuration files are captured consistently. Preserve the entire `.dmzbot` directory rather than selecting individual database files.
 
-Raw filesystem snapshots differ from Settings exports: they may include saved
-credentials, CLI homes and browser sessions. A Docker snapshot of the whole
-`/data` volume includes the container's CLI homes. Protect these snapshots as
-sensitive data. For migration without saved credentials, use the Settings export
-and reconnect accounts on the new machine instead.
+Raw filesystem snapshots may include saved credentials, CLI homes and browser sessions. A Docker snapshot of the whole `/data` volume includes the container's CLI homes. Protect these snapshots as sensitive data.
 
-Restore with the server stopped, preserving the original paths and ownership, then start it again. A company's VM backs itself up every day, encrypted, without stopping the server, and its restore ends every restored session: see [Back up](/docs/self-hosting/deploy-vps#back-up) and [Restore](/docs/self-hosting/deploy-vps#restore).
+Restore with the server stopped, preserving the original paths and ownership, then start it again.
 
 ## The settings file and its dated copies
 
@@ -126,15 +55,12 @@ The file a restore replaces is kept as a dated copy too, so the restore can be
 undone. A restore only puts back a copy that is a settings file the server can
 read, and never over a file it could not read or keep: nothing is lost to put a
 copy back. These copies hold the saved keys and connections of the settings
-file: they stay on that computer and are not part of a workspace backup.
+file: they stay on the server.
 
 ## Do not copy secrets casually
 
-Copying the JSON directory alone does not necessarily make saved credentials
-usable elsewhere. Settings exports deliberately leave saved credentials and
-connections behind; sign in again on a new machine. Raw filesystem snapshots
-and automatic restore safety copies must be protected separately.
+Copying the data folder to another server moves its saved credentials with it. Protect raw filesystem snapshots and restore copies as sensitive data, and for a new server prefer signing in again to the accounts it needs.
 
-## Disposable computer filesystems
+## Disposable container filesystems
 
-Local VM workspaces are mounted durably, but a self-hosted VPS container filesystem is intentionally disposable. Move important artifacts to a durable workspace, repository, or connected app before removing or upgrading a container.
+A self-hosted VPS container filesystem is intentionally disposable. Move important artifacts to a durable workspace, repository, or connected app before removing or upgrading a container.

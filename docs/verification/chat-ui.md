@@ -1,7 +1,7 @@
 # Chat UI, driven headlessly
 
 The `ui` group of `control-dmz` drives the real React renderer — the same
-`<App/>` the desktop shell loads, mounted by `scripts/testing/threads-preview.tsx`
+`<App/>` the web app loads, mounted by `scripts/testing/threads-preview.tsx`
 — in a headless Chrome through the agent-browser binary the harness pins
 (`server/browser-engine-release.ts`, implementation in
 `scripts/testing/control-dmz-ui.ts`). Everything it touches is disposable: the
@@ -148,7 +148,7 @@ live region exposes the feedback to assistive technology. Keyboard focus has
 an outline.
 
 A hosted Linux runner has no mouse, so its headless Chrome reports no hover.
-The recipe starts Chrome with a fine, hovering pointer and runs the desktop
+The recipe starts Chrome with a fine, hovering pointer and runs the wide-screen
 pass before touch emulation starts: once touch emulation is switched on or
 off, Chrome goes back to the host's own pointer.
 
@@ -194,7 +194,7 @@ DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/thinking-timer-ui.e2e.test.ts
 
 ## In-flight reply text
 
-The desktop shows a reply once it is finished; while a turn runs, the chat
+The web app shows a reply once it is finished; while a turn runs, the chat
 shows the bot's busy state. The renderer keeps no streamed text:
 `runtimeFrameAction` in `src/state/store.tsx` passes only the model-variant
 frames on, and `src/state/store.test.ts` checks that a reply or reasoning
@@ -314,7 +314,7 @@ launch has stopped.
 
 The queued-message Edit action must remove the server's held send before
 returning its text to the same thread's draft, ahead of any existing text.
-To exercise the desktop Claude update card without an actual provider,
+To exercise the Claude update card without an actual provider,
 launch an isolated UI with `FAKE_CLAUDE_MODE=api-error` and
 `FAKE_CLAUDE_API_ERROR="API Error: 400 Claude Code 2.1.268 does not support this model; version 2.1.280 or newer is required."`.
 Send one short message, then click **Update Claude for me**. The fake updater
@@ -330,8 +330,7 @@ reply, a server-side feature flag reaches the renderer live, and Save as skill
 fills the composer without sending — all in a Chromium page, through
 accessibility names, with no mouse coordinates.
 
-Not proven: the Electron shell (menus, preload bridge, screen capture,
-dictation), a real provider, Settings, sidebar drag-and-drop, the VM modal, the
+Not proven: a real provider, screen capture, dictation, Settings, sidebar drag-and-drop, the VM modal, the
 browser panel and updater UI, and anything `Show threads` gates (that toggle is
 renderer localStorage, outside `ui flag`). `AGENT_BROWSER_HEADLESS=1` is set
 for consistency with the harness, but agent-browser 0.37.0 is headless by

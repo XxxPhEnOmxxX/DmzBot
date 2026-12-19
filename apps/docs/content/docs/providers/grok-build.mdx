@@ -15,7 +15,7 @@ On a Free account, Grok Build says **Grok Build needs a paid plan** instead of c
 ## Set up
 
 1. Open **Settings → AI** and find **Grok Build**, or pick a Grok Build model in a bot's model picker.
-2. Select **Sign in to Grok Build**, then **Open Grok Build sign-in**. Finish signing in in your browser, on this computer or any other device.
+2. Select **Sign in to Grok Build**, then **Open Grok Build sign-in**. Finish signing in in your browser, on this device or any other.
 3. DmzBot shows **Grok Build connected** and loads the models your plan includes.
 4. Pick Grok Build for your bots.
 
@@ -25,7 +25,7 @@ If you already have an API key, set `CURSOR_API_KEY` (or `GROK_BUILD_API_KEY`) f
 
 ### On a Cloud or another server
 
-Sign-in works the same from a Team Cloud, My Cloud or a self-hosted server: the server shows the link, you open it wherever your browser is, and the server finishes the sign-in by itself. On a Team Cloud, an Admin signs Grok Build in once for the team.
+Sign-in works the same on a Team Cloud, My Cloud or a self-hosted server: the server shows the link, you open it wherever your browser is, and the server finishes the sign-in by itself. On a Team Cloud, an Admin signs Grok Build in once for the team.
 
 ## Coming from Grok or Cursor
 
@@ -49,9 +49,9 @@ There is no automatic move. After updating:
 There are no DmzBot approval cards for Grok Build: the SDK raises none, so DmzBot does not ask you before Grok Build's own actions.
 
 - **Full access:** no sandbox, and the project's own Grok Build settings load.
-- **Ask** and **Auto:** Grok Build's own reviewer checks each action first, not DmzBot, and its sandbox confines shell commands. On Windows the SDK has no filesystem sandbox, so these run with the reviewer alone.
+- **Ask** and **Auto:** Grok Build's own reviewer checks each action first, not DmzBot, and its sandbox confines shell commands.
 - **Auto-accept edits** is not offered for Grok Build.
-- Grok Build does not control the computer DmzBot runs on (This computer), because nothing could ask you first. Cloud and VM computers and the browser work as usual.
+- Grok Build does not control the machine the server runs on, because nothing could ask you first. Cloud and VM computers and the browser work as usual.
 
 DmzBot's command allowlist and its never-run list apply to DmzBot's own tools, not to Grok Build's built-in shell.
 

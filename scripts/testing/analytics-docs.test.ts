@@ -176,8 +176,8 @@ describe("docs/analytics.md", () => {
     expect([...new Set(wanted)].filter((host) => !contactedHosts(read("docs/analytics.md")).includes(host))).toEqual([]);
   });
 
-  it("says the desktop app ships only as the unsigned Windows installer, with no macOS, Ubuntu or Linux build", () => {
-    // ADR 0009 and 0016: a release carries only DmzBot-setup.exe and SHA256SUMS.txt; macOS and Linux run from source.
+  it("says the product is a server with a web app, with no desktop installer or macOS, Ubuntu or Linux package, and no signed build", () => {
+    // A release carries the server image and the provisioning package: no installer, package or signed build is promised.
     const PLATFORM = /\b(macOS|Mac|Ubuntu|Linux)\b/;
     const SHIPPED = /\b(packages?|packaged|installers?|builds?|AppImage)\b|\.(deb|dmg)\b/i;
     const SIGNED = /\b(code-)?signed\b(?!\s+(in|out)\b)/i;
@@ -200,6 +200,6 @@ describe("docs/analytics.md", () => {
     };
     const pages = ["features/index.mdx", "getting-started/installation.mdx"];
     expect(pages.flatMap(claims)).toEqual([]);
-    expect(section(read(`${DOCS}features/index.mdx`), "## Desktop experience")).toContain("A Windows installer (x64)");
+    expect(section(read(`${DOCS}features/index.mdx`), "## In the browser")).toContain("with no installer");
   });
 });
