@@ -77,7 +77,6 @@ import { ChatNotice } from "@/components/ChatErrorBanner";
 import { loadingLine } from "@/lib/app-loading";
 import { useAiSwitchKeeper } from "@/lib/ai-switch";
 import { useSessionEnded } from "@/lib/session-ended";
-import { PairPage } from "./pair/PairPage";
 import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
@@ -117,7 +116,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     appSettingsOpen: s.appSettingsOpen,
     notice: s.notice,
   }), sameFields);
-  useTeamChats(config);
+  useTeamChats();
   const needsYou = needsYouVersion(bots, groups, notifications);
   useTeamPeopleLoader(config, needsYou);
   useInboxLoader(`${inboxVersion(bots) ?? ""}|${needsYou}`);
@@ -578,6 +577,8 @@ function Application() {
 
 export default function App() {
   const ended = useSessionEnded();
-  if (ended) return <PairPage initialCode={null} reason={t("pair.sessionEnded")} />;
+  // Reloading lets main.tsx read the session again and open the server's sign-in.
+  useEffect(() => { if (ended) location.reload(); }, [ended]);
+  if (ended) return null;
   return <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>;
 }

@@ -678,7 +678,7 @@ describe("Settings sends every old phone address to its block on Devices", () =>
   });
 
   it.each([
-    ["phone", "phones"], ["pair", "phones"], ["tailscale", "network"], ["wifi", "reach"],
+    ["phone", "phones"], ["tailscale", "network"],
   ] as const)("search for %s lands on Devices at %s first", async (query, anchor) => {
     const [first] = searchSettings(query, ctx, (entry) => entry.id, (page) => page.id);
     expect(first?.entry).toMatchObject({ page: "devices", anchor });

@@ -8,6 +8,11 @@ const opened = vi.hoisted(() => ({ props: null as null | { readyBotId?: string; 
 vi.mock("./lazy-screens", () => ({
   NewBotDialog: (props: NonNullable<typeof opened.props>) => { opened.props = props; return null; },
 }));
+// Server mode, for a person who may customise a new bot: the gallery follows what the server grants.
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: ["bots.manage", "bots.create", "server.manage"] } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("@/state/store", () => ({ useStore: () => ({ dispatch: opened.dispatch, state: opened.state }) }));
 
 const { ReadyBotGallery } = await import("./ReadyBotGallery");

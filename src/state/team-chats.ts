@@ -8,9 +8,7 @@
 // private chats were theirs alone sent an Admin every member's.
 import { useEffect } from "react";
 import { api } from "./api";
-import { usePerPerson } from "./per-person";
 import type { Action, Bot } from "./store";
-import { readSessionState } from "@/lib/session";
 
 /** The team on screen, whether this person is a Member (no admin scope), the conversations the server says they opened
  * and the address they signed in with: null anywhere but a team's Cloud. */
@@ -86,38 +84,8 @@ export function openOwnTeamChat(dispatch: (action: Action) => void, bot: BotLike
   return true;
 }
 
-/** The team this page's server is the home of (its config's `team`), else null. */
-export function teamOfConfig(config: unknown): { id: string } | null {
-  const team = (config as { team?: { id?: unknown } } | null | undefined)?.team;
-  return typeof team?.id === "string" && team.id ? { id: team.id } : null;
-}
-
-const chatsOf = (teamId: string, session: { scopes: string[]; openedThreads?: string[]; email?: string }): TeamChats =>
-  ({ teamId, member: !session.scopes.includes("admin"), opened: session.openedThreads ?? [], ...(session.email?.trim() ? { person: session.email.trim().toLowerCase() } : {}) });
-
-/** The person's role may have changed: read the session again. */
-export function rereadTeamChats(): void {
-  const teamId = current?.teamId;
-  if (!teamId || current?.perPerson) return;
-  void readSessionState().then((session) => {
-    if (current?.teamId === teamId && session.kind === "session") setTeamChats(chatsOf(teamId, session));
-  }).catch(() => {});
-}
-
-/** Keeps the sidebar's rule in step with the page's server: on a team, the person's own conversations; a Member until
- * the session says otherwise is never assumed (an Admin's rule is the safe one). */
-export function useTeamChats(config: unknown) {
-  const perPerson = usePerPerson();
-  const teamId = teamOfConfig(config)?.id ?? null;
-  useEffect(() => {
-    // Server mode sends each person only their own conversations, whoever they are.
-    if (perPerson) { setTeamChats({ teamId: "server", member: true, opened: [], perPerson: true }); return; }
-    if (!teamId) { setTeamChats(null); return; }
-    setTeamChats({ teamId, member: false });
-    let alive = true;
-    void readSessionState().then((session) => {
-      if (alive) setTeamChats(session.kind === "session" ? chatsOf(teamId, session) : { teamId, member: false, opened: [] });
-    }).catch(() => { if (alive) setTeamChats({ teamId, member: false, opened: [] }); });
-    return () => { alive = false; };
-  }, [teamId, perPerson]);
+/** Keeps the sidebar's rule in step with the page's server, which sends each person only their own conversations,
+ * whoever they are. */
+export function useTeamChats() {
+  useEffect(() => { setTeamChats({ teamId: "server", member: true, opened: [], perPerson: true }); }, []);
 }

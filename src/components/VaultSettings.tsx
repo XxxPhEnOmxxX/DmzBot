@@ -7,12 +7,11 @@ import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { addLogin, changeLogin, deleteLogin, deleteOwnLogin, disconnectOnePassword, grantOnePasswordItem, grantVault, refreshOnePassword } from "@/lib/logins";
 import { relativeTime } from "@/lib/memory";
-import { usePerPerson } from "@/state/per-person";
 import { useCan } from "@/lib/use-permission";
 import { deleteSecret, listVault } from "@/lib/vault";
 import { Segmented } from "./bot-panel/rows";
 import { LoginBotPicker, LoginForm } from "./LoginForm";
-import { Card, LearnMore, SETTINGS_INPUT, SettingsEmptyRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "./SettingsPrimitives";
+import { LearnMore, SETTINGS_INPUT, SettingsEmptyRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "./SettingsPrimitives";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { OnePasswordConnectDialog } from "./OnePasswordConnectDialog";
 import { EnvImportForm, SecretForm } from "./VaultSecretForms";
@@ -55,15 +54,14 @@ function rowsOf(logins: LoginSummary[], secrets: Array<VaultSecret | LinkedSecre
 
 /** Whether a bot's settings offer its Vault: the same people the Vault page shows anything to, on this server. */
 export function useShowsBotVault(): boolean {
-  const ownerOrAdmin = useCan("connectors.manage"), team = useStoreSelector((s) => Boolean(s.config?.team)), perPerson = usePerPerson();
-  return window.ogb?.remoteClient?.active !== true && (ownerOrAdmin !== false || team || perPerson);
+  return window.ogb?.remoteClient?.active !== true;
 }
 
 /** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. */
 export function VaultSettings({ botId }: { botId?: string } = {}) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), allBots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const ownerOrAdmin = useCan("connectors.manage");
-  const perPerson = usePerPerson(), member = ownerOrAdmin === false && (perPerson || Boolean(state.config?.team));
+  const member = ownerOrAdmin === false;
   const bots = allBots.map((bot) => ({ id: bot.id, name: bot.name }));
   const newItemBots: LoginBots = botId ? [botId] : "all";
   const [logins, setLogins] = useState<LoginSummary[] | null>(null);
@@ -102,10 +100,6 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
     catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : t("settings.vault.loadError")); }
   };
   useEffect(() => { if (ownerOrAdmin || member) void load(); }, [ownerOrAdmin, member]);
-
-  if (ownerOrAdmin === false && !member) {
-    return <Card title={t("settings.vault.title")} subtitle={t("settings.vault.adminOnly")} />;
-  }
 
   const botNames = (value: LoginBots) => {
     if (value === "all") return t("settings.logins.allBots");

@@ -1,14 +1,11 @@
-import { productName } from "@/lib/brand";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
-import { usePerPerson } from "@/state/per-person";
 import { useStoreSelector } from "@/state/store-select";
 import { AdminOnly } from "../../AdminOnly";
 import { ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { AwayEmailsSetting } from "../../AwayEmailsSetting";
 import { PausedBotsButton } from "../../AwakeBotsPicker";
 import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
-import { DisplayNameSetting } from "../../DisplayNameSetting";
 import { McpCallTimeoutSettings } from "../../McpCallTimeoutSettings";
 import { DefaultBotSettings } from "../../NewBotDialog";
 import { ProfileFields } from "../../ProfileSettings";
@@ -19,20 +16,16 @@ import { SkillsSection } from "../../SkillsSection";
 import { TeammateSkillsSettings } from "../../TeammateSkillsSettings";
 import { ThreadConcurrencySettings } from "../../ThreadConcurrencySettings";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
-import { useSettingsShell } from "../settings-shell";
 
 export function BotsPage() {
-  const { ctx } = useSettingsShell();
   const config = useStoreSelector((state) => state.config);
-  const perPerson = usePerPerson();
   const paused = (config?.pausedBots?.length ?? 0) > 0;
   return <>
     {paused && <AdvancedPagePart anchor="awake"><SettingsGroup block="awake"><SettingsRows><SettingRow title={t("settings.bots.awakeTitle")} subtitle={t("settings.bots.awakeLine")}><PausedBotsButton /></SettingRow></SettingsRows></SettingsGroup></AdvancedPagePart>}
-    <AdvancedPagePart anchor="about-you"><SettingsGroup label={t("settings.bots.aboutYou")} block="about-you"
-      footnote={!perPerson && (ctx.here || !ctx.desktop) ? t("settings.bots.aboutYouHome", { app: productName() }) : undefined}>
+    <AdvancedPagePart anchor="about-you"><SettingsGroup label={t("settings.bots.aboutYou")} block="about-you">
       <div className="flex flex-col gap-2">
         <Card><ProfileFields /></Card>
-        <SettingsRows><DisplayNameSetting /><AwayEmailsSetting row /></SettingsRows>
+        <SettingsRows><AwayEmailsSetting row /></SettingsRows>
       </div>
     </SettingsGroup></AdvancedPagePart>
     <AdvancedPagePart anchor="new-bots"><SettingsGroup label={t("settings.bots.newBots")} block="new-bots">
