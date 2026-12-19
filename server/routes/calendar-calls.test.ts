@@ -8,6 +8,7 @@ import { requiredScope } from "../request-auth.ts";
 import type { GroupRecord } from "../store.ts";
 import { createCalendarCallRoutes, type CalendarCallRouteDeps } from "./calendar-calls.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const call: CalendarCall = {
   id: "c1", name: "Standup", description: "", botIds: ["a", "b"],
@@ -42,7 +43,7 @@ async function serve(deps: Partial<CalendarCallRouteDeps> = {}, state: { exists?
     try {
       const handled = await dispatchRoutes(routes, {
         req, res, url, path: url.pathname, method: req.method ?? "GET",
-        auth: { kind: "loopback", scopes: ["admin"] }, json, readBody,
+        auth: ownerTestSession(), json, readBody,
       });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {

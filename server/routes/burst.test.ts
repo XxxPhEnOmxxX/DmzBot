@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { RequestAuth } from "../request-auth.ts";
 import { USER_ERROR, userError } from "../user-errors.ts";
 import { createBurstProposalRoutes, createBurstRoutes, type BurstProposalDeps, type BurstRoutesDeps } from "./burst.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
-const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const auth = ownerTestSession();
 
 function ctx(path: string, method: string, body?: unknown) {
   const sent: { status?: number; body?: unknown } = {};

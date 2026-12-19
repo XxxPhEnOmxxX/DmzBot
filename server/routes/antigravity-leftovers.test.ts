@@ -6,6 +6,7 @@ import { json, readBody } from "../harness/http.ts";
 import { requiredScope } from "../request-auth.ts";
 import { BUSY_LEFTOVER_ERROR, createAntigravityLeftoverRoutes, type AntigravityLeftoverRouteDeps } from "./antigravity-leftovers.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -25,7 +26,7 @@ async function serve(deps: Partial<AntigravityLeftoverRouteDeps> = {}): Promise<
     const url = new URL(req.url ?? "/", "http://localhost");
     const handled = await dispatchRoutes(routes, {
       req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: { kind: "loopback", scopes: ["admin"] }, json, readBody,
+      auth: ownerTestSession(), json, readBody,
     });
     if (!handled) json(res, 404, { from: "inline routes" });
   });

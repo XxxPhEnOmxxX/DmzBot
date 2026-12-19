@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { RequestAuth } from "../request-auth.ts";
 import { createWindowPrefs } from "./app-settings.ts";
 import { callRoute } from "./call-route.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
-const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-const phone: RequestAuth = { kind: "loopback", scopes: ["client"] };
+const owner: RequestAuth = ownerTestSession();
+const phone: RequestAuth = testSession();
 
 describe("window preferences on the server", () => {
   it("keeps what an owner's window reports, drops what the schema refuses, and pushes a change as a frame", async () => {

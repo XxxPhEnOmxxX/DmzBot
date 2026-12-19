@@ -11,6 +11,7 @@ import { memberBotCreateViolation, requiredScope } from "../request-auth.ts";
 import { parsePackageDocument } from "../../shared/package-format.ts";
 import { createBotPresetRoutes } from "./bot-presets.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const library = () => parsePackageDocument(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "shared", "package-fixtures", "library-only.v2.json"), "utf8")));
 const servers: Server[] = [];
@@ -29,7 +30,7 @@ async function serve(statuses = new Map<string, OrgInstallStatus>()) {
     const url = new URL(req.url ?? "/", "http://localhost");
     const handled = await dispatchRoutes(routes, {
       req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody,
+      auth: ownerTestSession(), json, readBody,
     });
     if (!handled) json(res, 404, { from: "inline routes" });
   });

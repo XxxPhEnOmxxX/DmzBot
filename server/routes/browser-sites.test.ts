@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BrowserSitesTarget } from "../browser-sites.ts";
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { requiredScope } from "../request-auth.ts";
 import { createBrowserSiteRoutes, type BrowserSitesRef } from "./browser-sites.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -29,7 +30,7 @@ async function serve() {
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
   });
   servers.push(server);
