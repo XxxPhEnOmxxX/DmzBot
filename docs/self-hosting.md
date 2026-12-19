@@ -1,20 +1,22 @@
 # Self-hosting the DmzBot server
 
-To keep DmzBot and its agents on your current computer and use a VPS only as a
-bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
-[published setup guide](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/apps/docs/content/docs/computers/byo-vps.mdx).
+DmzBot runs on a server in one way: a VM of the company's own, in server mode,
+installed with `deploy/install.sh` (Docker Compose and a Caddy edge). People sign
+in with their email address and password and use the web app at the company's
+`https://` address. The steps are under [For a company, on a VM](#for-a-company-on-a-vm)
+and in [Install for a company on a VM](deploy-vps.md). The rest of this page
+explains how that server behaves: what runs on it, how engines and provider keys
+are set up, who can see what, and what it costs.
 
-Run the server on a machine you control (a VPS, a home server, a Mac mini in a
-closet). Then connect the desktop app, browsers and phones to it. Every path
-below ends the same way: the server prints **one link**, and you paste it into
-DmzBot under **＋ → Connect to another computer**.
+To use a VPS only as a bot's remote desktop, see [Bring Your Own VPS](byo-vps.md)
+and the [published setup guide](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/apps/docs/content/docs/computers/byo-vps.mdx).
+To run the server for development, see [Verifying DmzBot](verification/README.md).
 
-> **Security first:** the server listens on `127.0.0.1:8799`, and a program on
-> that machine counts as its owner. Never forward that port yourself. Let one
-> of the ways in below reach it: `--public-url`, `--domain`,
-> `--tailscale` or `--lan`. Every device that comes in through one of them has
-> to pair. If several people share one server, read
-> [Loopback trust](#loopback-trust-owner-or-service).
+> **Security first:** inside the install the server listens on its own loopback
+> port, and nothing is trusted for coming from the same machine: every request
+> needs a person's session or a script token. Never publish that port yourself:
+> people reach the server through the install's HTTPS edge. See
+> [Using it from a browser or a script](#using-it-from-a-browser-or-a-script).
 
 For server feature switches, defaults and configuration-file instructions, see
 [Feature switches](feature-flags.md).
@@ -22,191 +24,11 @@ For server feature switches, defaults and configuration-file instructions, see
 ## For a company, on a VM
 
 A company's DmzBot runs in server mode on a VM of its own, installed from the
-release's signed package, behind its own HTTPS edge, with a daily encrypted
-backup: see [Install for a company on a VM](deploy-vps.md). That is the only way to run
-DmzBot on a server for a company. The ways in below are for your own computer
-and for development.
-
-## From the desktop app, with no terminal
-
-If this computer can already sign in to the machine with SSH (a key in your
-SSH agent or in `~/.ssh/config`, no password prompt), the desktop app can set
-the server up for you: **Settings → Devices → Add a device → Your own server**.
-
-1. **Pick the machine.** The list is the `Host` names in your `~/.ssh/config`
-   (git hosts such as github.com are left out), or type `user@address`. A name
-   is optional.
-2. **The app checks it** over SSH: Linux or macOS, a 64-bit Intel/AMD or ARM
-   processor, glibc (not Alpine), 1 GB free, `curl` or `wget`, `tar`, `gzip`
-   and a SHA-256 tool, and on Linux a systemd user session. It changes nothing
-   until the checks pass, and says plainly why a machine can't be used.
-3. **It installs without root, Docker or a domain**, all under
-   `~/.dmzbot-server` on that machine: Node.js 24 from nodejs.org (checked
-   against its pinned SHA-256), the `dmzbot` npm package at this app's
-   version in `app/<version>`, and the data in `data/`. The server listens on
-   `127.0.0.1:8799` there (the next free pair of ports if that's taken).
-   **Today this step cannot finish:** the project does not publish a `dmzbot`
-   package on npm, so use one of the by-hand paths below.
-4. **It keeps it running** as you, not root: a systemd *user* unit
-   (`~/.config/systemd/user/dmzbot-server.service`) on Linux, a
-   LaunchAgent (`~/Library/LaunchAgents/com.dmzbot.server.plist`) on
-   macOS. On Linux the app also tries `loginctl enable-linger`; when your
-   distribution needs an administrator for that, the last screen shows the one
-   command to run (`sudo loginctl enable-linger <you>`), because without
-   linger the server runs only while you (or this app's tunnel) are signed in
-   to that machine.
-5. **It connects this app through SSH.** The app keeps an `ssh -N -L` tunnel
-   from a fixed port on this computer's `127.0.0.1` to the server's port, so
-   nothing on that machine is opened to the network and no account, domain or
-   pairing code is needed: the app makes a code through the tunnel and pairs
-   itself. The tunnel opens again when the app starts and after a dropped
-   connection; while it's down the server's row in Devices says it can't
-   reach it and offers **Reconnect**.
-
-Every step is safe to run again: setting the same machine up again repairs it,
-and **Update** on its row installs this app's version beside the old one,
-switches over, and goes back to the old one if the new one doesn't start.
-**Uninstall** stops and removes the service and the program; your data stays
-in `~/.dmzbot-server/data`. If DmzBot already runs on that machine on
-port 8799 (started by hand), the app connects to it as it is.
-
-Advanced mode adds the SSH port, the server port and the install folder, and
-**Copy the commands instead** shows the by-hand paths below.
-
-While the tunnel is open, any program on this computer that reaches its local
-port talks to that server the way a program on the server would (as its
-owner). A program running as you could already SSH there itself; on a computer
-shared with other accounts, prefer [Tailscale](#ways-in-in-detail) or a
-service-trust server.
-
-The by-hand paths below need a terminal on that machine. Use them for Windows,
-Alpine, a machine without a systemd user session, or Docker and a domain.
-
-## Pick a way in
-
-DmzBot is not published on npm. Run these from a [checkout of the repository](#from-a-checkout-node); in the server image the CLI is `docker compose exec dmz dmzbot`.
-
-| You have | Run | Link it prints |
-|---|---|---|
-| HTTPS in front already (cloudflared, Caddy, nginx) | `pnpm dmz serve --public-url https://bots.example.com` | `https://bots.example.com/pair#code=…` |
-| A domain name, and ports 80 and 443 open | `pnpm dmz serve --domain bots.example.com` | `https://bots.example.com/pair#code=…` |
-| Tailscale on the server and your devices | `pnpm dmz serve --tailscale` | `https://<machine>.<tailnet>.ts.net/pair#code=…` |
-| Only this network (home or office) | `pnpm dmz serve --lan` | `http://192.168.1.20:8799/pair#code=…` |
-
-`--lan` can be added to any of the others. Plain `http://` is only for a
-private network: the desktop app accepts it on LAN addresses, Tailscale
-addresses and `*.local` names, and shows "Private network, not encrypted". It
-refuses plain http on the open internet.
-
-## Golden paths
-
-### From a checkout (Node)
-
-DmzBot is not published on npm. On any machine with Node 24 or newer and pnpm,
-run the `dmzbot` command from a checkout as `pnpm dmz`:
-
-```sh
-git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
-pnpm install --frozen-lockfile
-pnpm dmz setup                                        # once: AI access and a default model
-pnpm dmz serve --public-url https://bots.example.com  # or --domain, --tailscale, --lan
-```
-
-In a terminal, `serve` checks the address and prints one pairing block:
-
-```
-DmzBot 0.1.147 · server "hetzner-1"
-data: /home/dmzbot/.dmzbot
-Reach    https://bots.example.com   ✓ answers as this server (11:04)
-
-Pairing code   7KQ2-M9XD-H4TP   works once, until 11:14 · everything
-Link           https://bots.example.com/pair#code=7KQ2-M9XD-H4TP
-
-  Desktop app   ＋ → Connect to another computer, paste the link
-  Phone         scan with your camera or the DmzBot app
-
-  ▄▄▄▄▄▄▄ ▄ ▄▄ ▄▄▄▄▄▄▄   (QR of the link)
-For a phone (chat and approvals only)   pnpm dmz pair --phone
-New code later   pnpm dmz pair
-Stop with Ctrl+C
-```
-
-Each way in has its own Reach line:
-
-- `--lan`: `http://192.168.1.20:8799   this network only, not encrypted`
-- `--tailscale`: `… · your tailnet`
-
-Paste the link into DmzBot: **＋ → Connect to another computer**. The sheet names the
-server it found ("✓ hetzner-1 · DmzBot 0.1.147 · HTTPS"), and **Connect to
-hetzner-1** finishes. You can also type the address (`bots.example.com`,
-`192.168.1.20:8799`) and the pairing code in their own fields.
-
-`serve` with no way in mints no code. It lists the ways in instead. Every
-command the CLI prints starts the way you started it (`pnpm dmz`,
-`dmzbot`, or `docker compose exec dmz dmzbot`), so you
-can paste it as is.
-
-### Already have cloudflared, Caddy or nginx in front
-
-Point your tunnel or proxy at `http://127.0.0.1:8799` (webhooks:
-`http://127.0.0.1:8800`). Keep the original `Host`, set `X-Forwarded-Proto`,
-and don't buffer the event stream ([details](#putting-a-proxy-in-front)).
-Then:
-
-```sh
-pnpm dmz serve --public-url https://bots.example.com
-```
-
-Setting `DMZ_PUBLIC_URL=https://bots.example.com` in the environment works the
-same way. If the Reach line says
-`✗ https://bots.example.com doesn't reach this server`, the tunnel points
-somewhere else. Fix that, then run `pnpm dmz account status` to check again.
-
-### Docker with your own domain
-
-For a company, use [Install for a company on a VM](deploy-vps.md): Docker, a Caddy
-edge with a web application firewall, signed images and a daily encrypted
-backup, in server mode.
-
-### Keep it running (a service)
-
-```sh
-pnpm dmz service install --public-url https://bots.example.com   # the same way-in options as serve
-```
-
-This writes a systemd unit (Linux) or a launchd agent (macOS) with the same
-options, and prints the `sudo` lines that install it. Run from a checkout, the
-unit points at that checkout, so keep it where it is. The service log never
-shows a code. Get one with:
-
-```sh
-pnpm dmz pair
-```
-
-## Troubleshooting
-
-| You see | It means | Do this |
-|---|---|---|
-| "That's a pairing code. Also enter the server's address, like http://192.168.1.20:8799." | A code went into the address field. | Type the server's address in the first field; the code moves to its own field. |
-| "http://… is on the open internet and isn't encrypted…" | A plain http link to a public address. | Use its https address, or put HTTPS in front: `--public-url` behind cloudflared or Caddy, `--domain`, or `--tailscale`. |
-| "This points at this computer (127.0.0.1), not at the server." | A link to `127.0.0.1` or `localhost`, which is the computer you're on. | Use the address other devices reach the server at: run `dmzbot pair` on the server, or choose a way in. |
-| "Can't reach 192.168.1.20:8799. Check the server is running and reachable from this computer." | Nothing answers there. | Start it with a way in (`serve --lan` for this network), and check a firewall allows the port. |
-| "bots.example.com doesn't exist yet." / "…certificate isn't valid yet." | DNS or the certificate isn't ready. | Wait for the DNS record, or give a new server a minute. |
-| "That address answers, but it isn't a DmzBot server." | Something else answers there, often a proxy pointing at the wrong port. | Point it at `http://127.0.0.1:8799`. |
-| "That's a sign-in code from an email…" / "That code is for the phone app…" / "That's a script key…" | The wrong kind of code. | On the server, run `dmzbot pair` for a 12-character pairing code. |
-| "Too many wrong codes. Try again at 11:19." | Five wrong codes in five minutes from one address. | Wait until then, or make a new code. |
-| `Reach    ✗ https://… doesn't reach this server (connection refused).` | Your tunnel or proxy doesn't reach port 8799. | Point it at `http://127.0.0.1:8799`, then run `dmzbot account status`. |
-| `Reach    ✗ https://… answers as a different server.` | The address leads to another DmzBot server. | Point the tunnel at this machine's port. |
-| `Reach    … https://… doesn't answer yet` (`--domain`) | DNS isn't pointing here yet, or ports 80 and 443 are closed. | Fix the A record and open the ports; the certificate follows. |
-| `--lan: this machine has no private network address…` | A VPS with only a public address. | Use `--public-url`, `--domain` or `--tailscale`. |
-| `tailscale: HTTPS certificates are off for this tailnet, so this server listens on http://…` | Tailscale can't serve HTTPS yet, so the server listens on its own tailnet address. It works, and only your tailnet reaches it. | For an `https://` address, turn on HTTPS certificates at https://login.tailscale.com/admin/dns, then run `serve --tailscale` again. |
-| `No DmzBot server is running here. Start it: … serve` | `pair` found no server on this port. | Start it, or pass the server's `--port` and `--data-dir`. |
-| `Get a pairing code: dmzbot pair` and no code | The server runs as a service or under `docker compose logs`, where codes stay out of logs. | Run that command in a terminal. |
-| "This shared server takes no pairing commands from this machine." | The server runs with `DMZ_LOOPBACK_TRUST=service`. | Let people sign in with their email (`dmzbot access add you@example.com`), or pair from a signed-in admin's Settings. |
-
-## Reference
-
-The rest of this page explains each part in detail.
+release's signed package (`deploy/install.sh`), behind its own HTTPS edge, with a
+daily encrypted backup: see [Install for a company on a VM](deploy-vps.md). That
+is the only way to run DmzBot on a server. Updates use `deploy/update.sh` and
+backups `deploy/backup.sh` and `deploy/restore.sh`; the first owner is made with
+`docker compose exec dmz dmzbot owner create --email …`.
 
 ## What works headless (and what doesn't)
 
@@ -223,91 +45,16 @@ Runs fully on a server:
 - text-to-speech (with a key), the web UI (the server serves it itself)
 
 - a browser for bots, once the engine is installed on the server
-  (`pnpm dmz browser install`, or nothing to do in the Docker image,
+  (`dmzbot browser install`, or nothing to do in the Docker image,
   which ships it): each bot gets its own isolated, persistent session.
-  Watching it live from the app is the next step (docs/plans/browser-engine.md).
+  Watching it live is the next step (docs/plans/browser-engine.md).
   It reaches the public internet and the dev servers a bot starts itself,
   not this server's network or other services unless `browserEngine.egress.allow`
   lists them ([what a bot's browser can reach](browser-packaging.md#what-a-bots-browser-can-reach)).
 
-Desktop-only for now (needs the Mac/Linux app):
-
-- dictation/voice, controlling the host desktop
-
-## Ways in, in detail
-
-`pnpm dmz start` (or plain `pnpm dmz`) is the guided start. It
-asks for AI access, an account or API key, and the default model, then opens
-the workspace in this machine's browser. `setup` only configures, and `serve`
-starts without questions from the saved configuration and the flags you give
-it (for services and scripts). The [setup guide](cli-onboarding.md) explains
-the choices. DmzBot does not include engine CLIs (`claude`,
-`codex`, …); setup can install and sign in the supported ones. Run setup,
-engine sign-ins and the server as the same unprivileged user: engine
-credentials live in that user's home, not all under `.dmzbot`. For a
-company's VM, [Install for a company on a VM](deploy-vps.md) covers the engines and the
-browser. After installing browser libraries
-as administrator, run `pnpm dmz browser install` as the service user
-too.
-
-- **`--public-url URL`**: you already have HTTPS in front. The address must
-  be https, or http on a private network. After start, `serve` fetches
-  `URL/.well-known/dmzbot/environment` and prints whether it answers
-  with this server's own id. The pairing link uses that address either way.
-- **`--domain NAME`**: point the domain's A record at this machine and open
-  ports 80 and 443. The server downloads a pinned Caddy once into its data
-  dir, writes the same Caddyfile the Docker stack uses, runs it as a child,
-  and Caddy gets and renews the certificate from Let's Encrypt. On Linux,
-  binding ports 80 and 443 as a normal user needs one privilege grant. When
-  Caddy reports the refusal, `serve` prints the exact `setcap` command to run
-  once.
-- **`--tailscale`**: needs Tailscale signed in. With HTTPS certificates off
-  for the tailnet (admin console → DNS), or `tailscale serve` not allowed for
-  this user, the server listens on this machine's own tailnet addresses at
-  `http://<name>:<port>` and answers only tailnet peers that use that exact
-  name. Otherwise `serve` checks that
-  no other DmzBot server already answers on this machine's name. Then it
-  runs `tailscale serve --https=443 http://127.0.0.1:8799` in the foreground,
-  so the share ends when `serve` stops. If something already holds 443 in
-  `tailscale serve`, it uses 8443 (then 10000), and when the computer has a
-  private-network interface address it also keeps listening on
-  `http://<name>:<port>`, so addresses saved before still work. A marker file in the data dir lets the
-  next start turn off a share that a crashed run left behind. It never
-  touches a share you made yourself. Only devices on your tailnet can reach
-  it.
-- **`--lan`**: listens on every IPv4 address and drops any connection whose
-  local or remote end isn't private (loopback, 10/8, 172.16/12, 192.168/16,
-  100.64/10, link-local). The link uses this network's address, read again
-  for every code, so a new Wi-Fi network needs no restart. Docker bridges, VM
-  networks and VPN tunnels are skipped. A machine with no private address
-  says so and stays on loopback. Plain http travels in clear, so use it only
-  on a network you trust.
-
-Later: `pnpm dmz pair --label "Kitchen iPad"` for another device
-(`--phone` for one that may chat but not change settings), and
-`pnpm dmz devices` to see or sign them out. `dmzbot serve` is a
-plain foreground process. For unattended use, run `service install` (above). Restarting a
-service never downloads a new release on its own.
-
-## External access without DmzBot services
-
-DmzBot runs no service that your server connects to: no relay, no reserved web address, no tunnel account and no
-connect-by-code flow. To reach a server from outside its network, use one of two ways, both set up on the server itself:
-
-- **Tailscale.** Install Tailscale on the server and on every device that should reach it, then
-  `pnpm dmz serve --tailscale`. The link is `https://<machine>.<tailnet>.ts.net/pair#code=…` and only your tailnet
-  reaches it.
-- **Your own domain.** Either let the server get its own certificate (`pnpm dmz serve --domain bots.example.com`, with
-  ports 80 and 443 open), or put HTTPS in front yourself (Caddy, nginx, or a tunnel such as your own `cloudflared`) and
-  run `pnpm dmz serve --public-url https://bots.example.com`.
-
-Either way every device still has to pair, and the loopback port stays closed to the internet. A phone reaches the
-server the same way a computer does: through the tailnet or through your domain. Nothing is sent to DmzBot to make
-this work.
-
 ## Connect ChatGPT from the browser
 
-A browser paired with Full access can connect an installed Codex CLI without opening a
+Someone signed in as an administrator can connect an installed Codex CLI without opening a
 terminal: **Settings → AI → Providers → Codex → Connect ChatGPT**. DMZ starts
 `codex login --device-auth` on the server and shows a one-time code. Choose
 **Open ChatGPT sign-in**, enter the code on OpenAI's page, and complete sign-in
@@ -334,7 +81,7 @@ pulled away; finish or cancel it first.
 ## Connect a custom domain in Settings
 
 For a self-hosted server, open **Settings → Remote access → Connect your
-domain** from a browser paired with Full access. This is an address-setting and verification
+domain** as an administrator. This is an address-setting and verification
 flow, not a DNS or hosting service. Enter the domain to see a compact DNS record
 with copy buttons for **Type**, **Name / Host**, and **Value / IP**. The full
 hostname is shown; providers that already append the DNS zone need only the
@@ -357,42 +104,34 @@ To configure the connection:
    your actual app and webhook ports; the [supplied Caddyfile](../deploy/caddy/Caddyfile.template)
    is the reference. Keep DMZ listening on loopback, forward the original Host
    and proxy headers, and keep event streams unbuffered. Caddy needs incoming
-   ports 80/443 for its usual certificate setup. For containers, follow the
-   Docker recipe below so Caddy can reach the loopback listener.
+   ports 80/443 for its usual certificate setup. The company install's Caddy edge
+   already does all of this.
 3. Enter `bots.yourcompany.com` (or its bare `https://` origin) and choose
    **Connect domain**. DMZ checks HTTPS and the workspace identity at that
    domain before saving it. An incorrect domain leaves the existing address
    unchanged.
 
 The saved custom address takes precedence over the server's configured public
-address for **new server pairing links**. Removing it restores that fallback
-address, if any; neither action changes DNS, the proxy, bots, conversations, or
-existing sessions. A different browser origin needs its own pairing, so keep
-your original tab open until the new one works. The setting does not change
-`DMZ_WEBHOOK_PUBLIC_URL`, existing webhook URLs, or the desktop companion's
-managed connection. This feature is for self-hosted servers, not the desktop
-app's managed phone endpoint.
-
-## Docker (with HTTPS on your own domain)
-
-On a VM, DmzBot runs with Docker only for a company, in server mode: see
-[Install for a company on a VM](deploy-vps.md). It covers the files the installer writes,
-the edge, the data's own disk space, backups and updates.
+address (`DMZ_PUBLIC_URL`) wherever the server builds a link to itself. Removing
+it restores that fallback address, if any; neither action changes DNS, the proxy,
+bots, conversations, or existing sessions. A different address is a separate
+sign-in for the browser, so keep your original tab open until the new one works.
+The setting does not change `DMZ_WEBHOOK_PUBLIC_URL` or existing webhook URLs.
 
 ## Running on a container platform (Railway, Render, Kubernetes, Cloud Run)
 
-These platforms run the image's own command, with no `--init`, and usually
-with a 64 MB `/dev/shm` and a limit on how many processes the container may
-hold. The server image (`ghcr.io/xxxphenomxxx/dmzbot`) is built for that:
+The server image (`ghcr.io/xxxphenomxxx/dmzbot`) is built to run with the
+image's own command, no `--init`, and often a 64 MB `/dev/shm` and a limit on
+how many processes the container may hold, as in the company install:
 
 - **It brings its own init.** tini is the image's entrypoint and collects
   the processes that bots' engines, browsers and shell commands leave behind.
   Without one they stay in the process table as zombies until the container's
   limit is reached, and then nothing new can start: bots fail with
   `spawn EAGAIN`. Keep the image's entrypoint when you set a start command.
-  If your platform replaces it, the server says so in one line at start and
+  If something replaces it, the server says so in one line at start and
   starts itself again under the image's tini, which then stays process 1; an
-  init of the platform's own on top (`docker run --init`, Compose's
+  init of your own on top (`docker run --init`, Compose's
   `init: true`) does no harm. A command you give the container runs as
   written, so start it with `dmzbot …` or `node …`
   (`docker run --rm ghcr.io/xxxphenomxxx/dmzbot dmzbot --version`):
@@ -400,31 +139,10 @@ hold. The server image (`ghcr.io/xxxphenomxxx/dmzbot`) is built for that:
   passed on to Node, no longer starts.
 - **Chrome does not need a larger `/dev/shm`.** Where `/dev/shm` is under
   512 MB the bots' browser keeps its shared memory in `/tmp`, so there is
-  nothing to set. `/tmp` is slower, and where it is itself in memory (Cloud
-  Run) it counts against the container's memory limit; a 512 MB `/dev/shm`,
-  where your platform lets you set one, avoids both.
-- **Mount a volume at `/data`.** Engine sign-ins and all of DmzBot's
-  state live there.
-- **Give the platform a way in.** The server listens on `127.0.0.1` inside
-  the container, which a proxy outside the container cannot reach. Any one
-  of these works:
-  - `DMZ_LAN=1`: the server listens on every IPv4 address, on `DMZ_PORT`
-    (8799 unless you set it; point the platform there). It still drops any
-    connection whose either end is not a private address (10/8, 172.16/12,
-    192.168/16, 100.64/10, link-local), so it answers a proxy that reaches
-    the container over a private network, such as an ingress controller
-    inside a Kubernetes cluster, and refuses one that arrives from a public
-    address: check which your platform's does. Every request through it is
-    a remote one and has to pair.
-  - A proxy next to the server (a sidecar in the same Kubernetes pod or
-    Cloud Run service): share an in-memory volume between the two, set
-    `DMZ_TUNNEL_SOCKET` to a socket in it, and point the proxy at that
-    socket, as [the Compose setup](#docker-with-https-on-your-own-domain)'s
-    Caddy does. A sidecar can reach `127.0.0.1:8799` too, but then it must
-    add `X-Forwarded-For` to every request (Caddy does): a loopback request
-    with no forwarding header and a loopback `Host` is taken to be the
-    server's owner.
-  - A tunnel you run yourself that dials out (for example your own `cloudflared`), so nothing has to reach the container: point it at the container's port and start `dmzbot serve --public-url` with the tunnel's address ([external access](#external-access-without-dmzbot-services)).
+  nothing to set. `/tmp` is slower, and where it is itself in memory it counts
+  against the container's memory limit; a 512 MB `/dev/shm` avoids both.
+- **All state lives in the data volume** (`/data` in the image): engine
+  sign-ins and everything else DmzBot keeps.
 
 **How many processes and how much memory.** A container's process limit
 (`pids.max`; Docker's `--pids-limit`, Kubernetes' `podPidsLimit`) counts
@@ -500,13 +218,7 @@ The worked-out number is the smaller of two: the memory limit less a tenth
 (at least 320 MB), divided by 700 MB for an engine; and the process limit
 less a tenth (at least 32) and 40 for the server, divided by 60. A 4 GB
 container runs 5 turns at once, an 8 GB one 10; a process limit of 512 allows
-7, 1,024 allows 14, 4,096 allows 60. The desktop app never uses this setting,
-and a DmzBot Cloud keeps its own rules.
-
-On Kubernetes a pod's process limit (`podPidsLimit`) is set above the
-container, where the server cannot read it. The server then learns it from
-the first refused start and holds turns below that count for the next half
-hour; set `DMZ_TURNS_MAX_RUNNING` to a number to avoid that first refusal.
+7, 1,024 allows 14, 4,096 allows 60.
 
 **Reading how close the server is.** At start the server logs one line with
 what it found, for example `processes: process 1 is an init; limits:
@@ -556,8 +268,7 @@ that much for each). By default it only writes down a bot that stays over
 (for 30 seconds, or sooner while memory is short): the bot's id, the memory
 it used and how it was measured, the limit, its engines and the room left
 go to the server log and the health report. Nothing is stopped. To have the
-server act, set `DMZ_BOT_MEMORY_MAX_MB` to a number of MB (any Linux host,
-the desktop app included); `auto` is the default (watch only) and `off` turns
+server act, set `DMZ_BOT_MEMORY_MAX_MB` to a number of MB (any Linux host); `auto` is the default (watch only) and `off` turns
 the watching off. Even then it acts only while the server is short of
 memory, only on the bot using the most, and in steps: first what the bot
 left running and its idle engines; then, measured again and still over, its
@@ -565,9 +276,7 @@ largest busy engine. The browser of a stopped engine's conversation is
 closed once that turn lets it go. A turn whose engine is stopped ends with a
 line saying the bot used more memory than this computer allows for one bot.
 Engines and browsers several bots share, and a process other conversations
-may join, are never stopped this way; on a Team Cloud only the stopped
-conversation's own browser is closed, never the same bot's browsers for
-other members. The
+may join, are never stopped this way. The
 server watches by reading its process list; it logs at start whether the
 host also offers a systemd scope or a delegated cgroup, which are not used
 yet.
@@ -576,40 +285,6 @@ yet.
 provider that hosts it, not in this container, so its desktop and browser
 use none of the container's processes or memory. Only the built-in browser
 described above runs here.
-
-## From source
-
-Requirements: Node 24+, pnpm, and at least one agent CLI installed and
-signed in on the server.
-
-```sh
-git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
-pnpm install
-
-# choose where data lives and start the server
-DMZ_DATA_DIR="$HOME/.dmzbot" DMZ_PORT=8799 \
-  node --experimental-strip-types server/index.ts
-```
-
-For something durable, let the CLI write the service for you:
-
-```sh
-pnpm dmz service install --domain bots.example.com   # or --public-url, --tailscale, --lan
-```
-
-It renders a systemd unit (Linux) or a launchd agent (macOS) that runs the
-same `dmzbot serve …` with your options, restarts it if it stops, and,
-for `--domain`, grants the unit the capability to bind ports 80 and 443
-without root. The file is written next to your data and the two commands
-that install and start it are printed (they need `sudo` on Linux).
-`dmzbot service uninstall` prints the reverse. Run from a checkout, the unit
-points at that checkout, so keep it where it is. Not being
-a terminal, the service writes no pairing code into its log: run
-`pnpm dmz pair` when you need one.
-
-Engine CLIs read their logins from the service user's home: sign them in
-from Settings → AI → Providers (below), or as that user in a terminal, before you
-rely on routines running unattended.
 
 ## Installing the engines without a terminal
 
@@ -650,55 +325,9 @@ Like `opencode` in a terminal, it reads provider keys from its environment
 (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`,
 `KIMI_API_KEY`, `MOONSHOT_API_KEY`, `MINIMAX_API_KEY`) and offers those
 providers' models, billed to that key. It does so only where the server's
-environment is one person's own: never on DmzBot Cloud, a hosted team
-workspace, an organisation-managed desktop, or a server whose sign-in list
-lets other people in (users, more than one admin, or a whole domain).
+environment is one person's own: never where other people sign in to the same
+server.
 Providers added with `opencode auth login` work everywhere.
-
-## Many client workspaces on one server
-
-`dmzbot fleet` runs one workspace per client on a single Linux server,
-each as its own OS user, its own `dmzbot@<name>` service on its own
-loopback ports, its own data folder, brand, sign-in list and provider key,
-reached at `<name>.<your domain>` through the system Caddy. Bots of one
-workspace cannot read another's files or reach its API: the data lives in a
-private home, the unit runs with a private `/tmp`, no new privileges and a
-read-only system, and an nftables rule keeps each workspace's ports to its
-own user, Caddy and root.
-
-Once, as root, with the package installed permanently and a wildcard DNS
-record (`*.example.com`) pointing at the server:
-
-```sh
-dmzbot fleet init --domain example.com
-```
-
-That writes the template unit, the fence and its unit, the workspace folders,
-and adds `import /etc/caddy/dmz.d/*.caddy` to `/etc/caddy/Caddyfile`. Then per
-client:
-
-```sh
-dmzbot fleet create acme --admin owner@acme.test --member @acme.test \
-  --brand /root/acme-brand.json --anthropic-key-file /root/acme-anthropic.key \
-  --cap 50 --memory 1G
-dmzbot fleet users acme add bob@acme.test --chat-only
-dmzbot fleet list
-dmzbot fleet suspend acme      # 503 page, service stopped; resume undoes it
-dmzbot fleet upgrade           # new release, then every running workspace restarted in turn
-dmzbot fleet delete acme --yes # add --keep-data to keep the home folder
-```
-
-Give `init` `--operator USER` (the Unix user your own workspace runs as; the
-user behind `sudo` by default) and it also installs the **fleet agent**: a
-root service on a Unix socket only that user may open. Your workspace then
-shows **Settings → Installations**: create
-an installation, add or remove who may sign in, suspend, resume, delete, upgrade
-all, and see each one's spend this month. Every action goes through the
-agent's audit log at `/var/log/dmzbot/fleet.jsonl`.
-
-`https://acme.example.com` is up when `create` returns; the first admin signs
-in with an emailed code. Not root? Every command prints the exact steps to run as
-root instead, and `--dry-run` always prints.
 
 ## Signing the engines in without a terminal
 
@@ -719,306 +348,49 @@ On a hosted server, the engine CLIs sign in from Settings → AI → Providers:
   person can sign in with their own subscription. Stop running Claude tasks
   before switching accounts: signing out does not cancel them.
 
-## Using it from your computer
+## Using it from a browser or a script
 
-Pair once, then use the server from any browser on any machine that can
-reach it. On the server:
+People use the server in a browser, at the https address it was installed
+with (`DMZ_PUBLIC_URL`), signed in with their own account (see "Sign in with
+your email"). There is no pairing code and no program or browser is trusted
+because it runs on the server's own machine: a request from `127.0.0.1` needs
+a session or a token like any other. That includes a bot's shell, which runs on
+the server as well, so a bot cannot change settings, keys or people by calling
+the local API. The server refuses to start with `DMZ_LOOPBACK_TRUST` set.
 
-```sh
-pnpm dmz pair                           # from a checkout
-docker compose exec dmz dmzbot pair     # Docker
-```
+Scripts, CI and other agents use a script token. Make one in the web app under
+Settings, **Your account** (Minha conta), **Script tokens** (Tokens de script),
+with Advanced mode on. Pass it as `DMZBOT_TOKEN` or `--token-file FILE`, and
+name the server with `DMZBOT_URL` or `--url`
+([Run DmzBot from scripts and CI](headless-cli.md#sign-in-with-a-script-token)).
+A client that speaks to the API itself sends the token as
+`Authorization: Bearer …`, and takes a 5-minute ticket from
+`POST /api/auth/stream-ticket` for the event stream, because `EventSource`
+cannot set headers: `GET /api/events?ticket=…`.
 
-It prints a 12-character pairing code (it works once, for 10 minutes, or up
-to a day with `--ttl 24h`) and the link with the code in it, built from the
-address the server is reached at (`--public-url`, `--domain`,
-`--tailscale`, `--lan`, or `DMZ_PUBLIC_URL`). Open the link, or open `/pair`
-on that address and type the code. The browser gets a session cookie (30
-days, renewed on use up to 180 days from pairing, revocable) and the app
-loads. `pnpm dmz devices` lists the paired devices and
-`devices revoke ID` signs one out.
-
-From the **desktop app**, choose **＋ → Connect to another computer** and paste the
-link. You can also type the address (`bots.example.com`,
-`192.168.1.20:8799`, a `*.ts.net` name) and the pairing code in its own
-field. The sheet looks the address up and names what it found, for example
-"✓ hetzner-1 · DmzBot 0.1.147 · HTTPS". A bare address tries https first,
-then plain http when the address is private. Plain http works only on a
-private network (LAN addresses, Tailscale's 100.64/10 and `*.ts.net`,
-`*.local`); a public http address is refused with what to do instead.
-Generate a fresh code for each device: `pnpm dmz pair --label "My
-desktop"` gives full access, and `--phone` gives chat and approvals only. A
-code already used by your phone cannot also pair your desktop.
-
-**Connect to hetzner-1** opens the server's own page with the code, and the
-app stays signed in across restarts. The rail at the window's left edge
-switches between this computer and each server, without moving bots or
-chats. A link copied elsewhere also works from the **Server** menu's **Add
-Server from Copied Pairing Link…** (on Windows and Linux, press Alt to show
-the menu bar).
-
-**Let your server use this computer** (Windows x64, macOS 13 or later, Linux).
-When the desktop is paired with a code for everything (the server's owner), one
-switch, **Let <server>'s bots use this computer**, lets the server's bots see
-and use the apps on this computer's screen, and run the MCP servers you keep
-for it, while the app is open. It is in the add form (**Connect to another computer**),
-on the server's row in **Settings → This app → Your computers**, on its card in
-**Settings → Devices**, and in the Screen panel on the server's own page (which
-asks once more in a native window, since that page comes from the server). On
-a Mac, macOS asks for Accessibility and Screen Recording the first time; on
-Windows there is nothing more. Folders and the terminal are added with
-**Choose what it can use**; the switch turns it off at once, and the menu bar's
-or tray's DmzBot item pauses it with your Clouds. See
-`apps/docs/content/docs/computers/lend-to-your-server.mdx`. The server needs nothing turned on:
-it takes a computer from its owner's pairings only, and a phone code or another
-person's pairing is never asked. Set `features.sharedComputers` to `false` in the
-server's config to turn this off, or to `true` to let every paired session lend
-its computer. Nothing is shared until you turn that switch on, unless you make the server
-your bots' home (below). In **Settings → This app → Your computers → Computer
-access**, choose read-only folders and optionally allow edits. Unrestricted
-terminal and screen/app control are separate opt-ins, confirmed in a native
-dialog. They can access information outside the selected folders. Share only
-with a workspace you trust; its bots and AI providers may receive shared content.
-A folder read takes a file of up to 2 MiB and a write at most 256 KiB;
-transfers do not follow links or delete files. Local screen control also needs OS permissions and a supported
-desktop driver. Microphone access is not included.
-
-**Make the server your bots' home.** Bots work together only within one
-place: bots on this computer can't reach bots on the server. To bring them
-together, right-click the server's circle at the window's left edge and choose
-**Make <server> my home**. The app moves this computer's bots, chats, memory,
-skills, logins, apps and keys, and routines there the way it moves them to My
-Cloud: everything is copied while you keep working, then at a quiet moment this
-computer stops for good, the rest goes, both sides are checked, and the server
-switches on what was on here, so no routine ever runs twice. The account area
-says how it goes, and after a day of failing it says the move needs you, with
-Try again. Afterwards the server is what the window opens, and this computer
-works for it by itself as it does for My Cloud: no access dialog, only the
-menu bar's item with Pause.
-
-Until then, a bot that asks for a teammate living in your other place says where
-that teammate lives and how to bring them together, instead of only that it
-can't reach it: the app tells each place of yours the names of the bots your
-other places have, and nothing more.
-
-This is offered only for a server that is yours alone: you paired with it as an
-admin, and its sign-in list names no members and no other admin (Settings →
-People). A server other people sign in to keeps the explicit **Share this
-computer?** flow above, and its bots stay where they are. Both sides need this
-release: an older server says to update it first.
-
-**Linking the server with your other places (preview, off by default).** With
-`allPlaces` and `placesWorkTogether` on in the desktop app's own `config.json`
-([feature-flags.md](feature-flags.md)), the app links a server that is yours
-alone beside My Cloud instead of moving bots: their bots stay where they are
-and hand each other work, and the server links My Cloud itself so that works
-with your computer closed. The server needs this release (its
-`/.well-known/dmzbot/environment` says `capabilities.botLink` 3, and
-`botLinkDial` and `botLinkCommands`); an older one is listed but not linked,
-and Settings says **Update {server}**. The server needs no setting of its own.
-
-Work that arrives at the server from My Cloud runs confined there (no shell,
-computer use or own MCP servers; writes only in that work's own folder) until
-you turn on **Let My Cloud run commands on {server}** in the app's Settings →
-Plan & billing, in Advanced mode. The app asks first, in that row. The choice
-is kept on the server, in `bot-link-commands.json` in its data folder, and is
-read and changed only through `GET` and `PUT /api/bot-link/commands`, which
-answer the server's owner signed in from their own app or browser and refuse
-everything else: a guest's or a share link's sign-in, a Bot API key, a
-script's token, a link's own sign-in, a one-time pairing, a program on the
-server itself (an SSH tunnel's caller is one), and the owner too while someone
-else can sign in there. Work from your computer runs at the bot's own level,
-as it does today: your computer already holds the owner's sign-in there.
-
-To move by hand instead, export a backup from this computer in **Settings →
-Import & export → Export backup**, then import it on the server in **Settings → Import & export
-→ Import backup**. API keys, engine sign-ins and paired devices stay where they
-are on both sides; routines arrive paused. An older desktop app's **Copy this
-computer here** is answered with "Update DmzBot to bring your bots here by
-itself."
-
-Only conversations you start yourself on that server can use what you share;
-other people's bots, routines and webhooks there cannot. Keys and sign-in
-stores (`~/.ssh`, cloud CLIs, browser profiles, keychains) and `.git`
-internals stay out of reach of any shared folder, and the desktop keeps a log
-of every request under **Computer access**.
-
-Sharing works while this desktop is awake and running, including when viewing
-another workspace. **Stop sharing** revokes access; closing the app stops the
-connector. An action already sent to a local app may still finish. **Forget**
-also stops sharing and signs this desktop out, without deleting the server's
-bots or conversations. If sign-out cannot reach the server, the app warns you;
-revoke its session there when reachable again, or if the device is gone.
-
-What this changes about the trust model: the server still binds loopback
-and still trusts programs on loopback as the owner, though never a browser
-(below). A **paired session** is the second way in: a bearer token or the cookie, same-origin only, with a scope (`admin`
-by default, `--phone` for a device that may chat but not change settings or
-pair others). Five wrong codes in five minutes from one address lock that
-address out for five minutes ("Too many wrong codes. Try again at 11:19.").
-Behind a proxy that names no client, every visitor looks like this machine,
-so those wrong codes never lock anyone out: after five of them the open
-codes stop working and a new one has to be made. Over plain HTTP (`--lan`,
-or a LAN address without TLS) the cookie is not marked `Secure` and travels
-in clear: use HTTPS (`--public-url` behind your proxy, `--domain`,
-`--tailscale`) for anything beyond a trusted private network.
-
-A loopback request counts as the owner only when it really comes from this
-machine. A client on the LAN that writes `Host: 127.0.0.1` is still a
-stranger.
-
-Native clients (CLI, scripts) send the token as `Authorization: Bearer …`
-and take a 5-minute ticket from `POST /api/auth/stream-ticket` for the
-event stream, because `EventSource` cannot set headers:
-`GET /api/events?ticket=…`.
-
-`GET /.well-known/dmzbot/environment` is public and tells a client what
-it is talking to: a stable `environmentId`, the label, the version and
-capabilities. Saved connections check the id so a reused address that now
+`GET /.well-known/dmzbot/environment` is public and tells a client what it is
+talking to: a stable `environmentId`, the label, the version and capabilities.
+A client that saved a connection checks the id, so a reused address that now
 points at a different server is refused loudly.
 
-An SSH tunnel still works, and is the right answer when the server has no
-address of its own:
-
-```sh
-ssh -L 8799:localhost:8799 you@your-server
-# then run `dmzbot pair` on the server and open the "Browser on this machine" link it prints
-```
-
-The browser signs in once through the tunnel, like any browser on the server
-itself.
-
-### A browser signs in
-
-A browser never gets loopback trust, on any server: a request that carries
-the `Sec-Fetch-Site` or `Sec-Fetch-Dest` header (every browser sends them to a
-loopback address, and a page cannot remove them), or a WebSocket handshake
-with an `Origin`, needs a session: a web page is not the person who owns the
-server, even when it runs on the same machine. Programs are unaffected: the
-CLI, scripts, `curl` and the companion send neither header.
-
-So the first time you open the web UI in a browser on the server's own
-machine, it shows the sign-in page. With no way in, `dmzbot pair` prints
-a link for it:
-
-```
-  Browser on this machine     http://127.0.0.1:8799/pair#code=XXXX-XXXX-XXXX
-```
-
-Open it and choose **Connect** (or type the code on the sign-in page); the browser
-keeps its session cookie from then on. `dmzbot` (the guided start) prints
-the same link when it opens the browser. The desktop app is unaffected:
-its window adds the app's own per-launch owner header to every request and
-WebSocket it sends to its server, and no other Electron session may reach the
-server at all.
-
-For development, `pnpm dev:server` runs as a server, on a `DMZ_DATA_DIR` of its own, and `pnpm dev:seed` signs an
-owner and one person in for Vite's proxy (`pnpm dev`): see [verification](verification/README.md#server-mode). It
-never trusts this machine's browser as the owner.
-
-### Loopback trust: owner or service
-
-Every bot's shell runs on the server as the same user, so every bot is a
-loopback caller too. On a server one person uses that is fine: the bots are
-theirs. On a workspace several people share it is not: a user could ask a
-bot to `curl` the local API and change settings, keys, MCP servers or
-webhooks as the owner. The server therefore decides at start-up how far a
-loopback request **without a session** is trusted, and logs it:
-
-```
-local requests: owner trust (self-hosted default)
-local requests: service trust (DMZ_LOOPBACK_TRUST); without a session, loopback may use only health, the Slack worker's guarded routes and bot capability routes
-```
-
-| Trust | Default for | A session-less loopback request may |
-|---|---|---|
-| `owner` | a self-hosted server, the desktop app | do everything, as today |
-| `service` | only when you set `DMZ_LOOPBACK_TRUST=service` (the server refuses to start with `DMZ_ADMIN_URL`, `DMZ_ADMIN_WORKSPACE` or `DMZ_ADMIN_MEMBERSHIP` set) | read health, who-am-I, the bot list, a thread's messages and a bot's picture; open a thread; send through the guarded route; watch and stop its exact request; withdraw a queued line; **decline** a card; use the bots' own capability routes (`/api/internal/*`, which check their own per-turn token) |
-
-Under `service`, everything else from loopback needs a real session and
-answers 403: settings and keys (`/api/config`), instances, MCP servers,
-webhooks, sessions and pairing, people and sign-in lists, usage, budgets,
-the decision log, fleet, workspace backups, creating or loosening bots, and
-approving or answering any card. The Slack worker (the only session-less
-local caller a Cloud-connected server has) needs nothing more and keeps working
-unchanged. Sessions — an email sign-in or a pairing — work exactly as before,
-with their own scopes.
-
-Set `DMZ_LOOPBACK_TRUST=service` on a self-hosted server people share (with
-an email sign-in list, say). Any other value means `service`. The desktop app ignores the setting: its local changes
-already need the app's own per-launch capability. DmzBot Cloud ignores
-it too and is always `service`.
-
-With `service` on a self-hosted server:
-
-- `dmzbot serve` in a terminal still prints the first pairing code. It
-  hands the server it starts a one-off secret over the server's stdin (never
-  its environment, which every engine inherits), and that secret opens the
-  pairing route for that CLI alone. Pass `--no-pair` to skip the code; if
-  the server refuses one anyway, `serve` says why and keeps running. Not in
-  a terminal (a service), it prints no code and points at email sign-in.
-- `dmzbot pair` and `dmzbot devices`, run later from another
-  terminal, are refused like any other admin change and say so. Pair from
-  the server's Settings while signed in as an admin, or let people sign
-  in with their email (`dmzbot access add you@example.com`, which edits
-  the sign-in list on disk).
-- A browser on an SSH tunnel gets the sign-in page instead of the app.
-- The MCP server script works with `DMZBOT_TOKEN` set to a paired session.
-
-**What `service` does not close yet.** Any bot's shell can still do
-everything the Slack worker does, and on a shared workspace that is a real
-gap: it can post into any bot's thread through the guarded route, including
-an existing Full-access thread (`expectedApprovalMode: "full"`), and while
-shared Full access is on it can open new Full-access threads. Either way the
-work runs with Full access and no card, so a user who can talk to a bot
-can get Full access through it. It can also stop a request and decline a
-card. It cannot approve a card, change settings, keys, people or sessions,
-or loosen a bot's permissions. The planned fix is a relay token that only
-the Slack worker holds, so these routes stop answering session-less loopback
-at all; until then, turn shared Full access on only where every user may
-have Full access. Files the server's user owns (`config.json`, the engine's
-environment) are also still readable from a bot's shell; that needs a
-second user for engines, a separate change.
+For development, `pnpm dev:server` runs a server on a `DMZ_DATA_DIR` of its own
+(a temporary folder), and `pnpm dev:seed` signs a person in for Vite's proxy
+(`pnpm dev`): see [verification](verification/README.md#server-mode).
 
 ## Sign in with your email
 
-A pairing code is fine for the owner's own devices. For a workspace other
-people use every day, let them sign in with an emailed code instead: set an
-allow-list, and `/pair` on your server offers "Sign in with your email" first.
+People sign in with their own account: the email address, a password, and a
+code the server emails whenever it asks for one. There is no allow-list of
+addresses and no pairing code; the owner invites each person (next section).
+The first owner is made on the server with `dmzbot owner create --email` (and
+`owner recover` if the password is lost): see
+[the owner](deploy-vps.md#the-owner).
 
-```sh
-DMZ_SIGNIN_EMAILS="her@yourcompany.com, @yourcompany.com"   # full access
-DMZ_SIGNIN_MEMBER_EMAILS="freelancer@example.com"          # chat and approvals only
-```
-
-Signed in as an admin? Settings → Remote access → **Who can sign in with an
-email** edits the same list in the browser, no command line needed. The same
-thing from the command line, with the server running
-or not, no restart needed:
-
-```sh
-pnpm dmz access add her@yourcompany.com
-pnpm dmz access add freelancer@example.com --chat-only
-pnpm dmz access list
-```
-
-An entry is an address or `@domain` (everyone at that domain). Admins get
-the same access as a pairing code from `dmzbot serve`; users get the
-chat-only scope, the same as `dmzbot pair --phone`. The same lists live
-in `config.json` under `signIn.admins` and `signIn.members` and can be changed
-through the settings API without a restart. An environment variable that
-names someone wins over its list, which is how a container or a service unit
-is bootstrapped; while it does, Settings refuses to change that list and says
-which variable to change instead. One that is empty, as `.env.example` and the
-Compose files leave them, leaves the list to Settings.
-
-The codes are sent through your own mail server, and the sign-in is off without one: DmzBot runs no account
-service for it. Your server makes each code itself and then issues its own session cookie: the browser only ever talks
-to your server, and who is welcome is decided only by your allow-list. Wrong codes count against a lockout of their own:
-ten in a minute from one address pause sign-in there for a minute. Sessions from a sign-in show the email in
-`dmzbot devices` and can be revoked the same way.
-
-Give the server an SMTP address:
+The codes go through the company's own mail server, and the sign-in is off
+without one: DmzBot runs no account service for it. Give the installer the
+SMTP address, or let the owner set it up at `https://<domain>/configurar`
+([Email](deploy-vps.md#email)). On a server that is not set up by the
+installer, put it in the server's environment:
 
 ```sh
 DMZ_SIGNIN_SMTP_URL="smtps://signin%40yourcompany.com:PASSWORD@smtp.yourcompany.com:465"
@@ -1027,39 +399,34 @@ DMZ_SIGNIN_SMTP_FROM="DmzBot <signin@yourcompany.com>"   # else the user name, i
 
 `smtps://` uses TLS from the start (port 465); `smtp://` upgrades with
 STARTTLS (port 587) and refuses a server that cannot, unless the mail server
-is on this machine (`smtp://localhost:25`). Write the user name and password
-URL-encoded (`@` is `%40`). Each code is 8 digits,
-single use, ten minutes and five tries, kept only as a hash in memory (a
-restart ends the open ones), and at most one every 30 seconds per address.
-The allow-list, the lockout and the sessions work as above. Keep the URL in
-the service's environment file, never on a command line.
+is on this machine. Write the user name and password URL-encoded (`@` is
+`%40`). While the variable names a mail server it decides, and Settings shows
+the fields read-only. Keep the URL in the server's environment file, never on a
+command line. Your server makes each code itself and then issues its own
+session cookie: the browser only ever talks to your server.
 
 ### Inviting people
 
 **Settings → People** lists who may sign in, their role, when they were last
-seen, and what each person spent this month. **Invite** adds an address (or
-`@company.com` for everyone there) and shows a link like
-`https://your.host/pair?email=name%40company.com`: it opens the sign-in page
-with the address filled in, and the one-time code still goes to that address.
-Roles change with one click; removing someone stops new sign-ins.
+seen, and what each person spent this month. **Invite** adds a person by email
+and sends an invitation: the person sets a password from the emailed link. What
+each person may do comes from their profile (**Settings → Profiles**). Roles
+change with one click; removing someone stops new sign-ins.
+See [Invite the team](deploy-vps.md#invite-the-team).
 
 ### Who may answer a card
 
 Approval cards are the provider's own (see the approval modes); DmzBot
-adds none. On a workspace several people share — portal membership, or an
-email sign-in list that names users — it narrows only whose answer counts,
-and only when the card can be traced to a person:
+adds none. On a workspace several people share it narrows only whose answer
+counts, and only when the card can be traced to a person:
 
 - a card for a request a user sent, or in a thread a user opened, is
   theirs to answer (admins and the owner may answer any card);
 - a thread a bot opened while working on someone's request (a job it handed
   a teammate with `coordinate_bots`) is traced back to that person, so the cards of work done
   for them are theirs too;
-- a card that names nobody — sent by the owner on this machine, by a
-  routine or webhook, from Slack (until Slack passes the asker through), or
-  in a thread from before this existed — may be answered by any user, as
-  before;
-- a session-less local caller under `service` trust may only decline.
+- a card that names nobody — sent by a routine or webhook, or in a thread
+  from before this existed — may be answered by any user, as before.
 
 On a workspace with one person, anyone who can chat may answer, as before.
 Each answered card records who answered it (`card.answeredBy`), and so does
@@ -1069,7 +436,7 @@ server-private file (`<data dir>/thread-starters.json`), never sent to clients.
 ### Who can see a bot
 
 On a workspace several people share, an admin can limit who sees a bot:
-**Bot settings → Who can see it** (in the browser, for admins), or when
+**Bot settings → Who can see it** (for admins), or when
 creating it — **New bot** offers the same choice, and `POST /api/bots` and
 `POST /api/teams/import?visibility=…` take it — so a bot for a sensitive job
 is never shown to everyone first. Over the API it is `visibility`:
@@ -1118,10 +485,8 @@ alone.
   share "everyone", so nothing changes until an admin restricts one. A bot a
   Chief creates (directly, or in a reviewed team setup) gets exactly the
   Chief's audience, and a copy of the Chief's connected apps.
-- **Who sees everything.** Admin sessions, the owner on this machine, and a
-  session-less local service (the Slack worker under `service` trust) see
-  every bot. A pairing-code device with no email sees only bots everyone
-  can see. Users never receive a bot's audience list.
+- **Who sees everything.** Admin sessions see every bot. Users never receive
+  a bot's audience list.
 - **Files.** An attachment is refused only when everything that uses it —
   a message in a thread, a bot's picture — is hidden from that user. A
   file nothing uses yet (someone's own upload) is served; its name is random.
@@ -1133,13 +498,6 @@ alone.
   decided in your organization's Admin: whoever may message a bot's Slack
   app reaches that bot there.
 
-The desktop app has no chat-only user sessions and does not show this setting;
-nothing there changes.
-
-On the Workspaces screen, creating a client workspace shows the same kind of
-link for that workspace's admin, so a client gets one address, one workspace
-and one link.
-
 ## Announcements from the project
 
 This build names no place to download them from (`shared/announcements-source.ts`), so none of what this section
@@ -1150,7 +508,7 @@ When someone opens the app, the server downloads the project's public announceme
 its cards in the corner: product news, a tip, or a sponsor's offer, each once per person
 ([docs/announcements.md](announcements.md)). Set `DMZ_DISABLE_ANNOUNCEMENTS=1` in the server's environment to never
 download it and never show those cards. The same ask reads `announcements/prompts.json`, the project's switch for
-DmzBot Cloud's upgrade prompts; those are only ever shown on DmzBot Cloud and in the desktop app, never on a server of
+DmzBot Cloud's upgrade prompts; those are only ever shown on DmzBot Cloud, never on a server of
 your own, and `DMZ_UPGRADE_PROMPTS=off` turns them off outright.
 
 ## Attachment storage
@@ -1170,7 +528,12 @@ the chat, but it still downloads, and so does a file a bot links to, up to
 
 ## Putting a proxy in front
 
-Any reverse proxy works, given three things:
+A server installed with the [installer](deploy-vps.md#the-edge) already has
+one: Caddy, from [`deploy/caddy/Caddyfile.template`](../deploy/caddy/Caddyfile.template),
+is the reference implementation. The server only starts with the https address
+people use (`--public-url https://your.domain` or `DMZ_PUBLIC_URL`), so it
+always sits behind a proxy or a tunnel. Any reverse proxy works, given three
+things:
 
 1. **Forward the real `Host`** and set `X-Forwarded-Proto`. Any request that
    carries forwarded headers is treated as remote and needs a session, so a
@@ -1178,103 +541,46 @@ Any reverse proxy works, given three things:
    `Host: localhost`, gains nothing. The proxy's scheme decides whether the
    session cookie is `Secure` and is part of the same-origin check.
 2. **Set `X-Forwarded-For` yourself** (Caddy and nginx do by default) and
-   drop any the client sent: the pairing lockout counts failures per first
-   forwarded address.
+   drop any the client sent: failed sign-ins are counted per first forwarded
+   address.
 3. **Do not buffer** the event stream (`flush_interval -1` in Caddy,
    `proxy_buffering off` in nginx); the UI streams events over SSE.
 
-Then start with `serve --public-url https://your.domain` (or set
-`DMZ_PUBLIC_URL=https://your.domain`) so pairing links, and
-`DMZ_WEBHOOK_PUBLIC_URL=https://your.domain` so hook URLs, are printed with
-the public address. `serve` checks the address answers as this server and
-says so on its Reach line. [`deploy/caddy/Caddyfile.template`](../deploy/caddy/Caddyfile.template)
-is the reference implementation.
+Set `DMZ_WEBHOOK_PUBLIC_URL=https://your.domain` too, so hook URLs are shown
+with the public address.
 
 ## Opening a desktop from another device
 
-In a paired admin browser, as in the desktop app, **Take control** turns the
-Computer panel's picture into the live desktop for Local VMs and your own VPS,
-through the same address as DmzBot; **Full screen** fills the window with
-the same session. Shared, per-bot and pool Local VMs connect through their
-managed container's loopback port. VPS desktops connect
-through an SSH tunnel opened by the server. Neither needs an additional public
-port or viewer origin setting. Keep Local VM VNC ports bound to loopback and
-VPS VNC ports private.
+In the browser, **Take control** turns the Computer panel's picture into the
+live desktop of your own VPS ([Bring Your Own VPS](byo-vps.md)), through the
+same address as DmzBot; **Full screen** fills the window with the same session.
+VPS desktops connect through an SSH tunnel opened by the server, so no
+additional public port or viewer origin setting is needed. Keep VPS VNC ports
+private.
 
-Your app reverse proxy must support WebSocket upgrades, preserve `Host`, and
-set `X-Forwarded-Proto` to the browser-facing scheme. This also applies when
-using Tailscale Serve. Viewer requests require an admin session. Logging out
-or revoking that session closes open viewers. Client-only pairing does not
-grant desktop control.
+Your reverse proxy must support WebSocket upgrades, preserve `Host`, and set
+`X-Forwarded-Proto` to the browser-facing scheme. Viewer requests require an
+admin session. Logging out or revoking that session closes open viewers.
 
 Managed VPS desktops stop after 480 idle minutes by default. Set
 `vpsIdle.timeoutMinutes` in `config.json` to a whole number from 5 to 1440.
-Private desktops have their own `localVm.idleTimeoutMinutes` setting. With
-`localVm.mode: "per-bot"`, a bot's own `localVm.keepDesktopRunning: true`
-keeps its desktop up through idle; it still counts toward `localVm.maxInstances`
-and the setting is cleared when the bot is deleted.
+Remote VPS viewers share a tunnel; it closes 30 seconds after the last viewer
+leaves, allowing reconnects during that interval. **Hand control back**,
+closing the panel or leaving the page gives the computer back to the bot.
 
-An open Local VM viewer keeps that VM's idle timer active. Remote VPS viewers
-share a tunnel; it closes 30 seconds after the last viewer leaves, allowing
-reconnects during that interval. **Hand control back**, closing the panel or
-leaving the page gives the computer back to the bot.
-
-Use **Keyboard** to send text from a phone and **Clipboard** to exchange text
-with the desktop; clipboard edits sync automatically. The desktop fits the
-window, with fullscreen available when the browser supports it. Hosted Cloud
-keeps its provider-issued viewer in its own window or tab.
-
-These controls are in the web app. The native phone apps have their own
-computer viewers; use a paired browser for interactive Local VM or VPS access.
-For the proxy boundary and offline regression checks, see the
+Use **Keyboard** to send text from a phone's browser and **Clipboard** to
+exchange text with the desktop; clipboard edits sync automatically. The desktop
+fits the window, with fullscreen available when the browser supports it. For the
+proxy boundary and offline regression checks, see the
 [viewer verification recipe](verification/desktop-viewer.md).
-
-## Using it from your phone
-
-Signed in on a hosted server as an admin (with a pairing code or your
-email)? Settings → Devices → **Add a device**
-creates a one-time code with a QR right in the browser, and lists every
-paired device with a sign-out button. Nobody needs the command line.
-
-The iOS app pairs with a server the same way a laptop does: scan the QR
-code that `dmzbot serve` (or `dmzbot pair`) prints, paste the
-whole `https://host/pair#code=…` link into the address field on the pairing
-screen, or type the address and then the code. The phone gets a session of
-its own, listed and revocable with `dmzbot devices`. What it may do is
-the code's scope: a code from `dmzbot pair` carries `admin` and the app
-shows everything; a code from `dmzbot pair --phone` (also what the
-guided phone setup mints) can chat, approve and read, and the app hides
-creating bots and sections, changing models, generating avatars, connecting
-apps and cloud desktops — those stay with the owner. A server reinstalled at
-the same address has a new identity; the app then asks to pair again rather
-than present the old session to it.
-
-Both native apps pair this way. `dmzbot pair --phone android` prints the
-app-scheme QR that Android's scanner needs, and the iOS app accepts either
-that QR or the web link, for example `docker compose exec dmz dmzbot
-pair --phone android --public-url https://your-domain`. `pair` never asks
-questions, so it works the same from a script. Nothing extra to install, and
-the phone becomes a session like any other.
-
-Older way, still supported, and only useful on a LAN or a tailnet: run the
-companion sidecar next to the harness and pair by its own QR. It advertises
-on your private networks (Tailscale-aware) and issues its own per-device
-credentials, which are **not** `dmzbot devices` and are revoked from
-its own page at the `127.0.0.1:8811/#token=…` link it prints. It also serves phones over cleartext HTTP
-on port 8810, so do not expose it from a public server. It ships only in a
-git checkout: the Docker image does not contain it.
-
-```sh
-node --experimental-strip-types companion/src/index.ts
-```
 
 ## Usage and costs
 
 Every settled turn is appended to `<data dir>/usage/YYYY-MM.jsonl`: which
 bot, which model and engine, tokens in and out, the cost the engine reported
 (real on a metered key, an equivalent on a subscription, absent when the
-engine reports none), and who asked: the email a person signed in with, the
-device label otherwise, a routine, another bot, or this computer. No message
+engine reports none), and who asked: the email a person signed in with, a
+routine, or another bot. No message
 text is stored. **Settings → Usage → History** shows a period grouped by bot,
 model, person, day or engine, and **Export CSV** downloads one line per turn.
 Owners can read the same over the API:
@@ -1403,9 +709,7 @@ background test messages, start the server with `DMZ_AI_CHECKS=0`.
 ### The decision log
 
 Every approval decision — a rule that let a tool call through, a card that
-was shown, and a person's answer, with who gave it (the session's email or
-device label, `loopback` for the owner, `worker` for a session-less local
-service) — is appended to `<data dir>/decisions/YYYY-MM.ndjson` (0600,
+was shown, and a person's answer, with who gave it (the session's email) — is appended to `<data dir>/decisions/YYYY-MM.ndjson` (0600,
 credentials redacted). Month files are kept for at least 180 days; set
 `decisions.retentionDays` in `config.json` (or through `PUT /api/config`),
 or `DMZ_DECISION_RETENTION_DAYS`, to keep them longer or shorter (1–3650
@@ -1438,15 +742,7 @@ It is off unless you switch it on: set `safetyFloor.enabled` to `true` in
 `DMZ_SAFETY_FLOOR=1`, which turns it on whatever the file says.
 `GET /api/config` reports whether it is in force as `safetyFloor.enabled`.
 
-**It is not applied on a Windows server yet.** There the setting is accepted
-and does nothing: no command is checked, denied or held, and every approval
-behaves as it does with the setting off. The server says so once at startup
-(`[safety-floor] … not applied on a Windows server yet`), and
-`GET /api/config` reports `safetyFloor.enabled: false`. Telling cmd,
-PowerShell and Git Bash apart needs to know which shell a request is for,
-which the server does not know yet.
-
-With it on, on macOS or Linux, a command on the list that a grant was about
+With it on, a command on the list that a grant was about
 to allow is denied instead. The bot is told why, the conversation shows
 `Blocked by the safety floor: …`, and the decision log gets an `auto-denied`
 row with source `safety-floor`. A card you answer yourself is not overridden:
@@ -1480,20 +776,16 @@ not as a sandbox.
 
 ### Admin activity
 
-On a workspace several people share — an email sign-in
-list that names more than one person or a whole `@domain`, or a device paired
-(or a pairing code open) with chat-only access, whether before or after the
-change — every admin change is recorded beside the decision
+On a workspace several people share, every admin change is recorded beside the decision
 log, in `<data dir>/admin-activity/YYYY-MM.ndjson` (0600), and kept for the
 same window (`decisions.retentionDays` / `DMZ_DECISION_RETENTION_DAYS`; a
 quiet server prunes on a timer, and pending rows are written out at
 shutdown): settings
-(which keys changed), sign-in lists and people, pairing codes and revoked
+(which keys changed), people, revoked
 sessions, webhooks, MCP servers, engines and keys, bots created, deleted or
 given different permissions, spend limits and prices, and who can see a bot.
-Each row names who acted — the session's email or device label, `This
-computer` for the owner, `Command line` for `dmzbot` commands such as
-`dmzbot access add` — and the values before and after. Values are
+Each row names who acted — the session's email, or `Command line` for a
+`dmzbot` command run in the container — and the values before and after. Values are
 redacted: anything under a key that names a credential, every value in a
 headers or environment map, the value after a flag such as `--api-key` or
 `-k`, URL parameters such as `?key=`, a token before a URL's host
@@ -1501,8 +793,8 @@ headers or environment map, the value after a flag such as `--api-key` or
 written as `[hidden]`, so a key change
 shows that the key changed and never the key. Each row covers only what that
 request named or saved, so two admins changing things at the same moment are
-each credited with their own change. The desktop app, and a server one person
-uses, keep no such log.
+each credited with their own change. A server one person uses keeps no such
+log.
 
 **Settings → Activity** (admins, in the browser) shows these rows together
 with the cards people answered, filtered by who, what and when, and exports
@@ -1567,7 +859,7 @@ work to its teammates.
 
 Give it a standing one with `external-runtimes.json` in the data directory,
 mapping the bot's id to a secret of at least 32 characters and one existing
-thread owned by that bot. Use the bot and task `threadId` from the local
+thread owned by that bot. Use the bot and task `threadId` from the
 `GET /api/bots` response; selecting a different thread in the sidebar will
 not change this binding. This connects peer communications, not the external
 engine's filesystem or login configuration.
@@ -1579,12 +871,11 @@ umask 077
 BOT_ID=your-bot-id
 THREAD_ID=your-existing-thread-id
 TOKEN=$(openssl rand -hex 32)
-printf '{ "%s": {"token":"%s","threadId":"%s"} }\n' "$BOT_ID" "$TOKEN" "$THREAD_ID" > ~/.dmzbot/external-runtimes.json
-chmod 600 ~/.dmzbot/external-runtimes.json
+printf '{ "%s": {"token":"%s","threadId":"%s"} }\n' "$BOT_ID" "$TOKEN" "$THREAD_ID" > "$DMZ_DATA_DIR/external-runtimes.json"
+chmod 600 "$DMZ_DATA_DIR/external-runtimes.json"
 ```
 
-Keep the file private (`600` on Unix; restrict its Windows file permissions).
-A Unix file other users can access is ignored with a warning. It is read on
+Keep the file private (`600`). A file other users can access is ignored with a warning. It is read on
 demand, so adding, removing or rotating a token needs no restart, including
 requests waiting on a body, approval or status poll. Use a different secret
 for each bot. Deleting or archiving the bound thread disables its token; it
@@ -1592,7 +883,7 @@ never silently moves to another conversation. A bare token without `threadId`
 is rejected, including on bots that currently have just one thread.
 
 The runtime runs the bundled MCP bridge from the source checkout with the same
-bot, thread and token (replace the port with your server's actual address):
+bot, thread and token (replace the address with the one that runtime reaches the server at):
 
 ```sh
 DMZ_HARNESS_URL=http://127.0.0.1:8799 DMZ_BOT_ID=$BOT_ID DMZ_THREAD_ID=$THREAD_ID \
@@ -1766,7 +1057,7 @@ routine's run row, or in the Chief's "Problems to look at" chat.
 | `DMZ_ROUTINE_FAILURE_SPACING_MS` | `3600000` (1 hour) | How long after the failure that starts the spacing the next run waits. From `60000`. |
 | `DMZ_ROUTINE_FAILURE_SPACING_MAX_MS` | `14400000` (4 hours) | How long after each later failure the next run waits. Never below `DMZ_ROUTINE_FAILURE_SPACING_MS`. |
 | `DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR` | `6` | The turns a Chief of Staff is started for problems in an hour, across all the chats it hears about. Past that, the Chief is not started: you are notified of each such problem, and one line in its "Problems to look at" chat counts them, names the first five chats they came from and links the newest. From `1`. |
-| `DMZ_STARTUP_ROUTINE_GAP_MS` | `1800000` (30 minutes) | On a server not started by the desktop app, how soon after the start that last ran them routines set to "Also run when DmzBot starts" may run again. A start within that time leaves one row per routine: "Not run at 4 starts because DmzBot started again soon after the start that last ran it". `0` runs them at every start. |
+| `DMZ_STARTUP_ROUTINE_GAP_MS` | `1800000` (30 minutes) | On a server, how soon after the start that last ran them routines set to "Also run when DmzBot starts" may run again. A start within that time leaves one row per routine: "Not run at 4 starts because DmzBot started again soon after the start that last ran it". `0` runs them at every start. |
 | `DMZ_ROUTINE_RESTART_STAGGER_MS` | `30000` (30 seconds) | The time between the runs a restart cut off as each starts again, so they do not all start at once. From `0`. |
 | `DMZ_BURST_PART_MAX_RESTARTS` | `2` | The times a burst's part, or its merge, starts again after a restart cut it off. Past that the part fails with "Not started again: DmzBot restarted while this part ran 3 times.", and the parts are posted as they came instead of merged. From `0`. |
 | `DMZ_ROUTINE_RUN_LIMIT_HOURS` | `3` | The hours of work a routine run may do when its routine sets no limit of its own. From `1` to `24`. |
@@ -1833,21 +1124,16 @@ is paused, so <bot> takes no new work. Resume every bot from any bot's menu in
 the sidebar." A message to a bot is refused with the same line. Resuming leaves
 a bot or department that was paused by itself paused.
 
-From a terminal inside the server container, to stop spending at once, as a person who holds `server.manage`:
+From a terminal on the server, to stop spending at once:
 
 ```sh
 docker compose exec dmz dmzbot bots pause --all --as you@company.com   # `bots resume --all` undoes it
 docker compose exec dmz dmzbot stop --all --as you@company.com         # or only stop the work running now, pausing nothing
 ```
 
-Both are admin requests, so they need you signed in (`dmzbot login`),
-except on a server you started with `dmzbot serve` whose loopback trust is
-`owner` (see "Loopback trust: owner or service"). With a token instead:
-
-```sh
-curl -X POST http://127.0.0.1:8799/api/paused -H "Authorization: Bearer $(cat ~/dmz-admin.token)" \
-  -H 'content-type: application/json' -d '{"kind":"all","paused":true}'
-```
+Both run only inside the container, with `--as` naming a person who holds
+`server.manage`: a script token never holds that permission
+([Run DmzBot from scripts and CI](headless-cli.md#sign-in-with-a-script-token)).
 
 It has no setting: the pause is kept in `paused-bots.json` in the data
 directory and lasts across restarts until it is resumed.
@@ -1870,12 +1156,8 @@ that same script on the server; a Docker checkout gets the button with
 can ask for the same update, so the runner allows only the standard forward
 update, once per stable release, and never removes your own copy of the data.
 
-```sh
-cd deploy && git pull && ./update.sh                                    # Docker: copy the data, update, roll back on failure
-git pull && pnpm install && sudo systemctl restart dmzbot          # from source
-```
-
-`deploy/update.sh` is the whole routine for a Docker Compose install: the
+`deploy/update.sh` is the whole routine for a Docker Compose install
+(`/opt/dmzbot/update.sh` is that script, installed by the installer): the
 stable image by digest, a copy of `/data` first, a health check that includes
 "an engine can still start a bot", and the old image and the copy put back
 when the check fails. It is safe to interrupt and to run twice, carries on
@@ -1884,14 +1166,6 @@ when the terminal closes, never goes to an older version unless told to
 is newer than the one it reports), and asks before it puts back data from an
 update an earlier run left unfinished.
 [Every step, the rollback and the exit codes](deploy-vps.md#update).
-
-The project does not publish an npm package. For a foreground run
-from a checkout, check out the tag of the release you want, then
-`pnpm install --frozen-lockfile && pnpm dmz serve`.
-
-The desktop and phone apps work with any server version that was the stable
-one within the last 90 days. An older server keeps running, but the app says
-it is behind, and newer features may not work until it is updated.
 
 Routines and queued work survive restarts. A teammate turn in flight runs
 again once at the next start, told to check what it already did, and the bot
@@ -1917,19 +1191,19 @@ path. When the new version fails its health check, `update.sh` runs that
 version's doctor with `--fix`. If the doctor repairs something, the update
 starts the new version once more; otherwise it rolls back as before.
 
-You can run it yourself, as the server's user:
+You can run it yourself, in the server's container:
 
 ```sh
-dmzbot doctor --data                 # check and report; changes nothing
-dmzbot doctor --data --fix           # also apply the safe repairs (stop the server first)
-dmzbot doctor --data --json          # the report as JSON
-docker compose exec dmz dmzbot doctor --data   # Docker
+docker compose exec dmz dmzbot doctor --data          # check and report; changes nothing
+docker compose exec dmz dmzbot doctor --data --json   # the report as JSON
 ```
+
+`--fix` also applies the safe repairs. It needs the server stopped, and
+`update.sh` runs it for you when a new version fails its health check.
 
 `--data-dir DIR` points it at another folder. It exits 0 when everything is
 fine (after `--fix`, fine now) and 8 when a problem is left. `--fix` changes
-nothing when it runs as a user other than the data folder's owner (Linux and
-macOS).
+nothing when it runs as a user other than the data folder's owner.
 
 | Check | Looks at | Repaired by `--fix` |
 |---|---|---|
@@ -1940,7 +1214,7 @@ macOS).
 | Unfinished saves | `<file>.<pid>.<id>.tmp` at the top of the data folder | Moved into the backup. |
 | Engine-run records | `engine-runs/` | Records with neither a server nor a process to stop are moved into the backup. |
 | Messages database | `messages.db` | SQLite's `quick_check`. A write-ahead log over 64 MB is folded back into the database. A damaged database is reported, never rewritten. One that cannot be opened (permissions, another program's lock) is reported as not checked, not as damaged. |
-| Private files | `config.json`, `sessions.json`, `bots.json`, `messages.db`, … | Made owner-only (0600). Not on Windows. |
+| Private files | `config.json`, `sessions.json`, `bots.json`, `messages.db`, … | Made owner-only (0600). |
 | Settings file | `config.json` | Never: it tells you `dmzbot config restore latest` when dated copies exist. |
 | Conversations database | `registry-stop.json` | Never by `--fix`. When a start stopped because the conversations database is missing, damaged or an older copy, the check says why and names the choices that can work; you pick one (below). |
 

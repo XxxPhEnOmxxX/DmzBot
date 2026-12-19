@@ -73,8 +73,7 @@ For both direct tasks and rooms it denies while Clive is still running, then
 presses Stop and checks that neither a fresh provider generation nor a reply
 appears, including after a duplicate decision. It also verifies that forged Origin
 headers from an active loopback bot cannot approve setup or deletion. A
-trusted desktop or paired owner can review; headless local-browser approval
-waits until every bot is idle. Denial is always safe to accept.
+signed-in person can review; approval waits until every bot is idle. Denial is always safe to accept.
 
 Domain and Store tests cover injected permission fields, hidden/unauthorized
 targets, peer restrictions, busy/deleted/stale targets and source conversations,
