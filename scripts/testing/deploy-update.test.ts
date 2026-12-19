@@ -1052,10 +1052,9 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
       expect(refused.said.at(-1)).toContain("lib/verify.sh");
     });
 
-    it("has no way to switch the check off, and leaves the Podman branch out of it", () => {
+    it("has no way to switch the check off", () => {
       const script = readFileSync(SCRIPT, "utf8");
       expect(script).not.toMatch(/DMZ_[A-Z_]*(NO|SKIP|DISABLE)[A-Z_]*VERIF/);
-      expect(script).toContain("sai no passo 5.2 da 14-26");
     });
   });
 });

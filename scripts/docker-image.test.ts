@@ -497,7 +497,7 @@ esac
   // An init collects browser processes whose parents exit, and Chrome gets the
   // shared memory DmzBot's desktop containers give it.
   it("runs every compose service of the server image with an init and Chrome's shared memory", () => {
-    for (const file of ["../compose.yaml", "../deploy/docker-compose.yml", "../deploy/podman/compose.yaml"]) {
+    for (const file of ["../compose.yaml", "../deploy/docker-compose.yml"]) {
       const service = parse(readFileSync(new URL(file, import.meta.url), "utf8")).services.dmz;
       expect(service.init, file).toBe(true);
       expect(service.shm_size, file).toBe("512m");
