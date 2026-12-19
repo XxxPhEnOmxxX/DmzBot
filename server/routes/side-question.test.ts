@@ -1,16 +1,16 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { SIDE_ANSWER_MAX_TOKENS, SIDE_QUESTION_MAX_EXCHANGES, type SideContextRow } from "../../shared/side-question.ts";
 import type { TextGenerationOptions } from "../contracts.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { createSideConversations, type SideConversation } from "../side-conversations.ts";
 import { createSideJobs, type SideJobBot, type SideJobInstance } from "../side-jobs.ts";
 import { userErrorThrown } from "../user-errors.ts";
 import { createSideQuestionRoutes, type SideQuestionDeps } from "./side-question.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
-const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const auth = ownerTestSession();
 const rows: SideContextRow[] = [
   { id: "u1", role: "user", kind: "text", text: "Migrate the billing tables" },
   { id: "s1", role: "bot", kind: "activity" },

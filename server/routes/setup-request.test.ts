@@ -1,6 +1,7 @@
 // POST and DELETE /api/bots/:id/setup-request: a pick or Something else on the setup card, and the x on the card or chip.
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -10,7 +11,7 @@ import { Store } from "../store.ts";
 import { createSetupRequestRoutes } from "./setup-request.ts";
 import { PASS } from "./table.ts";
 
-const person: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const person: RequestAuth = ownerTestSession();
 const member = { kind: "session", scopes: ["client"], via: "bearer", session: { id: "s1" } } as unknown as RequestAuth;
 const admin = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s2" } } as unknown as RequestAuth;
 

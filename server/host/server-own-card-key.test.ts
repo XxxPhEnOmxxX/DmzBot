@@ -20,6 +20,7 @@ import { createMcpChat } from "./mcp-chat.ts";
 import { createMcpConfig } from "./mcp-config.ts";
 import { createSecretCards } from "./secret-cards.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const CHATS: Record<string, string> = { "ada-chat": ADA, "bia-chat": BIA };
@@ -90,7 +91,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
     const res = Object.assign(new EventEmitter(), { writableEnded: false }) as unknown as ServerResponse;
     await createInternalMcpRoutes({ ...chat.mcpServerDeps(bot as never, threadId, "gen"), readBody: async () => body })({
       req: {} as IncomingMessage, res, path: "/api/internal/mcp-servers", method: "POST", url: new URL("http://fixture.invalid/api/internal/mcp-servers"),
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, readBody: vi.fn(), json,
+      auth: ownerTestSession(), readBody: vi.fn(), json,
     } as RouteContext);
     const [, status, answer] = json.mock.calls[0]!;
     return { status: status as number, text: JSON.stringify(answer) };

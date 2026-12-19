@@ -10,9 +10,10 @@ import { json, readBody } from "../harness/http.ts";
 import { VaultStore } from "../vault-store.ts";
 import { ONE_PASSWORD_MALFORMED, ONE_PASSWORD_NO_VAULTS, ONE_PASSWORD_REFUSED, OnePasswordLogins, sdkOnePasswordClient } from "../onepassword.ts";
 import { fakeOnePasswordSdk } from "../testing/fake-onepassword.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { requiredScope } from "../request-auth.ts";
 import { createLoginRoutes, LOGIN_ERRORS } from "./logins.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const PASSWORD = "fake-Settings-pass-1";
 const NEW_PASSWORD = "fake-Settings-pass-2";
@@ -43,7 +44,7 @@ async function serve() {
   const answers: string[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
   });
   servers.push(server);

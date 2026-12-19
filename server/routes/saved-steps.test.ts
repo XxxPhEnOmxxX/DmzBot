@@ -1,9 +1,10 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { requiredScope } from "../request-auth.ts";
 import { createSavedStepsRoutes } from "./saved-steps.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -21,7 +22,7 @@ async function fixture() {
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) {
       json(res, 404, { from: "no route" });
     }

@@ -8,6 +8,7 @@ import type { PublishedPageRecord } from "../pages/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { SITE_FILE } from "./netlify-sites.ts";
 import { createPublishedApps, linkPattern, type PublishedAppsDeps } from "./published-apps.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const ADA = "ada@acme.test", BEN = "ben@acme.test", OLIVE = "olive@acme.test";
 const KEYS: Record<string, string> = { [ADA]: "p_adaadaadaadaadaadaada1", [BEN]: "p_benbenbenbenbenbenben1", [OLIVE]: "p_oliveoliveoliveolive01" };
@@ -23,7 +24,7 @@ const audienceOf = (threadId: string) => threadId.startsWith("ada-") ? `member:$
   : threadId === "room-thread" ? "room:launch" as const : "team" as const;
 
 const session = (email: string, admin = false) => ({ kind: "session", scopes: admin ? ["admin", "client"] : ["client"], session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
-const OWNER = { kind: "loopback", trust: "owner", scopes: ["admin", "client"] } as unknown as RequestAuth;
+const OWNER = ownerTestSession();
 const emailOf = (auth: RequestAuth) => (auth.kind === "session" ? auth.session.email ?? "" : "");
 
 function visibleFor(auth: RequestAuth, team: boolean): VisibleSet {

@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpenAICompatDriver } from "../drivers/openai-compat.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 import type { AppConfig } from "../config.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
@@ -54,7 +55,7 @@ async function serve(options: {
     const url = new URL(req.url ?? "/", "http://localhost");
     const handled = await dispatchRoutes(routes, {
       req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: options.auth ?? { kind: "loopback", scopes: ["admin"] }, json, readBody,
+      auth: options.auth ?? ownerTestSession(), json, readBody,
     });
     if (!handled) json(res, 404, { from: "inline routes" });
   });

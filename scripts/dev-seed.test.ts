@@ -40,6 +40,7 @@ describe("server mode in development needs a data folder of its own", () => {
   // Server mode converts the folder it opens, and ~/.dmzbot would not go back to local mode.
   it.each([
     ["pnpm dev:server --server-mode", "server/dev-server.ts", ["--server-mode"]],
+    ["pnpm dev:server", "server/dev-server.ts", []],
     ["pnpm dev:seed", "scripts/dev-seed.ts", []],
   ])("%s refuses to start without DMZ_DATA_DIR, naming it", (_name, script, args) => {
     const refused = run(script, args);

@@ -912,11 +912,9 @@ its window adds the app's own per-launch owner header to every request and
 WebSocket it sends to its server, and no other Electron session may reach the
 server at all.
 
-For development, `pnpm dev:server` sets `DMZ_DEV_TRUST_LOCAL_BROWSER=1`, so a
-browser on Vite's dev page (`pnpm dev`) is the owner as before. The server
-honours it only when it runs from source with owner trust, logs a warning, and
-ignores it in a build, the desktop app and DmzBot Cloud.
-Run `DMZ_DEV_TRUST_LOCAL_BROWSER=0 pnpm dev:server` to try the sign-in.
+For development, `pnpm dev:server` runs as a server, on a `DMZ_DATA_DIR` of its own, and `pnpm dev:seed` signs an
+owner and one person in for Vite's proxy (`pnpm dev`): see [verification](verification/README.md#server-mode). It
+never trusts this machine's browser as the owner.
 
 ### Loopback trust: owner or service
 

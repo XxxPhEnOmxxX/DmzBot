@@ -7,11 +7,11 @@ import {
   createDraftGuard, createEmailDraftRoutes, draftCardFrom, DraftRefused, showDraftAnswer, showDraftCard,
   type DraftCardStore, type DraftConnection, type EmailDraftRouteDeps,
 } from "./email-draft-card.ts";
-import type { RequestAuth } from "./request-auth.ts";
+import { ownerTestSession } from "./testing/session.ts";
 import type { RouteContext } from "./routes/table.ts";
 import type { Message } from "./store.ts";
 
-const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const auth = ownerTestSession();
 
 /** A multi-execute answer as the relay returns it. */
 function answer(slug: string, response: Record<string, unknown>, id: unknown = 7): Record<string, unknown> {

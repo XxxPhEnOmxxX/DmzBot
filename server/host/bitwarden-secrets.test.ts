@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BotLogins } from "../bot-logins.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { OnePasswordLogins } from "../onepassword.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { requiredScope } from "../request-auth.ts";
 import { createLoginRoutes, LOGIN_ERRORS, parseBitwardenSecretsCredentials } from "../routes/logins.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { createVaultRoutes } from "../routes/vault.ts";
@@ -19,6 +19,7 @@ import { TEAM_READER, VaultStore } from "../vault-store.ts";
 import { findLinkedSecret, linkedCandidates, linkedSecrets, linkedSites, readLinkedSecret } from "../vault/providers.ts";
 import { BITWARDEN_SECRETS_BAD_TOKEN, BitwardenSecrets, BitwardenSecretsProblem, loginFromNote, parseBitwardenSecretsReference } from "./bitwarden-secrets.ts";
 import { accessTokenKey, decryptEncString, parseAccessToken, SecretsApiError, SecretsManagerClient, secretsServer, type SecretsFetch } from "./bitwarden-secrets-api.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 // Obvious fakes only; no network.
 const SERVER = "https://vault.bitwarden.com";
@@ -340,7 +341,7 @@ describe("Settings → Vault → Bitwarden Secrets Manager", () => {
     const routes = [createLoginRoutes(deps), createVaultRoutes({ logins: deps, secrets: store, linked: () => logins.linkedSecrets(), reader: () => (team ? TEAM_READER : { person: "m1", team: false }) })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
-      const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+      const auth = ownerTestSession();
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     });
     servers.push(server);

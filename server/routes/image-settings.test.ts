@@ -5,10 +5,10 @@ import { z } from "zod";
 
 import { IMAGE_DEFAULT_MODELS, IMAGE_MODEL_CHOICES } from "../../shared/image-generation.ts";
 import type { ImageCredentials } from "../image-generation.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { createImageSettingsRoutes } from "./image-settings.ts";
 import { fakeModelgo } from "../testing/fake-modelgo.ts";
 import { PASS } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const entry = (id: string, outputs: string[]) => ({ id, name: `Name of ${id}`, architecture: { output_modalities: outputs } });
 const catalog = (...models: unknown[]) => new Response(JSON.stringify({ data: models }), { status: 200 });
@@ -22,7 +22,7 @@ async function call(route: ReturnType<typeof createImageSettingsRoutes>, path: s
   const out = await route({
     req, res, url: new URL(`http://localhost${path}`), path, method,
     readBody: async () => body,
-    auth: { kind: "loopback", scopes: ["admin"] } as RequestAuth,
+    auth: ownerTestSession(),
     json: (_res, status, sent) => { answer = { status, body: sent }; },
   });
   return { out, answer: answer as { status: number; body: unknown } | null };

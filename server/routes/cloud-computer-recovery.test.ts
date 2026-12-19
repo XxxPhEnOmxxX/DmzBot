@@ -7,6 +7,7 @@ import { requiredScope } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { cloudComputerAnswering, createCloudComputerRecoveryRoutes, type CloudComputerRecoveryRouteDeps } from "./cloud-computer-recovery.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -35,7 +36,7 @@ async function serve(deps: Partial<CloudComputerRecoveryRouteDeps> = {}, actions
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] }, json, readBody });
+    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
     if (!handled) json(res, 404, { from: "inline routes" });
   });
   servers.push(server);

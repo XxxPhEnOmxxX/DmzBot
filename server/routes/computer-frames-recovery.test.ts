@@ -11,6 +11,7 @@ import { json, readBody } from "../harness/http.ts";
 import type { BotRecord } from "../store.ts";
 import { createComputerFramesRoutes, createMapFrames, type ComputerFramesRouteDeps } from "./computer-frames.ts";
 import type { RemoteComputerProvider } from "./config.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 vi.mock("./table.ts", () => import("./pass.ts"));
 
@@ -44,7 +45,7 @@ describe("Team map after a provider settings change", () => {
     const route = createComputerFramesRoutes(deps, frames);
     const server = createServer((req, res) => {
       const url = new URL(req.url!, "http://127.0.0.1");
-      void route({ req, res, url, path: url.pathname, method: "GET", auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody })
+      void route({ req, res, url, path: url.pathname, method: "GET", auth: ownerTestSession(), json, readBody })
         .catch((error: unknown) => { res.statusCode = 500; res.end(String(error)); });
     });
     try {
