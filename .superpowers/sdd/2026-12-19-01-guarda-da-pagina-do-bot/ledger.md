@@ -8,6 +8,8 @@ Branch: `dev/2026-12-19-01-guarda-da-pagina-do-bot` · PR: nenhum · CI: nenhum
 
 Desenho aceito em 2026-12-19. Tarefas 1 a 4 feitas, com a `origin/main` (até o #159) juntada em `5401fd5016`. A 5 espera o 6.6 na `main`. [Relatório](report.md).
 
+**PAUSA 19/12** (troca de conta do usuário): tarefas 1 a 4 e a correção do F-6 feitas e commitadas, nada publicado. Falta a tarefa 5 (depois de o 6.6 entrar na `main`) e o PR. Próximo passo exato: esperar o aviso da Chefe 2 de que o 6.6 entrou; então `git fetch origin && git merge origin/main` e, no `app-frame-sealed-ui.e2e.test.ts` que vier, ver o vermelho e adaptar (a página de teste serve a casca pelo `serveStatic`; `lacuna conhecida` vira parte do caso do sink vazio; o ponteiro anda em passos), como descreve a Tarefa 5 do plano.
+
 ## Contexto e ADR
 
 Interface e desktop (os assets estáticos e o quadro são dele). Nenhuma ADR trata de CSP, cabeçalhos, iframe ou app-frame; sem emenda.
