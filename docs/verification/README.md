@@ -391,10 +391,6 @@ synthetic message/log bursts and history scans, with isolated chat, visibility
 and packaged-worker checks. It is not a production capacity qualification.
 
 
-The optional [Podman full-stack acceptance recipe](podman-self-hosting.md)
-checks the Compose deployment with a fresh home and fake engine, through
-the web proxy and one chat turn.
-
 The [Hetzner launch record](hetzner-launch-2026-09-07.md) is a dated self-hosting
 run on a disposable VPS: what passed, what was corrected, and what it does not prove.
 

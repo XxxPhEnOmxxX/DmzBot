@@ -26,7 +26,7 @@ describe("Linux lanes", () => {
     expect(lanes[0]).toEqual({
       name: "vitest (ubuntu-latest, shard 1/12)",
       env: { DMZ_VITEST_RETRY_LOG: "/t/retries.jsonl", DMZ_VITEST_E2E: "all", DMZ_VITEST_SUBSET: "", DMZ_VITEST_SKIP: "", DMZ_VITEST_WORKERS: 4, DMZ_TEST_WORKER_BASE: "0" },
-      commands: ["pnpm exec vitest run  --shard=1/12 --reporter=default --reporter=github-actions", "pnpm test:electron"],
+      commands: ["pnpm exec vitest run  --shard=1/12 --reporter=default --reporter=github-actions", "pnpm test:node"],
     });
     expect(lanes.slice(1, 12).every((lane) => lane.commands.length === 1)).toBe(true);
     // One loopback for every lane: each lane's workers come after the workers of the lanes before it.

@@ -65,7 +65,7 @@ describe("dmzbot headless: team apply → run --wait job → export", () => {
     writeFileSync(join(dir, "skills", "launch-report", "SKILL.md"), "---\nname: launch-report\ndescription: How to write the launch report.\n---\nList what each visitor tried and the fixes that matter.\n");
     const doctor = await cli(["doctor", "--json"]);
     expect(doctor.code, doctor.stderr).toBe(0);
-    expect(json(doctor)).toMatchObject({ ok: true, server: { capabilities: { jobs: true } }, session: { kind: "session" } });
+    expect(json(doctor)).toMatchObject({ ok: true, server: { capabilities: { selfUpdate: "operator" } }, session: { kind: "session" } });
     model = json(await cli(["models", "--json"])).instances.find((instance: any) => instance.instanceId === "claude").models.default;
     teamFile = join(dir, "launch-room.yaml");
     writeFileSync(teamFile, `version: 1

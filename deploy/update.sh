@@ -69,7 +69,7 @@ for arg in "$@"; do
 done
 if [ -z "$DIR" ]; then
   DIR=$(cd "$(dirname "$0")" && pwd)
-  if [ ! -f "$DIR/docker-compose.yml" ] && [ ! -f "$DIR/compose.yaml" ] && [ ! -f "$DIR/podman.unit" ] && [ -f /opt/dmzbot/compose.yaml ]; then DIR=/opt/dmzbot; fi
+  if [ ! -f "$DIR/docker-compose.yml" ] && [ ! -f "$DIR/compose.yaml" ] && [ -f /opt/dmzbot/compose.yaml ]; then DIR=/opt/dmzbot; fi
 fi
 STATE="$DIR/.update"
 JOURNAL="$STATE/journal"
@@ -79,16 +79,8 @@ LOG="$STATE/update.log"
 cd "$DIR" 2>/dev/null || { printf '%s\n' "There is no folder $DIR."; exit 4; }
 # The pin is read from .env, never from the shell that happens to run this.
 unset DMZ_IMAGE
-# A rootless Podman install (deploy/podman/install.sh) runs the server as its user's own systemd service, from the Quadlet
-# unit that podman.unit names. The steps are the same, through Podman and `systemctl --user` (podman_compose below).
-UNIT=""
-STORE=Docker
 # The commands this script names when a person has to step in.
 STOP_HINT="docker compose stop" START_HINT="docker compose up -d" LOGS_HINT="docker compose logs $SERVICE"
-if [ -f podman.unit ]; then
-  UNIT=$(head -n 1 podman.unit)
-  STORE=Podman
-fi
 
 # A step interrupted while its output goes to the log still speaks to the terminal.
 exec 3>&1
@@ -155,41 +147,6 @@ install_opted_out() {
   grep -Eq '^DMZ_BOT_BOX=["'"'"']?0["'"'"']?$' .env 2>/dev/null
 }
 image_version() { docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null | sed -n 's/^v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p'; }
-if [ -n "$UNIT" ]; then
-  # The unit's name is its container's: dmzbot.container runs dmzbot.service, container dmzbot.
-  SERVER_UNIT=$(basename "$UNIT" .container)
-  STOP_HINT="systemctl --user stop $SERVER_UNIT" START_HINT="systemctl --user start $SERVER_UNIT" LOGS_HINT="journalctl --user -u $SERVER_UNIT"
-  # Podman takes the same commands as Docker here. The helpers mount the data folder, which SELinux labels for the
-  # server's container alone, so they run without a label of their own.
-  docker() { if [ "$1" = run ]; then shift; podman run --security-opt label=disable "$@"; else podman "$@"; fi; }
-  compose() { podman_compose "$@"; }
-fi
-# Image= in the unit follows DMZ_IMAGE in .env, the one place an update pins it.
-unit_image() {
-  local image
-  image=$(sed -n 's/^DMZ_IMAGE=//p' .env 2>/dev/null | tail -n 1)
-  printf '%s' "$image" | grep -Eqx '[A-Za-z0-9/:._@-]+' || return 1
-  [ -f "$UNIT" ] && grep -q '^Image=' "$UNIT" || return 1
-  sed "s|^Image=.*|Image=$image|" "$UNIT" >"$UNIT.update.tmp" && mv "$UNIT.update.tmp" "$UNIT"
-}
-# The Compose commands this script uses, for the one service of a Podman install. It has no Caddy.
-podman_compose() {
-  local verb=$1
-  shift
-  case "$verb" in
-    stop) systemctl --user stop "$SERVER_UNIT.service" ;;
-    up) unit_image && systemctl --user daemon-reload && systemctl --user restart "$SERVER_UNIT.service" ;;
-    ps) if [ "${1:-}" = -aq ]; then podman ps -aq --filter "name=^$SERVER_UNIT\$"; fi ;;
-    exec)
-      # `exec -T dmz …`: the container is the unit's, and nothing is forwarded to its standard input.
-      shift 2
-      podman exec "$SERVER_UNIT" "$@" </dev/null
-      ;;
-    # The container's own lines: not systemd's about it, nor the container id Podman prints as it starts one.
-    logs) journalctl --user -u "$SERVER_UNIT.service" -t "$SERVER_UNIT" -n 40 -o cat --no-pager | grep -Ev '^[0-9a-f]{64}$' ;;
-    *) return 1 ;;
-  esac
-}
 name_of() { if [ -n "${2:-}" ]; then printf '%s' "$2"; else printf '%s' "$1" | sed 's/^.*sha256:\(.\{12\}\).*$/image \1/'; fi; }
 old_name() { name_of "${J_previous:-$J_previous_id}" "$J_previous_version"; }
 new_name() { name_of "$J_target" "$J_version"; }
@@ -473,13 +430,8 @@ stop_server() {
 }
 
 # The server's health as Caddy reaches it: through the edge socket (DMZ_TUNNEL_SOCKET), where the server in server mode
-# answers {"ok":true} and nothing else (2026-12-12-09, Q235), so an answer proves that way in as well. A rootless Podman
-# install has no edge socket, and keeps its question until it leaves (E4).
-if [ -n "$UNIT" ]; then
-  answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/api/health"' 2>/dev/null | grep -q dmzbot; }
-else
-  answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 --unix-socket "${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}" "http://localhost/api/health"' 2>/dev/null | grep -qxF '{"ok":true}'; }
-fi
+# answers {"ok":true} and nothing else (2026-12-12-09, Q235), so an answer proves that way in as well.
+answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 --unix-socket "${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}" "http://localhost/api/health"' 2>/dev/null | grep -qxF '{"ok":true}'; }
 reported_version() {
   compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/.well-known/dmzbot/environment"' 2>/dev/null | json_top version
 }
@@ -513,19 +465,15 @@ wait_healthy() {
   WHY=""
   while :; do
     cid=$(container)
-    # A Podman install's container goes with the process it ran (systemd starts a new one): gone is stopped.
-    if [ -z "$cid" ] && [ -n "$UNIT" ]; then WHY="it stopped as it started ($(last_words))"; return 1; fi
     if [ -z "$cid" ]; then WHY="its container is gone"; return 1; fi
-    # Three answers in a row count only from one container: a new one (systemd starts another) begins the count again.
+    # Three answers in a row count only from one container: a new one begins the count again.
     if [ "$cid" != "$last_cid" ]; then streak=0; last_cid=$cid; fi
     state=$(inspect '{{.State.Status}} {{.RestartCount}} {{.Image}}' "$cid")
-    # Gone between the two reads: Podman removes a container that exits as it starts, so the next read says what became
-    # of it. An empty answer is never taken for a container on another image.
+    # Gone between the two reads, so the next read says what became of it. An empty answer is never taken for a container on another image.
     if [ -z "$state" ]; then
       streak=0
       if [ "$(date +%s)" -ge "$deadline" ]; then
-        if [ -n "$UNIT" ]; then WHY="it stopped as it started ($(last_words))"
-        elif [ -n "$(container)" ]; then WHY="its container could not be inspected ($STORE answered nothing about $cid)"
+        if [ -n "$(container)" ]; then WHY="its container could not be inspected (Docker answered nothing about $cid)"
         else WHY="its container is gone"; fi
         return 1
       fi
@@ -593,7 +541,7 @@ finish() {
   if old_repository_layout; then
     say "Note: this docker-compose.yml runs Caddy in the server's network, so HTTPS goes down whenever the server restarts without Caddy (a crash, docker compose restart). git pull brings the current one, then: docker compose up -d"
   fi
-  say "The data from before the update is kept in the $STORE volume $J_backup until the next update."
+  say "The data from before the update is kept in the Docker volume $J_backup until the next update."
   say "To go back to it: ./update.sh --rollback"
 }
 
@@ -623,12 +571,12 @@ roll_back() { # why, exit code when the old version is back
   case $? in
     0) ;;
     "$PARTLY_PUT_BACK")
-      say "Putting the data back from the $STORE volume $J_backup stopped partway (see $LOG). The volume still holds the whole copy, unchanged; the data folder holds only part of it, so the server is stopped."
+      say "Putting the data back from the Docker volume $J_backup stopped partway (see $LOG). The volume still holds the whole copy, unchanged; the data folder holds only part of it, so the server is stopped."
       say "Once the cause is fixed, ./update.sh --rollback puts the whole copy back again."
       exit 2
       ;;
     *)
-      say "The data could not be put back from the $STORE volume $J_backup (see $LOG). Neither was changed: the data is as $(new_name) left it, and the volume still holds the copy. The server is stopped."
+      say "The data could not be put back from the Docker volume $J_backup (see $LOG). Neither was changed: the data is as $(new_name) left it, and the volume still holds the copy. The server is stopped."
       say "Once the cause is fixed, ./update.sh --rollback tries again. To run the server on the data as it is instead: $START_HINT (that starts $(new_name) again)."
       exit 2
       ;;
@@ -669,7 +617,7 @@ earlier_update() {
   else
     say "An earlier update to $(new_name), started ${J_started:-earlier}, did not finish, and $(new_name) is not healthy now ($WHY)."
   fi
-  say "Going back puts $(old_name) and the data as it was at ${J_started:-that update} back, from the $STORE volume $J_backup. Everything made on this server since then (chats, files, settings) is lost."
+  say "Going back puts $(old_name) and the data as it was at ${J_started:-that update} back, from the Docker volume $J_backup. Everything made on this server since then (chats, files, settings) is lost."
   if [ "$MODE" = rollback ] && [ "$ASSUME_YES" = yes ]; then
     answer=yes
   elif [ "$MODE" = rollback ]; then
@@ -683,7 +631,7 @@ earlier_update() {
     update:keep)
       cp "$JOURNAL" "$LAST.tmp" && mv "$LAST.tmp" "$LAST"
       rm -f "$JOURNAL"
-      say "Left as it is. The copy from before that update stays in the $STORE volume $J_backup; ./update.sh --rollback puts it back."
+      say "Left as it is. The copy from before that update stays in the Docker volume $J_backup; ./update.sh --rollback puts it back."
       ;;
     *) refuse "Nothing was changed. The unfinished update stays recorded in $JOURNAL, and the next ./update.sh asks again." ;;
   esac
@@ -761,7 +709,7 @@ resolve_target() {
 # SECURITY (2026-12-12-09, Task 5): the image an update moves to is used only by the digest its signature was verified at,
 # against this repository's docker.yml at the tag of its release (deploy/lib/verify.sh, which the installer places). Prints
 # that image; when it cannot, says why on standard error and returns 1. There is no way around it, and no other image to
-# try instead. The Podman branch is out of this check: sai no passo 5.2 da 14-26.
+# try instead.
 verify_target() {
   local version=${J_version:-$WANT_VERSION} tag
   if [ -z "$version" ]; then
@@ -822,20 +770,6 @@ if [ "$MODE" = target ]; then
   exit 0
 fi
 
-if [ -n "$UNIT" ]; then
-  # Root has Podman images and services of its own, not this user's.
-  [ "$(id -u)" != 0 ] || refuse "This is a Podman install of your own user: run it as that user, without sudo."
-  if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
-    XDG_RUNTIME_DIR="/run/user/$(id -u)"
-    export XDG_RUNTIME_DIR
-  fi
-  command -v podman >/dev/null 2>&1 || refuse "This needs Podman (podman version)."
-  systemctl --user show-environment >/dev/null 2>&1 || refuse "systemd for your user is not reachable (systemctl --user). Log in to this machine directly or over SSH, then run this again."
-  [ -f "$UNIT" ] || refuse "The service's unit $UNIT is gone. Run the Podman installer again, then this."
-  if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" = no ]; then
-    say "Note: your user may not run services while logged out (linger is off), so the server stops when you log out and does not start at boot. Once, as an administrator: sudo loginctl enable-linger $(id -un)"
-  fi
-else
 docker compose version >/dev/null 2>&1 || refuse "This needs Docker with the Compose plugin (docker compose version)."
 # The bots always run in the sandbox (2026-12-12-09, Q62): an install that took them out of it is put back by the
 # installer before any update.
@@ -854,7 +788,6 @@ if installer_install; then
   rm -f "$edge_file"
 fi
 [ -f docker-compose.yml ] || [ -f compose.yaml ] || [ -n "${COMPOSE_FILE:-}" ] || refuse "There is no docker-compose.yml or compose.yaml in $DIR. Name the install's folder: ./update.sh --dir PATH"
-fi
 
 set_repo "$(inspect '{{.Image}}' "$(container)")"
 if [ "$MODE" != check ]; then
@@ -876,14 +809,12 @@ fi
 # A fresh record for this update: nothing of a journal read above carries over.
 J_phase="" J_target="" J_target_id="" J_version="" J_engine="" J_caddy="" J_started=""
 CID=$(container)
-if [ -z "$CID" ] && [ -n "$UNIT" ]; then refuse "The server is not running. Start it first: systemctl --user start $SERVER_UNIT"; fi
 [ -n "$CID" ] || refuse "This install has no server yet. Start it once first: docker compose up -d"
 J_previous_id=$(inspect '{{.Image}}' "$CID")
 J_previous=$(published_ref "$J_previous_id")
 J_previous_version=$(image_version "$J_previous_id")
 J_data=$(inspect '{{range .Mounts}}{{if eq .Destination "/data"}}{{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}' "$CID")
 J_project=$(inspect '{{index .Config.Labels "com.docker.compose.project"}}' "$CID")
-[ -z "$UNIT" ] || J_project=$SERVER_UNIT
 [ -n "$J_data" ] || refuse "The server's container has no /data volume, so its data cannot be copied aside. Nothing was changed."
 if [ "$(inspect '{{.State.Running}}' "$CID")" = true ]; then J_running=yes; else J_running=no; fi
 # The version the server says it is decides what counts as older: a build of main (`latest`) is labelled with the
@@ -940,18 +871,16 @@ abandon() {
 THIS_RUN=yes
 phase pull
 [ "$CHANNEL" = newest ] && say "No version has been made stable yet, so this takes the newest release, $J_version."
-if [ -z "$UNIT" ]; then
-  say "Checking the signature of $(new_name)…"
-  verify_why=$(mktemp) || { abandon; refuse "A temporary file could not be made. Nothing was changed."; }
-  if ! verified=$(verify_target 2>"$verify_why"); then
-    reason=$(cat "$verify_why")
-    rm -f "$verify_why"
-    abandon
-    refuse "$reason Nothing was changed."
-  fi
+say "Checking the signature of $(new_name)…"
+verify_why=$(mktemp) || { abandon; refuse "A temporary file could not be made. Nothing was changed."; }
+if ! verified=$(verify_target 2>"$verify_why"); then
+  reason=$(cat "$verify_why")
   rm -f "$verify_why"
-  J_target=$verified
+  abandon
+  refuse "$reason Nothing was changed."
 fi
+rm -f "$verify_why"
+J_target=$verified
 say "Downloading $(new_name)…"
 if ! docker pull -q "$J_target" >>"$LOG" 2>&1 && [ -z "$(image_id "$J_target")" ]; then
   abandon
@@ -981,7 +910,7 @@ if [ "$ALLOW_OLDER" != yes ] && [ -n "$(older_reason)" ]; then
   say "Nothing was changed. To go ahead anyway, with the data copied first: ./update.sh --allow-older${WANT_VERSION:+ --version $WANT_VERSION}${WANT_IMAGE:+ --image $WANT_IMAGE}"
   exit 5
 fi
-if [ -z "$UNIT" ] && ! DMZ_IMAGE="$J_target" docker compose config 2>/dev/null | grep -qF "image: $J_target"; then
+if ! DMZ_IMAGE="$J_target" docker compose config 2>/dev/null | grep -qF "image: $J_target"; then
   abandon
   refuse "The Compose file in $DIR does not take its image from DMZ_IMAGE. Get the current one (git pull, or run the installer again), then run this again. Nothing was changed."
 fi
@@ -1034,7 +963,7 @@ pin_image "$J_target"
 # and fails when the new version never gets there; the wait below then says why. The current files start Caddy with
 # the server, so `up` returns at once and the wait below is the only one.
 if ! compose up -d --no-build >>"$LOG" 2>&1 && [ "$(inspect '{{.Image}}' "$(container)")" != "$J_target_id" ]; then
-  roll_back "$STORE could not start $(new_name) (see $LOG)." 1
+  roll_back "Docker could not start $(new_name) (see $LOG)." 1
 fi
 
 phase wait

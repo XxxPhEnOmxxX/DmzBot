@@ -5,7 +5,6 @@
     "evals/runners/run-skill-bench.test.ts": 21,
     "scripts/ci-scope.test.ts": 14,
     "scripts/server-installer.test.ts": 39,
-    "scripts/testing/deploy-update-podman.test.ts": 18,
     "scripts/testing/deploy-update.test.ts": 101,
     "scripts/testing/team-computers-fixture.test.ts": 6,
     "scripts/testing/update-runner.test.ts": 91,

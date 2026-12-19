@@ -43,7 +43,7 @@ describe("the Caddyfile template", () => {
   const template = readFileSync(TEMPLATE, "utf8");
   const read = lines(template);
 
-  // E5: only the VM's copies count. deploy/podman/ and deploy/local/ leave at step 5.2 of 2026-12-14-26; deploy/fly/ stays.
+  // E5: only the VM's copies count.
   it("is the VM's only Caddyfile in the repository: no deploy/Caddyfile, and no copy inside install.sh or update.sh", () => {
     const tracked = spawnSync("git", ["ls-files", "--", "deploy/Caddyfile"], { cwd: ROOT, encoding: "utf8" });
     expect(tracked.status).toBe(0);

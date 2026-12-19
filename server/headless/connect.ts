@@ -2,7 +2,7 @@
 import { closeSync, existsSync, fchmodSync, fstatSync, lstatSync, openSync, writeSync } from "node:fs";
 import { isatty } from "node:tty";
 
-import { parseServerInput } from "../../electron/server-address.mjs";
+import { parseServerInput } from "../../shared/server-address.mjs";
 import { cliCommand } from "../cli-invocation.ts";
 import { EXIT, flag, HeadlessError, usageError } from "./args.ts";
 import { namedServer } from "./client.ts";
