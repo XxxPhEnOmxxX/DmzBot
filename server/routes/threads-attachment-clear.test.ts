@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 async function serve(keptAttachments: () => ReadonlySet<string> | null): Promise<string> {
-  const deps = { store: new Store(() => sonnet), viewerFor: () => ({}), visibleTo: () => ({ bot: () => true, group: () => true }), desktopMutationToken: () => undefined, cliOwnerToken: () => undefined, userName: () => "Marina", keptAttachments } as unknown as ThreadRouteDeps;
+  const deps = { store: new Store(() => sonnet), viewerFor: () => ({}), visibleTo: () => ({ bot: () => true, group: () => true }), cliOwnerToken: () => undefined, userName: () => "Marina", keptAttachments } as unknown as ThreadRouteDeps;
   const routes = [createThreadRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");

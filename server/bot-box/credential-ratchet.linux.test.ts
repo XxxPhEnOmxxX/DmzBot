@@ -47,10 +47,4 @@ describe.skipIf(process.platform === "win32")("BotBox refuses a process that wou
     await box.start({ dataDir: temp(), home: temp(), port: 8799, denyEnv: new Set(), env: { DMZ_MODE: "server" }, log: () => {}, detect });
     expect(() => box.wrap({ command: "engine", args: [], env: { DMZ_COMMS_TOKEN: randomBytes(24).toString("hex") } })).toThrow(CredentialRefusedError);
   });
-
-  it("local mode: the same spawns run as before", async () => {
-    const box = await started({});
-    expect(box.wrap({ command: "engine", args: [], env: { DMZ_PHONE_TOKEN: minted } })?.env.DMZ_PHONE_TOKEN).toBe(minted);
-    expect(box.wrap({ command: "engine", args: [], env: { XAI_API_KEY: "xai-test" }, allowEnv: ["XAI_API_KEY"] })?.env.XAI_API_KEY).toBe("xai-test");
-  });
 });

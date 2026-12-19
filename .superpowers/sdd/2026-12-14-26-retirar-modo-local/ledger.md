@@ -1468,6 +1468,47 @@ Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclad
 
 A 3d tornou o modo servidor o padrão da fixture; `serverMode:false` e `--local-mode` passaram a ser o pedido explícito. Os 62 conflitos se resolveram partindo da versão da main (já passou no CI) e reaplicando só o que era da 4b.0. Saíram também `included-hosting-ui` (retirado na 2026-12-09-10; some o gancho `included-hosting-hooks.mjs` e suas duas linhas em `control-dmz.ts`), `workspace-backup-ui` e as cópias locais que a main só tinha marcado `serverMode:false`. A 18-07 já consertou o link estável do dono, a chave por cartão seguro e o nome/foto do perfil pelo bot: os casos viraram normais (`published-pages`, `app-settings`). Resta um achado: o Undo do nome pelo bot dá 409 (`registry-config.ts` lê o valor anterior da configuração do servidor, não do perfil da pessoa); `it.fails` em `app-settings`. A catraca passou a `STILL_LOCAL` 15 e `MIXED_LOCAL` 18. Os 7 mistos novos vêm da 3d, não da 4b.0: `delta-context`, `identity/authorization`, `identity/routes` (2), `identity/server-mode.e2e`, `registry-c2-start`, `routes/bot-memory`, `testing/fixture-default` (esta prova o padrão) e `scripts/control-dmz.test`.
 
+## Desenho do 4b.4 + 4b.5: pausar e parar pelo CLI com operador (18/12)
+
+Decisão: `decisions.md#pausar-e-parar-pelo-cli-com-operador` ("Aprovo", commit 9325937c24). Entra no PR do 4b.4 + 4b.5, junto com a saída do atalho de dono do CLI, sem janela sem função.
+
+- **Hoje:** `bots pause`, `bots resume` e `stop --all` chamam `/api/paused`, que exige `server.manage`; o token de script não a tem (`TOKEN_PERMISSIONS` só leva as cotidianas), então só o atalho `DMZ_CLI_OWNER_STDIN`/`x-dmzbot-cli-owner` os fazia funcionar.
+- **Depois (4b.5):** os três passam a usar a credencial de operador de 10 minutos do `team apply` (2026-12-17-42): só dentro do contêiner, `--as EMAIL` obrigatório, a ação vai para a atividade em nome da pessoa, e recusa clara (mensagem que diz qual permissão falta) quando a pessoa não tem `server.manage`. O token continua sem `server.manage`; nenhuma rota nova nem permissão nova.
+- **Ordem:** o operador da 17-42 já está na `main` (#141); só `headless-cli-commands.e2e` depende do #147 e tem de estar na `main`; o código do atalho só sai depois que os três comandos já funcionam pelo operador, no mesmo PR.
+- **Teste vermelho antes do código** (`server/identity/headless-cli-commands.e2e.test.ts`): o caso que hoje prova a recusa com token vira prova de que, com `--as` dentro do contêiner, pausa, retoma e para (`/api/paused` muda de estado; o `stop --all` para as tarefas); mais três casos: sem `--as` recusa pedindo o e-mail; `--as` de pessoa sem `server.manage` recusa citando a permissão; fora do contêiner recusa. A atividade registra a pessoa, não o token nem o operador.
+- **Condição do Chefe para tirar o atalho (4b.5):** a lista dos comandos que ainda rodam no contêiner depois do 4b (`team apply/export`, `doctor`, `status`, `bots pause/resume`, `stop --all`) com a prova de cada um sem o atalho.
+
+## 4b.0b: a retirada das rotas `guarded` entra no PR 1 (18/12)
+
+Chefe: ok em 18/12. Âncoras: retirada do Cloud (2026-12-09-10), `decisions.md#achados-da-15-07`, 2026-12-18-07 item 9, Q354. O 4b.1 só fecha com a catraca zerada, e os blocos locais que provam estas rotas não podem mais subir servidor local; por isso a retirada sai da 4b.4 e vai ao PR 1, como parte da 4b.0b.
+
+### Prova de que cada rota está `off` no servidor (a)
+
+`server/identity/route-permissions.ts`, linhas 430-432, todas `off`:
+- `POST /api/bots/:id/messages/guarded` (:430)
+- `GET /api/bots/:id/requests/:id` (:431)
+- `POST /api/bots/:id/requests/:id/interrupt` (:432)
+
+O texto dos três: "a service loopback caller's routes, which the Cloud's Slack worker used: local mode, 2026-12-14-26". `off` responde 404 com `code: "server_mode"` a qualquer chamador. Provas que ficam depois da retirada: `server/identity/route-gate.test.ts:80-84` (dono, membro, estranho e turno, todos `{ allow: false, status: 404, code: "server_mode" }`) e `server/identity/server-mode.e2e.test.ts:138-142` (HTTP real, 404 `server_mode`). O Cloud saiu na 2026-12-13-06; quem usa o servidor não tem o worker do Slack, então nada se perde.
+
+### O que sai (inventário na `main` de2b79c1bc)
+
+- `server/guarded-requests.ts` (63 linhas) e `guarded-requests.test.ts` (63).
+- `server/index.ts`: import `:27`, `guardedRequestSnapshot` e o que o usa (`:4227-4270`), o trecho da rota `requests/:id` e `/interrupt` (`:13232-13260`), o parâmetro `guardedStart` de `acceptDirectSend` (`:6556,6606`), os dois textos `guarded_*` e a nota de "Slack worker" de `:13467,13479`. `index.ts` só diminui.
+- `server/routes/bot-messages.ts`: o ramo `guarded` da rota de mensagens (`:216-427`), `guardedSendSchema`, `guardedStart`, o campo `onBehalfOf` do envio guardado e os `guarded &&` de recusa (`:224-247`); o tipo de `acceptDirectSend` perde o segundo parâmetro.
+- Testes: `guarded-messages-api.test.ts` (296 linhas), os casos `guarded` de `bot-messages.test.ts` (`:487,688-689,756-780`) e dos `bot-messages-apps.test.ts`, `request-auth.test.ts:734`, e os cinco blocos locais da 4b.0 que provam o vínculo "resposta ↔ pedido" e o 409 `guarded_permissions`: `direct-coordination` (4 casos), `full-access-workflows`, `live-call` (relé), `main-thread` (askedAt) e `onboarding-model-default`.
+- **As três linhas `off` de `route-permissions.ts` também saem** (decisão do Chefe, 18/12: uma declaração para rota que não existe é sobra; a rota retirada se comporta como qualquer caminho desconhecido). As duas provas mudam: `route-gate.test.ts:80-84` e `server-mode.e2e.test.ts:138-142` passam a afirmar que os três caminhos antigos são recusados como caminho não declarado (`route_undeclared`), como qualquer outro, sem que nada rode, no lugar do 404 `server_mode`. Qualquer catraca que exija declaração para cada rota do `index.ts` segue verde, porque a rota some junto. `capabilities.guardedOnBehalfOf` só sai se nada mais o ler (o compilador diz).
+- O que a pessoa via antes e por que some: nada na interface. Só o worker do Slack do Cloud usava estas rotas; no servidor eram 404 desde a 3d.
+
+### Mapa de PRs atualizado
+
+| PR | Conteúdo | Depende de |
+| --- | --- | --- |
+| 1 | 4b.0b (zerar `STILL_LOCAL` e `MIXED_LOCAL`, com a retirada do `guarded`, de `parent-port.e2e` e de `talk-server.e2e`) + 4b.1 + 4b.2 | #147 (lote E) na `main` |
+| 2 | 4b.3 (loopback) | PR 1 |
+| 3 | 4b.4 sem o `guarded` + 4b.5 (inclui pausar e parar pelo operador) | PR 2 e `headless-cli-commands.e2e` do #147 |
+| 4 | 4b.6 + 4b.7 + 4b.8 | PR 3 |
+
 ### Achado: a primeira mensagem descarta a engine adiantada que ainda não subiu (19/12)
 
 `server/drivers/claude.ts:885` fecha ("never used") uma engine adiantada que ainda não terminou de subir quando a primeira mensagem chega, e a mensagem inicia uma engine nova. No CI isso derrubou `first-message-prestart.e2e` (a engine lançada ~1,6 s antes da mensagem, com 800 ms de partida do fake). É desenho do produto, não regressão da retirada (a main passa); o teste espera 3 s depois de "landed". Se se quiser aproveitar uma engine ainda subindo, é outra mudança.
@@ -1481,6 +1522,24 @@ Achado: 27 dos 43 testes que citam `DMZ_UI_E2E` (ou se chamam `*.ui.e2e.test.ts`
 - Verificado na VM: catraca e `ci-scope.test` verdes (221 testes), `pnpm lint` limpo. Os 27 nunca rodaram no CI; os que nascerem vermelhos se corrigem no PR (só teste) ou voltam ao Chefe com o log (produto).
 - #109 (3d) entrou na main (18/12): junção feita, `ci.yml` e `JOB_TESTS` já sem `org-library-ui`, que a main apagou; a catraca e o `ci-scope.test` seguem verdes. #143 (4b.0) entrou na main: `workspace-backup-ui` e `included-hosting-ui` saíram das listas junto com os arquivos apagados. A catraca apanhou dois testes novos da main com o mesmo gate (`server/browser/saved-login.e2e.test.ts`, `server/browser/sign-in-code.e2e.test.ts`); entram no 2º passo e em `JOB_TESTS["ui-smoke"]`.
 - Primeira rodada do 2º passo no #149 (19/12): 24 de 27 verdes. Os 3 vermelhos eram testes velhos, sem mudar produto: `team-computers-ui` e `team-map-computers-ui` pediam a API da fixture sem a sessão do dono (agora `fixtureApi(previewOf(fixture))`; o lançador `team-computers-preview.ts --map` semeava o mapa com `info.cookie`, que o handle não imprime, e agora usa `previewOf(info)`); `web-app-ui` precisa de `dist/`, então o job ganhou um passo `vite build` (heap de 4 GB) entre os dois passos. Na VM, com Chrome e `DMZ_UI_E2E=1`, os três passam. Aí juntar a `main` e ajustar as listas: o #143 apaga `org-library-ui` e `workspace-backup-ui` e tira o primeiro da lista; o #109 liga os testes de tela por dois commits temporários e corrige vários dos 27.
+
+## 4b.1 e 4b.2: o modo local e o desktop saem do servidor (PR 1)
+- `readServerMode`/`serverModeRefusal` deram lugar a `startRefusal(env)` (`identity/server-mode.ts`): recusa incondicional de `DMZ_MODE` diferente de `server`, `DMZ_DESKTOP_PARENT`, `DMZ_LOOPBACK_TRUST` e `DMZ_PUBLIC_URL` sem https. Teste vermelho antes (13 vermelhos), depois 14/14.
+- `index.ts` perdeu `PER_PERSON`, `SERVER_MODE`, `DESKTOP_MANAGED`, a porta do pai (`utilityParentPort` e as 5 escutas), o canal de modos aprovados do desktop, `desktopMutationToken`, a rota HTTP `config/reload` (só o desktop a abria; o sinal SIGHUP fica) e `relayedTurn`/`place-inbox` sem uso. `selfUpdate` do descritor é a constante `"operator"`.
+- Saíram: `parent-port.ts`, `move-back.ts`, `browser/pane/` (6.2 do passo 6 foi para cá), `browser/cookies/requests.ts`, `testing/desktop-parent.mjs`, `own-window-sends.ts`, `routes/config-reload.ts`, `verify-server-recovery.mjs`, `desktop-server-recovery.md`. Equivalências do painel (Q318): CDP em `browser/cdp/`, aba na mão da pessoa em `script-tool.test`, cookies em `import-flow.test`, apagar no delete em `host/browser.test`.
+- Testes retirados com as duas provas (linha que recusa hoje + teste do servidor): relatórios dos subagentes; em `request-auth.test.ts` 21 casos do caminho local (a: `resolveRequestAuth` só devolve 401 sem sessão; b: `request-auth-identity.test.ts` "this machine is a stranger like any other"), em `host/browser.test.ts` 8 casos do motor agent-browser (a: `browserEngineKind` é sempre "chrome"; b: "is the Chrome engine, whatever config.json asks").
+- Pendências registradas, não resolvidas aqui: `BoxRunner.serverMode`/`signInMasks` ficam (o `self-check` roda sem recusa de propósito; decide o 4b.7); `serverFetch(env)` ainda lê `DMZ_MODE` como gancho dos testes unitários com fakes em loopback (10 arquivos sobem o proxy MCP como subprocesso): sai com a opção `serverMode` no 4b.7; `hostile-pages.e2e` (só CI com Chrome) tem casos de "dev server do bot em loopback" que descrevem o braço local; `boat-sign-in-host` ficou morto (`desktop:false`); `saved-steps.md` perdeu o parágrafo da conexão CUA do desktop; órfãos do painel (`browser/cookies` importer/sources, `surface:"pane"`).
+- Vermelhos que já eram do ambiente (rodando como root/VM): `deploy-update-podman`, `update-runner`, `cookies.test` Safari.
+
+## Desenho fino do PR 2 (4b.3: loopback confiável)
+Estado após o PR 1: `request-auth.ts` já não tem o ramo de loopback em `resolveRequestAuth` (em servidor era inalcançável); sobraram `resolveLoopbackTrust`/`loopbackTrust` (devolve sempre `none`), o tipo `RequestAuth` com `kind:"loopback"`, `ownerOrAdmin`, `desktopMain`/`desktopViewer`/`companionDevice`.
+Produção (24 arquivos com `kind:"loopback"`; o compilador lista ao tirar o membro do tipo): `routes/{bot-patch(6),tasks,instances,channels,bots-create,update-check,mcp-servers,event-feed,bot-messages,bot-memory}.ts`, `identity/{trust-fields,workspace-requester}.ts`, `host/{visibility-host,team-owners,place-inbox,member-uploads,member-bots,mcp-sign-in-cards,desktop-owner}.ts`, `headless/commands.ts`, `github/git-credential.ts`, `browser/egress/{policy,gate}.ts`, `app-settings/registry.ts`. Leitores de `desktopViewer`/`trustLocalBrowser`: `desktop-viewer-targets.ts`, `routes/{desktop-viewer,live,threads}.ts`, `live-access.ts`, `send-idempotency.ts`, `mcp-sign-in-cards.ts`, `member-uploads.ts`, `index.ts` (`LOOPBACK`, `desktopViewer.recheck`), `cli.ts:313`, `dev-server*`, `scripts/control-dmz.ts` (`DMZ_DEV_TRUST_LOCAL_BROWSER`).
+Ordem em 3 commits de produção, cada um com o compilador como lista:
+1. Vermelho: servidor sem sessão responde 401 em tudo fora da lista pública, de 127.0.0.1 e com Host/Origin de loopback (já em `request-auth-identity.test.ts`); catraca nova "nenhum `kind: "loopback"` em `server/`" (a `admin-scope` cobre `scopes.includes("admin")`).
+2. Tirar `loopback` do tipo `RequestAuth`; cada leitor vira a regra de sessão (`auth.kind === "session"` + permissão) ou sai com a rota de desktop (`desktop-viewer`, `desktop-owner`).
+3. `resolveLoopbackTrust`, `LOOPBACK`, `trustLocalBrowser`, `DMZ_DEV_TRUST_LOCAL_BROWSER` e o atalho `cliOwnerToken` ficam para o 4b.5 só no que depende do CLI (`team apply` etc. usam a credencial de operador de 10 min).
+Testes: os ~170 arquivos com `{ kind:"loopback" }` migram para `testSession`/`ownerTestSession`/`holding` (`server/testing/session.ts`); a exec-4b-par já converteu parte na p4b-par. Os 9 que o PR 1 tocou (`request-auth.test`, `routes/bot-*.test`, `bots-create`, `sign-in`, `update-check`) entram no PR 2.
+Risco: `desktop-owner.ts` (162 linhas) e `routes/desktop-viewer.ts`/`desktop-viewer-targets.ts` são o "espelho do desktop da pessoa" (VM/Chrome local); perguntar ao Chefe se saem inteiros no 4b.3 (proposta: sim, nenhum cliente desktop, `#sem-desktop-e-celular`).
 
 ## Passo 6c1 e 6c2: `src/` (19/12, exec-passo-6, branch `dev/2026-12-14-26-passo-6c1`, base `0176c0995f`)
 
@@ -1686,6 +1745,16 @@ Desenho de 18/12 (etapa 1, só leitura), aceito pelo Chefe no mesmo dia. Um PR s
 - **`new-channel --team` com token:** o servidor **não recusa** (conferido com servidor real: sai 0 e a sala é criada). Não há o que traduzir; a tradução em `new-channel` foi tirada (código que não dispara), a pedido do Chefe. Diverge do pedido inicial, que previa a recusa também para salas.
 - **`send` + `wait`:** caso novo em `identity/headless-cli-send.e2e` com motor falso roteirizado: `send --send-id`, `wait --for turn` sai 0, a resposta do bot é lida. Sem mudança de produto.
 - **Verde:** `commands.test`, `args.test`, `main.test`, o e2e, `ci-scope.test` e `duration-sequencer.test`, lint e typecheck. `vitest-shard-weights.json` só lista arquivos pesados (um teste de unidade novo não entra); nenhuma entrada nova.
+
+## CI do #156: o que saiu do pacote desktop (decisão do Chefe; adianta parte do 6.6 do plano)
+O 4b.2 faz o servidor recusar `DMZ_DESKTOP_PARENT`, que é como o app Electron o sobe; o app empacotado não sobe mais. Saíram do job `package-linux` (ci.yml) só os dois passos que dependiam disso:
+- `node scripts/smoke-browser-bundle.mjs --resources /opt/DmzBot/resources`: provava que o .deb instalado descobre o agent-browser empacotado sob as restrições de sandbox do Ubuntu. No servidor o agent-browser está desligado (`agentBrowserOff()`), o Chrome roda na caixa do bot; a prova do motor Chrome continua em `browser-driver` e `browser-identity`. Saída por decisão (só do desktop).
+- `pnpm smoke:linux-package` (lança o app empacotado e verifica o ciclo de vida): provava o app Electron de ponta a ponta (janela, servidor filho, encerramento). Sem desktop não há o que lançar; a prova do servidor empacotado fica em `packaged-server` (`smoke-packaged-server.mjs`, que agora sobe em modo servidor e prova recusas e o que não pede sessão), no `docker.yml` e nos e2e. Saída por decisão.
+Ficam, a apagar no passo 6 com o resto do empacotamento (scripts, electron-builder, deps): o job `package-linux` com `smoke-deb-upgrade` (provava o upgrade do .deb: ainda passa) e o job `electron-smokes` (macOS: `smoke-approval-modes.cjs`, `smoke-app-permissions`, `smoke-app-frames`), que só rodam em main/noturno e lançam o app. `ci-scope.mjs` e seus testes seguem iguais neste PR para não colidir com o 6.6 e o 4b.8.
+
+### "Identidade lenta" do browser-identity.e2e (perda aceita com uma exceção do Chefe)
+O caso "gives the first page the same complete client hints when the identity is slow to land" atrasava a resposta do `Emulation.setUserAgentOverride` na conexão do agent-browser (`startIdentitySidecar`, `server/browser/chrome/sidecar.ts`): ali o sidecar espera a resposta (`await cdp.send(... setUserAgentOverride ...)`, sidecar.ts:72) e só então solta a página (`runIfWaitingForDebugger`, :79); a espera é do próprio sidecar, que o motor Chrome não usa (o launcher do servidor é `wrapper:false`, sem sidecar).
+No motor Chrome (`server/browser/cdp/targets.ts`), `setUpDocumentSession` manda o override e o `Runtime.runIfWaitingForDebugger` na mesma sessão, sem esperar entre os dois (targets.ts:75 e :85); quem garante que a página não corre antes é o CDP, que executa os comandos de uma sessão na ordem em que chegam, e o Chrome mantém o alvo parado (`waitForDebuggerOnStart`, targets.ts:61) até o release. Não há um "atraso do lado de cá" a testar: a lentidão está no Chrome, atrás da ordem. A prova que cabe, sem Chrome: `server/browser/cdp/targets-identity-order.test.ts` (override antes do release em página, iframe de outro processo e worker, com a resposta do override atrasada; e o setup só termina quando ela chegou). Verificado vermelho com a asserção invertida (3 falhas) e verde com a certa. Fica sem teste em Chrome real, nesta VM sem Chrome: a prova ponta a ponta do mesmo comportamento (página, worker, service worker e frame com a mesma identidade) continua em `s4-identity.e2e.test.ts`.
 
 ### 6c1: o que saiu até aqui (19/12, branch `dev/2026-12-14-26-passo-6c1`)
 

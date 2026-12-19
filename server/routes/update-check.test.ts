@@ -85,13 +85,13 @@ describe("update check route", () => {
     expect(asked).toEqual(["status", "request"]);
   });
 
-  it("answers and presses Update all's engines for an admin or this desktop app, never a guest or a local service", async () => {
+  it("answers and presses Update all's engines for an admin, never a guest, a local service or a server's loopback", async () => {
     let pressed = 0;
-    const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => { pressed += 1; }, activeTurns: () => 0, desktopManaged: true };
+    const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => { pressed += 1; }, activeTurns: () => 0 };
     const check = async (): Promise<UpdateCheck> => ({ current: "0.1.150", install: "docker", available: false });
     const guest = { kind: "session", session: {}, via: "cookie", scopes: ["client"] } as unknown as RequestAuth;
     const admin = { kind: "session", session: {}, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
-    for (const auth of [guest, { kind: "loopback", scopes: ["client"], trust: "service" } as RequestAuth]) {
+    for (const auth of [guest, { kind: "loopback", scopes: ["client"], trust: "service" } as RequestAuth, { kind: "loopback", scopes: ["admin"] } as RequestAuth]) {
       const base = await serve(check, undefined, auth, engines);
       for (const method of ["GET", "POST"]) {
         const refused = await fetch(`${base}/api/updates/engines`, { method });
@@ -100,18 +100,18 @@ describe("update check route", () => {
       }
     }
     expect(pressed).toBe(0);
-    for (const auth of [admin, { kind: "loopback", scopes: ["admin"] } as RequestAuth]) {
+    for (const auth of [admin]) {
       const base = await serve(check, undefined, auth, engines);
       expect((await fetch(`${base}/api/updates/engines`)).status).toBe(200);
       expect((await fetch(`${base}/api/updates/engines`, { method: "POST" })).status).toBe(202);
     }
-    expect(pressed).toBe(2);
+    expect(pressed).toBe(1);
   });
 
-  it("takes the restart hold only while nothing runs, renews and lets it go, for an admin or this desktop app only", async () => {
+  it("takes the restart hold only while nothing runs, renews and lets it go, for an admin only", async () => {
     let busy = 1;
     const hold = createRestartHold({ busy: () => busy, log: () => {} });
-    const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => {}, activeTurns: () => busy, desktopManaged: true };
+    const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => {}, activeTurns: () => busy };
     const check = async (): Promise<UpdateCheck> => ({ current: "0.1.195", install: "desktop", available: true, latest: "0.1.196" });
     const send = (base: string, method: string, by: unknown = "update-all") => fetch(`${base}/api/updates/hold`, { method, body: JSON.stringify({ by }) });
     const guest = { kind: "session", session: {}, via: "cookie", scopes: ["client"] } as unknown as RequestAuth;
@@ -119,7 +119,9 @@ describe("update check route", () => {
       const refused = await send(await serve(check, undefined, auth, engines, hold), "POST");
       expect(refused.status).toBe(403);
     }
-    const base = await serve(check, undefined, { kind: "loopback", scopes: ["admin"] }, engines, hold);
+    const admin = { kind: "session", session: {}, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    expect((await send(await serve(check, undefined, { kind: "loopback", scopes: ["admin"] }, engines, hold), "POST")).status).toBe(403);
+    const base = await serve(check, undefined, admin, engines, hold);
     expect((await send(base, "POST", "anyone")).status).toBe(400);
     const whileBusy = await send(base, "POST");
     expect(whileBusy.status).toBe(409);
@@ -136,7 +138,7 @@ describe("update check route", () => {
     expect(hold.refusal()).toBeNull();
   });
 
-  it("lists and starts AI app updates for an admin or this desktop app only, never a guest, a local service or a server's loopback", async () => {
+  it("lists and starts AI app updates for an admin only, never a guest, a local service or a server's loopback", async () => {
     const row: CliUpdateRow = { key: "claudeAgent-abc", driverKind: "claudeAgent", name: "Claude Code", instanceIds: ["claude"], current: "2.1.290", latest: "2.1.300", state: "available", command: "claude update" };
     const started: string[] = [];
     const asked: boolean[] = [];
@@ -146,20 +148,20 @@ describe("update check route", () => {
       settled: async () => {},
     };
     const check = async (): Promise<UpdateCheck> => ({ current: "0.1.198", install: "desktop", available: false });
-    const engines = (desktopManaged: boolean): EngineUpdatesDeps => ({ rows: async () => [], running: () => false, update: () => {}, activeTurns: () => 0, desktopManaged });
+    const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => {}, activeTurns: () => 0 };
     const guest = { kind: "session", session: {}, via: "cookie", scopes: ["client"] } as unknown as RequestAuth;
     const admin = { kind: "session", session: {}, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
     const refusedBy: Array<[RequestAuth, boolean]> = [[guest, true], [{ kind: "loopback", scopes: ["client"], trust: "service" } as RequestAuth, true], [{ kind: "loopback", scopes: ["admin"] }, false]];
-    for (const [auth, desktop] of refusedBy) {
-      const base = await serve(check, undefined, auth, engines(desktop), undefined, clis);
+    for (const [auth] of refusedBy) {
+      const base = await serve(check, undefined, auth, engines, undefined, clis);
       const list = await fetch(`${base}/api/updates/clis`);
       expect(list.status, `${auth.kind} GET`).toBe(403);
       expect(await list.json()).toMatchObject({ code: "admin_only" });
       expect((await fetch(`${base}/api/updates/clis/${row.key}`, { method: "POST" })).status, `${auth.kind} POST`).toBe(403);
     }
     expect(started).toEqual([]);
-    for (const [auth, desktop] of [[admin, false], [{ kind: "loopback", scopes: ["admin"] }, true]] as Array<[RequestAuth, boolean]>) {
-      const base = await serve(check, undefined, auth, engines(desktop), undefined, clis);
+    for (const auth of [admin]) {
+      const base = await serve(check, undefined, auth, engines, undefined, clis);
       expect(await (await fetch(`${base}/api/updates/clis?fresh=1`)).json()).toEqual({ clis: [row] });
       const press = await fetch(`${base}/api/updates/clis/${row.key}`, { method: "POST" });
       expect(press.status).toBe(202);
@@ -168,14 +170,14 @@ describe("update check route", () => {
       expect((await fetch(`${base}/api/updates/clis/nothing-here`, { method: "POST" })).status).toBe(404);
       expect((await fetch(`${base}/api/updates/clis`, { method: "POST" })).status).toBe(404);
     }
-    expect(asked).toEqual([true, true]);
+    expect(asked).toEqual([true]);
     expect(requiredScope("GET", "/api/updates/clis")).toBe("admin");
     expect(requiredScope("POST", "/api/updates/clis/claudeAgent-abc")).toBe("admin");
   });
 
   it("offers no AI app updates on a Cloud or hosted workspace", () => {
     const clis: CliUpdates = { rows: async () => [], start: async () => null, settled: async () => {} };
-    const where = { desktopManaged: false, dataDir: "/tmp/dmz-none", activeTurns: () => 0, actor: () => ({ kind: "loopback" as const }), clis };
+    const where = { dataDir: "/tmp/dmz-none", activeTurns: () => 0, actor: () => ({ kind: "loopback" as const }), clis };
     expect(updateRouteDeps({ ...where, managed: true }).clis).toBeUndefined();
     expect(updateRouteDeps({ ...where, managed: false }).clis).toBe(clis);
   });

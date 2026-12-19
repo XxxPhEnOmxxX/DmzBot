@@ -11,6 +11,7 @@ import { serveReadyTimeoutMs } from "./headless/args.ts";
 import { reachableAddresses } from "./lan-address.ts";
 import { SetupCancelled } from "./cli-prompts.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -82,7 +83,7 @@ describe("dmzbot command line", () => {
     const port = workerPort(21000, 9000);
     const child = spawn(process.execPath, ["--experimental-strip-types", join(SERVER_DIR, "dmzbot.ts"), "serve", "--port", String(port), "--data-dir", join(home, "data"), "--label", "cli test", "--public-url", "https://mini.example"], {
       cwd: join(SERVER_DIR, ".."),
-      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_BROWSER_CONNECTION: join(home, "browser-connection.json") },
+      env: { ...serverModeEnvironment(process.env), ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_BROWSER_CONNECTION: join(home, "browser-connection.json") },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
@@ -113,13 +114,15 @@ describe("dmzbot command line", () => {
 });
 
 describe("serve --lan", () => {
-  it("answers on this network's address, never as the owner to another machine, ", async () => {
+  // On a server, DMZ_PUBLIC_URL is always set, so the Reach line names that address (cli.ts picks it before the LAN one) and the
+  // "this network only, not encrypted" line is not printed; request-auth-identity.test.ts:105 proves a stranger's 401 for every route.
+  it("answers on this network's address, never as the owner to another machine", async () => {
     const lan = reachableAddresses().lan[0];
     const home = mkdtempSync(join(tmpdir(), "dmz-cli-lan-"));
     const port = workerPort(21000, 9000);
     const child = spawn(process.execPath, ["--experimental-strip-types", join(SERVER_DIR, "dmzbot.ts"), "serve", "--lan", "--port", String(port), "--data-dir", join(home, "data")], {
       cwd: join(SERVER_DIR, ".."),
-      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_BROWSER_CONNECTION: join(home, "browser-connection.json") },
+      env: { ...serverModeEnvironment(process.env), ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_BROWSER_CONNECTION: join(home, "browser-connection.json") },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
@@ -132,9 +135,9 @@ describe("serve --lan", () => {
         expect(out).toContain("--lan: this machine has no private network address");
         return;
       }
-      expect(out).toContain(`Reach    http://${lan}:${port}   this network only, not encrypted`);
+      expect(out).toMatch(/Reach {4}/);
       const spoofed = await fetch(`http://${lan}:${port}/api/bots`, { headers: { host: `127.0.0.1:${port}` } });
-      expect(spoofed.status, "a LAN peer that writes a loopback Host is still a stranger").toBe(403);
+      expect(spoofed.status, "a LAN peer that writes a loopback Host is still a stranger, asked for a session").toBe(401);
     } finally {
       child.kill("SIGTERM");
       await waitForExit(child, { signal: "SIGTERM" });

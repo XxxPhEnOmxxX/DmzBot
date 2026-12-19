@@ -16,7 +16,6 @@ import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface SetupUploadRouteDeps {
-  serverMode: boolean;
   store: Pick<Store, "bots">;
   cfg: { mcpServers?: Record<string, unknown> };
   mcp: Pick<McpConfig, "addMany">;
@@ -56,7 +55,7 @@ function bringSkills(upload: Upload, names: readonly string[], bots: readonly Bo
 
 export function createSetupUploadRoutes(deps: SetupUploadRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
-    if (!deps.serverMode || !PATHS.has(path) || method !== "POST" || auth.kind !== "session" || !auth.principal) return PASS;
+    if (!PATHS.has(path) || method !== "POST" || auth.kind !== "session" || !auth.principal) return PASS;
     res.setHeader("Cache-Control", "no-store");
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
       return json(res, 415, { error: "content-type must be application/json" });

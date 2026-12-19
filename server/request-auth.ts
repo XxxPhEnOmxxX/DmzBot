@@ -1,7 +1,6 @@
 // Loopback requests (Host and Origin both loopback) or paired sessions (bearer, cookie, stream ticket); a session swaps the loopback rule for same-origin (CSRF) and a scope check.
 // Browsers never get loopback trust: a page a bot opens is a browser on this machine too.
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
-import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { normalizeClientPlatform, type SessionClientPlatform } from "../shared/session-device.ts";
 import type { SessionEndCode } from "../shared/session-end.ts";
@@ -10,7 +9,7 @@ import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import type { Scope, SessionRecord, SessionDirectory } from "./identity/session-record.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, userErrorFields, type UserError, type UserErrorKey } from "./user-errors.ts";
-import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
+import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
 import { findRoute, judgeRoute } from "./identity/route-gate.ts";
 import { denyRoute } from "./identity/route-refusal.ts";
 import type { Principal } from "./identity/sessions.ts";
@@ -70,16 +69,10 @@ const SESSION_END_KEYS = {
   installation_removed: "serverError.auth.installationRemoved", team_left: "serverError.auth.teamLeft",
 } as const satisfies Record<SessionEndCode, UserErrorKey>;
 
-const LOOPBACK_SCOPES: readonly Scope[] = ["admin", "client"];
-const SERVICE_SCOPES: readonly Scope[] = ["client"];
-
-/** Local mode only. What a `service`-trust loopback caller may reach: health and identity, the cloud Slack worker's routes (it
- * shares the workspace's network namespace), and the turn-scoped capability routes, whose bearer the handler checks.
+/** Local mode only. What a `service`-trust loopback caller may reach: health and identity, the routes the cloud's workers
+ * used (they share the workspace's network namespace), and the turn-scoped capability routes, whose bearer the handler checks.
  *
- * Open risk: a bot's shell is a loopback caller too, so it can do everything the Slack worker does: post into any
- * bot's thread through the guarded route, including an existing Full-access thread, open new Full-access threads
- * while the operator's shared Full access is on, stop a request and decline a card. Planned fix: a relay token only
- * the Slack worker holds, so these routes stop answering session-less loopback. */
+ * Open risk: a bot's shell is a loopback caller too, so it reaches everything listed here without a session. */
 export const SERVICE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
   { methods: ["GET"], path: /^\/api\/health$/ },
   { methods: ["GET"], path: /^\/api\/health\/engines$/ }, // a count: deploy/update.sh checks the server can still start a bot
@@ -90,9 +83,6 @@ export const SERVICE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Re
   { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/messages$/ },
   { methods: ["GET"], path: /^\/api\/attachments\/[\w.-]+$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/tasks$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/messages\/guarded$/ },
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/requests\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/requests\/[\w-]+\/interrupt$/ },
   { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/queue\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/respond$/ }, // decline only: see the handler
   { methods: ["GET", "POST", "PUT", "PATCH", "DELETE"], path: /^\/api\/internal\// }, // capability bearer checked in the handler
@@ -114,30 +104,18 @@ export function ownerOrAdmin(auth: RequestAuth): boolean {
  * `localBrowsers`: see localBrowserTrust. */
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
-  desktopManaged: boolean;
   /** This server runs from TypeScript source rather than a build. */
   fromSource?: boolean;
 }): { trust: LoopbackTrust; reason: string; warning?: string; localBrowsers: boolean } {
   const resolved = loopbackTrust(input);
-  const browsers = localBrowserTrust(input.env ?? process.env, input.fromSource === true && !input.desktopManaged, resolved.trust);
+  const browsers = localBrowserTrust(input.env ?? process.env, input.fromSource === true, resolved.trust);
   const warning = [resolved.warning, browsers.warning].filter(Boolean).join("; ");
   return { trust: resolved.trust, reason: resolved.reason, ...(warning ? { warning } : {}), localBrowsers: browsers.trusted };
 }
 
-function loopbackTrust(input: Parameters<typeof resolveLoopbackTrust>[0]): { trust: LoopbackTrust; reason: string; warning?: string } {
-  const raw = (input.env ?? process.env).DMZ_LOOPBACK_TRUST;
-  const requested = raw?.trim().toLowerCase();
-  if (readServerMode(input.env ?? process.env)) return { trust: "none", reason: "server mode" };
-  if (input.desktopManaged) {
-    return { trust: "owner", reason: "desktop app", ...(raw !== undefined ? { warning: "DMZ_LOOPBACK_TRUST is ignored in the desktop app" } : {}) };
-  }
-  if (requested === "owner" || requested === "service") {
-    return { trust: requested, reason: "DMZ_LOOPBACK_TRUST" };
-  }
-  if (raw !== undefined && requested !== "") {
-    return { trust: "service", reason: "DMZ_LOOPBACK_TRUST", warning: `DMZ_LOOPBACK_TRUST="${raw.replace(/[^\w.-]/g, "").slice(0, 40)}" is not owner or service; using service` };
-  }
-  return { trust: "owner", reason: "self-hosted default" };
+function loopbackTrust(_input: Parameters<typeof resolveLoopbackTrust>[0]): { trust: LoopbackTrust; reason: string; warning?: string } {
+  // The server is always a company's: a request from this machine is a stranger like any other (4b.3 removes this resolver).
+  return { trust: "none", reason: "server mode" };
 }
 
 export function isLoopbackHost(host: string | undefined): boolean {
@@ -761,11 +739,6 @@ export interface ResolveOptions {
   turnBearer?(header: string | string[] | undefined, method: string, path: string): boolean;
 }
 
-const CLI_OWNER_HEADER = "x-dmzbot-cli-owner";
-const CLI_OWNER_ROUTE = /^\/api\/auth\/pairing$/;
-
-const DESKTOP_OWNER_HEADER = "x-dmzbot-desktop-owner";
-
 function mutatingPublicRoute(method: string, path: string): boolean {
   const upper = method.toUpperCase();
   // A legacy GET that syncs upstream state and can resume a paused turn: classify by effect, not verb.
@@ -791,13 +764,6 @@ function mutatingPublicRoute(method: string, path: string): boolean {
     path !== "/api/testing/internal-capability" &&
     path !== "/api/auth/pair" &&
     path !== "/api/pair";
-}
-
-function secureTokenMatch(actual: string | undefined, expected: string): boolean {
-  if (!actual || !expected) return false;
-  const left = Buffer.from(actual);
-  const right = Buffer.from(expected);
-  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 /** What each admitted session's request was let in as, and how to judge it the same way again. */
@@ -831,23 +797,21 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   // A presented session credential wins over the loopback rule.
   const bearer = bearerToken(req.headers.authorization);
   const identity = options.identity ?? installedIdentity;
-  // Without the gate, server mode refuses every session credential rather than fall back to local mode's.
-  const serverMode = Boolean(identity) || readServerMode(process.env);
   // A bot's internal routes take the turn's bearer and nothing else: no session is looked at, nor where the request comes from.
-  if (serverMode && findRoute(method, path)?.rule === "turn") {
+  if ((findRoute(method, path)?.rule === "turn")) {
     const verdict = judgeRoute(method, path, options.turnBearer?.(req.headers.authorization, method, path) ? { kind: "turn" } : { kind: "stranger" });
     // Security: whatever the table says, a turn's auth goes to no route but the internal ones.
     if (verdict.allow) return path.startsWith("/api/internal/") ? { auth: { kind: "turn" }, status: 401, error: "" } : deny(403, "forbidden");
     return verdict.status === 401 ? deny(401, "unauthorized") : denyRoute(verdict, method, path);
   }
   const cookies = parseCookies(headerValue(req.headers.cookie));
-  const cookie = (serverMode ? cookies.get(IDENTITY_SESSION_COOKIE) : undefined) ?? cookies.get(options.cookieName);
+  const cookie = (cookies.get(IDENTITY_SESSION_COOKIE)) ?? cookies.get(options.cookieName);
   const ticket = path === options.streamPath ? options.url.searchParams.get("ticket") : null;
   let session: (SessionRecord & { principal?: Principal }) | null = null;
   let principal: Principal | undefined;
   let via: "bearer" | "cookie" | "ticket" | null = null;
   let changePasswordFirst = false;
-  if (serverMode) {
+  {
     if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_") || bearer?.startsWith("dmzo_")) {
       session = (bearer.startsWith("dmzo_") ? (isProxied(req) ? null : identity?.operatorCredential?.(bearer)) : identity?.scriptToken(bearer)) ?? null;
       principal = session?.principal;
@@ -863,15 +827,6 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       changePasswordFirst = found?.mustChangePassword ?? false;
       via = "cookie";
     }
-  } else if (bearer?.startsWith("dmz_sess_")) {
-    session = options.sessions.authenticate(bearer);
-    via = "bearer";
-  } else if (ticket) {
-    session = options.sessions.redeemStreamTicket(ticket);
-    via = "ticket";
-  } else if (cookie) {
-    session = options.sessions.authenticate(cookie);
-    via = "cookie";
   }
 
   if (session && via) {
@@ -891,26 +846,21 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     if (session.installation && !dmzbotMayReach(method, path, options.features ?? {}, member)) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: "admin" }));
     }
-    if (serverMode) {
+    {
       // The table of permissions decides, before any handler runs. A session without a principal holds nothing.
       const verdict = judgeRoute(method, path, {
         kind: "person", permissions: principal?.permissions ?? new Set<Permission>(), credential: principal?.credential ?? (via === "bearer" ? "token" : "browser"),
       });
       if (!verdict.allow) return denyRoute(verdict, method, path);
-    } else {
-      const needed = session.installation ? "client" : requiredScope(method, path, options.features ?? {}, member);
-      if (!session.scopes.includes(needed) && !(session.installation && session.scopes.includes("admin"))) {
-        return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));
-      }
     }
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
-    if (via !== "ticket") (serverMode ? identity! : options.sessions).renew(session.id);
+    if (via !== "ticket") (identity!).renew(session.id);
     const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
     const auth: RequestAuth = { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) };
     // The first judgement is the gate's own; a later caller with narrower options does not replace it.
     if (!admitted.has(req)) {
       admitted.set(req, { auth, again: () => resolveRequestAuth(req, options) });
-      if (serverMode) onParsedBody(req, () => { requireSender(req, auth); return null; });
+      onParsedBody(req, () => { requireSender(req, auth); return null; });
     }
     return { auth, status: 401, error: "" };
   }
@@ -919,52 +869,11 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   if (via) {
     const presented = via === "bearer" ? bearer : via === "cookie" ? cookie : null;
     if (!presented) return deny(401, userError("serverError.auth.sessionExpired"));
-    const code = serverMode ? identity?.sessionEnd(presented) ?? "session_unknown" : options.sessions.sessionEnd(presented);
+    const code = (identity?.sessionEnd(presented) ?? "session_unknown");
     return { ...deny(401, userError(SESSION_END_KEYS[code])), code };
   }
 
   // Security invariant: in server mode where a request comes from gives it nothing, for every bot's shell is on this machine
   // too. A stranger has only to sign in; the server answers what is public, and what is off, by itself.
-  if (serverMode || options.loopbackTrust === "none") return deny(401, userError("serverError.identity.signIn"));
-  const proxied = isProxied(req);
-  const loopback = !proxied && isLoopbackHost(headerValue(req.headers.host)) && isAllowedOrigin(headerValue(req.headers.origin));
-  if (loopback) {
-    const desktopOwner = options.loopbackMutationToken !== undefined &&
-      secureTokenMatch(headerValue(req.headers[DESKTOP_OWNER_HEADER]), options.loopbackMutationToken) && fromOwnPage(req);
-    if (fromBrowser(req) && !desktopOwner && !options.trustLocalBrowser) return deny(401, userError("serverError.auth.browserNotSignedIn"));
-    if (options.loopbackMutationToken !== undefined && mutatingPublicRoute(method, path) && !desktopOwner) {
-      return deny(403, userError("serverError.auth.desktopOrPaired"));
-    }
-    if (options.loopbackMutationToken === undefined && options.loopbackTrust === "service") {
-      if (
-        options.cliOwnerToken && CLI_OWNER_ROUTE.test(path) && ["GET", "POST"].includes(method.toUpperCase()) &&
-        secureTokenMatch(headerValue(req.headers[CLI_OWNER_HEADER]), options.cliOwnerToken)
-      ) {
-        return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES }, status: 401, error: "" };
-      }
-      // On a shared server "local" includes every bot's shell: default deny outside SERVICE_ALLOW.
-      if (!serviceAllowed(method, path)) {
-        return deny(403, userError("serverError.auth.sharedServerServiceOnly"));
-      }
-      return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
-    }
-    const atThisComputer = req.headers["x-dmzbot-companion"] === undefined
-      && (desktopOwner || (options.loopbackMutationToken === undefined && options.trustLocalBrowser === true && fromBrowser(req)));
-    return {
-      auth: {
-        kind: "loopback", scopes: LOOPBACK_SCOPES,
-        ...(desktopOwner && !fromBrowser(req) ? { desktopMain: true as const } : {}),
-        ...(atThisComputer ? { desktopViewer: true as const } : {}),
-      },
-      status: 401, error: "",
-    };
-  }
-
-  if (proxied) {
-    return deny(403, userError("serverError.auth.proxyPair"));
-  }
-  if (!isLoopbackHost(headerValue(req.headers.host))) {
-    return deny(403, userError("serverError.auth.loopbackPair"));
-  }
-  return deny(403, userError("serverError.auth.crossOrigin"));
+  return deny(401, userError("serverError.identity.signIn"));
 }

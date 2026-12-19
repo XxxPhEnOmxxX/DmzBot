@@ -427,9 +427,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/setup-import/*", "the import of a Cloud's setup"),
   off("/api/testing/*", "exists only in test builds"),
   row(["POST"], "/api/testing/internal-capability", "public", { why: "checks the test builds' own key, and answers 404 without it" }),
-  off("/api/bots/:id/messages/guarded", "a service loopback caller's routes, which the Cloud's Slack worker used: local mode, 2026-12-14-26"),
-  off("/api/bots/:id/requests/:id", "a service loopback caller's routes, which the Cloud's Slack worker used: local mode, 2026-12-14-26"),
-  off("/api/bots/:id/requests/:id/interrupt", "a service loopback caller's routes, which the Cloud's Slack worker used: local mode, 2026-12-14-26"),
 
   // ── A bot's turn, by its bearer (ADR 0012): the permission of each route is in internal-route-permissions.ts ─────────
   row(ALL, "/api/internal/*", "turn"),

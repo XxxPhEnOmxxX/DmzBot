@@ -28,7 +28,6 @@ async function serve(store: Store): Promise<string> {
     userName: () => "Marina",
     viewerFor: () => ({}),
     visibleTo: () => ({ bot: () => true, group: () => true }),
-    desktopMutationToken: () => undefined,
    
     cliOwnerToken: () => undefined,
   } as unknown as ThreadRouteDeps;

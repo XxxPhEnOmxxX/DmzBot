@@ -30,8 +30,7 @@ afterEach(async () => {
 async function serve(store: Store): Promise<string> {
   const deps = {
     store, viewerFor: () => ({}),
-    visibleTo: () => ({ everything: true, bot: () => true, group: () => true, thread: () => true, sections: () => [] }),
-    desktopMutationToken: () => undefined, cliOwnerToken: () => undefined,
+    visibleTo: () => ({ everything: true, bot: () => true, group: () => true, thread: () => true, sections: () => [] }), cliOwnerToken: () => undefined,
     groupUsageReader: { refresh: () => {} },
     pageSize, defaultPage: 50, ...messagePages(store),
     wireBot: (bot: BotRecord) => ({ id: bot.id, threadId: bot.threadId, name: bot.name }),

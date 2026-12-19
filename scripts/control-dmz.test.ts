@@ -12,12 +12,12 @@ import { launchVerificationServer, runControlDmz, verificationServerEnvironment,
 import { fixtureApi } from "../server/testing/fixture-fetch.ts";
 import { prepareUiFixture } from "./testing/control-dmz-ui.ts";
 
-const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100, { serverMode: false });
+const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100);
 
 describe("a fixture driven from a real browser", () => {
-  it("trusts this machine's browsers as `pnpm dev` does, unless the caller tests the sign-in", () => {
-    expect(childEnv({}).DMZ_DEV_TRUST_LOCAL_BROWSER).toBe("1");
-    expect(childEnv({ DMZ_DEV_TRUST_LOCAL_BROWSER: "0" })).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
+  it("never trusts this machine's browsers: every request carries a person", () => {
+    expect(childEnv({})).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
+    expect(childEnv({ DMZ_DEV_TRUST_LOCAL_BROWSER: "1" })).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
   });
 
   it("boots on the bundled model list, never the one published on main", () => {
@@ -34,19 +34,16 @@ describe("a fixture in server mode", () => {
   const BOX_KEY = "k".repeat(32);
 
   it("is chosen by the launcher, never by the parent shell, and leaves the test box hook to the caller", () => {
-    const local = childEnv({ DMZ_MODE: "server", DMZ_PUBLIC_URL: "https://elsewhere.example.test" });
-    expect(local).not.toHaveProperty("DMZ_MODE");
-    expect(local).not.toHaveProperty("DMZ_PUBLIC_URL");
-    const server = verificationServerEnvironment({ DMZ_MODE: "local", DMZ_DEV_TRUST_LOCAL_BROWSER: "1" }, join(tmpdir(), "dmz-fixture-env"), 9100, { serverMode: true });
+    const server = verificationServerEnvironment({ DMZ_MODE: "local", DMZ_PUBLIC_URL: "https://elsewhere.example.test", DMZ_DEV_TRUST_LOCAL_BROWSER: "1" }, join(tmpdir(), "dmz-fixture-env"), 9100);
     expect(server).toMatchObject({ DMZ_MODE: "server", DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9" });
     expect(server).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
     expect(server).not.toHaveProperty("DMZ_TEST_BOT_BOX_KEY");
-    const boxed = (key: string) => verificationServerEnvironment({ DMZ_TEST_BOT_BOX_KEY: key }, join(tmpdir(), "dmz-fixture-env"), 9100, { serverMode: true });
+    const boxed = (key: string) => verificationServerEnvironment({ DMZ_TEST_BOT_BOX_KEY: key }, join(tmpdir(), "dmz-fixture-env"), 9100);
     expect(boxed(BOX_KEY).DMZ_TEST_BOT_BOX_KEY).toBe(BOX_KEY);
     expect(boxed("1")).not.toHaveProperty("DMZ_TEST_BOT_BOX_KEY");
   });
 
-  it("gives up on a request when the launcher's deadline passes, as fetch does in local mode", async () => {
+  it("gives up on a request when the launcher's deadline passes, as a plain fetch would", async () => {
     const stuck = createServer(() => { /* never answers */ });
     stuck.listen(0, "127.0.0.1");
     await once(stuck, "listening");
@@ -63,7 +60,7 @@ describe("a fixture in server mode", () => {
 
   describe("launched", () => {
     let server: VerificationServer;
-    beforeAll(async () => { server = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }); }, 120_000);
+    beforeAll(async () => { server = await launchVerificationServer(process.env); }, 120_000);
     afterAll(async () => { await server?.close(); });
 
     it("refuses a request without a credential, straight to it or through the proxy", async () => {

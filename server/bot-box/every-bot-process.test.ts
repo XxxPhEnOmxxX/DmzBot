@@ -128,7 +128,6 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/mcp-gate.ts": [{ calls: { spawn: 1 }, held: "in-box", why: "the MCP gate, a child of the engine" }],
   "server/mcp-probe.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "Test of an MCP server by command, as its bot" }],
   "server/memory-store.ts": [{ calls: { spawn: 1 }, held: "server", why: "opens a folder on the person's computer" }],
-  "server/perf/launch-probe.ts": [{ calls: { child_process: 1 }, held: "server", why: "the startup probe times the module's calls; it starts nothing" }],
   "server/perf/process-sampler.ts": [{ calls: { execFile: 1 }, held: "server", why: "ps for the samples" }],
   "server/plan-usage.ts": [{ calls: { execFile: 1 }, held: "server", why: "the macOS keychain" }],
   "server/proc-descendants.ts": [{ calls: { execFileSync: 1 }, held: "server", why: "ps" }],
@@ -398,23 +397,5 @@ describe("the Claude background call", () => {
     } finally {
       await boxRequiredAndMissing(false);
     }
-  });
-
-  it("local mode does not change: no box for it", async () => {
-    await fx.create();
-    const wrap = recordingWrap();
-    await expect(fx.instance.generateText!("summarize")).resolves.toBe("fake generated text");
-    expect(wrap).not.toHaveBeenCalled();
-  });
-});
-
-describe("local mode does not change", () => {
-  afterEach(() => { vi.restoreAllMocks(); });
-
-  it("the Codex background call asks for no box", async () => {
-    const wrap = recordingWrap();
-    await expect(runCodexOneShot({ spawn: spawnCli, kill: killCliTree, cli: FAKE_CODEX, env: { ...process.env, FAKE_CODEX_TEXT_REPLY: "summary" }, prompt: "summarize", model: "gpt-6-luna", providerArgs: [] }))
-      .resolves.toBe("summary");
-    expect(wrap).not.toHaveBeenCalled();
   });
 });

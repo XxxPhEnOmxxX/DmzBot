@@ -237,10 +237,6 @@ real Settings connection component in disposable Electron windows.
 The [loading screen and tray smoke](startup-tray.md) checks the startup close
 button, hidden handoff, tray restore, and Quit in a disposable Electron profile.
 
-The [embedded server recovery smoke](desktop-server-recovery.md) crashes real
-Electron-owned fixture servers, verifies bounded recovery and private access,
-and proves quit cancels recovery without replaying an interrupted fixture turn.
-
 The [SSH server setup runs](ssh-install.md) set up a server from the real
 desktop app over SSH on a throwaway Docker machine: install, pairing, a
 relaunch through the reopened tunnel, Update and Uninstall.

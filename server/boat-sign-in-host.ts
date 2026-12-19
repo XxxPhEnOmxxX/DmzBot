@@ -16,7 +16,7 @@ import { fromPairedDevice, type RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
 
 export interface BoatSignInHostDeps {
-  /** The desktop app started this server (DMZ_DESKTOP_PARENT). */
+  /** Only the desktop app offers this sign-in; a server never does (the caller passes false until the whole host is removed). */
   desktop: boolean;
   /** The port this server really listens on. */
   port: number;

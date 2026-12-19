@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,9 +23,8 @@ type Fixture = {
   receipt: () => { model: string; prompt: unknown };
 };
 
-/** `local`: on the computer, for the guarded send, a route a server does not have (code "server_mode"). */
-async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>, { local = false } = {}) {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, local ? { serverMode: false } : { serverMode: true });
+async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>) {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const configPath = join(dataDir, "config.json");
   const botsPath = join(dataDir, "bots.json");
@@ -34,9 +32,9 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>,
   const starterId = JSON.parse(readFileSync(botsPath, "utf8"))[0].id;
   let server: ChildProcess | undefined;
   const request: Fixture["request"] = async (method, path, body) => {
-    const init = { method, headers: { "content-type": "application/json", ...(local ? { origin: url } : {}) },
+    const init = { method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) };
-    const response = await (local ? fetch(url + path, init) : fixtureFetch(url + path, init, fixture.auth!));
+    const response = await fixtureFetch(url + path, init, fixture.auth!);
     return { status: response.status, body: await response.json() };
   };
   const api = async (method: string, path: string, body?: unknown): Promise<any> => {
@@ -61,7 +59,7 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>,
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: !local }), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -70,7 +68,7 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>,
   };
   try {
     await check({ api, request, saved, restart,
-      control: (...args) => runControlDmz([...args], { env: local ? { DMZBOT_URL: url } : fixture.auth!.env }) as Promise<any>,
+      control: (...args) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>,
       connect: async () => { await api("PATCH", "/api/instances/claude", { cli: FAKE_CLI }); },
       makeCliAvailable: (holdProbe = false) => {
         const gate = join(dataDir, "probe-release");
@@ -166,52 +164,6 @@ it.each(["signed-out", "disabled"] as const)("does not select a %s provider for 
     expect((await fixture.api("GET", "/api/bots")).bots[0].modelSelection).toEqual(EMPTY);
     expect(fixture.saved()[0].modelSelection).toEqual(EMPTY);
   });
-}, 120_000);
-
-// Local mode. POST /messages/guarded is off in server mode (identity/route-permissions.ts:428); no server test holds a plain send across
-// first-run discovery and then changes the level or the branch, so these stay until step 4 (a guarded send alone checks them).
-it.each(["permissions", "branch"] as const)("rechecks guarded %s after held first-run provider discovery", async (change) => {
-  await withUnselectedStarter(async (fixture) => {
-    const starter = (await fixture.api("GET", "/api/bots")).bots[0];
-    let otherLeaf: string | undefined;
-    if (change === "branch") {
-      await send(fixture, starter.id, starter.threadId, "EARLIER_BRANCH_BEFORE_DISCOVERY_2S");
-      const original = await fixture.api("GET", `/api/threads/${starter.threadId}/messages?limit=100`);
-      otherLeaf = original.activeLeafId;
-      const user = original.messages.find((message: any) => message.role === "user");
-      await fixture.api("POST", `/api/bots/${starter.id}/messages/${user.id}/edit`, {
-        threadId: starter.threadId, text: "NEW_BRANCH_BEFORE_DISCOVERY_4U",
-      });
-      expect((await fixture.control("wait", "--bot", starter.id, "--task", starter.threadId, "--timeout", "30")).status).toBe("settled");
-    }
-    await fixture.restart({ clearStarter: true });
-    await fixture.api("PATCH", `/api/bots/${starter.id}/tasks/${starter.threadId}`, { approvalMode: "ask" });
-    const page = () => fixture.api("GET", `/api/threads/${starter.threadId}/messages?limit=100`);
-    const before = await page();
-    const probe = fixture.makeCliAvailable(true);
-    const held = fixture.request("POST", `/api/bots/${starter.id}/messages/guarded`, {
-      threadId: starter.threadId, sendId: randomUUID(), text: "STALE_GUARDED_DISCOVERY_MUST_NOT_DISPATCH_3T",
-      expectedActiveLeafId: before.activeLeafId, expectedApprovalMode: "ask",
-    });
-    try {
-      await expect.poll(probe.started, { timeout: 10_000 }).toBe(true);
-      if (change === "permissions") {
-        await fixture.api("PATCH", `/api/bots/${starter.id}/tasks/${starter.threadId}`, { approvalMode: "auto" });
-      } else {
-        await fixture.api("POST", `/api/bots/${starter.id}/active-branch`, { threadId: starter.threadId, messageId: otherLeaf });
-      }
-      const current = await page();
-      if (change === "branch") expect(current.activeLeafId).not.toBe(before.activeLeafId);
-      probe.release();
-      expect(await held).toMatchObject({ status: 409, body: { code: `guarded_${change}` } });
-      expect((await page()).messages).toEqual(current.messages);
-      expect(probe.dispatched()).toBe(false);
-      expect((await fixture.api("GET", "/api/bots?messages=0")).botQueuedMessages?.[starter.threadId] ?? []).toEqual([]);
-    } finally {
-      probe.release();
-      await held;
-    }
-  }, { local: true });
 }, 120_000);
 
 it("a genuine first install stays unset until its provider account becomes ready", async () => {

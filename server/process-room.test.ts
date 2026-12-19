@@ -79,8 +79,6 @@ describe("where turns wait for room, and the one setting", () => {
     expect(gateHost({}, "linux", open)).toBeNull();
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "auto" }, "linux", open)).toBe("server");
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "8" }, "linux", open)).toBe("server");
-    expect(gateHost({ DMZ_DESKTOP_PARENT: "1" }, "linux", limited)).toBeNull();
-    expect(gateHost({ DMZ_DESKTOP_PARENT: "1", DMZ_TURNS_MAX_RUNNING: "4" }, "linux", limited)).toBeNull();
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "off" }, "linux", limited)).toBeNull();
     for (const platform of ["darwin", "win32"] as const) {
       expect(gateHost({}, platform, () => { throw new Error("nothing is read off Linux"); })).toBeNull();

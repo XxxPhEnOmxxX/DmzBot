@@ -569,7 +569,7 @@ export function browserEngineEncryptionKey(dataDir = DATA_DIR): string {
 }
 
 export function browserEngineStatus(options: BrowserLookupOptions = {}): BrowserEngineStatus {
-  if (agentBrowserOff(options.env ?? process.env)) return { kind: "unavailable", reason: AGENT_BROWSER_OFF, installable: false };
+  if (agentBrowserOff()) return { kind: "unavailable", reason: AGENT_BROWSER_OFF, installable: false };
   const binaryPath = resolveAgentBrowserBinary(options);
   const bundle = packagedBrowser(options);
   if (binaryPath) {

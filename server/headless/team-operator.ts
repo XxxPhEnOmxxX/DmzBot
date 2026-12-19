@@ -11,7 +11,6 @@ import { openIdentityDb } from "../identity/db.ts";
 import { auditTeamEvent, endOperatorCredential, issueOperatorCredential } from "../identity/operator-credentials.ts";
 import { getPerson } from "../identity/people.ts";
 import { getProfile } from "../identity/profiles.ts";
-import { readServerMode } from "../identity/server-mode.ts";
 import { EXIT, flag, HeadlessError, usageError } from "./args.ts";
 import type { HeadlessClient } from "./client.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
@@ -54,7 +53,7 @@ export async function operatorTeamVerb(ctx: VerbContext, open: (credential: stri
     throw usageError("--out FILE|- is required (the team file to write; - is the standard output)");
   }
   const dataDir = dataDirOf(ctx.env, deps);
-  if (!readServerMode(ctx.env) || !dataDir || !existsSync(join(dataDir, "identity.db"))) {
+  if (!dataDir || !existsSync(join(dataDir, "identity.db"))) {
     throw new HeadlessError(`team ${kind} runs only inside the server container, on behalf of a person who manages bots: ${
       kind === "apply" ? "docker compose exec dmz dmzbot team apply FILE --as EMAIL" : "docker compose exec dmz dmzbot team export --out FILE --as EMAIL"}`, EXIT.notAllowed);
   }

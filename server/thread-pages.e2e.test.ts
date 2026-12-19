@@ -69,7 +69,7 @@ describe("paged conversation lists", () => {
   }
   const deletions = (frames: any[]) => frames.filter((frame) => frame.kind === "thread.deleted").map((frame) => ({ botId: frame.botId, threadIds: frame.threadIds }));
 
-  async function boot(server: boolean) {
+  async function boot() {
     home = mkdtempSync(join(tmpdir(), "dmz-thread-pages-"));
     const data = join(home, ".dmzbot");
     mkdirSync(data, { recursive: true });
@@ -82,7 +82,7 @@ describe("paged conversation lists", () => {
       env: {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, ...(server ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}),
+        HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server",
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -96,7 +96,7 @@ describe("paged conversation lists", () => {
       if (Date.now() > deadline) throw new Error(`server never came up:\n${output}`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    owner = server ? seedOwner(data, base) : undefined;
+    owner = seedOwner(data, base);
     fenceBot = (await api("POST", "/api/bots", { name: "Fence" })).body.bot.id;
 
     // A bot with one fresh conversation and sixty old ones, three of them pinned; its selected one is old.
@@ -122,7 +122,7 @@ describe("paged conversation lists", () => {
     paging = await openSse(`${base}/api/events?threads=page`, {}, { as: owner?.auth });
     await Promise.all([plain.until((frame) => frame.kind === "hello"), paging.until((frame) => frame.kind === "hello")]);
   }
-  beforeAll(() => boot(true), 60_000);
+  beforeAll(() => boot(), 60_000);
 
   const shutDown = async () => {
     plain?.close();
@@ -259,38 +259,25 @@ describe("paged conversation lists", () => {
     expect((await api("GET", "/api/bots/nope/threads")).status).toBe(404);
   });
 
-  // Local mode: in server mode no stream is told a conversation was deleted (finding C7 of PR 3c).
-  describe("in local mode", () => {
-    beforeAll(async () => {
-      await shutDown();
-      await boot(false);
-    }, 90_000);
+  // Server mode: no stream is told a conversation was deleted (finding C7 of PR 3c), whichever route removed it.
+  it("a delete tells no stream, whichever route removed it, and the fetch by id then says it is not there", async () => {
+    const settled = (await walk("state=settled&limit=200")).ids;
+    const [one, two, three] = settled.slice(-3) as [string, string, string];
+    const single = await framesDuring(() => api("DELETE", `/api/bots/${botId}/tasks/${one}`));
+    expect(deletions(single.paging)).toEqual([]);
+    expect(deletions(single.plain)).toEqual([]);
+    expect(single.plain.some((frame) => frame.kind === "bot" && frame.bot?.id === botId), "the whole bot frame still goes to everyone").toBe(true);
+    expect(single.paging.some((frame) => frame.kind === "bot" && frame.bot?.id === botId)).toBe(true);
 
-    it("a delete tells only the stream that pages, whichever route removed it, and the fetch by id then says deleted", async () => {
-      const settled = (await walk("state=settled&limit=200")).ids;
-      const [one, two, three] = settled.slice(-3) as [string, string, string];
-      const single = await framesDuring(() => api("DELETE", `/api/bots/${botId}/tasks/${one}`));
-      expect(deletions(single.paging)).toEqual([{ botId, threadIds: [one] }]);
-      expect(deletions(single.plain)).toEqual([]);
-      expect(single.plain.some((frame) => frame.kind === "bot" && frame.bot?.id === botId), "the whole bot frame still goes to everyone").toBe(true);
-      expect(single.paging.some((frame) => frame.kind === "bot" && frame.bot?.id === botId)).toBe(true);
-
-      const bulk = await framesDuring(async () => {
-        const result = await api("POST", `/api/bots/${botId}/tasks/delete`, { threadIds: [two, three] });
-        expect(result.status, JSON.stringify(result.body)).toBe(200);
-      });
-      expect(deletions(bulk.paging), "one frame for the whole delete").toHaveLength(1);
-      expect(deletions(bulk.paging)[0]!.botId).toBe(botId);
-      expect([...deletions(bulk.paging)[0]!.threadIds].sort()).toEqual([two, three].sort());
-      expect(deletions(bulk.plain)).toEqual([]);
-
-      const gone = await api("GET", `/api/bots/${botId}/threads/${one}`);
-      expect(gone.status).toBe(410);
-      expect(gone.body).toMatchObject({ status: "deleted", threadId: one });
-      expect(typeof gone.body.deletedAt).toBe("number");
-      expect((await api("GET", `/api/bots/${fenceBot}/threads/${one}`)).status, "only under the bot it was a conversation of").toBe(404);
-      expect((await api("GET", `/api/bots/${botId}/threads/${randomUUID()}`)).status, "one that never was is unknown").toBe(404);
-      expect((await walk("state=settled&limit=200")).ids).toEqual(settled.slice(0, -3));
+    const bulk = await framesDuring(async () => {
+      const result = await api("POST", `/api/bots/${botId}/tasks/delete`, { threadIds: [two, three] });
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
     });
+    expect(deletions(bulk.paging)).toEqual([]);
+    expect(deletions(bulk.plain)).toEqual([]);
+
+    expect((await api("GET", `/api/bots/${botId}/threads/${one}`)).status).toBe(404);
+    expect((await api("GET", `/api/bots/${botId}/threads/${randomUUID()}`)).status, "one that never was is unknown").toBe(404);
+    expect((await walk("state=settled&limit=200")).ids).toEqual(settled.slice(0, -3));
   });
 });

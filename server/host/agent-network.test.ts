@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ function serverWith(options: { policy?: AgentNetwork; networkAllow?: string[] } 
   const resources = new TurnResources();
   expect(resources.claim("browser:session-a", { threadId: "thread-1", generation: "gen-1" })).toBe(true);
   const host = createAgentNetworkHost({
-    serverMode: true, dataDir, now: () => NOW,
+    dataDir, now: () => NOW,
     config: () => (options.policy ? { agentNetwork: options.policy } : {}),
     bot: (id) => (id === "bot-a" ? { networkAllow: options.networkAllow } : undefined),
     actorOf: (threadId, generation) => actors.turnActorOf(threadId, generation),
@@ -113,7 +113,7 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
     const resources = new TurnResources();
     resources.claim("browser:session-a", { threadId: "thread-1", generation: "gen-1" });
     const reread = createAgentNetworkHost({
-      ...baseDeps(tempDir()), serverMode: true, config: () => (policy ? { agentNetwork: policy } : {}),
+      ...baseDeps(tempDir()), config: () => (policy ? { agentNetwork: policy } : {}),
       holder: (session) => resources.holder(`browser:${session}`), botOfTurn: () => "bot-a",
     })!;
     expect(browserConnects(reread.browser, "session-a", { host: "other.exemplo.com", port: 443 }).allow).toBe(true);
@@ -140,14 +140,8 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "2026-01.ndjson"), "");
     writeFileSync(join(folder, "2026-12.ndjson"), "");
-    createAgentNetworkHost({ ...baseDeps(dataDir), serverMode: true });
+    createAgentNetworkHost({ ...baseDeps(dataDir) });
     expect(readdirSync(folder).sort()).toEqual(["2026-12.ndjson"]);
-  });
-
-  it("local mode: no wiring, and nothing is made in the data folder", () => {
-    const dataDir = tempDir();
-    expect(createAgentNetworkHost({ ...baseDeps(dataDir), serverMode: false })).toBeNull();
-    expect(existsSync(join(dataDir, "agent-network-destinations"))).toBe(false);
   });
 });
 

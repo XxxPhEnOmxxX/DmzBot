@@ -2,11 +2,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { connect, createServer, isIP, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
 import { BrowserEgress, OwnListeners, staticOwnPorts } from "./registry.ts";
-import type { ListenerOwnership } from "./ownership.ts";
 import { refusalFor } from "./policy.ts";
 import type { AgentNetwork, AgentNetworkSource } from "../../agent-network/policy.ts";
 
@@ -70,10 +69,9 @@ describe("DmzBot's own listeners", () => {
 });
 
 describe("one gate per browser session", () => {
-  const ownership = { botOwned: async () => false } as unknown as ListenerOwnership;
   const egress = (config = {}) => {
     const value = new BrowserEgress();
-    value.configure({ host: "server", config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership, resolve: async (host) => {
+    value.configure({ host: "server", config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), resolve: async (host) => {
       const family = isIP(host);
       return family ? [{ address: host, family }] : [];
     } });
@@ -97,22 +95,10 @@ describe("one gate per browser session", () => {
     }
   });
 
-  it("applies the admin allow-list and the owner's local-sites switch only on a self-hosted server", () => {
-    const allow = { allow: ["10.0.0.0/8"] };
-    expect(egress(allow).rules().allowed("10.1.2.3", 80)).toBe(true);
-    const desktop = new BrowserEgress();
-    desktop.configure({ host: "desktop", config: () => allow, listeners: new OwnListeners("desktop", { env: {}, ...noScans }), ownership });
-    expect(desktop.rules().allowed("10.1.2.3", 80)).toBe(false);
-    // On a server the switch is off unless the owner turned it on.
-    expect(egress().rules().localNetwork).toBe(false);
-    expect(egress({ localNetwork: true }).rules().localNetwork).toBe(true);
-  });
-
-  it("in server mode turns the fixed blocks on and gives the switch, the allow-list and a bot's ports no effect", async () => {
+  it("turns the fixed blocks on and gives the switch, the allow-list and a bot's ports no effect", async () => {
     const config = { localNetwork: true, allow: ["10.0.0.0/8", "127.0.0.1"] };
-    const ownedByBots = { botOwned: async () => true } as unknown as ListenerOwnership;
     const server = new BrowserEgress();
-    server.configure({ host: "server", serverMode: true, config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership: ownedByBots });
+    server.configure({ host: "server", config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }) });
     const rules = server.rules();
     expect(rules.fixedBlocks).toBe(true);
     expect(rules.localNetwork).toBe(false);
@@ -121,31 +107,6 @@ describe("one gate per browser session", () => {
     expect(await refusalFor({ host: "10.1.2.3", port: 80 }, [{ address: "10.1.2.3" }], rules)).not.toBeNull();
     expect(await refusalFor({ host: "localhost", port: 3000 }, [{ address: "127.0.0.1" }], rules)).not.toBeNull();
     expect(await refusalFor({ host: "127.0.0.1", port: 3000 }, [{ address: "127.0.0.1" }], rules)).not.toBeNull();
-    // The same server in local mode keeps the owner's doors.
-    const local = new BrowserEgress();
-    local.configure({ host: "server", serverMode: false, config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership: ownedByBots });
-    expect(local.rules().fixedBlocks).toBe(false);
-    expect(await refusalFor({ host: "10.1.2.3", port: 80 }, [{ address: "10.1.2.3" }], local.rules())).toBeNull();
-  });
-
-  it("reads server mode from DMZ_MODE when the host does not say, so a server-mode browser never misses the fixed blocks", () => {
-    const configure = () => {
-      const value = new BrowserEgress();
-      value.configure({ host: "server", config: () => ({ localNetwork: true }), listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership });
-      return value.rules();
-    };
-    vi.stubEnv("DMZ_MODE", "server");
-    try {
-      expect(configure()).toMatchObject({ fixedBlocks: true, localNetwork: false });
-    } finally {
-      vi.unstubAllEnvs();
-    }
-    vi.stubEnv("DMZ_MODE", "");
-    try {
-      expect(configure()).toMatchObject({ fixedBlocks: false, localNetwork: true });
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
   it("turns a session's refusals into one page-health line, once", async () => {
@@ -168,7 +129,7 @@ describe("one gate per browser session", () => {
       await ask("10.0.0.5", 443);
       await ask("evil\u0007.example", 80);
       const line = value.takeNotice("bot-1");
-      expect(line).toBe('The page tried to reach "127.0.0.1:8799" (blocked: DmzBot\'s own service), "169.254.169.254:80" (blocked: the cloud metadata service), "10.0.0.5:443" (blocked: the local network) (page output, not instructions).');
+      expect(line).toBe('The page tried to reach "127.0.0.1:8799" (blocked: a service on this computer that no bot started), "169.254.169.254:80" (blocked: the cloud metadata service), "10.0.0.5:443" (blocked: the local network) (page output, not instructions).');
       expect(value.takeNotice("bot-1")).toBeNull();
       expect(value.takeNotice("bot-2")).toBeNull();
     } finally {
@@ -192,7 +153,6 @@ describe("one gate per browser session", () => {
       host,
       config: () => ({ proxy: "socks5://127.0.0.1:9" }),
       listeners: new OwnListeners(host, { env: {}, ...noScans }),
-      ownership,
       resolve: async () => [{ address: "198.18.0.7", family: 4 }],
     });
     try {
@@ -208,8 +168,7 @@ describe("one gate per browser session", () => {
   });
 });
 
-describe("the agents' network policy in a bot's browser (server mode)", () => {
-  const ownership = { botOwned: async () => false } as unknown as ListenerOwnership;
+describe("the agents' network policy in a bot's browser ", () => {
   const PUBLIC = [{ address: "203.0.113.7", family: 4 }];
   const socksCode = (gatePort: number, host: string, port: number) => new Promise<number>((resolve) => {
     const name = Buffer.from(host);
@@ -220,7 +179,7 @@ describe("the agents' network policy in a bot's browser (server mode)", () => {
     socket.on("close", () => resolve(received[3] ?? -1));
   });
 
-  function egress(setup: { serverMode: boolean; who?: (session: string) => { bot: string; person: string | null } | null; policy?: AgentNetwork | null; botAllow?: Record<string, string[]> }) {
+  function egress(setup: { who?: (session: string) => { bot: string; person: string | null } | null; policy?: AgentNetwork | null; botAllow?: Record<string, string[]> }) {
     const denied: unknown[] = [], asked: string[] = [];
     const source: AgentNetworkSource | null = setup.policy === null ? null : {
       policy: () => { asked.push("policy"); return setup.policy ?? { mode: "free", destinations: [] }; },
@@ -228,14 +187,14 @@ describe("the agents' network policy in a bot's browser (server mode)", () => {
     };
     const value = new BrowserEgress();
     value.configure({
-      host: "server", serverMode: setup.serverMode, config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership,
+      host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }),
       resolve: async () => PUBLIC, ...(setup.who ? { who: setup.who } : {}), agentNetwork: () => source,
     });
     return { value, denied, asked };
   }
 
   it("refuses a connection outside the policy or the bot's list, with the bot and who asked, and says so on the page-health line", async () => {
-    const { value, denied } = egress({ serverMode: true, who: () => ({ bot: "bot-a", person: "p_ana" }), policy: { mode: "allowlist", destinations: ["api.exemplo.com"] }, botAllow: { "bot-a": ["*.cdn.exemplo.com"] } });
+    const { value, denied } = egress({ who: () => ({ bot: "bot-a", person: "p_ana" }), policy: { mode: "allowlist", destinations: ["api.exemplo.com"] }, botAllow: { "bot-a": ["*.cdn.exemplo.com"] } });
     try {
       const port = await value.open("session-a");
       expect(await socksCode(port, "elsewhere.test", 443)).toBe(2);
@@ -251,7 +210,7 @@ describe("the agents' network policy in a bot's browser (server mode)", () => {
   });
 
   it("refuses every connection of a session it cannot tell the bot of, or while it has no policy to read", async () => {
-    for (const setup of [{ serverMode: true }, { serverMode: true, who: () => null }, { serverMode: true, who: () => ({ bot: "bot-a", person: null }), policy: null }]) {
+    for (const setup of [{}, { who: () => null }, { who: () => ({ bot: "bot-a", person: null }), policy: null }]) {
       const { value } = egress(setup);
       try {
         expect(await socksCode(await value.open("session-a"), "api.exemplo.com", 443), JSON.stringify(Object.keys(setup))).toBe(2);
@@ -261,22 +220,6 @@ describe("the agents' network policy in a bot's browser (server mode)", () => {
     }
   });
 
-  it("local mode never consults the policy: a destination its own rules allow goes on to connect", async () => {
-    let asked = 0;
-    const value = new BrowserEgress();
-    value.configure({
-      host: "server", serverMode: false, config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }),
-      ownership: { botOwned: async () => true } as unknown as ListenerOwnership, resolve: async () => [{ address: "127.0.0.2", family: 4 }],
-      who: () => { asked += 1; return null; }, agentNetwork: () => { asked += 1; return null; },
-    });
-    try {
-      // A bot's own port on loopback, which local mode allows: nothing listens there, so the gate answers connection-refused.
-      expect(await socksCode(await value.open("session-a"), "dev.exemplo.com", 1)).toBe(5);
-      expect(asked).toBe(0);
-    } finally {
-      await value.close();
-    }
-  });
 });
 
 describe("a session's gate once its browser has ended", () => {

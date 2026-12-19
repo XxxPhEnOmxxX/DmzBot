@@ -67,15 +67,12 @@ describe("server mode starts only with the box and the broker", () => {
     expect(opts.openBroker).not.toHaveBeenCalled();
   });
 
-  it("hands the box DMZ_BOT_BOX=required in server mode, unless the operator switched it off, and changes nothing locally", () => {
+  it("hands the box DMZ_BOT_BOX=required in server mode, unless the operator switched it off", () => {
     expect(serverModeBoxEnv(SERVER)).toEqual({ ...SERVER, DMZ_BOT_BOX: "required" });
     expect(serverModeBoxEnv({ ...SERVER, DMZ_BOT_BOX: "1" }).DMZ_BOT_BOX).toBe("required");
     expect(serverModeBoxEnv({ ...SERVER, DMZ_BOT_BOX: "required" }).DMZ_BOT_BOX).toBe("required");
     expect(serverModeBoxEnv({ ...SERVER, DMZ_BOT_BOX: "0" }).DMZ_BOT_BOX).toBe("0");
     expect(serverModeBoxEnv({ ...SERVER, DMZ_BOT_BOX: " Off " }).DMZ_BOT_BOX).toBe(" Off ");
-    const local = { DMZ_SERVER_IMAGE: "1" };
-    expect(serverModeBoxEnv(local)).toBe(local);
-    expect(serverModeBoxEnv(local)).toEqual({ DMZ_SERVER_IMAGE: "1" });
     const original = { ...SERVER };
     serverModeBoxEnv(original);
     expect(original).toEqual(SERVER);
@@ -132,13 +129,5 @@ describe("server mode starts only with the box and the broker", () => {
       expect(message).toMatch(/\b(run|install|allow|remove|start again)\b/i);
     }
     expect(messages.size).toBe(cases.length);
-  });
-
-  it("asks nothing in local mode", async () => {
-    const { opts } = options({ env: {}, platform: "win32", argv: ["--no-sandbox"] });
-    expect(await serverModeBoxRefusal(opts)).toBeNull();
-    expect(opts.detect).not.toHaveBeenCalled();
-    expect(opts.selfTest).not.toHaveBeenCalled();
-    expect(opts.openBroker).not.toHaveBeenCalled();
   });
 });

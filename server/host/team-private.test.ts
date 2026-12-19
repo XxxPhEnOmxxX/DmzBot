@@ -45,7 +45,7 @@ describe("someone else's private chat", () => {
   });
 
   it("is refused by every route that falls back to the selected conversation", async () => {
-    for (const route of ["messages/guarded", "messages/m1/edit", "queue/q1", "queue/q1/steer", "compact", "start-fresh", "skill-review", "context", "active-branch", "respond", "always-allow", "interrupt", "read", "cards/m1"]) {
+    for (const route of ["messages/m1/edit", "queue/q1", "queue/q1/steer", "compact", "start-fresh", "skill-review", "context", "active-branch", "respond", "always-allow", "interrupt", "read", "cards/m1"]) {
       expect(await diegoAsks(true, `/api/bots/helper/${route}`, "", {}), route).toBe(NO_SUCH_CONVERSATION);
     }
     expect(await diegoAsks(true, "/api/live/session", "", { botId: "helper" })).toBe(NO_SUCH_CONVERSATION);

@@ -33,31 +33,30 @@ describe("server update check", () => {
   it("tells how this server was installed", () => {
     const none = () => false;
     const root = ["", "srv", "DmzBot", "server"].join(sep);
-    expect(installKind({ desktopManaged: true, managed: false, serverRoot: root, exists: () => true })).toBe("desktop");
-    expect(installKind({ desktopManaged: false, managed: true, serverRoot: root, exists: () => true })).toBe("managed");
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/.dockerenv" })).toBe("docker");
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv" })).toBe("podman");
+    expect(installKind({ managed: true, serverRoot: root, exists: () => true })).toBe("managed");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/.dockerenv" })).toBe("docker");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv" })).toBe("podman");
     expect(installKind({
-      desktopManaged: false, managed: false, exists: none,
+      managed: false, exists: none,
       serverRoot: ["", "usr", "lib", "node_modules", "dmzbot", "dist-server"].join(sep),
     })).toBe("npm");
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === join(root, "..", ".git") })).toBe("git");
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: none })).toBe("unknown");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === join(root, "..", ".git") })).toBe("git");
+    expect(installKind({ managed: false, serverRoot: root, exists: none })).toBe("unknown");
   });
 
   it("knows a server the desktop app set up over ssh by its unit's mark, and names no command: that app updates it", () => {
     const npm = ["", "home", "maus", ".dmzbot-server", "current", "node_modules", "dmzbot", "dist-server"].join(sep);
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: npm, exists: () => false, env: { DMZ_INSTALLED_BY: "desktop-ssh" } })).toBe("desktop-ssh");
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: npm, exists: () => false, env: {} })).toBe("npm");
+    expect(installKind({ managed: false, serverRoot: npm, exists: () => false, env: { DMZ_INSTALLED_BY: "desktop-ssh" } })).toBe("desktop-ssh");
+    expect(installKind({ managed: false, serverRoot: npm, exists: () => false, env: {} })).toBe("npm");
     expect(updateCommand("desktop-ssh", { version: "0.1.194", stable: true })).toBeUndefined();
   });
 
   it("knows the rootless Podman service by its unit's mark, and gives its own update.sh, not the Compose recipe", () => {
     const root = ["", "app", "dist-server"].join(sep);
     const env = { DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot" };
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env })).toBe("podman-service");
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env: {} })).toBe("podman");
-    expect(installKind({ desktopManaged: false, managed: true, serverRoot: root, exists: () => false, env })).toBe("managed");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env })).toBe("podman-service");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env: {} })).toBe("podman");
+    expect(installKind({ managed: true, serverRoot: root, exists: () => false, env })).toBe("managed");
     expect(updateCommand("podman-service", undefined, env)).toEqual({ command: "~/.local/share/dmzbot/update.sh", restart: false });
     expect(updateCommand("podman-service", { version: "0.1.170", stable: false }, env)?.command).toBe("~/.local/share/dmzbot/update.sh --version 0.1.170");
     expect(updateCommand("podman-service", { version: "0.1.170", stable: true }, { DMZ_PODMAN_SERVICE: "/srv/dmz@corp/" })?.command).toBe("/srv/dmz@corp/update.sh");

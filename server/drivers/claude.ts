@@ -44,7 +44,7 @@ import { askInputSummary, commandSummary, toolDetailPreview } from "../tool-summ
 import { classifyError, computeBackoff, interruptibleDelay, mayResendTurn, USAGE_LIMIT } from "./retry.ts";
 import { claudeApiError, claudeApiErrorMessage, claudeLimitError, claudeLimitFacts, claudeLimitRefusal, claudeUsageLimit, claudeVersionTooOld, type ClaudeLimit } from "./claude-limits.ts";
 import { createOrgModelBlocks, modelSwapNotice, withOrgBlocks } from "./claude-model-access.ts";
-import { engineHomes } from "../engine-homes/engine-homes.ts"; import { readServerMode } from "../identity/server-mode.ts";
+import { engineHomes } from "../engine-homes/engine-homes.ts";
 import { TEAM_TOOLS_FAILED, failedCustomMcp, teamToolsFailed } from "./team-tools.ts";
 import { PRESTART_IDLE_MS, armIdleClose, engineIdleMs, sessionIdlePolicy, stopIdleClose, stoppedForRoom } from "./session-idle.ts";
 import { keyedStable, listedSectionPrints, promptHalves, warmVolatileText, withRosterNote, withVolatileNote, type VolatileSectionPrints } from "./prompt-split.ts"; import { CLAUDE_OWN_MEMORY_OFF } from "./claude-own-memory.ts";
@@ -148,32 +148,6 @@ export function claudeInheritWarning(env: NodeJS.ProcessEnv): ProviderSnapshot["
       "your user-scope Claude config, remove the variable and restart; add the server under the Apps panel → MCP servers " +
       "or the bot project's .mcp.json instead.",
   };
-}
-
-/** The selected CLI account's auth settings, without its hooks, permissions, MCP servers or
- * personal instructions; none in server mode, where a bot holds no credential but the broker's (Q181). */
-export function readClaudeAuthSettings(
-  env: NodeJS.ProcessEnv,
-  instanceEnvironment: NodeJS.ProcessEnv = {},
-  teamHomes = engineHomes.ownSignIns(),
-): { env?: Record<string, string>; apiKeyHelper?: string } {
-  if (readServerMode(process.env) || CLAUDE_ACCOUNT_ENV_KEYS.some((key) => instanceEnvironment[key])) return {};
-  try {
-    const settings = JSON.parse(readFileSync(join(resolveClaudeConfigDir(undefined, env), "settings.json"), "utf8"));
-    const authEnv: Record<string, string> = {};
-    for (const key of CLAUDE_ACCOUNT_ENV_KEYS) {
-      if (!key.endsWith("_FILE_DESCRIPTOR") && !(teamHomes && key.startsWith("CLAUDE_CODE_OAUTH_")) && typeof settings?.env?.[key] === "string") {
-        authEnv[key] = settings.env[key];
-      }
-    }
-    return {
-      ...(Object.keys(authEnv).length ? { env: authEnv } : {}),
-      ...(typeof settings?.apiKeyHelper === "string" && settings.apiKeyHelper.trim()
-        ? { apiKeyHelper: settings.apiKeyHelper } : {}),
-    };
-  } catch {
-    return {};
-  }
 }
 
 /** DMZ_CLAUDE_AUTOCOMPACT: a token count, "auto" (the CLI's own window) or "off"; unset, 1M for the "Claude Opus 5.5 (1M)" pick
@@ -809,8 +783,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (shellOff(turn)) allowed.splice(0, allowed.length, ...allowed.filter((name) => name === `mcp__${ASK_SERVER}` || name === "mcp__agents"));
       const env = withEndpointFolder(environment(config.endpointModels ? undefined : turnModel), config, () => retryState.delete(threadId)); if (ownHttp) withLoopbackNoProxy(env); env.PATH = turnEnvironment.PATH; // launch the copy this turn checked, not one a newer PATH finds
 
-      const authSettings = isolated && !injected.injected
-        ? readClaudeAuthSettings(env, input.environment) : {};
       // The hook helper reads its bearer from a per-thread file refreshed every turn, so a
       // long-lived CLI process never presents a stale token.
       const hooks = turn.integrations?.hooks;
@@ -824,7 +796,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
       }
       // Every MCP server without alwaysLoad loads on demand behind ToolSearch (claude-tool-search.ts).
-      const own: Record<string, unknown> = { ...authSettings, env: { ...authSettings.env, ENABLE_TOOL_SEARCH: toolSearch, ...(isolated ? CLAUDE_OWN_MEMORY_OFF : {}) } };
+      const own: Record<string, unknown> = { env: { ENABLE_TOOL_SEARCH: toolSearch, ...(isolated ? CLAUDE_OWN_MEMORY_OFF : {}) } };
       // Project-only settings still find the personal memory and rules via ancestors when the bot lives under HOME.
       if (isolated) Object.assign(own, { claudeMdExcludes: [join(homedir(), ".claude", "CLAUDE.md"), join(homedir(), ".claude", "rules", "**")], skillOverrides: { ...CLAUDE_BUNDLED_SKILL_LISTING } });
       if (hooks) own.hooks = claudeHookSettings(HOOK_HELPER_PATH);
@@ -875,7 +847,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         botSettings: createHash("sha256").update(JSON.stringify(botSettings)).digest("hex"),
         // Rotating an account's key/helper must not reuse the old process.
         auth: createHash("sha256").update(JSON.stringify({
-          settings: authSettings,
           env: Object.fromEntries(CLAUDE_ACCOUNT_ENV_KEYS.map((key) => [key, env[key]])),
         })).digest("hex"),
       });
@@ -1638,7 +1609,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         const ran = await runClaudeOnce({
           cli: cliToLaunch(config.cli, findCliCandidates(config.cli, env.PATH ?? "")[0]), executable, prompt,
           options: { ...backgroundCallOptions({ model, supports: (flag) => cliVersion !== null && claudeCliSupports(cliVersion, flag), isolated: backgroundIsolated(inheritsUserConfig(env), botBox.hardensServerReads()) }), cwd, env },
-          spawn: { botWork: true, ...(readServerMode(process.env) ? { box: { engine: DRIVER_KIND } } : {}) }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
+          spawn: { botWork: true, box: { engine: DRIVER_KIND } }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
           timedOut: "Claude review timed out", aborted: "Claude review aborted",
         });
         if (signal?.aborted) throw new Error("Claude review aborted");

@@ -8,7 +8,7 @@ import { seedIdentity } from "../testing/server-fixture.ts";
 type Fixture = Awaited<ReturnType<typeof launchVerificationServer>>;
 
 const PROXIED = { "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https" };
-const CAPABILITIES = { ipeAvatars: 1, guardedMessages: 1, guardedRequests: 1, guardedFullAccess: 1, guardedOnBehalfOf: 1 };
+const CAPABILITIES = { ipeAvatars: 1 };
 
 describe("health on a server", () => {
   let fixture: Fixture;

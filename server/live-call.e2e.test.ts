@@ -23,10 +23,9 @@ const LIVE_KEY = "sk-fake-e2e";
 const SDP = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n";
 const posixOnly = describe.skipIf(process.platform === "win32");
 
-function liveCalls({ serverMode }: { serverMode: boolean }) {
+function liveCalls() {
   // Each case runs in server mode unless it says why it still needs the local one.
-  const server = it.runIf(serverMode);
-  const local = it.runIf(!serverMode);
+  const server = it;
   let child: ChildProcess;
   let home = "";
   let base = "";
@@ -145,7 +144,7 @@ function liveCalls({ serverMode }: { serverMode: boolean }) {
         DMZ_OPENAI_LIVE_KEY: LIVE_KEY,
         DMZ_FISH_LIVE_URL: `http://127.0.0.1:${fishAddress.port}`,
         DMZ_FISH_AUDIO_API_KEY: "fixture-fish-key",
-        ...(serverMode ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}),
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -162,7 +161,7 @@ function liveCalls({ serverMode }: { serverMode: boolean }) {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. output:\n${output}`);
       await new Promise((r) => setTimeout(r, 150));
     }
-    if (serverMode) owner = seedOwner(join(home, ".dmzbot"), base);
+    owner = seedOwner(join(home, ".dmzbot"), base);
   }, 120_000);
 
   afterAll(async () => {
@@ -490,9 +489,6 @@ function liveCalls({ serverMode }: { serverMode: boolean }) {
     }
   }, 40_000);
 
-  // The local case after this one relays a Slack worker's line through messages/guarded and asserts it is never read back
-  // as the caller's own. Server mode turns that route off (server/identity/route-permissions.ts:428-430, 404 asserted in
-  // identity/server-mode.e2e), and nothing else sets `relayed`; what a person still sees is a line typed in the call's chat.
   server("reads a line typed into the call's chat out to the call, and stores it as the person's own", async () => {
     const bot = await createBot();
     const { call, session } = await startCall(bot.id);
@@ -509,39 +505,6 @@ function liveCalls({ serverMode }: { serverMode: boolean }) {
     } finally {
       await post("/api/live/call/end", { callId: call.callId });
       await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(false);
-    }
-  }, 60_000);
-
-  // rota guarded off no servidor; sem prova (b) fora dela; mudança 2026-12-18-07.
-  // Local only: the relay sends through messages/guarded, which server mode turns off by design (server/identity/route-permissions.ts).
-  local("never reads back a line a worker relayed into the call's chat as the caller's own", async () => {
-    const bot = await createBot();
-    const { call, session } = await startCall(bot.id);
-    type Line = { id: string; role: string; text?: string; relayed?: boolean; requestMessageId?: string; turnTerminal?: boolean };
-    const lines = async () => ((await (await web(`${base}/api/threads/${bot.threadId}/messages`)).json()) as { messages: Line[] }).messages;
-    try {
-      await live.waitForAttach(session.id);
-      const page = (await (await web(`${base}/api/threads/${bot.threadId}/messages?limit=0`)).json()) as { activeLeafId?: string | null };
-      const relayed = await post(`/api/bots/${bot.id}/messages/guarded`, {
-        threadId: bot.threadId, sendId: "slackjob_live_call_relay_1", text: "relayed from Slack",
-        expectedActiveLeafId: page.activeLeafId ?? null, onBehalfOf: { email: "ada@example.test", name: "Ada" },
-      });
-      expect(relayed.status, JSON.stringify(relayed.body)).toBe(202);
-      const relayedId = (relayed.body as { message: { id: string } }).message.id;
-      await expect.poll(async () => (await lines()).some((m) => m.requestMessageId === relayedId && m.turnTerminal), { timeout: 20_000 }).toBe(true);
-      await expect.poll(() => isBusy(bot.id), { timeout: 20_000 }).toBe(false);
-
-      expect((await post(`/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text: "typed on the desktop", sendId: "typed-live-call-e2e-0001" })).status).toBe(202);
-      await live.waitForCommand(session.id, (c) => c.type === "session.commentary.append" && String(c.content).includes("typed on the desktop"), 20_000);
-      const said = session.commands.filter((c) => c.type === "session.commentary.append").map((c) => String(c.content));
-      expect(said).toHaveLength(1);
-      expect(said[0]).not.toContain("relayed from Slack");
-
-      const stored = await lines();
-      expect(stored.find((m) => m.id === relayedId)).toMatchObject({ role: "user", relayed: true });
-      expect(stored.find((m) => m.text === "typed on the desktop")?.relayed).toBeUndefined();
-    } finally {
-      await post("/api/live/call/end", { callId: call.callId });
     }
   }, 60_000);
 
@@ -723,8 +686,8 @@ function liveCalls({ serverMode }: { serverMode: boolean }) {
     }
   }, 60_000);
 
-  // Local only, finding A11: in server mode the call's "ended" frame is dropped once its bot is gone (server/bot-visibility.ts, frameForMember).
-  local("leaves no row, and no error, for a call whose bot is deleted during it", async () => {
+  // Finding A11 (2026-12-16-23): the call's "ended" frame still reaches who had the call once its bot is gone (server/bot-visibility.ts, frameForMember).
+  server("leaves no row, and no error, for a call whose bot is deleted during it", async () => {
     const bot = await createBot();
     const sse = await openSse(`${base}/api/events`, {}, { as: owner?.auth });
     let callId = "";
@@ -747,8 +710,7 @@ function liveCalls({ serverMode }: { serverMode: boolean }) {
   }, 40_000);
 }
 
-posixOnly("Live call e2e", () => liveCalls({ serverMode: true }));
-posixOnly("Live call e2e, the case server mode cannot run yet (A11)", () => liveCalls({ serverMode: false }));
+posixOnly("Live call e2e", () => liveCalls());
 
 // No plan anywhere and no Live key: a phone's call starts once the person's own OpenAI key is in Settings → API keys.
 posixOnly("Live calls for everyone, with the person's own OpenAI key", () => {

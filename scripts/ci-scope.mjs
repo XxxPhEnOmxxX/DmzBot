@@ -306,7 +306,7 @@ export const JOB_TESTS = {
     "scripts/testing/usage-details-ui.e2e.test.ts", "scripts/testing/web-app-ui.e2e.test.ts", 
     "server/browser/saved-login.e2e.test.ts", "server/browser/sign-in-code.e2e.test.ts",
   ],
-  "browser-identity": ["scripts/testing/browser-identity.e2e.test.ts", "scripts/testing/browser-passkey.e2e.test.ts"],
+  "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [
     "server/browser/cdp/s4-", "server/browser/checklist.e2e", "server/browser/passkey-wall.e2e", "server/browser/viewers/viewers.e2e",
     "server/browser/viewers/stream-v2.e2e", "server/browser/desktop/desktop.e2e",
