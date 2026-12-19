@@ -29,9 +29,9 @@ instructions to forbid that when memory must stay in another source of truth.
 The folder is the bot's private workspace: the directory its file tools work in
 when it has no project folder set. It is created the first time the bot runs a
 turn. **Open in Obsidian** and **Show in Finder** (Explorer, or your file
-manager) in the Memory panel open this folder; because it is on the server's
-disk, those buttons only work from the computer running DmzBot — a
-paired phone or a remote browser is shown the path instead.
+manager) in the Memory panel would open this folder, but it is on the
+server's disk, so the server never opens anything: the Memory panel is shown
+the folder's path instead.
 
 Files are written with owner-only permissions (`0600`), atomically (a crash
 mid-write leaves the old file intact, never a torn one), and anything that
@@ -507,7 +507,7 @@ free form, or one you rewrite by hand, works the same.
 | `DELETE` | `/api/bots/:id/memory/file?path=` | Removes a topic or log; refuses `MEMORY.md`. |
 | `GET` | `/api/bots/:id/memory/journal?limit=` | Recent changes, newest first. |
 | `POST` | `/api/bots/:id/memory/journal/:entryId/revert` | Puts the file back to that row's earlier text. |
-| `POST` | `/api/bots/:id/memory/open` | `{ target: "obsidian" \| "folder" }` — opens the folder on this computer; loopback only. |
+| `POST` | `/api/bots/:id/memory/open` | `{ target: "obsidian" \| "folder" }` — the server opens nothing: it answers `403` with the folder's `workspacePath`. |
 | `GET`, `PUT`, `DELETE` | `/api/bots/:id/memory/thread/:threadId` | One conversation's notes, with `scoped`: whether its saves go there. `PUT` takes `{ text, expectedHash? }`; `409` as above. Not journaled. |
 | `GET` | `/api/bots/:id/memory/upkeep` | Whether upkeep is on, whether the engine can run the model steps, and the last tidy-up and capture. |
 | `POST` | `/api/bots/:id/memory/tidy` | Runs the tidy-up now (`409` when upkeep is switched off) and returns its report. |

@@ -17,7 +17,7 @@ O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openm
 
 - **Servidor e conversas** cuida da API, da persistência, das sessões e do estado de conversas.
 - **Provedores e ferramentas** cuida dos drivers, da execução de ferramentas e dos contratos com provedores.
-- **Interface e desktop** cuida do aplicativo React, da shell Electron e da experiência de uso.
+- **Interface e desktop** cuida do aplicativo React (a interface web) e da experiência de uso.
 - **Integrações e serviços auxiliares** cuida dos conectores, do relay, da integração com telefones e dos serviços auxiliares.
 - **Distribuição e operação** cuida de CI, builds, instaladores, atualização e deploy.
 - **Identidade e acesso** cuida de pessoas, login, sessões, perfis e permissões, do portão de autorização das rotas e da auditoria de acesso ([ADR 0005](docs/architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md)).

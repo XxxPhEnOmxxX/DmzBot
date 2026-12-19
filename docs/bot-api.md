@@ -17,8 +17,8 @@ is a **Bot API** row in Settings → Activity.
 
 Bot API isn't part of a Cloud's Starter plan. There the card shows one line and
 Upgrade; a new key is refused, and a key left from a higher plan answers `403`
-with an upgrade message. An upgrade works at once, with the same key. Desktop and
-self-hosted servers aren't affected.
+with an upgrade message. An upgrade works at once, with the same key. Self-hosted
+servers aren't affected.
 
 ## Calling it
 
@@ -144,7 +144,7 @@ On your server, an admin saves it in Settings → You and your bots → **Teamma
 on other servers** (Advanced): a name, the address (the whole Bot API address
 from the card, or the server's address and the bot id) and the key.
 
-- The address is https anywhere. Plain http only works for this computer or
+- The address is https anywhere. Plain http only works for this machine or
   a private network (a LAN address, Tailscale's 100.x or `*.ts.net`,
   `*.local`), the same rule as the command line's `--url`
   ([headless-cli.md](headless-cli.md)); such a name must resolve to a private

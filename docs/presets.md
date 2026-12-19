@@ -8,8 +8,7 @@ name, title, description, standing instructions and look, and when you press
 notes. You can change every field before creating the bot.
 
 Presets come from a shared file (a team file or a preset file someone sent
-you) or from your organization's shelf (**Templates → From {Organization}**,
-see [org-library.md](org-library.md)). In that review's **Starting role** list,
+you) or from your organization's shelf (**Templates → From {Organization}**). In that review's **Starting role** list,
 your organization's presets come first under **From {Organization}**, then
 **Imported presets**, then the built-in roles.
 
@@ -63,7 +62,7 @@ bot** under the Starting role list (no confirmation step).
 
 ## Sharing presets
 
-Presets reach a desktop from an organization's library ([org-library.md](org-library.md)) or from an older preset
+Presets reach a server from an organization's library or from an older preset
 file, which `/api/teams/import` still reads: the preview shows the preset bots and any skills the file only offers, and
 adding it puts the presets in the review's **Starting role** list and changes nothing else. A file with skills but no
 bots or presets has nothing to add and is refused with a sentence. Adding the same file twice offers its presets once.

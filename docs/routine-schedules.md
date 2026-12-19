@@ -26,8 +26,8 @@ or "chase the client Friday if they haven't replied", a bot uses `check_back`
 instead of a routine. It takes `when` ("in 2 hours", "Friday 9am",
 "tomorrow 16:00" in the person's zone, or an exact time with its offset),
 `note` (what to check) and an optional `if`. A day and a time are read in the
-person's zone: the computer's on a desktop, the one the person's app gave on a
-Cloud. A Team Cloud has one zone for everyone (the one its owner's app gave),
+person's zone: the server's own clock on a self-hosted server, the one the
+person's browser gave on a Cloud. A Team Cloud has one zone for everyone (the one its owner's browser gave),
 so a member elsewhere is best served by a span or a time with its offset; the
 bot's answer names the zone and the exact time it set. At that time the same bot takes an
 ordinary turn in the same conversation with the note, checks, and carries on.
@@ -41,9 +41,9 @@ which becomes "Checked back Fri 9:00" once it runs. Cancel is optional.
   Cloud guest get a one-line refusal, and the bot finishes in its turn.
 - **Limits:** at least a minute and at most 90 days ahead; 10 waiting per
   conversation and 50 per bot. Over a limit the bot is told why in one line.
-- **Reliable:** each check-back is kept in `check-backs.json`. The desktop runs
-  them only while DmzBot is running; a check-back that came due while the
-  computer slept or the app was closed runs once, late, when it is back, and
+- **Reliable:** each check-back is kept in `check-backs.json`. A self-hosted
+  server runs them only while it is running; a check-back that came due while
+  the server was off or asleep runs once, late, when it is back, and
   its turn says it is late. A Cloud wakes for the next one. One that was being
   started when the server stopped is closed with a line, never started twice.
   A paused bot is waited out; any other refused start is tried again each
@@ -112,14 +112,10 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   migrated to a different runner.
 - DmzBot must be running to dispatch routines, including cloud-targeted
   routines. There is no external always-on scheduling service: the schedule
-  runs inside the app on your computer — it is not Grok's or anyone's cloud —
-  so a sleeping computer or a quit app runs nothing, and the app cannot wake
-  a sleeping Mac. The desktop app does the one thing it can: while plugged
-  in, it keeps the computer from idle-sleeping for the hour before a due
-  routine and while one runs (Automations → *Keep this computer awake for
-  routines*, on by default; a closed lid still sleeps). For true 24/7, run
-  DmzBot on a VPS — see [deploy-vps.md](deploy-vps.md).
-- Catching up after downtime (the app closed, the computer asleep, a Cloud
+  runs inside the server — it is not Grok's or anyone's cloud — so a stopped
+  or sleeping server runs nothing, and it cannot wake itself. For true 24/7,
+  run DmzBot on a VPS — see [deploy-vps.md](deploy-vps.md).
+- Catching up after downtime (the server stopped or asleep, a Cloud
   home off or restarting): for each routine, the newest occurrence that came
   due meanwhile runs late, if it is no more than 12 hours past its time, and
   the ones before it close on one **Missed** row that counts them and says why
@@ -228,8 +224,7 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   spends the bot's AI for minutes before it fails. You are told once, the list
   says "Its cloud desktop did not start N runs in a row", and the occurrences
   held back share one Missed row. While it is spaced, the routine's next due
-  time (what wakes a sleeping Cloud, keeps a desktop awake, and holds back a
-  restart) is the first occurrence after the spacing, not one it will skip.
+  time (what wakes a sleeping Cloud and holds back a restart) is the first occurrence after the spacing, not one it will skip.
   The first run whose cloud desktop starts, **Run now**, or any change to the
   routine ends the spacing.
 - A routine that an earlier version turned off after three such failures is
@@ -257,12 +252,12 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   start: the time it is queued (behind a busy bot, for its one retry, for a
   usage limit's reset) and the time it waits (on your approval or answer, on a
   conversation left with you, on work it handed to teammates) is not in it.
-  It is added up a minute at a time while the app runs, so the hours a
-  computer slept, or a clock that was changed, are not in it either.
+  It is added up a minute at a time while the server runs, so the hours it
+  slept, or a clock that was changed, are not in it either.
 - A scheduled run queued behind its busy bot for an hour ends as Missed ("Did
   not run: the bot was busy for more than 60 minutes"), and the next
   occurrence starts as usual. Only the time it was seen waiting counts, not
-  the time the computer slept or the app was closed, and the count starts
+  the time the server slept or was stopped, and the count starts
   again if the run starts and is queued once more. A run an event or **Run
   now** started has no next occurrence and waits as long as it takes; so does
   a run waiting behind its own routine's earlier run (overlap **queue**).
@@ -276,9 +271,9 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   cannot be read, nothing in it is overwritten: no routine runs, changes are
   refused, the Automations list says so, a copy of the file is kept beside it
   (`routines.json.unreadable-…`, one per content, five at most), and the file is
-  read again every minute. Once it can be read, the desktop app and a
-  self-hosted server load it and do again what start does with routines
-  (phone adoption, run-on-startup, the quiet lines above); a Cloud home
+  read again every minute. Once it can be read, a self-hosted server
+  loads it and does again what start does with routines (run-on-startup, the
+  quiet lines above); a Cloud home
   restarts itself instead, because who owns its routines is settled only at
   start.
 - A run that asks you for an approval or an answer waits for you. Its card and
@@ -290,7 +285,7 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   use …" and the routine-failed notification. A run still waiting when its
   routine's next occurrence is due gives way to that occurrence.
 - An unattended run (scheduled, webhook or Run now) recovers from a passing
-  failure by itself, the same on the desktop, a headless server and a Cloud
+  failure by itself, the same on a self-hosted server and a Cloud
   home (`server/routine-recovery.ts`):
   - Its engine stalled, DmzBot restarted while it ran, the provider
     rate-limited it, or the provider failed for a moment: it starts once more
@@ -315,8 +310,7 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
     Completed"), and each routine shows "N of M runs OK this week".
 - Existing one-time, daily/weekday and interval schedules are not migrated or
   reinterpreted. Team exports retain cron expressions and zones; imports remain
-  paused until enabled. Older phone apps safely treat cron as a newer schedule;
-  use chat or the desktop/web editor for it, rather than converting it to daily.
+  paused until enabled. Use chat or the web editor for it, rather than converting it to daily.
 
 Cron series are edited through the routine editor rather than calendar dragging,
 which could otherwise ambiguously change an entire expression. Dense calendar

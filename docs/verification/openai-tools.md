@@ -227,11 +227,11 @@ is the previous one with new messages added at the end:
 - A local server's refusal of an oversized request reports its real window
   (llama.cpp's `n_ctx`), which compaction then times its folds by.
 - The tool list holds still. Most templates (Qwen3.6 among them) render it
-  first, so a change there costs the whole prompt. A model on this computer or
+  first, so a change there costs the whole prompt. A model on this server or
   network waits for every MCP server before a turn's first request. On a
   hosted model a server still starting joins that turn once, and the bot's
   later turns wait for it.
-- A model on this computer or network is asked to keep earlier turns'
+- A model on this server or network is asked to keep earlier turns'
   thinking in the prompt (`chat_template_kwargs.preserve_thinking`), which
   Qwen3.6's template otherwise drops at every new message.
 

@@ -1,7 +1,7 @@
 # Bring your own engine
 
 Two zero-code ways to run DmzBot bots on an engine the app doesn't ship.
-Both live in `~/.dmzbot/config.json` under `"instances"`; restart the app
+Both live in `~/.dmzbot/config.json` under `"instances"`; restart the server
 after editing (instance entries are read at boot).
 
 ## `"instances"` is the whole engine list
@@ -140,8 +140,8 @@ own sign-in, not a Mistral API key saved in DmzBot.
    }
    ```
 
-   Use the full path when `~/.local/bin` is not on the app's `PATH` (a desktop
-   app started from the dock often doesn't have it).
+   Use the full path when `~/.local/bin` is not on the server's `PATH` (a service
+   started by systemd or Docker often doesn't have it).
 4. Pick **Mistral Vibe** for a bot. Its model menu shows **Agent default**,
    which runs the model Vibe itself uses by default.
 

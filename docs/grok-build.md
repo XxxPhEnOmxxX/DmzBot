@@ -11,7 +11,7 @@ That process speaks ACP on stdio, so DmzBot's ACP runtime
 (`server/drivers/acp/core.ts`) starts and drives it like any other ACP engine:
 the bot box, engine homes, and the mounting of DmzBot's own and the
 person's MCP servers all apply. The server starts it with its own executable
-(`process.execPath` with `ELECTRON_RUN_AS_NODE=1`), so nothing is installed.
+(`process.execPath`), so nothing is installed.
 
 | File | What it does |
 | --- | --- |
