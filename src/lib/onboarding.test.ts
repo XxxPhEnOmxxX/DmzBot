@@ -72,22 +72,20 @@ describe("welcomeDue", () => {
 });
 
 describe("welcomeViewer", () => {
-  it("reads the session defensively", () => {
-    expect(welcomeViewer({ kind: "loopback", scopes: ["admin", "client"] })).toEqual({ hosted: false, canSave: true });
-    expect(welcomeViewer({ kind: "session", scopes: ["admin", "client"], hosted: true })).toEqual({ hosted: true, canSave: true });
-    expect(welcomeViewer({ kind: "session", scopes: ["client"], hosted: true })).toEqual({ hosted: true, canSave: false });
-    expect(welcomeViewer({ kind: "session", scopes: ["client"] })).toEqual({ hosted: false, canSave: false });
-    expect(welcomeViewer({ kind: "session", scopes: ["admin", "client"], cloudHome: true, team: { id: "t", name: "Acme", role: "admin" } }))
+  it("reads the session defensively, and takes what the person may save from the permission", () => {
+    expect(welcomeViewer({ kind: "session", hosted: true }, true)).toEqual({ hosted: true, canSave: true });
+    expect(welcomeViewer({ kind: "session", hosted: true }, false)).toEqual({ hosted: true, canSave: false });
+    expect(welcomeViewer({ kind: "session" }, false)).toEqual({ hosted: false, canSave: false });
+    expect(welcomeViewer({ kind: "session", cloudHome: true, team: { id: "t", name: "Acme", role: "admin" } }, true))
       .toEqual({ hosted: false, canSave: true, cloudHome: true, teamRole: "admin" });
-    expect(welcomeViewer({ kind: "loopback", scopes: ["client"], trust: "service" })).toEqual({ hosted: false, canSave: false });
-    expect(welcomeViewer({})).toEqual(LOCAL_VIEWER);
-    expect(welcomeViewer(null)).toEqual(LOCAL_VIEWER);
-    expect(welcomeViewer({ scopes: ["admin"], hosted: "yes" })).toEqual({ hosted: false, canSave: true });
-    expect(welcomeViewer({ kind: "session", scopes: ["admin", "client"], cloudHome: true })).toEqual({ hosted: false, canSave: true, cloudHome: true });
-    expect(welcomeViewer({ kind: "session", scopes: ["admin", "client"], cloudHome: "yes" })).toEqual({ hosted: false, canSave: true });
+    expect(welcomeViewer({}, true)).toEqual(LOCAL_VIEWER);
+    expect(welcomeViewer(null, true)).toEqual(LOCAL_VIEWER);
+    expect(welcomeViewer({ hosted: "yes" }, true)).toEqual({ hosted: false, canSave: true });
+    expect(welcomeViewer({ kind: "session", cloudHome: true }, true)).toEqual({ hosted: false, canSave: true, cloudHome: true });
+    expect(welcomeViewer({ kind: "session", cloudHome: "yes" }, true)).toEqual({ hosted: false, canSave: true });
   });
 
-  it("calls only a hosted session without admin scope a hosted member", () => {
+  it("calls only a hosted session that cannot save a hosted member", () => {
     expect(hostedMember({ hosted: true, canSave: false })).toBe(true);
     expect(hostedMember({ hosted: true, canSave: true })).toBe(false);
     expect(hostedMember({ hosted: false, canSave: false })).toBe(false);
@@ -101,11 +99,11 @@ describe("welcomeViewer", () => {
 });
 
 describe("first run on a DMZ Cloud home", () => {
-  const connected = welcomeViewer({ kind: "session", scopes: ["admin", "client"], via: "cookie", cloudHome: true });
+  const connected = welcomeViewer({ kind: "session", via: "cookie", cloudHome: true }, true);
 
   it("never shows the welcome flow there, and shows it anywhere else", () => {
     expect(welcomeDue({ onboarding: EMPTY_ONBOARDING }, { remoteClient: false, legacyDone: false, ...connected })).toBe(false);
-    for (const viewer of [LOCAL_VIEWER, { hosted: true, canSave: true }, welcomeViewer({ kind: "session", scopes: ["admin", "client"] })]) {
+    for (const viewer of [LOCAL_VIEWER, { hosted: true, canSave: true }, welcomeViewer({ kind: "session" }, true)]) {
       expect(welcomeDue({ onboarding: EMPTY_ONBOARDING }, { remoteClient: false, legacyDone: false, ...viewer })).toBe(true);
     }
   });

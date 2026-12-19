@@ -12,7 +12,7 @@ import type { ConnectorStatus } from "@/lib/connector-status";
 import { t } from "@/lib/i18n";
 import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { answerSignIn } from "@/lib/sign-in";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { browserScope } from "@/lib/team-browser";
 import { cookieImportAvailable } from "./browser/cookie-import";
 import { api } from "@/state/store";
@@ -93,7 +93,7 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
 }) {
   const dispatch = useStoreDispatch();
   const bot = useStoreSelector((state) => state.bots.find((one) => one.id === request.botId));
-  const admin = useOwnerOrAdmin();
+  const canManageBots = useCan("bots.manage");
   const [phase, setPhase] = useState<SuggestionPhase>(initialPhase);
   const [link, setLink] = useState<string | null>(null);
   const [gone, setGone] = useState(() => dismissedBefore(request.messageId));
@@ -101,7 +101,7 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
   useEffect(() => () => stopPoll.current?.(), []);
 
   const finish = async () => {
-    if (bot && admin === true && botAppScope(bot, app.slug) === null) {
+    if (bot && canManageBots === true && botAppScope(bot, app.slug) === null) {
       const patch = appSwitchPatch(bot, [app.slug], app.slug, true);
       if (Object.keys(patch).length) dispatch({ type: "updateBot", botId: bot.id, patch });
     }

@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => {
   return { dispatch: vi.fn() };
 });
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
   useStore: () => ({ state: { bots: [] }, dispatch: fixture.dispatch }),

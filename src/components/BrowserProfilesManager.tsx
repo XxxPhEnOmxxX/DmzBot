@@ -1,12 +1,11 @@
-import { useContext, useEffect, useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import { SETTINGS_INPUT, SettingRow, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { Globe, Plus, Trash2 } from "lucide-react";
 import { api, ApiError, type Bot, type BotAnnouncement, type BrowserProfile, type ConfigStatus } from "@/state/store";
 import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-select";
 import { browserProfileDeletionBlockReason, browserProfilesMutation, newBrowserProfileId } from "@/lib/browser-profiles";
-import { isOwnerOrAdmin } from "@/lib/session";
-import { readSharedSessionState } from "@/lib/shared-session";
+import { useCan } from "@/lib/use-permission";
 import { t } from "@/lib/i18n";
 import { computerDeviceText } from "@/lib/computer-device";
 import { SignedInSites } from "./SignedInSites";
@@ -28,7 +27,9 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
   const myChromeLendable = state.config?.browserEngine?.myChromeLendable === true;
   const bots = state.bots ?? [];
   const currentBot = bot ? bots.find((candidate) => candidate.id === bot.id) ?? bot : undefined;
-  const [canManage, setCanManage] = useState<boolean | null>(null);
+  const [refused, setRefused] = useState(false);
+  const asked = useCan("server.manage");
+  const canManage = refused ? false : asked;
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -36,14 +37,6 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
   const [error, setError] = useState("");
   const fieldId = useId();
   const locked = busy || disabled || canManage !== true;
-
-  useEffect(() => {
-    let alive = true;
-    void readSharedSessionState().then((session) => {
-      if (alive) setCanManage(isOwnerOrAdmin(session));
-    });
-    return () => { alive = false; };
-  }, []);
 
   const failed = async (cause: unknown) => {
     setError(cause instanceof Error ? cause.message : t("settings.profiles.saveError"));
@@ -55,7 +48,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
         setError(t("settings.profiles.refreshError"));
       }
     }
-    if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) setCanManage(false);
+    if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) setRefused(true);
   };
 
   const save = async (next: BrowserProfile[]): Promise<boolean> => {

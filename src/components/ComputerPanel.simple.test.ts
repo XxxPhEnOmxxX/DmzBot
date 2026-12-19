@@ -29,7 +29,7 @@ const fixture = vi.hoisted(() => {
     dispatch: (() => {}) as (...args: unknown[]) => void,
     api: (() => Promise.resolve({})) as (...args: unknown[]) => Promise<unknown>,
     setAdvancedMode: (() => {}) as (enabled: boolean) => void,
-    ownerOrAdmin: null as boolean | null,
+    canUse: true as boolean | null,
   };
 });
 
@@ -59,7 +59,7 @@ vi.mock("@/lib/interface-mode", () => ({
   useAdvancedMode: () => fixture.advanced,
   setAdvancedMode: (enabled: boolean) => fixture.setAdvancedMode(enabled),
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canUse }));
 vi.mock("./DesktopCapabilities", () => ({
   useCaptionChrome: () => ({ padClass: undefined }),
   useDesktopCapabilities: () => ({
@@ -212,7 +212,7 @@ beforeEach(() => {
   fixture.dispatch = vi.fn();
   fixture.api = vi.fn(() => Promise.resolve({ features: { browser: true } }));
   fixture.setAdvancedMode = vi.fn();
-  fixture.ownerOrAdmin = null;
+  fixture.canUse = true;
   for (const key of Object.keys(fixture.ogb)) delete fixture.ogb[key];
 });
 
@@ -513,7 +513,7 @@ describe("Where the bot works", () => {
     (rendered.nodes.find((node) => node.props["data-testid"] === "place-action")!.props.onClick as () => void)();
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "connections" });
 
-    fixture.ownerOrAdmin = false;
+    fixture.canUse = false;
     fixture.values = [];
     phaseIndex = -1;
     const user = render(makeBot({ computer: "cloud" }));

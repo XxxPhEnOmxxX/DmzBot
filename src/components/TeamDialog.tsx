@@ -6,7 +6,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import { BotPickerList } from "./BotPickerList";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { useCanCustomizeNewBot } from "@/lib/use-permission";
 
 export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
@@ -33,8 +33,8 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   }, []);
   const moving = section !== undefined && !rename;
   const title = rename ? t("team.rename") : managing ? t(initialMembers.current.size ? "team.manageBots" : "team.addBots") : moving ? t("team.moveTo", { name: section || t("settings.section.general") }) : t("team.create");
-  // A Lead, who is no admin, moves only the bots they can edit, by the route that checks it (/api/sidebar-sections/bots).
-  const lead = useOwnerOrAdmin() === false;
+  // A Lead, who may not manage bots, moves only the bots they can edit, by the route that checks it (/api/sidebar-sections/bots).
+  const lead = useCan("bots.manage") === false;
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const candidates = state.bots.filter((bot) => !bot.hidden && !bot.defaultBot?.person && (managing || !moving || (bot.section?.trim() ?? "") !== section) && (!lead || !managing || bot.yourAccess === "edit"));
   const addBotIds = [...picked].filter(id => !initialMembers.current.has(id));

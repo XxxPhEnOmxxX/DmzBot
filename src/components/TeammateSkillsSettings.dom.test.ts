@@ -18,7 +18,7 @@ vi.mock("./settings/settings-shell", () => ({ useSettingsShell: () => ({
   ctx: { desktop: true, advanced: fixture.advanced, client: false, home: true, here: true, cloud: false, team: false, admin: true },
   page: "bots", place: { kind: "here", name: "This computer", color: null, named: true }, go: vi.fn(),
 }) }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/state/store", async (original) => ({ ...(await original<object>()), api: fixture.api }));
 vi.mock("@/state/store-select", async (original) => ({
   ...(await original<object>()),
