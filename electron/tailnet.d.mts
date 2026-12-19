@@ -36,13 +36,7 @@ export interface TailscaleProfile {
 }
 
 export declare const DEFAULT_HTTPS_SERVE_PORTS: readonly [443, 8443, 10000];
-export declare const bareAddress: (address: string | undefined | null) => string;
-export declare function inTailscaleRange(address: string | undefined | null): boolean;
-export declare function isTailnetName(host: string | undefined | null): boolean;
-export declare function isNodeName(host: string | undefined | null): boolean;
-export declare const isTailnetHost: (host: string | undefined | null) => boolean;
-export declare function tailnetSuffix(host: string | undefined | null): string | null;
-export declare function sameTailnet(hostOrSuffixA: string | undefined | null, hostOrSuffixB: string | undefined | null): boolean;
+export { bareAddress, inTailscaleRange, isNodeName, isTailnetHost, isTailnetName, sameTailnet, tailnetSuffix } from "../shared/tailnet.mjs";
 export declare function tailscaleEnvironment(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 export declare function tailnetInterfaceAddresses(interfaces: NodeJS.Dict<Array<{ address: string }>>): string[];
 export declare const onTailnet: (interfaces: NodeJS.Dict<Array<{ address: string }>>) => boolean;

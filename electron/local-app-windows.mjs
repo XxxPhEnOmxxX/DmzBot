@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { appFrameNavigationAllowed } from "./app-frame-guard.mjs";
-import { validAppId } from "./app-link.mjs";
+import { validAppId } from "../shared/app-link.mjs";
 import { chatLinkFrom } from "./chat-link.mjs";
 
 export const APP_WINDOW_SIZE = { width: 1100, height: 760 };

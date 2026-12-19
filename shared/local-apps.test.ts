@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LOCAL_APP_ID as LINK_ID, parseAppLink } from "../electron/app-link.mjs";
+import { LOCAL_APP_ID as LINK_ID, parseAppLink } from "./app-link.mjs";
 import { LOCAL_APP_ID } from "./local-apps.ts";
 
 describe("saved app ids", () => {
