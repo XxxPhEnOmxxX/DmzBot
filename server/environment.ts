@@ -112,14 +112,13 @@ export function reportableServerVersion(version = serverVersion()): string | und
   return RELEASE_VERSION.test(version) ? version : undefined;
 }
 
-/** How this server was started: the rootless Podman service (its unit sets DMZ_PODMAN_SERVICE), the Docker image
- * (DMZ_CLI_PREFIX, or Docker's own /.dockerenv), a checkout, npx, or a global install. */
+/** How this server was started: the Docker image (DMZ_CLI_PREFIX, or Docker's own /.dockerenv), a checkout, or
+ * anything else ("other": a built server run by hand). */
 export function serverInstall(env: NodeJS.ProcessEnv = process.env, script = process.argv[1] ?? "", docker = () => existsSync("/.dockerenv")): ServerInstall {
-  if (env.DMZ_PODMAN_SERVICE?.trim()) return "podman-service";
   const prefix = cliPrefix(env, script);
   if (prefix.includes("docker") || docker()) return "docker";
   if (prefix === "pnpm dmz" || script.endsWith(".ts")) return "source";
-  return prefix === "npx dmzbot" ? "npx" : "global";
+  return "other";
 }
 
 /** What a server only its one owner signs in to takes from that owner's own desktop by default: told in the owner's own

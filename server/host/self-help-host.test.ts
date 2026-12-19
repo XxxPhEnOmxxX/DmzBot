@@ -56,7 +56,7 @@ function fixture(over: Partial<SelfHelpHostDeps> & { features?: AppConfig["featu
     bots: () => [{ id: "kiwi", name: "Kiwi", modelSelection: { instanceId: "claude" } }, { id: "rex", name: "Rex", modelSelection: { instanceId: "codex" } }],
     instances: () => [{ instanceId: "claude", displayName: "Claude", driverKind: "claude" }, { instanceId: "codex", displayName: "Codex", driverKind: "codex" }],
     snapshot: (id) => snapshots[id],
-    latest: async () => ({ current: "0.1.195", install: "npm", latest: "0.1.195", available: false }),
+    latest: async () => ({ current: "0.1.195", install: "git", latest: "0.1.195", available: false }),
     guide: () => "---\nname: dmzbot-docs\n---\n# DmzBot, documented\n\nRead config.json.\n\n## Where a question goes\n\n| Memory | `memory.md` |",
     owner: (turn) => turn.threadId === "owner-thread",
     computers: (turn) => { computerTurns.push(turn.threadId); return turn.threadId === "owner-thread" ? [{ name: "Studio Mac", online: true, lent: true }] : []; },

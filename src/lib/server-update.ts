@@ -8,7 +8,7 @@ export type { ServerUpdateStatus };
 /** GET /api/updates/check (server/update-check.ts). */
 export interface ServerUpdateCheck {
   current: string;
-  install: "managed" | "docker" | "podman" | "podman-service" | "desktop-ssh" | "npm" | "git" | "unknown";
+  install: "managed" | "docker" | "git" | "unknown";
   channel?: "stable" | "newest";
   latest?: string;
   available: boolean;
