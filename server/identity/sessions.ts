@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { effectivePermissions, scopesForPermissions, type Permission } from "../../shared/identity/permissions.ts";
 import type { SessionEndCode, SessionEndReason } from "../../shared/session-end.ts";
 import type { IdentityGate } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "./session-record.ts";
 import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 import { parseTokenPermissions } from "./script-tokens.ts";

@@ -5,12 +5,10 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isWorkspaceRunning, runOnboardingCommand, runServe, type CliOptions } from "./cli.ts";
-import { qrToString } from "./cli-pairing.ts";
 
 const mocks = vi.hoisted(() => ({
   denyLogOpen: false,
   spawn: vi.fn(),
-  tailscaleStatus: vi.fn(), tailscaleServe: vi.fn(), tailscaleStop: vi.fn(), clearLeftoverTailscaleServe: vi.fn(), tailnetListenFallback: vi.fn(),
 }));
 vi.mock("node:child_process", async (original) => ({
   ...await original<typeof import("node:child_process")>(), spawn: mocks.spawn,
@@ -27,11 +25,6 @@ vi.mock("node:fs", async (original) => {
     },
   };
 });
-vi.mock("./tailscale.ts", () => ({
-  DEFAULT_HTTPS_SERVE_PORTS: [443, 8443, 10000],
-  tailscaleStatus: mocks.tailscaleStatus, tailscaleServe: mocks.tailscaleServe, tailnetListenFallback: mocks.tailnetListenFallback,
-  clearLeftoverTailscaleServe: mocks.clearLeftoverTailscaleServe, explainTailscaleFailure: (failure: string) => failure,
-}));
 vi.mock("./browser-engine.ts", () => ({
   browserEngineStatus: () => ({ kind: "ready" }), describeBrowserEngine: () => "Fixture browser ready",
 }));
@@ -71,14 +64,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.denyLogOpen = false;
   dataDir = mkdtempSync(join(process.env.HOME!, "cli-lifecycle-"));
-  options = { command: "serve", port: 18451, dataDir, tailscale: false, client: false, pair: false, json: false, guided: true, open: false };
+  options = { command: "serve", port: 18451, dataDir, pair: false, json: false, guided: true, open: false };
   signalListeners = new Map(["SIGINT", "SIGTERM"].map((signal) => [signal as NodeJS.Signals, new Set(process.listeners(signal))]));
   mocks.spawn.mockImplementation(() => childProcess());
-  mocks.tailscaleStatus.mockResolvedValue({ status: { cli: "/fixture/tailscale", dnsName: "fixture.tail.test", addresses: [], backendState: "Running" } });
-  mocks.tailscaleServe.mockResolvedValue({ origin: "https://fixture.tail.test", stop: mocks.tailscaleStop });
-  mocks.tailscaleStop.mockResolvedValue(undefined);
-  mocks.tailnetListenFallback.mockReturnValue(null);
-  mocks.clearLeftoverTailscaleServe.mockResolvedValue(false);
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Unexpected fixture request"); }));
 });
 
@@ -99,89 +87,20 @@ afterEach(() => {
 });
 
 describe("CLI startup lifecycle", () => {
-  it("does not enable Tailscale or spawn a server when guided logs cannot be opened", async () => {
+  it("does not spawn a server when guided logs cannot be opened", async () => {
     mocks.denyLogOpen = true;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toMatchObject({ code: "EACCES" });
-    expect(mocks.tailscaleServe).not.toHaveBeenCalled();
-    expect(mocks.tailscaleStop).not.toHaveBeenCalled();
+    await expect(runServe(options, vi.fn())).rejects.toMatchObject({ code: "EACCES" });
     expect(mocks.spawn).not.toHaveBeenCalled();
   });
 
-  it("turns Tailscale back off if spawning the server fails after enabling serve", async () => {
+  it("never spawns a server when SIGINT arrives while the guided start is still preparing", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    mocks.spawn.mockImplementation(() => { throw new Error("Fixture spawn failure"); });
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("Fixture spawn failure");
-    expect(mocks.tailscaleServe).toHaveBeenCalledOnce();
-    expect(mocks.tailscaleStop).toHaveBeenCalledOnce();
-  });
-
-  it("starts the server on the tailnet when tailscale serve can't front it, with nothing of Tailscale's to stop", async () => {
-    mocks.tailscaleServe.mockResolvedValue({ failure: "https-not-enabled" });
-    mocks.tailnetListenFallback.mockReturnValue({ origin: "http://fixture.tail.ts.net:18451", env: { DMZ_TAILNET_NAME: "fixture.tail.ts.net" }, line: "tailscale: listening" });
-    let started: NodeJS.ProcessEnv = {};
-    mocks.spawn.mockImplementation((_command: string, _args: string[], spawned: { env: NodeJS.ProcessEnv }) => { started = spawned.env; throw new Error("Fixture spawn failure"); });
-    const log = vi.fn();
-    await expect(runServe({ ...options, tailscale: true }, log)).rejects.toThrow("Fixture spawn failure");
-    expect(started).toMatchObject({ DMZ_TAILNET_NAME: "fixture.tail.ts.net", DMZ_PUBLIC_URL: "http://fixture.tail.ts.net:18451" });
-    expect(log).toHaveBeenCalledWith("tailscale: listening");
-    expect(mocks.tailscaleStop).not.toHaveBeenCalled();
-  });
-
-  it("stops with Tailscale's reason when listening on the tailnet can't help either", async () => {
-    mocks.tailscaleServe.mockResolvedValue({ failure: "unknown" });
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("--tailscale: ");
+    const log = vi.fn((line: string) => { if (line.includes("Starting your workspace")) interrupt(); });
+    expect(await runServe(options, log)).toBe(130);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Startup cancelled. No server was started"));
     expect(mocks.spawn).not.toHaveBeenCalled();
-  });
-
-  it("passes HTTPS fallback ports to tailscaleServe and logs the chosen fallback origin", async () => {
-    const log = vi.fn();
-    mocks.tailscaleServe.mockResolvedValue({ origin: "https://fixture.tail.test:8443", stop: mocks.tailscaleStop });
-    mocks.spawn.mockImplementation(() => { throw new Error("Fixture spawn failure"); });
-    await expect(runServe({ ...options, tailscale: true }, log)).rejects.toThrow("Fixture spawn failure");
-    expect(mocks.tailscaleServe).toHaveBeenCalledWith(expect.anything(), options.port, expect.objectContaining({ fallbackPorts: [443, 8443, 10000] }));
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("https://fixture.tail.test:8443"));
-  });
-
-  describe("a serve on another HTTPS port because 443 is taken", () => {
-    const name = "fixture.tail1234.ts.net";
-    const startedWith = async (origin: string) => {
-      mocks.tailscaleStatus.mockResolvedValue({ status: { cli: "tailscale", dnsName: name, addresses: ["100.101.102.103"], httpsEnabled: true, backendState: "Running" } });
-      mocks.tailscaleServe.mockResolvedValue({ origin, stop: mocks.tailscaleStop });
-      let started: NodeJS.ProcessEnv = {};
-      mocks.spawn.mockImplementation((_command: string, _args: string[], spawned: { env: NodeJS.ProcessEnv }) => { started = spawned.env; throw new Error("Fixture spawn failure"); });
-      await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("Fixture spawn failure");
-      return started;
-    };
-
-    it("keeps the tailnet listener beside a serve that landed on 8443", async () => {
-      expect(await startedWith(`https://${name}:8443`)).toMatchObject({ DMZ_TAILNET_NAME: name, DMZ_TAILNET_SERVED: `https://${name}:8443`, DMZ_PUBLIC_URL: `https://${name}:8443` });
-    });
-
-    it("leaves a serve on 443 HTTPS only", async () => {
-      const started = await startedWith(`https://${name}`);
-      expect(started.DMZ_TAILNET_NAME).toBeUndefined();
-      expect(started.DMZ_TAILNET_SERVED).toBeUndefined();
-    });
-  });
-
-  it.each([
-    { outcome: "success", result: { origin: "https://fixture.tail.test", stop: mocks.tailscaleStop }, stops: 1 },
-    { outcome: "failure", result: { failure: "unknown" }, stops: 0 },
-  ])("cleans up and never spawns when Tailscale returns $outcome after startup cancellation", async ({ result, stops }) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    mocks.tailscaleServe.mockImplementation(async () => {
-      await Promise.resolve();
-      interrupt();
-      return result;
-    });
-    expect(await runServe({ ...options, tailscale: true }, vi.fn())).toBe(130);
-    expect(mocks.tailscaleServe).toHaveBeenCalledOnce();
-    expect(mocks.tailscaleStop).toHaveBeenCalledTimes(stops);
-    expect(mocks.spawn).not.toHaveBeenCalled();
-    for (const [signal, before] of signalListeners) {
-      expect(process.listeners(signal).filter((handler) => !before.has(handler))).toEqual([]);
-    }
+    expect(process.listeners("SIGINT").filter((handler) => !signalListeners.get("SIGINT")?.has(handler))).toHaveLength(0);
   });
 
   it("stops its server after SIGINT during the final readiness response", async () => {
@@ -224,29 +143,25 @@ describe("CLI startup lifecycle", () => {
     expect(await isWorkspaceRunning(options)).toBe(false);
   });
 
-  it.each([true, false])("with no way in: the guided start signs a browser here in; serve lists the ways in and mints nothing (guided: %s)", async (guided) => {
+  it.each([true, false])("with no way in: the guided start and serve both list the ways in; neither asks the server for a code (guided: %s)", async (guided) => {
     let healthRequests = 0;
-    const code = "ABCD-EFGH-JKLM";
-    const pairings: unknown[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => {
       const address = String(url);
+      requests.push(address);
       if (address.endsWith("/api/health")) {
         return ++healthRequests === 1 ? Response.json({}, { status: 503 }) : Response.json({ app: "dmzbot", pid: childPid });
       }
-      if (address.endsWith("/.well-known/dmzbot/environment")) return Response.json({ environmentId: workspaceId, label: "fixture box" });
-      expect(address).toBe(`http://127.0.0.1:${options.port}/api/auth/pairing`);
-      expect(init?.method).toBe("POST");
-      pairings.push(JSON.parse(String(init?.body)));
-      return Response.json({ code, url: null, expiresAt: Date.now() + 120_000 });
+      expect(address).toMatch(/\/\.well-known\/dmzbot\/environment$/);
+      return Response.json({ environmentId: workspaceId, label: "fixture box" });
     }));
-    const log = vi.fn((line: string) => { if (line.includes(guided ? "Keep this terminal open" : "Sign in from a browser on this machine")) interrupt(); });
+    const log = vi.fn((line: string) => { if (line.includes(guided ? "Keep this terminal open" : "Pick a way in")) interrupt(); });
     expect(await runServe({ ...options, guided, pair: true }, log)).toBe(0);
     const output = log.mock.calls.map(([line]) => line).join("\n");
     expect(output).toContain('server "fixture box"');
-    expect(pairings).toEqual(guided ? [{}] : []);
-    expect(output.includes(`http://127.0.0.1:${options.port}/pair#code=${code}`)).toBe(guided);
-    expect(output.includes("Sign in from a browser on this computer")).toBe(guided);
-    expect(output.includes("serve --lan                      this network only, not encrypted")).toBe(!guided);
+    expect(requests.filter((address) => address.includes("/api/auth/"))).toEqual([]);
+    expect(output).not.toMatch(/Pairing code|pair#code/);
+    expect(output.includes("serve --lan                      this network only, not encrypted")).toBe(true);
   });
 
   it("in server mode: hands its server no secret, and offers no pairing code", async () => {
@@ -273,79 +188,5 @@ describe("CLI startup lifecycle", () => {
     expect(output).toContain('server "fixture box"');
     expect(output).not.toMatch(/pairing|\bcode\b|\bpair$/im);
     expect(requests.filter((address) => address.includes("/api/auth/"))).toEqual([]);
-  });
-
-  it.each(["mismatched", "unreachable"])("never mints a phone code for a %s public endpoint", async (failure) => {
-    let healthRequests = 0;
-    const requests: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      const address = String(url);
-      requests.push(address);
-      expect(init?.method).not.toBe("POST");
-      if (address.endsWith("/api/health")) {
-        return ++healthRequests === 1 ? Response.json({}, { status: 503 }) : Response.json({ app: "dmzbot", pid: childPid });
-      }
-      if (address.startsWith("https://")) {
-        if (failure === "unreachable") throw new Error("Fixture endpoint offline");
-        return Response.json({ environmentId: "another-workspace" });
-      }
-      return Response.json({ environmentId: workspaceId });
-    }));
-    const log = vi.fn((line: string) => { if (line.includes("Keep this terminal open")) interrupt(); });
-    expect(await runServe({ ...options, pair: true, phone: "android", publicUrl: "https://fixture.example.test" }, log)).toBe(0);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("no phone pairing code was created"));
-    expect(requests.some((url) => url.includes("/api/auth/pairing"))).toBe(false);
-    expect(requests).toContain("https://fixture.example.test/.well-known/dmzbot/environment");
-  });
-
-  it("offers Android client pairing only after verifying the same workspace, without claiming it is connected", async () => {
-    const origin = "https://fixture.example.test";
-    const code = "ABCD-EFGH-JKLM";
-    const expiresAt = Date.now() + 300_000;
-    const pairingUrl = `${origin}/pair#code=${code}`;
-    // A real server mints both encodings of one window; Android can only scan the dmzbot:// one.
-    const credential = `dmz_pair_${"a".repeat(43)}`;
-    const inviteUrl = `dmzbot://pair?address=${encodeURIComponent(origin)}&token=${credential}&name=fixture`;
-    let healthRequests = 0;
-    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      const address = String(url);
-      if (address.endsWith("/api/health")) {
-        return ++healthRequests === 1 ? Response.json({}, { status: 503 }) : Response.json({ app: "dmzbot", pid: childPid });
-      }
-      if (address === `http://127.0.0.1:${options.port}/api/auth/pairing`) {
-        expect(init?.method).toBe("POST");
-        expect(JSON.parse(String(init?.body))).toEqual({ label: "Android", scopes: ["client"] });
-        // A server started without DMZ_PUBLIC_URL: it mints the credential but
-        // cannot name itself, so it returns no links at all. The CLI was told
-        // the public address with --public-url and must build both from that.
-        return Response.json({ code, url: null, expiresAt, credential, serverName: "fixture", hint: "set DMZ_PUBLIC_URL" });
-      }
-      expect(address).toMatch(/\/\.well-known\/dmzbot\/environment$/);
-      expect(init?.method).not.toBe("POST");
-      expect(init?.body).toBeUndefined();
-      return Response.json({ environmentId: workspaceId });
-    });
-    vi.stubGlobal("fetch", fetcher);
-    const log = vi.fn((line: string) => { if (line.includes("Keep this terminal open")) interrupt(); });
-    expect(await runServe({ ...options, pair: true, phone: "android", publicUrl: origin }, log)).toBe(0);
-    const requests = fetcher.mock.calls.map(([url]) => String(url));
-    const pairingRequest = `http://127.0.0.1:${options.port}/api/auth/pairing`;
-    expect(requests.filter((url) => url === pairingRequest)).toHaveLength(1);
-    expect(requests).toContain(`http://127.0.0.1:${options.port}/.well-known/dmzbot/environment`);
-    expect(requests).toContain(`${origin}/.well-known/dmzbot/environment`);
-    expect(requests.indexOf(`${origin}/.well-known/dmzbot/environment`)).toBeLessThan(requests.indexOf(pairingRequest));
-    const output = log.mock.calls.map(([line]) => line).join("\n");
-    expect(output).toContain(`Pairing code   ${code}   works once, until`);
-    expect(output).toContain("· chat and approvals");
-    expect(output).toContain(`Link           ${pairingUrl}`);
-    expect(output).toMatch(/[▀▄█]/);
-    expect(output).toContain(`Or open ${origin}/pair on your phone and enter the code.`);
-    expect(output).toContain("On Android, open the DmzBot app and scan the QR with its pairing scanner.");
-    expect(output).toContain(qrToString(inviteUrl));
-    expect(output).not.toContain(qrToString(pairingUrl));
-    expect(output).toContain("client access: chat and approvals, not settings or pairing administration");
-    expect(output).toContain("Scanning a QR does not mean the phone is paired.");
-    expect(output).toContain("Waiting for you to connect on the phone.");
-    expect(output).not.toMatch(/pairing complete|phone (?:is |successfully )?connected|paired successfully/i);
   });
 });

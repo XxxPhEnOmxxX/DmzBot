@@ -120,6 +120,19 @@ describe("a person's own profile asked for through a bot on a server", () => {
     } finally { await settle(launch); }
   }, 90_000);
 
+  it("refuses a name with a control or direction character, and keeps the one they have", async () => {
+    const before = await meOf(ana), renamedBefore = renames().length;
+    const launch = await privately(ana, "try a bad name, said ana");
+    try {
+      for (const value of ["Ana\u0007Clara", "Ana\u202eClara", "Ana\u0000", ""]) {
+        const refused = await tool(launch, { action: "set", id: "profile.name", value });
+        expect([JSON.stringify(value), refused.status >= 400 || JSON.stringify(refused.body).includes("control characters") || JSON.stringify(refused.body).includes("1 to 80")]).toEqual([JSON.stringify(value), true]);
+      }
+      expect(await meOf(ana)).toEqual(before);
+      expect(renames()).toHaveLength(renamedBefore);
+    } finally { await settle(launch); }
+  }, 90_000);
+
   it("undoes a name changed by chat back to the account's name, for a person who never chose one", async () => {
     const carla = server.cookieFor([]);
     const before = (await meOf(carla)).name;

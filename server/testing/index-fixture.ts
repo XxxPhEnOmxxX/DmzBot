@@ -314,30 +314,6 @@ export const asPerson = (person: SeedPerson = { profile: "member" }): FixturePer
   return seedFixturePerson(join(home, ".dmzbot"), BASE, person);
 };
 
-export const asPairedPerson = async (label: string) => {
-  const opened = await api("POST", "/api/auth/pairing", {});
-  expect(opened.status).toBe(200);
-  const paired = await fetch(`${BASE}/api/auth/pair`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "user-agent": label },
-    body: JSON.stringify({ code: opened.body.code }),
-  });
-  const body = await paired.json() as any;
-  expect(paired.status).toBe(200);
-  return {
-    token: body.token as string,
-    label: body.session.label as string,
-    call: async (method: string, path: string, payload?: unknown) => {
-      const res = await fetch(`${BASE}${path}`, {
-        method,
-        headers: { authorization: `Bearer ${body.token}`, ...(payload ? { "content-type": "application/json" } : {}) },
-        body: payload ? JSON.stringify(payload) : undefined,
-      });
-      return { status: res.status, body: await res.json() as any };
-    },
-  };
-};
-
 export const chiefRoomRequest = async (baseUrl: string, token: string, route: "create-room" | "manage-room", body: unknown) => {
   const response = await fetch(`${baseUrl}/api/internal/${route}`, {
     method: "POST",

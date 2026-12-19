@@ -12,7 +12,7 @@ import { personKey } from "../person-key.ts";
 import { listLearnedFacts, removeLearned } from "../profile-learned.ts";
 import { cleanDisplayName, DISPLAY_NAME_MAX, type PersonNames } from "../host/person-names.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 /** Room over the limit: what is kept is cut to ABOUT_ME_MAX (people-about.ts). */

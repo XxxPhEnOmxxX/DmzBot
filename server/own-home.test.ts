@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createOwnHome, oneOwner, ownServerOwner, selfHostedPersonName, type OwnServerFacts } from "./own-home.ts";
 import type { RequestAuth } from "./request-auth.ts";
-import type { SessionRecord } from "./sessions.ts";
+import type { SessionRecord } from "./identity/session-record.ts";
 
 const solo: OwnServerFacts = { managed: false, shared: false, admins: [] };
 const session = (scopes: Array<"admin" | "client">, email?: string): RequestAuth => ({

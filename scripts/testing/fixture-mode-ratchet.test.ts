@@ -67,20 +67,12 @@ function mixedLocalNow(): string[] {
 
 // prettier-ignore
 const STILL_LOCAL: readonly string[] = [
-  "server/cli-login.e2e.test.ts",
   "server/cli.test.ts",
-  "server/email-signin.test.ts",
   "server/guarded-messages-api.test.ts",
   "server/headless/connect-existing-file.e2e.test.ts",
-  "server/headless/login.e2e.test.ts",
   "server/independent-threads-api.test.ts",
-  "server/paired-thread-targets-api.test.ts",
   "server/parent-port.e2e.test.ts",
-  "server/people-invite.test.ts",
-  "server/person-names.e2e.test.ts",
-  "server/remote-sessions.test.ts",
   "server/self-hosted-speaker-labels.e2e.test.ts",
-  "server/tailnet-listener.e2e.test.ts",
   "server/talk-server.e2e.test.ts",
 ];
 
@@ -98,7 +90,6 @@ const MIXED_LOCAL: readonly string[] = [
   "server/identity/routes.e2e.test.ts: 2",
   "server/identity/server-mode.e2e.test.ts: 1",
   "server/index-14.test.ts: 1",
-  "server/index-9.test.ts: 1",
   "server/live-call.e2e.test.ts: 1",
   "server/main-thread.e2e.test.ts: 1",
   "server/onboarding-model-default.e2e.test.ts: 1",

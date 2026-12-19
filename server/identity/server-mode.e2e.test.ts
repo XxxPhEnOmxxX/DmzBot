@@ -176,21 +176,6 @@ describe("a server in server mode told to trust loopback as a service", () => {
   });
 });
 
-describe("a server without DMZ_MODE", () => {
-  let server: Server;
-  beforeAll(async () => {
-    server = await ready(await start({}));
-  }, 60_000);
-  afterAll(() => stop(server));
-
-  it("still pairs a device as before", async () => {
-    const opened = await post(server, "/api/auth/pairing", { label: "Fixture phone" });
-    expect(opened.status).toBe(200);
-    const { code } = (await opened.json()) as { code: string };
-    expect((await post(server, "/api/auth/pair", { code, label: "Fixture phone" })).status).toBe(200);
-  });
-});
-
 const exitOf = (server: Server) => new Promise<number | null>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`still running:\n${server.output()}`)), 40_000);
   server.child.once("close", (code) => {

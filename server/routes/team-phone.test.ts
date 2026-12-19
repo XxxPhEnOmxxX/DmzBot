@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import { sessionMember } from "./team-phone.ts";
 
 const session = (over: Partial<SessionRecord> = {}): SessionRecord => ({

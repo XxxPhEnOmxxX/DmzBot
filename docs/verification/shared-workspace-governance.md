@@ -48,7 +48,8 @@ prompt or dialog: visibility is access control and the log is a record.
 
 ```sh
 pnpm exec vitest run server/bot-visibility.test.ts server/identity/visibility-filters.e2e.test.ts \
-  server/admin-activity.test.ts server/identity/admin-activity.e2e.test.ts server/peer-roster.test.ts \
+  server/identity/visibility-rooms.e2e.test.ts server/admin-activity.test.ts \
+  server/identity/admin-activity.e2e.test.ts server/identity/admin-activity-who.e2e.test.ts server/peer-roster.test.ts \
   server/cli.test.ts src/components/ActivitySection.test.ts \
   src/components/bot-settings/VisibilitySection.test.ts
 ```
@@ -72,11 +73,10 @@ pnpm exec vitest run server/bot-visibility.test.ts server/identity/visibility-fi
   limit and settings (as Boss, as the owner on loopback, and with the
   command-line marker), adds an MCP server with a secret, creates, restricts,
   re-permissions and deletes a bot, creates and deletes a webhook, revokes a
-  session and creates a pairing code; then reads `GET /api/admin-activity`
+  session; then reads `GET /api/admin-activity`
   with each filter and the CSV. It checks who is named, that display-only
   and refused changes leave no row, that neither secret reaches the file or
   the CSV, that the file is 0600, and that a member gets 403.
-- `server/cli.test.ts` ("dmzbot access") checks the command line's rows.
 
 ## Not proven here
 
@@ -98,7 +98,7 @@ above passed. Before that rebase (main `0bb37982` plus #1708),
 `server/independent-threads-api.test.ts`,
 `server/notification-routing.e2e.test.ts`, `server/comms.test.ts`,
 `server/guarded-messages-api.test.ts`,
-`server/paired-thread-targets-api.test.ts`, `server/chief-rooms.e2e.test.ts`,
+`server/identity/thread-targets.e2e.test.ts`, `server/chief-rooms.e2e.test.ts`,
 `server/direct-coordination.e2e.test.ts`, `server/request-auth.test.ts`,
 `server/decision-log.test.ts`, `server/decision-log-wiring.test.ts`,
 `server/identity/card-answerers.e2e.test.ts`,

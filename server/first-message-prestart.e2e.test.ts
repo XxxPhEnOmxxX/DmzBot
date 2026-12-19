@@ -57,6 +57,11 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
 
     const landed = await api("POST", `/api/bots/${bot.id}/tasks`, { sendId: key });
     expect(landed.bot.threadId).toBe(threadId);
+    // A message that arrives before the engine started ahead has started up discards it by design (a process started
+    // ahead is taken only once it is ready: claude.ts, "never used"). Nothing shows that readiness from outside: the fake
+    // CLI writes nothing until it reads its first input, FAKE_CLAUDE_STARTUP_MS (800) after it launches, and the server
+    // keeps it in memory. So the send waits, well past that start-up, for the one the typing began.
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "FIRST_AFTER_RESTART");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
     const native = readFileSync(join(dataDir, "native", `${threadId}.ndjson`), "utf8");

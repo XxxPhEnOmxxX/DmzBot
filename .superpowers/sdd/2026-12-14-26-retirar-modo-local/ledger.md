@@ -1353,6 +1353,82 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
 
+## Lote E — passo 4a, tarefas 4a.3 (frota), 4a.8 (pareamento, sessões, lista de e-mails) e 4a.9 (Tailscale) (18/12)
+
+Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclada com a `main` depois dos lotes B, C, D e da 2026-12-12-09 (`76ff6ca366`). Quatro commits, um por folha: frota `457b2b84fa`, pareamento e sessões locais (4a.8a) `7dd79da90c`, lista de e-mails (4a.8b) `abf988c0c8`, Tailscale `15ddae64bb`. Desenho aceito pelo Chefe na etapa 1.
+
+### Decisões que mudaram o plano
+
+- **`server/sessions.ts` não saiu como "mover SessionRecord"**: o modo servidor usa o `SessionRegistry` como casca (`identity/service.ts` `takeOverSessions` troca `isLive`, `issueStreamTicket` e `onSessionRevoked`; cerca de 25 arquivos recebem `Pick<SessionRegistry, …>`). Agora existe `server/identity/session-record.ts` com os tipos (`Scope`, `SessionRecord`, `PublicSession`, `IssuedSession`), `cookieMaxAgeSeconds`, a interface `SessionDirectory` e `createSessionShell()`, uma casca sem sessão nenhuma. `Scope` fica até o 4b.4.
+- **Rotas `pairing-code`, `pairing-request` e `cli-login`** entraram no lote (já `off`; faltavam na lista do plano). Os chamadores em `server/headless/` (`connect`, `login`, `token`) ficam para o passo 5, sem edição.
+- **4a.8 dividida**: 8a (pareamento, sessões, `lan-share`, `share-computer`) e 8b (lista de e-mails, depois da 12-09, que já está na `main`).
+- **`cli-reach.ts` fica, reduzido** (some só a rota `tailscale`): o `serve` ainda usa `public-url`, `domain` e `lan` até o 5.1. O plano o listava nas duas tarefas.
+- **`lan-address.ts` fica inteiro**: o campo `tailscale` separa interfaces da tailnet da lista de endereços da LAN, o que o `--lan` ainda precisa.
+- **`dmzbot access` saiu com a lista (8b)**: só editava `config.signIn`, que alimentava o login por código em `/pair` (rota que saiu na 8a). `dmzbot pair`, `sessions`/`devices` e `fleet` saíram com suas folhas.
+
+### O que saiu (conferido com `git diff --diff-filter=D 76ff6ca366 HEAD`)
+
+- Frota: `fleet`, `fleet-agent`, `fleet-cli`, `fleet-client` e 5 testes; o ramo `/api/fleet` de `routes/status.ts`; o campo `fleet` do status; o comando `dmzbot fleet`.
+- Pareamento e sessões locais: `sessions.ts` e o teste, `session-ends.ts`, `lan-share.ts`, `routes/{pairing-code,email-sign-in,member-code,share-computer,cli-login}.ts`, `pairing-request.ts`, `pairing-base.ts`, `cli-pairing.ts`, `pair-cli.ts`, `share-computer.test.ts`, `cli-pair.test.ts`, `remote-sessions.test.ts`, `cli-login.e2e.test.ts`, `routes/cli-login.test.ts`; `admin-activity.e2e`, `bot-visibility.e2e` e `card-answerers.e2e` (do modo local); `/api/auth/pair`, `/api/pair`, `/api/auth/pairing*` de `index.ts`; `plan.pairing` do registro de auditoria; os comandos `pair` e `devices` do CLI, a etapa de código de pareamento do `serve` e as linhas de endereço e de aparelhos do `status`.
+- Lista de e-mails: `account-signin.ts` e o teste, `identity/import.ts` e o teste (`importExistingPeople`), `dmzbot access`.
+- Tailscale: `tailscale.ts`, `tailnet-listener.ts` e 4 testes; `--tailscale` do CLI, do `service` e da etapa de celular; o acesso salvo `"tailscale"` passa a ser recusado como o `"tunnel"`.
+- `server/index.ts`: 13660 → 13570 linhas; `cli.ts` encolheu.
+
+### O que ficou reduzido, e por quê
+
+- `browser/egress/registry.ts`: as portas da frota (8810 + 10n) viram constantes locais; o bloqueio no navegador do bot não muda (teste `registry.test.ts`).
+- Métodos que ficaram em `SessionDirectory`, e quem os chama: `authenticate`, `redeemStreamTicket`, `sessionEnd`, `renew` (`request-auth.ts`, ramo do modo local); `isLive` (`identity/service.ts`, `index.ts`, `routes/{bot-patch,computers,instances,jobs,own-sign-in}`, `host/mcp-config`); `list` (`index.ts`, `host/desktop-owner`); `hasGuests`, `hasOtherPeople`, `hasChatOnlyAccess`, `homeAddresses`, `onSessionIssued`, `membershipChanged`, `recheckMembership` (`index.ts`); `revalidateEmailSessions` (`routes/config.ts`); `onSessionRevoked` e `issueStreamTicket` (`identity/service.ts`, `index.ts`); `revoke`, `removeDevice`, `close` (`index.ts`). Na casca todos devolvem vazio, que é o que o registro local devolvia no modo servidor (nenhuma rota de entrada de sessão existia ali).
+- `admin-activity.ts`: ganha `parseSignInList`, para o `index.ts` e o `seats.ts`; a lista do config só alimenta a detecção de workspace compartilhado.
+
+### Prova de que nada se perde (modo servidor)
+
+- Linha E antes e depois: `identity/sessions.test.ts`, `identity/routes.e2e.test.ts`, `identity/sign-in.test.ts`, `network-connectors.test.ts`, `network-connectors.e2e.test.ts`, `bot-box/egress-gate.test.ts`: verdes.
+- Testes novos, escritos antes da retirada: o status do modo servidor sem campo `fleet` e `/api/fleet` e `POST /api/fleet/workspaces` em 404 (`index.test.ts`, vermelho antes, verde depois); `identity/event-socket.e2e.test.ts` (admissão do socket de eventos pelo cookie do identity, mais config por pessoa no REST, no quadro ao vivo e no replay); `identity/visibility-rooms.e2e.test.ts` (quem usa um bot não vê quem mais usa, sala só com bots do mesmo acesso, reações por pessoa); `identity/admin-activity-who.e2e.test.ts` (autoria de mudanças concorrentes, filtros e CSV); o describe "resolveRequestAuth in server mode: sessions come from identity.db" em `request-auth.test.ts` (origem/CSRF, bearer e cookie, renovação, ticket de uma vez, token de script).
+- Testes do modo local apagados, com o equivalente: `sessions.test.ts` e `remote-sessions.test.ts` (travas e troca de código só existiam no pareamento; ticket e socket: `identity/routes.e2e`, `event-socket.e2e`); `card-answerers.e2e` → `identity/card-answerers.e2e.test.ts`; `admin-activity.e2e` → `identity/admin-activity.e2e` e `activity-decisions.e2e`; `bot-visibility.e2e` → `identity/visibility-filters.e2e` e `visibility-rooms.e2e`.
+
+### Mudanças de comportamento (intencionais)
+
+- `live-access.test.ts`: o Fish, o Gemini e o ElevenLabs relayed passam a dar a chamada a qualquer pessoa entrada (a recusa de "chat-only" só existia para sessões locais); Azure e endpoint próprio seguem recusando quem não é admin.
+- `/api/auth/pair`, `/api/pair` e as rotas de pareamento: o modo servidor já as tinha em `off`; sem o tratador de `index.ts`, quem as chama cai direto no portão (4xx), em vez do 401 do tratador vazio.
+- `dmzbot status` deixa de imprimir "Address" e "Paired"; o `serve` deixa de imprimir código de pareamento; a ajuda perde `pair`, `devices`, `access`, `fleet` e `--tailscale`.
+- O descritor público não anuncia mais `emailSignIn` nem `emailApp` (o login por código do modo local saiu).
+
+### Coberturas que saíram sem reposição
+
+- Modelo de audiência por e-mail do modo local (visto só das rotinas visíveis, retirada de resultados de varredura com a mudança de audiência, bot restrito criado/copiado/importado, Chief de bot restrito, roster no prompt, `resetAudience`, `managedSections`): o modo servidor usa `PUT /access`.
+- Cancelamento do startup por SIGINT do `serve` sem `spawn`: só existia na versão com Tailscale; o `if (startupCancelled) throw new SetupCancelled()` continua no produto.
+- `headless/token.test.ts` agora usa um servidor de mentira no próprio teste; o passo 5 precisa de um teste contra os script tokens do identity.
+- O teste de recusa do CLI no servidor ("tells the CLI why there is no pairing code").
+
+### Fica para depois (achados fora do lote, com arquivo)
+
+- `server/request-auth.ts` (≈862-870, 922, 928-960): ramo do modo local inteiro e a opção `sessions`; 4b.
+- `server/live-access.ts:30`: `session.moveIn`, que nenhuma sessão mais define.
+- `server/index.ts` `cardAnswerRefusal`: caso `auth.trust === "service"`; 4b.4.
+- `server/cli-phone-setup.ts` e a etapa de celular do onboarding em `cli.ts`: sem celular nem pareamento, a etapa não leva a nada; passo 5 (`normalizePhoneOrigin` mora lá).
+- `server/app-settings/registry-window.ts:58`: entrada `remote.tailscale`; `electron/tailnet*`, `scripts/doctor.mjs` e `server/testing/desktop-parent.mjs`: desktop, passo 6.
+- `server/headless/host-doctor.ts:221`: texto manda usar `--tailscale`; passo 5.
+- `deploy/update-npm.sh`, `deploy/e2e/update-npm.sh`, `scripts/build-npm-package.mjs`: citam `serve --tailscale`; passo 5.3.
+- `config.ts` aceita `access: "tailscale"` lido de arquivo antigo (recusado pelo CLI).
+
+### Verificação
+
+- `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`: limpos em cada commit.
+- Catracas verdes: `admin-scope`, `fixture-mode` (4 entradas e `tailnet-listener.e2e` saíram de `STILL_LOCAL`), `late-body`, `index-route`, `file-size`, `tighten-ratchets`, `route-permission`, `layer-import`, `electron-import` (`tailnet.mjs` saiu da lista de `server/`), `ci-scope` (3 e2e novos em `RENDERER_TESTS_ELSEWHERE`). `vitest-shard-weights.json` não cita nenhum arquivo apagado.
+- Subagentes: três migraram testes de sessão e dois ajustaram os testes do CLI; nenhum tocou produto.
+
+### Reposições pedidas pelo Chefe (18/12)
+
+- `live-access`: sem mudança no servidor. `server/live-access.ts` é idêntico ao da main; `relayedLiveCallRefusal` (`live-access.ts:32-34`) já dava a chamada relayed (Fish, Gemini, ElevenLabs) a qualquer pessoa entrada, e só o teste trocou o registro local pelo gate do identity.
+- `bot-visibility.e2e` e `card-answerers.e2e`: cada caso aplicável ao servidor tem teste em `server/identity/` (`visibility-filters`, `visibility-rooms`, `routine-failure-author`, `automation-authorship`, `reaction-replies`, `search-access-change`, `per-person`, `card-answerers`). O caso das rotas escondidas como 404 agora inclui interrupt, read, tasks, respond, o respond da conversa e o PATCH do bot; o caso da sala que nunca se alarga confere a linha de auditoria `room.audience-reset`.
+- Não reafirmados no servidor: `display`, `profile` e `switch` do antigo "sends a member every bot without its audience list", os campos `sections` e `computerControl` da lista, e a rota `/api/search?threadId=` do caso das rotas escondidas. Não se aplicam: cartão que não nomeia ninguém e serviço local sem sessão (ambos do modo local).
+- `routine-failure-author.e2e` "tells a person once…": falha na VM por uma notificação `disk` (cota de disco), fora do lote; se o CI falhar também, o teste deve filtrar a notificação de disco.
+
+### Apagados depois da junção com o #146 (18/12), por dependerem do pareamento e da lista de e-mails
+
+- `server/headless/login.e2e.test.ts` (2 casos: `dmzbot login` contra o servidor do app com "Allow in the app", e contra um `serve` com a conta do dono): provavam o login do CLI e, em volta dele, `status`, `bots delete`/`pause`/`resume`, `threads list`/`archive`/`clear`, `computers start`, `whoami` e `logout`. Reposto em `server/identity/headless-cli-commands.e2e.test.ts` (token de script contra o servidor da fixture): `whoami`, `status`, `threads list/archive/unarchive/clear`, `bots delete --team` (com `--dry-run` e `--yes`) e `computers start`. **Achados para o passo 5:** (1) `bots pause`, `bots resume` e `stop --all` são recusados a um token (`/api/paused` exige `server.manage`, que `TOKEN_PERMISSIONS` exclui, também do dono); o teste prova a recusa; (2) um token não define o departamento de um bot (`section` é de admin); (3) `send` + `wait` contra o motor com roteiro dá `provider_error` na fixture com `scripted: true`, então a prova de `wait` fica em outros e2e.
+- `server/people-invite.test.ts` (5 casos): admin e membro entrando pela lista de e-mails e pelo código por e-mail, promoção na entrada seguinte, remoção que revoga cookies e tickets, e entrada de domínio (`@acme.test`). Equivalentes no servidor: convite e entrada em `identity/routes.e2e.test.ts` "lets an invited person create the account and enter" e `identity/authorization.e2e.test.ts` "a finance profile, from the first invite to the area added later"; sessões que acabam com a pessoa em `identity/routes.e2e.test.ts` "closes the stream of a session that ends…". Sem equivalente: entrada por domínio e por lista de e-mails (o recurso saiu na 8b).
+
 ## 3d: roteiro de automações e fecho dos commits temporários (18/12)
 
 - As asserções do painel de automação nunca rodaram no CI, porque o `automations-journey` estava fora das listas do ui-smoke (achado da exec-ci-telas). O painel mostra o nome quando ele existe (`src/components/AutomationPanel.tsx:57`), então a 3d afirma o horário e as instruções; a frase continua afirmada na linha da lista.
@@ -1366,6 +1442,10 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 ### 4b.0 depois do merge com o #109 (3d) e a 18-07 (18/12)
 
 A 3d tornou o modo servidor o padrão da fixture; `serverMode:false` e `--local-mode` passaram a ser o pedido explícito. Os 62 conflitos se resolveram partindo da versão da main (já passou no CI) e reaplicando só o que era da 4b.0. Saíram também `included-hosting-ui` (retirado na 2026-12-09-10; some o gancho `included-hosting-hooks.mjs` e suas duas linhas em `control-dmz.ts`), `workspace-backup-ui` e as cópias locais que a main só tinha marcado `serverMode:false`. A 18-07 já consertou o link estável do dono, a chave por cartão seguro e o nome/foto do perfil pelo bot: os casos viraram normais (`published-pages`, `app-settings`). Resta um achado: o Undo do nome pelo bot dá 409 (`registry-config.ts` lê o valor anterior da configuração do servidor, não do perfil da pessoa); `it.fails` em `app-settings`. A catraca passou a `STILL_LOCAL` 15 e `MIXED_LOCAL` 18. Os 7 mistos novos vêm da 3d, não da 4b.0: `delta-context`, `identity/authorization`, `identity/routes` (2), `identity/server-mode.e2e`, `registry-c2-start`, `routes/bot-memory`, `testing/fixture-default` (esta prova o padrão) e `scripts/control-dmz.test`.
+
+### Achado: a primeira mensagem descarta a engine adiantada que ainda não subiu (19/12)
+
+`server/drivers/claude.ts:885` fecha ("never used") uma engine adiantada que ainda não terminou de subir quando a primeira mensagem chega, e a mensagem inicia uma engine nova. No CI isso derrubou `first-message-prestart.e2e` (a engine lançada ~1,6 s antes da mensagem, com 800 ms de partida do fake). É desenho do produto, não regressão da retirada (a main passa); o teste espera 3 s depois de "landed". Se se quiser aproveitar uma engine ainda subindo, é outra mudança.
 
 ## CI dos testes de tela (18/12, exec-ci-telas)
 

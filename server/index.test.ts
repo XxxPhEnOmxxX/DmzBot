@@ -916,4 +916,10 @@ describe("harness HTTP API", () => {
       await api("PATCH", "/api/config", { threadTitles: { model: null, followUp: false } });
     }
   });
+
+  it("has no fleet: the status carries no fleet field and /api/fleet is refused", async () => {
+    expect((await api("GET", "/api/config")).body).not.toHaveProperty("fleet");
+    expect((await api("GET", "/api/fleet")).status).toBe(404);
+    expect((await api("POST", "/api/fleet/workspaces", { slug: "acme", admins: ["a@b.test"] })).status).toBe(404);
+  });
 });

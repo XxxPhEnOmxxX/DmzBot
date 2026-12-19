@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { createIdentityGate, createSession } from "./identity/sessions.ts";
 import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { personKey, personKeyOf } from "./person-key.ts";
-import { SessionRegistry } from "./sessions.ts";
 
 describe("the key of a person of server mode", () => {
   const signedIn = (db: ReturnType<typeof temporaryIdentity>["db"], person: ReturnType<typeof activePerson>) => {
@@ -41,24 +37,5 @@ describe("the key of a person of server mode", () => {
     const byEmail = personKey({ id: "", email: "me@acme.test" });
     expect(personKey({ id: "s1", email: "me@acme.test", userId: "person-1" })).toBe(byEmail);
     expect(byEmail).not.toBe(personKeyOf("person-1"));
-  });
-
-  it("is never turned on by local mode's sessions file or by what a sign-in is issued with", () => {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-person-key-"));
-    const file = join(dir, "sessions.json"), token = "dmz_sess_synthetic-token-for-the-test", now = Date.now();
-    writeFileSync(file, JSON.stringify({ version: 1, sessions: [{
-      id: "s1", tokenHash: createHash("sha256").update(token).digest("hex"), label: "laptop", scopes: ["client"],
-      createdAt: now, lastSeenAt: now, expiresAt: now + 60_000, userId: "person-1", email: "me@acme.test", identityPerson: true,
-    }] }));
-    const registry = new SessionRegistry({ file, emailScopes: () => ["client"] });
-    const stored = registry.authenticate(token)!;
-    const input = { label: "phone", scopes: ["client" as const], email: "me@acme.test", userId: "person-1", identityPerson: true };
-    const issued = registry.issue(input);
-    for (const session of [stored, registry.authenticate(issued.token)!]) {
-      expect(session).not.toHaveProperty("identityPerson");
-      expect(personKey(session)).toBe(personKey({ id: "", email: "me@acme.test" }));
-    }
-    registry.close();
-    rmSync(dir, { recursive: true, force: true });
   });
 });

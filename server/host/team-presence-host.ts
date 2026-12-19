@@ -11,7 +11,7 @@ import type { VisibleSet, Viewer } from "../bot-visibility.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
-import type { SessionRecord } from "../sessions.ts";
+import type { SessionRecord } from "../identity/session-record.ts";
 import type { EventWriter } from "../routes/event-feed.ts";
 import type { Store } from "../store.ts";
 import { createTeamPresence, realClock, type PresenceClock, type PresenceEvent } from "../team-presence.ts";

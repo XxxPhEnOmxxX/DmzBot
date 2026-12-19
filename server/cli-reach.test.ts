@@ -50,7 +50,7 @@ describe("the Reach line", () => {
     ]);
     expect(reachLines("public-url", "https://bots.example.com", 8799, "dmzbot", { ok: false, kind: "other-server" })[0]).toContain("answers as a different server");
     expect(reachLines("lan", "http://192.168.1.20:8799", 8799, "dmzbot")).toEqual(["Reach    http://192.168.1.20:8799   this network only, not encrypted"]);
-    expect(reachLines("tailscale", "https://mini.tail1234.ts.net", 8799, "dmzbot", { ok: true, at: Date.parse("2026-11-07T11:04:00") })[0]).toMatch(/✓ answers as this server \(.+\) · your tailnet$/);
+    expect(reachLines("public-url", "https://bots.example.com", 8799, "dmzbot", { ok: true, at: Date.parse("2026-11-07T11:04:00") })[0]).toMatch(/✓ answers as this server \(.+\)$/);
   });
 
   it("waits a while for a tunnel or certificate, then gives up on its budget", async () => {
