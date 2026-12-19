@@ -84,7 +84,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   // macOS-only.
   { file: "server/browser/chrome/resolve.ts", match: 'spawnSync("osascript"', why: "macOS AppleScript probe" },
   { file: "server/engine-standalone.ts", match: 'execFile("/usr/bin/codesign"', why: "macOS code signing" },
-  { file: "server/headless/saved-servers.ts", match: 'spawnSync("/usr/bin/security"', why: "macOS keychain" },
   { file: "electron/build-speech-helper.mjs", match: '"swiftc"', why: "macOS build tool, not shipped runtime" },
   { file: "electron/build-speech-helper.mjs", match: '"lipo"', why: "macOS build tool, not shipped runtime" },
   { file: "electron/build-speech-helper.mjs", match: '"codesign"', why: "macOS build tool, not shipped runtime" },
@@ -102,7 +101,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "server/drivers/device-auth.ts", match: "private exec(args", why: "method declaration; its body spawns via procs.ts spawnCli, which hides on Windows" },
   { file: "server/github/gh-cli.ts", match: "spawn(file: string", why: "interface declaration, not a call" },
   { file: "server/github/gh-cli.ts", match: "spawn(file, args, env) {", why: "adapter method definition; its body sets windowsHide" },
-  { file: "server/headless/prompt.ts", match: 'spawn(command, args, { stdio: "ignore", detached: true }', why: "deliberately detached + unref'd browser opener; Windows' opener rundll32 is GUI-subsystem" },
   { file: "server/env-path.ts", match: 'spawn(shell, ["-l", "-i", "-c"', why: "POSIX login-shell PATH probe ($SHELL), deliberately detached: an interactive shell takes the terminal's foreground" },
   { file: "server/vps-ssh.ts", match: 'execFile("ssh"', why: "needs a ControlMaster config, and prepareVpsSsh returns configPath null on win32, so ensureVpsSshMaster returns before this" },
   { file: "server/mcp-bridge.ts", match: "shell: false, windowsHide, env, stdio", why: "consoleChild selects windowsHide at the bridge caller" },

@@ -116,8 +116,6 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/github/gh-cli.ts": [{ calls: { spawn: 3, execFile: 1 }, held: "server", why: "the server's gh" }],
   "server/group-exec.ts": [{ calls: { execFile: 1, spawn: 1 }, held: "server", why: "the group runner the server's own programs use" }],
   "server/headless/host-doctor.ts": [{ calls: { execFile: 1 }, held: "server", why: "the headless doctor" }],
-  "server/headless/prompt.ts": [{ calls: { spawn: 1 }, held: "server", why: "opens a page for the CLI" }],
-  "server/headless/saved-servers.ts": [{ calls: { spawnSync: 1 }, held: "server", why: "the macOS keychain" }],
   "server/host/bitwarden-cli.ts": [{ calls: { execFile: 1 }, held: "server", why: "the Bitwarden CLI" }],
   "server/host/conversation-folder-cleanup.ts": [{ calls: { execFile: 3 }, held: "server", why: "removes a conversation's folder" }],
   "server/live-codex.ts": [{ calls: { spawnCli: 1 }, held: "server", why: "live voice, only on the local computer (live-access.ts)" }],

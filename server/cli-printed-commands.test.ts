@@ -26,7 +26,7 @@ describe("printed commands", () => {
   });
 
   it("says nothing of the commands that are gone", () => {
-    expect(usage()).not.toMatch(/dmzbot (setup|start|service|account|pair)\b|--lan|--domain|--no-pair|--no-open|--local/);
+    expect(usage()).not.toMatch(/dmzbot (setup|start|service|account|pair|login|logout|servers|use|connect|token)\b|--lan|--domain|--no-pair|--no-open|--local/);
   });
 
   it("says how to run the CLI without sending anyone to npm, which does not carry DmzBot", () => {
