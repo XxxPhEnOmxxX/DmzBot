@@ -22,8 +22,7 @@ const ALL = ["macos-latest", "ubuntu-latest", "windows-latest"];
 const PR = ["ubuntu-latest", "windows-latest"];
 const LINUX = ["ubuntu-latest"];
 const MAIN = ["ubuntu-latest", "windows-latest"];
-const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "browser-driver", "bot-box"];
-const DESKTOP_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box"];
+const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity", "browser-driver", "bot-box"];
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -68,12 +67,13 @@ function outputs(text: string) {
   }));
 }
 
-const packaged = (oses: string[]) => oses.filter((os) => os !== "macos-latest");
+/** The packaged server smoke runs on Linux alone: the server mode and its bot box only come up there. */
+const packaged = (_oses: string[]) => ["ubuntu-latest"];
 const everything = (oses: string[]) => ({ jobs: SELECTABLE_JOBS, vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: build ? ["build"] : [], vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
-/** What a push to main and a merge group run: Linux's and Windows' shards, the macOS smokes and the short Linux checks. */
-const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity"];
-const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: MAIN, vitest_matrix: vitestMatrix(MAIN) });
+/** What a push to main and a merge group run: Linux's and Windows' shards and the short Linux checks. */
+const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity"];
+const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(MAIN) });
 
 describe("vitest matrix", () => {
   it("gives Linux twelve shards, Windows eight and macOS five, and only Linux every e2e file", () => {
@@ -189,14 +189,13 @@ describe("CI path scope", () => {
     expect(selectCiScope([file])).toEqual({ areas: ["server"], checks: checks("server") });
   });
 
-  it.each([["electron/cua.mjs"], ["electron/shared-computer-access.mjs"], ["electron/capabilities.cjs"], ["electron/screen-status.mjs"]])(
-    "runs the Windows computer-control smokes too for %j, which they start as the installed app does", (file) => {
-      expect(selectCiScope([file])).toEqual({ areas: ["windows-computer-control"], checks: checks("server", "windows-computer-control") });
-      expect(selectCiScope([file]).checks).toContain("windows-cua");
+  it.each([["electron/cua.mjs"], ["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["rail.html"]])(
+    "treats %j, which no area names any more, as a change that can affect anything", (file) => {
+      expect(selectCiScope([file])).toEqual(FULL_SCOPE);
     });
 
-  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"]])("runs the server's checks and the Linux package for the desktop's %j", (file) => {
-    expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: [...checks("server"), "package-linux"].sort() });
+  it("runs the renderer's checks for the web app's own page", () => {
+    expect(selectCiScope(["index.html"])).toEqual({ areas: ["web"], checks: ["build", "ui-smoke", "web-tests"] });
   });
 
   it("runs nothing beyond static, which validates them, for the announcements file, its schema and pictures", () => {
@@ -233,31 +232,26 @@ describe("CI path scope", () => {
 });
 
 describe("CI outputs", () => {
-  it("runs a renderer change's tests on two Linux shards, with the Electron node tests", () => {
+  it("runs a renderer change's tests on two Linux shards, with the node tests", () => {
     const out = ciOutputs(selectCiScope(["src/App.tsx"]), PR);
-    expect(out).toMatchObject({ jobs: ["build", "vitest", "ui-smoke"], vitest_os: PR, packaged_server_os: PR });
+    expect(out).toMatchObject({ jobs: ["build", "vitest", "ui-smoke"], vitest_os: PR, packaged_server_os: LINUX });
     expect(out.vitest_matrix.include).toEqual([1, 2].map((shard) => ({
       os: "ubuntu-latest", part: `renderer tests ${shard}/2`, shard, shards: 2,
       files: VITEST_SUBSETS["web-tests"].files.join(" "), skip: "", e2e: "all", node_tests: shard === 1, workers: 4,
     })));
-    expect(VITEST_SUBSETS["web-tests"].files.slice(0, 3)).toEqual(["src/", "scripts/", "electron/"]);
+    expect(VITEST_SUBSETS["web-tests"].files.slice(0, 2)).toEqual(["src/", "scripts/"]);
+    expect(Object.values(VITEST_SUBSETS).flatMap((subset) => subset.files).filter((file) => file.startsWith("electron/"))).toEqual([]);
   });
 
   it("runs a server change's tests on Linux and Windows, and its other checks", () => {
-    expect(ciOutputs(selectCiScope(["server/index.ts"]), PR)).toEqual({ jobs: SERVER_JOBS, vitest_os: PR, packaged_server_os: PR, vitest_matrix: vitestMatrix(PR) });
+    expect(ciOutputs(selectCiScope(["server/index.ts"]), PR)).toEqual({ jobs: SERVER_JOBS, vitest_os: PR, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(PR) });
   });
 
-  it("runs the locale tests in their own shards, with the Electron node tests, when no full Linux run covers them", () => {
+  it("runs the locale tests in their own shards, with the node tests, when no full Linux run covers them", () => {
     const out = ciOutputs(selectCiScope(["src/locales/pt-br.json"]), PR);
     expect(out.jobs).toEqual(["build", "vitest"]);
     expect(VITEST_SUBSETS["locale-tests"].files).toEqual([
       "src/",
-      "electron/cua-launch.test.mjs",
-      "electron/cua-watch-restart.test.mjs",
-      "electron/cua-windows-isolation.test.mjs",
-      "electron/menu.test.mjs",
-      "electron/phone-key-credential.test.mjs",
-      "electron/updater.test.mjs",
       "scripts/generate-locale.test.mjs",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
@@ -330,22 +324,25 @@ describe("CI outputs", () => {
     expect(new Set(windows.map((entry: { os: string }) => entry.os))).toEqual(new Set(["macos-latest", "windows-latest"]));
   });
 
-  it("runs Linux's and Windows' every shard, the macOS smokes and the short Linux checks for main", () => {
+  it("runs Linux's and Windows' every shard and the short Linux checks for main", () => {
     const out = ciOutputs(MAIN_SCOPE, MAIN);
     expect(out).toEqual(mainLane());
     expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual([...Array(12).fill("ubuntu-latest"), ...Array(8).fill("windows-latest")]);
-    expect(out.packaged_server_os).toEqual(MAIN);
-    for (const job of ["windows-cua", "package-linux", "browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
+    expect(out.packaged_server_os).toEqual(LINUX);
+    for (const job of ["browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
     expect(MAIN_SCOPE.checks.every((check) => FULL_SCOPE.checks.includes(check))).toBe(true);
+  });
+
+  it("has no Linux package and no Windows computer-control job", () => {
+    expect(SELECTABLE_JOBS.filter((job) => job === "package-linux" || job === "windows-cua")).toEqual([]);
   });
 
   it("leaves every Windows job out where the run's platforms leave Windows out", () => {
     const out = ciOutputs(FULL_SCOPE, LINUX);
-    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "windows-cua"));
+    expect(out.jobs).toEqual(SELECTABLE_JOBS);
     expect(out.vitest_matrix).toEqual(vitestMatrix(LINUX));
     expect(out.packaged_server_os).toEqual(LINUX);
     expect(out.vitest_os).toEqual(LINUX);
-    expect(ciOutputs(FULL_SCOPE, WINDOWS_OS).jobs).toContain("windows-cua");
     expect(LINUX_OS).toEqual(LINUX);
     expect(WINDOWS_OS).toEqual(PR);
   });
@@ -375,13 +372,13 @@ describe("the Linux work in the static job, on a Boat VM", () => {
     expect(out.vitest_os).toEqual(LINUX);
   });
 
-  it("keeps the Windows shards and packaged server as jobs", () => {
+  it("keeps the Windows shards as a job, and the packaged server only on Linux", () => {
     const out = moveLinuxIntoStatic(ciOutputs(FULL_SCOPE, PR));
-    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "behavior-evals"));
+    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "behavior-evals" && job !== "packaged-server"));
     expect(out.vitest_matrix).toEqual(vitestMatrix(["windows-latest"]));
-    expect(out.packaged_server_os).toEqual(["windows-latest"]);
+    expect(out.packaged_server_os).toEqual(LINUX);
     expect(out.linux_lanes).toEqual({ vitest: linuxShards, evals: true, packaged_server: true });
-    expect(moveLinuxIntoStatic(ciOutputs(MAIN_SCOPE, MAIN)).jobs).toEqual(MAIN_JOBS.filter((job) => job !== "behavior-evals"));
+    expect(moveLinuxIntoStatic(ciOutputs(MAIN_SCOPE, MAIN)).jobs).toEqual(MAIN_JOBS.filter((job) => job !== "behavior-evals" && job !== "packaged-server"));
   });
 
   it("runs a docs or translation change's subset there, and nothing when nothing is selected", () => {
@@ -421,12 +418,12 @@ describe("Windows on a pull request", () => {
   });
 
   it.each([
-    "build/installer.nsh", "electron-builder.yml", "scripts/build-cua-win.mjs", "electron/cua-windows-isolation.mjs",
+    "build/installer.nsh", "scripts/build-cua-win.mjs", "electron/cua-windows-isolation.mjs",
     "scripts/smoke-cua-win-embedded.mjs", "server/win32-paths.ts", "server/shell/windows.ts", "server/foo.win32.test.ts",
     "pnpm-lock.yaml", "pnpm-workspace.yaml", ".gitattributes", "vite.config.ts",
     "third_party/browser/agent-browser-windows-stdio.patch", ".github/workflows/ci.yml", "scripts/ci-scope.mjs",
     "scripts/testing/host-e2e.ts", "scripts/testing/vitest-shard-weights.json", "server/testing/host-timeout.ts",
-    "scripts/bundle-server.mjs", "scripts/smoke-packaged-server.mjs", "scripts/after-pack.mjs", ...Object.keys(HOST_E2E),
+    "scripts/bundle-server.mjs", ...Object.keys(HOST_E2E),
   ])("runs for %s", (file) => {
     expect(reason(["src/App.tsx", file])).toBe(file);
   });
@@ -434,7 +431,8 @@ describe("Windows on a pull request", () => {
   it.each([
     "server/index.ts", "src/components/WindowFrame.tsx", "server/darwin.ts", "server/twin.ts", "scripts/verify-sidebar.ts",
     "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
-    // The desktop app's other code, a workflow the Windows jobs do not run, the macOS smokes and a package.json alone.
+    // Code no Windows job runs, a workflow the Windows jobs never ran and a package.json alone.
+    "electron/cua.mjs", "electron-builder.yml", "scripts/smoke-packaged-server.mjs", "scripts/after-pack.mjs",
     "electron/main.mjs", "electron/chrome-rail.d.mts", ".github/workflows/package-win.yml", "scripts/smoke-approval-modes.cjs",
     "scripts/ci-import-graph.mjs", "package.json",
   ])("waits for main for %s alone", (file) => {
@@ -474,14 +472,9 @@ describe("Windows on a pull request", () => {
     ])).toBeNull();
   });
 
-  it("runs for the Electron modules that start computer control, which the Windows CUA smoke runs", () => {
-    expect(reason(["electron/cua.mjs"])).toBe("electron/cua.mjs");
-    expect(reason(["electron/paced-typing.mjs"])).toBe("electron/paced-typing.mjs");
-  });
-
   it("reads the lines only when no label or path decided, and runs Windows when they cannot be read", () => {
     const unread = () => { throw new Error("diff too large"); };
-    expect(windowsReason({ files: ["electron-builder.yml"], lines: unread })).toBe("electron-builder.yml");
+    expect(windowsReason({ files: ["pnpm-lock.yaml"], lines: unread })).toBe("pnpm-lock.yaml");
     expect(windowsReason({ files: ["server/index.ts"], lines: unread })).toBe("a change whose lines could not be read (diff too large)");
   });
 });
@@ -533,8 +526,8 @@ function importClosure(entries: string[]) {
 }
 
 describe("the repository's import graph", () => {
-  it("lists every renderer file the server, Electron, evals, the workers or the macOS frame smoke load", () => {
-    const frameSmoke = readFileSync(join(ROOT, "scripts/smoke-app-frames.mjs"), "utf8");
+  it("lists every renderer file the server, Electron, evals, the workers or the sealed app frame test load", () => {
+    const frameSmoke = readFileSync(join(ROOT, "scripts/testing/app-frame-sealed-ui.e2e.test.ts"), "utf8");
     expect(frameSmoke).toContain('resolveDir: join(ROOT, "src/components/app")');
     expect(frameSmoke).toContain("from \\\"./app-frame-host.ts\\\"");
     const runtime = ["server", "shared", "packages", "electron", "evals"]
@@ -548,7 +541,7 @@ describe("the repository's import graph", () => {
   });
 
   it("runs every test outside the renderer that reads a translation other than English with the locale tests", () => {
-    const files = ["server", "shared", "packages", "electron", "evals", "scripts"]
+    const files = ["server", "shared", "packages", "evals", "scripts"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       // The selection names the catalogs without reading them.
       .filter((file) => !/[/\\]ci-scope\.(?:mjs|test\.ts)$/.test(file));
@@ -564,7 +557,6 @@ describe("the repository's import graph", () => {
       .map((file) => relative(ROOT, file).split("\\").join("/"));
     expect(affected).toContain("scripts/generate-locale.test.mjs");
     expect(affected).toContain("server/host/brief-words.test.ts");
-    // The Electron node tests, which compare their own copy of some strings with every catalog, run on the locale tests' first shard.
     expect(affected.filter((file) => !VITEST_SUBSETS["locale-tests"].files.some((filter) => file.includes(filter)))).toEqual([]);
   });
 
@@ -611,17 +603,9 @@ describe("jobs that load only part of the server", () => {
     expect(reached("server/index.ts")).toEqual(["behavior-evals"]);
     const scope = selectCiScope(["server/index.ts"], { reach });
     expect(scope.checks).not.toContain("browser-driver");
-    for (const job of ["build", "linux-tests", "packaged-server", "electron-smokes", "ui-smoke", "behavior-evals"]) {
+    for (const job of ["build", "linux-tests", "packaged-server", "ui-smoke", "behavior-evals"]) {
       expect(scope.checks, job).toContain(job);
     }
-  });
-
-  it("builds the Linux package for the desktop app, its packaging and full-ci, not for a server change alone", () => {
-    const packages = (...files: string[]) => selectCiScope(files, { reach }).checks.includes("package-linux");
-    for (const file of ["server/index.ts", "shared/activity.ts", "deploy/install.sh", "Dockerfile", "src/App.tsx"]) expect(packages(file), file).toBe(false);
-    for (const file of ["electron/main.cjs", "electron/cua.cjs", "build/icon.png", "electron-builder.yml", "pnpm-lock.yaml", "scripts/bundle-server.mjs", "scripts/verify-linux-package.mjs", ".github/workflows/ci.yml"]) expect(packages(file), file).toBe(true);
-    expect(packages("server/index.ts", "electron/main.cjs")).toBe(true);
-    expect(FULL_SCOPE.checks).toContain("package-linux");
   });
 
   it("runs behavior evals for a file only its typecheck reads, through a type-only import", () => {
@@ -1045,8 +1029,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     return { output: outputs(readFileSync(outputPath, "utf8")), stdout, stderr };
   }
 
-  const serverJobs = (oses: string[]) => ({ jobs: SERVER_JOBS, vitest_os: oses, packaged_server_os: oses, vitest_matrix: vitestMatrix(oses, { lane: "pr" }) });
-  const desktopJobs = (oses: string[]) => ({ ...serverJobs(oses), jobs: DESKTOP_JOBS });
+  const serverJobs = (oses: string[]) => ({ jobs: SERVER_JOBS, vitest_os: oses, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(oses, { lane: "pr" }) });
 
   it("runs the Windows jobs for a changed line that names Windows, and says why", async () => {
     const { directory, payload } = serverChange('if (process.platform === "win32") quote();\n');
@@ -1064,9 +1047,9 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     expect(stderr).toBe("");
   });
 
-  it("runs the Windows jobs for the desktop app's installer", async () => {
-    const { directory, payload } = serverChange("app\n", "electron-builder.yml");
-    expect((await runPullRequest(directory, payload)).output).toEqual(desktopJobs(PR));
+  it("runs the Windows jobs for a path that names Windows", async () => {
+    const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
+    expect((await runPullRequest(directory, payload)).output).toEqual(serverJobs(PR));
   });
 
   it("runs the Windows jobs for the label the pull request has now, so a re-run after labelling runs them", async () => {
@@ -1161,10 +1144,10 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     const off = { DMZ_CI_WINDOWS: "off" };
 
     it("runs a change that can break Windows on Linux only, and says to verify Windows locally and why", async () => {
-      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
       const { output, stdout, stderr } = await runPullRequest(directory, payload, off);
-      expect(output).toEqual(desktopJobs(LINUX));
-      expect(stdout).toContain("CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (electron-builder.yml)");
+      expect(output).toEqual(serverJobs(LINUX));
+      expect(stdout).toContain("CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (server/win32-paths.ts)");
       expect(stderr).toBe("");
     });
 
@@ -1182,7 +1165,6 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
         const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
         const { scope, oses } = withoutWindows(FULL_SCOPE, PR);
         expect(output).toEqual(ciOutputs(scope, oses));
-        expect(output.jobs).not.toContain("windows-cua");
         expect(output.vitest_os).toEqual(LINUX);
         expect(stdout).toContain(`verify Windows locally (the "${FULL_CI_LABEL}" label)`);
       } finally {
@@ -1191,20 +1173,20 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     });
 
     it("tells a draft that can break Windows to verify it locally before it is marked ready", async () => {
-      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
       const api = await fakeLabelsApi([], 200, true);
       try {
         const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
         expect(output).toEqual({ ...ciOutputs(DRAFT_SCOPE, LINUX), draft: true });
-        expect(stdout).toContain("verify Windows locally (electron-builder.yml)");
+        expect(stdout).toContain("verify Windows locally (server/win32-paths.ts)");
       } finally {
         await api.close();
       }
     });
 
     it("keeps the Windows jobs while the variable is on", async () => {
-      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
-      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(desktopJobs(PR));
+      const { directory, payload } = serverChange("app\n", "server/win32-paths.ts");
+      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(serverJobs(PR));
     });
   });
 });
@@ -1212,12 +1194,12 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
 describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
   // A private repository on GitHub Free pays a macOS minute about ten times a Linux one (docs/ci.md), so ci.yml passes
   // the CI_MACOS repository variable, "off" unless it is set, and ci-scope then selects no macOS job.
-  it("drops the macOS smokes and the macOS shards from a scope", () => {
-    expect(MACOS_CHECKS).toEqual(["electron-smokes"]);
+  it("drops the macOS shards from a scope", () => {
+    expect(MACOS_CHECKS).toEqual([]);
     const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
-    expect(scope).toEqual({ areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "electron-smokes") });
+    expect(scope).toEqual(FULL_SCOPE);
     expect(oses).toEqual(PR);
-    expect(withoutMacos(MAIN_SCOPE, MAIN)).toEqual({ scope: { ...MAIN_SCOPE, checks: MAIN_SCOPE.checks.filter((check) => check !== "electron-smokes") }, oses: MAIN });
+    expect(withoutMacos(MAIN_SCOPE, MAIN)).toEqual({ scope: MAIN_SCOPE, oses: MAIN });
   });
 
   it.each(["schedule", "workflow_dispatch"])("runs the full lane on Linux and Windows only for %s", (event) => {
@@ -1225,12 +1207,11 @@ describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
     const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off" });
     const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
     expect(output).toEqual(ciOutputs(scope, oses));
-    expect(output.jobs).not.toContain("electron-smokes");
     expect(output.vitest_os).toEqual(PR);
     expect(output.vitest_matrix.include.some((entry: { os: string }) => entry.os === "macos-latest")).toBe(false);
   });
 
-  it("leaves the macOS smokes out of a server pull request", () => {
+  it("keeps a server pull request on Linux", () => {
     const source = "server/original.ts";
     const { directory, git, base } = fixture(source);
     git("rm", "--quiet", "--", source);
@@ -1238,7 +1219,7 @@ describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
     const { output, stderr } = run(directory, "pull_request", {
       pull_request: { base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } },
     }, { DMZ_CI_MACOS: "off" });
-    expect(output).toEqual({ jobs: SERVER_JOBS.filter((job) => job !== "electron-smokes"), vitest_os: LINUX, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(LINUX) });
+    expect(output).toEqual({ jobs: SERVER_JOBS, vitest_os: LINUX, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(LINUX) });
     expect(stderr).toBe("");
   });
 
@@ -1249,10 +1230,10 @@ describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
 });
 
 describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
-  it("drops the Windows CUA smoke and the Windows platform from a scope", () => {
-    expect(WINDOWS_CHECKS).toEqual(["windows-cua"]);
+  it("drops the Windows platform from a scope", () => {
+    expect(WINDOWS_CHECKS).toEqual([]);
     expect(withoutWindows(FULL_SCOPE, ALL)).toEqual({
-      scope: { areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "windows-cua") },
+      scope: FULL_SCOPE,
       oses: ["macos-latest", "ubuntu-latest"],
     });
   });
@@ -1263,8 +1244,6 @@ describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
     const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off", DMZ_CI_WINDOWS: "off" });
     expect(output.vitest_os).toEqual(LINUX);
     expect(output.packaged_server_os).toEqual(LINUX);
-    expect(output.jobs).not.toContain("windows-cua");
-    expect(output.jobs).not.toContain("electron-smokes");
     expect(output.vitest_matrix.include.every((entry: { os: string }) => entry.os === "ubuntu-latest")).toBe(true);
   });
 });

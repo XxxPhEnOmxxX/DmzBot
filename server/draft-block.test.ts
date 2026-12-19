@@ -1,13 +1,13 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 
+import { ownerTestSession } from "./testing/session.ts";
 import { createAgentCard, type AgentCardStore } from "./chat-widgets.ts";
 import { createDraftBlockRoutes, type DraftBlockRouteDeps } from "./draft-block.ts";
-import type { RequestAuth } from "./request-auth.ts";
 import type { RouteContext } from "./routes/table.ts";
 import type { Message } from "./store.ts";
 
-const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const auth = ownerTestSession();
 const bot = { id: "b1", name: "Writer", color: "blue" as const };
 
 function memoryStore(): AgentCardStore & { rows: Message[] } {

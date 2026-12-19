@@ -10,9 +10,10 @@ import { json, readBody } from "../harness/http.ts";
 import { VaultStore } from "../vault-store.ts";
 import { ONE_PASSWORD_MALFORMED, ONE_PASSWORD_NO_VAULTS, ONE_PASSWORD_REFUSED, OnePasswordLogins, sdkOnePasswordClient } from "../onepassword.ts";
 import { fakeOnePasswordSdk } from "../testing/fake-onepassword.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createLoginRoutes, LOGIN_ERRORS } from "./logins.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const PASSWORD = "fake-Settings-pass-1";
 const NEW_PASSWORD = "fake-Settings-pass-2";
@@ -43,7 +44,7 @@ async function serve() {
   const answers: string[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
   });
   servers.push(server);
@@ -60,11 +61,11 @@ async function serve() {
 
 describe("Settings → Logins routes", () => {
   it("are for admins only", () => {
-    for (const method of ["GET", "POST"]) expect(requiredScope(method, "/api/logins")).toBe("admin");
-    for (const method of ["PATCH", "DELETE"]) expect(requiredScope(method, "/api/logins/abc")).toBe("admin");
-    expect(requiredScope("PATCH", "/api/logins/1password/vaults/v1")).toBe("admin");
-    expect(requiredScope("PATCH", "/api/logins/1password/items/v1/i1")).toBe("admin");
-    expect(requiredScope("PUT", "/api/logins/1password/items")).toBe("admin");
+    for (const method of ["GET", "POST"]) expect(routeRule(method, "/api/logins")).toBe("connectors.manage");
+    for (const method of ["PATCH", "DELETE"]) expect(routeRule(method, "/api/logins/abc")).toBe("connectors.manage");
+    expect(routeRule("PATCH", "/api/logins/1password/vaults/v1")).toBe("connectors.manage");
+    expect(routeRule("PATCH", "/api/logins/1password/items/v1/i1")).toBe("connectors.manage");
+    expect(routeRule("PUT", "/api/logins/1password/items")).toBe("connectors.manage");
   });
 
   it("add, list, change and delete a login, and never return its password or 2FA key", async () => {

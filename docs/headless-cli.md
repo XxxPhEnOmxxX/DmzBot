@@ -146,7 +146,7 @@ one of its conversations.
 | `bots`, `channels`, `models` | Your bots and what each is doing, your rooms, the engines and the models each offers. |
 | `bots get BOT` | One bot: its team, state, computer, model, approvals and conversations. |
 | `bots delete BOTS` | Deletes bots with their conversations (below). The DmzBot bot and a busy bot are refused. |
-| `bots pause BOTS`, `bots resume BOTS` | Pauses bots: their work stops and nothing new starts, across restarts, until resumed. `--team` pauses the team itself, so bots added to it later are paused too; `--all` pauses every bot. |
+| `bots pause BOTS`, `bots resume BOTS` | Pauses bots: their work stops and nothing new starts, across restarts, until resumed. `--team` pauses the team itself, so bots added to it later are paused too; `--all` pauses every bot. Inside the server container only, with `--as EMAIL` (a person who holds `server.manage`), like `stop --all`. |
 | `stop BOTS` (or `bots stop`) | Stops the work these bots are doing now, and pauses nothing: a new message or routine starts them again. |
 | `threads list BOT`, `threads clear BOT`, `threads delete BOT THREAD…` | A bot's conversations; `clear` deletes all of them and the bot starts one new, empty one. A conversation that is working is kept. |
 | `threads archive BOT THREAD…`, `threads unarchive BOT THREAD…` | Archives conversations by id, as the app's Archive does, or brings them back. `threads list` marks archived ones. |

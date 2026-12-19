@@ -9,21 +9,16 @@ import { CODE, importGraph } from "./ci-import-graph.mjs";
 // name the vitest job's parts: "linux-tests", "host-tests" (Windows, and macOS
 // where the event runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
-  "build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "cloudflared-linux-arm64",
-  "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box",
-];
-
-// The server imports Electron and renderer modules, and the macOS smokes run
-// the packaged server inside Electron, so a server change and a desktop change
-// can affect the same checks, except the Linux package: building the installer
-// takes longer than any shard, so a server change leaves it to full-ci and the
-// full lane.
-const SERVER_CHECKS = [
-  "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
+  "build", "vitest", "behavior-evals", "packaged-server", "cloudflared-linux-arm64",
   "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
-const DESKTOP_CHECKS = [...SERVER_CHECKS, "package-linux"];
-const EVERY_CHECK = [...DESKTOP_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
+
+// What a server change can affect.
+const SERVER_CHECKS = [
+  "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server",
+  "ui-smoke", "browser-identity", "browser-driver", "bot-box",
+];
+const EVERY_CHECK = [...SERVER_CHECKS, "cloudflared-linux-arm64"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -36,16 +31,13 @@ export const AREA_CHECKS = {
   // A test runs in the shards and in any job that names it (JOB_TESTS), nowhere else: no other code loads a test file.
   "script-tests": ["linux-tests", "host-tests"],
   server: SERVER_CHECKS,
-  desktop: DESKTOP_CHECKS,
-  // The Windows CUA job starts these the way the installed app does, then lends the PC's screen through them.
-  "windows-computer-control": [...DESKTOP_CHECKS, "windows-cua"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],
   everything: EVERY_CHECK,
 };
 
-/** Tests outside src/, scripts/ and electron/ that load a renderer file (beyond SRC_OUTSIDE_RENDERER) or read one by its
+/** Tests outside src/ and scripts/ that load a renderer file (beyond SRC_OUTSIDE_RENDERER) or read one by its
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/places.test.ts",
@@ -143,8 +135,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
 /** The vitest files a pull request runs on Linux when it runs no full Linux
  * shards, as vitest filters. Locale tests: every test that reads a translation
  * other than English (the renderer's files take about nine minutes in one
- * process), with the Electron node tests, which compare their own copy of some
- * strings with every catalog, and the server's tests of its lines in other
+ * process), with the node tests, and the server's tests of its lines in other
  * languages (they load server/server-line-packs.ts). Docs tests: every test that
  * reads the docs. */
 export const VITEST_SUBSETS = {
@@ -152,12 +143,6 @@ export const VITEST_SUBSETS = {
     part: "locale tests",
     files: [
       "src/",
-      "electron/cua-launch.test.mjs",
-      "electron/cua-watch-restart.test.mjs",
-      "electron/cua-windows-isolation.test.mjs",
-      "electron/menu.test.mjs",
-      "electron/phone-key-credential.test.mjs",
-      "electron/updater.test.mjs",
       "scripts/generate-locale.test.mjs",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
@@ -206,16 +191,14 @@ export const VITEST_SUBSETS = {
     part: "renderer tests",
     files: [
       "src/",
-      // Tests under scripts/ and electron/: about a minute on Linux in all, and some read the renderer's files.
+      // Tests under scripts/: about a minute on Linux in all, and some read the renderer's files.
       "scripts/",
-      "electron/",
       // Tests elsewhere that load a renderer file or read one (ci-scope.test.ts holds this list to the repository).
       ...RENDERER_TESTS_ELSEWHERE,
       // The journeys in a real browser against a vite build (server/*.ui.e2e.test.ts); they skip unless a browser is named.
       ".ui.e2e.test.",
     ],
     shards: 2,
-    // The Electron node tests read the renderer's notices and catalogs.
     nodeTests: true,
   },
   "docs-tests": {
@@ -227,7 +210,7 @@ export const VITEST_SUBSETS = {
 };
 
 /** Renderer files that also run outside the renderer: the server imports
- * them, or the macOS app-frame smoke bundles them. ci-scope.test.ts holds this
+ * them, or the sealed app frame test bundles them. ci-scope.test.ts holds this
  * equal to the import graph. The language packs are left out, though the
  * server reads their "server." lines: a change to English runs every Linux test,
  * and one to another language runs every test that reads it (the locale tests). */
@@ -254,10 +237,8 @@ const AREAS = [
   [/^(?:apps\/)?docs\//, "docs"],
   [/^scripts\/.+\.test\.[cm]?[jt]sx?$/, "script-tests"],
   [/^src\/locales\/(?:(?!en\.json$)[^/]+\.json|[^/]+\.test\.ts)$/, "locales"],
-  [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
+  [/^(?:src|public)\/|^index\.html$|^[^/]+-preview\.html$/, "web"],
   [/^(?:server|shared|packages\/phone-protocol|evals|skills|deploy)\/|^(?:Dockerfile|\.dockerignore)$/, "server"],
-  [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
-  [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html)$/, "desktop"],
   [/^announcements\//, "announcements"],
 ];
 
@@ -272,13 +253,13 @@ export function areaOf(file) {
 
 export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort() };
 
-/** A push to main and a merge group: the build, every test file on Linux and the Windows shards, the macOS smokes and
- * the Linux checks no longer than a shard. The macOS shards, the Windows CUA smoke, the Linux package, the browser driver
+/** A push to main and a merge group: the build, every test file on Linux and the Windows shards and
+ * the Linux checks no longer than a shard. The macOS shards, the browser driver
  * and the ARM installer run in the full lane only: nightly, manual runs and the release lane. */
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
-    "behavior-evals", "browser-identity", "build", "electron-smokes", "host-tests", "linux-tests", "packaged-server",
+    "behavior-evals", "browser-identity", "build", "host-tests", "linux-tests", "packaged-server",
     "ui-smoke",
   ],
 };
@@ -305,6 +286,7 @@ export const JOB_TESTS = {
     "scripts/testing/team-template-ui.e2e.test.ts", "scripts/testing/tool-selection-ui.e2e.test.ts", "scripts/testing/trust-controls-ui.e2e.test.ts",
     "scripts/testing/usage-details-ui.e2e.test.ts", "scripts/testing/web-app-ui.e2e.test.ts", 
     "server/browser/saved-login.e2e.test.ts", "server/browser/sign-in-code.e2e.test.ts",
+    "scripts/testing/app-frame-sealed-ui.e2e.test.ts",
   ],
   "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [
@@ -324,7 +306,7 @@ export const JOB_TESTS = {
 /** Jobs a change selects only when it touches a file the job's tests load (`reach`, from the import graph), not for any
  * server change. The browser driver loads about a fifth of the server. Browser identity and the evals start the server
  * (scripts/control-dmz.ts, evals/live/live-server.ts), so the graph reaches nearly all of it; they skip only the rest.
- * The other jobs that run on a server change (the packaged app, the macOS smokes, the open-source edition, the
+ * The other jobs that run on a server change (the packaged app, the open-source edition, the
  * renderer smoke) start the whole server. */
 export const IMPORT_SCOPED_JOBS = {
   // `docker build --target runtime`: the runtime stage copies nothing from the repository but these.
@@ -384,18 +366,17 @@ export const DRAFT_SCOPE = { areas: ["draft"], checks: [] };
 export const WINDOWS_LABEL = "windows";
 
 /** Paths whose change can break Windows first: Windows by name (outside .github/, whose other workflows the Windows
- * jobs never run), the installer and its native parts, the dependencies, the scripts that build or package the app and
- * the packaged server smoke the Windows jobs run, and what decides how the Windows shards run. The rest of the desktop
- * app (electron/), the macOS-only smokes and package.json without a lockfile change run Windows on main; a changed line
- * of Windows code in them still runs it here (WINDOWS_TEXT). */
+ * jobs never run), the dependencies, the scripts that build the app, and what decides how the Windows shards run.
+ * A package.json without a lockfile change runs Windows on main; a changed line of Windows code still runs it here
+ * (WINDOWS_TEXT). */
 export const WINDOWS_PATH = new RegExp([
   String.raw`^(?!\.github/)(?:.*[/._-])?(?:win|win32|win64|windows|nsis|powershell|pwsh)(?:[/._-]|$)`,
   String.raw`\.(?:ps1|psm1|psd1|cmd|bat|exe|msi|nsh|nsi)$`,
-  String.raw`^(?:build|third_party)/`,
-  String.raw`^(?:electron-builder\.yml|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.gitattributes|vite\.config\.ts)$`,
+  String.raw`^third_party/`,
+  String.raw`^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.gitattributes|vite\.config\.ts)$`,
   String.raw`^\.github/workflows/ci\.yml$|^scripts/ci-scope\.mjs$`,
   String.raw`^scripts/testing/(?:host-e2e\.ts|duration-sequencer\.ts|vitest-shard-weights\.json|ci-retry-[^/]+)$|^server/testing/host-timeout\.ts$`,
-  String.raw`^scripts/(?:build|bundle|package|after-pack|stage)[^/]*$|^scripts/smoke-packaged-server\.mjs$`,
+  String.raw`^scripts/(?:build|bundle|package|stage)[^/]*$`,
 ].join("|"), "i");
 
 /** Code that behaves differently on Windows: its platform name, path module, shells, executables and environment
@@ -425,8 +406,7 @@ export function codeOfLine(text, file = "") {
  * an e2e file the Windows shards also run (`hostE2e`), or a changed line in `lines` (`git diff -U0` of its code). */
 export function windowsReason({ files, labels = [], hostE2e = [], lines = () => [] }) {
   if (labels.includes(WINDOWS_LABEL)) return `the "${WINDOWS_LABEL}" label`;
-  // The Electron modules that start computer control run on Windows in the Windows CUA smoke, which needs the Windows jobs.
-  const file = files.find((path) => WINDOWS_PATH.test(path) || areaOf(path) === "windows-computer-control" || hostE2e.includes(path));
+  const file = files.find((path) => WINDOWS_PATH.test(path) || hostE2e.includes(path));
   if (file) return file;
   let changed;
   try {
@@ -480,7 +460,7 @@ export function selectPushScope(files, show) {
 // and only a couple of test blocks are macOS-only, so a PR runs the suite on
 // Linux, and on Windows only when its change can break Windows (windowsReason);
 // a push to main and a merge group run Linux and Windows. The full lane adds
-// macOS. A PR that can affect the macOS smokes still runs them.
+// macOS.
 export const ALL_OS = ["macos-latest", "ubuntu-latest", "windows-latest"];
 export const LINUX_OS = ["ubuntu-latest"];
 export const WINDOWS_OS = ["ubuntu-latest", "windows-latest"];
@@ -496,7 +476,7 @@ export function laneOf(event) {
 }
 
 /** The checks that take a macOS runner besides the macOS vitest shards. */
-export const MACOS_CHECKS = ["electron-smokes"];
+export const MACOS_CHECKS = [];
 
 /** A scope and its platforms with no macOS job: what DmzBot's private repository runs while its CI_MACOS variable is
  * not "on", since GitHub Free bills a macOS minute at about ten Linux minutes (docs/ci.md). */
@@ -509,7 +489,7 @@ export function withoutMacos(scope, oses) {
 
 /** The checks that take a Windows runner besides the Windows vitest shards, packaged server smoke, browser identity and
  * browser driver, which follow the platforms. */
-export const WINDOWS_CHECKS = ["windows-cua"];
+export const WINDOWS_CHECKS = [];
 
 /** A scope and its platforms with no Windows job: what DmzBot's private repository runs while its CI_WINDOWS variable
  * is not "on", since its maintainer verifies Windows on their own Windows machine (docs/changes/pull-requests.md). */
@@ -601,13 +581,12 @@ export function ciOutputs({ checks }, oses, { lane = "main", skip = [] } = {}) {
       });
     }
   }
-  const jobs = SELECTABLE_JOBS.filter((job) => (job === "vitest" ? include.length > 0
-    : job === "windows-cua" ? checks.includes(job) && oses.includes("windows-latest") : checks.includes(job)));
+  const jobs = SELECTABLE_JOBS.filter((job) => (job === "vitest" ? include.length > 0 : checks.includes(job)));
   return {
     jobs,
     vitest_os: oses,
-    // macOS's packaged server smoke runs in the macOS smokes job.
-    packaged_server_os: oses.filter((os) => os !== "macos-latest"),
+    // The packaged server smoke runs on Linux alone: the server mode and its bot box only come up there.
+    packaged_server_os: ["ubuntu-latest"],
     // GitHub refuses an empty matrix, so a vitest job its `if` skips keeps the full one.
     vitest_matrix: include.length > 0 ? { include } : vitestMatrix(oses),
   };
@@ -619,15 +598,12 @@ export function ciOutputs({ checks }, oses, { lane = "main", skip = [] } = {}) {
 export function moveLinuxIntoStatic(outputs) {
   const vitest = outputs.jobs.includes("vitest") ? outputs.vitest_matrix.include : [];
   const others = vitest.filter((entry) => entry.os !== "ubuntu-latest");
-  const packagedOs = outputs.packaged_server_os.filter((os) => os !== "ubuntu-latest");
   const packaged = outputs.jobs.includes("packaged-server");
   return {
     ...outputs,
-    jobs: outputs.jobs.filter((job) => job !== "behavior-evals" && !(job === "vitest" && others.length === 0)
-      && !(job === "packaged-server" && packagedOs.length === 0)),
+    jobs: outputs.jobs.filter((job) => job !== "behavior-evals" && !(job === "vitest" && others.length === 0) && job !== "packaged-server"),
     // A job that drops out keeps its old matrix: GitHub refuses an empty one, even for a skipped job.
     vitest_matrix: others.length > 0 ? { include: others } : outputs.vitest_matrix,
-    packaged_server_os: packaged && packagedOs.length > 0 ? packagedOs : outputs.packaged_server_os,
     linux_lanes: {
       vitest: vitest.filter((entry) => entry.os === "ubuntu-latest"),
       evals: outputs.jobs.includes("behavior-evals"),

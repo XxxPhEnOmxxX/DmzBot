@@ -97,9 +97,9 @@ describe("My connections", () => {
     expect(project.accounts).toEqual([]);
   });
 
-  it("refuses the loopback and a session of nobody", async () => {
+  it("refuses a caller that is no person", async () => {
     const { call } = setup();
-    for (const auth of [{ kind: "loopback", trust: "user", scopes: ["admin", "client"] } as unknown as RequestAuth]) {
+    for (const auth of [{ kind: "turn" } satisfies RequestAuth]) {
       expect((await call(auth, "POST", `${GMAIL}/connect`)).status).toBe(403);
     }
     expect(project.requests).toEqual([]);
@@ -144,7 +144,7 @@ describe("Settings → Apps", () => {
     const { settings, state } = setup();
     let auth = admin();
     if (when.startsWith("while")) state.available = false;
-    else auth = { kind: "loopback", trust: "user", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    else auth = { kind: "turn" };
     expect((await settings.authorize(auth, "gmail"))?.status).toBeGreaterThanOrEqual(400);
     // Never null, which would send the removal on to the company's account.
     expect(await settings.remove(auth, "gmail")).not.toBeNull();

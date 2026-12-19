@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { Readable } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import type { AppConfig } from "../config.ts";
 import { addHeldSecretScrubber } from "../redact.ts";
@@ -12,7 +13,7 @@ async function call(method: string, path: string, body: unknown = {}, cfg = {} a
   const answers: Array<[number, unknown]> = [];
   const out = await createTtsRoutes({ config: () => cfg })({
     req, res: { on() {}, off() {}, writableEnded: false } as never, url: new URL(`http://x${path}`), path: new URL(`http://x${path}`).pathname, method,
-    auth: { kind: "loopback", scopes: ["admin", "client"] },
+    auth: ownerTestSession(),
     json: ((_res: unknown, status: number, value: unknown) => { answers.push([status, value]); }) as never, readBody: (async () => body) as never,
   });
   return { out, answers };
@@ -301,7 +302,7 @@ describe("speaking a reply through a one-clip-at-a-time local server", () => {
     void closed?.then(() => listeners.forEach((fn) => fn()));
     await createTtsRoutes({ config: () => cfg })({
       req: {} as never, res: res as never, url: new URL("http://x/api/tts/speak"), path: "/api/tts/speak", method: "POST",
-      auth: { kind: "loopback", scopes: ["admin", "client"] },
+      auth: ownerTestSession(),
       json: ((_res: unknown, status: number, value: unknown) => { out.json = [status, value]; }) as never,
       readBody: (async () => ({ text })) as never,
     });

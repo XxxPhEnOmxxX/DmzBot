@@ -16,7 +16,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { createAgentCard } from "../chat-widgets.ts";
 import type { CalendarEvent, EmailHeader, ReadSession } from "../connected-reads.ts";
 import { recordsBlock, clean } from "../records-block.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { answered, automatedSender, localDate, qualifies, repliedEarlier, validZone } from "./check-plan.ts";
@@ -593,7 +593,7 @@ export function createBrief(deps: BriefDeps) {
     const dismiss = action.type === DISMISS_ACTION;
     if (!(dismiss || (deps.presser && action.type === DRAFT_ACTION)) || !briefRow(threadId, messageId) || state.card?.botId !== bot.id) return null;
     if (deps.store.messagesFor(threadId).find((row) => row.id === messageId)?.serverCard !== true) return null;
-    if (!(deps.presser ? deps.presser(auth) : ownerOrAdmin(auth))) return deps.presser ? "someone-elses" : "refused";
+    if (!(deps.presser ? deps.presser(auth) : may(auth, "server.manage"))) return deps.presser ? "someone-elses" : "refused";
     if (!dismiss) return null;
     const target = isRecord(action.payload) && typeof action.payload.messageId === "string" ? action.payload.messageId : null;
     if (!target) return "handled";

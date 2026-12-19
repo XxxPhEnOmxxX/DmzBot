@@ -44,10 +44,9 @@ export type DecisionSource =
   | "auto-review"
   | "auto-review-shadow";
 
-/** Who answered a card: a signed-in session (a portal session's id is its membership grant and is never written), `loopback`, or `worker`. */
+/** Who answered a card: a signed-in session (a portal session's id is its membership grant and is never written), or `worker`. */
 export type DecisionActor =
   | { kind: "session"; sessionId: string; label: string; email?: string; userId?: string }
-  | { kind: "loopback" }
   | { kind: "worker" };
 
 export interface DecisionRow {
@@ -246,7 +245,6 @@ export function readDecisionRange(dataDir: string, range: { from: Date; to: Date
 
 export function actorLabel(actor: DecisionActor | undefined): string {
   if (!actor) return "";
-  if (actor.kind === "loopback") return "This computer";
   if (actor.kind === "worker") return "Local service";
   return actor.email ?? actor.label;
 }

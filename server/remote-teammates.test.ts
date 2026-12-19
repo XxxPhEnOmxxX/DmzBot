@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ownerTestSession } from "./testing/session.ts";
 import { BotApiManager } from "./bot-api.ts";
 import { createBotApiHost, type BotApiHostDeps } from "./bot-api-host.ts";
 import { json, readBody } from "./harness/http.ts";
 import { checkRemote, notAServerAddress, serverOnlyLookup, readRemote, remoteAddress, RemoteTeammates, sendToRemote, type RemoteTeammate } from "./remote-teammates.ts";
-import type { RequestAuth } from "./request-auth.ts";
 import { createRemoteTeammateRoutes } from "./routes/remote-teammates.ts";
 import { dispatchRoutes } from "./routes/table.ts";
 import type { Message } from "./store.ts";
@@ -339,7 +339,7 @@ describe("/api/remote-teammates", () => {
     const routes = [createRemoteTeammateRoutes({ teammates })];
     const base = await listen(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
-      const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+      const auth = ownerTestSession();
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "no route" });
     });
     const call = async (method: string, path: string, body?: unknown): Promise<[number, any]> => {

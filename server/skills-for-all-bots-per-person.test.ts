@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 process.env.DMZ_DATA_DIR = mkdtempSync(join(tmpdir(), "dmz-all-bots-person-"));
 
 const skills = await import("./skills.ts");
+const { ownerTestSession } = await import("./testing/session.ts");
 const everywhere = await import("./skills-for-all-bots.ts");
 const ops = await import("./skills-for-all-bots-ops.ts");
 const { createSkillsForAllBotsHost } = await import("./host/skills-for-all-bots-host.ts");
@@ -147,7 +148,7 @@ describe("who may change them", () => {
     const hers = bot("Hers", keyOf("ana"));
     expect(requesterScope(hers as never, session("ana"))).toHaveProperty("scope");
     expect(requesterScope(hers as never, session("manager"))).toMatchObject({ status: 403 });
-    expect(requesterScope(hers as never, { kind: "loopback", scopes: ["admin"] } as never)).toMatchObject({ status: 403 });
+    expect(requesterScope(hers as never, ownerTestSession() as never)).toMatchObject({ status: 403 });
   });
 
   it("is the turn of the bot's owner alone when the bot is asked, not a colleague's nor one that acts for nobody", async () => {

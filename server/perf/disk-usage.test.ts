@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { requiredScope, serviceAllowed } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createPerfDiagnosticsRoutes, STORAGE_PATH } from "../routes/perf-diagnostics.ts";
 import type { RouteContext } from "../routes/table.ts";
 import { STORAGE_CATEGORIES } from "./disk-categories.ts";
@@ -361,8 +361,7 @@ describe("GET /api/diagnostics/storage", () => {
     expect((await get()).answered).toEqual({ status: 200, body: { storage: null } });
   });
 
-  it("is admin scope: a Team Cloud member's session and a service caller never reach it", () => {
-    expect(requiredScope("GET", STORAGE_PATH)).toBe("admin");
-    expect(serviceAllowed("GET", STORAGE_PATH)).toBe(false);
+  it("asks for server.manage: a plain member never reaches it", () => {
+    expect(routeRule("GET", STORAGE_PATH)).toBe("server.manage");
   });
 });

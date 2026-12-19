@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 
 import { runInTurn } from "../crash-guard.ts";
-import { requiredScope, serviceAllowed } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { EngineOwners } from "../engine-owners.ts";
 import { footprintOwners } from "../host/bot-footprint-owners.ts";
 import { BOT_FOOTPRINT_PATH, createPerfDiagnosticsRoutes } from "../routes/perf-diagnostics.ts";
@@ -246,9 +246,8 @@ describe("where the footprint shows", () => {
     const route = createPerfDiagnosticsRoutes({ text: () => "", bots: () => footprints.report() });
     const sent: unknown[] = [];
     const context = (path: string, method = "GET") => ({ path, method, res: { setHeader: () => undefined }, json: (_res: unknown, status: number, body: unknown) => { sent.push({ status, body }); } }) as unknown as RouteContext;
-    // Admin only: never a client session, never a bot's shell on service-trust loopback.
-    expect(requiredScope("GET", BOT_FOOTPRINT_PATH)).toBe("admin");
-    expect(serviceAllowed("GET", BOT_FOOTPRINT_PATH)).toBe(false);
+    // server.manage only: never a plain member.
+    expect(routeRule("GET", BOT_FOOTPRINT_PATH)).toBe("server.manage");
     expect(await route(context(BOT_FOOTPRINT_PATH, "POST"))).toBe(PASS);
     await route(context(BOT_FOOTPRINT_PATH));
     expect(sent).toEqual([{ status: 200, body: { bots: footprints.report() } }]);

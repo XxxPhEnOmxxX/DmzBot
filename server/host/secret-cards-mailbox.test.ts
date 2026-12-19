@@ -13,6 +13,7 @@ import { createPersonEmail } from "../email/people.ts";
 import { createEmailService } from "../email/service.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createSecretCardRoutes } from "../routes/secret-cards.ts";
 import type { BotRecord, Message } from "../store.ts";
 import { TEAM_READER, VaultStore } from "../vault-store.ts";
@@ -85,7 +86,7 @@ describe("the mailbox card on a server", () => {
     const { ask, card, save, saved, service } = setup();
     expect(await ask("ana-chat")).toMatchObject({ status: 201, body: { delivery: "email" } });
     expect(card().secret!.address, "their own address, not the company's").toBe("ana@acme.test");
-    for (const auth of [session("bia"), session("bia", ["connections.own", "connectors.manage"]), { kind: "loopback", scopes: ["admin"] } as RequestAuth, { kind: "turn" } as unknown as RequestAuth]) {
+    for (const auth of [session("bia"), session("bia", ["connections.own", "connectors.manage"]), ownerTestSession("root@acme.test"), { kind: "turn" } as unknown as RequestAuth]) {
       expect((await save(auth, card().id)).status).toBe(403);
     }
     expect([saved(ANA), saved(BIA), service.store.list()]).toEqual([[], [], []]);

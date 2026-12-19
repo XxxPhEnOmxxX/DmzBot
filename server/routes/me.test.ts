@@ -15,7 +15,7 @@ afterEach(async () => { for (const dir of dirs.splice(0)) await removeTempDir(di
 
 const session = (id: string, email?: string): SessionRecord => ({ id, tokenHash: "0".repeat(64), label: "Chrome on Mac", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: 1, ...(email ? { email } : {}) });
 const signedIn = (record: SessionRecord): RequestAuth => ({ kind: "session", session: record, via: "bearer", scopes: record.scopes });
-const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const noSession = { kind: "turn" } as RequestAuth;
 
 function selfHosted(names: MeRouteDeps["names"]) {
   const changed = vi.fn();
@@ -58,8 +58,8 @@ describe("/api/me on a self-hosted server", () => {
 
   it("has nothing for the owner's own computer, which goes by the profile", async () => {
     const routes = setup();
-    expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: owner })).status).toBe(404);
-    expect((await callRoute(routes, { method: "PUT", path: "/api/me", auth: owner, body: { displayName: "Ada" } })).status).toBe(404);
+    expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: noSession })).status).toBe(404);
+    expect((await callRoute(routes, { method: "PUT", path: "/api/me", auth: noSession, body: { displayName: "Ada" } })).status).toBe(404);
   });
 
   it("answers 404 where no names are kept, such as a Cloud home", async () => {

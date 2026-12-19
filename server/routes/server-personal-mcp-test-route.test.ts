@@ -36,7 +36,7 @@ describe("testing a personal server on a server", () => {
     expect(await testAs(signedIn("id-ada"))).toEqual({ asked: [personKeyOf("id-ada")], used: { key: personKeyOf("id-ada") } });
   });
 
-  it("uses nobody's for the machine itself", async () => {
-    expect(await testAs({ kind: "loopback", scopes: ["admin", "client"] })).toEqual({ asked: [], used: null });
+  it("uses nobody's for a caller that is no person", async () => {
+    expect(await testAs({ kind: "turn" })).toEqual({ asked: [], used: null });
   });
 });

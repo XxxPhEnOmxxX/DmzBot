@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import ts from "@typescript/typescript6";
 import { describe, expect, it, vi } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 import { createInternalSignInRoutes } from "./sign-in.ts";
 import { dispatchRoutes, PASS, type RouteContext } from "./table.ts";
 
@@ -10,7 +11,7 @@ function context(path: string, method = "POST", body: unknown = {}): RouteContex
   return {
     req: {} as IncomingMessage, res: {} as ServerResponse,
     path, method, url: new URL(path, "http://fixture.invalid"),
-    auth: { kind: "loopback", scopes: ["admin", "client"] },
+    auth: ownerTestSession(),
     readBody: vi.fn(async () => body), json: vi.fn(),
   };
 }

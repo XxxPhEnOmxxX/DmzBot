@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createCheckBacks } from "../host/check-backs.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { CHECK_BACK_MESSAGES, checkBackRefusal, createCheckBackRoutes, createCheckBackToolRoutes, type CheckBackTurnFacts } from "./check-backs.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const T0 = Date.UTC(2026, 10, 19, 14, 0);
-const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const auth = ownerTestSession();
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 

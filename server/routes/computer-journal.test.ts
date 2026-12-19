@@ -3,13 +3,13 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import type { JournalEntry } from "../saved-steps/driver-wire.ts";
 import type { JournalCapability, JournalScope } from "../saved-steps/journal.ts";
 import { COMPUTER_JOURNAL_PATH } from "../saved-steps/journal-tap.ts";
 import { createBurgerDesk } from "../skill-burger/desk.ts";
 import { createComputerJournalRoutes } from "./computer-journal.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -32,7 +32,7 @@ async function fixture(capability: JournalCapability = HOST, enabled = true, wit
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) {
       json(res, 404, { from: "no route" });
     }

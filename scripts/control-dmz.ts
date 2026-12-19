@@ -37,7 +37,7 @@ export interface ControlDmzDependencies {
 }
 
 export const HELP_UI = `renderer (needs a ui launch handle; every verb takes --ui HANDLE, never discovery):
-  node --experimental-strip-types scripts/control-dmz.ts ui launch [--entry threads] [--tool-calls JSON] [--mode happy] [--engine codex|acp|cline|copilot|opencode] [--local-mode]
+  node --experimental-strip-types scripts/control-dmz.ts ui launch [--entry threads] [--tool-calls JSON] [--mode happy] [--engine codex|acp|cline|copilot|opencode]
   ui snapshot --ui HANDLE [--interactive]
   ui click --ui HANDLE (--ref @eN | --name NAME)
   ui type --ui HANDLE (--ref @eN | --name NAME) --text TEXT
@@ -78,9 +78,9 @@ mutating (an explicit --url or DMZBOT_URL/DMZ_PORT is required):
 ${HELP_UI}
 
 isolated fixture:
-  node --experimental-strip-types scripts/control-dmz.ts launch [--local-mode]
+  node --experimental-strip-types scripts/control-dmz.ts launch
 
-Output is JSON. wait defaults to 30 seconds here. launch and ui launch own a temporary fake-engine server until interrupted, in server mode unless --local-mode; launch prints the seeded owner's token (env) and session (cookie).`;
+Output is JSON. wait defaults to 30 seconds here. launch and ui launch own a temporary fake-engine server until interrupted, in server mode; launch prints the seeded owner's token (env) and session (cookie).`;
 
 const commonOptions = {
   url: { type: "string" },
@@ -569,14 +569,13 @@ async function main() {
   }
   if (command === "launch") {
     requireForegroundTerminal("launch");
-    const serverMode = !process.argv.includes("--local-mode");
     const startup = new AbortController();
     const cancelStartup = () => startup.abort();
     process.once("SIGINT", cancelStartup);
     process.once("SIGTERM", cancelStartup);
     let session: VerificationServer;
     try {
-      session = await launchVerificationServer(process.env, startup.signal, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode });
+      session = await launchVerificationServer(process.env, startup.signal, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     } finally {
       process.removeListener("SIGINT", cancelStartup);
       process.removeListener("SIGTERM", cancelStartup);

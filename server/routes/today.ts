@@ -1,5 +1,5 @@
 import { routineVisible, type VisibleSet } from "../bot-visibility.ts";
-import { mayOrAdminScope, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { NeedsYouItem } from "../../shared/today.ts";
 import { needsYouNow, todayReport, type TodaySources, type TodayViewer } from "../today.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -22,7 +22,7 @@ export function createTodayRoutes(deps: TodayRouteDeps): RouteHandler {
     const asks = deps.asks;
     return {
       // What an engine, a plan or a connected app needs fixed is told to who can fix it.
-      admin: mayOrAdminScope(auth, "providers.manage") || mayOrAdminScope(auth, "connectors.manage") || mayOrAdminScope(auth, "usage.manage"),
+      admin: may(auth, "providers.manage") || may(auth, "connectors.manage") || may(auth, "usage.manage"),
       thread: (threadId) => visible.thread(threadId),
       routine: (run) => routineVisible(run, visible),
       ...(asks ? { asks: (botId: string | undefined, threadId: string) => asks(auth, botId, threadId) } : {}),

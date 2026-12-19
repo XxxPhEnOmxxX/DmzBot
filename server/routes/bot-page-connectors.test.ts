@@ -12,6 +12,7 @@ import type { ModelSelection } from "../contracts.ts";
 import type { DecisionRow } from "../decision-log.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { Store } from "../store.ts";
 import { createChatAppRoutes, type ChatAppRouteDeps } from "./chat-apps.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -76,7 +77,7 @@ async function fixture(options: { threadVisible?: ChatAppRouteDeps["threadVisibl
     const person = req.headers["x-session"];
     const auth = (typeof person === "string"
       ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: ["client"] }
-      : { kind: "loopback", scopes: ["admin", "client"] }) as RequestAuth;
+      : ownerTestSession()) as RequestAuth;
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {
@@ -107,12 +108,12 @@ describe("dmzbot.connectors on the rpc route", () => {
     const { show, rpc, fake, rows } = await fixture();
     const id = show({ uses: ["gmail:GMAIL_FETCH_EMAILS", "gmail:GMAIL_TRASH_MESSAGE"] });
     expect(await rpc(id, "dmzbot/connectors/call", READ, undefined, undefined, "ada")).toEqual({ status: 200, body: { result: { messages: [{ id: "ada-1" }] } } });
-    expect(await rpc(id, "dmzbot/connectors/call", READ)).toEqual({ status: 200, body: { result: { messages: [{ id: "home-1" }] } } });
+    expect(await rpc(id, "dmzbot/connectors/call", READ)).toEqual({ status: 200, body: { result: { messages: [{ id: "owner@acme.test-1" }] } } });
     // The person and the account come from the request and the server, never from what the page sent.
     expect(await rpc(id, "dmzbot/connectors/call", { ...READ, person: "bob", account: "ca_bob", arguments: { max_results: 2 } }, undefined, undefined, "ada")).toMatchObject({ status: 200 });
     expect(fake.calls().map((one) => [one.who, (one.frame.params as any).arguments.tools])).toEqual([
       ["ada", [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: { max_results: 2 } }]],
-      ["home", [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: { max_results: 2 } }]],
+      ["owner@acme.test", [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: { max_results: 2 } }]],
       ["ada", [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: { max_results: 2 } }]],
     ]);
     expect(rows.map((row) => [row.summary, row.decision])).toEqual([[`page ${id}: ran (gmail)`, "auto-approved"], [`page ${id}: ran (gmail)`, "auto-approved"], [`page ${id}: ran (gmail)`, "auto-approved"]]);

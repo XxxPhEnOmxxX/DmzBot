@@ -12,10 +12,10 @@ interface Ran { code: number | null; stdout: string; stderr: string }
 
 let session: VerificationServer;
 
-function cli(args: string[]): Promise<Ran> {
+function cli(args: string[], extraEnv: Record<string, string> = {}): Promise<Ran> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--experimental-strip-types", ENTRY, ...args], {
-      env: { ...process.env, DMZ_PORT: "", ...session.auth!.env },
+      env: { ...process.env, DMZ_PORT: "", ...session.auth!.env, ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -54,13 +54,26 @@ it("says who it acts as, and lists the bots with their state", async () => {
   expect((await cli(["status"])).stdout).toMatch(/BOT\s+STATE\s+COMPUTER\s+TEAM\s+ID/);
 });
 
-it("leaves pausing, resuming and stopping every bot to a session that manages the server, never a script token", async () => {
-  // These act on the whole server (`/api/paused`, server.manage), and a script token never holds server.manage, even the owner's.
+it("pauses, resumes and stops every bot only as a person who manages the server, named with --as, never with a script token", async () => {
+  // These act on the whole server (`/api/paused`, server.manage), which a script token never holds, even the owner's: inside
+  // the container they run on the operator credential of the person --as names (decisions.md#pausar-e-parar-pelo-cli-com-operador).
   for (const args of [["bots", "pause", "Support Lead"], ["bots", "resume", "Support Lead"], ["stop", "--all", "--yes"]]) {
     const refused = await cli(args);
-    expect([args.join(" "), refused.code, said(refused).includes("server.manage")]).toEqual([args.join(" "), 5, true]);
+    expect([args.join(" "), refused.code, said(refused).includes("--as EMAIL")]).toEqual([args.join(" "), 2, true]);
   }
-  expect(json(await cli(["status", "--json"])).bots.find((bot: { name: string }) => bot.name === "Support Lead").state).toBe("idle");
+  const as = ["--as", "owner@acme.test"];
+  // Inside the container: the data folder with the identity database and the port the server really listens on.
+  const container = { DMZ_DATA_DIR: session.info.dataDir, DMZ_PORT: new URL(session.info.url).port };
+  const paused = await cli(["bots", "pause", "Support Lead", ...as], container);
+  expect(paused.code, said(paused)).toBe(0);
+  // The script token cannot read /api/paused, so the owner's own session says whether the pause holds.
+  const held = async () => ((await session.api!("GET", "/api/paused")).body as { heldBots: string[] }).heldBots.length;
+  expect(await held()).toBe(1);
+  const resumed = await cli(["bots", "resume", "Support Lead", ...as], container);
+  expect(resumed.code, said(resumed)).toBe(0);
+  expect(await held()).toBe(0);
+  const stopped = await cli(["stop", "--all", "--yes", ...as], container);
+  expect(stopped.code, said(stopped)).toBe(0);
 });
 
 it("lists, archives, unarchives and clears a bot's threads", async () => {

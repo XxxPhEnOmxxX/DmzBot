@@ -7,9 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AppConfig } from "../config.ts";
 import { flushDecisionLog, readDecisions } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
-import type { TurnOwnerRefusal } from "../host/desktop-owner.ts";
 import type { BotRecord } from "../store.ts";
-import { createAppSettings, WRITE_BUDGET } from "./host.ts";
+import { createAppSettings, WRITE_BUDGET, type TurnOwnerRefusal } from "./host.ts";
 import { createSettingsRegistry } from "./registry.ts";
 
 const OPENAI_KEY = "sk-live-9f8e7d6c5b4a3210";

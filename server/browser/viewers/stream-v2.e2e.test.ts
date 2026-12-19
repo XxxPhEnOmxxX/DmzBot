@@ -6,7 +6,6 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../../harness/http.ts";
-import type { RequestAuth } from "../../request-auth.ts";
 import { createBrowserViewerRoutes } from "../../routes/browser-viewers.ts";
 import { dispatchRoutes } from "../../routes/table.ts";
 import { createUpgrades } from "../../routes/upgrades.ts";
@@ -17,9 +16,10 @@ import type { BrowserTarget } from "../service.ts";
 import { jpegSize, startService, until, type RealService } from "../testing/real-service.ts";
 import { StreamV2 } from "./stream-v2.ts";
 import { fillPage } from "./viewport.ts";
+import { ownerTestSession } from "../../testing/session.ts";
 
 const suite = CHROME ? describe : describe.skip;
-const LOOPBACK = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const LOOPBACK = ownerTestSession();
 /** CDP modifier bits. */
 const META = 4;
 const CONTROL = 2;

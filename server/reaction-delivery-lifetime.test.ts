@@ -1,15 +1,15 @@
 import { rmSync } from "node:fs";
 import { beforeEach, expect, it } from "vitest";
+import { ownerTestSession } from "./testing/session.ts";
 import { DATA_DIR } from "./config.ts";
 import { cancelledChatFollowup } from "./message-db.ts";
 import { createPersonReplies } from "./person-replies.ts";
 import { createReactions } from "./reactions.ts";
-import type { RequestAuth } from "./request-auth.ts";
 import { SendSequencer } from "./send-idempotency.ts";
 import { queueSteeredMessage, queuedSteeredMessage, restoreSteeredMessages } from "./steer-queue.ts";
 import { Store } from "./store.ts";
 
-const OWNER: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const OWNER = ownerTestSession();
 const deferred = () => { let resolve!: () => void; const promise = new Promise<void>((done) => { resolve = done; }); return { promise, resolve }; };
 beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); restoreSteeredMessages(); });
 

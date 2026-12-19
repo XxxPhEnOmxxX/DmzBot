@@ -8,15 +8,16 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { GIT_CREDENTIAL_TTL_MS, createGitCredentialRoutes, resetGitCredentials, unboxedGitCredential } from "./git-credential.ts";
 import { GIT_CREDENTIAL_HEADER, GIT_CREDENTIAL_PATH, unboxedGitEnv } from "./git-env.ts";
 import { provideGithubSignIn } from "./token.ts";
 
 const TOKEN = "ghp_helperFakeToken0123456789abcdefABCD";
-const loopback = { kind: "loopback", scopes: [] } as unknown as RequestAuth;
+const owner = ownerTestSession();
 
 /** The route behind a plain server, with `auth` standing in for the auth gate's verdict. */
-async function serve(route: ReturnType<typeof createGitCredentialRoutes>, auth: RequestAuth = loopback): Promise<{ server: Server; port: number }> {
+async function serve(route: ReturnType<typeof createGitCredentialRoutes>, auth: RequestAuth = owner): Promise<{ server: Server; port: number }> {
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     void route({ req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody }).then((out) => { if (!res.headersSent) res.writeHead(404).end(); return out; });
@@ -52,8 +53,7 @@ describe("the unboxed credential helper", () => {
     expect(unboxedGitCredential(env)).toBeNull();
   });
 
-  it("answers git's credential lines to the loopback with a live secret only, and nothing once the process exited", async () => {
-    createGitCredentialRoutes({ port: 1, enabled: () => true, now: () => clock });
+  it("refuses every ask, with a live secret or without, since no request is trusted as the owner's computer any more", async () => {
     provideGithubSignIn({ token: async () => TOKEN, reportAuthFailure: () => {}, signedIn: () => true });
     const route = createGitCredentialRoutes({ port: 1, enabled: () => true, now: () => clock });
     ({ server } = await serve(route));
@@ -61,36 +61,27 @@ describe("the unboxed credential helper", () => {
     const added = unboxedGitCredential({})!;
     const secret = /x-dmz-git-credential: ([A-Za-z0-9_-]+)/.exec(added.env.GIT_CONFIG_PARAMETERS!)![1]!;
     const ask = (headers: Record<string, string>, method = "GET") => fetch(`http://127.0.0.1:${port}${GIT_CREDENTIAL_PATH}`, { method, headers });
-    const good = await ask({ [GIT_CREDENTIAL_HEADER]: secret });
-    expect(good.status).toBe(200);
-    expect(good.headers.get("cache-control")).toBe("no-store");
-    expect(await good.text()).toBe(`username=x-access-token\npassword=${TOKEN}\n`);
+    const refused = await ask({ [GIT_CREDENTIAL_HEADER]: secret });
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("cache-control")).toBe("no-store");
+    expect(await refused.text()).not.toContain(TOKEN);
     expect((await ask({})).status).toBe(403);
-    // One character off. The secret is random base64url, so a fixed replacement character would be the secret itself
-    // one time in 64 (this test failed that way once): pick one that differs from the last.
-    const wrong = `${secret.slice(0, -1)}${secret.endsWith("A") ? "B" : "A"}`;
-    expect(wrong).not.toBe(secret);
-    expect((await ask({ [GIT_CREDENTIAL_HEADER]: wrong })).status).toBe(403);
     expect((await ask({ [GIT_CREDENTIAL_HEADER]: secret }, "POST")).status).toBe(403);
     clock += GIT_CREDENTIAL_TTL_MS;
     expect((await ask({ [GIT_CREDENTIAL_HEADER]: secret })).status).toBe(403);
-    clock -= GIT_CREDENTIAL_TTL_MS;
     added.release();
-    expect((await ask({ [GIT_CREDENTIAL_HEADER]: secret })).status).toBe(403);
   });
 
-  it("never answers a session or a shared server's bot shells, and nothing for a signed-out server", async () => {
+  it("never answers a session either, with a live secret", async () => {
     provideGithubSignIn({ token: async () => null, reportAuthFailure: () => {}, signedIn: () => true });
     const route = createGitCredentialRoutes({ port: 1, enabled: () => true });
     const added = unboxedGitCredential({})!;
     const secret = /x-dmz-git-credential: ([A-Za-z0-9_-]+)/.exec(added.env.GIT_CONFIG_PARAMETERS!)![1]!;
-    for (const auth of [{ kind: "session", scopes: ["admin"] }, { kind: "loopback", scopes: [], trust: "service" }]) {
-      ({ server } = await serve(route, auth as unknown as RequestAuth));
+    for (const auth of [ownerTestSession(), { kind: "turn" } as RequestAuth]) {
+      ({ server } = await serve(route, auth));
       expect((await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${GIT_CREDENTIAL_PATH}`, { headers: { [GIT_CREDENTIAL_HEADER]: secret } })).status).toBe(403);
       await new Promise<void>((done) => server!.close(() => done()));
     }
-    ({ server } = await serve(route));
-    expect((await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${GIT_CREDENTIAL_PATH}`, { headers: { [GIT_CREDENTIAL_HEADER]: secret } })).status).toBe(204);
   });
 
   it("refuses a secret or port that is not one", () => {
@@ -100,7 +91,7 @@ describe("the unboxed credential helper", () => {
 
   // The helper as git runs it: `git credential fill` with the spawn's environment, through git's shell and curl.
   const haveTools = spawnSync("git", ["--version"]).status === 0 && spawnSync("curl", ["--version"]).status === 0;
-  it.skipIf(!haveTools)("gives git the token for github.com, after a helper of the person's own that has nothing, and nothing for another host", async () => {
+  it.skipIf(!haveTools)("gets no token from the refused route for github.com or another host, after a helper of the person's own that has nothing", async () => {
     dir = mkdtempSync(join(tmpdir(), "dmz-git-helper-"));
     provideGithubSignIn({ token: async () => TOKEN, reportAuthFailure: () => {}, signedIn: () => true });
     const route = createGitCredentialRoutes({ port: 1, enabled: () => true });
@@ -116,9 +107,8 @@ describe("the unboxed credential helper", () => {
       child.stdin.end(`protocol=https\nhost=${host}\n\n`);
     });
     const github = await fill("github.com", added.env);
-    expect(github.status).toBe(0);
-    expect(github.out).toContain("username=x-access-token\n");
-    expect(github.out).toContain(`password=${TOKEN}\n`);
+    expect(github.status).not.toBe(0);
+    expect(github.out).not.toContain(TOKEN);
     expect((await fill("gitlab.example", added.env)).status).not.toBe(0);
     added.release();
   });

@@ -134,32 +134,32 @@ describe("appendDecision / readDecisions", () => {
   });
 
   it("marks a person's decision made by voice on a Live call", async () => {
-    await withDecisionActor({ kind: "loopback" }, async () => {
+    await withDecisionActor({ kind: "session", sessionId: "s2", label: "Laptop", email: "ada@example.test" }, async () => {
       appendDecision(dir, row({ requestId: "spoken", decision: "user-approved", source: "user" }));
       appendDecision(dir, row({ requestId: "rule", decision: "auto-approved", source: "full-access" }));
     }, "call");
-    await withDecisionActor({ kind: "loopback" }, async () => {
+    await withDecisionActor({ kind: "session", sessionId: "s2", label: "Laptop", email: "ada@example.test" }, async () => {
       appendDecision(dir, row({ requestId: "tapped", decision: "user-approved", source: "user" }));
     });
     await flushDecisionLog(dir);
     const rows = readDecisions(dir, 10);
-    expect(rows.find((r) => r.requestId === "spoken")).toMatchObject({ actor: { kind: "loopback" }, via: "call" });
+    expect(rows.find((r) => r.requestId === "spoken")).toMatchObject({ actor: { kind: "session", sessionId: "s2", label: "Laptop", email: "ada@example.test" }, via: "call" });
     expect(rows.find((r) => r.requestId === "rule")?.via).toBeUndefined();
     expect(rows.find((r) => r.requestId === "tapped")?.via).toBeUndefined();
     const csv = decisionsCsv(rows);
-    expect(csv).toContain("This computer (by voice)");
+    expect(csv).toContain("ada@example.test (by voice)");
     expect(csv.split("\n").filter((line) => line.includes("(by voice)"))).toHaveLength(1);
   });
 
   it("marks a person's decision made with a 👍 or 👎 on the card", async () => {
-    await withDecisionActor({ kind: "loopback" }, async () => {
+    await withDecisionActor({ kind: "session", sessionId: "s2", label: "Laptop", email: "ada@example.test" }, async () => {
       appendDecision(dir, row({ requestId: "reacted", decision: "user-denied", source: "user" }));
     }, "reaction");
     await flushDecisionLog(dir);
     const rows = readDecisions(dir, 10);
-    expect(rows.find((r) => r.requestId === "reacted")).toMatchObject({ actor: { kind: "loopback" }, via: "reaction" });
+    expect(rows.find((r) => r.requestId === "reacted")).toMatchObject({ actor: { kind: "session", sessionId: "s2", label: "Laptop", email: "ada@example.test" }, via: "reaction" });
     const csv = decisionsCsv(rows);
-    expect(csv).toContain("This computer (by reaction)");
+    expect(csv).toContain("ada@example.test (by reaction)");
     expect(csv).not.toContain("(by voice)");
   });
 

@@ -15,6 +15,7 @@ import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createChatAppRoutes, type ChatAppRouteDeps, type McpRpcRequest } from "./chat-apps.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -39,11 +40,11 @@ async function fixture(extra: Partial<ChatAppRouteDeps> = {}) {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       if (chatApps.serveFile(req, res, url.pathname, req.method ?? "GET")) return;
-      // A test names a paired person with x-session; otherwise the request is the owner's, on this computer.
+      // A test names a paired person with x-session ("none": a caller without a session); otherwise the request is the owner's.
       const person = req.headers["x-session"];
-      const auth = (typeof person === "string"
+      const auth = (person === "none" ? { kind: "turn" } : typeof person === "string"
         ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: ["client"] }
-        : { kind: "loopback", scopes: ["admin", "client"] }) as RequestAuth;
+        : ownerTestSession()) as RequestAuth;
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {
       json(res, (error as { status?: number }).status ?? 500, { error: error instanceof Error ? error.message : String(error) });
@@ -180,7 +181,7 @@ describe("an app shown in a room", () => {
     expect(String(seen.body.srcdoc)).toContain("var room = true;");
     roomVisible = false;
     expect(await get(`/api/threads/${group.threadId}/messages/${id}/app`, "ann")).toMatchObject({ status: 404, body: { error: "no such conversation" } });
-    expect((await get(`/api/threads/${group.threadId}/messages/${id}/app`)).status).toBe(200);
+    expect((await get(`/api/threads/${group.threadId}/messages/${id}/app`, "none")).status).toBe(200);
     const own = await get(`/api/threads/${bot.threadId}/messages/${page()}/app`, "ann");
     expect(own.body).toMatchObject({ can: { message: true, modelContext: true } });
     expect(own.body).not.toHaveProperty("room");
@@ -248,7 +249,7 @@ describe("GET /api/threads/:threadId/messages/:messageId/app for a server of eac
     const ben = (await get(path, "ben")).body;
     expect(ben).toMatchObject({ can: { serverTools: false }, blocked: { reason: "not-yours" } });
     expect(mcpAccess.mock.calls.map((call) => call[2])).toEqual([{ person: ada }, { person: ada }, { person: personKey({ id: "ben", email: "ben@example.com" }) }]);
-    await get(path);
+    await get(path, "none");
     expect(mcpAccess).toHaveBeenLastCalledWith(expect.anything(), bot.threadId, { person: null });
   });
 });
@@ -290,14 +291,14 @@ describe("POST /api/bots/:botId/apps/:messageId/rpc", () => {
     expect(mcpRpc).toHaveBeenCalledTimes(2);
   });
 
-  it("names who clicked: the session's person, never the bot's owner, and nobody on this computer's own window", async () => {
+  it("names who clicked: the session's person, never the bot's owner, and nobody without a session", async () => {
     const mcpRpc = vi.fn(async (_request: McpRpcRequest) => ({ status: 200, body: {} }));
     const { bot, post, mcpRow } = await fixture({ mcpRpc });
     const id = mcpRow();
     const call = { threadId: bot.threadId, method: "tools/list" };
     await post(`/api/bots/${bot.id}/apps/${id}/rpc`, call, "ada");
     await post(`/api/bots/${bot.id}/apps/${id}/rpc`, call, "ben");
-    await post(`/api/bots/${bot.id}/apps/${id}/rpc`, call);
+    await post(`/api/bots/${bot.id}/apps/${id}/rpc`, call, "none");
     const viewers = mcpRpc.mock.calls.map(([request]) => request.viewer);
     expect(viewers).toEqual([
       { person: personKey({ id: "ada", email: "ada@example.com" }) },
