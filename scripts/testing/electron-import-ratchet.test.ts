@@ -16,7 +16,6 @@ const ALLOWED = {
     "lent-screen-tools.mjs",
     "onboarding-record.mjs",
     "secure-credential-state.mjs",
-    "server-address.mjs",
   ],
   shared: [
     "app-link.mjs",

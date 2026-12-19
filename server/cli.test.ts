@@ -29,12 +29,12 @@ describe("dmzbot command line", () => {
     expect(parseArgs(["browser"], {})).toEqual({ error: "browser needs an action: install or status" });
   });
 
-  it("does not take the commands of the local mode", () => {
+  it("does not take the commands that were retired", () => {
     for (const gone of ["setup", "start", "service", "account", "pair", "sessions", "devices", "dance", "--port", "--no-open", "--local"])
       expect(parseArgs([gone], {})).toEqual({ error: `unknown command "${gone}"` });
   });
 
-  it("serve refuses the flags of the local mode", () => {
+  it("serve refuses the flags that were retired", () => {
     for (const flag of ["--lan", "--tailscale", "--domain", "--no-pair", "--local", "--no-open", "--phone", "--tunnel", "--client", "--sentinel", "--json", "--bogus"])
       expect(parseArgs(["serve", flag], {})).toEqual({ error: `unknown argument "${flag}"` });
   });
