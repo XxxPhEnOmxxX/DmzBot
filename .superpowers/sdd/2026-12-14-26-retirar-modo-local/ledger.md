@@ -2519,3 +2519,15 @@ Branch `dev/2026-12-14-26-p4b10`, sobre a main com o #165. Escopo combinado com 
 **Desvio combinado:** `docs/contexts/*/specs` e `*/plans`, `docs/architecture/decisions`, `docs/superpowers/plans` e `.superpowers/sdd/**` ficam fora do grep: são registro histórico, como `docs/history`.
 
 **Verificação:** `tsc` 0; `oxlint` limpo nos arquivos alterados; `i18n:check` ok; 82 arquivos de teste dos alterados em 4 blocos, todos verdes. `server/bot-wire-privacy.e2e.test.ts` deu timeout de 20 s com a VM em carga 13 (mesmo código) e passou com `--testTimeout=90000`: o CI confirma.
+
+## 4b.11a, comentários do "modo local" (19/12)
+
+Branch `dev/2026-12-14-26-p4b11`, empilhada na p4b10 (#177). Etapa 1 (tabela por arquivo:linha): `orquestracao/4b11-etapa1-comentarios-modo-local.md`. Medição: `git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` sem "local model": 148 linhas; 113 classificadas (fora: 13 do 7-C1b, 1 do ratchet da p7c2a). Classes: (a) morto 57, (b) vivo com texto velho 45, (c) fica 11. Nenhum item muda algo para quem usa.
+
+**11a, só texto:** reescritos sem "local mode" e sem crescer os (b), em 37 arquivos (commit `1c9c99a8be`). Os (c) não mudam; os comentários dos (a) saem junto com o código no 4b.11b. Não tocados de propósito: `server/identity/db.ts:1` e `server/routes/github-sign-in-person.test.ts:67` (cruzam com o p7b1-final), `server/host/team-private.ts:18` (dúvida: fica, a conferir no 7-C7), `chief-notices-dmzbot.test.ts:118` e `prestart-person.test.ts:45` (metade morta do teste: saem no 11b). Mensagem de dev `data-dir.ts:66` e o regex de `scripts/dev-seed.test.ts:49` mudaram juntos.
+
+**Prova:** `tsc` 0, oxlint limpo, `comment-history` e `file-size-ratchet` verdes, e os 19 testes dos arquivos tocados: 21 arquivos, 267 verdes.
+
+**A conferir no 7-C7 (ficam):** `server/host/team-private.ts:18` (o `return null` quando `!filtersThreads`), `server/host/limit-resume-access.ts:32` (`!auth.principal`, só em stubs), `server/browser/backends.test.ts:221` (`browserBox` null), `server/routes/config.ts:155` (só confere `if auth.principal`); `trust-fields.test.ts:43` é do 7-C1b.
+
+**Achado (sem mexer agora):** `server/routes/README.md:14` fala de regras de escopo por caminho; a única que sobra é `dmzbotMayReach`/`DMZBOT_ROUTES`, que só dispara com `session.installation` (`request-auth.ts:498`), e nenhum código de produção define `installation` (só o tipo em `identity/session-record.ts`): `dmzbotMayReach` e `session.installation` parecem mortos. Outro achado: `githubAudience`/`createGithubSignInRoutes` têm ramo `team:false` morto (`index.ts` passa `team: true`).
