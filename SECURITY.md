@@ -13,7 +13,7 @@ You'll get a response as soon as possible, normally within a few days.
 ## Scope notes for researchers
 
 - The harness server binds **127.0.0.1 only**. Packaged builds allow anonymous loopback reads, but
-  public mutations require either the desktop's private per-launch capability or a paired session;
+  public mutations require a paired session (the desktop app was retired by change 2026-12-14-26, step 6);
   built-in agent integrations use narrower per-turn capabilities. Anything that makes it reachable
   from off-machine without a paired session, lets one bot reuse another turn's capability, or lets
   a local *unprivileged other user* drive it is a vulnerability. On a hosted or shared workspace
@@ -32,8 +32,8 @@ You'll get a response as soon as possible, normally within a few days.
   saved session is in the macOS Keychain or a 0600 file, which a bot with Full access, running as
   the person, can read like any of their files.
 - API keys live in `~/.dmzbot/config.json` and are write-only through the API (`configured`
-  booleans out, never values). The packaged desktop app keeps AI provider and service keys in an
-  OS-encrypted store (`credentials.bin`) instead; OpenCode provider keys, per-engine `environment`
+  booleans out, never values). The desktop app, which kept AI provider and service keys in an
+  OS-encrypted store (`credentials.bin`), was retired by change 2026-12-14-26, step 6; OpenCode provider keys, per-engine `environment`
   or `key` values, MCP env and header values and `mcp-oauth.json` stay plaintext on every install,
   except a key a bot set from a secret card, which `config.json` holds only as a `vault:<id>` pointer
   into the sealed Vault. Any path
