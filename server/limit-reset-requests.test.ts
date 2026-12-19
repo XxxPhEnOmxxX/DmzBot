@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { holding } from "./testing/session.ts";
 import { callTool, type ToolCallContext } from "./drivers/agents-call.ts";
 import { LimitResetClock } from "./limit-resets.ts";
 import { RoutineRequestService, type RoutineRequestMessage, type RoutineRequestOptionCard, type RoutineRequestStore } from "./routine-requests.ts";
@@ -143,7 +144,7 @@ describe("the limit-reset routes", () => {
     const call = async (method: string, path: string, body?: unknown) => {
       let status = 0, payload: any;
       const ctx = {
-        req: {}, res: { setHeader: () => {} }, url: new URL(`http://x${path}`), path: path.split("?")[0], method, auth: { kind: "loopback", scopes: [] },
+        req: {}, res: { setHeader: () => {} }, url: new URL(`http://x${path}`), path: path.split("?")[0], method, auth: holding(),
         json: (_res: unknown, code: number, value: unknown) => { status = code; payload = value; },
         readBody: async () => body ?? null,
       } as unknown as RouteContext;

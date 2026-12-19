@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 process.env.DMZ_DATA_DIR = mkdtempSync(join(tmpdir(), "dmz-all-bots-"));
 
 const skills = await import("./skills.ts");
+const { ownerTestSession } = await import("./testing/session.ts");
 const { skillsSystemPrompt } = await import("./skills-index.ts");
 const library = await import("./skill-library.ts");
 const everywhere = await import("./skills-for-all-bots.ts");
@@ -157,7 +158,7 @@ describe("whose bots", () => {
     sharedWithoutTeam = true;
     const chief = bot("Chief");
     expect(everywhere.allBotsScopeOfBot(chief)).toBeNull();
-    expect(requesterScope(chief as never, { kind: "loopback", scopes: ["admin"] } as never)).toEqual({ status: 409, error: everywhere.SHARED_WITHOUT_TEAM });
+    expect(requesterScope(chief as never, ownerTestSession() as never)).toEqual({ status: 409, error: everywhere.SHARED_WITHOUT_TEAM });
     const { call } = host(true);
     expect(await call(chief, { action: "create", all_bots: true, skill_md: SKILL("x-skill"), source: "conversation" })).toEqual({ status: 422, body: { error: everywhere.SHARED_WITHOUT_TEAM } });
   });

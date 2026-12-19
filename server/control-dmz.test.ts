@@ -63,6 +63,11 @@ describe("control-dmz command mapping", () => {
     await expect(runControlDmz(["ui", "snapshot", "--ui", "/nowhere/ui.json"])).rejects.toThrow("could not read the ui handle");
   });
 
+  it("offers no other fixture: the server only runs in server mode (2026-12-14-26)", () => {
+    expect(HELP).not.toContain("--local-mode");
+    expect(HELP_UI).not.toContain("--local-mode");
+  });
+
   it("refuses a handle whose launch has already been stopped", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dmz-ui-handle-"));
     try {

@@ -65,10 +65,8 @@ async function stop(server: Server | undefined): Promise<void> {
 
 describe("a server in server mode", () => {
   let server: Server;
-  // The secret `dmzbot serve` hands the server it starts, over stdin: in server mode it opens nothing.
-  const CLI_SECRET = "c".repeat(43);
   beforeAll(async () => {
-    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_CLI_OWNER_STDIN: "1" }, `${CLI_SECRET}\n`));
+    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }));
   }, 60_000);
   afterAll(() => stop(server));
 
@@ -122,13 +120,10 @@ describe("a server in server mode", () => {
     expect(asked).toBeGreaterThan(400);
   }, 120_000);
 
-  it("gives the CLI's own secret no scope, and `dmzbot owner` still works, for it never asks the server", async () => {
-    expect(server.output()).toContain("local requests: no trust (server mode)");
-    for (const headers of [{}, { "x-dmzbot-cli-owner": CLI_SECRET }] as Record<string, string>[]) {
-      for (const method of ["GET", "POST"]) expect(await here(method, "/api/auth/pairing", headers)).toMatchObject({ status: 404, body: { code: "server_mode" } });
-      expect((await here("GET", "/api/auth/sessions", headers)).status).toBe(401);
-      expect((await here("GET", "/api/config", headers)).status).toBe(401);
-    }
+  it("gives this machine no scope, and `dmzbot owner` still works, for it never asks the server", async () => {
+    for (const method of ["GET", "POST"]) expect(await here(method, "/api/auth/pairing")).toMatchObject({ status: 404, body: { code: "server_mode" } });
+    expect((await here("GET", "/api/auth/sessions")).status).toBe(401);
+    expect((await here("GET", "/api/config")).status).toBe(401);
     const lines: string[] = [];
     const io = { env: { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }, log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };
     expect(runIdentityCli(["owner", "create", "--email", "owner@example.test", "--data-dir", server.dataDir], io), lines.join("\n")).toBe(0);

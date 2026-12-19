@@ -3,10 +3,11 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import type { BotRecord } from "../store.ts";
 import { cloudComputerAnswering, createCloudComputerRecoveryRoutes, type CloudComputerRecoveryRouteDeps } from "./cloud-computer-recovery.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -35,7 +36,7 @@ async function serve(deps: Partial<CloudComputerRecoveryRouteDeps> = {}, actions
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] }, json, readBody });
+    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
     if (!handled) json(res, 404, { from: "inline routes" });
   });
   servers.push(server);
@@ -70,8 +71,8 @@ describe("whether a cloud computer answers", () => {
 
 describe("the computer panel's recovery routes", () => {
   it("are for admins only", () => {
-    expect(requiredScope("GET", "/api/bots/bot-1/computer/recovery")).toBe("admin");
-    expect(requiredScope("POST", "/api/bots/bot-1/computer/recovery")).toBe("admin");
+    expect(routeRule("GET", "/api/bots/bot-1/computer/recovery")).toBe("bots.trust");
+    expect(routeRule("POST", "/api/bots/bot-1/computer/recovery")).toBe("bots.trust");
   });
 
   it("report what DmzBot is doing about the bot's computer", async () => {

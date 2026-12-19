@@ -341,9 +341,8 @@ jobs:
     needs: static
     if: contains(needs.static.outputs.jobs, '"packaged-server"')
     # `pnpm build:server`, then the bundle is copied out of the repo and run
-    # with no node_modules in reach: every bare import must be inlined. The
-    # macOS copy runs inside the macOS smokes job, so it takes no extra
-    # macOS runner. The Windows copy runs where the Windows shards do.
+    # with no node_modules in reach: every bare import must be inlined. Linux
+    # alone: the server mode and its bot box only come up there.
     name: packaged server smoke (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -390,7 +389,7 @@ jobs:
     # PR's, push's and merge group's macOS checks live in this one job: macOS
     # runners are the scarce ones, and each extra job pays its own queue wait
     # and install.
-    name: macOS smokes (packaged server + Electron)
+    name: macOS smokes (Electron)
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -403,11 +402,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Prepare Electron test runtime
         run: node --input-type=commonjs -e "require('electron')"
-      - name: Packaged server smoke (macOS)
-        # Builds dist-server/ and runs a copy of it outside the repo.
-        run: pnpm test:packaged-server
-      - name: Verify native approval mode transitions
-        run: pnpm exec electron scripts/smoke-approval-modes.cjs
       - name: Verify app permissions and guarded display capture
         run: node scripts/smoke-app-permissions.mjs
       - name: Verify chat app frames stay sealed

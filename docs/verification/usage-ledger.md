@@ -66,8 +66,8 @@ second turn's result says 0.02, and both rows must still read 0.01.
 For the same by hand:
 
 ```sh
-# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
-node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
+# launch prints the owner's env and cookie: export DMZBOT_URL, DMZBOT_TOKEN and DMZ_COOKIE from them (README, "From a shell").
+node --experimental-strip-types scripts/control-dmz.ts launch
 pnpm control:dmz new-bot --name Probe --url http://127.0.0.1:PORT
 pnpm control:dmz send --bot BOT_ID --text "hello" --url http://127.0.0.1:PORT
 pnpm control:dmz wait --bot BOT_ID --timeout 30 --url http://127.0.0.1:PORT

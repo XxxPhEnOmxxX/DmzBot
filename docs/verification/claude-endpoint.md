@@ -9,8 +9,8 @@ calls a real provider and never reads or writes a real `~/.claude`.
 Launch the fixture and keep its printed `url`, `dataDir` and `logPath`:
 
 ```sh
-# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
-node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
+# launch prints the owner's env and cookie: export DMZBOT_URL, DMZBOT_TOKEN and DMZ_COOKIE from them (README, "From a shell").
+node --experimental-strip-types scripts/control-dmz.ts launch
 ```
 
 Its `config.json` has one **Verification fixture** Claude account whose CLI is
@@ -44,13 +44,12 @@ Claude card.
 
 ## HTTP and turn evidence
 
-Against the printed `url` (a local-mode fixture trusts this machine as its owner). Set
-`URL=<printed url>` in the same shell first:
+Against the printed `url`, as the owner (`dmzapi`, README, "From a shell"). Set
+`URL=<printed url>` and `DMZ_COOKIE=<printed cookie>` in the same shell first:
 
 ```sh
-curl -s -X POST "$URL/api/instances/claude-endpoint" \
-  -H 'content-type: application/json' \
-  -d '{"displayName":"DeepSeek verify","baseUrl":"https://api.deepseek.com/anthropic","token":"sk-verify-secret","model":"deepseek-chat","opusModel":"deepseek-reasoner"}'
+dmzapi POST "$URL/api/instances/claude-endpoint" \
+  '{"displayName":"DeepSeek verify","baseUrl":"https://api.deepseek.com/anthropic","token":"sk-verify-secret","model":"deepseek-chat","opusModel":"deepseek-reasoner"}'
 ```
 
 The response is `201` with `instanceId` and the engine list; the endpoint row

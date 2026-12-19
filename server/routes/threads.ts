@@ -27,7 +27,7 @@ import {
   canOpenOutsideWorkspaceMessageFile, listMessageFolder, MESSAGE_FILE_DOWNLOAD_MAX_BYTES, MESSAGE_FILE_MAX_BYTES, messageAttachmentName, messageFileDisposition, messageFileDownloadName, messageFolderEntryName,
   messageImageTargetAt, messageReferencesFile, openMessageFile, openMessageFolderEntry, openOutsideWorkspaceMessageFile, referencedFileName,
 } from "../message-file.ts";
-import { ownerOrAdmin, requireSender, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
+import { may, requireSender, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
@@ -50,8 +50,6 @@ export interface ThreadRouteDeps {
   sessions: ResolveOptions["sessions"];
   groupUsageReader: Pick<GroupUsageReader, "refresh">;
   sessionCookie: string;
-  loopback: { trust: ResolveOptions["loopbackTrust"]; localBrowsers: boolean };
-  cliOwnerToken(): string | undefined;
   defaultPage: number;
   pageSize(raw: string | null): number | null | undefined;
   messagePage(threadId: string, limit: number | undefined): MessagePage;
@@ -87,7 +85,7 @@ export interface ThreadRouteDeps {
 export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
   const {
     store, userName: userNameFor, sessions, groupUsageReader,
-    sessionCookie: SESSION_COOKIE, loopback: LOOPBACK, defaultPage: DEFAULT_PAGE,
+    sessionCookie: SESSION_COOKIE, defaultPage: DEFAULT_PAGE,
     pageSize, messagePage, messagePageBefore, messageWindow, publicBotQueuedMessages, publicGroupState, wireBot,
     botComputerControlSnapshot, messageFileRootsForThread, viewerFor, visibleTo,
   } = deps;
@@ -108,7 +106,6 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     const member = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
     if (member && method === "GET" && path === "/api/bots") deps.memberDefaultBot?.(member);
     const visible = visibleTo(viewerFor(auth));
-    const cliOwnerToken = deps.cliOwnerToken();
     if (method === "GET" && path === "/api/bots") {
       try { groupUsageReader.refresh(); } catch { }
       const limit = pageSize(url.searchParams.get("messages"));
@@ -301,7 +298,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (folderEntry === null) return json(res, 400, { error: "entry must be one file name" });
       // An inline image is read whole by the browser; a saved file is streamed below, so it may be larger.
       const maxBytes = streamsMessageImage ? MESSAGE_FILE_MAX_BYTES : MESSAGE_FILE_DOWNLOAD_MAX_BYTES;
-      const ownerCanOpenOutside = Boolean(deps.ownerOutsideFileRefuse) && ownerOrAdmin(auth) && method === "POST" && message.role === "bot" && !botAttachment && !folderEntry && !asksMediaLink;
+      const ownerCanOpenOutside = Boolean(deps.ownerOutsideFileRefuse) && may(auth, "bots.trust") && method === "POST" && message.role === "bot" && !botAttachment && !folderEntry && !asksMediaLink;
       let file: Awaited<ReturnType<typeof openMessageFile>> | undefined;
       try {
         try {
@@ -567,7 +564,6 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       // A scan may outlive a revocation or audience edit: authorize again after the await.
       const current = resolveRequestAuth(req, {
         sessions, cookieName: SESSION_COOKIE, streamPath: "/api/events", url,
-        loopbackTrust: LOOPBACK.trust, cliOwnerToken, trustLocalBrowser: LOOPBACK.localBrowsers,
       });
       if (!current.auth) return json(res, current.status, { error: current.error });
       const currentVisible = visibleTo(viewerFor(current.auth));

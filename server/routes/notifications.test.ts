@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
 import type { NotificationLogEntry } from "../../shared/notification.ts";
@@ -27,7 +28,7 @@ async function serve(
     const url = new URL(req.url ?? "/", "http://localhost");
     const handled = await dispatchRoutes(routes, {
       req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody,
+      auth: ownerTestSession(), json, readBody,
     });
     if (!handled) json(res, 404, { from: "inline routes" });
   });
@@ -95,7 +96,7 @@ describe("notification routes", () => {
     const elsewhere = { ...sample, id: "n3", threadId: "t2" };
     for (const entry of [sample, ask, elsewhere]) insertNotificationLog(entry);
     const broadcast = vi.fn();
-    const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+    const auth: RequestAuth = ownerTestSession();
     readThreadNotifications("t1", broadcast, notificationListedFor(undefined, (_auth, entry) => entry.kind !== "question")(auth));
     expect(broadcast).toHaveBeenCalledExactlyOnceWith({ kind: "notifications.read", threadId: "t1", ids: ["n1"] });
     expect(recentNotificationLog().filter((entry) => entry.read).map((entry) => entry.id)).toEqual(["n1"]);
@@ -113,7 +114,7 @@ describe("notification routes", () => {
     const team = { ...sample, threadId: "team-t" };
     for (const id of ["a0", "a1", "a2"]) insertNotificationLog({ ...team, id });
     markNotificationLogRead(["a0"]);
-    const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+    const auth: RequestAuth = ownerTestSession();
     const as = (person: string) => notificationListedFor(undefined, undefined, () => person)(auth);
     const unreadFor = (person: string) => recentNotificationLog(undefined, person).filter((entry) => entry.threadId === "team-t" && !entry.read).map((entry) => entry.id).sort();
     const broadcast = vi.fn();

@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
 import { PASS, dispatchRoutes, type RouteHandler } from "./table.ts";
@@ -18,7 +19,7 @@ async function serve(routes: RouteHandler[]): Promise<{ base: string; outcomes: 
     try {
       const handled = await dispatchRoutes(routes, {
         req, res, url, path: url.pathname, method: req.method ?? "GET",
-        auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody,
+        auth: ownerTestSession(), json, readBody,
       });
       outcomes.push(handled);
       if (!handled) json(res, 404, { from: "inline routes" });

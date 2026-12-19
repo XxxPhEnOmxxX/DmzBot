@@ -912,11 +912,9 @@ its window adds the app's own per-launch owner header to every request and
 WebSocket it sends to its server, and no other Electron session may reach the
 server at all.
 
-For development, `pnpm dev:server` sets `DMZ_DEV_TRUST_LOCAL_BROWSER=1`, so a
-browser on Vite's dev page (`pnpm dev`) is the owner as before. The server
-honours it only when it runs from source with owner trust, logs a warning, and
-ignores it in a build, the desktop app and DmzBot Cloud.
-Run `DMZ_DEV_TRUST_LOCAL_BROWSER=0 pnpm dev:server` to try the sign-in.
+For development, `pnpm dev:server` runs as a server, on a `DMZ_DATA_DIR` of its own, and `pnpm dev:seed` signs an
+owner and one person in for Vite's proxy (`pnpm dev`): see [verification](verification/README.md#server-mode). It
+never trusts this machine's browser as the owner.
 
 ### Loopback trust: owner or service
 
@@ -1835,11 +1833,11 @@ is paused, so <bot> takes no new work. Resume every bot from any bot's menu in
 the sidebar." A message to a bot is refused with the same line. Resuming leaves
 a bot or department that was paused by itself paused.
 
-From a terminal, to stop spending at once:
+From a terminal inside the server container, to stop spending at once, as a person who holds `server.manage`:
 
 ```sh
-dmzbot bots pause --all      # dmzbot bots resume --all undoes it
-dmzbot stop --all            # or only stop the work running now, pausing nothing
+docker compose exec dmz dmzbot bots pause --all --as you@company.com   # `bots resume --all` undoes it
+docker compose exec dmz dmzbot stop --all --as you@company.com         # or only stop the work running now, pausing nothing
 ```
 
 Both are admin requests, so they need you signed in (`dmzbot login`),

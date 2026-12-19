@@ -25,6 +25,7 @@ import { BROWSER_PAGE_SOURCE, BROWSER_TAB_SOURCE } from "../browser-page.ts";
 import { createBotMessageRoutes, type BotMessageRouteDeps } from "./bot-messages.ts";
 import { dispatchRoutes } from "./table.ts";
 import { BROWSER_PAGE_LIMITS } from "../../shared/browser-page.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const SEND = "send-0123456789abcdef";
@@ -129,7 +130,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       const session = req.headers["x-test-session"];
-      const auth = (typeof session === "string" ? { kind: "session", session: { id: session }, scopes: ["admin"] } : { kind: "loopback", scopes: ["admin"] }) as RequestAuth;
+      const auth = (typeof session === "string" ? { kind: "session", session: { id: session }, scopes: ["admin"] } : ownerTestSession()) as RequestAuth;
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
@@ -472,8 +473,6 @@ describe("POST /api/bots/:id/messages and who typed it", () => {
     const { threadId, post } = await fixture();
     expect((await post({ threadId, sendId: SEND, text: words }, "", { "x-test-session": "pc-session" })).status).toBe(202);
     expect(sendingSession(threadId, SEND)).toBe("pc-session");
-    expect((await post({ threadId, sendId: OTHER_SEND, text: words })).status).toBe(202);
-    expect(sendingSession(threadId, OTHER_SEND)).toBeUndefined();
   });
 
   it("keeps the first sender's session when a conflicting send reuses a queued line's sendId", async () => {
@@ -495,13 +494,6 @@ describe("POST /api/bots/:id/messages and who typed it", () => {
     state.refuse = null;
     expect((await post({ threadId, sendId: SEND, text: words }, "", { "x-test-session": "laptop-session" })).status).toBe(202);
     expect(sendingSession(threadId, SEND)).toBe("laptop-session");
-  });
-
-  it("does not take a bare loopback send as a person's on a headless server, where it may be a bot's shell", async () => {
-    const { threadId, post } = await fixture({});
-    const plain = await post({ threadId, sendId: SEND, text: words });
-    expect(plain.status, JSON.stringify(plain.body)).toBe(202);
-    expect(typedWords(threadId, [plain.body.message])).toBe("");
   });
 });
 

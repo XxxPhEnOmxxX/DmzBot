@@ -5,8 +5,9 @@ import { cappedMediaRange, MESSAGE_MEDIA_IDLE_MS, MESSAGE_MEDIA_MAX_AGE_MS, MESS
 import type { RequestAuth } from "./request-auth.ts";
 import type { SessionRecord } from "./identity/session-record.ts";
 
-const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 const session = (id: string): RequestAuth => ({ kind: "session", session: { id } as SessionRecord, via: "cookie", scopes: ["client"] });
+const owner = session("owner");
+const botTurn: RequestAuth = { kind: "turn" };
 const grant = { threadId: "t1", messageId: "m1", path: "/work/clip.mp4" };
 
 describe("MessageMediaLinks", () => {
@@ -16,7 +17,7 @@ describe("MessageMediaLinks", () => {
     expect(id).toMatch(/^[\w-]{43}$/);
     expect(links.use(id, "t1", "m1", session("a"))).toEqual(grant);
     expect(links.use(id, "t1", "m1", session("b"))).toBeNull();
-    expect(links.use(id, "t1", "m1", owner)).toBeNull();
+    expect(links.use(id, "t1", "m1", botTurn)).toBeNull();
     expect(links.use(id, "t1", "m2", session("a"))).toBeNull();
     expect(links.use(id, "t2", "m1", session("a"))).toBeNull();
     expect(links.use("forged", "t1", "m1", session("a"))).toBeNull();

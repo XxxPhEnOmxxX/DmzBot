@@ -10,8 +10,9 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
 import { createGithubSignInCards, GITHUB_CARD_SLUG, isGithubSignInCard } from "./github-sign-in-cards.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
-const OWNER: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const OWNER: RequestAuth = ownerTestSession();
 const member = (email: string): RequestAuth => ({
   kind: "session", via: "cookie", scopes: ["client"],
   session: { id: `s-${email}`, tokenHash: "0".repeat(64), label: "Desktop", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, email, teamRole: "member", membershipAuthority: "team" } as SessionRecord,

@@ -12,6 +12,7 @@ import { createDataRoutes, dataErrorStatus, type DataRouteDeps } from "./routes.
 import { createDataEngine } from "./engine.ts";
 import { DataSheetRegistry } from "./sheet.ts";
 import { DataFailure } from "./types.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const servers: Server[] = [];
 const dirs: string[] = [];
@@ -45,7 +46,7 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
-      const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] } as never, json, readBody });
+      const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
       json(res, 500, { error: String(error) });

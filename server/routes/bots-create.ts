@@ -104,7 +104,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         const trusted = trustRefusal(auth, body);
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
-      if (auth.kind !== "loopback" && !may(auth, "bots.manage")) {
+      if (!may(auth, "bots.manage")) {
         const makes = deps.serverPeople ? may(auth, "bots.create") : false;
         if (!makes) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
         const field = memberBotCreateViolation(body);
@@ -148,9 +148,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           return json(res, 400, userError("serverError.department.chiefOnlyExtra"));
         }
         if (body.acknowledgePeerScope !== true) return json(res, 400, userError("serverError.department.confirmExtra"));
-        if (auth.kind === "loopback" && store.bots.some(bot => bot.busy)) {
-          return json(res, 409, { error: "Stop running bots before granting access to another department" });
-        }
       }
       const checkedCwd = validateBotCwd(settings.cwd ?? null);
       if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });

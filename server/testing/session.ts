@@ -2,8 +2,8 @@ import { EVERYDAY_PERMISSIONS, PERMISSIONS, scopesForPermissions, type Permissio
 import type { ProfileKind } from "../identity/profiles.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
-/** A signed-in person for a unit test of code that takes a `RequestAuth`: the stand-in for the `{ kind: "loopback",
- * scopes: ["admin", "client"] }` those tests built by hand. It carries the principal the server mode builds, so `may()`
+/** A signed-in person for a unit test of code that takes a `RequestAuth`: the stand-in for the this-machine auth
+ * those tests built by hand before 4b.3. It carries the principal the server mode builds, so `may()`
  * answers by the permissions asked for and nothing else. Integration tests sign in through the fixture, not through this. */
 export interface TestSessionOptions {
   /** The person's address, which is also their id here, as the server-mode fixture keys them. */

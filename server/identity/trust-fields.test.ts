@@ -41,7 +41,7 @@ describe("who may say them", () => {
   });
 
   it("local mode asks nothing more", () => {
-    const local = { kind: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const local = { kind: "session", via: "bearer", scopes: ["admin", "client"], session: { id: "s" } } as unknown as RequestAuth;
     expect(trustRefusal(local, { cwd: "/x" })).toBeNull();
     expect(mayRunCommands(local)).toBe(true);
     expect(mayRunCommands(person(["providers.manage"]))).toBe(false);

@@ -131,7 +131,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         await mcpOAuth.signOut(name!, url);
         return json(res, 200, withServerDetails(mcpServerResponse()));
       }
-      const owner = auth.kind === "session" ? auth.session.id : "loopback";
+      const owner = auth.kind === "session" ? auth.session.id : "no-session";
       res.setHeader("Cache-Control", "no-store");
       try {
         if (action === "sign-in" && method === "GET" && flowId) {

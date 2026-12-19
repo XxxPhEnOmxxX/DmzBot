@@ -56,7 +56,7 @@ export type InboxViewer = { kind: "owner" } | { kind: "nobody" };
 
 /** Who is asking on this server. Security: a local service is nobody's. */
 export function placeInboxViewer(auth: RequestAuth): InboxViewer {
-  return auth.kind === "turn" || (auth.kind === "loopback" && auth.trust === "service") ? { kind: "nobody" } : { kind: "owner" };
+  return auth.kind === "turn" ? { kind: "nobody" } : { kind: "owner" };
 }
 
 export interface PlaceInboxDeps {

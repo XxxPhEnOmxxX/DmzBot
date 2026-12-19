@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RequestAuth } from "./request-auth.ts";
 import { createSideConversations, sideActor, SIDE_CONVERSATION_IDLE_MS, type SideConversation } from "./side-conversations.ts";
 
-const owner = { botId: "bot-1", threadId: "thread-1", actor: "loopback" };
+const owner = { botId: "bot-1", threadId: "thread-1", actor: "session:owner" };
 
 describe("side conversations", () => {
   it("start with a question and its answer, and take follow-ups at the same anchor", () => {
@@ -50,7 +50,7 @@ describe("side conversations", () => {
     const session = (id: string) => ({ kind: "session", via: "cookie", scopes: ["client"], session: { id } }) as unknown as RequestAuth;
     expect(sideActor(session("s1"), key)).toBe("session:s1");
     expect(sideActor(session("s1"), key)).not.toBe(sideActor(session("s2"), key));
-    expect(sideActor({ kind: "loopback", scopes: ["admin"] }, key)).toBe("loopback");
+    expect(sideActor({ kind: "turn" }, key), "a bot's turn is no one's session").toBe("no-session");
   });
 });
 

@@ -82,9 +82,9 @@ describe("a server person's own DmzBot, made on their first request", () => {
     } finally { enterRequest("POST", "/x"); vi.unstubAllEnvs(); }
   });
 
-  it("makes none for a request that is not a server person's: loopback, or a session of another mode", () => {
+  it("makes none for a request that is not a server person's: no session, or a session of another mode", () => {
     const o = own();
-    expect(o.ensureFor({ kind: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth)).toBeNull();
+    expect(o.ensureFor({ kind: "turn" })).toBeNull();
     expect(o.ensureFor(asSession("ana", "ana@acme.test", false))).toBeNull();
     expect(dmzBots(store)).toEqual([]);
   });

@@ -9,7 +9,8 @@ import { createDefaultBot } from "./default-bot.ts";
 import { memberDeleteRefusal } from "./host/member-bots.ts";
 import { privateUntilShared, sharedAsMaker, sharedUnlessRestricted, teamCreator } from "./new-bot-sharing.ts";
 import { personKeyOf } from "./person-key.ts";
-import { memberBotCreateViolation, memberBotPatchViolation, requiredScope, type RequestAuth } from "./request-auth.ts";
+import { memberBotCreateViolation, memberBotPatchViolation, type RequestAuth } from "./request-auth.ts";
+import { routeRule } from "./testing/route-rule.ts";
 import { Store, type BotRecord } from "./store.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
@@ -40,7 +41,7 @@ describe("how a new bot is shared", () => {
     const session = (membershipAuthority?: "team") => ({ kind: "session", scopes: ["admin"], session: { email: ADA, membershipAuthority } }) as unknown as RequestAuth;
     expect(teamCreator(session("team"))).toEqual({ createdBy: ADA });
     expect(teamCreator(session())).toEqual({});
-    expect(teamCreator({ kind: "loopback" } as unknown as RequestAuth)).toEqual({});
+    expect(teamCreator({ kind: "turn" } as RequestAuth)).toEqual({});
   });
 
   it("on a server whoever makes a bot is recorded by their key, never by their address", () => {
@@ -134,11 +135,12 @@ describe("a Team Cloud member's own bot", () => {
     expect(memberBotCreateViolation({ settings: "full access" })).toBe("settings");
   });
 
-  it("is made and deleted through routes a member reaches, each of which decides for itself", () => {
-    expect(requiredScope("POST", "/api/bots")).toBe("client");
-    expect(requiredScope("DELETE", "/api/bots/b1")).toBe("client");
-    for (const [method, path] of [["GET", "/api/bot-defaults"], ["GET", "/api/bot-presets"], ["POST", "/api/teams/import"], ["POST", "/api/webhooks"], ["PUT", "/api/bots/b1/memory/file"]] as const) {
-      expect(requiredScope(method, path), path).toBe("admin");
+  it("is made and deleted through routes that ask for bots.create and bots.manage, each of which decides for itself", () => {
+    expect(routeRule("POST", "/api/bots")).toBe("bots.create");
+    expect(routeRule("DELETE", "/api/bots/b1")).toBe("bots.manage");
+    for (const [method, path, rule] of [["GET", "/api/bot-defaults", "server.manage"], ["GET", "/api/bot-presets", "bots.manage"], ["POST", "/api/teams/import", "server.manage"],
+      ["POST", "/api/webhooks", "webhooks.create"], ["PUT", "/api/bots/b1/memory/file", "bots.manage"]] as const) {
+      expect(routeRule(method, path), path).toBe(rule);
     }
   });
 

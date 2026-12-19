@@ -133,7 +133,7 @@ interface Call {
   state: LiveCallState;
   owner: string;
   auth: RequestAuth;
-  /** A phone's requests arrive as loopback, so this is what its unpairing ends. */
+  /** The paired device the call was started from, so its unpairing ends the call. */
   device: string | null;
   personKey: string | undefined;
   botName: string;

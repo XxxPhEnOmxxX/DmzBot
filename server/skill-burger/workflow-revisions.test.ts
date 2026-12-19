@@ -8,12 +8,12 @@ import { afterEach, expect, it } from "vitest";
 import { workflowSchema, type Workflow } from "../../shared/skill-burger/format.ts";
 import type { SavedWorkflow } from "../../shared/skill-burger/saved.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { readSkillLibraryIndex } from "../skill-library.ts";
 import { createSkillBurgerRoutes } from "./routes.ts";
 import { createSkillBurgerRuns, type BurgerTurn } from "./runs.ts";
 import { saveWorkflowSkill } from "./store.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const servers: Server[] = [];
 const roots: string[] = [];
@@ -52,7 +52,7 @@ async function fixture() {
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

@@ -24,8 +24,8 @@ directs the bot to carry out its follow-up in that turn.
 ```sh
 W=$(mktemp -d)
 printf '[{"server":"agents","name":"wait_until","input":{"label":"the report","kind":"file_exists","path":"%s/report.txt","follow_up":"Say the report is ready."}}]' "$W" > "$W/calls.json"
-# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
-FAKE_CLAUDE_TOOL_CALLS_FILE="$W/calls.json" node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
+# launch prints the owner's env and cookie: export DMZBOT_URL, DMZBOT_TOKEN and DMZ_COOKIE from them (README, "From a shell").
+FAKE_CLAUDE_TOOL_CALLS_FILE="$W/calls.json" node --experimental-strip-types scripts/control-dmz.ts launch
 ```
 
 Second terminal (same `W`; `DATA` is the `dataDir` the launcher printed):
@@ -38,7 +38,7 @@ pnpm control:dmz messages --bot BOT_ID --limit 12 --url http://127.0.0.1:PORT
 touch "$W/report.txt"; sleep 25
 pnpm control:dmz wait --bot BOT_ID --timeout 60 --url http://127.0.0.1:PORT
 pnpm control:dmz messages --bot BOT_ID --limit 12 --url http://127.0.0.1:PORT
-curl -s http://127.0.0.1:PORT/api/notifications
+dmzapi GET http://127.0.0.1:PORT/api/notifications
 cat "$DATA/waits.json"
 sleep 10; pnpm control:dmz messages --bot BOT_ID --limit 12 --url http://127.0.0.1:PORT
 ```
