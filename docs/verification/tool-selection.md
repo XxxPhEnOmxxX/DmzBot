@@ -128,7 +128,7 @@ the disposable agent data removed afterward.
 
 ## Required repository checks and limits
 
-Run `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm check:electron` and
+Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and
 `pnpm i18n:check`. On a Mac with Node installed outside standard locations,
 the installer tests' fake PATH may not find Node. A temporary link to Node
 in pnpm's existing `node_modules/.bin` can supply it through `DMZ_EXTRA_PATH`.

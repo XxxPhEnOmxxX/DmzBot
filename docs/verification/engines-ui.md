@@ -84,7 +84,7 @@ Automated coverage:
 The offline setup lifecycle additionally drives the real store/card from missing
 CLI through refresh failure, installation, sign-in required, and ready on focus,
 without reopening the app. It uses synthetic provider responses and verifies the
-isolated server reports its own installer platform; it never installs or signs
+isolated server reports its own platform for the install command; it never installs or signs
 in to a real provider. Evidence and a 390px screenshot are written under
 `.dmz-scratch/provider-setup`:
 

@@ -29,8 +29,7 @@ behavior rather than treating a local macOS run as Windows verification.
 ## Hooks that do not hold the engine
 
 Claude Code waits for a synchronous hook before it hands a tool's result back
-to the model, and each hook starts the helper as its own process (the whole
-Electron binary in the desktop app). Only two replies change what the engine
+to the model, and each hook starts the helper as its own process. Only two replies change what the engine
 does: the hint for a timed-out Bash call (`PostToolUseFailure`, matcher
 `Bash`) and the digests re-sent after a compaction (`SessionStart`, matcher
 `compact`). `PostToolUse` only saves the full output, so it runs `async` with
@@ -44,8 +43,7 @@ marked full again. `server/hooks.e2e.test.ts` plays this with
 
 To see the difference with the real CLI, run `claude -p` in an empty folder
 with `--settings` pointing at a file holding
-`{ "hooks": claudeHookSettings(helperPath) }` and
-`ELECTRON_RUN_AS_NODE=1`, ask for a few Bash calls, and compare each
+`{ "hooks": claudeHookSettings(helperPath) }`, ask for a few Bash calls, and compare each
 `tool_use` to its `tool_result` in the stream-json output against the same run
 with every hook synchronous.
 

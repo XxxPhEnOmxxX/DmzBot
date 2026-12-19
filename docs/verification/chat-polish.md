@@ -68,7 +68,7 @@ reported in this run. The retained fixture log was
 directory printed by the launcher.
 
 These are offline provider fixtures and browser renderer checks, not live-model
-or packaged Electron/phone tests. Older messages or providers with no result
+or phone tests. Older messages or providers with no result
 payload show an explicit missing-output message. Video preview does not add new
 composer upload formats or enable remote embedded video. Existing approvals and
 file-access authorization are unchanged.

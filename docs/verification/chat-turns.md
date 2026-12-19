@@ -289,8 +289,8 @@ pnpm exec vitest run server/person-first.e2e.test.ts server/host/person-first.te
 ```
 
 A message from the person in their own chat never waits behind a long tool
-call. The e2e test launches the isolated fixture as the desktop app runs it
-(the owner capability makes the send the person's own), scripts one Bash call
+call. The e2e test launches the isolated server fixture
+(the owner's session makes the send the person's own), scripts one Bash call
 that holds like a CI poll, and sends a second message, which is steered into
 the turn and stays unread. `DMZ_PERSON_FIRST_MS=1500` stands in for the minute a
 tool call may hold it. The turn must be stopped with the row "Stopped a step

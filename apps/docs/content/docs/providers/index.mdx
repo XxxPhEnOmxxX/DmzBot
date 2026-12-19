@@ -84,7 +84,7 @@ selected computer/account and do not automatically replay uncertain actions.
 
 DmzBot runs the Claude Code installed on the computer that hosts it, through Anthropic's official Claude Agent SDK. It never signs in to Claude itself and never sees your password or a sign-in token.
 
-- **In the desktop app on your own computer:** if `claude` is already signed in, Claude shows as ready with no extra step. Otherwise choose **Sign in with Terminal** on Claude's card: Terminal (macOS), PowerShell (Windows) or your desktop's terminal (Linux) opens running `claude auth login`, and Claude's own page finishes in your browser. DmzBot notices the sign-in by itself. You can also run `claude auth login` in any terminal. A sign-out made in a terminal is picked up the next time Claude is used.
+- **If you can run commands on the computer that hosts DmzBot:** if `claude` is already signed in, Claude shows as ready with no extra step. Otherwise run `claude auth login` in a terminal there; Claude's own page finishes in your browser, and DmzBot notices the sign-in by itself. A sign-out made in a terminal is picked up the next time Claude is used.
 - **On a Cloud, a Team Cloud, or from a phone or another browser:** there is no terminal to use, so Claude's card has two steps. **Open Claude sign-in** shows Claude's own page; sign in there, then paste the code Claude shows into **Paste the code Claude shows**. This runs the unmodified `claude auth login` on the Cloud computer and gives the code only to it; DmzBot does not keep or log it. **Details** shows the command's own output.
 - **Either way:** **Use an API key instead** bills your own Anthropic API key. When Claude reports when a sign-in ends, Claude's card warns a week ahead with **Sign in again**.
 

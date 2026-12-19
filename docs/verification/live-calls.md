@@ -2,7 +2,7 @@
 
 A Live call (OpenAI GPT-Live as the voice, the bot as the brain) leaves two
 things in its chat. Every request spoken on it carries the call's id, and a call
-that went live leaves one "call" row when it ends, which the desktop draws as a
+that went live leaves one "call" row when it ends, which the web app draws as a
 record of what the bot did. This recipe checks both against the fake GPT-Live
 (`server/testing/fake-openai-live.ts`) and the fake engine in a disposable
 workspace. Nothing here touches audio, a real OpenAI key or a phone. The design
@@ -22,22 +22,21 @@ is "The call id and the call row" in
   spoken requests and the title arrives as a patch of the row. With them off, or
   when nothing was asked, the row keeps `Call with <bot>`.
 - The row is never bot context and never the next call's voice history.
-- The desktop draws the row as a compact record: the title, the length, and the
+- The web app draws the row as a compact record: the title, the length, and the
   steps and approvals of the work the call's spoken requests started. It selects
   by call id and reads the whole transcript, so a record lists only its own
   call's work, also the steps that land after the row.
 
 ## Anyone may call, with their own OpenAI key
 
-Live calls need no plan, from any client: the desktop app or a web browser. Each call uses the person's own OpenAI key: the
-separate Live key when one is saved (`live.key`, `DMZ_OPENAI_LIVE_KEY`, or the
-desktop credential `openaiLiveKey`), else the OpenAI API key from Settings →
+Live calls need no plan. Each call uses the person's own OpenAI key: the
+separate Live key when one is saved (`live.key` or `DMZ_OPENAI_LIVE_KEY`), else the OpenAI API key from Settings →
 API keys (`openai.key`, `DMZ_OPENAI_API_KEY`); `liveCallKey` in
 `server/live-settings.ts`. `GET /api/config` reports `live.configured` and
 `live.keySource` (`live` or `openai`), never the key. Without either key,
 `POST /api/live/session` answers
 `409 { "error": "Live calls use your own OpenAI key. Add it in Settings → API keys.", "needsKey": true }`
-before anything reaches OpenAI. The desktop and web app show that sentence under the call button
+before anything reaches OpenAI. The web app shows that sentence under the call button
 with **Open API keys**, which opens Settings at API keys.
 
 ```sh
@@ -46,41 +45,24 @@ pnpm exec vitest run src/lib/live-call-media.test.ts src/components/CallView.liv
 ```
 
 `server/live-call.e2e.test.ts` boots a server with no plan and no key: a
-web client's start and a desktop's
-start answer 409 `needsKey`; after the OpenAI key is saved through
+web client's start answers 409 `needsKey`; after the OpenAI key is saved through
 `PUT /api/config`, a web client's call starts with that key; a separate Live key
 then wins; neither key appears in the config or the log.
 
-## Codex sign-in on macOS and Windows
+## Codex as the Live service
 
-The local desktop app on macOS and Windows offers **Codex (ChatGPT sign-in)** in its existing
-**Service** picker. The server accepts this service from the authenticated
-desktop only. The saved setting leaves the previous service and its key in the
-existing configuration fields so an earlier release can read them.
+**Codex (ChatGPT sign-in)** as the Live service ran only from the old
+desktop app's own window. The server never starts it: a call with Codex as the
+service is refused with `403` and the sentence in `LIVE_CODEX_REFUSAL`
+(`codexLiveCallRefusal` in `server/live-access.ts`), for every caller, before
+any session exists.
 
 ```sh
-pnpm exec vitest run server/live-codex.test.ts server/live-call-controller.test.ts server/live-settings.test.ts server/routes/live.test.ts server/sse-fanout.test.ts src/lib/live-call-media.test.ts
+pnpm exec vitest run server/live-access.test.ts
 ```
 
-The Codex CLI fixture negotiates WebRTC SDP through a fake app-server. It
-checks that API-key sign-in and active tools are refused, the ephemeral thread
-has no tool environment or startup chat context, only the call's user
-transcript is relayed, and the process stops on hang-up. The controller checks
-that the transcript reaches the requested bot and thread, a spoken approval
-leaves the approval card in chat, and a preconnected socket closes on
-shutdown or cancellation. Progress reaches the current Codex peer through
-its WebRTC commentary channel, which accepts quiet context. Replies still
-use the Codex speech RPC. These checks use a disposable home and synthetic
-SDP.
-
-The call's audio is the page's own WebRTC, the same as an OpenAI call's; the
-CLI only negotiates the SDP over its app-server. `localLiveCodex` accepts
-`darwin` and `win32` and never the in-app ChatGPT plan sign-in
-(`authMode: "chatgpt-plan"`), whose terms do not cover audio. Whether a
-Windows build of Codex CLI answers `thread/realtime/start` has not been
-checked on Windows; if it does not, the start answers 502 with
-"Codex could not start Live calls. Update Codex CLI and check its ChatGPT
-sign-in." and no call opens.
+The test asserts that refusal, both for `codexLiveCallRefusal()` and for the
+words a session without the admin scope reads (`liveScopeRefusal`).
 
 ## Azure OpenAI as the Live provider
 
@@ -108,7 +90,7 @@ endpoint answers `400`. A key with no `keyFor` is from before Azure was offered,
 so OpenAI's. In the environment, `DMZ_OPENAI_LIVE_KEY` with `DMZ_LIVE_PROVIDER=azure`
 and `DMZ_AZURE_OPENAI_LIVE_ENDPOINT` is the operator's own pairing, unless the
 file already says where the key may go. So a key the app forgot stays forgotten
-until one is saved again, including the desktop's copy in the OS store, and a
+until one is saved again, and a
 different key in the environment takes no pairing from the file.
 
 Without the key, or with a missing or invalid endpoint,
@@ -121,21 +103,16 @@ without `LIVE_DATA_CHANNEL`: the caller's data channel keeps Azure's default
 events instead of "may only hang up". This is read from the code and was not
 checked against Azure: assume the caller could send session or item events and
 receive events holding the bot's instructions. So an Azure call is limited to
-an admin, or the owner of a single-owner server (`azureLiveCallRefusal` in
+an admin or the owner (`azureLiveCallRefusal` in
 `server/live-access.ts`, asked by `LiveCallController.start`, the only place a
 session is created):
 
 | Caller | Azure call |
 | --- | --- |
-| Desktop app's window | yes |
-| Single-owner server: local request, or a paired admin device | yes |
-| My Cloud: the owner's session | yes |
-| Team Cloud: Super admin, Admin | yes |
-| Shared company workspace: admin | yes |
-| Self-hosted with a sign-in list: admin session | yes |
-| Team Cloud User, on the app or their phone; a workspace non-admin; a chat-only device | no, plain sentence |
-| A local request where others use the server (a bot's shell): Team Cloud, shared workspace, sign-in list, a chat-only device or code | no |
+| The owner's session, or a session that may manage providers | yes |
+| A member session, or one with no right to manage providers | no, plain sentence |
 | A sign-in that only moves a bot in | no |
+| A request that is not a person's session (a bot's shell, a script token) | no |
 | A published or inline page, with or without an admin's cookie | no |
 
 The refused answer is `403 { "error": "Live calls here go through Azure OpenAI, so only an admin or the owner of this server can start one. Ask an admin if you need a call." }`,
@@ -239,7 +216,7 @@ Fish Audio's live service.
 
 ## Verbatim Gemini calls and the bot's own updates
 
-A desktop or web client starting a Gemini call sends `verbatim: true` on
+A web client starting a Gemini call sends `verbatim: true` on
 `POST /api/live/session` unless `live.freeTalk` is on. The harness grants it
 (`transport.verbatim: true`) only when `liveCallSettings` finds the bot's
 read-aloud voice ready (`voiceReady`); a phone never gets it. A verbatim
@@ -334,7 +311,7 @@ DMZ_OPENAI_LIVE_URL=http://127.0.0.1:FAKE_PORT DMZ_OPENAI_LIVE_KEY=sk-fake \
 # terminal 3, with the url, botId and ui handle it prints
 pnpm control:dmz messages --bot BOT_ID --url http://127.0.0.1:PORT
 dmzapi POST http://127.0.0.1:PORT/api/live/session \
-  '{"botId":"BOT_ID","sdp":"v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n","client":"desktop"}'
+  '{"botId":"BOT_ID","sdp":"v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n","client":"web"}'
 dmzapi GET http://127.0.0.1:PORT/api/live/call
 dmzapi POST http://127.0.0.1:PORT/api/live/call/end \
   '{"callId":"CALL_ID"}'
@@ -369,7 +346,7 @@ no `title`, because nothing was asked; and the snapshot's transcript has
 - `DMZ_OPENAI_LIVE_URL` crosses into a fixture only when it is a loopback
   `http://127.0.0.1:PORT`, and `DMZ_OPENAI_LIVE_KEY` only with it.
 - Without `DMZ_OPENAI_LIVE_KEY` the fixture answers every start with `409`
-  `needsKey`, and the desktop shows "Live calls use your own OpenAI key" with
+  `needsKey`, and the web app shows "Live calls use your own OpenAI key" with
   **Open API keys** under the call button. That is the way to see it by hand.
 
 ## Boundaries
@@ -380,11 +357,8 @@ no `title`, because nothing was asked; and the snapshot's transcript has
   the call bar's design says.
 - The title one-shot is the fake engine's scripted answer. This proves the gate,
   the excerpt (spoken requests only) and the patch, not the quality of a title.
-- The renderer here is the web renderer in headless Chrome, not the packaged
-  Electron shell. The e2e is POSIX-only (its fakes are shebang scripts), so
+- The renderer here is the web renderer in headless Chrome, and the e2e is POSIX-only (its fakes are shebang scripts), so
   Windows is not exercised.
-- Phone builds read the same wire fields and, when they do not know the kind,
-  the row's text; their own record is verified in MegaDmz/dmzbot-mobile.
 - Approval lines in a record ("Allowed", "Denied", "Expired", "by voice"), a
   hang-up while a turn is still working, a step that never reported how it went
   (running only while the chat works) and a call that began before the loaded
