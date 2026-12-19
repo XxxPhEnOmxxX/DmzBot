@@ -17,9 +17,10 @@ registerHooks({
       import * as real from ${JSON.stringify(actual)};
       export * from ${JSON.stringify(actual)};
       const ports = () => (process.env.DMZ_TEST_FAKE_PORTS ?? "").split(",");
+      const open = (port) => ports().includes(port);
       export const serverFetch = () => (input, init) => {
         const at = new URL(input instanceof Request ? input.url : String(input));
-        return at.hostname === "127.0.0.1" && ports().includes(at.port) ? globalThis.fetch(input, init) : real.safeFetch(input, init);
+        return ports().includes("*") || ((at.hostname === "127.0.0.1" || at.hostname === "localhost") && open(at.port)) ? globalThis.fetch(input, init) : real.safeFetch(input, init);
       };
     ` };
   },
