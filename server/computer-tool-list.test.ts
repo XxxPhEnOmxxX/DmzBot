@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LENT_SCREEN_TOOLS } from "../electron/lent-screen-tools.mjs";
 import { listsComputerTool } from "./computer-tool-list.ts";
-import { CUA_DRIVER_LINUX_TOOLS, CUA_DRIVER_MACOS_TOOLS, CUA_DRIVER_WINDOWS_TOOLS } from "./testing/cua-driver-tools.ts";
+import { CUA_DRIVER_LINUX_TOOLS, CUA_DRIVER_MACOS_TOOLS, CUA_DRIVER_WINDOWS_TOOLS, LENT_SCREEN_TOOLS } from "./testing/cua-driver-tools.ts";
 
 const SCREEN_WORK = [
   "list_apps", "list_windows", "get_window_state", "get_accessibility_tree", "get_desktop_state", "get_screen_size",

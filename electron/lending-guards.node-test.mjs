@@ -168,7 +168,7 @@ test("a writable folder never reaches git's configuration, hooks or login items 
 async function obligingDriver(dir) {
   const calls = path.join(dir, "driver-calls.jsonl");
   const script = path.join(dir, "cua-fixture.mjs");
-  const schemas = JSON.parse(readFileSync(new URL("./fixtures/cua-driver-lent-tool-schemas.json", import.meta.url), "utf8")).tools;
+  const schemas = JSON.parse(readFileSync(new URL("../server/testing/cua-driver-lent-tool-schemas.json", import.meta.url), "utf8")).tools;
   const tools = [...Object.entries(schemas).map(([name, schema]) => ({ name, inputSchema: { type: "object", ...schema } })),
     ...["browser_set_input_files", "install_ffmpeg", "set_config", "start_recording", "replay_trajectory", "kill_app", "browser_prepare"].map(name => ({ name }))];
   await writeFile(script, `import readline from 'node:readline'; import fs from 'node:fs';
@@ -250,7 +250,7 @@ test("the lent screen's arguments are allow-listed: no tool argument ever names 
 });
 
 test("every lent screen argument is one the driver itself defines, with the same type (derived from cua-driver's schemas)", () => {
-  const driver = JSON.parse(readFileSync(new URL("./fixtures/cua-driver-lent-tool-schemas.json", import.meta.url), "utf8")).tools;
+  const driver = JSON.parse(readFileSync(new URL("../server/testing/cua-driver-lent-tool-schemas.json", import.meta.url), "utf8")).tools;
   const kind = { string: "string", integer: "integer", number: "number", boolean: "boolean", enum: "string", strings: "array", url: "string", urls: "array" };
   for (const [tool, args] of Object.entries(LENT_SCREEN_ARGUMENTS)) {
     assert.ok(driver[tool], `${tool} is a driver tool`);

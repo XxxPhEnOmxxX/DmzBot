@@ -118,11 +118,11 @@ const __APP_VERSION__: string;
         onState(callback: (state: { status: string; organization?: unknown }) => void): () => void;
       };
       /** This computer's page and My Cloud's own page: the other one's bots in this sidebar (electron/places-together.mjs). */
-      placesTogether?: import("../../electron/places-together.mjs").PlacesTogetherBridge;
+      placesTogether?: import("./desktop-bridge").PlacesTogetherBridge;
       /** Settings on the person's own Cloud: the plan, read only. */
       /** This computer's page, and My Cloud's own page once it is the person's home: the window onto My Cloud. */
-      home?: import("../../electron/home-window.mjs").HomeBridge;
-      desktopNotices?: import("../../electron/desktop-prefs.mjs").DesktopNoticesBridge;
+      home?: import("./desktop-bridge").HomeBridge;
+      desktopNotices?: import("./desktop-bridge").DesktopNoticesBridge;
       desktopNotifications?: {
         /** Resolves false when main shows nothing (no system support, or not this window's page): the page shows its own. */
         show(note: { title: string; body: string; tag?: string; silent?: boolean; picture?: string; botId: string; threadId: string }): Promise<boolean>;
@@ -137,8 +137,8 @@ const __APP_VERSION__: string;
       };
       /** This computer's own page only: the account's full name, for a first run's profile (system-name.mjs). */
       desktopProfile?: { systemName(): Promise<string | null> };
-      desktopAnalytics?: import("../../electron/desktop-prefs.mjs").DesktopAnalyticsBridge;
-      desktopLanguage?: import("../../electron/desktop-prefs.mjs").DesktopLanguageBridge;
+      desktopAnalytics?: import("./desktop-bridge").DesktopAnalyticsBridge;
+      desktopLanguage?: import("./desktop-bridge").DesktopLanguageBridge;
       /** The window's own rail of places: its page at /rail (a sheet of its own covers the window while open; the skin of
        * the page beside it comes from main), and the button on the page beside it that hides and shows it. */
       rail?: {
@@ -160,7 +160,7 @@ const __APP_VERSION__: string;
         thisComputer?: () => Promise<unknown>;
         /** The rail's circles, for this app's page and a hosted Cloud's only (empty elsewhere, and with fewer than two
          * places). Absent on an older app. */
-        places?: () => Promise<import("../../electron/cloud-rail.mjs").RailState>;
+        places?: () => Promise<import("./desktop-bridge").RailState>;
         /** Opens a circle main listed, by its id, through main's own switch: only from the person's click. */
         /** Nothing for a place of the account in use; for another account's, how its switch went. */
         open?: (id: string) => Promise<{ outcome: "switched" | "moving" | "sign-in" | "gone" | "failed"; email?: string } | undefined>;
@@ -211,7 +211,7 @@ const __APP_VERSION__: string;
         /** `panel` "copy": that server's Copy this computer here panel; otherwise its Computer access. */
         onOpenSettings?: (callback: (computerId?: string | null) => void) => () => void;
         /** How each server saved by hand is doing (checks start on the first ask). Absent on an older app. */
-        status?: () => Promise<import("../../electron/server-status.mjs").ServerStatus[]>;
+        status?: () => Promise<import("./desktop-bridge").ServerStatus[]>;
         /** Look again now: one server (Try now, after Pair again), or every one with a passing problem. */
         retry?: (id?: string) => Promise<void>;
         /** Main's word that a server's status changed: read status() again. */
@@ -311,9 +311,9 @@ const __APP_VERSION__: string;
       applySkin?(skin: string): Promise<boolean>;
       /** The window's own frame, this desktop's choice (Settings → Appearance). Absent on an older app. */
       windowFrame?: {
-        state(): Promise<import("../../electron/desktop-prefs.mjs").WindowFrameState>;
+        state(): Promise<import("./desktop-bridge").WindowFrameState>;
         /** From the person's click on another server's page. */
-        set(on: boolean): Promise<import("../../electron/desktop-prefs.mjs").WindowFrameState>;
+        set(on: boolean): Promise<import("./desktop-bridge").WindowFrameState>;
       };
       /** The renderer-drawn Windows caption buttons; absent outside the
        * frameless Windows shell (macOS/Linux/browser keep native chrome). */

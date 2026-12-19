@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import type { HomeView, HomeBridge } from "../../electron/home-window.mjs";
+import type { HomeView, HomeBridge } from "../types/desktop-bridge";
 import { cloudWorkText, useNow } from "@/lib/cloud-work";
 
 const MACHINE: Record<string, LocaleKey> = {
