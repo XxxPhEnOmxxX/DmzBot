@@ -2,6 +2,16 @@
 
 Mudança 2026-12-14-26 (remoção). Grilling: [grilling.md](../../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md) (Q295 a Q336, confirmado em 2026-12-14). ADR: [0016](../../../architecture/decisions/0016-somente-modo-servidor.md), aceita com esta spec. Absorve a 2026-12-14-22 (desktop cliente) e a 2026-12-14-11 (Tailscale). Base: a `main` com a 2026-12-13-05 reduzida (Q329) e a 2026-12-13-06 entregues. Insumos só de leitura: inventários geral, de testes e de desktop, o experimento da Q313 e os mapas de remoção dos passos 2 a 5 e 6a a 7 (scratch dos executores, resumidos no ledger da mudança).
 
+## Emenda de 2026-12-19: sem desktop, critérios 5 e 6 substituídos
+
+Pela decisão de 2026-12-18 ([sem desktop nem celular por enquanto](../../../changes/decisions.md#sem-desktop-e-celular)), o desktop não vira cliente do servidor: ele sai. O **passo 6b (desktop cliente) é retirado** e o **6a passa a ser o passo 6 único, "retirar o desktop"** (o [plano](../plans/2026-12-14-retirar-modo-local.md) tem os onze itens 6.1 a 6.11). Esta emenda muda critérios de aceite, então fica na spec, não só no relatório. O que a decisão não toca segue como estava.
+
+- **Critérios 5 e 6 da seção "Verificação e mudança" saem** ("o instalador sem `resources/server` nem `resources/ui`" e "a ponte com exatamente as 11 chaves"). Entra um só: `git ls-files electron electron-builder.yml build rail.html` vazio; nenhum arquivo rastreado fora de `docs/` e `.superpowers/` importa `electron/`; `package.json` sem `electron*`, `main`, `package:*` nem `@trycua/cua-driver`; nenhum workflow cita `electron-builder`, `package-win`, `NSIS`, `windows-cua` ou `electron-smokes`; catálogo sem chave `native.*`; `window.ogb` só nas leituras da lista fechada da catraca (e) do `no-desktop-ratchet`, que o passo 7 leva a zero. Os critérios 1 a 4 não mudam.
+- **Saem da verificação**, por não haver desktop: os testes de primeira tela, `https:` e `http://localhost` recusado no empacotado, `shellApi`, partição, as 11 chaves e a catraca de canais; o smoke do cliente com Electron; a conferência de que o instalador abre a primeira tela e conecta à VM da 2026-12-12-09 (Q327); `pnpm test:electron`, `pnpm package:win` e a verificação do Windows para o produto. As Q321 a Q325 e a Q327 ficam sem efeito.
+- **Ordem dos passos:** 1, 2, 3, 4a, 4b, 6, 5, 7 (a spec dizia 1, 2, 3, 4a, 4b, 6a, 5, 6b, 7). A release passa a ser o rascunho com as notas e a imagem do servidor, sem instalador.
+- **Charters:** a descrição do shell (ponte e capabilities) sai com o desktop no passo 6, não "no 6a e no 6b". O 7 só confere a sobra.
+- **Passo 7:** as telas e leituras da ponte saem como o plano diz, em vários PRs: o que já saiu do servidor antes do 4b e do 6 vai primeiro; o resto espera cada um. Sem mudança de escopo.
+
 ## Objetivo e experiência
 
 O DmzBot passa a ter um modo só, o servidor da empresa. Some o modo local nos três sabores: o servidor embutido que o desktop sobe, o headless com o dono no loopback e o servidor com lista de e-mails. O desktop vira um cliente do servidor da empresa, sem servidor dentro.

@@ -64,7 +64,6 @@ const ALLOWED = {
     "server-address.mjs",
     "server-boot-probe.mjs",
     "server-supervisor.mjs",
-    "speech-transcript.mjs",
     "startup-screen.mjs",
     "system-tray.mjs",
     "tailnet.mjs",

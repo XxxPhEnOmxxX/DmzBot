@@ -1,12 +1,12 @@
 // The voice routes: whether a voice is ready, the provider's voices (searched, or one pasted by ID or link), adding an
 // ElevenLabs Voice Library voice to My Voices, speaking a line, and hearing speech. Scopes are keyed by path in server/request-auth.ts.
 import type { AppConfig } from "../config.ts";
-import { voiceCredential } from "../included-services.ts";
 import { redactSecretsInText } from "../redact.ts";
 import * as elevenlabs from "../tts/elevenlabs.ts";
 import * as deepseek from "../tts/deepseek.ts";
 import * as fish from "../tts/fish.ts";
 import { voiceFailure } from "../tts/errors.ts";
+import { hearingSource } from "../tts/hearing.ts";
 import * as tts from "../tts/index.ts";
 import { toUtterances, VOICE_FIRST_BLOCK_MAX_CHARS } from "../tts/speech-text.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
@@ -95,14 +95,7 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         req.resume();
         return json(res, 400, { error: "content-type must be audio/wav" });
       }
-      // Scribe when the person chose it and their own ElevenLabs key is saved; else DeepSeek voice hears with DeepSeek
-      // alone; otherwise Fish Audio first, then the person's own ElevenLabs key (never the plan's included voice).
-      const ownEleven = voiceCredential(cfg.tts?.key);
-      const scribeChosen = cfg.tts?.hearWith === "elevenlabs" && ownEleven !== null && !ownEleven.included;
-      const deepseekKey = !scribeChosen && tts.voiceProvider(cfg) === "deepseek" ? (cfg.deepseek?.key ?? "") : null;
-      const key = deepseekKey === null && !scribeChosen ? cfg.tts?.fishKey : undefined;
-      const own = key || deepseekKey !== null ? null : ownEleven;
-      const eleven = own?.included ? null : own;
+      const { scribeChosen, deepseekKey, key, eleven } = hearingSource(cfg);
       if (deepseekKey === "") {
         req.resume();
         return json(res, 409, userError("serverError.voice.deepseekKeyRequired"));

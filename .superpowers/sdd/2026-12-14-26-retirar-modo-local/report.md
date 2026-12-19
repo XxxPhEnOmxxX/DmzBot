@@ -267,3 +267,65 @@ Branch `dev/2026-12-14-26-p4a-lote-e`. Detalhes no ledger, seção "Lote E".
 - **Nada se perde:** `/api/fleet` já era `off` no modo servidor; as rotas de pareamento e de código por e-mail também; `DMZ_PUBLIC_URL` (https) já vinha antes do endereço da tailnet. Testes novos do modo servidor (socket de eventos, visibilidade de salas, autoria de atividade, autenticação por identity.db, status sem frota); equivalentes dos testes do modo local que saíram estão no ledger.
 - **Verificação:** typecheck, lint e `i18n:check` limpos; linha E verde antes e depois; catracas verdes.
 - **Abertos para o 4b e o 5:** o ramo do modo local de `request-auth.ts`, `live-access.ts:30` (`moveIn`), a etapa de celular do onboarding do CLI, os chamadores `headless/{connect,login,token}` de `/api/auth/pairing`.
+
+---
+
+## Relatório final — esqueleto (19/12, exec-passo-7; vira o relatório do último PR, 7-C7)
+
+Esqueleto, não relatório: o estado abaixo foi medido na `main` `0176c0995f` e **não declara a mudança entregue**. Cada linha de "Critérios de aceite" ganha o PR que a prova quando fechar; as seções seguintes seguem o guia `docs/contexts/_templates/report.md` e ficam em branco até o 7-C7.
+
+### Critérios de aceite da spec (um por linha)
+
+A spec foi escrita antes da decisão de 2026-12-18 ([sem desktop nem celular](../../../docs/changes/decisions.md#sem-desktop-e-celular)); a [emenda de 2026-12-19 da spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md#emenda-de-2026-12-19-sem-desktop-critérios-5-e-6-substituídos) substitui os critérios 5 e 6 (instalador e ponte de 11 chaves) pela linha 7 e retira a conferência do 6b (primeira tela do instalador).
+
+| # | Critério | Hoje (medido) | PRs que provam até agora | Falta | Quem fecha |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `git grep -nwE "DMZ_MODE\|DESKTOP_MANAGED\|DMZ_DEV_TRUST_LOCAL_BROWSER\|SERVICE_ALLOW\|ownerOrAdmin\|LOOPBACK_SCOPES"` vazio fora de `docs/history/`, `docs/changes/` e da mensagem de recusa | 396 linhas em 165 arquivos (fora de `docs/` de contexto, ADRs e `.superpowers`) | nenhum fecha; #108 (provas de segurança), #117 (auth do turno), #143 (testes locais), #147 (lote E) e #131 a #144 baixaram o número | 4b.1 a 4b.4, 5.2 (`DMZ_MODE` do compose) e 6 (`DESKTOP_MANAGED` em `electron/`) | 4b, 5, 6 |
+| 2 | nenhum `kind: "loopback"` em `server/` | 282 linhas | #117 (o turno deixa de ser `loopback`) | 4b.3 | 4b |
+| 3 | `admin-scope-ratchet` e `fixture-mode-ratchet` não existem mais | existem os dois | #143 esvaziou as listas do `fixture-mode` (de 122+44 para 15+18) | 4b.4 (admin-scope) e 4b.7 (fixture-mode) | 4b |
+| 4 | `git ls-files companion deploy/podman deploy/local` vazio | `companion/` já saiu (#144, lote D); sobram 8 arquivos em `deploy/podman` e 4 em `deploy/local` | #144 | 5.2 | passo 5 (#151 aberto, ainda sem 5.2) |
+| 5 | o instalador sem `resources/server` nem `resources/ui` | `electron-builder.yml` ainda os lista (`extraResources`, linhas 84 e 86) | — | sem instalador: `electron-builder.yml` sai no 6.9 | 6 (#150 só a parte de docs, ADRs e release) |
+| 6 | a ponte com exatamente as 11 chaves | `ogb.d.ts` com 704 linhas | — | **substituído** pela linha 7: não há ponte, `window.ogb` sai | 6 e 7-C1 |
+| 7 | **(substitui 5 e 6)** `git ls-files electron electron-builder.yml build rail.html` vazio; `window.ogb` só na lista fechada da catraca (e), a zero no 7-C1; `no-desktop-ratchet` verde | 572 arquivos em `electron/` | #123 (decisão), #150 (docs, ADRs, release, 6-cedo) | 6.1 a 6.11 (6c1, 6c2…), 7-C1 | 6 e 7 |
+
+Critérios de verificação da spec fora da lista de aceite, também com PR:
+
+| Critério | PRs até agora | Falta |
+| --- | --- | --- |
+| fixture no modo servidor (401/403 sem credencial, 200 com a pessoa) | #58, #59 | — (fecha com o 4b.7: sem opção de modo) |
+| auth do turno, um teste por ponto | #117 | — |
+| equivalentes da Q318 (pareamento→sessão, `service`→401, OAuth de MCP, `onBehalfOf`) | #108, #143, #145, #146, #131, #147 | 4b.3 e 4b.4 (loopback sem sessão 401; `service`) |
+| recusas de partida (`https:`, `DMZ_DESKTOP_PARENT`, `DMZ_LOOPBACK_TRUST`, `DMZ_MODE=local`) | — | 4b.1 |
+| módulos movidos de `electron/` | #110 | 6.1 |
+| desktop: primeira tela, `https:`, `shellApi`, partição, canais | — | **cancelado** pela decisão `#sem-desktop-e-celular` |
+| conferência na tela (dono e pessoa, Marinho e Marfim, larga e estreita: Configurações, Computadores, onboarding, avisos, barra lateral) | rodadas parciais nas ligações do passo 3 (#109, #149) | 7-C7, com tudo na `main` |
+| ADR 0016 aceita e emendas 0005, 0009, 0010, 0011, 0012, 0014 | #54 | 6.11 (ADRs 0009, 0016, 0005, 0012, 0002) |
+| charters sem a descrição dos dois modos | #54 | 6.11 e 7-C6 (varredura `git grep` do 7.8) |
+| catálogo sem chaves órfãs (spec, passo 7) | #152 (1.002 chaves); #149 (CI dos testes de tela) | 7-C4 (2ª varredura depois do 6) |
+| docs e receitas no modo servidor (spec, passo 7) | #152, #153 | 4b (README de verificação), 5.2 (`self-hosting`), 6.11, 7-C5 |
+| telas que sobraram (CUA/Android do desktop, celular, pareamento, aba App, extensão, meetbot, frota, bot-link, backup) | extensão (#153: avisos de login), meetbot e frota nas rotas (#121, #147), celular nas rotas (#144) | 7-B2 (`PairPage` e `main.tsx`), 7-C2 (as demais) |
+| migração | nenhuma (nada a provar) | registrar como fato |
+
+### PRs da mudança até 19/12 (para o 7-C7 completar)
+
+Passo 1 #54 · passo 2 #58, #59 · passo 3 #76 (3a), #77 (3b), #86 (3c), #109 (3d) · provas de segurança #108 · paridade #135 · 4a: #110 (módulos), #117 (auth do turno), #121 (lote A), #130 (lote C), #131 (lote B), #144 (lote D), #147 (lote E) · 4b.0 #143 (+ achados #145 e #146) · CI dos testes de tela #149 · planos e decisões #103, #123, #128 · em aberto: #150 (passo 6, primeira parte), #151 (passo 5), #152 e #153 (passo 7, ondas 1 e 2); 4b (`p4b1`, `p4b-par`) e 6c1/6c2 ainda sem PR.
+
+### Resultado
+
+(7-C7)
+
+### Testes e gate
+
+(7-C7: comandos do gate com o resultado literal, e o link do CI do PR final, com commit e jobs)
+
+### Conferência
+
+(7-C7: Marinho e Marfim, larga e estreita, dono e uma pessoa)
+
+### Desvios
+
+Já conhecidos, a confirmar no 7-C7: o passo 7 virou várias PRs (7-A1 a 7-A5 e as ondas B e C), sem mudança de escopo; PairPage e `main.tsx` só saem depois do 4b.1; critérios 5 e 6 da spec substituídos pela decisão sem desktop; `docs:build` do passo 7-A3 só no CI (`docs.yml`).
+
+### Pendências
+
+(7-C7: o teste do usuário na VM da 2026-12-12-09, pela web; a limpeza da máquina do usuário é o tempo 2, a pedido)
