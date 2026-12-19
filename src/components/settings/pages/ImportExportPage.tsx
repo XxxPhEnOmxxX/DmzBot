@@ -1,19 +1,10 @@
 import { t } from "@/lib/i18n";
 import { usePerPerson } from "@/state/per-person";
 import { AdminOnly } from "../../AdminOnly";
-import { CloudKeepHere } from "../../CloudKeepHere";
-import { CompanyBackupSettings } from "../../CompanyBackupSettings";
 import { ImportSettings } from "../../ImportSettings";
 import { ServerAppsImport } from "../../ServerAppsImport";
 import { SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { WorkspaceBackupSettings } from "../../WorkspaceBackupSettings";
-import { useSettingsShell } from "../settings-shell";
-
-function MoveSection() {
-  const { ctx } = useSettingsShell();
-  if (!ctx.here || !window.ogb?.cloudSendPage) return null;
-  return <CloudKeepHere bridge={window.ogb.cloudSendPage} />;
-}
 
 export function ImportExportPage() {
   // Server mode: every person brings their own AI apps in, and backups are made outside the app.
@@ -29,9 +20,7 @@ export function ImportExportPage() {
       </SettingsGroup>
       <SettingsGroup label={t("settings.data.takeOut")} block="take-out">
         <SettingsRows>{exportRow}</SettingsRows>
-        <CompanyBackupSettings />
       </SettingsGroup>
-      <MoveSection />
     </>} />
   </AdminOnly>;
 }

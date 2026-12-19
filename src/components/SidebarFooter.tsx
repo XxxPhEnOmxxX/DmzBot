@@ -1,12 +1,10 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useRef } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 
-import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
 import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
@@ -15,16 +13,10 @@ import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./Sideb
 import { UpdateIndicator } from "./UpdateIndicator";
 
 function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const account = useSimpleAccount(owner, archived);
-  const move = useAccountMoveLine(cloudHome);
-  const footer = useRef<HTMLDivElement>(null);
-  // The move's words open the account menu just below them, where the move's row is.
-  const openAccount = () => footer.current?.querySelector("[data-sidebar-account]")?.closest("button")?.click();
   return (
-    <div ref={footer} data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
+    <div data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
       <StorageNotice className="mb-2 px-1" />
-      <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarProfileMenu simple={account} />
         <SidebarConnectApps />

@@ -8,7 +8,7 @@ import { announcementConditions, announcementPlan, announcementPlatform, announc
   reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, dismissNotice, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
+import { ANNOUNCEMENT_NOTICE, dismissNotice, launchNotice, markLaunchNotice, nextNotice, noticeSeen, SIMPLE_MODE_NOTICE, STAR_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { useAdvancedBackDue, useNewLookDue } from "@/lib/new-look";
@@ -22,7 +22,6 @@ import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { useUpdaterState } from "@/lib/updater";
 import { activeLocale, t } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
-import { useMoveQuiet } from "./CloudSendStrip";
 import { LinkButton, NoticeCard, NoticeToast, NotNowButton } from "./NoticeCard";
 import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
@@ -67,7 +66,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const [simpleShown, setSimpleShown] = useState(false);
   const [announcementShown, setAnnouncementShown] = useState<string | null>(null);
   const updater = useUpdaterState();
-  const moving = useMoveQuiet(now);
   const dmzBot = useDmzBotWelcomeDue(viewer);
   useEffect(() => {
     const org = window.ogb?.organization;
@@ -110,8 +108,8 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const dmzBotFirst = dmzBot.due;
   // What's new: once some bot has answered, the launch a new install's welcome finished in included. Never in the launch
   // DmzBot's card took, over a first run's own screens or another dialog, during a live call or a move.
-  const whatsNewNow = !whatsNewOwed || moving || firstChat === true || launchDialogShown() === "dmzbot" ? false
-    : !viewer || organization === null || (desktop && !desktopState) || firstChat === null || dmzBotFirst || moving === null || whatsNewBlocked ? null : true;
+  const whatsNewNow = !whatsNewOwed || firstChat === true || launchDialogShown() === "dmzbot" ? false
+    : !viewer || organization === null || (desktop && !desktopState) || firstChat === null || dmzBotFirst || whatsNewBlocked ? null : true;
   // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
@@ -124,8 +122,8 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     sponsors: promotions && !providersRestricted(config?.managedPolicy),
   });
   const announcement = picked && picked !== "wait" ? picked : null;
-  const announcementNow = !picked || moving || welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" ? false
-    : picked === "wait" || !viewer || organization === null || moving === null || firstChat === null || dmzBotFirst || liveCall || (desktop && !desktopState) ? null : true;
+  const announcementNow = !picked || welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" ? false
+    : picked === "wait" || !viewer || organization === null || firstChat === null || dmzBotFirst || liveCall || (desktop && !desktopState) ? null : true;
   const remembering = { desktop, liveIds: new Set(remoteCards.map(card => card.id)), save: (hintsSeen: string[]) => void api("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) })
     .then(config => dispatch({ type: "configStatus", config })).catch(() => {}) };
   const launch = launchNotice();
@@ -136,10 +134,8 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     [WHATS_NEW_NOTICE]: whatsNewNow,
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
     [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
-    [TWO_PLACES_NOTICE]: false,
-    [TOGETHER_NOTICE]: false,
     [ANNOUNCEMENT_NOTICE]: announcementNow,
-    [STAR_NOTICE]: !promotions || !localDesktop || moving || brandStatus().source === "file" || !existing ? false : moving === null ? null : true,
+    [STAR_NOTICE]: !promotions || !localDesktop || brandStatus().source === "file" || !existing ? false : true,
   }, id => id === STAR_NOTICE ? noticeSeen(record, id) : false, launch, closed) : null;
 
   const shownKey = notice === ANNOUNCEMENT_NOTICE ? `${notice}:${announcement?.id}` : notice;

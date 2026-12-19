@@ -174,21 +174,6 @@ describe("the launch announcements of the project of origin are gone", () => {
     expect(await launch()).not.toMatch(/Product Hunt|product-hunt/i);
     expect(vi.mocked(track).mock.calls.map(([name]) => name)).not.toContain("product_hunt_card");
   });
-
-  it("the star waits while the bots move to My Cloud and for some minutes after", async () => {
-    returning(); storage.delete(STAR_NOTICE);
-    const line = (move: unknown) => desk.handlers.set("cloud-send:notice", () => ({ ready: true, bots: [], move }));
-    for (const move of [{ phase: "copy", chats: { done: 1, total: 5 } }, { phase: "wait" }, { phase: "finishing" }, { phase: "copy", failing: { error: null } }, { phase: "home-again" }]) {
-      line(move);
-      expect(await launch(), JSON.stringify(move)).not.toContain(STAR);
-    }
-    line({ phase: "done", at: NOW - 60_000, phone: false, held: [] });
-    expect(await launch(), "a minute after: still quiet").not.toContain(STAR);
-    line({ phase: "done", at: NOW - 6 * 60_000, phone: false, held: [] });
-    expect(await launch(), "some minutes after: the star shows").toContain(STAR);
-    desk.handlers.set("cloud-send:notice", () => new Promise(() => {}));
-    expect(await launch(), "until main says whether a move goes, nothing shows").not.toContain(STAR);
-  });
 });
 
 describe("What's new after the update", () => {
