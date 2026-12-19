@@ -1,7 +1,7 @@
 // The identity routes of server mode, on the real server in a disposable home, spoken to the way a browser behind the
 // reverse proxy does. Mail goes to an in-memory SMTP on loopback.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { request, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,7 +15,6 @@ import { freePortBlock } from "../testing/ports.ts";
 import { runIdentityCli } from "./cli.ts";
 import { openIdentityDb } from "./db.ts";
 import { findPerson } from "./people.ts";
-import { PUBLIC_IDENTITY_POSTS } from "./route-permissions.ts";
 import { endPersonSessions } from "./sessions.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -186,8 +185,8 @@ beforeAll(async () => {
   }));
   port = await freePortBlock([0, 1]);
   const env = {
-    ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }),
-    DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_SERVER_NAME: "Fixture office",
+    ...verificationServerEnvironment(process.env, dataDir, port),
+    DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_SERVER_NAME: "Fixture office",
     DMZ_SIGNIN_SMTP_URL: mailbox.url, DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@example.test>",
   };
   child = spawn(process.execPath, ["--import", clockPreload, ...verificationServerArgs(env)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
@@ -649,46 +648,5 @@ describe("the life of an installation", () => {
       expect(reply.body.errorKey).toBe("serverError.identity.mail");
       expect(reply.body).not.toHaveProperty("detail");
     }
-  });
-});
-
-describe("local mode, without DMZ_MODE", () => {
-  let local: ChildProcess;
-  let localDir = "";
-  let localPort = 0;
-
-  beforeAll(async () => {
-    localDir = mkdtempSync(join(tmpdir(), "dmz-identity-local-"));
-    mkdirSync(join(localDir, "tmp"), { recursive: true });
-    localPort = await freePortBlock([0, 1]);
-    const env = verificationServerEnvironment(process.env, localDir, localPort, { serverMode: false });
-    local = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: "ignore" });
-    const deadline = Date.now() + 40_000;
-    for (;;) {
-      if (await fetch(`http://127.0.0.1:${localPort}/api/health`).catch(() => null)) break;
-      if (Date.now() > deadline || local.exitCode !== null) throw new Error("the local server never answered");
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    }
-  }, 60_000);
-
-  afterAll(async () => {
-    if (local) await waitForExit(local, { signal: "SIGTERM" });
-    if (localDir) await removeTempDir(localDir);
-  });
-
-  it("has no identity route, keeps health and the descriptor, and opens no identity database", async () => {
-    const base = `http://127.0.0.1:${localPort}`;
-    const health = await fetch(`${base}/api/health`);
-    expect(await health.json()).toMatchObject({ app: "dmzbot" });
-    expect(health.headers.get("content-security-policy")).toBeNull();
-    const descriptor = await (await fetch(`${base}/.well-known/dmzbot/environment`)).json() as Record<string, any>;
-    expect(descriptor.version).toEqual(expect.any(String));
-    expect(descriptor.capabilities).not.toHaveProperty("identity");
-    for (const path of PUBLIC_IDENTITY_POSTS) {
-      const reply = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      expect([path, reply.status]).toEqual([path, 404]);
-    }
-    expect((await fetch(`${base}/api/identity/me`)).status).toBe(404);
-    expect(existsSync(join(localDir, "identity.db"))).toBe(false);
   });
 });

@@ -3,11 +3,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { startMailbox } from "../testing/mailbox.ts";
-import { openSse } from "../testing/sse.ts";
 
 // One route of each area, picked so that no other permission opens it.
 const AREA: ReadonlyArray<readonly [Permission, string, string]> = [
@@ -188,32 +186,26 @@ describe("the event stream follows the permissions", () => {
   }, 120_000);
 });
 
-describe("local mode keeps sending the owner every event", () => {
-  let local: VerificationServer;
-  beforeAll(async () => { local = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }); }, 60_000);
-  afterAll(async () => { await local?.close(); });
+describe("the owner's own stream", () => {
+  // Its own server: a spent budget refuses the sends of every test after it.
+  let own: IdentityServer;
+  const isConfig = (e: { event: string }) => e.event === "config";
+  beforeAll(async () => { own = await startIdentityServer(); }, 60_000);
+  afterAll(async () => { await own?.stop(); });
 
-  it("sends the theme, the settings and the spend warning to this computer's window", async () => {
-    const { url } = local.info;
-    const send = async (method: string, path: string, body: unknown) => {
-      const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, body: JSON.stringify(body) });
-      expect(response.status, `${method} ${path}`).toBeLessThan(300);
-      return (await response.json()) as Record<string, unknown>;
-    };
-    const events = await openSse(`${url}/api/events`);
-    try {
-      await send("PUT", "/api/themes/active", { id: null });
-      await send("PATCH", "/api/config", { budgets: { monthlyUsd: 0.01 } });
-      const { bot } = (await send("POST", "/api/bots", { name: "Teller" })) as { bot: { id: string; threadId: string } };
-      await send("POST", `/api/bots/${bot.id}/messages`, { text: "hello", threadId: bot.threadId, sendId: randomUUID() });
-      for (const kind of ["theme", "config"]) await events.until((frame) => frame.kind === kind, 60_000);
-      await events.until((frame) => isSpendWarning({ data: frame }), 60_000);
-    } finally {
-      events.close();
-    }
+  it("keeps sending the owner every event: the theme, the settings and the spend warning", async () => {
+    const whole = own.stream(own.ownerCookie());
+    await whole.waitFor((e) => e.event === "hello");
+    expect((await own.answer("PUT", "/api/themes/active", own.ownerCookie(), {}, { id: null })).status).toBe(200);
+    expect((await own.answer("PATCH", "/api/config", own.ownerCookie(), {}, { budgets: { monthlyUsd: 0.01 } })).status).toBe(200);
+    const created = await own.answer("POST", "/api/bots", own.ownerCookie(), {}, { name: "Owner Teller" });
+    const bot = created.body.bot as { id: string; threadId: string };
+    expect((await own.answer("POST", `/api/bots/${bot.id}/messages`, own.ownerCookie(), {}, { text: "hello", threadId: bot.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
+    await whole.waitFor((e) => e.event === "theme");
+    await whole.waitFor(isConfig);
+    await whole.waitFor(isSpendWarning, 60_000);
   }, 120_000);
 });
-
 
 describe("a finance profile, from the first invite to the area added later", () => {
   const EMAIL = "finance@example.test";

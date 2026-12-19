@@ -27,7 +27,7 @@ interface Server {
   output(): string;
 }
 
-async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<string, string> = {}): Promise<Server> {
+async function start(extra: Record<string, string | undefined>, stdin?: string, files: Record<string, string> = {}): Promise<Server> {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-mode-"));
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dataDir, name), text);
@@ -35,7 +35,9 @@ async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<str
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
   }));
   const port = await freePortBlock([0, 1]);
-  const env = { ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }), ...extra };
+  // The fixture is a server; an `undefined` in `extra` takes that variable away from it.
+  const env = { ...verificationServerEnvironment(process.env, dataDir, port), ...extra };
+  for (const name of Object.keys(extra)) if (extra[name] === undefined) delete env[name];
   const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
   child.stdin?.end(stdin);
   let output = "";
@@ -176,21 +178,6 @@ describe("a server in server mode told to trust loopback as a service", () => {
   });
 });
 
-describe("a server without DMZ_MODE", () => {
-  let server: Server;
-  beforeAll(async () => {
-    server = await ready(await start({}));
-  }, 60_000);
-  afterAll(() => stop(server));
-
-  it("still pairs a device as before", async () => {
-    const opened = await post(server, "/api/auth/pairing", { label: "Fixture phone" });
-    expect(opened.status).toBe(200);
-    const { code } = (await opened.json()) as { code: string };
-    expect((await post(server, "/api/auth/pair", { code, label: "Fixture phone" })).status).toBe(200);
-  });
-});
-
 const exitOf = (server: Server) => new Promise<number | null>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`still running:\n${server.output()}`)), 40_000);
   server.child.once("close", (code) => {
@@ -213,17 +200,12 @@ describe("a server whose thread-starters.json cannot be read", () => {
       await stop(server);
     }
   }, 60_000);
-
-  it("still starts without DMZ_MODE, as before", async () => {
-    const server = await ready(await start({}, undefined, DAMAGED));
-    await stop(server);
-  }, 60_000);
 });
 
 describe("a server that may not start", () => {
   it.each([
     ["an unknown mode", { DMZ_MODE: "xyz", DMZ_PUBLIC_URL: PUBLIC_URL }, '"server"'],
-    ["server mode without a public address", { DMZ_MODE: "server" }, "DMZ_PUBLIC_URL"],
+    ["server mode without a public address", { DMZ_MODE: "server", DMZ_PUBLIC_URL: undefined }, "DMZ_PUBLIC_URL"],
   ])("exits for %s, saying what to change", async (_label, env, needle) => {
     const server = await start(env);
     try {
