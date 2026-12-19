@@ -11,6 +11,10 @@ import {
 } from "./connector-files.ts";
 import { UploadServiceOutdatedError } from "./composio-files.ts";
 import { outboundCard } from "./outbound-requests.ts";
+import { usePlainFetchInTests } from "./safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const call = <A,>(name: string, args: A, id = 1) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
 const multi = (...tools: Array<{ tool_slug: string; arguments: any }>) => call("COMPOSIO_MULTI_EXECUTE_TOOL", { tools });

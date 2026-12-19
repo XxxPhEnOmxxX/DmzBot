@@ -1,9 +1,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { McpRpcError, RemoteMcpClient, bypassesProxy, plainHttpProxyFetch } from "./mcp-http.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
+import { usePlainFetchInTests } from "./safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 let fake: FakeHttpMcp | undefined;
 let client: RemoteMcpClient | undefined;
@@ -194,8 +198,8 @@ describe("which plain http requests go through HTTP_PROXY", () => {
 
 describe("the remote client in server mode", () => {
   const inServerMode = <T>(make: () => T): T => {
-    vi.stubEnv("DMZ_MODE", "server");
-    try { return make(); } finally { vi.unstubAllEnvs(); }
+    usePlainFetchInTests(false);
+    try { return make(); } finally { usePlainFetchInTests(); }
   };
 
   it("goes through the fixed blocks: a server on this machine is refused and never asked", async () => {

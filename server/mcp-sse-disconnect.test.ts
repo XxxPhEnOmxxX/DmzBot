@@ -4,6 +4,10 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
+import { allowLoopbackFakes } from "./testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 describe("a disconnected legacy MCP event stream", () => {
   it.each([

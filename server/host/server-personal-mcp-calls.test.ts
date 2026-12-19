@@ -18,6 +18,10 @@ import { McpOAuthManager } from "../mcp-oauth.ts";
 import { personKeyOf } from "../person-key.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}` };
