@@ -44,9 +44,10 @@ recipe from sending messages to the user's running app by accident.
 
 ## Server mode
 
-DmzBot is moving to server mode only (2026-12-14-26). The fixture starts in
-server mode unless someone asks for local mode by name: there no request is
-trusted for coming from this machine, and every one goes as a person.
+DmzBot is server mode only (2026-12-14-26). The fixture starts in server mode:
+no request is trusted for coming from this machine, and every one goes as a
+person. The `serverMode: false` option of the launchers stays until step 4b.7
+removes it.
 
 **In a test.** `launchVerificationServer`, `launchRestartableServer` and
 `useIndexServer` need no option. Local mode is the exception, said as
@@ -80,28 +81,28 @@ the session: `PATCH /api/config` with the token gets 403.
 the fixture and its Vite preview behind the same proxy,
 as the owner. The handle keeps the owner's cookie and token, so `ui flag` and
 `ui wait-settle` go as that person. A test's own requests and headless verbs
-take `asOwner(handle)` from `scripts/testing/ui-owner.ts`. `--local-mode` is
-the exception.
+take `asOwner(handle)` from `scripts/testing/ui-owner.ts`.
 
 **From a shell.** `control-dmz launch` prints the owner's `env` and `cookie`.
 Export `DMZBOT_URL` and `DMZBOT_TOKEN` from `env` for the headless verbs; a
-plain `curl` to the fixture gets 401. The guides that call the API with no
-person launch with `--local-mode`, until step 4b removes it.
+plain `curl` to the fixture gets 401. There is no fixture without a person:
+`launch` and `ui launch` take no `--local-mode`, and `ui launch` accepts
+`--server-mode` and ignores it.
 
 **With `pnpm dev`.** Run the development server as a company's, on a data
 folder of its own:
 
 ```sh
 export DMZ_DATA_DIR="$(mktemp -d)"
-pnpm dev:server --server-mode
+pnpm dev:server
 pnpm dev:seed
 pnpm dev
 ```
 
 Give all three the same `DMZ_DATA_DIR` (one shell, or the same value in
 each). Server mode converts the data folder it opens, and that folder does
-not go back to local mode. So `pnpm dev:server --server-mode` and
-`pnpm dev:seed` refuse to run without `DMZ_DATA_DIR`, and never touch
+not go back to local mode. So `pnpm dev:server` (which also accepts
+`--server-mode`, and ignores it) and `pnpm dev:seed` refuse to run without `DMZ_DATA_DIR`, and never touch
 `.dmzbot` in the home folder.
 
 `pnpm dev:seed` signs the owner (`owner@acme.test`) and one everyday person
@@ -114,8 +115,8 @@ server relaxes no rule.
 
 Only `pnpm dev` (`vite serve`) reads `dev-session.json`; a build never does.
 Once `pnpm dev:seed` has run, `pnpm dev` with that `DMZ_DATA_DIR` uses this
-server-mode proxy even when the server runs in local mode. To go back, delete
-`dev-session.json` from that folder.
+server-mode proxy. To go back to the plain proxy, delete `dev-session.json`
+from that folder.
 
 **A company's install.** [Company install on a real VM](company-install.md)
 is the check by hand of the installer, its edge, backup and restore on a real
