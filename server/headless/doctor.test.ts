@@ -39,7 +39,7 @@ describe("doctor on a shared server, without a session", () => {
     const human = await sharedServer(2)(["doctor"]);
     expect(human.code).toBe(0);
     expect(human.out.join("\n")).toContain("Engines available: 2 (which ones needs a session)");
-    expect(human.out.join("\n")).toContain("session "unnamed" with chat access");
+    expect(human.out.join("\n")).toContain('session "unnamed" with chat access');
   });
 
   it("is not ready when none can, and says so", async () => {
