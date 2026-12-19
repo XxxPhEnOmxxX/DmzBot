@@ -32,3 +32,19 @@ describe("the desktop's parent is gone from the server", () => {
     expect(found).toEqual([]);
   });
 });
+
+// The screen tests drive the renderer with agent-browser, which the server refuses: the switch that lets the driver
+// use it lives in the server's code, so this keeps it to the tests (2026-12-14-26).
+describe("the screen-test driver's switch for agent-browser", () => {
+  it("is turned on only from scripts/testing, never by the server", () => {
+    const files = execFileSync("git", ["ls-files", "server", "shared", "scripts", "src"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter((file) => /\.(ts|tsx|mts|mjs|cjs|js)$/.test(file));
+    const users = files.filter((file) => /\buseAgentBrowserAsTestDriver\b/.test(readFileSync(join(ROOT, file), "utf8"))).sort();
+    expect(users).toEqual([
+      "scripts/testing/control-dmz-ui.ts",
+      "scripts/testing/desktop-removed-ratchet.test.ts",
+      "server/browser/config.ts", // where it is defined, checked below
+    ]);
+    const defined = readFileSync(join(ROOT, "server/browser/config.ts"), "utf8");
+    expect(defined.match(/useAgentBrowserAsTestDriver/g)).toHaveLength(1);
+  });
+});
