@@ -8,7 +8,6 @@ import {
   loadPhonePairingAccess,
   pairedDestination,
   phonePairingSettingsAction,
-  phonePairingTarget,
   resetPhonePairingAccess,
   revealPhonePairing,
   takePhonePairingRequest,
@@ -30,27 +29,9 @@ afterEach(() => {
 });
 
 describe("where Connect your phone pairs", () => {
-  it("pairs with this computer only in the desktop app's own window", () => {
-    expect(phonePairingTarget({ companion: true, remoteClient: false, cloudHome: false })).toBe("computer");
-    expect(phonePairingTarget({ companion: false, remoteClient: false, cloudHome: false })).toBe("server");
-    expect(phonePairingTarget({ companion: true, remoteClient: true, cloudHome: false })).toBe("server");
-  });
-
-  it("pairs with the Cloud wherever the window shows the person's own Cloud", () => {
-    expect(phonePairingTarget({ companion: false, remoteClient: false, cloudHome: true })).toBe("cloud");
-    expect(phonePairingTarget({ companion: true, remoteClient: true, cloudHome: true })).toBe("cloud");
-    expect(phonePairingTarget({ companion: true, remoteClient: false, cloudHome: true })).toBe("cloud");
-  });
-
-  it("reads the window's bridges", () => {
-    vi.stubGlobal("window", { ogb: { companion: {} } });
-    expect(currentPhonePairingTarget(false)).toBe("computer");
-    vi.stubGlobal("window", { ogb: { companion: {}, remoteClient: { active: true } } });
+  it("pairs with the server, or with the Cloud wherever the page shows the person's own Cloud", () => {
     expect(currentPhonePairingTarget(false)).toBe("server");
-    vi.stubGlobal("window", { ogb: { cloudPlan: {} } });
     expect(currentPhonePairingTarget(true)).toBe("cloud");
-    vi.stubGlobal("window", {});
-    expect(currentPhonePairingTarget(false)).toBe("server");
   });
 });
 

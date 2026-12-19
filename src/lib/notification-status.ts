@@ -67,9 +67,7 @@ interface Snapshot {
   detail: string | null;
 }
 
-const bridge = () => (typeof window === "undefined" ? undefined : window.ogb?.desktopNotifications);
 const browserPermission = (): BrowserNotificationPermission => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
-const platform = () => (typeof window === "undefined" ? undefined : window.ogb?.platform);
 
 let desktop: DesktopNotificationStatus | null | undefined;
 let browserTestFailed = false;
@@ -77,19 +75,14 @@ let snapshot: Snapshot = { status: null, testing: false, tested: null, detail: n
 const listeners = new Set<() => void>();
 
 function publish(next: Partial<Snapshot>) {
-  const facts = desktop === undefined ? null : { browser: browserPermission(), desktop, platform: platform(), browserTestFailed };
+  const facts = desktop === undefined ? null : { browser: browserPermission(), desktop, browserTestFailed };
   snapshot = { ...snapshot, ...next, status: facts ? notificationStatus(facts) : null };
   for (const listener of listeners) listener();
 }
 
 /** Reads the state again without showing anything: never a banner, never a question. */
 export async function refreshNotificationStatus(): Promise<void> {
-  const read = bridge()?.status;
-  try {
-    desktop = read ? await read() : null;
-  } catch {
-    desktop = null;
-  }
+  desktop = null;
   publish({});
 }
 
@@ -149,13 +142,7 @@ export async function sendTestNotification(note: TestNote): Promise<void> {
   let tested: TestOutcome = "unknown";
   let detail: string | null = null;
   try {
-    const test = bridge()?.test;
-    const answer = test ? await test(note) : null;
-    if (answer) {
-      desktop = { state: answer.state, settings: answer.settings };
-      tested = answer.tested;
-      detail = answer.detail || null;
-    } else if (browserPermission() === "granted") {
+    if (browserPermission() === "granted") {
       tested = await showInBrowser(note);
       browserTestFailed = tested === "failed";
     } else tested = "failed";
@@ -174,9 +161,5 @@ export async function allowNotifications(): Promise<NotificationPermission | nul
 }
 
 export async function openNotificationSettings(): Promise<boolean> {
-  try {
-    return (await bridge()?.openSettings?.()) === true;
-  } catch {
-    return false;
-  }
+  return false;
 }

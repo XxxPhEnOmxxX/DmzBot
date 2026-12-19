@@ -66,11 +66,9 @@ export function audiencePlacement(audience: NewBotAudience, department: string |
   return { ...(department ? { section: department } : {}), ...(audience === "everyone" ? { visibility: "everyone" as const } : {}) };
 }
 
-const remoteClient = () => typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
-
 /** A team's User makes a bot of their own, which takes the server's own defaults: its department, whom it answers to
  * and what it may do are an admin's. A Lead's choice of department or Everyone is applied by the routes they may use,
- * after the bot exists. A paired device, and a person without server.manage in server mode, may not read the host's New
+ * after the bot exists. A person without server.manage in server mode may not read the host's New
  * bot defaults: the host applies them to an empty request. Auto on this computer needs the person's own OK, so a bot whose defaults ask for it starts on Ask.
  * `name`: the person's own choice, in place of a suggested one. */
 async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api,
@@ -113,7 +111,7 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
   }
 }
 
-const readsDefaults = () => !remoteClient() && !serverDenies("server.manage");
+const readsDefaults = () => !serverDenies("server.manage");
 
 const defaultsTemplate = async (request: typeof api) => startingTemplate(await request<BotDefaultsAnswer>("/api/bot-defaults"), true);
 

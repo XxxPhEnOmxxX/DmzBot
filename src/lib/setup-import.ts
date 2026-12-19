@@ -26,10 +26,9 @@ export const setupUploadApi: SetupUploadClient = {
   apply: (zip, chosen) => api<SetupImportResult>("/api/setup-import/apply", { method: "POST", body: JSON.stringify({ zip, ...chosen }), timeoutMs: 120_000 }),
 };
 
-/** The desktop app's own window on its own server: never a hosted server, another server it connects to, or a browser. */
-export function localSetupImport(hosted: boolean): boolean {
-  const remote = globalThis.window?.ogb?.remoteClient;
-  return !hosted && remote !== undefined && remote.active !== true;
+/** Only the desktop app's own window looked at this computer's setup: a browser never does. */
+export function localSetupImport(_hosted: boolean): boolean {
+  return false;
 }
 
 export const DETECT_TIME_BOX_MS = 2_000;

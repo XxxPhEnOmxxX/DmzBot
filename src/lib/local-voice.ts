@@ -34,13 +34,7 @@ function write(next: Preferences): void {
 }
 
 export function localSystemVoicesAvailable(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.ogb?.remoteClient?.active === true &&
-    window.ogb?.platform === "darwin" &&
-    typeof window.speechSynthesis !== "undefined" &&
-    typeof window.SpeechSynthesisUtterance !== "undefined"
-  );
+  return false;
 }
 
 export function remoteVoiceProvider(): RemoteVoiceProvider {

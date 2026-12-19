@@ -1,26 +1,19 @@
 import { useEffect, useRef } from "react";
 import { preloadConnectedApps } from "@/lib/connected-apps";
-import { localDesktopPage } from "@/components/onboarding/welcome-viewer";
 import { useCan } from "@/lib/use-permission";
 import { sendDailySnapshot, SNAPSHOT_CHECK_MS, snapshotReady, type UsageSources } from "@/lib/usage-snapshot";
 import { api } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { useStoreSelector } from "@/state/store-select";
 
-type CompanionDevices = { state(): Promise<{ devices?: unknown }> };
-
 function browserSources(): UsageSources {
-  const ogb = window.ogb;
-  const remoteClient = ogb?.remoteClient?.active === true;
-  const local = !remoteClient && localDesktopPage();
-  const companion = (globalThis as { ogb?: { companion?: CompanionDevices } }).ogb?.companion ?? null;
   return {
     // Background reads: the daily snapshot is nobody using a Cloud home (src/state/api.ts).
     request: (path) => api(path, { background: true }),
     connectedApps: () => preloadConnectedApps(false, true),
-    companion: local ? companion : null,
+    companion: null,
     platform: navigator.userAgent.includes("Electron") ? "desktop" : "browser",
-    remoteClient,
+    remoteClient: false,
   };
 }
 
@@ -31,7 +24,7 @@ export function useUsageSnapshot(): void {
   const latest = useRef(store);
   latest.current = store;
   const ready = useStoreSelector(
-    (state) => owner === true && snapshotReady(state, window.ogb?.remoteClient?.active !== true),
+    (state) => owner === true && snapshotReady(state, true),
   );
   useEffect(() => {
     if (!ready) return;
