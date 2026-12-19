@@ -197,7 +197,6 @@ Use only mapped, tested commands:
 - [The organization library](org-library.md)
 - [Preset bots](presets.md)
 - [Teams and shared instructions](teams.md)
-- [Organization library: the desktop channel](desktop-library.md)
 - [Shared-workspace governance: bot visibility and admin activity](shared-workspace-governance.md)
 - [Usage ledger](usage-ledger.md)
 - [Bounded built-in tool results](tool-results.md)
@@ -209,13 +208,8 @@ renderer in a headless Chrome by accessible name, so composer sends, transcript
 rows, tool chips and server feature flags are provable from the command line.
 Other renderer-only behavior—Settings, sidebar drag-and-drop, the VM modal, the
 built-in browser panel, and updater UI—is still not proven by the harness. Use
-the relevant Electron/package smoke test and state that limitation. Add a map
+the relevant package smoke test and state that limitation. Add a map
 entry only after the shared control surface can really drive it.
-
-The [switchable local environments recipe](local-environments.md) verifies
-creating, switching between and recovering named local environments by hand on
-a packaged desktop install; the control surface cannot drive it, so it is not
-in the map above.
 
 The [MCP sign-in fixture](mcp-sign-in.md) checks remote sign-in, callback URL
 paste-back, MCP tools and logout cancellation through the real settings panel
