@@ -218,7 +218,7 @@ describe("what a stranger sees", () => {
     expect(raw).toBe('{"ok":true}');
     const descriptor = (await stranger.get("/.well-known/dmzbot/environment")).body;
     expect(Object.keys(descriptor).sort()).toEqual(["capabilities", "environmentId", "label"]);
-    expect(descriptor.capabilities).toEqual({ remoteSessions: true, identity: true });
+    expect(descriptor.capabilities).toEqual({ identity: true });
   });
 
   it("sends the headers of server mode on the API", async () => {

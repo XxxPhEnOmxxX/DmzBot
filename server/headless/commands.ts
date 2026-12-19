@@ -39,8 +39,6 @@ async function doctorOnce(ctx: VerbContext): Promise<VerbOutcome> {
   const warnings: string[] = [];
   const isDmz = health.app === "dmzbot";
   if (!isDmz) problems.push(`${client.baseUrl} answered, but it is not DmzBot`);
-  const tooOld = Boolean(server) && server!.capabilities?.jobs !== true;
-  if (tooOld) problems.push(`DmzBot ${server!.version ?? "(unknown version)"} is too old for the headless commands: it cannot report a conversation's job`);
   if (isDmz && !availableCount) problems.push("no engine is available: set one up with `dmzbot engine set KIND --key-env VAR`");
   if (session?.kind === "session" && typeof session.expiresAt === "number" && session.expiresAt - Date.now() < 14 * DAY) {
     const days = Math.max(0, Math.floor((session.expiresAt - Date.now()) / DAY));
@@ -48,7 +46,7 @@ async function doctorOnce(ctx: VerbContext): Promise<VerbOutcome> {
   }
   const browser = config?.browserEngine ?? null;
   if (browser && browser.kind !== "engine") warnings.push(`bots have no built-in browser here: ${browser.reason ?? "not installed"}${browser.installable ? " (install it with `dmzbot browser install`)" : ""}`);
-  const ok = isDmz && !tooOld && availableCount > 0;
+  const ok = isDmz && availableCount > 0;
   const who = !session ? "unknown" : `session "${session.label || "unnamed"}" with ${Array.isArray(session.scopes) && session.scopes.includes("admin") ? "full access" : "chat access"}${typeof session.expiresAt === "number" ? `, until ${new Date(session.expiresAt).toISOString().slice(0, 10)}` : ""}`;
   return {
     result: {
@@ -58,7 +56,7 @@ async function doctorOnce(ctx: VerbContext): Promise<VerbOutcome> {
         ...(session.expiresAt !== undefined ? { expiresAt: session.expiresAt } : {}), ...(session.trust ? { trust: session.trust } : {}) } : null,
       browser, problems, warnings,
     },
-    exitCode: ok ? EXIT.done : isDmz && !tooOld ? EXIT.failed : EXIT.unreachable,
+    exitCode: ok ? EXIT.done : isDmz ? EXIT.failed : EXIT.unreachable,
     human: [
       `${server ? `DmzBot ${server.version} ("${server.label}")` : "DmzBot"} at ${client.baseUrl}: ${ok ? "ready" : "not ready"}`,
       `You are: ${who}`,
