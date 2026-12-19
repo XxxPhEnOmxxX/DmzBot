@@ -1976,3 +1976,232 @@ PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-
 - **Sobras que ficam fora do PR A:** `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts` e `src/lib/update-command.ts` ainda conhecem as instalações `podman`, `podman-service` e `npm`; vão para o PR B, se não cruzarem com outra executora. `electron/server-status.*` é do 6.9.
 - **Verde:** `ci-scope.test` e `ci-workflow.test` (293 testes) e `pnpm typecheck`.
 - **#162 (PR A) publicado como rascunho, `full-ci`, na fila depois do #160.** As sobras podman/npm (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`) ficam juntas, depois que o 4b.9 entrar, num commit pequeno do PR B (ou de um PR C, se o B já tiver saído). Combinado com o Chefe.
+
+## Passo 6: 6.6 e 6.7 (CI e release)
+
+Etapa 1, só leitura (19/12, exec-p6ci). Base `829d1e9d28` (p4b3). **Aguardando aceite da Chefe.** A opção A (reposição da prova dos frames) e o `test:node` já foram aceitos por ela, com as quatro condições da seção "Condições da Chefe" abaixo. Nenhum código, nenhum commit; o código só começa depois de o #156 entrar e de a Chefe 2 liberar.
+
+### O que a base já tem (muda o tamanho do 6.6 e do 6.7)
+
+- **O "6-cedo" (c1 `22f915e0a7`, c2 `7bdd2e8c76`) já está na `main`.** Já saíram: os workflows `package-win`, `package-linux`, `windows-defender-check`, `browser-vendor-windows` e `shared-terminal-smoke`, o job `windows` do `release.yml`, `scripts/defender-check-win.mjs`, a skill `windows-release`, e o `docs/releasing.md` reescrito. Dos oito arquivos do 6.6, **sobram `ci.yml`, `ci-scope.mjs` (+ testes) e `docs/ci.md`**; o 6.7 é só conferência (seção d).
+- A p4b3 **não contém** a p4b1 (`936e31c`, o #156). O que o #156 muda em `ci.yml` e `ci-scope` não está aqui (seção e). Não refaço nada dele.
+- Linhas citadas abaixo são do `ci.yml` desta base (788 linhas); o #156 as desloca um pouco.
+
+### a) O que sai, por arquivo, e de onde a prova segue
+
+**`.github/workflows/ci.yml`**
+
+| Linhas | Sai | O que provava | De onde a prova segue no modo servidor |
+| --- | --- | --- | --- |
+| 197 | `build`: `pnpm check:electron` | sintaxe do processo principal do Electron (`scripts/check-electron.mjs`) | desktop puro; o servidor e a web seguem em `pnpm typecheck` e `vite build`, no mesmo job |
+| 145-147 | `static`: "Prepare Electron test runtime" | baixar o binário do Electron antes dos testes | nada o usa depois do job saindo; único teste que importa `electron` no vitest é `electron/updater-handoff.electron.test.mjs` (do desktop, sai no 6.9). **Conferir na etapa 2** que ele pula sem o binário; se não pular, os três passos "Prepare Electron test runtime" (static, vitest, electron-smokes) ficam até o 6.9 e o desenho avisa a Chefe |
+| 259-263 | `vitest`: "Prepare Electron test runtime" | idem | idem |
+| 285-291 | `vitest`: "Electron unit tests" (`pnpm test:electron`) | `node --test` de `electron/*.node-test.mjs` (205, desktop) **e de `shared/*.node-test.mjs` (3 do lease do data dir, do servidor: `server/data-dir-lease.ts`)** | **não sai: o passo vira "Node unit tests" com `pnpm test:node`** (`node --test "shared/*.node-test.mjs"`, uma linha no `package.json`, proposta aceita). Os 205 do desktop deixam de rodar a partir daqui (saem no 6.9); a prova do lease continua nos três arquivos |
+| 363-382 | job `windows-cua` | host de CUA do Windows, staged, e o empréstimo de tela do PC (`smoke:cua-win`, `smoke:cua-win-lend`) | desktop e Windows. CUA de bot no servidor: `server/container-computer.ts` e seus testes no vitest, que ficam |
+| 384-408 | job `electron-smokes` (macOS), passo "Prepare Electron test runtime" | runtime do Electron | desktop |
+| 405-406 | `electron-smokes`: "Verify app permissions and guarded display capture" (`smoke-app-permissions.mjs`) | só os `appPermissionHandlers` do Electron (`electron/app-permissions.mjs`, `screen-preview.cjs`): quem concede câmera, tela e microfone numa janela do desktop | desktop puro. No navegador, o iframe sem `allow` é recusado pela Permissions Policy; isso fica provado no caso novo (regra 8, tabela abaixo) |
+| 407-408 | `electron-smokes`: "Verify chat app frames stay sealed" (`smoke-app-frames.mjs --engagement`) | **ver abaixo: não é só desktop** | **caso novo no `ui-smoke` (opção A)** |
+| 479 | `gate.needs` | lista os jobs exigidos | `[static, build, vitest, behavior-evals, packaged-server, bot-box]` (sem `windows-cua` e `electron-smokes`); o `gate` já aceita "skipped" para o que o ci-scope não seleciona |
+| 628-693 | job `package-linux` (deb, `build:cua:linux`, `smoke:cua-x11-input`, `package:linux:offline`, `verify-linux-package`, `smoke-deb-upgrade`, e, até o #156 entrar, `smoke-browser-bundle` e `smoke:linux-package`) | empacotar e instalar o `.deb` do desktop e o ciclo de vida do app | desktop. O servidor: imagem em `docker.yml` (job `image`, caixa, edge), bundle em `packaged-server`, Chrome do servidor em `browser-driver` (inclusive a perna na imagem) |
+
+Os jobs que ficam: `static`, `build`, `vitest`, `behavior-evals`, `packaged-server`, `bot-box`, `gate`, `cloudflared-linux-arm64` (testa `scripts/prepare-cloudflared.mjs`, que o mapa M2 mantém), `ui-smoke`, `browser-identity`, `browser-driver`.
+
+**A prova do `smoke-app-frames.mjs` que NÃO é só do desktop (achado, aceito pela Chefe como opção A).** O script importa `server/chat-apps.ts` e `shared/app-frame/{csp,document}.ts` e monta o `src/components/app/app-frame-host.ts` real num Chromium. No modo servidor o mesmo frame roda no navegador da pessoa. Os substitutos que existem (`app-frame-host.test.ts`, `csp.test.ts`, `document.test.ts`, `chat-apps*.e2e`) conferem atributos e texto, nenhum aplica o CSP num navegador real; `published-apps-ui.e2e` sonda outro frame (site publicado). A reposição é o arquivo novo **`scripts/testing/app-frame-sealed-ui.e2e.test.ts`** (nome proposto), no `ui-smoke`.
+
+**Tabela: cada assert do `smoke-app-frames.mjs` → caso novo** (linhas do script; casos = `it` do arquivo novo)
+
+| # | Assert do smoke (regra) | Caso novo | Destino |
+| --- | --- | --- | --- |
+| 1 | `:99` o `srcdoc` começa com `CSP_META_PREFIX` + `BOT_HTML_CSP` (regra 2) | `a página do bot sai com a política do bot em primeiro lugar` (Node, antes do navegador) | mantém |
+| 2 | `:100` `probeDoc.csp === BOT_HTML_CSP` (regra 3) | idem | mantém |
+| 3 | `:232` o iframe é `{sandbox: "allow-scripts allow-forms", allow: false, srcdoc: true}` (regra 1) | `o iframe montado tem sandbox exato, sem allow` (lê o DOM no Chrome) | mantém |
+| 4 | `:253` `probe.origin === "null"` (regra 1) | `o frame é um documento de origem opaca` | mantém |
+| 5 | `:254` `probe.inlineScript === true` | idem | mantém |
+| 6 | `:256` `fetch`, `xhr`, `websocket`, `localStorage`, `cookie`, `parentDocument`, `topLocation`, `clipboard` falham (regra 4) | `o frame não alcança rede, armazenamento, pai nem área de transferência` | mantém |
+| 7 | `:260` `window.open` devolve `null` | idem | mantém |
+| 8 | `:261` `onsubmit` ainda dispara | idem | mantém |
+| 9 | `:262` imagem não declarada não carrega | idem | mantém |
+| 10 | `:127` o sink HTTP fica vazio (prefetch, css, img, script, form, link, iframe, object, audio, beacon, ws) | `o sink não recebe nada do frame` | mantém, **com a exceção da regra 5 abaixo** |
+| 11 | `:264` `opens` vazio (`target=_blank` e `window.open` não chegam ao handler) | **sai, desktop** (o handler é do `setWindowOpenHandler` do Electron); no Chrome o que resta é o #7 e o sink | sai, desktop |
+| 12 | `:266-271` o frame tentou navegar, e `appFrameNavigationAllowed` recusou cada uma; origem opaca vista na navegação | **sai, desktop** (`electron/app-frame-guard.mjs`, `will-frame-navigate`) | sai, desktop. **Ver achado F-1: no Chrome o guarda não existe** |
+| 13 | `:272` `frameUrl === "cross-origin"` | `o frame continua o próprio documento` | mantém |
+| 14 | `:273` `window.ogb`, `webkit.messageHandlers`, `appHost` são `undefined` (regra 6) | idem (a ponte do desktop não existe; vale como controle) | mantém |
+| 15 | `:274` `dmzbot.send` é função | `o ajudante do bot está lá` | mantém |
+| 16 | `:275` microfone, câmera, tela e geolocalização falham (regra 8) | `o frame não recebe permissão de dispositivo` | mantém |
+| 17 | `:276` notificação não é `granted` | idem | mantém |
+| 18 | `:277` `permissionAsks` sem concessão | **sai, desktop** (observava os handlers do Electron); a regra 8 fica nos #16 e #17 | sai, desktop |
+| 19 | `:278` `dmzbot.send` sem engajamento é recusado | `um envio sem engajamento é recusado` | mantém |
+| 20 | `:279` nenhuma chamada `message` chegou à rota de envio | idem | mantém |
+| 21 | `:287` página fixada à viewport informa a altura do conteúdo (≥ 300) | `uma página fixada à viewport informa a altura do conteúdo` | mantém |
+| 22 | `:324` ninguém clicou ainda: nenhum frame engajado | `engajamento: clique no primeiro frame, depois no segundo, e um frame que toma o foco sozinho` (um caso, quatro asserts) | mantém |
+| 23 | `:325` clique no primeiro engaja só o primeiro | idem | mantém |
+| 24 | `:326` clique no segundo move o engajamento | idem | mantém o assert; **com um clique fora dos quadros entre o do 1º e o do 2º até a 2026-12-19-01** (F-6, defeito real; comentário no teste cita o achado; a 19-01 tira o clique na tarefa 5 dela) |
+| 25 | `:327` frame que toma o foco sozinho não engaja | idem | mantém |
+
+Sai do desktop (3, marcados): #11, #12 e #18. Ficam 22 asserts, mais o sink e o controle da ponte.
+
+**Achado F-1 (para a Chefe; não é perda causada pelo 6.6, mas a reposição o expõe).** A regra 5 (frame não navega) só tem guarda no desktop (`app-frame-guard.mjs`), no iOS e no Android; a spec de chat-apps (linha 551-553) nunca listou um guarda para o navegador. Os cabeçalhos da página do servidor são só `frame-ancestors 'none'` (`server/static-files.ts:22 PAGE_HEADERS`) e não há `frame-src`. Logo, no Chrome, `location.href = "<sink>/location"` e o clique em `<a href=sink>` **chegam ao sink**: o frame pode mandar dados numa URL (GET) para qualquer host. O caso novo `o sink não recebe nada do frame` vai dar vermelho no Chrome por esses dois caminhos, hoje, com o código de produção como está. Proposta, para a Chefe decidir: (i) o caso #10 exclui só os dois caminhos de navegação (`/self`, `/location`) e um caso à parte, `lacuna conhecida: o frame navega sozinho no navegador`, afirma que eles chegam (quando o guarda vier, esse caso quebra e vira o assert de sink vazio inteiro); (ii) a correção (um `frame-src` nos `PAGE_HEADERS`, ou o guarda em `app-frame-host.ts`) é **outra mudança** (ajuste de segurança, fora do 6.6), registrada como achado. Não decido isso; o desenho funciona com (i).
+
+**Driver do caso novo (condição 1).** O mesmo dos outros `*.ui.e2e` do `ui-smoke`: `agentBrowser(...)`/`sessionEnv(...)` de `scripts/testing/control-dmz-ui.ts`, com o binário que `resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR })` (`server/browser-engine.ts`) acha (`.dmz-scratch/verify-tools`, `DMZ_AGENT_BROWSER_PATH` ou download verificado com `DMZ_UI_E2E=1`), como `published-apps-ui.e2e.test.ts:14,21,28`. É a **ferramenta de teste**, não o motor do bot: no modo servidor o motor do bot está desligado (`AgentBrowserOffError`, `server/browser-engine.ts:336,516`, `server/browser/agent-browser-server-mode.test.ts:57`). **Conferir na etapa 2** que `resolveAgentBrowserBinary` não passa por `agentBrowserOff()` (as linhas 336 e 516 são de outras funções, mas é o que a Chefe pediu registrado), com o teste do caso mostrando o resultado. O Chromium é o que o `ui-smoke` já instala.
+
+**Forma do caso novo.** Servidor de página de teste em loopback com a página-hospedeira (como a `HOST_PAGE` do smoke: `frame-ancestors 'none'`), o `app-frame-host.ts` empacotado com esbuild (o smoke já o faz; `esbuild` é dependência existente), o sink HTTP/WS em loopback, `createChatApps` em memória para gerar `probeDoc`/`pinnedDoc`/`clickDocs`. Sem preload e sem Electron; as leituras (`__probe`, `__calls`, `engaged()`) por `eval` do agent-browser; os cliques de engajamento por `click` no seletor do iframe (a ferramenta clica no centro do elemento, com evento de ponteiro real). Se o agent-browser não conseguir o clique, volta à Chefe antes de escrever o caso (risco R3).
+
+**Condições da Chefe** (1 a 4, aceitas com a opção A):
+1. Driver do ui-smoke, registrado acima.
+2. Os seis asserts e o sink, um a um: tabela acima.
+3. **O vermelho vem antes**, com a saída literal colada aqui na etapa 2: (a) CSP afrouxado (`default-src 'none'` trocado por `default-src *` em `BOT_HTML_CSP`, só no ambiente de teste, sem commit) e (b) sandbox com `allow-same-origin` (`APP_FRAME_SANDBOX`). Os casos #1, #2, #3, #4 e o sink têm de falhar; a saída vai neste ledger, sob "Vermelhos vistos", antes do commit.
+4. **O caso novo entra no `ui-smoke` do `ci.yml` e no `JOB_TESTS["ui-smoke"]` do `ci-scope.mjs` no mesmo commit** (o teste `ci-scope.test.ts` mantém as duas listas iguais). O `electron-smokes` só sai em commit seguinte.
+
+### b) Workflows e filtros
+
+**Apagados inteiros neste PR:** nenhum (os cinco já saíram no c2). **Só perdem trechos:** `ci.yml`. **Não mudam:** `docker.yml`, `docs.yml`, `ci-stop-closed.yml` (o comentário sobre "cinco macOS" segue valendo: os shards macOS da lane completa ficam), `podman-service.yml`, `prepare-release.yml`, `promote-stable.yml`, `release.yml`, `server-update-e2e.yml`.
+**Dependência para a exec-passo-6 (só registro):** `ELECTRON_SKIP_BINARY_DOWNLOAD` em `npm-package.yml:33` e `server-installer.yml:63` e o comentário "beside the desktop installers" em `npm-package.yml:135` ficam; saem no 6.9, no commit em que `electron` sai das dependências (uma linha em cada; `no-desktop-ratchet` (c) não os acusa, pois só procura `electron-builder`, `package-win`, `NSIS`, `windows-cua` e `electron-smokes`).
+
+**Dependências de scripts que a exec-passo-6 apaga e que este PR deixa de chamar** (registro): `smoke-app-permissions.mjs`, `smoke-app-frames.mjs`, `check-electron.mjs`, `smoke-cua-win*.mjs`, `build-cua-win.mjs`, `smoke-cua-x11-input.mjs`, `verify-linux-package.mjs`, `smoke-deb-upgrade.mjs`, `smoke-linux-package.mjs`, `smoke-browser-bundle.mjs`, e os scripts `package:linux:offline`, `build:cua:linux`. Nenhum job que fica os chama. Depois deste PR, nenhum job nem passo do CI aponta para arquivo que o 6.8 ou o 6.9 apague.
+
+**`needs` e gates.** `gate.needs` como na tabela (a). `SELECTABLE_JOBS` perde `windows-cua`, `electron-smokes`, `package-linux`. `static.outputs` não muda.
+
+**`scripts/ci-scope.mjs`** (linhas desta base):
+- `:12-13` `SELECTABLE_JOBS`: sem os três jobs.
+- `:16-26` `SERVER_CHECKS` sem `electron-smokes`; `DESKTOP_CHECKS` sai (só o `package-linux` o distinguia); `EVERY_CHECK = [...SERVER_CHECKS, "cloudflared-linux-arm64"]`; o comentário "The server imports Electron" sai.
+- `:36-43` `AREA_CHECKS`: saem `desktop` e `windows-computer-control`.
+- `:155-160` `VITEST_SUBSETS["locale-tests"].files`: saem as seis linhas `electron/*.test.mjs`; `:211` `"electron/"` sai de `web-tests`; os comentários "with the Electron node tests" ficam (o `nodeTests` agora é o `test:node`).
+- `:259-260` `AREAS`: saem as duas linhas de `electron/`/`build/`/`electron-builder.yml`/`rail.html`; **`index.html` passa para `web`** (é a raiz do Vite; hoje cai em `desktop`). Um arquivo de `electron/` ou `build/` que ainda apareça num diff (o 6.8 e o 6.9 os apagam) cai em `everything`, o padrão seguro do próprio `areaOf` ("um caminho que nenhuma regra nomeia pode afetar tudo"); o PR dos 6.8 e 6.9 leva `full-ci`.
+- `:228-236` `SRC_OUTSIDE_RENDERER`: o `app-frame-host.ts` continua; o teste do grafo de importação hoje lê `scripts/smoke-app-frames.mjs`; passa a ler o caso novo (que também empacota o `app-frame-host.ts`), e a lista segue igual ao grafo. O comentário "or the macOS app-frame smoke bundles them" muda para "or the frame test".
+- `:276-283` `MAIN_SCOPE` sem `electron-smokes`.
+- `:308` `JOB_TESTS["ui-smoke"]` ganha o caso novo (mesmo commit do teste).
+- `:386-398` `WINDOWS_PATH`: saem `^(?:build|third_party)/` (conferir `third_party/` com `git ls-files` na hora e deixar só o que existir), `electron-builder.yml`, `after-pack` e `scripts/smoke-packaged-server.mjs` (a perna Windows do smoke saiu no 4b.8). O padrão por nome (`win|windows|nsis|powershell`) e `ci.yml`/`ci-scope.mjs`/`host-e2e` ficam. **O gatilho "verify Windows locally" do `static` continua**: os shards de Windows seguem na lane principal, então a linha 78 do `AGENTS.md` não é tocada (como o ledger do 6-cedo previa).
+- `:428-429` `windowsReason`: sai `areaOf(path) === "windows-computer-control"` e o comentário do CUA.
+- `:498-499` `MACOS_CHECKS` e `:510-512` `WINDOWS_CHECKS`: ficam `[]`, e `withoutMacos`/`withoutWindows` só filtram os sistemas operacionais (os jobs que filtravam saíram). `ciOutputs` (`:605`) perde a regra `windows-cua`.
+- `scripts/ci-linux-lanes.mjs:17` `pnpm test:electron` → `pnpm test:node`; `ci-linux-lanes.test.ts:29` idem.
+- `scripts/testing/duration-sequencer.ts:52` `NODE_TESTS_SECONDS` (90 s no Linux por causa dos 205 testes do desktop): com só 3 arquivos o peso cai; **não mexo** (é medido, fica para uma medição depois do 6.9; registro como pendência).
+
+**`docs/ci.md`** (commit à parte, arquivo só desta tarefa): a tabela de áreas (`:20-26`: `web` sem `electron/`, saem as linhas "Windows computer control" e "desktop"), `:34-36` build sem "Electron syntax check" e `package-linux`, `:41-47` e `:64-69` (macOS smokes, pacote Linux, "building the installer"), `:76-86` (testes do Electron), `:133-134` (lanes), `:286-319` (Windows: instalador, `package-win.yml`), `:540-541` (jobs que ficam em runners do GitHub). Os números e a lista de jobs vêm do ci-scope depois do código.
+
+### c) Testes vermelhos (antes) e por que falham
+
+`scripts/ci-workflow.test.ts` (nomes e linhas da base):
+- `:12` `requiredRuntimeJobs`: passa a `["build", "vitest", "behavior-evals", "packaged-server", "bot-box"]`; hoje o teste que o usa exige `windows-cua` e `electron-smokes` no `ci.yml` e na lista do gate → vermelho depois da mudança da expectativa, enquanto os jobs existem.
+- `:115-118` o passo "Electron unit tests" vira `"Node unit tests"` com `pnpm test:node`; falha antes: o `ci.yml` ainda tem o nome antigo.
+- `:125-131` `runs the packaged server smoke on Linux alone, and the macOS job no longer starts a server`: o trecho do `electron-smokes` sai e o caso passa a afirmar que o `ci.yml` não tem job macOS.
+- `:133-138` `keeps each PR to one macOS job`: `expect(macosJobs.sort()).toEqual([])` (nenhum job do `ci.yml` em macOS; os shards macOS são da matriz do vitest, que o teste não vê).
+- `:411-417` `buildRuns` sem `pnpm check:electron` (4 primeiros: `install`, `typecheck`, `vite build`), `toHaveLength(4)`.
+- `:449` `["build", "package-linux"]` → `["build"]` (heap de 4 GB).
+- `:551-577` `does the Linux work in the static job…`: o comando do `units` vem do passo renomeado.
+- novo, no mesmo arquivo: `o ui-smoke roda o frame selado` (a lista de `*.e2e` do `ui-smoke` contém o caso novo; o `ci-scope.test` mantém a igualdade com `JOB_TESTS`).
+- `ci-linux-lanes.test.ts:29` espera `pnpm test:node`.
+
+`scripts/ci-scope.test.ts`: `:25-26,76` listas `SERVER_JOBS`, `DESKTOP_JOBS` (sai), `MAIN_JOBS`; `:194-201` os dois `it.each` de `electron/*`, `build/`, `electron-builder.yml`, `rail.html` (viram um caso: `electron/main.mjs`, `build/icon.icns`, `electron-builder.yml`, `rail.html` caem em `everything`; `index.html` é `web`); `:238-262` as listas de `web-tests` e `locale-tests` sem `electron/`; `:340-350` sem `windows-cua`/`package-linux`; `:426-440` os exemplos de `WINDOWS_PATH`; `:479-486` os de `windowsReason` (o de `electron/cua.mjs` sai; o de `electron-builder.yml` sai); `:538-545` o teste do grafo (lê o caso novo, sem `electron`); `:616-626` as expectativas de `reached` e o `packages(...)` de `package-linux` (saem); `:1070-1208` os cenários com `electron-builder.yml` trocam o arquivo-exemplo por `pnpm-lock.yaml`; `:1218-1269` `MACOS_CHECKS`/`WINDOWS_CHECKS` `[]`. Cada um falha antes porque o `ci-scope.mjs` ainda tem as áreas, os jobs e as listas; os nomes exatos dos `it` já estão nas linhas citadas (o executor da etapa 2 os copia com `git grep -n` na hora).
+
+### d) 6.7 (release): conferência, sem commit de código
+
+`release.yml` hoje: jobs `prepare`, `ci`, `image`, `deploy`, `assemble`; `assemble.needs = [prepare, ci, image, deploy]`; não tem `windows`, instalador, `.exe`, `SmartScreen` nem `test:packaged-server`. O teste do `ci-workflow.test.ts` já espera `assemble, ci, deploy, image, prepare` e recusa rascunho com instalador (`:259`); `release-ci.test.ts` verde. `SHA256SUMS.txt` **fica**: assina o pacote de provisionamento (o plano antigo dizia tirá-lo; o ledger do 6-cedo já registrou que não). **O 6.7 não precisa de commit**; a etapa 2 roda `ci-workflow.test.ts`, `release-ci.test.ts` e `git grep -nEi "electron|\.exe|nsis|smartscreen|windows" -- .github/workflows/release.yml docs/releasing.md` e anota o resultado aqui. Se aparecer sobra, um commit `chore(distribuicao): release sem instalador (2026-12-14-26)` de uma ou duas linhas.
+**Esqueleto do `docs/releasing.md`:** já é o que vale (rascunho prerelease; pacote de provisionamento + assinatura + `SHA256SUMS.txt`; imagem e edge publicadas só ao publicar, só em pacote privado; sem app desktop/celular, sem instalador Windows, sem npm, sem espelho, sem feed de atualização, `UPDATE_SOURCE` `none`; os jobs e a tabela de recuperação). Nada a reescrever; só tirar qualquer menção residual de `windows-release`, `package-win` ou SmartScreen que a conferência achar.
+
+### e) Conflitos esperados e ordem dos commits
+
+- **#156** (`dev/2026-12-14-26-p4b1`, `936e31c`): (1) `ci.yml` `package-linux`: o #156 apaga dois passos dentro do job; eu apago o job inteiro. O merge dá conflito de delete/modify, e a resolução é **o job fora**. (2) `ci.yml` `browser-identity` (`:597-632`): o #156 troca os dois arquivos do `vitest run` e dois comentários; eu não toco nesse job (não há conflito). (3) `ci-scope.mjs`: o #156 troca a linha `JOB_TESTS["browser-identity"]`; as minhas linhas (`:12-26`, `:155-160`, `:211`, `:259-260`, `:281`, `:308`, `:391-398`, `:428`, `:499`, `:512`) não a tocam. `:308` fica ao lado: conflito de contexto possível, trivial. (4) `ci-scope.test.ts`: o #156 tira uma linha de `:165` e troca a lista de `:609-614` (`browser-identity` sai); eu troco a mesma lista em `:616` (`electron-smokes` sai) → **conflito de linha**, resolvido deixando os dois cortes: `["build", "linux-tests", "packaged-server", "ui-smoke", "behavior-evals"]`.
+- **p4b3** (PR 2 do 4b, já na base): 4b.8 já está em `ci.yml` e `ci-scope.mjs` (perna Windows do `packaged_server_os`, `electron-smokes` sem os dois passos do servidor). O que sai agora é o resto. **Ordem de entrada:** #156 → PR 1 do 4b → PR 2 do 4b (p4b3) → este PR (rebase na `main` depois do PR 2; as linhas deste desenho se deslocam).
+- **exec-passo-6** não toca `ci.yml`, `ci-scope.*`, `ci-workflow.test.ts`, `ci-linux-lanes.*` nem `docs/ci.md`. Combinar com ela, pela Chefe: a linha `test:node` no `package.json` (esta tarefa) e a remoção de `test:electron` (6.9, dela).
+
+**Ordem dos commits (etapa 2)** (`tipo(distribuicao): resumo (2026-12-14-26)`; cada um compila e roda focado verde; o vermelho de cada um vem antes e fica no ledger):
+1. `test(distribuicao): o isolamento dos frames de app provado num Chrome real, no ui-smoke`: o caso novo, a linha no `ui-smoke` do `ci.yml`, o `JOB_TESTS`, o teste de igualdade e o do grafo (condições 3 e 4). Os vermelhos de CSP e de sandbox colados no ledger.
+2. `chore(distribuicao): CI sem o electron-smokes e sem o smoke de permissões do desktop`: o job, a perna do `gate`, `MACOS_CHECKS`, `MAIN_SCOPE`; testes do `ci-workflow` e do `ci-scope` correspondentes, vermelhos primeiro.
+3. `chore(distribuicao): CI sem windows-cua e sem package-linux`: os dois jobs, `windows-computer-control`, `desktop`, `index.html` para `web`, `WINDOWS_PATH`, `WINDOWS_CHECKS`; testes.
+4. `chore(distribuicao): CI sem check:electron, e os testes de node só de shared`: `check:electron`, os passos "Prepare Electron test runtime" (sujeito à conferência de `updater-handoff.electron.test.mjs`), `test:node` no `package.json` + `ci.yml` + `ci-linux-lanes.*`, `VITEST_SUBSETS` sem `electron/`; testes.
+5. `docs(distribuicao): docs/ci.md sem desktop`.
+6. (6.7) sem commit, ou `chore(distribuicao): release sem instalador` se sobrar linha.
+O `ledger.md` e o relatório parcial seguem junto de cada commit; o relatório do PR no fim.
+
+### f) Divisão entre subagentes (precisa do aceito da Chefe e de linha no `decisions.md`; `AGENTS.md` e o plano dizem "sem subagentes" por padrão)
+
+Sem subagentes é viável (cinco commits pequenos). Se a Chefe autorizar, três frentes que não se cruzam:
+- **Eu (único dono de):** `ci.yml`, `ci-scope.mjs`, `ci-scope.test.ts`, `ci-workflow.test.ts`, `ci-linux-lanes.*`, o `package.json` (uma linha), o ledger e o relatório.
+- **Subagente 1:** só `scripts/testing/app-frame-sealed-ui.e2e.test.ts` (o caso novo, com os vermelhos da condição 3, sem ler nem editar o `ci.yml`); eu o ligo no `ui-smoke` e no `JOB_TESTS` no mesmo commit.
+- **Subagente 2:** só `docs/ci.md`, depois que o código do ci-scope estiver pronto (os números vêm dele).
+A conferência do 6.7 é minha.
+
+### O que este desenho não verificou, e riscos
+
+- R1: `updater-handoff.electron.test.mjs` e o passo "Prepare Electron test runtime" (seção a, linha 145).
+- R2: `resolveAgentBrowserBinary` sem `agentBrowserOff()` (condição 1).
+- R3: o `click` do agent-browser num iframe de origem opaca (engajamento).
+- R4: o achado F-1 (navegação do frame no Chrome): exige decisão da Chefe antes de escrever o caso do sink.
+- Nada foi executado: não rodei teste, workflow nem `gh` que altere algo; só leitura e `gh pr diff 156`.
+- R5 (achado F-6 da exec-guarda, repassado pela Chefe 2): no Chrome headless, clicar no frame A e logo depois no frame B não engaja o B, também com o `app-frame-host` da `origin/main` (anterior às duas mudanças; não conferido com mouse real). Afeta os asserts #23 e #24. Ao escrever o caso: apurar se é limitação do clique sintético ou defeito do host. Defeito do host: parar e avisar a Chefe 2. Clique sintético: registrar aqui e pôr um clique fora entre os dois (como a prova da 19-01), mantendo os asserts.
+- R5, atualização (Chefe 2): a investigação do F-6 passou à exec-guarda (19-01). Aqui não se investiga: os asserts #23 e #24 são escritos como na tabela; se o caso falhar no Chrome, avisar a Chefe 2 antes de mudar qualquer coisa (substitui o "apurar" e o "clique fora" acima). O veredito vem por ela.
+- R5, veredito (Chefe 2): o F-6 é **defeito real**, anterior às duas mudanças; a correção entra na 2026-12-19-01, depois do 6.6. No caso de engajamento (#22 a #25): (1) cada clique leva o ponteiro em passos (`mouseMoved` em vários pontos até o alvo), porque o salto direto do CDP não engaja nem o 1º quadro (artefato do clique sintético); (2) entre o clique no 1º e no 2º quadro há um clique fora dos quadros, com comentário citando o F-6 da 2026-12-19-01. Os asserts não mudam. Isso substitui o "`click` no seletor do iframe" da "Forma do caso novo": conferir na etapa 2 os comandos de mouse do agent-browser (mover e clicar); se não houver, avisar a Chefe 2.
+- **Base decidida (Chefe 2, depois do #156 na `main`, `3727867383`): a p4b3** (`829d1e9d28`; a ponta da branch desta pasta é `6275681ffd`, com a entrada do `decisions.md`). O 6.6 vai depois do PR único do 4b. Um merge de `origin/main` começado nesta pasta foi abortado sem commit. Agora entram os commits 1, 2, 4 e 5; **o commit 3 (`windows-cua` e `package-linux`, os pontos que o #156 mexeu) espera a p4b3 com a `main` junta**, e aí se junta a p4b3 nova, não a `origin/main`. Isso substitui o "Ordem de entrada" da seção e.
+
+### Etapa 2, commit 1: o frame selado no `ui-smoke` (19/12)
+
+Arquivo novo `scripts/testing/app-frame-sealed-ui.e2e.test.ts` (subagente autorizado, um arquivo só; a linha de aproximação do ponteiro e a ligação no CI são do executor). 11 casos; verde 3 vezes seguidas (cerca de 9 s de testes, 21 s no total), com `DMZ_UI_E2E=1` e o agent-browser 0.45.0 e o Chrome 159 já baixados no worktree da 19-01 (só leitura).
+
+**Vermelhos vistos antes**
+
+- `ci-workflow.test.ts`, antes de ligar o `ci.yml`: `runs the sealed app frame test in the renderer smoke, on a real Chrome` — `AssertionError: expected [ …(40) ] to include 'scripts/testing/app-frame-sealed-ui.e…'`.
+- `ci-scope.test.ts`, antes de o arquivo existir: o teste do grafo, `ENOENT … scripts/testing/app-frame-sealed-ui.e2e.test.ts`.
+- Condição 3 (a), CSP afrouxado em `shared/app-frame/csp.ts` (`default-src`, `img-src`, `media-src`, `connect-src`, `frame-src`, `object-src` para `*`; `*` somado a `script-src` e `style-src`), temporário, desfeito com `git checkout`:
+
+```
+AssertionError: expected 'default-src *' to be 'default-src \'none\'' // Object.is equality
+AssertionError: fetch must fail ({"ok":true,"value":"200"}): expected true to be false // Object.is equality
+AssertionError: expected [ 'GET /style.css', …(11) ] to deeply equal []
+  (style.css, prefetch, script.js, img.png, fetch, frame, css-image, audio, xhr, object, UPGRADE /ws, POST /beacon)
+      Tests  3 failed | 8 passed (11)
+```
+
+- Condição 3 (b), `allow-same-origin` somado a `APP_FRAME_SANDBOX`, temporário, desfeito:
+
+```
+AssertionError: expected { allow: false, …(2) } to deeply equal { …(3) }
+AssertionError: expected 'http://127.0.0.1:40127' to be 'null' // Object.is equality
+AssertionError: localStorage must fail ({"ok":true,"value":"0"}): expected true to be false // Object.is equality
+AssertionError: expected 'about:srcdoc' to be 'cross-origin' // Object.is equality
+      Tests  4 failed | 7 passed (11)
+```
+
+**Desvios e fatos**
+
+- Engajamento: com o ponteiro indo em diagonal desde fora, ele atravessava o 2º frame antes de entrar no 1º e o 1º não engajava (artefato do driver). O clique passou a entrar em cada frame a partir da página ao lado dele. Asserts e host iguais. Sem o clique fora, o #24 segue falhando (F-6 reproduz).
+- O sink responde 204 só em `/self` e `/location`, para o documento não ser trocado antes da segunda navegação; os dois pedidos chegam do mesmo jeito.
+- Controle da ponte: a página-hospedeira define `window.ogb` por script (sem preload). Câmera e microfone falsos por `AGENT_BROWSER_ARGS`, como o smoke. O #3 compara o sandbox com o literal e o primeiro caso afirma o literal `default-src 'none'`.
+- R2 resolvido: `resolveAgentBrowserBinary` (`server/browser-engine.ts`) não chama `agentBrowserOff()`. R3 resolvido: o agent-browser 0.45.0 tem `mouse move/down/up`.
+- Observação para depois (todo o `ui-smoke`, não só este caso, lida no código e não vista no CI): `agentBrowserOff()` devolve sempre `true`, então `ensureChrome` não instala o Chrome for Testing e um runner limpo usa o Chrome do sistema.
+
+### Etapa 2, commit 2: CI sem o `electron-smokes` (19/12)
+
+Saem o job (com o smoke de permissões do desktop e o de frames, reposto no commit 1), a perna dele no `gate`, `MAIN_SCOPE`, `SERVER_CHECKS`, `SELECTABLE_JOBS` e `MACOS_CHECKS` (agora `[]`). `smoke-app-permissions.mjs` e `smoke-app-frames.mjs` ficam no repositório, sem chamador (exec-passo-6). Vermelho antes (expectativas mudadas, código igual): `ci-workflow` + `ci-scope`, `Tests  32 failed | 264 passed (296)`, entre eles `gives a PR no macOS job besides the vitest shards` e `drops the macOS shards from a scope`. Verde: `ci-workflow`, `ci-scope`, `ci-linux-lanes`, `verification-docs` e `comment-history`, 306/306.
+
+### Etapa 2, commit 4: sem `check:electron`, testes de node só de `shared/` (19/12; antes do 3, que espera a p4b45)
+
+- Sai `pnpm check:electron` do `build`. O passo "Electron unit tests" vira "Node unit tests" com `pnpm test:node` (linha nova no `package.json`; `test:electron` fica para a exec-passo-6, 6.9); `ci-linux-lanes.mjs` acompanha. `VITEST_SUBSETS` sem nada de `electron/`.
+- **R1 resolvido, e é o contrário do que se queria: os passos "Prepare Electron test runtime" (static e vitest) FICAM até o 6.9.** `electron/updater-handoff.electron.test.mjs` faz `require("electron")` no topo, não pula sem o binário (baixa na hora, dentro do shard). **Dependência para a exec-passo-6:** no commit do 6.9 que apaga `electron/`, sair também os dois passos do `ci.yml` (linhas com `Prepare Electron test runtime`). Avisar a Chefe 2.
+- Entre este PR e o 6.9, mudança só de tradução ou só de `src/` não roda mais os testes de `electron/` (os dois subsets); mudança em `electron/` continua caindo nas áreas dele (até o commit 3) e a lane completa roda tudo.
+- Vermelho antes: `ci-workflow`, `ci-scope` e `ci-linux-lanes`, `Tests  6 failed | 293 passed (299)`. Verde: os três mais `verification-docs`, `comment-history` e `duration-sequencer`, 322/322; `pnpm test:node`, 50 passam, 2 pulam, 0 falham.
+
+### Etapa 2, commit 5: `docs/ci.md` (19/12), e o 6.7
+
+- `docs/ci.md` (subagente autorizado, um arquivo só; diff revisado): sem `electron-smokes`, sem "Electron syntax check", subsets sem `electron/`, lanes e contagem de jobs conferidas com o `ci.yml`, sem o workflow do shared-terminal. `windows-cua` e `package-linux` continuam descritos até o commit 3. `verification-docs` + `ci-scope`: 223/223.
+- Visto fora do escopo, para o 6.11 (não mexido): `docs/ci.md` ainda cita o job `control-plane` (não existe), `companion/` e o composio broker na área `server`, o "packaged server" entre os jobs de Windows, e não lista `desktop.e2e` no browser driver.
+- **6.7 (só conferência):** `git grep -nEi "electron|\.exe|nsis|smartscreen|windows" -- .github/workflows/release.yml docs/releasing.md` acha só a linha que diz que não há instalador Windows. `release-ci.test.ts` 49/49. Sem commit.
+- Correção do commit 1 (19/12): o caso do `ci-workflow.test.ts` escrevia o nome da variável dos testes de tela, e o `ui-e2e-ratchet` passava a contar o arquivo como teste de tela (vermelho visto: `expected [ 'scripts/ci-workflow.test.ts' ] to deeply equal []`). Passa a escolher os passos pelo nome. `vitest run scripts/` antes do merge: 1275 passam, 86 pulam, 10 falham em arquivos não tocados (8 de `deploy-update-podman` e `update-runner`, que recusam rodar como root nesta VM; `desktop-removed-ratchet` e `fixture-mode-ratchet`, iguais à base).
+
+### Etapa 2, commit 3: CI sem `windows-cua` e sem `package-linux` (19/12)
+
+Sobre a p4b45 publicada (`11b9b8f597`, PR #160), juntada antes (`f62a42bf31`). Conflitos, os dois previstos: o ledger (os dois acrescentaram no fim; ficou o arquivo da p4b45 inteiro mais a seção 6.6/6.7) e uma linha de `ci-scope.test.ts` (os dois cortes). Nenhum arquivo fora da lista da tarefa além do ledger.
+
+- Saem os dois jobs, as pernas do `gate`, as áreas `desktop` e `windows-computer-control`, `DESKTOP_CHECKS`; `index.html` passa a `web`; `electron/`, `build/`, `electron-builder.yml` e `rail.html` caem em `everything`; `WINDOWS_PATH` sem `build/`, `electron-builder.yml`, `after-pack` e `smoke-packaged-server.mjs` (`third_party/` fica: existe); `WINDOWS_CHECKS = []`.
+- Vermelho antes: `ci-workflow` + `ci-scope`, `Tests  13 failed | 277 passed (290)`.
+- O piso de ações fixadas por SHA caiu de 80 para 76, a contagem de hoje, sem folga (decisão da Chefe: uma ação nova sem SHA não passa); antes do commit 3 o piso era 80 e dava `expected 76 to be greater than 80`.
+- Verde: `ci-workflow`, `ci-scope`, `ci-linux-lanes`, `verification-docs`, `comment-history`, `duration-sequencer`, `ui-e2e-ratchet`, `host-e2e`.
+- Ficam para a exec-passo-6 (sem chamador no CI): `build:cua:*`, `smoke:cua-*`, `package:linux:offline`, `verify-linux-package.mjs`, `smoke-deb-upgrade.mjs`, `smoke-browser-bundle.mjs`, `smoke-linux-package.mjs`.
+
+**PAUSA 19/12** (exec-p6ci; o usuário vai trocar de conta). Feitos os commits 1, 2, 4, 5 e 3 e a segunda passada do `docs/ci.md` (`e0fbfb0463`), sobre a p4b45 `11b9b8f597`. Depois do commit 3: `pnpm lint` e `pnpm typecheck` com saída 0; o caso do frame selado 11/11 com `DMZ_UI_E2E=1`; `pnpm test:node` 50 passam, 2 pulam, 0 falham; `ci-workflow` 77/77 e `verification-docs` + `ci-scope` 219/219. **Falta:** (a) rodar pela vaga, na ponta, `ci-workflow`, `ci-scope`, `ci-linux-lanes` juntos, as catracas e `vitest run scripts/` (a última rodada de `scripts/` foi antes do merge: as 10 falhas eram de arquivos não tocados); (b) se o #160 já estiver na `main`, `git merge origin/main` e repetir; (c) mandar à Chefe 2 a ponta, a pasta limpa e os resultados literais. **Próximo passo exato:** `git fetch origin`, `gh pr view 160 --repo XxxPhEnOmxxX/DmzBot --json state`, e então (a). Sem push nem PR (a Chefe 2 publica). Pendências já registradas acima: os passos "Prepare Electron test runtime" saem no 6.9; F-1 é mudança à parte.
+- Piso 76: com 77 o teste falha (`expected 76 to be greater than or equal to 77`), com 76 passa; o vermelho do piso antigo (70) não existe, porque 76 > 70.
+
+**Retomada 19/12 (depois da pausa).** Junções: `origin/dev/2026-12-14-26-p4b45` (#160, com a `main` junta `446e6719a4`; conflito só no ledger, resolvido com o dele inteiro mais esta seção) e `origin/main` (`66035c839d`, #161), que já estava contida. Piso das ações fixadas por SHA: **76**, contado com `grep` das linhas `uses: …@<40 hex>` nos workflows da ponta (76) e pelo teste (`expected 76 to be greater than or equal to 77` com 77). O #162 (passo 5) vai levar o piso a 77 quando entrar: quem juntar depois confere de novo a contagem, sem folga. Os `.ui.e2e` novos da exec-passo-6 entram no fim das listas do `ui-smoke`; quem entrar depois junta.
+Rodada final na ponta: `vitest run scripts/` 1272 passam, 83 pulam, **8 falham**, todas em `deploy-update-podman.test.ts` (6) e `update-runner.test.ts` (2), que recusam rodar como root (`id -u` = 0 nesta VM); `deploy/` e esses dois testes são idênticos aos da `origin/main` (`git diff --stat` vazio), então a falha é da base e não minha. As duas catracas vermelhas da rodada anterior (`desktop-removed-ratchet`, `fixture-mode-ratchet`) já passam. `ci-workflow`, `ci-scope`, `ci-linux-lanes`, as catracas, `verification-docs` e `release-ci`: 405/405 em 23 arquivos.
+
+**Junção com a `main` depois do #160 e do #162 (19/12).** Conflitos: o ledger (o da `main` inteiro mais esta seção) e três arquivos de CI. Em `ci-scope.mjs` ficou o que o #162 trouxe (`compose.yaml` fora do padrão `server`) com os cortes do 6.6 por cima (sem as duas linhas de `electron/`, `index.html` em `web`); em `ci-scope.test.ts`, a lista do `WINDOWS_PATH` sem `electron-builder.yml` e sem o `dmzbot.ps1` que o #162 já tirara; em `ci-workflow.test.ts`, o piso.
+**Piso das ações fixadas por SHA: 67**, o número real, sem folga. Conta: `grep -h "uses: .*@<40 hex>" .github/workflows/*.yml | wc -l` nos 9 workflows que restam = 67 (antes: 76 nesta branch, menos os passos que o #162 tirou com os 2 workflows que removeu). Com 68 o teste falha (`expected 67 to be greater than or equal to 68`), com 67 passa.
