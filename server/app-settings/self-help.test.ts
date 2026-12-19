@@ -10,7 +10,6 @@ function settings(selfHelp?: AppSettingsDeps["selfHelp"]) {
     dataDir: "/nowhere",
     entries: [],
     turnOwner: () => "owner",
-    guestDriven: () => false,
     requestCredential: async () => { throw new Error("no card"); },
     connectorThread: () => null,
     language: () => undefined,

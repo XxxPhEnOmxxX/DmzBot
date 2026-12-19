@@ -22,7 +22,6 @@ export interface TeammatePromptDeps {
   startedOutside(threadId: string): boolean;
   /** Whether the person the turn in `chiefThreadId` acts for is the one a question in `threadId` of `botId` waits on. */
   asksActingPerson(chiefThreadId: string): (threadId: string, botId: string) => boolean;
-  guestDriven(threadId: string): boolean;
   confined(threadId: string): boolean;
   readableFrom(threadId: string): (other: string) => boolean;
   waitingForPerson(chief: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean): WaitingQuestion[];
@@ -78,9 +77,9 @@ export function createTeammatePrompts(deps: TeammatePromptDeps) {
 
   const unattendedWork = (botId: string, threadId: string): boolean => deps.isUnattended(botId, threadId) || deps.startedOutside(threadId);
 
-  /** Security invariant: a webhook, routine or guest turn has no person behind it, so it neither hears nor says what waits on them. */
+  /** Security invariant: a webhook, routine or confined turn has no person behind it, so it neither hears nor says what waits on them. */
   const personBehind = (botId: string, threadId: string): boolean =>
-    !unattendedWork(botId, threadId) && !deps.guestDriven(threadId) && !deps.confined(threadId);
+    !unattendedWork(botId, threadId) && !deps.confined(threadId);
 
   /** Security invariant: only a turn the person is behind speaks for them. */
   const actsForPerson = (bot: BotRecord, threadId: string): boolean => chiefLevel(bot) && personBehind(bot.id, threadId);

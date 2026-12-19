@@ -4,7 +4,7 @@ import type { BurstCardData } from "../../shared/burst.ts";
 import type { Notification } from "../../shared/notification.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import type { ModelCatalog } from "../contracts.ts";
-import { burstDefaultModel, burstProposalRefusal, createBurstHost, BURST_OUTSIDE_REFUSAL, BURST_ROOM_REFUSAL, type BurstHost, type BurstHostDeps } from "./burst-host.ts";
+import { burstDefaultModel, burstProposalRefusal, createBurstHost, BURST_ROOM_REFUSAL, type BurstHost, type BurstHostDeps } from "./burst-host.ts";
 
 const hosts: BurstHost[] = [];
 afterEach(() => { for (const host of hosts.splice(0)) host.close(); });
@@ -92,10 +92,9 @@ describe("burstDefaultModel", () => {
 
 describe("who may open a burst", () => {
   it("is a person's own request in a bot's own chat", () => {
-    expect(burstProposalRefusal({ owner: { group: undefined }, outside: false, self: undefined })).toBeNull();
-    expect(burstProposalRefusal({ owner: null, outside: false, self: undefined })).toContain("does not belong");
-    expect(burstProposalRefusal({ owner: { group: { id: "room" } }, outside: false, self: undefined })).toBe(BURST_ROOM_REFUSAL);
-    expect(burstProposalRefusal({ owner: { group: undefined }, outside: true, self: undefined })).toBe(BURST_OUTSIDE_REFUSAL);
-    expect(burstProposalRefusal({ owner: { group: undefined }, outside: false, self: "Only a person's own request" })).toBe("Only a person's own request");
+    expect(burstProposalRefusal({ owner: { group: undefined }, self: undefined })).toBeNull();
+    expect(burstProposalRefusal({ owner: null, self: undefined })).toContain("does not belong");
+    expect(burstProposalRefusal({ owner: { group: { id: "room" } }, self: undefined })).toBe(BURST_ROOM_REFUSAL);
+    expect(burstProposalRefusal({ owner: { group: undefined }, self: "Only a person's own request" })).toBe("Only a person's own request");
   });
 });

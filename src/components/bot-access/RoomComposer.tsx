@@ -7,6 +7,6 @@ import { NewConversationInstead } from "../NewConversationInstead";
  * bot in it answer. */
 export function RoomComposer(props: ComponentProps<typeof Composer>) {
   const viewOnly = props.members?.find((bot) => bot.yourAccess === "view");
-  if (viewOnly) return <NewConversationInstead bot={viewOnly} room onNew={() => {}} />;
+  if (viewOnly) return <NewConversationInstead bot={viewOnly} room />;
   return <Composer {...props} />;
 }

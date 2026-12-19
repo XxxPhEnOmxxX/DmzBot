@@ -12,19 +12,13 @@ const storeWith = (archivedAt?: number) => ({
 describe("roomPostThread", () => {
   it("opens a titled fresh thread when the room's current thread is archived", () => {
     const store = storeWith(1);
-    expect(roomPostThread(store as never, room, "hello", false)).toBe("thread-new");
+    expect(roomPostThread(store as never, room, "hello")).toBe("thread-new");
     expect(store.titleGroupTaskFromFirstMessage).toHaveBeenCalledWith(room.id, "hello", "thread-new");
   });
 
   it("keeps the current thread when it is not archived", () => {
     const store = storeWith();
-    expect(roomPostThread(store as never, room, "hello", false)).toBe(room.threadId);
-    expect(store.createGroupTask).not.toHaveBeenCalled();
-  });
-
-  it("opens no unconfined thread for a confined poster, even when the current thread is archived", () => {
-    const store = storeWith(1);
-    expect(roomPostThread(store as never, room, "from outside", true)).toBe(room.threadId);
+    expect(roomPostThread(store as never, room, "hello")).toBe(room.threadId);
     expect(store.createGroupTask).not.toHaveBeenCalled();
   });
 });

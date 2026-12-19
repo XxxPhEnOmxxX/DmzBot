@@ -3,7 +3,7 @@ import { SmilePlus } from "lucide-react";
 import { REACTIONS, type Reaction } from "../../shared/reactions";
 import { ACTION_ICON, messageActionClass } from "@/components/MessageActions";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
-import { useCanWriteIn, useReactor } from "@/lib/cloud-guest";
+import { useReactor } from "@/lib/cloud-guest";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -161,8 +161,6 @@ export function ReactAction({ threadId, message }: { threadId: string; message: 
     </div>
   );
 }
-
-export const useCanReact = (threadId: string) => useCanWriteIn(threadId) !== false;
 
 type ChipProps = { threadId: string; message: Message; bots?: readonly Bot[]; align?: "start" | "end"; canReact?: boolean };
 

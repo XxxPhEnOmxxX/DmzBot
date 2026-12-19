@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Notification } from "../../shared/notification.ts";
-import { key, BEN, CLEO, session, teamInbox } from "../testing/team-inbox-fixture.ts";
+import { key, BEN, CLEO, teamInbox } from "../testing/team-inbox-fixture.ts";
 import { PERSON_INBOX_FILE } from "./person-inbox.ts";
 
 const fixtures: Array<ReturnType<typeof teamInbox>> = [];
@@ -171,18 +171,6 @@ describe("the inbox itself", () => {
     expect(JSON.parse(readFileSync(join(f.dataDir, PERSON_INBOX_FILE), "utf8")).homes[key(BEN.email)].botId).toBe("reporter");
   });
 
-});
-
-describe("what a confined conversation says", () => {
-  it("reaches the person it asks as a notification, and never lands as a line in anybody's inbox", () => {
-    const f = fixture({ confined: ["rep-shared"] });
-    f.bots.find((bot) => bot.id === "reporter")!.tasks.push({ threadId: "rep-shared", title: "Weekly numbers" });
-    f.store.appendMessage("rep-shared", { role: "bot", kind: "options", text: "Run a command?", card: card("req-1") });
-    const question = ask("reporter", "Reporter", "rep-shared");
-    expect(f.team.route(question)).toEqual({ ...question, forPerson: key(BEN.email) });
-    expect(f.notified).toEqual([]);
-    expect(f.team.needsYou(session(BEN.email))).toEqual([]);
-  });
 });
 
 describe("why a line is here", () => {

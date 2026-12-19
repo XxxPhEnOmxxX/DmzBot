@@ -10,6 +10,7 @@ import { createAppPool } from "./app-pool";
 import { AppMessage, forgetAppRows } from "./AppMessage";
 import { PAGE_PREVIEW_HEIGHT, PagePaneContext } from "./PageTools";
 import portuguese from "@/locales/pt-br.json";
+import { stubFrameWindows } from "@/testing/frame-window";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -43,6 +44,7 @@ const pageSays = (heading: boolean | null) => act(async () => {
 });
 
 beforeEach(() => {
+  stubFrameWindows();
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(botHtmlDocument({ messageId: "a1", rev: 0, html: "<p>page</p>" })),
     { status: 200, headers: { "content-type": "application/json" } })));
   vi.stubGlobal("IntersectionObserver", undefined);

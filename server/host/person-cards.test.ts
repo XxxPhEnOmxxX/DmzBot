@@ -13,11 +13,11 @@ const key = (userId: string) => personKey({ id: "", userId, identityPerson: true
 
 const ana = person("ana"), diego = person("diego"), manager = person("mia", ["bots.manage"]), owner = person("otto", ["server.manage"], true);
 
-/** Where a card is: a conversation that is `privateTo` someone or nobody, read or not, with the rooms read besides. */
-const place = (options: { privateTo?: string; asked?: string | null; reads?: boolean; rooms?: readonly string[]; skillOwner?: string } = {}) => ({
+/** Where a card is: a conversation read or not. */
+const place = (options: { asked?: string | null; reads?: boolean; skillOwner?: string } = {}) => ({
   skillOwner: options.skillOwner ?? null,
-  threadId: "here", privateTo: options.privateTo ?? null, asked: options.asked === undefined ? key("sue") : options.asked,
-  visible: { thread: (id: string) => id === "here" && options.reads !== false, group: (id: string) => (options.rooms ?? []).includes(id) },
+  threadId: "here", asked: options.asked === undefined ? key("sue") : options.asked,
+  visible: { thread: (id: string) => id === "here" && options.reads !== false },
 });
 const refusal = (auth: RequestAuth, card: Parameters<typeof personCardRefusal>[1], known: ReadonlyArray<string | undefined>, where = place()) => personCardRefusal(auth, card, known, where);
 
@@ -66,33 +66,6 @@ describe("who answers a card on a server", () => {
     expect(refusal(manager, card, [key("ana")])).toBeNull();
     for (const other of [ana, owner]) expect(refusal(other, card, [key("ana")])).toMatch(/manages bots/);
     expect(refusal(manager, card, [key("ana")], place({ reads: false }))).toMatch(/manages bots/);
-  });
-
-  describe("what came in from outside", () => {
-    const memory = { outsideWrite: { kind: "memory" as const } };
-    const bulletin = { outsideWrite: { kind: "room-bulletin" as const, roomId: "launch" } };
-
-    it("is saved into memory from a private chat by its person alone, without bots.manage", () => {
-      const mine = place({ privateTo: key("ana") });
-      expect(refusal(ana, memory, [], mine)).toBeNull();
-      for (const other of [diego, manager, owner]) expect(refusal(other, memory, [key("diego")], mine)).toMatch(/private chat/);
-    });
-
-    it("is saved into memory from a shared chat or a room by whoever manages bots and reads it", () => {
-      for (const where of [place(), place({ privateTo: CLOUD_NOBODY_KEY })]) {
-        expect(refusal(manager, memory, [key("ana")], where)).toBeNull();
-        for (const other of [ana, owner]) expect(refusal(other, memory, [key("ana")], where)).toMatch(/manages bots/);
-      }
-      expect(refusal(manager, memory, [], place({ reads: false }))).toMatch(/manages bots/);
-    });
-
-    it("goes to a room's board only through whoever manages bots and reads both the conversation and the room", () => {
-      expect(refusal(manager, bulletin, [], place({ rooms: ["launch"] }))).toBeNull();
-      expect(refusal(ana, bulletin, [key("ana")], place({ rooms: ["launch"] }))).toMatch(/manages bots/);
-      expect(refusal(ana, bulletin, [key("ana")], place({ privateTo: key("ana"), rooms: ["launch"] }))).toMatch(/manages bots/);
-      expect(refusal(manager, bulletin, [], place({ rooms: [] }))).toMatch(/manages bots/);
-      expect(refusal(manager, bulletin, [], place({ reads: false, rooms: ["launch"] }))).toMatch(/manages bots/);
-    });
   });
 });
 

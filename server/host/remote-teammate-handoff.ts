@@ -67,8 +67,6 @@ export interface RemoteHandoffDeps {
   /** This server's own bots: a name or id one of them answers to never goes to another server. */
   localBots(): ReadonlyArray<{ id: string; name: string }>;
   botName(id: string): string | undefined;
-  /** Why this conversation may not reach another server with the owner's key: work in it came in from outside, or a guest drives it. */
-  outside(threadId: string): string | undefined;
   /** Where a sent hand-off's thread on the other server is kept (mode 600). */
   file: string;
   send?: typeof sendToRemote;
@@ -120,9 +118,9 @@ export function createRemoteHandoff(deps: RemoteHandoffDeps) {
 
   function unsupported(call: CoordinateBotsCall, context: RemoteHandoffContext): string | null {
     return context.problem ? context.problem
-      : deps.outside(context.address.threadId) ?? (call.groupId || context.address.groupId ? "Teammates on other servers are in no room here: hand it to them from your own conversation"
+      : call.groupId || context.address.groupId ? "Teammates on other servers are in no room here: hand it to them from your own conversation"
         : call.answers || call.post || call.ownThread ? "That does not reach another server: send the bot plain work or a question instead"
-          : call.consult && call.reply === "none" ? "consult asks a question whose answer comes back to you; leave reply out" : null);
+          : call.consult && call.reply === "none" ? "consult asks a question whose answer comes back to you; leave reply out" : null;
   }
 
   /** coordinate_bots for teammates on other servers; every other target goes on as before (`local`). */

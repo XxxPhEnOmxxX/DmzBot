@@ -58,8 +58,6 @@ export interface TeamMessagesDeps {
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
   /** What one person may see, as their own session would. */
   sees(person: { email: string; role: TeamRole; key: string }): { bot(botId: string): boolean; thread(threadId: string): boolean; level?(botId: string): BotAccessLevel };
-  /** Security invariant: a confined conversation's words reach nobody's inbox by naming them. */
-  confined?(threadId: string): boolean;
   /** People assigned to each named department, so @Department mentions reach that department's people too. */
   departmentMembers?: () => Record<string, ReadonlyArray<{ email?: string }>>;
   notify(notification: Notification): void;
@@ -108,7 +106,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
 
   const { representative, ...wiring } = deps.inbox;
   const inbox = createPersonInbox({
-    notes: (botId) => loadMemory(botId)?.text ?? "", ...wiring, ...(deps.confined ? { confined: deps.confined } : {}), perPerson: directory !== null, dataDir: deps.dataDir, store, starters: deps.starters, audienceOf: deps.audienceOf, personKeyOf: keyOf,
+    notes: (botId) => loadMemory(botId)?.text ?? "", ...wiring, perPerson: directory !== null, dataDir: deps.dataDir, store, starters: deps.starters, audienceOf: deps.audienceOf, personKeyOf: keyOf,
     send: deps.notify, now, person: (key) => byKey(key),
     sees: (key, threadId) => { const one = byKey(key); return one ? deps.sees(one).thread(threadId) : false; },
     posts: (key, threadId) => { const one = byKey(key); return one ? postsIn(one, threadId) : false; },
@@ -181,7 +179,6 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
   function personWrote(threadId: string, line: Message) {
     const writer = byKey(line.sender?.id);
     if (writer) { inbox.seen(writer.key, threadId); inbox.wrote(writer.key, threadId); }
-    if (deps.confined?.(threadId)) return;
     const at = spotOf(threadId);
     if (!at || !line.text) return;
     const writerName = writer?.name ?? line.sender?.name ?? "Someone";
@@ -258,7 +255,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     if (handledTurns.size > MAX_HANDLED_TURNS) handledTurns.delete(handledTurns.values().next().value!);
     const told = toldThisTurn.get(threadId) ?? new Set<string>();
     toldThisTurn.delete(threadId);
-    if (line.turnSucceeded !== true || deps.confined?.(threadId)) return;
+    if (line.turnSucceeded !== true) return;
     const group = store.groupByThread(threadId);
     const speaker = line.from?.botId ? store.bot(line.from.botId) : store.botByThread(threadId);
     if (!speaker) return;
