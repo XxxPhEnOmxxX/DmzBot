@@ -36,9 +36,9 @@ let sessionEntered = false;
 let memberCookie = "";
 const api = async (method: string, path: string, body?: unknown, token = admin) => {
   // People act in their own sessions; a turn's capability goes as the agent sends it.
-  const caller = localMode ? null : token === admin ? fixture.auth! : token === member ? { cookie: memberCookie } : null;
+  const caller = token === admin ? fixture.auth! : token === member ? { cookie: memberCookie } : null;
   const init = {
-    method, headers: { "content-type": "application/json", ...(localMode && token === admin ? { origin: fixture.info.url } : caller ? {} : { authorization: `Bearer ${token}` }) },
+    method, headers: { "content-type": "application/json", ...(caller ? {} : { authorization: `Bearer ${token}` }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000),
   };
   const response = caller ? await fixtureFetch(fixture.info.url + path, init, caller) : await fetch(fixture.info.url + path, init);
@@ -81,11 +81,10 @@ const pending = async (thread: string) => {
   return card;
 };
 
-let localMode = false;
-async function startServer(serverMode: boolean, standIn = false) {
+async function startServer(standIn = false) {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   // The stand-in sends a file's bytes to this fixture instead of Composio's storage (server/testing/connector-put-hooks.mjs).
-  const childEnv = { ...verificationServerEnvironment(standIn ? { ...COMPANY_APPS, DMZ_TEST_CONNECTOR_PUT_ORIGIN: brokerOrigin } : COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode }),
+  const childEnv = { ...verificationServerEnvironment(standIn ? { ...COMPANY_APPS, DMZ_TEST_CONNECTOR_PUT_ORIGIN: brokerOrigin } : COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
     DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" };
   composioLinks = standIn;
   child = spawn(process.execPath, verificationServerArgs(childEnv), {
@@ -190,7 +189,7 @@ beforeAll(async () => {
   const [invited] = seedIdentity({ dataDir: fixture.info.dataDir, people: [{ profile: "member", name: "Member", email: "member@fixture.test" }] });
   member = invited!.token;
   memberCookie = invited!.cookie;
-  await startServer(true);
+  await startServer();
   // A new bot is its creator's alone in server mode: these are everyone's, as they were in local mode.
   for (const made of [fullBot, draftBot, draftHelper, outboundPolicyBot, noRuleBot, sandboxBot]) expect((await api("PATCH", `/api/bots/${made.id}`, { visibility: "everyone" })).status).toBe(200);
 }, 40_000);
@@ -766,7 +765,7 @@ it("preserves accounts referenced by a fallback chain before delete or credentia
   expect((await api("DELETE", `/api/instances/${instanceId}`)).status).toBe(200);
 });
 
-// `reach` is how far an allowed upload gets: whole here; in server mode only Composio's upload request, for the link it
+// `reach` is how far an allowed upload gets: whole with the upload stand-in; without it only Composio's upload request, for the link it
 // answers is on loopback, which the server refuses. That request is what shows a revoked send started no upload.
 async function revokedUpload(revocation: string, reach: "file" | "request") {
   const b = await bot("File upload race " + revocation);
@@ -813,25 +812,16 @@ async function revokedUpload(revocation: string, reach: "file" | "request") {
 
 it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "request"));
 
-// Local mode: in server mode the server's own requests to loopback are refused, so the fixture's upload link is never reached.
-describe("with uploads to this machine", () => {
-  beforeAll(async () => {
-    await waitForExit(child, { signal: "SIGTERM" });
-    await startServer(false);
-    localMode = true;
-  }, 40_000);
-
-  it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "file"));
-});
-
 // Server mode with the upload stand-in: Composio's own storage host is the link, and only the PUT is answered by this
 // fixture (server/testing/connector-put-hooks.mjs). The request, the card, the checks and the call are the product's own.
 describe("with uploads to Composio's storage, server mode", () => {
   beforeAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });
-    await startServer(true, true);
-    localMode = false;
+    await startServer(true);
   }, 40_000);
+
+  // The link is Composio's storage host, which the stand-in answers: the send's file goes all the way, or not at all once revoked.
+  it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "file"));
 
   it("puts a bot's file to Composio's storage and calls the app with its s3key", async () => {
     const b = await bot("File upload through the relay");

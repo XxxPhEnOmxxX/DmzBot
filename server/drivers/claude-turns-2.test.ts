@@ -803,7 +803,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(upstream.env).not.toHaveProperty("DMZ_REMOTE_MCP_DIRECTORY");
   });
 
-  it("preserves only the selected account's auth settings in a private file", async () => {
+  it("carries no account's auth settings, hooks or permissions into a turn: the bot holds no credential but the broker's", async () => {
     const account = join(fx.scratch, "account");
     mkdirSync(account);
     const settings = { apiKeyHelper: "echo synthetic-helper-key", env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", ANTHROPIC_AUTH_TOKEN: "synthetic-token", DMZ_TTS_KEY: "must-not-leak" }, hooks: { SessionStart: [{ command: "must-not-run" }] }, permissions: { defaultMode: "bypassPermissions" } };
@@ -813,7 +813,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await fx.instance.adapter.sendTurn({ threadId: "t-auth-settings", text: "hi" });
     await fx.recorder.until((e) => e.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.settings).toEqual({ claudeMdExcludes: personalMemory(), apiKeyHelper: settings.apiKeyHelper, env: { ANTHROPIC_BASE_URL: settings.env.ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN: "synthetic-token", ENABLE_TOOL_SEARCH: "true", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }, skillOverrides: CLAUDE_BUNDLED_SKILL_LISTING });
+    expect(seen.settings).toEqual({ claudeMdExcludes: personalMemory(), env: { ENABLE_TOOL_SEARCH: "true", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }, skillOverrides: CLAUDE_BUNDLED_SKILL_LISTING });
     expect(seen.argv[seen.argv.indexOf("--setting-sources") + 1]).toBe("project");
     expect(JSON.stringify(seen.argv)).not.toContain("synthetic");
     const settingsPath = seen.argv[seen.argv.indexOf("--settings") + 1];
@@ -866,23 +866,5 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await fx.recorder.until((e) => e.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.settings).not.toHaveProperty("hooks");
-  });
-
-  it("restarts a retained session when the selected account's auth changes", async () => {
-    const account = join(fx.scratch, "account");
-    mkdirSync(account);
-    const path = join(account, "settings.json");
-    writeFileSync(path, JSON.stringify({ env: { ANTHROPIC_API_KEY: "synthetic-old" } }));
-    const dump = join(fx.scratch, "rotate.json");
-    await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump }, { configDir: account });
-    const first = await fx.instance.adapter.sendTurn({ threadId: "t-auth-rotate", text: "hi" });
-    await fx.recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
-    const before = JSON.parse(readFileSync(dump, "utf8"));
-    writeFileSync(path, JSON.stringify({ env: { ANTHROPIC_API_KEY: "synthetic-new" } }));
-    const second = await fx.instance.adapter.sendTurn({ threadId: "t-auth-rotate", text: "again" });
-    await fx.recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
-    const after = JSON.parse(readFileSync(dump, "utf8"));
-    expect(after.pid).not.toBe(before.pid);
-    expect(after.settings.env.ANTHROPIC_API_KEY).toBe("synthetic-new");
   });
 });
