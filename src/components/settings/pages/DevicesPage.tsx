@@ -20,7 +20,6 @@ import { DeviceMap, deviceMapShown } from "../../devices/DeviceMap";
 import { usePairAccess } from "../../devices/PairCodePanel";
 import { ComputerNameMore, OtherPlacesSection, PhoneAppFacts, ServerPhoneNotes } from "../../devices/PhoneSections";
 import { needsFirst, needsPerson } from "../../devices/device-parts";
-import { useUpdateAllOnPage } from "../../devices/UpdateAll";
 import { ShareComputerPanel } from "../../devices/ShareComputer";
 import { AccessList } from "../../devices/AccessList";
 import { networkLine, shortName, sshAliasOfAnchor } from "../../devices/device-words";
@@ -228,13 +227,10 @@ export function DevicesPage() {
   const phoneConnected = devices.some((device) => device.kind === "phone" && device.status === "online");
   useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou, phoneConnected }); }, [loaded, signalPlace, needsYou, phoneConnected]);
 
-  const updateAll = useUpdateAllOnPage({ enabled: ctx.here, devices });
-  const updateButton = updateAll.button;
   const isAdding = !server && (adding !== null || sharing);
   const addButton = useMemo(() => <span data-settings-block="add" className="flex scroll-mt-4 items-center gap-2">
-    {updateButton}
     {!server && <button type="button" data-add-device="" onClick={() => startAdding(null, "[data-add-device]")} className="ui-button ui-button-primary ui-button-sm shrink-0">{t("devicesPage.add")}</button>}
-  </span>, [server, startAdding, updateButton]);
+  </span>, [server, startAdding]);
   useLayoutEffect(() => {
     if (!setHeaderAction) return;
     setHeaderAction(isAdding ? null : addButton);
@@ -335,7 +331,6 @@ export function DevicesPage() {
     onPairing: (device, on, connected) => { setPairing(on); if (connected) { setNotice({ text: t("devicesPage.pairedAgain", { name: device.name }), group: deviceGroup(device) }); refresh(); } },
     onRemoved: (text, device) => { setOpen(null); setNotice(text ? { text, group: deviceGroup(device) } : null); refresh(); },
     extra: phoneExtra,
-    progress: updateAll.progress,
   };
 
   if (adding && !server) {
@@ -487,7 +482,6 @@ export function DevicesPage() {
       </>
     )}
 
-    {updateAll.dialog}
     <ConfirmDialog open={uninstall !== null} title={t("serverSetup.uninstallAsk", { name: uninstall?.device.name ?? "", app: productName() })}
       body={t("serverSetup.uninstallAskBody")} confirmLabel={t("serverSetup.uninstall")} pending={uninstall?.running ?? false}
       icon={uninstall?.running ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : undefined}
