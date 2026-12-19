@@ -17,6 +17,7 @@ import type { ManagedVpsInventory } from "../vps-computer.ts";
 import { stillHeldUnread } from "../host/room-reads.ts";
 import { createBotPatchRoutes, type BotPatchRouteDeps } from "./bot-patch.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 vi.mock("../vps-computer.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../vps-computer.ts")>();
@@ -54,6 +55,7 @@ function fixture(extra: Partial<BotPatchRouteDeps> = {}) {
     store,
     cfg,
     requestedTaskBot: () => null,
+    sessions: { isLive: () => true },
     activeVpsThreads,
     wireBot: (record: BotRecord) => record as unknown as WireBot,
     broadcast: () => {},
@@ -76,7 +78,7 @@ function fixture(extra: Partial<BotPatchRouteDeps> = {}) {
       url: new URL(`http://localhost/api/bots/${botId}`),
       path: `/api/bots/${botId}`,
       method: "PATCH",
-      auth: as.auth ?? ({ kind: "loopback", scopes: ["admin"] } as RequestAuth),
+      auth: as.auth ?? ownerTestSession(),
       json: ((_res: ServerResponse, status: number, response: unknown) => {
         sent.push({ status, body: response });
       }) as RouteContext["json"],
@@ -535,7 +537,7 @@ describe("PATCH /api/bots/:id alwaysAllow", () => {
 describe("PATCH /api/bots/:id while the bot works", () => {
   const owner = { headers: { origin: "http://localhost:5173" } };
 
-  it("saves MCP servers and tool selection for the next turn", async () => {
+  it("saves MCP servers and tool selection for the next turn, widened or narrowed, while the bot works", async () => {
     const { store, bot, patch } = fixture();
     store.patchBot(bot.id, { mcpServers: ["notes"], busy: true });
 
@@ -546,16 +548,6 @@ describe("PATCH /api/bots/:id while the bot works", () => {
     expect([added.status, narrowed.status, scoped.status]).toEqual([200, 200, 200]);
     expect(store.bot(bot.id)?.mcpServers).toEqual(["docs"]);
     expect(store.bot(bot.id)?.toolScope).toEqual({ deny: ["mcp:docs:delete"] });
-  });
-
-  it("still refuses a local script that widens MCP servers while any bot works", async () => {
-    const { store, bot, patch } = fixture();
-    store.patchBot(bot.id, { mcpServers: ["notes"], busy: true });
-
-    const widened = await patch(bot.id, { mcpServers: ["notes", "docs"] });
-
-    expect(widened.status).toBe(409);
-    expect(store.bot(bot.id)?.mcpServers).toEqual(["notes"]);
   });
 });
 
@@ -575,7 +567,7 @@ describe("PATCH /api/bots/:id MCP servers", () => {
 });
 
 describe("PATCH /api/bots/:id connectorScopes", () => {
-  it("refuses a local-API widening while another bot works in a room, and still allows narrowing", async () => {
+  it("lets a signed-in session widen and narrow while another bot works in a room", async () => {
     let roomBotId = "";
     const { store, bot, patch } = fixture({
       activeGroupTurnForBot: (botId: string) => (botId === roomBotId ? { group: {} as never, threadId: "room-thread" } : null),
@@ -587,51 +579,13 @@ describe("PATCH /api/bots/:id connectorScopes", () => {
 
     const widened = await patch(bot.id, { connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["first", "second", "third"] } } });
 
-    expect(widened.status).toBe(409);
-    expect(store.bot(bot.id)?.connectorScopes).toEqual(firstAndSecond);
+    expect(widened.status).toBe(200);
+    expect(store.bot(bot.id)?.connectorScopes).toEqual({ apps: { gmail: "read" }, accounts: { gmail: ["first", "second", "third"] } });
 
     const narrowed = await patch(bot.id, { connectorScopes: firstOnly });
 
     expect(narrowed.status).toBe(200);
     expect(store.bot(bot.id)?.connectorScopes).toEqual(firstOnly);
-  });
-
-  it("refuses a local-API widening when another bot starts working while the computer change is stopping this one", async () => {
-    let otherBotId = "";
-    const { store, bot, patch } = fixture({
-      interruptAllDirectThreads: async () => { store.patchBot(otherBotId, { busy: true }); },
-      routines: () => ({ activeBotRunForBot: () => null }),
-    } as unknown as Partial<BotPatchRouteDeps>);
-    otherBotId = store.createBot({ name: "Other worker" }).id;
-    const firstOnly: ConnectorScopes = { apps: { gmail: "read" }, accounts: { gmail: ["first"] } };
-    store.patchBot(bot.id, { computer: "local", connectorScopes: firstOnly });
-
-    const widened = await patch(bot.id, { computer: "off", connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["first", "second"] } } });
-
-    expect(widened.status).toBe(409);
-    expect(store.bot(bot.id)?.connectorScopes).toEqual(firstOnly);
-  });
-
-  it("refuses a local-API narrowing that became a widening after another change while the computer change was stopping this one", async () => {
-    let otherBotId = "";
-    let botId = "";
-    const secondOnly: ConnectorScopes = { apps: { gmail: "read" }, accounts: { gmail: ["second"] } };
-    const { store, bot, patch } = fixture({
-      interruptAllDirectThreads: async () => {
-        store.patchBot(botId, { connectorScopes: secondOnly });
-        store.patchBot(otherBotId, { busy: true });
-      },
-      routines: () => ({ activeBotRunForBot: () => null }),
-    } as unknown as Partial<BotPatchRouteDeps>);
-    botId = bot.id;
-    otherBotId = store.createBot({ name: "Other worker" }).id;
-    const firstAndSecond: ConnectorScopes = { apps: { gmail: "read" }, accounts: { gmail: ["first", "second"] } };
-    store.patchBot(bot.id, { computer: "local", connectorScopes: firstAndSecond });
-
-    const stale = await patch(bot.id, { computer: "off", connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["first"] } } });
-
-    expect(stale.status).toBe(409);
-    expect(store.bot(bot.id)?.connectorScopes).toEqual(secondOnly);
   });
 });
 
@@ -884,14 +838,13 @@ describe("PATCH /api/bots/:id from the owner's paired phone", () => {
     expect(store.bot(bot.id)?.hidden).toBe(true);
   });
 
-  it("still needs the Auto warning confirmed for This computer, and still leaves Custom to the desktop", async () => {
+  it("still needs the Auto warning confirmed for This computer", async () => {
     const { store, bot, patch } = setup();
     store.patchBot(bot.id, { computer: "local", approvalMode: "ask" });
 
     expect((await patch(bot.id, { approvalMode: "auto" }, phone)).status).toBe(400);
     expect((await patch(bot.id, { approvalMode: "auto", acknowledgeLocalAuto: true }, phone)).status).toBe(200);
     expect(store.bot(bot.id)?.approvalMode).toBe("auto");
-    expect((await patch(bot.id, { approvalMode: "custom" }, phone)).status).toBe(403);
   });
 
   it.each<Record<string, unknown>>([

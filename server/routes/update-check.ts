@@ -22,7 +22,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface UpdateCheckRouteDeps {
   check(options?: { fresh?: boolean }): Promise<UpdateCheck>;
   server?: ServerUpdater;
-  actor?(auth: RequestAuth, req: IncomingMessage): AdminActor;
+  actor(auth: RequestAuth, req: IncomingMessage): AdminActor;
   engines?: EngineUpdatesDeps;
   clis?: CliUpdates;
   hold?: RestartHold;
@@ -44,7 +44,7 @@ export interface EngineUpdatesAnswer {
   engines: EngineUpdateRow[];
 }
 
-/** SECURITY: a person's admin session, never loopback: on a server, loopback is a bot's shell or a process beside it. This
+/** SECURITY: a person's admin session, never a request with no session: on a server, that is a bot's shell or a process beside it. This
  * guards the button only. The request file it leaves is in a folder of the server's user (under /run, which a bot's box
  * does not have); where the bots' sandbox is off (--no-sandbox, or an install from before it) anything running as that
  * user, a bot included, can leave it too; what that can cause is only the standard update (server/server-update.ts). */
@@ -92,7 +92,7 @@ export function createUpdateCheckRoutes(deps: UpdateCheckRouteDeps): RouteHandle
     if (path === "/api/updates/server" && deps.server && (method === "GET" || method === "POST")) {
       if (!mayUpdateServer(auth)) return json(res, 403, { error: "Only an admin of this server, signed in, can update it.", code: "admin_only" });
       if (method === "GET") return json(res, 200, await deps.server.status());
-      const done = await deps.server.request(deps.actor?.(auth, req) ?? { kind: "loopback" });
+      const done = await deps.server.request(deps.actor(auth, req));
       return json(res, done.status, done.body);
     }
     if (path !== "/api/updates/check" || method !== "GET") return PASS;

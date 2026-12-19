@@ -12,6 +12,7 @@ import { createBotMemoryRoutes, type BotMemoryRouteDeps } from "./bot-memory.ts"
 import { dispatchRoutes } from "./table.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
 import { seedFixturePerson } from "../testing/server-fixture.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const BOTS: Record<string, { id: string }> = { "bot-123": { id: "bot-123" } };
 const servers: Server[] = [];
@@ -33,7 +34,7 @@ async function serve(deps: Partial<BotMemoryRouteDeps> = {}, beforeDispatch?: (r
     try {
       const handled = await dispatchRoutes(routes, {
         req, res, url, path: url.pathname, method: req.method ?? "GET",
-        auth: { kind: "loopback", scopes: ["admin"] }, json, readBody,
+        auth: ownerTestSession(), json, readBody,
       });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {

@@ -20,6 +20,7 @@ import { recordEvents } from "../testing/events.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
 import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const WINDOWS = process.platform === "win32";
 const servers: Server[] = [];
@@ -65,7 +66,7 @@ async function serve(registry: ProviderRegistry, cfg: AppConfig, extra: Partial<
   const routes = [createInstanceRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] }, json, readBody });
+    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
     if (!handled) json(res, 404, { from: "inline routes" });
   });
   servers.push(server);

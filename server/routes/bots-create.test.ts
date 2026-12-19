@@ -15,6 +15,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { Store, type BotRecord } from "../store.ts";
 import { createBotCreateRoutes, type BotCreateRouteDeps } from "./bots-create.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 
@@ -45,7 +46,7 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     ...(options.newBotComputer ? { newBotComputer: (selection: ModelSelection) => { asked.push(selection); return options.newBotComputer!(selection); } } : {}),
   } as unknown as BotCreateRouteDeps;
   const handler = createBotCreateRoutes(deps);
-  const post = async (body: Record<string, unknown>, auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth) => {
+  const post = async (body: Record<string, unknown>, auth: RequestAuth = ownerTestSession()) => {
     const sent: Array<{ status: number; body: any }> = [];
     const out = await handler({
       req: { headers: {} } as unknown as IncomingMessage,
