@@ -1,7 +1,6 @@
 import { t } from "@/lib/i18n";
 import { usePerPerson } from "@/state/per-person";
 import { AdminOnly } from "../../AdminOnly";
-import { CompanyBackupSettings } from "../../CompanyBackupSettings";
 import { ImportSettings } from "../../ImportSettings";
 import { ServerAppsImport } from "../../ServerAppsImport";
 import { SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
@@ -21,7 +20,6 @@ export function ImportExportPage() {
       </SettingsGroup>
       <SettingsGroup label={t("settings.data.takeOut")} block="take-out">
         <SettingsRows>{exportRow}</SettingsRows>
-        <CompanyBackupSettings />
       </SettingsGroup>
     </>} />
   </AdminOnly>;
