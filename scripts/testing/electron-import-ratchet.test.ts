@@ -19,14 +19,11 @@ const ALLOWED = {
   ],
   src: [
     "desktop-prefs.mjs",
-    "place-reach.mjs",
   ],
   scripts: [
     "app-frame-guard.mjs",
     "app-permissions.mjs",
     "screen-preview.cjs",
-    "tailnet.mjs",
-    "tailscale-check.mjs",
     "update-source.mjs",
   ],
 };
