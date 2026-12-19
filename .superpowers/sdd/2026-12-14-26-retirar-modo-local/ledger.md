@@ -2531,3 +2531,25 @@ Branch `dev/2026-12-14-26-p4b11`, empilhada na p4b10 (#177). Etapa 1 (tabela por
 **A conferir no 7-C7 (ficam):** `server/host/team-private.ts:18` (o `return null` quando `!filtersThreads`), `server/host/limit-resume-access.ts:32` (`!auth.principal`, só em stubs), `server/browser/backends.test.ts:221` (`browserBox` null), `server/routes/config.ts:155` (só confere `if auth.principal`); `trust-fields.test.ts:43` é do 7-C1b.
 
 **Achado (sem mexer agora):** `server/routes/README.md:14` fala de regras de escopo por caminho; a única que sobra é `dmzbotMayReach`/`DMZBOT_ROUTES`, que só dispara com `session.installation` (`request-auth.ts:498`), e nenhum código de produção define `installation` (só o tipo em `identity/session-record.ts`): `dmzbotMayReach` e `session.installation` parecem mortos. Outro achado: `githubAudience`/`createGithubSignInRoutes` têm ramo `team:false` morto (`index.ts` passa `team: true`).
+
+## 4b.11b, ramos mortos do "modo local" (19/12) — primeira passada, sem `server/index.ts`
+
+Branch `dev/2026-12-14-26-p4b11b` sobre a p4b11 (4b.11a). Regra: só sai o que não obriga a editar `server/index.ts` (espera o p7b1-final) nem os 12 arquivos que cruzam com ele. Prova do caminho vivo: em `index.ts`, `identity` (linha ~666) nunca é null, `personEmail`, `turnPerson` e `access` são sempre passados; o teste do caminho vivo já existia em cada caso ou foi escrito antes (abaixo). Nada muda para quem usa.
+
+**Saiu**
+- `routes/limit-resets.ts`: `turnPerson` e `access` obrigatórios; teste novo do caminho vivo (um membro tem release e continue recusados com 403 e, no GET, vê só o que está retido); fixtures de `limit-reset-requests.test` e `continue-after-limit.test` passam as duas deps.
+- `routes/teams.ts`: `serverPeople` obrigatório (sem `| null`, sem os dois ternários); saiu o teste "in local mode names them by address" (o caminho vivo, nomes por chave de pessoa, já tinha teste).
+- `email/cards.ts` e `routes/email.ts`: `people` obrigatório; saíram o ramo `deps.service`, `profileAddress()` sem `people` e o ramo `adminOnly`; `routes/email.test.ts` reescrito com uma pessoa falsa (recusa `serverError.mailbox.ownOnly`).
+- `host/bot-operate.ts`: `people` obrigatório; `host/internal-turn-gate.ts`: `people` obrigatório, sem `!turns`; saiu o teste "is never judged in local mode" (o ramo vivo já tem testes); `host/automation-authority.test.ts`: saiu "is not recorded in local mode" e o parâmetro de `setup` que só ele usava.
+- Testes e comentários mortos: `mcp-http.test.ts` (o teste "local mode: reaches a server on this machine"), `index-7.test.ts:580` (comentário solto), `cloud-computer-lazy.e2e.test.ts` (`owner` sem `| null`), comentários de `config-permissions.ts`, `skills-for-all-bots.ts`, `host/vault-readers.ts`, `host/session-bearer.ts`, `app-settings/host.ts` e `ask-routing.ts`.
+
+**Fica, por depender de `server/index.ts` (até o p7b1-final entrar)**
+- Opções que `index.ts` ainda passa: `perPerson` (cloud-team-host, github host, prestart-person, voice-access, visibility-host, team-routines, uploads), `team` (vault-readers, ask-routing/team-owners, github sign-in), `enabled` (turn-actor/session-bearer), `recheckMs` (`engine-prestart`, costura de teste), `service`/`profileAddress` de `cardMailbox` e `service` de `createEmailRoutes`, e `identity?.`/`?? null` em `serverPeople`.
+- Ramos mortos que dependem delas: `bot-visibility.ts:2` (`!deps.perPerson` em `visibility-host.ts:32`), `github/git-access.ts`, `github/sign-in.ts` (`team:false`), `host/person-github-host.ts`, `host/prestart-person.ts`, `host/cloud-team-host.ts`, `host/team-routines.ts`, `host/vault-readers.ts`, `host/voice-access.ts`, `host/team-owners.ts`, `host/session-bearer.ts`/`turn-actor.ts` e os testes que só os cobrem (`git-actor.test:49`, `person-github-host.test:64`, `cloud-team-host.test:144`, `session-bearer.test:35`).
+- Chave `serverError.mailbox.adminOnly` (`user-errors.ts`) ficou sem uso: sai junto com as chaves de catálogo na passada seguinte.
+
+**Fica, por cruzar com o p7b1-final:** `bot-access.test:128`, `member-uploads.test:68`, `server-connections.test:49` (+`server-connections.ts`), `team-owners.test:82`, `team-private.test:59`, `visibility-host.test:113`, `routes/bot-access.ts`, `bot-patch.ts`, `bots-create.ts` e seus testes.
+
+**Adiado (decisão do Chefe): egress de `server/browser/egress/policy.ts`.** O ramo `fixedBlocks:false` (`policy.ts:119`, `policy.test.ts:263`) é morto (`registry.ts:110` fixa `true`), mas a remoção toca `policy.ts`, `registry.ts`, `registry.test.ts:103`, `public-site.test.ts:16` e quase todo o `describe("what each host lets a bot's browser reach")` (chaves `desktop`, `localNetwork`, `allowed`, `botPort`, `namesThisMachine` e o host `"desktop"` de `EgressHost`). Isso é a limpeza do host `desktop` do egress, maior que "local mode": precisa de decisão (apagar a ramificação `desktop` inteira ou só `fixedBlocks`).
+
+**Prova:** `tsc` 0, oxlint limpo, 13 arquivos de teste dos tocados + `comment-history` e `file-size-ratchet`: 136 verdes.
