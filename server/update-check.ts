@@ -1,6 +1,6 @@
 // A self-hosted server cannot replace itself, so this only says whether a newer version exists and how this install is updated.
 import { existsSync } from "node:fs";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import { UPDATE_SOURCE, type UpdateSource } from "../shared/update-source.ts";
 
 /** `stable` is written by .github/workflows/promote-stable.yml: the released version our own Clouds have run for 48 hours. */
@@ -17,19 +17,8 @@ const FRESH_MS = 5 * 60_000;
 /** How long the last answer stands in when the channel cannot be read: an outage of GitHub is no reason to say nothing. */
 const STALE_MS = 24 * 60 * 60_000;
 
-/** "managed" is a hosted or Cloud server that is updated for its owner. "podman" is deploy/podman's Compose recipe;
- * "podman-service" the rootless service deploy/podman/install.sh writes, whose unit sets DMZ_PODMAN_SERVICE.
- * "desktop-ssh" a server the desktop app set up over ssh, whose unit sets DMZ_INSTALLED_BY: that app updates it. */
-export type InstallKind = "desktop" | "managed" | "docker" | "podman" | "podman-service" | "desktop-ssh" | "npm" | "git" | "unknown";
-
-/** Where deploy/podman/install.sh puts the install unless told otherwise. */
-export const PODMAN_SERVICE_DIR = "~/.local/share/dmzbot";
-
-/** The install's folder on the host, as the unit gives it in DMZ_PODMAN_SERVICE (`~/…` or an absolute path). */
-export function podmanServiceDir(env: NodeJS.ProcessEnv = process.env): string {
-  const dir = env.DMZ_PODMAN_SERVICE?.trim() ?? "";
-  return /^(?:~\/|\/)[A-Za-z0-9/._@-]+$/.test(dir) && !dir.split("/").includes("..") ? dir.replace(/\/+$/, "") : PODMAN_SERVICE_DIR;
-}
+/** "managed" is a hosted or Cloud server that is updated for its owner. */
+export type InstallKind = "desktop" | "managed" | "docker" | "git" | "unknown";
 
 /** `stable` follows the promoted version; `newest` follows every release, as soon as it is published. */
 export type UpdateChannel = "stable" | "newest";
@@ -40,16 +29,14 @@ export function updateChannel(env: NodeJS.ProcessEnv = process.env): UpdateChann
 }
 
 /**
- * As docs/self-hosting.md and deploy/podman/README.md give them. `version` is the one the channel names: a Docker install
- * passes it to deploy/update.sh unless that is the stable one update.sh takes anyway. An `npm` install gets no command, like
- * `unknown`: the project publishes no `dmzbot` package there to update from.
+ * As docs/self-hosting.md gives them. `version` is the one the channel names: a Docker install passes it to
+ * deploy/update.sh unless that is the stable one update.sh takes anyway. An install it cannot place (`unknown`) gets no
+ * command: the project publishes no package to update it from.
  */
-export function updateCommand(install: InstallKind, target?: { version: string; stable: boolean }, env: NodeJS.ProcessEnv = process.env): { command: string; restart: boolean } | undefined {
+export function updateCommand(install: InstallKind, target?: { version: string; stable: boolean }): { command: string; restart: boolean } | undefined {
   const version = target && !target.stable ? ` --version ${target.version}` : "";
   switch (install) {
     case "docker": return { command: `git pull && ./update.sh${version}`, restart: false };
-    case "podman-service": return { command: `${podmanServiceDir(env)}/update.sh${version}`, restart: false };
-    case "podman": return { command: "git pull && cd deploy/podman && PODMAN_COMPOSE_PROVIDER=podman-compose podman compose --env-file .env -f compose.yaml up -d --build", restart: false };
     case "git": return { command: "git pull && pnpm install", restart: true };
     default: return undefined;
   }
@@ -59,15 +46,10 @@ export function installKind(input: {
   managed: boolean;
   serverRoot: string;
   exists?: (path: string) => boolean;
-  env?: NodeJS.ProcessEnv;
 }): InstallKind {
   const exists = input.exists ?? existsSync;
   if (input.managed) return "managed";
-  if ((input.env ?? process.env).DMZ_PODMAN_SERVICE?.trim()) return "podman-service";
-  if ((input.env ?? process.env).DMZ_INSTALLED_BY === "desktop-ssh") return "desktop-ssh";
   if (exists("/.dockerenv")) return "docker";
-  if (exists("/run/.containerenv")) return "podman";
-  if (input.serverRoot.split(sep).includes("node_modules")) return "npm";
   if (exists(join(input.serverRoot, "..", ".git"))) return "git";
   return "unknown";
 }

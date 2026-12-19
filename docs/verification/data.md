@@ -119,7 +119,7 @@ their owned browser and servers and remove their temporary synthetic data;
 the server log and automated evidence remain.
 
 This proves the full web renderer and real local DuckDB workflows. It does not
-prove native Electron packaging, third-party database credentials, remote URL
+prove third-party database credentials, remote URL
 availability, or production query capacity. The row-count check measures DOM
 virtualization, not an end-to-end performance benchmark.
 

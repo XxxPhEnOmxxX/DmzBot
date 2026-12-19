@@ -11,8 +11,6 @@ guide wins.
 The guide covers every string a person reads in pt-BR:
 
 - the interface catalog, `src/locales/pt-br.json`;
-- text in the Electron shell that appears outside the window: the menu bar,
-  the tray, dialogs and system notifications;
 - server messages people see: `errorKey` and `textCode` messages carry
   parameters and an English fallback for client translation; `serverLine`
   messages arrive already localized for the person or conversation and must not
@@ -20,7 +18,7 @@ The guide covers every string a person reads in pt-BR:
 
 It does not cover bot or system prompts, tool descriptions written for models,
 logs, developer or CLI errors, emails sent by the control plane, the docs site
-(`apps/docs`) or `companion/`. Those stay in English.
+(`apps/docs`). Those stay in English.
 
 ## Voice and tone
 
@@ -255,7 +253,6 @@ the whole catalog in the same change.
 | delete | excluir | Destroys something. Different from remove. Never `deletar`. |
 | department | equipe | Same word as team. The sidebar's groups of bots: “New department…” → “Nova equipe…”. |
 | desktop (a bot's desktop) | desktop | Masculine. “Bot desktops” → “Desktops dos bots”. |
-| desktop app | app para computador | Avoids a clash with the bot's desktop. The OS Desktop folder keeps the platform name: “Mesa” on macOS, “Área de Trabalho” on Windows. |
 | device | dispositivo | “paired device” → “dispositivo pareado”. |
 | download | baixar (verb), download (noun) | “Baixe o original”; “o download terminou”. |
 | email | e-mail | With a hyphen. |
@@ -270,7 +267,7 @@ the whole catalog in the same change.
 | Marketplace | Marketplace | Masculine. |
 | model | modelo | AI model. Template is also `modelo` (see template). |
 | model provider | provedor de modelos | “provider” alone → `provedor`. |
-| My Cloud | My Cloud | A place name, masculine (“o My Cloud”). It must match the Electron menu label. Prefer “o Cloud” in copy that doesn't point at the control. |
+| My Cloud | My Cloud | A place name, masculine (“o My Cloud”). Prefer “o Cloud” in copy that doesn't point at the control. |
 | On, Off | Ligado, Desligado | Toggle states. |
 | pair, pairing | parear, pareamento | Never `emparelhar`. “pairing link” → “link de pareamento”. |
 | passkey | chave de acesso | Google's pt-BR term. |
@@ -281,7 +278,6 @@ the whole catalog in the same change.
 | preset | predefinição | “preset bot” → “bot predefinido”. Never `modelo`. |
 | preview | prévia | “View” as a button → `Ver`. |
 | private desktop | desktop privado | |
-| Quit (app menu, tray) | Sair do DmzBot | The same label on every platform. Menus use sentence case, like the rest of the app. |
 | remove | remover | Takes something out without destroying it. |
 | retry, try again | Tentar novamente | Use “novamente” in labels and prose. If it would repeat in one sentence, use “de novo” for the first occurrence. |
 | room | grupo | “group chat” → “chat em grupo”. Not `sala`. |
@@ -290,7 +286,7 @@ the whole catalog in the same change.
 | Screen (panel) | Tela | “the Screen panel” → “o painel Tela”. |
 | search | buscar, busca | Labels: “Buscar…”. |
 | server | servidor | Technical screens only (see plain words). “MCP server” → “servidor MCP”. |
-| Settings (this app) | Configurações | The macOS app menu item “Preferences…” → “Configurações…” too. |
+| Settings (this app) | Configurações | |
 | share | compartilhar | Never `partilhar`. |
 | sign in | entrar | Buttons: “Entrar”, “Entrar no Cloud”. In prose, use “fazer login” where `entrar` could mean going into a place. |
 | sign-in (noun) | login | “browser sign-ins” → “logins do navegador”. |

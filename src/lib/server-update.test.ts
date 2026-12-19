@@ -28,7 +28,7 @@ describe("self-hosted update row", () => {
       label: "Version 0.1.93 available (release notes)",
       subtitle: "Update with: git pull && ./update.sh",
     });
-    const npm = check({ install: "npm", available: true, latest: "0.1.93", command: "npm install -g dmzbot@latest", restart: true });
+    const npm = check({ install: "git", available: true, latest: "0.1.93", command: "npm install -g dmzbot@latest", restart: true });
     expect(serverUpdateRow("available", npm).subtitle).toBe("Update with: npm install -g dmzbot@latest, then restart the app");
     // an install it cannot recognise still learns there is a new version
     expect(serverUpdateRow("available", check({ install: "unknown", available: true, latest: "0.1.93" }))).toEqual({
@@ -72,7 +72,7 @@ describe("self-hosted update row", () => {
 });
 
 describe("the update row for another server the app shows", () => {
-  const npm = check({ current: "0.1.116", install: "npm", available: true, latest: "0.1.127", command: "npm install -g dmzbot@latest", restart: true });
+  const npm = check({ current: "0.1.116", install: "git", available: true, latest: "0.1.127", command: "npm install -g dmzbot@latest", restart: true });
 
   it("says whose update it is, and that whoever runs that server installs it", () => {
     expect(serverUpdateRow("available", npm, "0.1.116", "Office Mac")).toEqual({
@@ -133,7 +133,7 @@ describe("the Update server row", () => {
     const command = { label: "Version 0.1.151 is available for this server", subtitle: "Update with: git pull && ./update.sh", action: null, busy: false };
     expect(view({ status: button({ mode: "command", command: "git pull && ./update.sh", rollback: undefined }) })).toEqual(command);
     expect(view({ status: null })).toEqual(command);
-    const npm = check({ install: "npm", available: true, latest: "0.1.151", command: "npm install -g dmzbot@0.1.151", restart: true });
+    const npm = check({ install: "git", available: true, latest: "0.1.151", command: "npm install -g dmzbot@0.1.151", restart: true });
     expect(view({ check: npm, status: button({ mode: "command", command: npm.command }) }).subtitle).toBe("Update with: npm install -g dmzbot@0.1.151, then restart the app");
     expect(view({ status: button({ mode: "held" }) })).toMatchObject({ subtitle: "Updates are on hold on this server.", action: null });
   });

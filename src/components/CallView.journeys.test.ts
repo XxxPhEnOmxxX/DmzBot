@@ -1,9 +1,5 @@
 // @vitest-environment happy-dom
-// Pages get the bridge the real preload builds for them and the capabilities the real builder reports.
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
-import { runInNewContext } from "node:vm";
+// Pages get a stub of the bridge members the call buttons read and the capabilities a desktop app reports, as literals.
 import { createElement, useReducer, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -41,12 +37,6 @@ const { currentCall, endCall } = await import("@/lib/call");
 const { configureLiveMedia, liveMedia, resetLiveMedia } = await import("@/lib/live-call-media");
 const { cacheDesktopCapabilities, initialDesktopCapabilities } = await import("@/lib/desktop");
 
-const { desktopCapabilities } = createRequire(import.meta.url)("../../electron/capabilities.cjs") as {
-  desktopCapabilities(options: { platform: string; remote?: boolean; env?: Record<string, string>; homeDir?: string }): DesktopCapabilities;
-};
-const PRELOAD = readFileSync(join(process.cwd(), "electron", "preload.cjs"), "utf8");
-const LOCAL_ORIGIN = "http://127.0.0.1:8799";
-const CLOUD_ORIGIN = "https://dmz-t-0123456789ab.fly.dev";
 
 type Bridge = NonNullable<Window["ogb"]>;
 type Platform = "darwin" | "win32" | "linux";
@@ -55,21 +45,37 @@ let pageMic: "allowed" | "refused" | undefined;
 let liveKey: string;
 let microphone: "allowed" | "refused";
 
+const HOSTS = {
+  darwin: { label: "macOS", windowChrome: "mac-inset", session: "unknown", screenPreview: { available: true, interaction: "direct" }, dictation: { available: true, engine: "apple-speech", onDevice: true }, localComputer: { support: "unsupported", reasonCode: "cua-driver-unavailable" } },
+  win32: { label: "Windows", windowChrome: "win-caption", session: "unknown", screenPreview: { available: false, interaction: "none", reasonCode: "unsupported-platform" }, dictation: { available: true, engine: "windows-speech", onDevice: true }, localComputer: { support: "unsupported", reasonCode: "cua-driver-unavailable" } },
+  linux: { label: "Linux", windowChrome: "native", session: "headless", screenPreview: { available: false, interaction: "none", reasonCode: "headless-session" }, dictation: { available: true, engine: "fish-audio", onDevice: false }, localComputer: { support: "unsupported", reasonCode: "unsupported-platform" } },
+} as const;
+function capabilitiesOf(platform: Platform, remote: boolean): DesktopCapabilities {
+  const host = HOSTS[platform];
+  return {
+    remote,
+    host: { platform, label: host.label, session: host.session, packaged: false, homeDir: remote ? "" : "/Users/ada" },
+    windowChrome: host.windowChrome,
+    windowFrame: true,
+    screenPreview: remote ? { available: false, interaction: "none", reasonCode: "remote-server" } : host.screenPreview,
+    dictation: remote ? { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } : host.dictation,
+    localComputer: remote
+      ? { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server", driverPath: "", driverVersion: "", driverSource: "", session: "", compositor: "", message: "" }
+      : { available: false, support: host.localComputer.support, enabled: false, status: "unavailable", reasonCode: host.localComputer.reasonCode },
+  } as DesktopCapabilities;
+}
+
 function desktopApp(platform: Platform, page: "this-computer" | "my-cloud"): { bridge: Bridge; desktop: Desktop } {
-  let bridge: Bridge | undefined;
-  runInNewContext(PRELOAD, {
-    process: { platform, argv: [`--dmz-local-origin=${LOCAL_ORIGIN}`] },
-    location: { origin: page === "this-computer" ? LOCAL_ORIGIN : CLOUD_ORIGIN },
-    TextEncoder,
-    localStorage: { getItem: () => null },
-    require: () => ({
-      webUtils: {},
-      contextBridge: { exposeInMainWorld: (_name: string, value: Bridge) => { bridge = value; } },
-      ipcRenderer: { on() {}, removeListener() {}, send() {}, invoke: async (channel: string, ...args: unknown[]) => answer(channel, args) },
-    }),
-  });
-  const capabilities = desktopCapabilities({ platform, remote: page === "my-cloud", env: {}, homeDir: "/Users/ada" });
-  return { bridge: bridge!, desktop: { capabilities, ready: true } };
+  const invoke = async (channel: string, ...args: unknown[]) => answer(channel, args);
+  const onThisComputer = page === "this-computer";
+  const bridge = {
+    platform,
+    permStatus: () => invoke("perm:status"),
+    ...(onThisComputer
+      ? { remoteClient: { active: false }, speechStart: () => invoke("speech:start"), speechStop: () => invoke("speech:stop"), setCredential: (name: string, value: string) => invoke("credential:set", name, value) }
+      : {}),
+  } as unknown as Bridge;
+  return { bridge, desktop: { capabilities: capabilitiesOf(platform, !onThisComputer), ready: true } };
 }
 async function answer(channel: string, args: unknown[]): Promise<unknown> {
   invoked.push({ channel, args });

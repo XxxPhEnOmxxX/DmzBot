@@ -49,7 +49,7 @@ The floors stay:
   thread (a room keeps no level: room jobs open only from inside a room), a
   consultation's thread (`consult: true` acts on nothing), and a thread an
   external runtime's hand-off opens.
-- **Being confirmed.** A level change the desktop is still confirming never
+- **Being confirmed.** A level change the app is still confirming never
   travels: a composer change in progress leaves the new thread at its bot's
   level, and while a bot-wide change is unconfirmed the new thread follows the
   bot, so it gets the new level once confirmed and Ask if it rolls back.
@@ -81,18 +81,15 @@ thread exactly as in any other.
 | **Custom (`config.toml`)** | Codex only. DmzBot reads and reapplies the effective approval and sandbox settings from your Codex configuration. |
 
 Full access applies the moment you pick it: no confirmation dialog, no second
-step. It can be turned on from any client that can reach the app's API: the
-desktop app, a browser, a paired phone or web client, or a bot or script
-calling the local API where local calls count as you (development, the CLI, a
-self-hosted server). Picked in bot settings, it applies to the bot and every
+step. It can be turned on from any client that can reach the server's API: the
+web app, or a script or the CLI calling it with your sign-in. Picked in bot settings, it applies to the bot and every
 one of its existing threads at once; picked in the composer, to that thread;
 Refresh permissions copies it onto one thread. Every engine runs it (see
 Provider mappings).
 
-Custom is different: it can only be entered or left from a packaged local
-desktop app, where the choice crosses a private process channel rather than the
-bot-accessible HTTP API, because it holds restrictions you wrote yourself. It
-is hidden in development, standalone web, and remote pages.
+Custom is different: it can only be entered or left by a signed-in person who
+may trust bots (`bots.trust`), never from a bot's own turn, because it holds
+restrictions you wrote yourself.
 
 ### Changing the level while the bot works
 
@@ -127,13 +124,12 @@ during a model change, is skipped and the summary gives the reason. A skipped bo
 later: once its turn ends, run the team change again or set that bot in its
 own settings. A level reaches each bot and every one of its threads, the same
 way for every level, so a thread opened with New thread moves too; a bot is
-"already set" only when all of its threads are. Choosing Auto for a bot on
-this computer shows the same warning as its own settings. Model changes keep
+"already set" only when all of its threads are. Model changes keep
 each bot on its own engine and move the threads that use the bot's model; a
 thread with a model of its own keeps it, including the one open on screen
 (the bot's own settings, by contrast, move that thread with the bot). Custom
-stays a per-bot setting: a bot or thread on Custom leaves it only in the
-desktop app.
+stays a per-bot setting: a bot or thread on Custom leaves it only through a
+person who may trust bots.
 
 Full access does not bypass operating system privacy controls,
 authentication, CAPTCHA or MFA, service permissions,

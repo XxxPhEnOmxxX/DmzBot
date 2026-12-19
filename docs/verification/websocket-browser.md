@@ -8,10 +8,9 @@ committed cursor.
 
 The event stream (SSE) on the same path stays the fallback. A browser whose first
 socket never says hello (a proxy that blocks upgrades, or a browser this server
-keeps on the event stream, such as one on this computer that is not paired)
+keeps on the event stream, such as one that is not paired)
 switches to the event stream for the rest of the page's life. A browser whose
 socket has worked before switches after three failed handshakes in a row.
-Desktop and encrypted phone relay clients keep their existing transports.
 
 The server authorization, heartbeat and revocation check:
 

@@ -19,10 +19,9 @@ DmzBot turns agent CLIs into a messaging-style workspace. The harness normalizes
 
 ## Computers and tools
 
-- Local computer control with explicit opt-in and approval boundaries on supported hosts; Ubuntu currently fails closed under an input-safety hold
 - Hosted Boat cloud computers
 - A self-hosted Linux VPS backend over Docker's SSH transport
-- Live previews and in-app desktop takeover where the backend supports it
+- Live previews and **Take control** in the browser where the backend supports it
 - Connected apps through Composio, including multiple labeled accounts per toolkit
 
 ## Automation
@@ -34,16 +33,16 @@ DmzBot turns agent CLIs into a messaging-style workspace. The harness normalizes
 
 ## Voice and access
 
-- Spoken replies and per-bot voices through ElevenLabs, Fish Audio, built-in Mac or Windows voices, or Chatterbox
-- Dictation and half-duplex call mode: native on macOS, through Fish Audio speech-to-text on Windows and Linux
+- Spoken replies and per-bot voices through ElevenLabs, Fish Audio, Cartesia, or Chatterbox
+- Live voice calls from any browser
 
-## Desktop experience
+## In the browser
 
-- A Windows installer (x64); on macOS and Linux, run DmzBot [from source](/docs/getting-started/installation#build-from-source)
+- DmzBot is a web app served by your server: open it from any browser, with no installer
 - Theme switching and accessible contrast
 - Sidebar sections, compact headers, pinned messages, spoilers, and image attachments
-- Manual updates: install each new Windows installer yourself
+- Updates happen on the server, so everyone who signs in gets the same version; see [Server updates](/docs/troubleshooting/updates)
 
-<Callout type="info" title="Platform differences are intentional">
-  macOS has the broadest native integration. On Ubuntu, DmzBot runs from source, with chat and preview. Windows installers are not yet signed.
+<Callout type="info" title="One server, many browsers">
+  There is no desktop or phone app. Run the server yourself from [source](/docs/getting-started/installation#build-from-source) or on a [VPS](/docs/self-hosting/deploy-vps), then sign in from a browser.
 </Callout>

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // Each pattern (POSIX extended, as git grep reads it) spells the old word with a character class so this file never matches itself.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SELF = "src/lib/mascot-names.guard.test.ts";
-const SCANNED = ["src", "server", "shared", "packages", "electron"];
+const SCANNED = ["src", "server", "shared", "packages"];
 
 const OLD_NAMES: ReadonlyArray<readonly [string, string]> = [
   ["type and component names", "\\bM[a]us(Color|State|Motion|Expression|Avatar\\w*)\\b"],
