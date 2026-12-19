@@ -85,7 +85,7 @@ function windowOn(origin: string, { click = true } = {}) {
   return { ...ogb, ...Object.fromEntries(Object.entries(fakes).filter(([key]) => key in ogb)), ...setup };
 }
 const showWindow = (origin: string, options?: { click?: boolean }) => {
-  vi.stubGlobal("window", { ogb: windowOn(origin, options), addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal("window", { ogb: windowOn(origin, options), open: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
 };
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
@@ -296,9 +296,9 @@ describe("cards from the announcements file", () => {
     expect(events(), "one shown event, however often it draws").toHaveLength(1);
   });
 
-  it("its button opens the file's address outside the app, as it is, and the card is gone for good on every record", async () => {
+  it("its button opens the file's address in a new tab, as it is, and the card is gone for good on every record", async () => {
     await launch(); press("Open phone-app"); await flush();
-    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://example.com/phone-app");
+    expect(window.open).toHaveBeenCalledWith("https://example.com/phone-app", "_blank", "noopener,noreferrer");
     expect(events().at(-1)).toEqual({ id: "phone-app", kind: "product", action: "primary" });
     expect(render()).toBe("");
     expect(storage.get(seenKey("phone-app"))).toBe("1"); expect(hints()).toContain(seenKey("phone-app")); expect(desk.saved?.seen).toContain(seenKey("phone-app"));
@@ -311,7 +311,7 @@ describe("cards from the announcements file", () => {
     press("Connect apps");
     expect(f.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, surface: "apps" });
     expect(events().at(-1)).toEqual({ id: "keys-tip", kind: "tip", action: "secondary" });
-    expect(window.ogb!.openExternal).not.toHaveBeenCalled();
+    expect(window.open).not.toHaveBeenCalled();
   });
 
   it("one card a launch: the next waits for the next launch", async () => {
