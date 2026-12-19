@@ -8,7 +8,7 @@ import { cleanWorkspaceConfig, cleanWorkspaceDir, createCleanWorkspace, DEFAULT_
 import { cloudLendingVerdict } from "./computer-sharing.mjs";
 import { createLendingTarget } from "./lending-target.mjs";
 import { installOneHome } from "./one-home-main.mjs";
-import { WELCOME_VERSION } from "./onboarding-record.mjs";
+import { WELCOME_VERSION } from "../shared/onboarding-record.mjs";
 
 const CLOUD = "https://dmz-t-1.fly.dev";
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status });

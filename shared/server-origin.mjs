@@ -1,5 +1,5 @@
 // Which origins a client may talk to, and the address the server suggests. The server, the CLI and the desktop app
-// (electron/server-address.mjs) read it.
+// (shared/server-address.mjs) read it.
 
 /** The port `dmzbot serve` and the desktop app listen on. */
 export const DEFAULT_PORT = 8799;

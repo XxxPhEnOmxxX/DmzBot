@@ -5,19 +5,11 @@ import test from "node:test";
 
 import { parseCloudSummary } from "./cloud-home.mjs";
 import { parseCloudList } from "./cloud-list.mjs";
-import { anyOperation, cloudOperationAt, OPERATION_GRACE_MS, OPERATION_REFRESH_MS, operationEndsAt, parseCloudOperation } from "./cloud-operation.mjs";
+import { anyOperation, cloudOperationAt, OPERATION_GRACE_MS, OPERATION_REFRESH_MS, operationEndsAt } from "../shared/cloud-operation.mjs";
 import { HOME_SCREEN_PATH } from "./home-window.mjs";
 import { ACME, CLIENT, CLIENT_A, CLOUD, connected, LOCAL, TEAM, world } from "./fixtures/home-window-world.mjs";
 
 const UPDATE = { kind: "update", since: 1_000_000, until: 2_080_000, expectedAt: 1_180_000 };
-
-test("an operation is read whole or not at all; a malformed estimate is left out; a kind this app doesn't know is kept", () => {
-  assert.deepEqual(parseCloudOperation(UPDATE), UPDATE);
-  assert.deepEqual(parseCloudOperation({ ...UPDATE, expectedAt: "soon", backup: true, bigger: "yes", label: "its move to Hetzner" }),
-    { kind: "update", since: 1_000_000, until: 2_080_000, backup: true }, "never the Admin's label, only fixed fields");
-  assert.deepEqual(parseCloudOperation({ kind: "teleport", since: 5, until: 9 }), { kind: "teleport", since: 5, until: 9 });
-  for (const bad of [null, [], { ...UPDATE, kind: "<b>" }, { ...UPDATE, kind: 3 }, { ...UPDATE, since: 0 }, { ...UPDATE, until: 1.5 }, { kind: "update" }]) assert.equal(parseCloudOperation(bad), null);
-});
 
 test("the session's cloud and each listed Cloud carry it; an older Admin's (none) reads as before", () => {
   const summary = parseCloudSummary({ state: "ready", origin: CLOUD, operation: UPDATE });
@@ -147,10 +139,6 @@ test("a team's Cloud's own page is told its name with what has it down", async (
   const w = world({ state: { ...connected(), teams: [ACME], clouds: [{ ...CLIENT_A, id: "t-acme", name: "Acme", teamId: ACME.id, origin: TEAM, operation: move }], verifiedAt: 1_000_000 } });
   await w.home.show({ place: { team: ACME.id } });
   assert.deepEqual(await w.home.operation(), { ...move, name: "Acme" });
-});
-
-test("a rollback is its own kind", () => {
-  assert.deepEqual(parseCloudOperation({ kind: "rollback", since: 5, until: 9, expectedAt: 7 }), { kind: "rollback", since: 5, until: 9, expectedAt: 7 });
 });
 
 test("Try again draws the screen at once, never after a session read that hangs, and again when that read lands", async () => {

@@ -6,7 +6,7 @@ import { CLOUD_HOME_NAME, cloudHomeConnectUrl, cloudPlanDisk, cloudUnreachableTe
 import environments from "./environments.cjs";
 import { handSaved } from "./own-home-main.mjs";
 import nativeText from "./native-text.cjs";
-import { pairingPageUrl, parseServerInput } from "./server-address.mjs";
+import { pairingPageUrl, parseServerInput } from "../shared/server-address.mjs";
 
 const NOW = 1_800_000_000_000;
 const origin = "https://dmz-u-1a2b3c4d5e6f.fly.dev";
