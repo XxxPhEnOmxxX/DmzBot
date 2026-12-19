@@ -7,11 +7,11 @@ import { afterEach, expect, it } from "vitest";
 
 import { onCase, workflowSchema } from "../../shared/skill-burger/format.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { createSkillBurgerRoutes } from "./routes.ts";
 import type { RunEnvelope } from "./runner.ts";
 import { createSkillBurgerRuns, RESUME_PATH, RUN_PATH } from "./runs.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 // The replayed shell steps are quoted for /bin/sh. Under cmd.exe on Windows CI they left no file and no output while the run
 // still reported ok, so these cases skip Windows like the other shell-replay tests (working-directory, recorded-inputs).
@@ -39,7 +39,7 @@ async function serve(value: unknown, tail: unknown[], check?: unknown) {
   const turn = { botId: "lead", threadId: "count", cwd: root, mayEditBurgers: true, publish() {}, internal: async () => { throw new Error("unexpected external call"); } };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes([routes, runs.internalRoutes(turn)], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

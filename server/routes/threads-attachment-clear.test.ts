@@ -8,7 +8,7 @@ import { ATTACHMENTS_DIR } from "../attachments.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { Store } from "../store.ts";
 import { dispatchRoutes } from "./table.ts";
 import { createThreadRoutes, type ThreadRouteDeps } from "./threads.ts";
@@ -26,7 +26,7 @@ async function serve(keptAttachments: () => ReadonlySet<string> | null): Promise
   const routes = [createThreadRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+    const auth = ownerTestSession();
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     } catch (error) {

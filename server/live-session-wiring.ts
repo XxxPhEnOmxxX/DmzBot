@@ -14,7 +14,6 @@ import type { LiveRouteDeps } from "./routes/live.ts";
 export interface LiveSessionWiringInput {
   bot(botId: string): LiveBot;
   history(threadId: string): LiveHistoryMessage[];
-  othersOnLoopback(): boolean;
   /** Saves the Fish Audio or ElevenLabs agent the harness set up, with the account it belongs to. */
   saveAgent(agent: Required<Pick<LiveConfig, "fishAgentId" | "fishAgentFor" | "fishAgentLanguage">> | Required<Pick<LiveConfig, "elevenlabsAgentId" | "elevenlabsAgentFor">>): void;
   /** The app's language, which a Fish Audio agent speaks; English when unset. */
@@ -102,10 +101,10 @@ export function liveSessionWiring(input: LiveSessionWiringInput): {
   return {
     fishRelay: (sessionId, token) => relays.find(sessionId, token),
     calls: {
-      codexRefusal: (auth, client) => codexLiveCallRefusal(auth, Boolean(input.codex?.()), client),
-      fishRefusal: (auth) => fishLiveCallRefusal(auth, { othersOnLoopback: input.othersOnLoopback() }),
-      geminiRefusal: (auth) => geminiLiveCallRefusal(auth, { othersOnLoopback: input.othersOnLoopback() }),
-      elevenlabsRefusal: (auth) => elevenLabsLiveCallRefusal(auth, { othersOnLoopback: input.othersOnLoopback() }),
+      codexRefusal: () => codexLiveCallRefusal(),
+      fishRefusal: (auth) => fishLiveCallRefusal(auth),
+      geminiRefusal: (auth) => geminiLiveCallRefusal(auth),
+      elevenlabsRefusal: (auth) => elevenLabsLiveCallRefusal(auth),
       createSession: async ({ key, endpoint, sdp, botId, threadId, voice, standby, standbyIdleSeconds, verbatim }) => {
         const historyLimits = input.historyLimits?.();
         if (endpoint.provider === "codex") {

@@ -1,3 +1,4 @@
+import { testSession } from "./testing/session.ts";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +86,7 @@ it("lets only the team's owner or an admin list, add and remove connectors, and 
     let answer: { status: number; body: any } | null = null;
     const ctx = {
       req: {} as never, res: {} as never, url: new URL(`https://x${path}`), path, method,
-      auth: { kind: "session", scopes: admin ? ["admin", "client"] : ["client"] } as never,
+      auth: testSession({ permissions: admin ? "all" : "everyday" }) as never,
       json: ((_res: unknown, status: number, value: unknown) => { answer = { status, body: value }; }) as never,
       readBody: (async () => body) as never,
     } satisfies RouteContext;

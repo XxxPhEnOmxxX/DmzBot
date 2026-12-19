@@ -19,6 +19,7 @@ import { loadConfig, WORKSPACE_CREDENTIAL_ENV, type AppConfig } from "./config.t
 import { json } from "./harness/http.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { RequestAuth } from "./request-auth.ts";
+import { ownerTestSession } from "./testing/session.ts";
 import { PASS } from "./routes/table.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startFakeBoat, type FakeBoat } from "./testing/fake-boat-oauth.ts";
@@ -633,7 +634,7 @@ describe("where the connection is kept", () => {
 });
 
 describe("on the server", () => {
-  const owner: RequestAuth = { kind: "loopback", scopes: [] } as unknown as RequestAuth;
+  const owner: RequestAuth = ownerTestSession();
   let dir: string;
   let http: Server;
   let origin: string;
@@ -747,13 +748,10 @@ describe("on the server", () => {
     expect((await get("/api/boat/oauth/callback/extra")).status).toBe(418);
   });
 
-  it("only the desktop app's own page on this computer may start, cancel or disconnect", async () => {
+  it("only a signed-in person may start, cancel or disconnect", async () => {
     make();
     const strangers: Array<[string, RequestAuth, Record<string, string>]> = [
-      ["a shared server's local caller", { kind: "loopback", scopes: [], trust: "service" } as unknown as RequestAuth, {}],
-      ["a paired phone", { kind: "loopback", scopes: [], companionDevice: "phone-1" } as unknown as RequestAuth, {}],
-      ["a companion request", owner, { "x-dmzbot-companion": "1" }],
-      ["a signed-in session", { kind: "session", scopes: ["admin", "client"], session: {} } as unknown as RequestAuth, {}],
+      ["a bot's live turn", { kind: "turn" } as RequestAuth, {}],
     ];
     for (const [who, auth, headers] of strangers) {
       for (const [method, path] of [["POST", "/api/boat/sign-in/start"], ["POST", "/api/boat/sign-in/cancel"], ["DELETE", "/api/boat/sign-in"]]) {

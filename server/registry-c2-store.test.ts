@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { ownerTestSession } from "./testing/session.ts";
 import { DATA_DIR } from "./config.ts";
 import { closeMessageDb } from "./message-db.ts";
 import { activeFlippedRegistry, activeThreadRows, closeThreadRows, threadRowsHealth } from "./registry-dual.ts";
@@ -168,7 +169,7 @@ describe("a real Store on a hand-flipped folder", () => {
     const get = async (viewer: unknown, threadId: string) => {
       let status = 0, body: any;
       const url = new URL(`http://127.0.0.1/api/bots/${ada.id}/threads/${threadId}`);
-      await host(viewer).routes({ req: {} as IncomingMessage, res: {} as ServerResponse, url, path: url.pathname, method: "GET", auth: { kind: "loopback", scopes: ["admin", "client"] } as never,
+      await host(viewer).routes({ req: {} as IncomingMessage, res: {} as ServerResponse, url, path: url.pathname, method: "GET", auth: ownerTestSession() as never,
         json: (_res: unknown, code: number, sent: unknown) => { status = code; body = sent; }, readBody: async () => ({}) } as never);
       return { status, body };
     };

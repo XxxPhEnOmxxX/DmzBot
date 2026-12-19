@@ -1,17 +1,17 @@
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { ownerTestSession } from "./testing/session.ts";
 import { queuedChannelMessage, queueChannelMessage } from "./channel-queue.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { createPersonReplies, type PersonReplyDeps } from "./person-replies.ts";
-import type { RequestAuth } from "./request-auth.ts";
 import { SendSequencer } from "./send-idempotency.ts";
 import { drainSteeredMessages, queuedSteeredMessage, queueSteeredMessage } from "./steer-queue.ts";
 import { Store, type Message } from "./store.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
-const OWNER: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const OWNER = ownerTestSession();
 
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 

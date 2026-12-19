@@ -3,14 +3,15 @@ import { describe, expect, it } from "vitest";
 import type { RequestAuth } from "../request-auth.ts";
 import { createWindowPrefs } from "./app-settings.ts";
 import { callRoute } from "./call-route.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
-const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-const phone: RequestAuth = { kind: "loopback", scopes: ["client"] };
+const owner: RequestAuth = ownerTestSession();
+const phone: RequestAuth = testSession();
 
 describe("window preferences on the server", () => {
   it("keeps what an owner's window reports, drops what the schema refuses, and pushes a change as a frame", async () => {
     const frames: Record<string, unknown>[] = [];
-    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), ownerOrAdmin: (auth) => (auth.kind !== "turn" && auth.scopes.includes("admin")), windowOpen: () => true });
+    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), windowOpen: () => true });
     expect(await callRoute(prefs.routes, { method: "PUT", path: "/api/window-prefs", body: { values: { "appearance.skin": "daylight" } }, auth: phone })).toMatchObject({ status: 403 });
     expect(await callRoute(prefs.routes, { method: "PUT", path: "/api/window-prefs", body: { values: { "appearance.skin": "daylight", "appearance.font": "comic", "nope": 1 } }, auth: owner })).toMatchObject({ status: 200 });
     expect(prefs.read("appearance.skin")).toBe("daylight");
@@ -23,7 +24,7 @@ describe("window preferences on the server", () => {
   it("changes nothing while no window is open, and works again once one reconnects", async () => {
     const frames: Record<string, unknown>[] = [];
     let open = true;
-    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), ownerOrAdmin: () => true, windowOpen: () => open });
+    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), windowOpen: () => open });
     await callRoute(prefs.routes, { method: "PUT", path: "/api/window-prefs", body: { values: { "appearance.skin": "daylight" } }, auth: owner });
     expect(prefs.write("appearance.skin", "midnight")).toBeNull();
     open = false;
@@ -36,7 +37,7 @@ describe("window preferences on the server", () => {
 
   it("refuses a preference the window never reported, such as a desktop-only one from a browser", () => {
     const frames: Record<string, unknown>[] = [];
-    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), ownerOrAdmin: () => true, windowOpen: () => true });
+    const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), windowOpen: () => true });
     expect(prefs.write("remote.wifi", true)).toMatch(/^The open DmzBot window can't change this here\./);
     expect(frames).toEqual([]);
   });

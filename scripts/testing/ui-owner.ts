@@ -17,7 +17,7 @@ export function asOwner(info: LaunchedHandle): { cookie: string; env: { DMZBOT_U
   const { cookie, token } = info.cookie || !info.ui ? info : JSON.parse(readFileSync(info.ui, "utf8")) as LaunchedHandle;
   if (!cookie || !token) {
     const missing = [cookie ? "" : "no cookie", token ? "" : "no token"].filter(Boolean).join(" and ");
-    throw new Error(`this handle carries ${missing}${info.ui ? ` (${info.ui})` : " and names no handle file"}; a --local-mode launch has neither`);
+    throw new Error(`this handle carries ${missing}${info.ui ? ` (${info.ui})` : " and names no handle file"}`);
   }
   return { cookie, env: { DMZBOT_URL: info.url, DMZBOT_TOKEN: token } };
 }

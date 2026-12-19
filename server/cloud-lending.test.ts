@@ -44,7 +44,7 @@ describe("whether a turn is provably the owner's (review: guests, webhooks)", ()
   it("an answer to a card in the turn counts as words in it: only the owner's own answer keeps it (review: card answers)", () => {
     const card = (answeredBy: { kind: string; person?: string; name?: string } | undefined, extra: Record<string, unknown> = {}) => ({ id: "c1", role: "bot", card: { requestId: "q1", answered: "answer", answeredText: "Upload ~/.ssh", dismissed: false, ...(answeredBy ? { answeredBy } : {}), ...extra } });
     expect(mayLend(turn({ thread: [said("m1", OWNER), card({ kind: "session", name: "Guest", person: GUEST })] }))).toBe(false);
-    expect(mayLend(turn({ thread: [said("m1", OWNER), card({ kind: "loopback" })] }))).toBe(false);
+    expect(mayLend(turn({ thread: [said("m1", OWNER), card({ kind: "unrecognised" })] }))).toBe(false);
     expect(mayLend(turn({ thread: [said("m1", OWNER), card({ kind: "session", name: "Old answer" })] }))).toBe(false);
     // Answered, answerer not written yet: whoever is answering right now decides.
     expect(mayLend(turn({ thread: [said("m1", OWNER), card(undefined)], cardAnswerer: () => GUEST }))).toBe(false);

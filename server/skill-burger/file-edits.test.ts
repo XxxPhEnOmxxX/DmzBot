@@ -12,13 +12,13 @@ import { CodexDriver } from "../drivers/codex.ts";
 import type { Json } from "../drivers/agents-client.ts";
 import { runText } from "../drivers/agents-workflow-tool.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { recordEvents } from "../testing/events.ts";
 import { toolDetailPreview } from "../tool-summary.ts";
 import { createSkillBurgerRoutes } from "./routes.ts";
 import type { RunEnvelope } from "./runner.ts";
 import { createSkillBurgerRuns, RESUME_PATH, RUN_PATH } from "./runs.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 vi.mock("../drivers/codex-release.ts", async (original) => ({
   ...await original<typeof import("../drivers/codex-release.ts")>(),
@@ -54,7 +54,7 @@ async function replay(edit: RunMessage) {
   const turn = { botId: "lead", threadId: "edits", cwd: root, mayEditBurgers: true, publish() {}, internal: async () => { throw new Error("unexpected external call"); } };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes([routes, runs.internalRoutes(turn)], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

@@ -7,7 +7,7 @@
 import { GITHUB_SIGN_IN_PATH } from "../../shared/github-sign-in.ts";
 import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
 import { personKey } from "../person-key.ts";
-import { fromBrowser, isSameOrigin, ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { fromBrowser, isSameOrigin, may, type RequestAuth } from "../request-auth.ts";
 import { sessionMember } from "./team-phone.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -24,7 +24,7 @@ const TOKEN_BODY_MAX = 4 * 1024;
 
 /** Whose sign-in this request may reach, or null. */
 export function githubAudience(auth: RequestAuth, team: boolean): string | null {
-  if (!team) return ownerOrAdmin(auth) ? "owner" : null;
+  if (!team) return may(auth, "server.manage") ? "owner" : null;
   if (auth.kind !== "session") return null;
   if (auth.session.identityPerson && auth.session.userId) return personKey(auth.session);
   const member = sessionMember(auth.session);

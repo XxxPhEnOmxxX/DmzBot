@@ -1,4 +1,4 @@
-// `pnpm dev` against a server in server mode (`pnpm dev:server --server-mode`): Vite's proxy hands each request over as
+// `pnpm dev` against a server in server mode (`pnpm dev:server`): Vite's proxy hands each request over as
 // the company's reverse proxy would, with the public host, origin and scheme, and the session `pnpm dev:seed` wrote into
 // the dev data folder. The browser keeps no cookie, and the server relaxes no rule. Without that file the proxy is the
 // plain one of a local-mode server. vite.config.ts imports this, vitest included: keep it free of the server's modules.

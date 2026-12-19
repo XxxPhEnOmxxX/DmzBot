@@ -150,7 +150,7 @@ it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persist
 }, 60_000);
 
 // The owner's own session changes the selection at any time, a bot working or not: the loopback caller's guarded widening
-// path (server/routes/bot-patch.ts, `auth.kind === "loopback"`) is not in server mode, which has no loopback trust.
+// path (server/routes/bot-patch.ts) left with the loopback auth.
 it("saves selection changes during direct and room turns, narrowing and widening alike, for the owner's session", async () => {
   await withFixture("hang", async ({ api, control, dump }) => {
     const { bot } = await control(["new-bot", "--name", "Active scope fixture"]);

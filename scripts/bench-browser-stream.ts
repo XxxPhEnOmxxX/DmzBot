@@ -93,10 +93,10 @@ const route = createBrowserViewerRoutes({
   current: () => true,
   restartRefusal: () => null,
 });
-const loopback = { kind: "loopback", scopes: ["admin", "client"] } as never;
+const person = { kind: "session", via: "bearer", scopes: ["admin", "client"], session: { id: "bench", label: "bench", scopes: ["admin", "client"], createdAt: 0, lastSeenAt: 0, expiresAt: Number.MAX_SAFE_INTEGER } } as never;
 const handle = async (req: IncomingMessage, res: ServerResponse) => {
   const url = new URL(req.url ?? "/", "http://localhost");
-  if (!await dispatchRoutes([route], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: loopback, json, readBody })) json(res, 404, { error: "no route" });
+  if (!await dispatchRoutes([route], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: person, json, readBody })) json(res, 404, { error: "no route" });
 };
 const server = createServer((req, res) => void handle(req, res));
 upgrades.attach(server, handle);

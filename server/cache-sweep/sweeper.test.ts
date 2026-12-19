@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { CACHE_TAG, CACHE_TAG_FILE, TOOL_CACHES, toolCacheRoot } from "../bot-box/tool-caches.ts";
 import type { StorageReport } from "../perf/disk-usage.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { CACHES_CLEAR_PATH, CACHES_PATH, createCachesRoutes } from "../routes/caches.ts";
 import { PASS } from "../routes/table.ts";
 import { withCacheCounters } from "./host.ts";
@@ -225,9 +225,9 @@ describe("the admin API", () => {
     expect(existsSync(join(f.tools, "pip", "wheel"))).toBe(true);
   });
 
-  it("needs the admin scope for both paths", () => {
-    expect(requiredScope("GET", CACHES_PATH)).toBe("admin");
-    expect(requiredScope("POST", CACHES_CLEAR_PATH)).toBe("admin");
+  it("asks for server.manage on both paths", () => {
+    expect(routeRule("GET", CACHES_PATH)).toBe("server.manage");
+    expect(routeRule("POST", CACHES_CLEAR_PATH)).toBe("server.manage");
   });
 
   it("POST is a dry run unless the body says dryRun false, and a broken body is a dry run", async () => {

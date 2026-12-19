@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { holding, ownerTestSession, testSession } from "../testing/session.ts";
 
 import type { NotificationLogEntry } from "../../shared/notification.ts";
 import { DATA_DIR } from "../config.ts";
@@ -20,10 +21,10 @@ const callers: Array<{ label: string; auth: RequestAuth; admin: boolean }> = [
     membershipAuthority: "team", teamRole: "member" } }, admin: false },
   { label: "guest", auth: { ...client, via: "cookie" }, admin: false },
   { label: "paired client", auth: client, admin: false },
-  { label: "service loopback", auth: { kind: "loopback", trust: "service", scopes: ["client"] }, admin: false },
-  { label: "owner loopback", auth: { kind: "loopback", scopes: ["admin", "client"] }, admin: true },
-  { label: "admin session", auth: { ...client, session: { ...session, scopes: ["admin", "client"] },
-    scopes: ["admin", "client"] }, admin: true },
+  { label: "caller with no session", auth: { kind: "turn" }, admin: false },
+  { label: "owner session", auth: ownerTestSession(), admin: true },
+  { label: "session holding usage.manage", auth: holding("usage.manage"), admin: true },
+  { label: "member with everyday permissions", auth: testSession({ email: "bob@notifications.test" }), admin: false },
 ];
 const sample: NotificationLogEntry = { id: "done", at: 1, kind: "done", botId: "scout", botName: "Scout",
   threadId: "shared", title: "Done", body: "", read: false };

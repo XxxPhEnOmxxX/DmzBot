@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { acceptedSendMatch, parseSendId, parseStopId, sendFingerprint, SendSequencer, StopReceipts, taskCreationKey } from "./send-idempotency.ts";
 import type { Message } from "./store.ts";
+import { ownerTestSession } from "./testing/session.ts";
 
 function userMessage(overrides: Partial<Message> = {}): Message {
   return {
@@ -18,12 +19,14 @@ function userMessage(overrides: Partial<Message> = {}): Message {
 describe("send idempotency", () => {
   it("scopes a new conversation's key to its owner and caller", () => {
     const sendId = "retry-key-12345678";
-    const local = { kind: "loopback", scopes: ["admin"] } as const;
-    const key = taskCreationKey(sendId, "bot-a", local, () => "owner");
+    const local = ownerTestSession();
+    const actor = (auth: { session: { id: string } }) => auth.session.id;
+    const key = taskCreationKey(sendId, "bot-a", local, actor);
     expect(key).toBeTruthy();
-    expect(taskCreationKey(sendId, "bot-b", local, () => "owner")).not.toBe(key);
-    expect(taskCreationKey(sendId, "bot-a", { ...local, companionDevice: "phone-a" }, () => "owner")).not.toBe(key);
-    expect(taskCreationKey(undefined, "bot-a", local, () => "owner")).toBeUndefined();
+    expect(taskCreationKey(sendId, "bot-b", local, actor)).not.toBe(key);
+    expect(taskCreationKey(sendId, "bot-a", ownerTestSession("other@acme.test"), actor)).not.toBe(key);
+    expect(taskCreationKey(sendId, "bot-a", { kind: "turn" }, actor), "a bot's turn is its own caller").not.toBe(key);
+    expect(taskCreationKey(undefined, "bot-a", local, actor)).toBeUndefined();
   });
 
   it("accepts bounded client ids and rejects malformed input", () => {

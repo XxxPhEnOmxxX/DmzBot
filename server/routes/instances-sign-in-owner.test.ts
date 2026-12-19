@@ -48,7 +48,7 @@ async function serve() {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const who = String(req.headers["x-test-session"] ?? "");
-    const auth = who === "loopback" ? ({ kind: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth) : sessionAuth(who);
+    const auth = sessionAuth(who);
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     } catch (error) {
@@ -66,7 +66,7 @@ async function serve() {
     });
     return { status: response.status, body: await response.json() as any };
   };
-  return { engine, ada: as("s-ada"), bia: as("s-bia"), loopback: as("loopback") };
+  return { engine, ada: as("s-ada"), bia: as("s-bia") };
 }
 
 describe("a provider sign-in, by the session that started it", () => {
@@ -100,14 +100,6 @@ describe("a provider sign-in, by the session that started it", () => {
     expect(engine.startAuthentication).toHaveBeenCalledTimes(1);
 
     expect((await ada("GET", `/api/instances/a/auth/status?flowId=${FLOW}`)).status).toBe(200);
-  });
-
-  it("is not the computer's own sign-in either: a loopback caller is another owner", async () => {
-    const { ada, loopback, engine } = await serve();
-    await ada("POST", "/api/instances/a/auth/start", {});
-    expect((await loopback("GET", `/api/instances/a/auth/status?flowId=${FLOW}`)).status).toBe(404);
-    expect((await loopback("POST", "/api/instances/a/auth/complete", { flowId: FLOW, code: "x" })).status).toBe(404);
-    expect(engine.completeAuthentication).not.toHaveBeenCalled();
   });
 
   it("is finished only with its exact flow id, by the session that started it", async () => {

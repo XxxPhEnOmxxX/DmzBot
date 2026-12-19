@@ -9,9 +9,10 @@ import { createHelperSuggestionRoutes } from "../routes/helper-suggestion.ts";
 import { Store } from "../store.ts";
 import { createHelperSuggestion, HELPER_KEY_SUGGESTION_TEXT } from "./helper-suggestion.ts";
 import { proactiveOwner } from "./proactive-owner.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
-const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-const guest: RequestAuth = { kind: "loopback", scopes: ["client"], trust: "service" };
+const owner: RequestAuth = ownerTestSession();
+const guest: RequestAuth = { kind: "turn" };
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 

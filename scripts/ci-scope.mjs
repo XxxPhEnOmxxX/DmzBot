@@ -606,8 +606,8 @@ export function ciOutputs({ checks }, oses, { lane = "main", skip = [] } = {}) {
   return {
     jobs,
     vitest_os: oses,
-    // macOS's packaged server smoke runs in the macOS smokes job.
-    packaged_server_os: oses.filter((os) => os !== "macos-latest"),
+    // The packaged server smoke runs on Linux alone: the server mode and its bot box only come up there.
+    packaged_server_os: ["ubuntu-latest"],
     // GitHub refuses an empty matrix, so a vitest job its `if` skips keeps the full one.
     vitest_matrix: include.length > 0 ? { include } : vitestMatrix(oses),
   };
@@ -619,15 +619,12 @@ export function ciOutputs({ checks }, oses, { lane = "main", skip = [] } = {}) {
 export function moveLinuxIntoStatic(outputs) {
   const vitest = outputs.jobs.includes("vitest") ? outputs.vitest_matrix.include : [];
   const others = vitest.filter((entry) => entry.os !== "ubuntu-latest");
-  const packagedOs = outputs.packaged_server_os.filter((os) => os !== "ubuntu-latest");
   const packaged = outputs.jobs.includes("packaged-server");
   return {
     ...outputs,
-    jobs: outputs.jobs.filter((job) => job !== "behavior-evals" && !(job === "vitest" && others.length === 0)
-      && !(job === "packaged-server" && packagedOs.length === 0)),
+    jobs: outputs.jobs.filter((job) => job !== "behavior-evals" && !(job === "vitest" && others.length === 0) && job !== "packaged-server"),
     // A job that drops out keeps its old matrix: GitHub refuses an empty one, even for a skipped job.
     vitest_matrix: others.length > 0 ? { include: others } : outputs.vitest_matrix,
-    packaged_server_os: packaged && packagedOs.length > 0 ? packagedOs : outputs.packaged_server_os,
     linux_lanes: {
       vitest: vitest.filter((entry) => entry.os === "ubuntu-latest"),
       evals: outputs.jobs.includes("behavior-evals"),

@@ -1,9 +1,10 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createStopLineRoutes } from "./stop-line.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -17,7 +18,7 @@ async function ask(body: unknown): Promise<{ status: number; body: any }> {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody });
+      auth: ownerTestSession(), json, readBody });
     if (!handled) json(res, 404, { error: "not here" });
   });
   servers.push(server);
@@ -41,7 +42,7 @@ describe("POST /api/stop-line", () => {
 
   it("refuses a body without text, and is open to a paired device like a send", async () => {
     expect((await ask({})).status).toBe(400);
-    expect(requiredScope("POST", "/api/stop-line")).toBe("client");
-    expect(requiredScope("GET", "/api/stop-line")).toBe("admin");
+    expect(routeRule("POST", "/api/stop-line")).toBe("base");
+    expect(routeRule("GET", "/api/stop-line")).toBe(null);
   });
 });

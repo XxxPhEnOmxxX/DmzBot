@@ -25,7 +25,6 @@ const manager = signedIn("mia", ["bots.manage"]);
 // The 11 administrative permissions carry the admin scope (identity/sessions.ts); bots.manage is one of them.
 const everyPermission = signedIn("otto", PERMISSIONS, true);
 const adminWithoutBots = signedIn("sam", ["people.manage", "server.manage"], true);
-const loopback: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 
 const keyOf = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : "");
 
@@ -102,11 +101,6 @@ describe("server mode", () => {
     const before = signedIn("mia");
     expect(server.visibleTo(server.viewerFor(manager)).bot("locked")).toBe(true);
     expect(server.visibleTo(server.viewerFor(before)).bot("locked")).toBe(false);
-  });
-
-  it("leaves this machine's own callers seeing everything", () => {
-    expect(server.viewerFor(loopback)).toEqual({ kind: "all" });
-    expect(reads(server, loopback)).toHaveLength(6);
   });
 
   it("answers a bot id no bot has the same as a hidden bot", () => {

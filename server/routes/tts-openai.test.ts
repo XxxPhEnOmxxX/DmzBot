@@ -4,6 +4,7 @@ import type { AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
 import * as openai from "../tts/openai.ts";
 import { createTtsRoutes } from "./tts.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 let server: Server;
 let url: string;
@@ -13,7 +14,7 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     const address = new URL(req.url ?? "/", "http://localhost");
     void route({ req, res, url: address, path: address.pathname, method: req.method ?? "GET", json, readBody,
-      auth: { kind: "loopback", scopes: ["admin", "client"] } });
+      auth: ownerTestSession() });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();

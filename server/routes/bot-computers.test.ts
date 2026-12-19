@@ -6,7 +6,9 @@ import type { BotComputersPayload } from "../../shared/bot-computers.ts";
 import * as boat from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
 import { createComputerFrames } from "../computer-frames.ts";
-import { requiredScope, resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
+import { resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createSessionShell } from "../identity/session-record.ts";
 import { createIdentityGate, createSession } from "../identity/sessions.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
@@ -78,7 +80,7 @@ function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
   return { deps, frames };
 }
 
-const call = async (handler: ReturnType<typeof createBotComputersRoute>, auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] }) => {
+const call = async (handler: ReturnType<typeof createBotComputersRoute>, auth: RequestAuth = ownerTestSession()) => {
   const sent: Array<{ status: number; body: BotComputersPayload }> = [];
   const out = await handler({
     req: { headers: {} } as IncomingMessage, res: { setHeader: () => {} } as unknown as ServerResponse,
@@ -176,7 +178,7 @@ describe("GET /api/computers/bots", () => {
 
   it("shows a person only the bots and chats they can see", async () => {
     const bots = [bot("mine", { computer: "vm" }, [{ surface: "local" }]), bot("theirs", { computer: "cloud" })];
-    const { deps } = fixture(bots, { visibleFor: (auth) => ({ bot: (id) => auth.kind === "loopback" || id === "mine", thread: () => auth.kind === "loopback" }) });
+    const { deps } = fixture(bots, { visibleFor: (auth) => ({ bot: (id) => auth.kind === "session" && auth.principal?.profile.kind === "owner" || id === "mine", thread: () => auth.kind === "session" && auth.principal?.profile.kind === "owner" }) });
     const member = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s" } } as unknown as RequestAuth;
     const { sent } = await call(createBotComputersRoute(deps), member);
     expect(sent[0]!.body.rows).toEqual([expect.objectContaining({ botId: "mine", kind: "vm" })]);
@@ -191,16 +193,15 @@ describe("GET /api/computers/bots", () => {
 });
 
 describe("who may read it", () => {
-  it("is an admin's, like every computer route: a member is refused at the gate", () => {
-    expect(requiredScope("GET", BOT_COMPUTERS_PATH)).toBe("admin");
-    expect(requiredScope("GET", BOT_COMPUTERS_PATH, { sharedComputers: true })).toBe("admin");
+  it("asks for bots.trust, like every computer route: a member is refused at the gate", () => {
+    expect(routeRule("GET", BOT_COMPUTERS_PATH)).toBe("bots.trust");
     const { db, close } = temporaryIdentity();
     try {
       const ask = (role: "admin" | "member") => {
         const token = createSession(db, { person: activePerson(db, `${role}@acme.test`, role), deviceId: null, verified: true }).token;
         const headers = { host: "dmz.example.test", "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", cookie: `__Host-dmz_session=${token}`, origin: "https://dmz.example.test", "sec-fetch-site": "same-origin" };
         return resolveRequestAuth({ method: "GET", headers, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage,
-          { sessions: createSessionShell(), identity: createIdentityGate(db), cookieName: "c", streamPath: "/api/events", url: new URL(`https://dmz.example.test${BOT_COMPUTERS_PATH}`), loopbackTrust: "service" });
+          { sessions: createSessionShell(), identity: createIdentityGate(db), cookieName: "c", streamPath: "/api/events", url: new URL(`https://dmz.example.test${BOT_COMPUTERS_PATH}`) });
       };
       expect(ask("member")).toMatchObject({ auth: null, status: 403 });
       expect(ask("admin").auth).toMatchObject({ kind: "session" });

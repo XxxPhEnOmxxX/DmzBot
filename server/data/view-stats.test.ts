@@ -8,7 +8,6 @@ import { afterEach, expect, it } from "vitest";
 
 import type { DataColumnStats, DataPage } from "../../shared/data-surface.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { compileChart } from "./chart-compiler.ts";
 import { createDataEngine } from "./engine.ts";
@@ -18,6 +17,7 @@ import { dataRpc } from "./rpc.ts";
 import { DataSheetStore } from "./sheet.ts";
 import type { DataEngine } from "./types.ts";
 import { validateVegaLite } from "./vega-lite-validator.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const roots: string[] = [];
 const engines: DataEngine[] = [];
@@ -51,7 +51,7 @@ async function serve() {
   });
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes([routes], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

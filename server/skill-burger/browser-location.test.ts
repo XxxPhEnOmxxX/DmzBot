@@ -11,12 +11,12 @@ import { cloudComputerRpc } from "../cloud-computer-tools.ts";
 import type { AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { createSkillBurgerRoutes } from "./routes.ts";
 import type { RunEnvelope } from "./runner.ts";
 import { createSkillBurgerRuns, RESUME_PATH, RUN_PATH, type BurgerTurn } from "./runs.ts";
 import { burgerTurn } from "./turn-host.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const roots: string[] = [];
 const servers: Server[] = [];
@@ -68,7 +68,7 @@ async function replay(where: "computer" | "browser" | "localComputer", options: 
       json(res, 200, { exitCode: 0, stdout: "", stderr: "" });
       return;
     }
-    const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes([routes, runs.internalRoutes(turn)], { req, res, url: parsed, path: parsed.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

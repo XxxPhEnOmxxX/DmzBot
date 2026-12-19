@@ -127,7 +127,7 @@ beforeEach(async () => {
   const handle = async (req: Parameters<typeof resolveRequestAuth>[0], res: Parameters<typeof json>[0]) => {
     const url = new URL(req.url!, "http://localhost");
     const gate = resolveRequestAuth(req, {
-      sessions, identity: identityGate, cookieName: "test_session", url, streamPath: "/api/events", loopbackTrust: "service",
+      sessions, identity: identityGate, cookieName: "test_session", url, streamPath: "/api/events",
     });
     if (!gate.auth) return json(res, gate.status, { error: gate.error });
     await viewer.route({ req, res, url, path: url.pathname, method: req.method!, auth: gate.auth, json, readBody });

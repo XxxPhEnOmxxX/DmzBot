@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 
 import { launchVerificationServer, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
-import { uiServerMode } from "../../scripts/testing/control-dmz-ui.ts";
 import { launchRestartableServer } from "./restartable-server.ts";
 import { BASE, useIndexServer } from "./index-fixture.ts";
 
@@ -16,9 +15,8 @@ describe("a fixture nobody gave a mode", () => {
     expect(environment()).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
   });
 
-  it("is what `ui launch` starts without a flag", () => {
-    expect(uiServerMode({})).toBe(true);
-    expect(uiServerMode({ "server-mode": true })).toBe(true);
+  it("is what `ui launch` starts, with or without --server-mode: there is no other", async () => {
+    expect(await import("../../scripts/testing/control-dmz-ui.ts")).not.toHaveProperty("uiServerMode");
   });
 
   it("is launched with its owner seeded", async () => {

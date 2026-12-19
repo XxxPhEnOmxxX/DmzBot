@@ -278,12 +278,12 @@ describe("the line after the press", () => {
 describe("setupPresser", () => {
   const session = (sender?: { name: string; id: string }) => ({ auth: { kind: "session", scopes: ["client"] } as unknown as RequestAuth, sender });
   it("names a signed-in person where people share the place, and nobody otherwise", () => {
-    const loopback: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+    const turn: RequestAuth = { kind: "turn" };
     const member = session({ name: "Ada", id: "member-a" });
     expect(setupPresser(true, member.auth, member.sender)).toBe("member-a");
     // A person whose lines carry no sender could never take their own mark: record nobody.
     expect(setupPresser(true, session().auth, undefined)).toBeUndefined();
-    expect(setupPresser(true, loopback, undefined)).toBeUndefined();
+    expect(setupPresser(true, turn, undefined)).toBeUndefined();
     expect(setupPresser(false, member.auth, member.sender)).toBeUndefined();
   });
 });

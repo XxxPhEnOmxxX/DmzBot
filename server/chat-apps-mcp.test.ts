@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { APP_LIMITS, APP_MIME, type AppPayload } from "../shared/app.ts";
+import { ownerTestSession } from "./testing/session.ts";
 import { createChatApps, type ChatApps } from "./chat-apps.ts";
 import { APP_WRITE_DECLINED, createChatAppsMcp, type ChatAppsMcp, type ChatAppsMcpDeps, type ChatAppsMcpOAuth, type ChatAppsMcpStore } from "./chat-apps-mcp.ts";
 import { createAgentCard } from "./chat-widgets.ts";
@@ -86,7 +87,7 @@ function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]
     mcp.recordMcpAppCall({ bot, threadId, input, ...(authored ? { authored } : {}) });
   const row = (id: string, threadId = THREAD) => rows(threadId).find((message) => message.id === id) as Message & { app: AppPayload };
   const rpc = (messageId: string, method: McpRpcRequest["method"], params: Record<string, unknown> = {}) =>
-    mcp.rpc({ auth: { kind: "loopback" } as never, viewer: { person: null }, bot, threadId: THREAD, row: row(messageId), method, params });
+    mcp.rpc({ auth: ownerTestSession() as never, viewer: { person: null }, bot, threadId: THREAD, row: row(messageId), method, params });
   return { store, apps, mcp, bot, servers, rows, row, record, rpc, lines };
 }
 
@@ -509,7 +510,7 @@ describe("a server each person connects, for the screen of an app", () => {
     const ctx = setup({ servers: { notes: { type: "http", url: fake.url, enabled: true } }, personal: ["notes"], personMcp: personMcp as never, oauth });
     const shown = (generation = "g-ada") => ctx.mcp.recordMcpAppCall({ bot: ctx.bot, threadId: THREAD, input: SHOWN, generation });
     const asViewer = (messageId: string, method: McpRpcRequest["method"], params: Record<string, unknown> = {}, person: string | null = "ada") =>
-      ctx.mcp.rpc({ auth: { kind: "loopback" } as never, viewer: { person }, bot: ctx.bot, threadId: THREAD, row: ctx.row(messageId), method, params });
+      ctx.mcp.rpc({ auth: ownerTestSession() as never, viewer: { person }, bot: ctx.bot, threadId: THREAD, row: ctx.row(messageId), method, params });
     return { ...ctx, fake, state, personMcp, shown, asViewer };
   }
 

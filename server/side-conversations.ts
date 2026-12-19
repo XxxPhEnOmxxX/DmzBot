@@ -32,7 +32,7 @@ export const SIDE_CONVERSATION_IDLE_MS = 60 * 60_000;
 const MAX_CONVERSATIONS = 500;
 
 export function sideActor(auth: RequestAuth, actorKey: (auth: RequestAuth & { kind: "session" }) => string): string {
-  return auth.kind === "session" ? `session:${actorKey(auth)}` : "loopback";
+  return auth.kind === "session" ? `session:${actorKey(auth)}` : "no-session";
 }
 
 /** Kept in memory only: a restart, an hour untouched or a dismissal ends one, and nothing of it reaches the chat. */

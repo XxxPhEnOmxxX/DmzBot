@@ -19,12 +19,10 @@ export const helperFollowupBody = z.object({
 });
 
 /** Only DmzBot's own person writes its follow-up: in server mode the person whose key it carries, on a Team Cloud the
- * member it belongs to, else the place's owner. */
+ * member it belongs to. */
 export function mayFollowUp(bot: BotRecord, auth: RequestAuth): boolean {
   const person = defaultBotPerson(bot);
-  const serverPerson = auth.kind === "session" && auth.principal !== undefined;
-  if (!person) return !serverPerson && auth.kind !== "turn" && auth.scopes.includes("admin");
-  if (auth.kind !== "session") return false;
+  if (!person || auth.kind !== "session") return false;
   return (auth.session.identityPerson ? personKey(auth.session) : auth.session.email?.trim().toLowerCase()) === person;
 }
 

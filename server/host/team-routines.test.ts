@@ -96,7 +96,7 @@ describe("createTeamRoutines", () => {
     expect(host.justMe(session(BOB), goal)).toBe(goal);
     // No session (the server's own work) and anywhere off a team: as it was.
     const unsaid = { botId: "scout", name: "Kumquat" };
-    expect(host.justMe({ kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth, unsaid)).toBe(unsaid);
+    expect(host.justMe({ kind: "turn" }, unsaid)).toBe(unsaid);
     expect(fixture(false).host.justMe(session(BOB), unsaid)).toBe(unsaid);
   });
 

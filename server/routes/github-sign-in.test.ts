@@ -3,21 +3,25 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
 import { personKey } from "../person-key.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 import { createGithubSignInRoutes, githubAudience } from "./github-sign-in.ts";
 import { PASS } from "./table.ts";
 
 const PASTED = ["github", "pat", "11FIXTURE0", "y".repeat(40)].join("_");
-const session = (fields: Partial<SessionRecord>, scopes: Array<"admin" | "client">): RequestAuth => ({
-  kind: "session", via: "cookie", scopes, session: { id: "s-1", tokenHash: "0".repeat(64), label: "Desktop", scopes, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, ...fields } as SessionRecord,
-});
-const OWNER_WINDOW: RequestAuth = { kind: "loopback", scopes: ["admin"] };
-const BOT_SHELL: RequestAuth = { kind: "loopback", scopes: ["admin"], trust: "service" };
-const ADMIN_DEVICE = session({}, ["admin"]);
-const PHONE = session({}, ["client"]);
-const ADA = session({ email: "ada@example.com", teamRole: "member", membershipAuthority: "team" }, ["client"]);
-const TEAM_ADMIN = session({ email: "bo@example.com", teamRole: "admin", membershipAuthority: "team" }, ["admin", "client"]);
+const session = (fields: Partial<SessionRecord>, permissions: Permission[] | "everyday"): RequestAuth => ({
+  ...testSession({ permissions }),
+  session: { id: "s-1", tokenHash: "0".repeat(64), label: "Desktop", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, ...fields } as SessionRecord,
+}) as RequestAuth;
+const OWNER_WINDOW: RequestAuth = ownerTestSession();
+const NO_SESSION: RequestAuth = { kind: "turn" };
+const ADMIN_DEVICE = session({}, ["server.manage"]);
+const PHONE = session({}, "everyday");
+const ADA = session({ email: "ada@example.com", teamRole: "member", membershipAuthority: "team" }, "everyday");
+const TEAM_ADMIN = session({ email: "bo@example.com", teamRole: "admin", membershipAuthority: "team" }, ["server.manage"]);
 
 function fakeSignIn() {
   const seen: Array<{ action: string; audience: string; token?: string }> = [];
@@ -55,20 +59,20 @@ describe("GitHub sign-in routes", () => {
       expect(answer?.status).toBe(200);
       expect(seen).toEqual([{ action: "start", audience: "owner" }]);
     }
-    for (const auth of [BOT_SHELL, PHONE, ADA]) {
+    for (const auth of [NO_SESSION, PHONE, ADA]) {
       const { answer, seen } = await call(false, auth, "GET", "/api/github/sign-in");
       expect(answer?.status).toBe(403);
       expect(seen).toEqual([]);
     }
   });
 
-  it("on a Team Cloud: each member reaches only their own, and the loopback or a session without membership none", async () => {
+  it("on a Team Cloud: each member reaches only their own, and a caller with no session or a session without membership none", async () => {
     const ada = await call(true, ADA, "GET", "/api/github/sign-in?check=1");
     expect(ada.answer?.status).toBe(200);
     expect(ada.seen).toEqual([{ action: "status", audience: personKey({ id: "", email: "ada@example.com" }) }]);
     const bo = await call(true, TEAM_ADMIN, "POST", "/api/github/sign-in/cancel");
     expect(bo.seen).toEqual([{ action: "cancel", audience: personKey({ id: "", email: "bo@example.com" }) }]);
-    for (const auth of [OWNER_WINDOW, BOT_SHELL, ADMIN_DEVICE, PHONE]) {
+    for (const auth of [NO_SESSION, ADMIN_DEVICE, PHONE]) {
       const { answer, seen } = await call(true, auth, "POST", "/api/github/sign-in/start");
       expect(answer?.status).toBe(403);
       expect(seen).toEqual([]);
@@ -76,11 +80,11 @@ describe("GitHub sign-in routes", () => {
     expect(githubAudience(ADA, true)).not.toBe(githubAudience(TEAM_ADMIN, true));
   });
 
-  it("is reachable by a client session only so a Team Cloud member can use it, and only these paths", () => {
-    expect(requiredScope("GET", "/api/github/sign-in")).toBe("client");
-    for (const action of ["start", "cancel", "token", "sign-out"]) expect(requiredScope("POST", `/api/github/sign-in/${action}`)).toBe("client");
-    expect(requiredScope("GET", "/api/github/sign-in/token")).toBe("admin");
-    expect(requiredScope("POST", "/api/github/sign-in/other")).toBe("admin");
+  it("is a signed-in person's own connection: the table asks connections.own of every path under it", () => {
+    expect(routeRule("GET", "/api/github/sign-in")).toBe("connections.own");
+    for (const action of ["start", "cancel", "token", "sign-out"]) expect(routeRule("POST", `/api/github/sign-in/${action}`)).toBe("connections.own");
+    expect(routeRule("GET", "/api/github/sign-in/token")).toBe("connections.own");
+    expect(routeRule("POST", "/api/github/sign-in/other")).toBe("connections.own");
   });
 
   it("takes changes only from this server's own page", async () => {
