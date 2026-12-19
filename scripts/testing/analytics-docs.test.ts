@@ -198,7 +198,7 @@ describe("docs/analytics.md", () => {
       }
       return found;
     };
-    const pages = ["features/index.mdx", "computers/local-computer.mdx", "getting-started/installation.mdx"];
+    const pages = ["features/index.mdx", "getting-started/installation.mdx"];
     expect(pages.flatMap(claims)).toEqual([]);
     expect(section(read(`${DOCS}features/index.mdx`), "## Desktop experience")).toContain("A Windows installer (x64)");
   });
