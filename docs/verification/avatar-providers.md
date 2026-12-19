@@ -36,11 +36,11 @@ The preview's `/__fixture/requests` endpoint reports only the path, model, and
 whether authorization was present. Keep that output alongside the printed
 server log path and browser results. For the one-pixel fixture image, check
 the rendered image's `complete` and `naturalWidth === 1`; it is not an art-quality
-test. The fixture does not prove paid provider access or native desktop secure
-storage; payload/credential mapping tests cover those contracts offline.
+test. The fixture does not prove paid provider access; payload/credential mapping
+tests cover those contracts offline.
 
 ```sh
-pnpm exec vitest run server/avatar-image.test.ts server/generated-image.test.ts server/config.test.ts shared/image-generation.test.ts electron/workspace-credentials.test.mjs electron/diagnostics.test.mjs
+pnpm exec vitest run server/avatar-image.test.ts server/generated-image.test.ts server/config.test.ts shared/image-generation.test.ts
 pnpm exec vitest run server/index.test.ts -t 'avatar|image key'
 pnpm build
 ```

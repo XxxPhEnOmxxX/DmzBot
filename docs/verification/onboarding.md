@@ -41,12 +41,12 @@ Stop the launcher with Ctrl-C; it owns and removes only its disposable home.
 The rules behind it run offline:
 
 ```sh
-pnpm exec vitest run src/components/onboarding/WelcomeFlow.test.ts src/components/onboarding/WelcomeGate.test.ts src/components/onboarding/ConnectAi.test.ts src/components/HelperIntro.test.ts src/lib/default-bot.test.ts server/routes/helper-followup.test.ts electron/system-name.test.mjs src/components/CardHint.test.ts
+pnpm exec vitest run src/components/onboarding/WelcomeFlow.test.ts src/components/onboarding/WelcomeGate.test.ts src/components/onboarding/ConnectAi.test.ts src/components/HelperIntro.test.ts src/lib/default-bot.test.ts server/routes/helper-followup.test.ts src/components/CardHint.test.ts
 ```
 
 They cover when the first run shows its one screen and when it goes straight to the chat, when DmzBot is introduced
 as the Chief, What's new counted as seen for someone new only, the chips' order and cap, the follow-up written once and
-only by DmzBot's own person, the default profile name's guards, and the Advanced intro and spotlights kept as they were.
+only by DmzBot's own person, and the Advanced intro and spotlights kept as they were.
 
 ## Providers connected after first launch
 

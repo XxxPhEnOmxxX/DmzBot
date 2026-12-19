@@ -11,9 +11,7 @@ import { BOAT_SIGN_IN_MARK } from "../shared/boat-sign-in.ts";
 import { boatFetch } from "./boat.ts";
 import { BOAT_SIGN_IN_CALLBACK_PATH, BOAT_SIGN_IN_CLIENT_ID, BOAT_SIGN_IN_PORTS, BOAT_SIGN_IN_SCOPES, BoatSignIn, boatScopeFor, type BoatSignInPersistence } from "./boat-sign-in.ts";
 import { createBoatSignInHost, type BoatSignInHost } from "./boat-sign-in-host.ts";
-import { BOAT_SIGN_IN_ENV, BOAT_SIGN_IN_FILE, createBoatSignInStore, type BoatSignInStore } from "./boat-sign-in-store.ts";
-import { createBoatSignInStore as createDesktopBoatSignInStore } from "../electron/boat-sign-in-store.mjs";
-import { createSecureCredentialState } from "../electron/secure-credential-state.mjs";
+import { BOAT_SIGN_IN_ENV, BOAT_SIGN_IN_FILE, createBoatSignInStore } from "./boat-sign-in-store.ts";
 import { setBoatSignIn } from "./boat-sign-in-use.ts";
 import { loadConfig, WORKSPACE_CREDENTIAL_ENV, type AppConfig } from "./config.ts";
 import { json } from "./harness/http.ts";
@@ -571,41 +569,6 @@ describe("where the connection is kept", () => {
     expect(await store.persistence.latest()).toBe("{\"v\":1}");
     await store.persistence.write(null);
     expect(store.persistence.read()).toBeNull();
-  });
-
-  it("in the packaged app a key saved beside a sign-in never waits on the queue it is saved through", async () => {
-    // The app's real serialized credential writer, its real store, and the server's store, joined as the private port joins them.
-    const credentials = createSecureCredentialState({}, async () => {});
-    let server: BoatSignInStore;
-    const desktop = createDesktopBoatSignInStore({ packaged: true, read: () => credentials.read(), update: (derive) => credentials.update(derive), log: () => {} });
-    const port = { postMessage: (message: unknown) => { server.receive(message); } };
-    server = createBoatSignInStore({ dataDir: dir, env: { [BOAT_SIGN_IN_ENV]: "" }, post: (message) => desktop.receive(port, message) });
-    const signIn = signInWith(server.persistence);
-    expect((await connect(signIn)).answer.status).toBe(200);
-    const kept = () => JSON.parse(String(credentials.read().boatSignIn)) as { prefer: string; access: string };
-    expect(kept().prefer).toBe("signIn");
-
-    // The app saves a pasted key: the server's part of that save runs inside the writer's turn, as PUT /api/config does.
-    let saving: Promise<void> | undefined;
-    await credentials.update((document) => ({ ...document, boxToken: "boat_pasted_key_0003" }), async () => {
-      saving = signIn.preferKey();
-      // Used at once, though its save can only land after this turn ends.
-      expect(signIn.used(true)).toBe(false);
-    });
-    await saving;
-    expect(kept().prefer).toBe("key");
-    expect(credentials.read().boxToken).toBe("boat_pasted_key_0003");
-
-    // A renewal that comes due inside such a turn is started, not waited for, and is saved once the turn ends.
-    advance(58 * MINUTE);
-    expect(signIn.renewalDue()).toBe(true);
-    const before = kept().access;
-    let renewing: Promise<string> | undefined;
-    await credentials.update((document) => document, async () => { renewing = signIn.accessToken(); });
-    const renewed = await renewing!;
-    expect(renewed).not.toBe(before);
-    expect(kept()).toMatchObject({ access: renewed, prefer: "key" });
-    expect(signIn.renewalDue()).toBe(false);
   });
 
   it("the packaged app's server reads it from its environment once, then asks the app to read and save", async () => {

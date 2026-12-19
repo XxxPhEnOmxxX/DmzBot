@@ -27,7 +27,6 @@ const page = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 const include = [
   "evals/**/*.test.ts",
   "server/**/*.test.ts",
-  "electron/**/*.test.mjs",
   "src/**/*.test.ts",
   "shared/**/*.test.ts",
   "packages/**/*.test.ts",
@@ -108,7 +107,7 @@ export default defineConfig(({ command }) => ({
     // packager output lands inside the repo — its HTML files must never
     // trigger dev full-page reloads
     watch: {
-      ignored: ["**/release/**", "**/build/**", "**/dist/**", "**/electron/resources/**"],
+      ignored: ["**/build/**", "**/dist/**"],
     },
     // the harness server owns every provider process; the app only ever
     // talks to /api — clients hold no transports. With the session pnpm dev:seed

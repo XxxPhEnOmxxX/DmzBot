@@ -59,7 +59,7 @@ describe("Claude Code section", () => {
   it("sends people to the settings.json env block, which Claude bots carry over", () => {
     const text = section("### Claude Code");
     expect(text).toContain("Put `ANTHROPIC_BASE_URL` and your key in the `env` block of `~/.claude/settings.json`.");
-    expect(text).toContain("OpenRouter's and DeepSeek's guides use shell exports, which the desktop app doesn't see, so copy those lines into the `env` block.");
+    expect(text).toContain("OpenRouter's and DeepSeek's guides use shell exports, which a service or container doesn't see, so copy those lines into the `env` block.");
     expect(text).not.toMatch(/Those guides put/u);
     expect(text).toContain("On a server, use the `env` block too, not exports in the terminal that starts the server.");
   });

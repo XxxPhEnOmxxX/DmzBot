@@ -1,22 +1,18 @@
-// Ratchets cross-layer relative imports across `server/`, `src/`, `electron/`.
+// Ratchets cross-layer relative imports across `server/` and `src/`.
 // Strict zero-coupling boundaries stay at 0; legacy cross-layer pairs may only shrink over time.
-// Shared pure logic belongs in `shared/`, `packages/`, or zero-dep `electron/tailnet.mjs` when `app.asar` needs it.
+// Shared pure logic belongs in `shared/` or `packages/`.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const LAYERS = ["server", "src", "electron"];
+const LAYERS = ["server", "src"];
 
 /** Maximum allowed relative cross-layer import specifiers per `(from->to)` edge. Numbers may only go down. */
 export const LAYER_IMPORT_CEILINGS = Object.freeze({
-  "electron->server": 0,
-  "electron->src": 0,
   "src->server": 0,
   "server->src": 40,
-  "server->electron": 16,
-  "src->electron": 178,
 });
 
 const IMPORT_RE =
@@ -27,7 +23,7 @@ function trackedSourceFiles(root = ROOT) {
   return out
     .split("\n")
     .filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
-    .filter((file) => !file.includes(".test.") && !file.includes(".node-test.") && !file.includes("/testing/") && !file.startsWith("electron/vendor/"));
+    .filter((file) => !file.includes(".test.") && !file.includes(".node-test.") && !file.includes("/testing/"));
 }
 
 /**

@@ -6,28 +6,9 @@ icon: DatabaseBackup
 
 DmzBot keeps its application state in its data folder, including configuration, transcripts, message attachments, device pairing state, and the SQLite message store. Where that folder is:
 
-- The desktop app and a checkout: `~/.dmzbot` (`DMZ_DATA_DIR` names another). In the desktop app, workspaces you add are in `~/.dmzbot-profiles/` (`<that folder>-profiles` with `DMZ_DATA_DIR`); once this computer's bots have moved to My Cloud, This Mac's (or This PC's) is there too, as `default`, and `~/.dmzbot` keeps the copy from before the move.
+- A checkout: `~/.dmzbot` (`DMZ_DATA_DIR` names another). Workspaces you add are in `~/.dmzbot-profiles/` (`<that folder>-profiles` with `DMZ_DATA_DIR`).
 - The Docker image: `/data/.dmzbot` inside the container, on its `data` volume (named `deploy_data` with path B's `deploy/docker-compose.yml`, `dmzbot_data` with the repository's root `compose.yaml`).
 - A server set up with the installer: `/opt/dmzbot/data/.dmzbot` on the server, a folder rather than a volume.
-
-## Move from the desktop app
-
-To bring your computer's bots and chats to a server you run, use the desktop
-app: connect the server with **＋ → Connect to another computer**, then choose
-**Make … my home** (with the server's name) in that server's menu on the rail,
-or under **Settings → Devices → Always-on home → Add a Mac mini or other
-always-on computer** (on this computer's own page). It moves this computer's
-bots, chats, memory and routines to the server, and this computer then works
-for it. Bots' Data tables do not move.
-
-The move is one-way: this computer's own server stops for good, there is no
-button to move back, and the copy here is kept, frozen. It is offered only for
-a server where nobody but you signs in, where this app is signed in as its
-owner, and that runs a version new enough to take the move; and not while, or
-after, this computer's bots move to My Cloud.
-
-To copy instead of moving, or for a server with no desktop app nearby, use
-export and import below.
 
 ## Export and import in Settings
 
@@ -61,13 +42,12 @@ current limit is **50 GB of workspace files and 100,000 entries**; exceeding it
 fails explicitly, never silently produces a partial backup.
 
 Remote proxies and tunnels may impose smaller upload or timeout limits. For a
-large import, use a direct connection to the server or its local desktop UI,
+large import, use a direct connection to the server,
 or configure your own reverse proxy's limits appropriately.
 
 To restore, choose **Import backup**, select the file, and enter its password.
 Validation shows its date, version, contents and exclusions before anything is
-replaced. Type **REPLACE** to confirm, then fully quit and reopen the desktop app,
-or restart the hosted server process. Closing a desktop window is not enough.
+replaced. Type **REPLACE** to confirm, then restart the server process.
 
 Restore **replaces**, rather than combines, workspace data. The previous data is
 kept under `.dmzbot/.backups/safety-<restore-id>/`. A failed or interrupted
@@ -150,8 +130,7 @@ file: they stay on that computer and are not part of a workspace backup.
 
 ## Do not copy secrets casually
 
-Packaged desktop builds protect credentials using operating-system secure storage.
-Copying the JSON directory alone does not necessarily make those credentials
+Copying the JSON directory alone does not necessarily make saved credentials
 usable elsewhere. Settings exports deliberately leave saved credentials and
 connections behind; sign in again on a new machine. Raw filesystem snapshots
 and automatic restore safety copies must be protected separately.

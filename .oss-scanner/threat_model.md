@@ -15,12 +15,10 @@ real agent CLI (Claude Code, Codex, Gemini, OpenCode, ACP agents), Grok Build
 server drives over ACP), or an API-key chat-completions provider. Engines run as child
 processes with the person's own OS privileges.
 
-The same TypeScript **harness server** (`server/`) runs in three places:
+The same TypeScript **harness server** (`server/`) runs in two places:
 
-- **Desktop app** (`electron/`, macOS, Windows, Linux). The app starts the
-  server on `127.0.0.1` and shows the web UI (`src/`, React) in its window.
 - **Self-hosted server** (`dmzbot serve`, from npm or the root
-  `Dockerfile`). People pair browsers, desktops and phones with it.
+  `Dockerfile`). People pair browsers and phones with it.
 - **Hosted or shared workspaces.** Several people sign in to one server
   (email sign-in, members, `dmzbot fleet`). Members and roles live in
   `server/sessions.ts` and `server/request-auth.ts`.
@@ -29,7 +27,7 @@ Bots have tools:
 
 - the engine's shell and file tools;
 - a per-bot Chrome (agent-browser) whose traffic goes through an egress gate;
-- computer use: the local desktop, a local VM, and paid cloud computers;
+- computer use: a local VM and paid cloud computers;
 - MCP servers, both custom ones and the harness's own;
 - Composio connected apps, with the user's own API key;
 - routines (scheduled turns), rooms (several bots in one conversation),
@@ -50,11 +48,9 @@ Bots have tools:
      `Sec-Fetch-Site` or `Sec-Fetch-Dest`, and any WebSocket handshake with an
      `Origin`. A web page on the same machine, including a page a bot opened,
      must sign in.
-2. **Desktop per-launch capability and paired sessions.**
-   - In the desktop app, every public loopback mutation must carry the app's
-     private per-launch token (`x-dmzbot-desktop-owner`), which only the
-     app's own window sends. GETs that cause effects are classed as
-     mutations (`mutatingPublicRoute`).
+2. **Paired sessions.**
+   - GETs that cause effects are classed as mutations
+     (`mutatingPublicRoute`).
    - Off-machine access needs a **paired session**: a bearer token, or a
      cookie that only works same-origin.
    - A session has the `admin` scope or the `client` scope. `client` is
@@ -83,9 +79,8 @@ Bots have tools:
      carry an `Origin` are refused.
    - The pairing page (`companion/src/control.ts`) is loopback-only and needs
      a per-launch token.
-   - The managed Cloudflare tunnel reaches only the desktop's own gateway
-     on `:8812`, or the server's tunnel socket (`dmzbot serve --tunnel`,
-     `DMZ_TUNNEL_SOCKET`). It never reaches the LAN listener on `:8810`.
+   - The managed Cloudflare tunnel reaches only the server's tunnel socket
+     (`dmzbot serve --tunnel`, `DMZ_TUNNEL_SOCKET`). It never reaches the LAN listener on `:8810`.
      Requests that arrive over the tunnel socket always need a paired session.
 6. **Egress gate for bots' browsers** (`server/browser/egress/`).
    - Every connection a bot's Chrome makes goes through a SOCKS5 gate on
@@ -162,7 +157,7 @@ These are deliberate product decisions. Do not report them.
   That includes commands a web page or document suggested: the model chose
   to act, within the engine's permission mode.
 - **Anything the signed-in owner can already do through the UI is not
-  escalation.** That covers the desktop app, an `admin` session, and the
+  escalation.** That covers an `admin` session, and the
   owner of an owner-trust server.
 - **The owner's installed code is trusted.** Engines, MCP servers, skills
   and plugins the owner installed, the owner's configuration, and the process
@@ -176,8 +171,6 @@ These are deliberate product decisions. Do not report them.
   - On a self-hosted server with the default `owner` trust, any local
     program that can reach `127.0.0.1:8799` has full control
     (`docs/self-hosting.md`).
-  - On the desktop, anonymous non-browser loopback reads are allowed;
-    mutations need the desktop capability.
   - Under `service` trust, a bot's shell keeps the Slack worker's guarded
     routes. It can therefore post into an existing Full-access thread, or open
     one while shared Full access is on. The planned fix is a worker-only relay
@@ -186,8 +179,6 @@ These are deliberate product decisions. Do not report them.
     (`config.json`, the engine environment) are readable from a bot's shell.
   - The companion's direct LAN path and pairing over plain HTTP are
     cleartext, and documented as trusted-network-only.
-  - On the desktop, bots' browsers reach the local network and this
-    computer's other ports by default. The person can turn that off.
 
 ## What we care about
 
@@ -196,7 +187,7 @@ These are deliberate product decisions. Do not report them.
   the companion.
 - One bot or turn reusing another's capability, or a capability outliving
   its turn.
-- Another local, unprivileged OS user driving the desktop app, the companion
+- Another local, unprivileged OS user driving the companion
   control page, or a `service`-trust server.
 - A web page or tool result making a bot use credentials or act outside what
   the person asked, beyond what the engine itself allows. Examples:
@@ -268,7 +259,6 @@ These are deliberate product decisions. Do not report them.
   - the router and internal capabilities in `server/index.ts`;
   - `server/browser/egress/`;
   - `companion/src/`;
-  - `electron/` (preload, the companion origin gateway, the managed tunnel);
   - `shared/redact.ts`, `server/config.ts`, `server/login-*.ts`;
   - `server/webhook*.ts`;
   - `server/cloud-*.ts`;
@@ -290,7 +280,7 @@ These are deliberate product decisions. Do not report them.
 The image holds the full checkout at `/src`, with every workspace's
 dependencies installed by `pnpm install --frozen-lockfile`. It also has the
 bundled server (`dist-server/`) and the web UI (`dist/`). There is no
-Electron runtime, no bot browser (Chrome), and no engine logins. The test
+bot browser (Chrome) and there are no engine logins. The test
 suite drives fake engine CLIs (`server/testing/fake-*`), so it needs no model
 and no network.
 
@@ -305,7 +295,7 @@ pnpm --filter @dmzbot/control-plane test                # control-plane Worker
 ```
 
 The whole suite runs one file at a time and takes over an hour, so run
-focused files. Tests that need a real Electron binary, Chrome or a display
+focused files. Tests that need Chrome or a display
 cannot run here. Some skip themselves; for example
 `server/browser/egress/hostile-pages.e2e.test.ts` skips without
 `DMZ_TEST_CHROME`. Every test file gets its own throwaway `HOME`.
@@ -326,7 +316,7 @@ Set `DMZ_LOOPBACK_TRUST=service` to act as a shared workspace. Send a
 
 - Give a minimal reproducer against the server
   (`server/dmzbot.ts serve --data-dir <tmp>`), as a script or a few
-  `curl` commands, and say which host type it needs: desktop, self-hosted,
+  `curl` commands, and say which host type it needs: self-hosted,
   `service` trust, or Cloud.
 - State the boundary crossed (from the list above), the attacker's starting
   position, and the observed impact.

@@ -26,7 +26,6 @@ const STEP_BESIDE: Record<string, string> = {
   "settings.state.unreachable": "a Try again button beside it",
   "changes.failed": "a Try again button under it",
   "room.feed.loadFailed": "a Try again button beside it",
-  "native.update.noAdmin": "the steps to install by hand follow it (electron/updater-coordinator.mjs handOff)",
   "serverSetup.fail.resolve": "serverSetup.next.* follows it",
   "serverSetup.fail.unreachable": "serverSetup.next.* follows it",
   "serverSetup.fail.ssh": "serverSetup.next.* follows it",
@@ -36,7 +35,7 @@ const STEP_BESIDE: Record<string, string> = {
 
 /** A window title, a variable's legend or a counter, where the dash separates two parts instead of joining clauses. */
 const DASH_ALLOWED = [
-  "native.title.connected", "native.title.hosted", "team.defaults.title", "botIdentity.soul.bytesOver",
+  "team.defaults.title", "botIdentity.soul.bytesOver",
   "apiInstances.customHeadersVarThreadId", "apiInstances.customHeadersVarBotId", "apiInstances.customHeadersVarTurnId",
   "apiInstances.customHeadersVarProviderId",
 ];
