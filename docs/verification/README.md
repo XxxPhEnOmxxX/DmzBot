@@ -301,7 +301,7 @@ model and effort selection, sign-in detection, and moving a bot or conversation
 between Claude, Copilot and a custom ACP agent with fake engines.
 
 The [Live calls fixture](live-calls.md) checks the call id on spoken requests,
-the one "call" row a finished call leaves, its generated title and the desktop's
+the one "call" row a finished call leaves, its generated title and the web app's
 record row, against the fake GPT-Live in a disposable workspace. `control-dmz`
 cannot start a call, so the recipe also calls the harness's own routes. It
 proves no real audio, OpenAI key or phone.

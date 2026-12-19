@@ -1,6 +1,6 @@
 ---
 title: Networking
-description: Understand the harness, webhook, and companion network boundaries.
+description: Understand the harness and webhook network boundaries.
 icon: Network
 ---
 
@@ -8,24 +8,15 @@ DmzBot separates its network surfaces by trust level.
 
 | Surface | Default bind | Purpose |
 |---|---|---|
-| Harness | `127.0.0.1:8799` (every private address with `serve --lan`) | Full app API and event stream |
-| Webhook receiver | `127.0.0.1:8800` | Health and secret hook endpoints only |
-| Companion sidecar | `0.0.0.0:8810` when enabled | Paired-device, token-authenticated allowlist |
-| Companion control | `127.0.0.1:8811` | Pairing and device administration |
+| Harness | `127.0.0.1:8799` | Full app API and event stream |
+| Webhook receiver | `127.0.0.1:8800` (the harness port plus one) | Health and secret hook endpoints only |
 
 ## Remote access
 
-Never forward the harness port yourself. A self-hosted server is reached through one of `dmzbot serve`'s ways in:
+Never forward the harness port yourself. People reach a self-hosted server through one HTTPS address, which `dmzbot serve --public-url https://…` takes: your own cloudflared tunnel, Caddy or nginx in front of the loopback port. The server refuses to start without that address. A server set up with the installer already has its own Caddy edge; see [Install for a company on a VM](/docs/self-hosting/deploy-vps#the-edge).
 
-- `--public-url https://…`: your own cloudflared tunnel, Caddy or nginx in front;
-- `--domain HOST`: a managed Caddy that gets the certificate;
-- `--tailscale`: your tailnet, with Tailscale's HTTPS when the tailnet has certificates turned on, otherwise plain http on this machine's own tailnet address;
-- `--lan`: this network only, plain http. It listens on every address, but answers only connections whose two ends are both private.
-
-Each prints one pairing link; open it in a browser. A connection over plain http is accepted only on private networks: LAN addresses, Tailscale's 100.64/10 and `*.ts.net`, and `*.local`. The phone app is stricter. Over plain http it takes LAN addresses, `*.ts.net` and `*.local`, but not a 100.64/10 address, a bare machine name or a `*.home.arpa` name, so the server shows no phone QR for those. On a tailnet, use `--tailscale`, which links to the machine's `.ts.net` name.
-
-A loopback request counts as the owner only when it really comes from this machine; a LAN client that writes `Host: 127.0.0.1` is still a stranger. For webhook delivery, proxy only the dedicated webhook receiver. Never forward the main harness port to the public internet.
+Coming from loopback grants nothing: every request to the app needs a signed-in session, wherever it comes from. For webhook delivery, proxy only the dedicated webhook receiver (`/hooks/*`). Never forward the main harness port to the public internet.
 
 ## Port overrides
 
-Source and advanced deployments can change documented ports with the relevant environment settings. When the default harness port is occupied, packaged builds may fall back to another local port and communicate the selected address internally.
+Source and advanced deployments can change documented ports with the relevant environment settings. `dmzbot serve --port` sets the harness port, and the webhook receiver follows it at one port higher; `DMZ_WEBHOOK_PORT` sets that one by itself. `serve` stops with a message when something already answers on the harness port.

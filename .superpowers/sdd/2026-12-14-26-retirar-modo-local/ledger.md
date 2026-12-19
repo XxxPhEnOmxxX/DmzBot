@@ -2697,3 +2697,43 @@ Decisões por arquivo (preenchidas por S, ao fim de cada commit):
 - `server/saved-steps/*` e `server/testing/fake-cua-driver.ts` (fluxo só do "this computer").
 - `server/live-codex.ts` e seu teste (Codex Live é sempre recusado); `server/drivers/chatgpt-plan-auth.ts` (PKCE por loopback, recusado no servidor).
 - Chaves `sharedComputers`, `placesWorkTogether`, `allPlaces`, `moveBetweenPlaces` em `server/config.ts:213` e `src/lib/feature-flags.ts`; comentário de `server/bot-patch.ts:597`.
+
+### Pendência nomeada: comentários "in local mode" (para o 7-C7 conferir)
+
+`git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` (menos "local model"): 151 linhas em 115 arquivos, na `bea65813a7`. Não foram reescritos: descrevem ramos vivos (`serverMode: false`, `scripts/control-dmz.ts` "until step 4b removes local mode") e saem junto com o código que descrevem. Dono por linha, pela palavra da própria linha: **4b.10** = modo servidor e auth; **7-C1b** = desktop, CUA, companion, telefone, "this computer", computador emprestado, lugares. A classificação é por palavra-chave e o 7-C7 confere o contexto de cada uma.
+
+| Pasta | linhas 4b.10 | linhas 7-C1b |
+|---|---|---|
+| `server/host/` | 37 | 0 |
+| `server/` | 31 | 1 |
+| `server/identity/` | 19 | 4 |
+| `server/routes/` | 16 | 0 |
+| `server/drivers/` | 13 | 0 |
+| `server/bot-box/` | 9 | 0 |
+| `scripts/` | 6 | 0 |
+| `server/github/` | 3 | 0 |
+| `scripts/testing/` | 2 | 0 |
+| `server/app-settings/` | 2 | 0 |
+| `server/browser/` | 2 | 0 |
+| `server/drivers/acp/` | 2 | 0 |
+| `server/email/` | 2 | 0 |
+| `server/browser/egress/` | 1 | 0 |
+| `server/testing/` | 1 | 0 |
+
+Arquivos com linha do 7-C1b: `server/identity/chief-other-persons-bot.e2e.test.ts`, `server/identity/route-permissions.ts`, `server/identity/thread-targets.e2e.test.ts`, `server/identity/trust-fields.ts`, `server/room-roots.e2e.test.ts`.
+
+Regra de saída: quem apagar o ramo apaga o comentário na mesma mudança; depois do 4b.10 e do 7-C1b, `git grep -n -i -E "local[ -]mode|modo local" -- server scripts` deve devolver só nomes de teste e strings que são código.
+
+### Segunda rodada: sobras (após juntar a `bea65813a7`)
+
+Merge de `bea65813a7` (passo-6g local, 6.11 fechado; a `origin/dev/2026-12-14-26-passo-6g` ainda estava em `7791c263fa`). Conflitos: o `ledger.md` (as duas seções mantidas, a deste passo no fim) e `docs/verification/org-library.md` (apagado aqui, alterado lá em 1 linha; a receita fica apagada). `README.md` e `docs/verification/README.md` entraram sem conflito e a 6.11 já tinha tirado `README.md:158,413,426` e `verification/README.md:53,117`.
+
+- `self-hosting/index.mdx`: REESCREVE. `pair`/`devices` são "unknown command" (`server/cli.test.ts`); `serve` só aceita `--port`, `--data-dir`, `--label`, `--public-url` e exige https. Sem pareamento por QR nem "your current computer".
+- `self-hosting/networking.mdx`: REESCREVE. Saem as portas do companion (8810/8811), `serve --lan`, "The phone app is stricter" e "loopback conta como dono" (confiança de loopback retirada). Webhook = porta + 1.
+- `self-hosting/data-and-backups.mdx`: REESCREVE. A seção "Export and import in Settings" (`.dmzbackup`, REPLACE) saiu: `/api/workspace-backup/*` está `off` em `route-permissions.ts:408`; entra o backup do instalador e `dmzbot identity sessions revoke --all`. "Device pairing state" virou `identity.db`.
+- `computers/byo-vps.mdx`: REESCREVE de trechos (sem telefone pareado; "server running DmzBot"). O desktop remoto do bot FICA.
+- `features/voice-and-memory.mdx`: REESCREVE. O navegador grava e o servidor transcreve (Fish, ElevenLabs ou DeepSeek); sem vozes embutidas Mac/Windows nem "phone".
+- `security/analytics.mdx` e `docs/analytics.md`: REESCREVE nos dois, idênticos. `phones_paired`, `remote_client`, `sign_in_gate`, `local_vm_mode`, `bots_local_vm` e `bots_this_computer` ficam na tabela (o teste exige uma linha por `track()`), ditos como retirados, "left out" ou sempre o mesmo valor, conforme `usage-snapshot.ts` e `sign-in-gate.ts`.
+- `security/permissions-and-secrets.mdx`: REESCREVE (sem celular pareado por QR, "This computer / Local VM" nem "paired phone"). Cortada a frase do cartão de sign-in sobre "Cloud home ... Settings → Devices" por não se confirmar no código.
+- `docs/verification/README.md:304`: "the web app's record row". `scripts/testing/analytics-docs.test.ts`: só o título do `it()` e o comentário da linha 180; a asserção não mudou.
+- Sobras que não são desta rodada, para o 7-C1b/7-C7: `window.ogb`, `remoteClient`, `companion` e `analyticsSurface` em `src/`; `server/drivers/agents-call.ts:64-65,571,824,839` e `agents-catalog.ts:450` ("this computer", "Local VM", "QR-paired phone" em descrições de ferramenta dos bots, que afetam o que o bot diz); `src/locales/en.json:625,8809` ("paired device", "Settings → Devices"); alt do print em `computers/index.mdx:9`; `~/.dmzbot-profiles` em `getting-started/installation.mdx:41` e `troubleshooting/logs.mdx:26` (sem diretório correspondente no código); frase "On Windows and Linux, Fish Audio..." em `apps/docs/.../index.mdx` (3ºs); aviso 0.1.151/0.1.152 em `byo-vps.mdx` (versão atual 0.2.0); `docs/byo-vps.md` ("stays on your machine", é do 7-B3).
