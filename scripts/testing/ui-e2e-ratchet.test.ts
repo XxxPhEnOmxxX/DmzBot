@@ -9,9 +9,6 @@ import { JOB_TESTS } from "../ci-scope.mjs";
 const ROOT = new URL("../../", import.meta.url);
 
 const EXEMPT: Record<string, string> = {
-  "scripts/testing/sidebar-attention-ui.e2e.test.ts": "joins the ui-smoke list with step 6.6 of 2026-12-14-26, which owns ci.yml and ci-scope.mjs",
-  "scripts/testing/model-switch-ui.e2e.test.ts": "o 6.6 o põe no ui-smoke, junto de ci.yml e ci-scope.mjs, que são dele",
-  "scripts/testing/delete-pending-approval-ui.e2e.test.ts": "o 6.6 o põe no ui-smoke, junto de ci.yml e ci-scope.mjs, que são dele",
   "server/themes.ui.e2e.test.ts": "needs DMZ_UI_CHROMIUM, DMZ_UI_PLAYWRIGHT_CORE and a vite build (DMZ_UI_DIST), not the agent-browser the CI jobs install",
 };
 
