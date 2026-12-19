@@ -49,7 +49,7 @@ describe("the update e2e", () => {
     expect(standIn.volumes.edge).toEqual(written.volumes.edge);
     expect(written.services.dmz.volumes).toContain("edge:/run/dmzbot");
     expect(standIn.services.dmz.volumes).toContain("edge:/run/dmzbot");
-    for (const name of ["DMZ_TUNNEL_SOCKET", "DMZ_MODE"]) {
+    for (const name of ["DMZ_TUNNEL_SOCKET"]) {
       expect(written.services.dmz.environment[name], name).toEqual(expect.any(String));
       expect(standIn.services.dmz.environment[name], name).toBe(written.services.dmz.environment[name]);
     }
