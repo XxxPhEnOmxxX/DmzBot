@@ -287,15 +287,6 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   // The UI checks drive this fixture from a real browser, as `pnpm dev` does; DMZ_DEV_TRUST_LOCAL_BROWSER=0 tests the sign-in.
   if (mode.serverMode === false && parentEnv.DMZ_DEV_TRUST_LOCAL_BROWSER !== "0") childEnv.DMZ_DEV_TRUST_LOCAL_BROWSER = "1";
   if (mode.serverMode !== false) Object.assign(childEnv, serverModeEnvironment(parentEnv));
-  // Desktop mode: the owner capability the app would hand the server.
-  if (parentEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN) {
-    childEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN = parentEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN;
-    childEnv.DMZ_DESKTOP_PARENT = "1";
-    if (parentEnv.DMZ_TEST_DESKTOP_PAGES_ACCESS) childEnv.DMZ_TEST_DESKTOP_PAGES_ACCESS = parentEnv.DMZ_TEST_DESKTOP_PAGES_ACCESS;
-    if (parentEnv.DMZ_TEST_DESKTOP_TAILNET_SHARE) childEnv.DMZ_TEST_DESKTOP_TAILNET_SHARE = parentEnv.DMZ_TEST_DESKTOP_TAILNET_SHARE;
-  }
-  // The driver record the app hands its own server: without it, no server may use this computer.
-  if (parentEnv.DMZ_TEST_DESKTOP_CUA_CONNECTION) childEnv.DMZ_TEST_DESKTOP_CUA_CONNECTION = parentEnv.DMZ_TEST_DESKTOP_CUA_CONNECTION;
   return childEnv;
 }
 
@@ -305,7 +296,6 @@ export function verificationServerArgs(childEnv: NodeJS.ProcessEnv): string[] {
   return [
     "--experimental-strip-types",
     ...(childEnv.DMZ_TEST_FAIL_AUDIO_APPEND_ONCE === "1" ? hook("fail-audio-append-once.mjs") : []),
-    ...(childEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN || childEnv.DMZ_TEST_DESKTOP_CUA_CONNECTION ? hook("desktop-parent.mjs") : []),
     ...(childEnv.DMZ_TEST_APPROVAL_CLOCK === "1" ? hook("approval-clock-hooks.mjs") : []),
     ...(childEnv.DMZ_TEST_STALL_CLOCK === "1" ? hook("stall-clock-hooks.mjs") : []),
     ...(childEnv.DMZ_TEST_LIMIT_CLOCK === "1" ? hook("limit-clock-hooks.mjs") : []),

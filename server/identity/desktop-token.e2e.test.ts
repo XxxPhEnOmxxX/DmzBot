@@ -1,5 +1,5 @@
-// Q318 of 2026-12-14-26: a server-mode server has no desktop owner. It refuses to start as the desktop's child, which is
-// the only way a server is handed the capability, and the capability's header opens nothing without a person's session.
+// Q318 of 2026-12-14-26: the server has no desktop owner: the capability's header opens nothing without a person's session.
+// That it refuses to start as the desktop's child is proved in identity/server-mode.test.ts (startRefusal).
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,11 +11,6 @@ import { fixtureFetch } from "../testing/fixture-fetch.ts";
 const token = randomBytes(32).toString("base64url");
 const launch = (parentEnv: NodeJS.ProcessEnv) => launchVerificationServer(parentEnv,
   undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
-
-it("refuses to start as the desktop app's child", async () => {
-  await expect(launch({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: token }).then((fixture) => fixture.close()))
-    .rejects.toThrow(/server mode cannot run inside the desktop app/);
-}, 60_000);
 
 it("gives the desktop's owner header no authority", async () => {
   const fixture = await launch(process.env);
@@ -34,7 +29,7 @@ it("gives the desktop's owner header no authority", async () => {
       expect((await fetch(fixture.info.url + path, init)).status, `${path} from this machine`).toBe(401);
     }
     // Signed in as the owner, the header still opens nothing only the desktop may do.
-    expect((await fixtureFetch(`${fixture.info.url}/api/config/reload`, { method: "POST", headers }, fixture.auth!)).status).toBe(403);
+    expect((await fixtureFetch(`${fixture.info.url}/api/config/reload`, { method: "POST", headers }, fixture.auth!)).status).toBe(404);
     expect(saved()).toBe(before);
     expect(await bots()).toBe(count);
   } finally {

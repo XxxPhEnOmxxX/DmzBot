@@ -91,7 +91,7 @@ describe("team apply and export in server mode", () => {
 
   it("outside the container never touches the network and says where to run it", async () => {
     const server = fakeServer();
-    for (const outside of [{ DMZ_MODE: "" }, { DMZ_DATA_DIR: join(dir, "empty") }]) {
+    for (const outside of [{ DMZ_DATA_DIR: join(dir, "empty") }]) {
       mkdirSync(join(dir, "empty"), { recursive: true });
       const { io, err } = capture();
       const code = await runHeadless(["team", "apply", writeFile("t.yaml", TEAM), "--as", "admin@example.test"], { io, env: env(outside), request: server.request });

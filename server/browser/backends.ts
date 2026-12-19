@@ -42,6 +42,9 @@ export interface OpenRequest {
   downloadDir: string;
 }
 
+/** What a bot is told when the person holds the tab it asked for. */
+export const PERSON_HOLDS_TAB = "The person is using this tab. Wait until they hand it back, then take a fresh snapshot before acting.";
+
 export interface OpenedBrowser {
   readonly browser: CdpBrowser;
   /** The largest page its windows may show, as no real window is larger than its screen; null where DmzBot sizes no window. */

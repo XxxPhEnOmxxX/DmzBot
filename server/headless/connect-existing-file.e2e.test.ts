@@ -10,20 +10,17 @@ import type { HeadlessIo } from "./output.ts";
 let fixture: VerificationServer;
 const dir = mkdtempSync(join(tmpdir(), "dmz-connect-existing-"));
 
-beforeAll(async () => { fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }); }, 120_000);
+beforeAll(async () => { fixture = await launchVerificationServer(); }, 120_000);
 afterAll(async () => {
   await fixture?.close();
   await removeTempDir(dir);
 });
 
-async function api(path: string, body?: unknown) {
-  const response = await fetch(fixture.info.url + path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "content-type": "application/json", "x-dmzbot-cli": "1", origin: fixture.info.url },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  expect(response.ok).toBe(true);
-  return response.json() as Promise<Record<string, any>>;
+// The seeded owner's session, as the company's reverse proxy hands it over.
+async function api(path: string) {
+  const answer = await fixture.api!("GET", path);
+  expect(answer.status).toBe(200);
+  return answer.body as Record<string, any>;
 }
 
 const capture = () => {

@@ -1,4 +1,4 @@
-// Sends noted by key, oldest forgotten first: the lines the app's own window and typed sends proved (own-window-sends.ts, typed-sends.ts).
+// Sends noted by key, oldest forgotten first: the lines the app's own window and typed sends proved (typed-sends.ts).
 export interface RecentSends {
   note(sendId: string): void;
   has(sendId: string | undefined): boolean;

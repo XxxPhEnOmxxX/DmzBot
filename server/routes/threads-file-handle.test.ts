@@ -93,7 +93,6 @@ async function fixture() {
     store,
     viewerFor: () => ({}),
     visibleTo: () => ({ bot: () => true, group: () => true, thread: () => true }),
-    desktopMutationToken: () => undefined,
    
     cliOwnerToken: () => undefined,
     messageFileRootsForThread: () => [root],
@@ -183,7 +182,6 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
           store,
           viewerFor: () => ({}),
           visibleTo: () => ({ bot: () => true, group: () => true, thread: () => true }),
-          desktopMutationToken: () => undefined,
          
           cliOwnerToken: () => undefined,
           messageFileRootsForThread: () => [root],

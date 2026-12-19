@@ -72,10 +72,9 @@ describe("a server's daily check-in", () => {
   });
 
   it("is never sent by a desktop app's own server, a source checkout, the tests or CI", () => {
-    expect(checkinSilenced({}, { desktopManaged: false, source: false })).toBe(false);
-    expect(checkinSilenced({}, { desktopManaged: true, source: false })).toBe(true);
-    expect(checkinSilenced({}, { desktopManaged: false, source: true })).toBe(true);
-    expect(checkinSilenced({ CI: "true" }, { desktopManaged: false, source: false })).toBe(true);
-    expect(checkinSilenced({ VITEST: "true" }, { desktopManaged: false, source: false })).toBe(true);
+    expect(checkinSilenced({}, { source: false })).toBe(false);
+    expect(checkinSilenced({}, { source: true })).toBe(true);
+    expect(checkinSilenced({ CI: "true" }, { source: false })).toBe(true);
+    expect(checkinSilenced({ VITEST: "true" }, { source: false })).toBe(true);
   });
 });

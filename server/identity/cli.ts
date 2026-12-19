@@ -11,7 +11,7 @@ import { appendAudit, verifyAudit } from "./audit.ts";
 import { openIdentityDb, withTransaction } from "./db.ts";
 import { issueLink, linkUrl } from "./links.ts";
 import { findOwner, normalizeEmail, setPendingOwner } from "./people.ts";
-import { readServerMode, serverModeRefusal } from "./server-mode.ts";
+import { startRefusal } from "./server-mode.ts";
 import { endPersonSessions } from "./sessions.ts";
 
 export interface IdentityCliIo {
@@ -40,11 +40,7 @@ export function runIdentityCli(argv: string[], io: IdentityCliIo = defaultIo): n
   if (command === "owner create" ? !email : parsed.values.email !== undefined) return usage();
   if ((command === "identity sessions revoke") !== (parsed.values.all === true)) return usage();
 
-  if (!readServerMode(io.env)) {
-    io.error("This command belongs to a server running with DMZ_MODE=server. Set it here as the server has it, and run again.");
-    return 1;
-  }
-  const refusal = serverModeRefusal(io.env);
+  const refusal = startRefusal(io.env);
   if (refusal) {
     io.error(`This command did not run: ${refusal}`);
     return 1;

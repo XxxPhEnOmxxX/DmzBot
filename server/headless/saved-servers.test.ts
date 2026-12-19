@@ -94,7 +94,6 @@ describe("saved servers", () => {
     expect(named.identity).toMatchObject({ kind: "saved" });
 
     // In a bot's shell main.ts passes no saved servers at all, so the person's session is never read.
-    expect(inBotShell({ DMZ_DESKTOP_PARENT: "1" })).toBe(true);
     expect(inBotShell({ DMZ_HOOK_TOKEN_FILE: "/tmp/x" })).toBe(true);
     expect(inBotShell({ DMZ_COMMS_TOKEN: "t" })).toBe(true);
     expect(inBotShell({ DMZ_ENGINE_TAG: "0123456789abcdef0123456789abcdef" })).toBe(true);

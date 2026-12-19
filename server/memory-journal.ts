@@ -18,7 +18,7 @@ import {
 } from "./memory-store.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { memoryFilesOnDisk, readMemoryText, workspaceDir } from "./workspace.ts";
-import { forgetsPerAudience, isForgotten } from "./profile-learned.ts";
+import { isForgotten } from "./profile-learned.ts";
 
 export type MemoryActor = "bot" | "person" | "import" | "upkeep";
 export type MemoryChangeKind = "created" | "edited" | "deleted";
@@ -374,8 +374,8 @@ const FORGOTTEN_REASON = "This change held something that was asked to be forgot
 
 const withoutText = (entry: MemoryJournalEntry): MemoryJournalEntry => ({ ...entry, before: null, diff: "", canRevert: false, revertUnavailableReason: FORGOTTEN_REASON });
 
-// Server mode only: there a journal and the list of what was forgotten belong to the same people.
-const holdsForgotten = (botId: string, text: string): boolean => forgetsPerAudience(botId) && isForgotten(text, botId);
+// A journal and the list of what was forgotten belong to the same people.
+const holdsForgotten = (botId: string, text: string): boolean => isForgotten(text, botId);
 
 // Only what a change takes away, or undoing it would bring back, is checked: the rest of the document is there anyway,
 // and checking costs a hash per word.

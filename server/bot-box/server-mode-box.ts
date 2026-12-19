@@ -1,7 +1,6 @@
 // Server mode starts only where every bot process runs in the box and gets no credential but the broker's token (ADR
 // 0012, section 3): Linux, a box the detection turns on and whose self-check passes, the box `required`, and a broker
 // that opens. The start asks this before it opens the port and stops on the first condition that fails.
-import { readServerMode } from "../identity/server-mode.ts";
 import { boxWanted, type BoxDetection } from "./detect.ts";
 
 export type ServerModeBoxRefusalCode = "platform" | "detection" | "not-required" | "broker";
@@ -27,7 +26,7 @@ export interface ServerModeBoxOptions {
 const NO_SANDBOX_FLAG = "--no-sandbox";
 
 const MESSAGES = {
-  platform: "Server mode runs only on Linux, where each bot works inside the bot box. Run the server on a Linux machine, or remove DMZ_MODE to run in local mode.",
+  platform: "Server mode runs only on Linux, where each bot works inside the bot box. Run the server on a Linux machine.",
   noBwrap: "Server mode needs the bot box, and this machine has no bubblewrap (bwrap). Install bubblewrap and start again.",
   usernsRefused: "Server mode needs the bot box, and this machine refuses the unprivileged user namespaces it uses. Allow them for this server and start again.",
   detection: "Server mode needs the bot box, and it could not start here. Run the bot box check, fix what it reports, and start again.",
@@ -44,16 +43,14 @@ function detectionMessage(detection: BoxDetection): string {
 }
 
 /** The env the box gets in server mode: DMZ_BOT_BOX=required, unless the operator switched it off (which the start then
- * refuses). Local mode gets its env back as it is. */
+ * refuses). */
 export function serverModeBoxEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  if (!readServerMode(env) || boxWanted(env) === "off") return env;
+  if (boxWanted(env) === "off") return env;
   return { ...env, DMZ_BOT_BOX: "required" };
 }
 
-/** The first of the four conditions that fails, in the spec's order; null when server mode may start. Local mode asks
- * nothing and gets null. */
+/** The first of the four conditions that fails, in the spec's order; null when server mode may start. */
 export async function serverModeBoxRefusal(opts: ServerModeBoxOptions): Promise<ServerModeBoxRefusal | null> {
-  if (!readServerMode(opts.env)) return null;
   if (opts.platform !== "linux") return { code: "platform", message: MESSAGES.platform };
 
   const detection = opts.detect();

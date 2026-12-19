@@ -215,11 +215,3 @@ describe("server mode: who reaches a bot's internal routes", () => {
       .toMatchObject({ auth: null, status: 401 });
   });
 });
-
-describe("local mode", () => {
-  it("never asks the table of internal routes: the handler checks the bearer, as before", () => {
-    for (const path of ["/api/internal/threads", "/api/internal/made-up"]) {
-      expect(ask(path, {}, { method: "POST", identity: false, from: HERE })).toMatchObject({ auth: { kind: "loopback", trust: "service" } });
-    }
-  });
-});

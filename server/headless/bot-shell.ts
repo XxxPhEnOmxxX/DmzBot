@@ -3,12 +3,12 @@
 // a boundary against a bot with Full access, which runs as the person and can read whatever they can.
 
 /** What DmzBot's server puts in the environment of the engines it starts, and so of every bot's shell: the run tag
- * spawnCli gives each engine (engine-records.ts), the desktop app's mark on its server's children, and a turn's
+ * spawnCli gives each engine (engine-records.ts), and a turn's
  * per-turn capability. A person's terminal has none of them. */
 const TURN_VARIABLES = ["DMZ_ENGINE_TAG", "DMZ_COMMS_TOKEN", "DMZ_HOOK_TOKEN_FILE", "DMZ_HOOK_URL", "DMZ_HARNESS_URL", "DMZ_BOT_ID"] as const;
 
 export function inBotShell(env: NodeJS.ProcessEnv): boolean {
-  return env.DMZ_DESKTOP_PARENT === "1" || TURN_VARIABLES.some((name) => Boolean(env[name]?.trim()));
+  return TURN_VARIABLES.some((name) => Boolean(env[name]?.trim()));
 }
 
 export const BOT_SHELL_REFUSAL = "inside a bot's shell the dmzbot command acts as that bot, so it does not sign in or use your saved sign-in";

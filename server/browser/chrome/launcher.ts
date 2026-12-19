@@ -126,7 +126,7 @@ export class ChromeLauncher implements BrowserLaunch {
 
   plan(): ChromePlan {
     // agent-browser's launcher: server mode never starts agent-browser, so it prepares no Chrome for it.
-    if (this.options.wrapper !== false && agentBrowserOff(this.options.env)) return { kind: "legacy", reason: AGENT_BROWSER_OFF };
+    if (this.options.wrapper !== false && agentBrowserOff()) return { kind: "legacy", reason: AGENT_BROWSER_OFF };
     // Once a download has started, a browser agent-browser's PATH shows later must not switch a session's launcher.
     const downloading = this.state.kind === "preparing" || this.state.kind === "downloading";
     return resolveChromePlan(this.host, this.options.engine ? this.options.engine() : this.managedEngine(), { downloading });

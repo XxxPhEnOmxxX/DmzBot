@@ -26,14 +26,13 @@ describe("Cerebras provider", () => {
     expect(CerebrasDriver.decodeConfig({ url: "http://127.0.0.1:1234/v1/" }).url).toBe("http://127.0.0.1:1234/v1");
   });
 
-  it("keeps the desktop store's workspace key away from an instance with its own URL", async () => {
-    vi.stubEnv("DMZ_DESKTOP_PARENT", "1");
+  it("gives the operator's key to an instance with its own URL: the server's environment is the operator's", async () => {
     vi.stubEnv("CEREBRAS_API_KEY", "fixture-workspace-key");
     const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
     const instance = await CerebrasDriver.create({ instanceId: "own-url", displayName: "Mine", enabled: true,
       config: CerebrasDriver.decodeConfig({ url: "https://mine.example.test/v1" }), environment: {} });
-    expect(await instance.snapshot()).toMatchObject({ state: "unavailable" });
-    expect(fetcher).not.toHaveBeenCalled();
+    await instance.snapshot();
+    expect(fetcher).toHaveBeenCalled();
     await instance.dispose();
   });
 

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
-import { CLAUDE_ACCOUNT_ENV_KEYS, ClaudeDriver, claudeEnvironment, readClaudeAuthSettings, resolveClaudeConfigDir } from "./claude.ts";
+import { CLAUDE_ACCOUNT_ENV_KEYS, ClaudeDriver, claudeEnvironment, resolveClaudeConfigDir } from "./claude.ts";
 import { AWS_CREDENTIAL_ENV_KEYS } from "./claude-bedrock-aws.ts";
 
 // Reads synthetic account labels and records its spawn contract; never the real CLI, Keychain or network.
@@ -251,37 +251,5 @@ describe("a Team Cloud never runs anyone's turn on a subscription token from out
     expect(onTeam.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBeUndefined();
     const own = claudeEnvironment(null, { ...token, PATH: "/usr/bin" }, undefined, {}, false, false, false);
     expect(own.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-someone");
-  });
-
-  it("drops a token from the server's ~/.claude/settings.json env on a Team Cloud", () => {
-    const home = mkdtempSync(join(tmpdir(), "dmz-team-oauth-"));
-    try {
-      mkdirSync(join(home, ".claude"), { recursive: true });
-      writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: { ...token, ANTHROPIC_BASE_URL: "https://gateway.example" } }));
-      const env = { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude") };
-      expect(readClaudeAuthSettings(env, {}, true)).toEqual({ env: { ANTHROPIC_BASE_URL: "https://gateway.example" } });
-      expect(readClaudeAuthSettings(env, {}, false).env).toMatchObject(token);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("server mode never puts the server's Claude settings.json into a bot's process (Q181)", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
-
-  it("reads no key, token or apiKeyHelper from it in server mode, and reads them as before in local mode", () => {
-    const home = mkdtempSync(join(tmpdir(), "dmz-server-settings-"));
-    try {
-      mkdirSync(join(home, ".claude"), { recursive: true });
-      const settings = { env: { ANTHROPIC_API_KEY: "sk-ant-settings-test", ANTHROPIC_BASE_URL: "https://gateway.acme.test" }, apiKeyHelper: "/usr/local/bin/acme-key" };
-      writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(settings));
-      const env = { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude") };
-      expect(readClaudeAuthSettings(env, {}, false)).toEqual(settings);
-      vi.stubEnv("DMZ_MODE", "server");
-      expect(readClaudeAuthSettings(env, {}, false)).toEqual({});
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
   });
 });

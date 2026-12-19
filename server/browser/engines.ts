@@ -9,7 +9,7 @@ import type { BrowserRuntime, BrowserSpawnSpec } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
 import { namedUploadPaths } from "../browser-upload.ts";
 import type { LoginBrowserInput } from "../login-fill.ts";
-import { LocalBackend, type Backend } from "./backends.ts";
+import { LocalBackend } from "./backends.ts";
 import { sandboxDisabled } from "./chrome/host-setup.ts";
 import type { HostKind } from "./chrome/flags.ts";
 import type { ChromeBox } from "./chrome/launch.ts";
@@ -22,9 +22,6 @@ import { DESKTOP_SIZE, DisplaySupervisor, findXvnc } from "./desktop/displays.ts
 import { findBwrap } from "./desktop/policy.ts";
 import { DesktopViews, type DesktopRequest } from "./desktop/views.ts";
 import { botReason, browserInputLog, pageAction, type BotReason, type BrowserInputLog } from "./input-log.ts";
-import type { PaneBackend } from "./pane/backend.ts";
-import type { CookieSink } from "./cookies/importer.ts";
-import { cdpSink } from "./cookies/sinks.ts";
 import type { Download } from "./cdp/downloads.ts";
 import { isScriptCall, runBrowserScript, withScriptTool } from "./script-tool.ts";
 import { BrowserService, type BrowserTarget } from "./service.ts";
@@ -64,8 +61,6 @@ export interface ChromeEngineOptions {
   /** Where a recording bot's steps go. */
   steps?: ServerSteps;
   language?(): string | undefined;
-  /** The desktop app's panes, used for a browser that starts while they are wanted and the app shows them. */
-  pane?: { backend: PaneBackend; wanted(): boolean };
   /** browserEngine.cloudDisplay is on here: a browser that starts gets a window on a private display. */
   cloudDisplay?(): boolean;
   /** Finds a usable bubblewrap; tests pass their own. */
@@ -75,11 +70,6 @@ export interface ChromeEngineOptions {
    * on. A boxed Chrome runs headless and takes files from its own profile's folder, the one place its box binds. */
   browserBox?: ChromeBox;
   log?: (line: string) => void;
-}
-
-/** Each start of a profile's browser picks again, so turning the pane on or off takes effect at the next start. */
-export function backendFor(local: Backend, pane: ChromeEngineOptions["pane"]): Backend {
-  return pane && pane.wanted() && pane.backend.available ? pane.backend : local;
 }
 
 /** The new engine: one Chrome launcher (no agent-browser wrapper), the browser service, its live views and its sweep. */
@@ -139,11 +129,10 @@ export class ChromeEngine {
       },
       ...(options.log ? { log: options.log } : {}),
     });
-    options.pane?.backend.fallBackTo(backend);
     const maxRunning = Number(env.DMZ_BROWSER_MAX_RUNNING) || MAX_RUNNING[options.host];
     this.service = new BrowserService({
       dataDir: options.dataDir,
-      backend: () => backendFor(backend, options.pane),
+      backend: () => backend,
       maxRunning,
       idleMs: options.idleMs,
       held: options.held,
@@ -174,19 +163,6 @@ export class ChromeEngine {
     const sessions = [...this.#targets].filter(([, target]) => target === key).map(([session]) => session);
     if (sessions.length !== 1) throw new Error("The browser's network gate could not tell which session this is.");
     return sessions[0]!;
-  }
-
-  /** Where a profile's browser takes an imported sign-in: its pane partition, or its launched Chrome (started for it). */
-  cookieSink(target: BrowserTarget): CookieSink {
-    const pane = this.#options.pane;
-    if (pane && pane.wanted() && pane.backend.available) return pane.backend.cookieSink(target.key);
-    return cdpSink(async (method, params) => (await this.service.running(this.service.profile(target))).browser.connection.root.send(method, params));
-  }
-
-  /** Whether a session's browser runs as desktop panes now. */
-  onPane(spec: { command: string; args?: readonly string[] }): boolean {
-    const key = spec.command === CHROME_ENGINE ? spec.args?.[0] : undefined;
-    return key !== undefined && this.service.profiles().some((profile) => profile.key === key && profile.run?.opened.surface === "pane");
   }
 
   /** Where a profile's Chrome takes files from: in the box, its own profile's folder, the one its box binds. */
@@ -249,11 +225,9 @@ export class ChromeEngine {
   /** A deleted bot's or profile's browser: stopped, and its folder, downloads and screenshots gone. */
   async erase(request: { kind: "bot" | "profile"; id: string; partitionId: string }): Promise<boolean> {
     const key = request.kind === "bot" ? `bot:${request.id}` : `shared:${request.partitionId}`;
-    const paneUsed = this.#options.pane?.backend.used(key) === true;
-    if (!this.#everUsed() && !paneUsed) return true;
+    if (!this.#everUsed()) return true;
     try {
       await this.service.erase(key);
-      if (paneUsed) this.#options.pane?.backend.erase(key);
       return true;
     } catch (error) {
       this.#options.log?.(`browser cleanup: could not erase ${key}: ${error instanceof Error ? error.message : String(error)}`);

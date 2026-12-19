@@ -1,4 +1,4 @@
-// The real server in a disposable home: what DMZ_MODE=server switches off, and what it refuses to start with.
+// The real server in a disposable home: what server mode switches off, and what it refuses to start with (startRefusal).
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,7 +27,7 @@ interface Server {
   output(): string;
 }
 
-async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<string, string> = {}): Promise<Server> {
+async function start(extra: Record<string, string | undefined>, stdin?: string, files: Record<string, string> = {}): Promise<Server> {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-mode-"));
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dataDir, name), text);
@@ -35,7 +35,9 @@ async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<str
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
   }));
   const port = await freePortBlock([0, 1]);
-  const env = { ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }), ...extra };
+  // The fixture is a server; an `undefined` in `extra` takes that variable away from it.
+  const env = { ...verificationServerEnvironment(process.env, dataDir, port), ...extra };
+  for (const name of Object.keys(extra)) if (extra[name] === undefined) delete env[name];
   const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
   child.stdin?.end(stdin);
   let output = "";
@@ -60,9 +62,6 @@ async function stop(server: Server | undefined): Promise<void> {
   await waitForExit(server.child, { signal: "SIGTERM" });
   await removeTempDir(server.dataDir);
 }
-
-const post = (server: Server, path: string, body: unknown = {}) =>
-  fetch(`${server.url}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 describe("a server in server mode", () => {
   let server: Server;
@@ -135,9 +134,11 @@ describe("a server in server mode", () => {
     expect(runIdentityCli(["owner", "create", "--email", "owner@example.test", "--data-dir", server.dataDir], io), lines.join("\n")).toBe(0);
   });
 
-  it("answers the Cloud's three routes as routes it does not have", async () => {
+  it("answers the Cloud's three retired routes as any other unknown path, no longer as server_mode", async () => {
+    const unknown = await here("GET", "/api/bots/x/made-up");
+    expect(unknown.body.code).not.toBe("server_mode");
     for (const [method, path] of [["POST", "/api/bots/x/messages/guarded"], ["GET", "/api/bots/x/requests/y"], ["POST", "/api/bots/x/requests/y/interrupt"]] as const) {
-      expect([path, await here(method, path)]).toMatchObject([path, { status: 404, body: { code: "server_mode" } }]);
+      expect([path, await here(method, path)]).toEqual([path, unknown]);
     }
   });
 
@@ -163,19 +164,6 @@ describe("a server in server mode", () => {
   });
 });
 
-describe("a server in server mode told to trust loopback as a service", () => {
-  let server: Server;
-  beforeAll(async () => {
-    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_LOOPBACK_TRUST: "service" }));
-  }, 60_000);
-  afterAll(() => stop(server));
-
-  it("gives this machine no scope without a session", async () => {
-    for (const path of ["/api/config", "/api/bots", "/api/auth/sessions"]) expect([path, (await fetch(`${server.url}${path}`)).status]).toEqual([path, 401]);
-    expect((await post(server, "/api/bots", { name: "From this machine" })).status).toBe(401);
-  });
-});
-
 const exitOf = (server: Server) => new Promise<number | null>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`still running:\n${server.output()}`)), 40_000);
   server.child.once("close", (code) => {
@@ -198,17 +186,15 @@ describe("a server whose thread-starters.json cannot be read", () => {
       await stop(server);
     }
   }, 60_000);
-
-  it("still starts without DMZ_MODE, as before", async () => {
-    const server = await ready(await start({}, undefined, DAMAGED));
-    await stop(server);
-  }, 60_000);
 });
 
 describe("a server that may not start", () => {
   it.each([
     ["an unknown mode", { DMZ_MODE: "xyz", DMZ_PUBLIC_URL: PUBLIC_URL }, '"server"'],
-    ["server mode without a public address", { DMZ_MODE: "server" }, "DMZ_PUBLIC_URL"],
+    ["server mode without a public address", { DMZ_MODE: "server", DMZ_PUBLIC_URL: undefined }, "DMZ_PUBLIC_URL"],
+    ["the retired local mode", { DMZ_MODE: "local", DMZ_PUBLIC_URL: PUBLIC_URL }, '"server"'],
+    ["a server told to trust loopback as a service", { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_LOOPBACK_TRUST: "service" }, "DMZ_LOOPBACK_TRUST"],
+    ["a server told it runs inside the desktop app", { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_DESKTOP_PARENT: "1" }, "DMZ_DESKTOP_PARENT"],
   ])("exits for %s, saying what to change", async (_label, env, needle) => {
     const server = await start(env);
     try {
@@ -221,47 +207,32 @@ describe("a server that may not start", () => {
   }, 60_000);
 });
 
-describe("`dmzbot serve` in server mode, even with DMZ_LOOPBACK_TRUST=service beside it", () => {
-  let home = "", output = "", serve: ChildProcess | undefined, port = 0;
-  const here = (method: string, path: string) => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "content-type": "application/json" }, ...(method === "GET" ? {} : { body: "{}" }) });
-  beforeAll(async () => {
+describe("`dmzbot serve` with DMZ_LOOPBACK_TRUST=service beside server mode", () => {
+  let home = "";
+  afterAll(() => removeTempDir(home));
+
+  it("does not start, names the variable to remove, and opens no port", async () => {
     home = mkdtempSync(join(tmpdir(), "dmz-serve-server-mode-"));
-    port = await freePortBlock([0, 1]);
-    serve = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server", "dmzbot.ts"), "serve", "--port", String(port), "--data-dir", join(home, "data")], {
+    const port = await freePortBlock([0, 1]);
+    const serve = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server", "dmzbot.ts"), "serve", "--port", String(port), "--data-dir", join(home, "data")], {
       env: {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_LOOPBACK_TRUST: "service", DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    let output = "";
     serve.stdout!.on("data", (chunk) => (output += chunk));
     serve.stderr!.on("data", (chunk) => (output += chunk));
-    const deadline = Date.now() + 40_000;
-    // `data:` is the line after which `serve` has said everything it says about how to get in.
-    while (!/^data: /m.test(output)) {
-      if (serve.exitCode !== null) throw new Error(`serve exited:\n${output}`);
-      if (Date.now() > deadline) throw new Error(`serve never finished starting:\n${output}`);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    await new Promise((resolve) => setTimeout(resolve, 4_000));
-  }, 60_000);
-  afterAll(async () => {
-    if (serve) await waitForExit(serve, { signal: "SIGINT" });
-    await removeTempDir(home);
-  });
-
-  it("not in a terminal, prints no code into a log, and keeps running", async () => {
-    expect(output).toContain("local requests: no trust (server mode)");
-    expect(output).not.toMatch(/Pairing code {3}[A-Z0-9]{4}-/);
+    const code = await new Promise<number | null>((resolve, reject) => {
+      const timer = setTimeout(() => { serve.kill(); reject(new Error(`still running:\n${output}`)); }, 40_000);
+      serve.once("close", (exit) => { clearTimeout(timer); resolve(exit); });
+    });
+    expect(code).toBe(1);
+    expect(output).toContain("DMZ_LOOPBACK_TRUST");
     expect(output).not.toMatch(/pairing code|\bpair\b/i);
-    expect(serve!.exitCode).toBeNull();
-    expect((await here("GET", "/api/health")).status).toBe(200);
-  });
-
-  it("answers a request from this machine with no session as 401, and has no pairing route to mint a code from", async () => {
-    for (const [method, path] of [["GET", "/api/bots"], ["GET", "/api/auth/sessions"], ["GET", "/api/config"]] as const) expect([path, (await here(method, path)).status]).toEqual([path, 401]);
-    for (const method of ["GET", "POST"]) expect((await here(method, "/api/auth/pairing")).status).toBe(404);
-  });
+    expect(await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1_000) }).catch(() => null)).toBeNull();
+  }, 60_000);
 });
 
 describe("the event socket of a server", () => {

@@ -1,6 +1,8 @@
 // Prove the built server starts with no node_modules in reach. dist-server is
 // copied out of the repo first: inside it, a bare import still resolves by
 // walking up to ./node_modules.
+// It is the server mode's start (https: DMZ_PUBLIC_URL) and what a stranger gets there; what needs a signed-in
+// person is the fixture's (2026-12-14-26, 4b.8). Linux alone: the bot box only comes up there.
 import { execFile, spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -78,6 +80,7 @@ const fixtureEnv = {
   DMZ_DATA_DIR: join(home, ".dmzbot"),
   DMZ_PORT: String(port),
   DMZ_WEBHOOK_PORT: String(webhookPort),
+  DMZ_PUBLIC_URL: "https://smoke.example.test",
   ...(browserBundle ? {
     DMZ_RESOURCES_PATH: staging,
     // A global engine on the developer's PATH must not make this test pass.
@@ -130,33 +133,31 @@ if (listening) {
   } catch (error) { versionReport = String(error); }
 }
 
-let searchReport = null;
-if (listening) {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/search?q=packaged-worker-probe`, { signal: AbortSignal.timeout(10_000) });
-    searchReport = { status: response.status, body: await response.json() };
-  } catch (error) { searchReport = { error: String(error) }; }
-}
-
-// The starter apps' pages are files beside the bundle: a fresh data folder lists them, each page served.
+// The starter apps' pages are files beside the bundle (local-apps/starters/, copied by the server build): each one
+// is there, and not empty. Listing and serving them takes a session.
 let startersReport = null;
-if (listening) {
-  try {
-    const { apps } = await (await fetch(`http://127.0.0.1:${port}/api/local-apps`, { signal: AbortSignal.timeout(5_000) })).json();
-    const samples = apps.filter((app) => app.sample);
-    const pages = await Promise.all(samples.map(async (app) => (await fetch(`http://127.0.0.1:${port}/api/local-apps/${app.id}/app`, { signal: AbortSignal.timeout(5_000) })).ok));
-    startersReport = { ids: samples.map((app) => app.id), served: pages.filter(Boolean).length };
-  } catch (error) { startersReport = { error: String(error) }; }
-}
+try {
+  const missing = STARTER_APPS.filter((app) => {
+    try { return statSync(join(staging, "server", "local-apps", "starters", app.file)).size === 0; } catch { return true; }
+  }).map((app) => app.file);
+  startersReport = { missing };
+} catch (error) { startersReport = { error: String(error) }; }
 
-let browserReport = null;
-if (browserBundle && listening) {
+// What a stranger gets from the server in server mode: nobody on this machine is its owner, the API answers 401 or
+// 403 whatever the address and the Host header say, and through a proxy the health probe says only ok.
+let strangerReport = null;
+if (listening) {
+  const base = `http://127.0.0.1:${port}`;
+  const status = async (path, init = {}) => (await fetch(`${base}${path}`, { ...init, signal: AbortSignal.timeout(10_000) })).status;
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/config`, { signal: AbortSignal.timeout(5_000) });
-    assert.equal(response.status, 200, "Packaged browser config did not respond successfully");
-    const config = await response.json();
-    browserReport = { browserEngine: config.browserEngine, browserEnabled: config.features?.browser };
-  } catch (error) { browserReport = { error: String(error) }; }
+    const proxied = await fetch(`${base}/api/health`, { headers: { "x-forwarded-for": "203.0.113.9" }, signal: AbortSignal.timeout(10_000) });
+    strangerReport = {
+      list: await status("/api/bots"),
+      listAsLocalhost: await status("/api/bots", { headers: { host: "localhost" } }),
+      create: await status("/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Package smoke" }) }),
+      proxiedHealth: await proxied.text(),
+    };
+  } catch (error) { strangerReport = { error: String(error) }; }
 }
 
 // Bundling relocates import.meta.url, so a proxy's sibling paths can resolve one
@@ -200,20 +201,14 @@ if (listening) {
     method: "initialize",
     params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "package-smoke", version: "1" } },
   });
-  const health = JSON.stringify({
-    jsonrpc: "2.0",
-    id: 2,
-    method: "tools/call",
-    params: { name: "get_system_health", arguments: {} },
-  });
-  mcp.stdin.write(`${initialize}\n${health}\n`);
-  const healthDeadline = Date.now() + 8_000;
-  while (Date.now() < healthDeadline && !stdout.split("\n").some((line) => line.includes('"id":2'))) {
+  mcp.stdin.write(`${initialize}\n`);
+  const initDeadline = Date.now() + 8_000;
+  while (Date.now() < initDeadline && !stdout.split("\n").some((line) => line.includes('"id":1'))) {
     if (mcp.exitCode !== null) break;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   // EOF without waiting: if the stdio close path exits before buffered frames
-  // drain, id 3 will be missing.
+  // drain, id 3 will be missing. (Its tools need a session; the handshake and the drain do not.)
   mcp.stdin.end(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping" })}\n`);
   const closed = new Promise((resolve) => mcp.once("close", (code, signal) => resolve({ code, signal })));
   let timeout;
@@ -236,8 +231,8 @@ if (listening) {
   }
 }
 
-// The published command's headless verbs run from the bundle too: doctor
-// (which reads the job capability) and bots, against the packaged server.
+// The published command runs from the bundle too. `--version` needs no server; `doctor` asks this one without a
+// session and must read its descriptor: the server's version, and no "too old" for a server that says nothing of jobs.
 let headlessReport = null;
 if (listening) {
   const runCli = (args) => new Promise((resolve) => {
@@ -249,74 +244,51 @@ if (listening) {
     cli.stdout.on("data", (chunk) => (stdout += chunk));
     cli.stderr.on("data", (chunk) => (stderr += chunk));
     const timer = setTimeout(() => cli.kill("SIGKILL"), 20_000);
-    cli.on("close", (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
+    cli.on("close", (code) => { clearTimeout(timer); resolve({ code, stdout: stdout.trim(), stderr }); });
   });
   try {
+    const version = await runCli(["--version"]);
     const doctor = await runCli(["doctor", "--json"]);
-    const bots = await runCli(["bots", "--json"]);
-    headlessReport = { doctor: { code: doctor.code, body: JSON.parse(doctor.stdout), stderr: doctor.stderr }, bots: { code: bots.code, body: JSON.parse(bots.stdout) } };
+    headlessReport = { version, doctor: { code: doctor.code, body: JSON.parse(doctor.stdout), stderr: doctor.stderr } };
   } catch (error) {
     headlessReport = { error: String((error && error.message) || error) };
   }
 }
 
-// SECURITY.md's loopback promise has two halves. First: the packaged desktop's own loopback may run a public mutation.
-const createBot = (targetPort) => fetch(`http://127.0.0.1:${targetPort}/api/bots`, {
-  method: "POST", headers: { "content-type": "application/json" },
-  body: JSON.stringify({ name: "Package smoke" }), signal: AbortSignal.timeout(30_000),
-});
-let ownerTrustReport = null;
+// The server refuses to start where it would not be a server's: each refusal exits at once, serves nothing and names
+// the variable to change (2026-12-14-26, 4b.1).
+const REFUSALS = [
+  { name: "an address without https:", env: { DMZ_PUBLIC_URL: "http://smoke.example.test" }, mentions: "DMZ_PUBLIC_URL" },
+  { name: "DMZ_DESKTOP_PARENT", env: { DMZ_DESKTOP_PARENT: "1" }, mentions: "DMZ_DESKTOP_PARENT" },
+  { name: "DMZ_LOOPBACK_TRUST", env: { DMZ_LOOPBACK_TRUST: "service" }, mentions: "DMZ_LOOPBACK_TRUST" },
+  { name: "DMZ_MODE=local", env: { DMZ_MODE: "local" }, mentions: "DMZ_MODE" },
+];
+const refusalReports = [];
 if (listening) {
-  try {
-    ownerTrustReport = { createStatus: (await createBot(port)).status };
-  } catch (error) { ownerTrustReport = { error: String(error) }; }
-}
-
-// The other half: the same
-// request is refused when the server runs where "local" includes every bot's shell. Start
-// the same bundle again at service trust and check both sides of that gate.
-let serviceTrustReport = null;
-if (listening) {
-  const serviceHome = mkdtempSync(join(tmpdir(), "dmz-smoke-service-"));
-  const [servicePort, serviceWebhookPort] = await freePorts(2);
-  const service = spawn(process.execPath, [join(staging, "server", "index.js")], {
-    cwd: staging,
-    env: { ...fixtureEnv, HOME: serviceHome, USERPROFILE: serviceHome, DMZ_DATA_DIR: join(serviceHome, ".dmzbot"),
-      DMZ_PORT: String(servicePort), DMZ_WEBHOOK_PORT: String(serviceWebhookPort), DMZ_LOOPBACK_TRUST: "service" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let serviceOutput = "";
-  service.stdout.on("data", (chunk) => (serviceOutput += chunk));
-  service.stderr.on("data", (chunk) => (serviceOutput += chunk));
-  try {
-    const until = Date.now() + 45_000;
+  for (const refusal of REFUSALS) {
+    const refusedHome = mkdtempSync(join(tmpdir(), "dmz-smoke-refused-"));
+    const [refusedPort, refusedWebhookPort] = await freePorts(2);
+    const refused = spawn(process.execPath, [join(staging, "server", "index.js")], {
+      cwd: staging,
+      env: { ...fixtureEnv, HOME: refusedHome, USERPROFILE: refusedHome, DMZ_DATA_DIR: join(refusedHome, ".dmzbot"),
+        DMZ_PORT: String(refusedPort), DMZ_WEBHOOK_PORT: String(refusedWebhookPort), ...refusal.env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let refusedOutput = "";
+    refused.stdout.on("data", (chunk) => (refusedOutput += chunk));
+    refused.stderr.on("data", (chunk) => (refusedOutput += chunk));
+    const exit = await Promise.race([
+      new Promise((resolve) => refused.once("exit", (code) => resolve({ code }))),
+      new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), 20_000).unref()),
+    ]);
+    if (exit.timeout) refused.kill("SIGKILL");
     let serving = false;
-    while (Date.now() < until && service.exitCode === null) {
-      try {
-        // A stalled connection must not outlive the readiness deadline: every probe is bounded.
-        const remaining = Math.max(until - Date.now(), 1_000);
-        if ((await fetch(`http://127.0.0.1:${servicePort}/api/health`, { signal: AbortSignal.timeout(Math.min(remaining, 10_000)) })).ok) { serving = true; break; }
-      } catch { /* not up yet */ }
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    }
-    const healthStatus = serving ? (await fetch(`http://127.0.0.1:${servicePort}/api/health`, { signal: AbortSignal.timeout(10_000) })).status : null;
-    serviceTrustReport = { serving, healthStatus, createStatus: (await createBot(servicePort)).status };
-  } catch (error) {
-    serviceTrustReport = { error: String(error) };
-  } finally {
-    // Windows holds data files open past the kill for a moment: wait for the exit before removing the home, and
-    // say so when the home could not go.
-    const exited = new Promise((resolve) => service.once("exit", () => resolve(null)));
-    if (service.exitCode === null) service.kill("SIGKILL");
-    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 10_000).unref())]);
-    try {
-      rmSync(serviceHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    } catch (error) {
-      serviceTrustReport ??= {};
-      serviceTrustReport.cleanup = `could not remove the service-trust home: ${error}`;
-    }
+    try { serving = (await fetch(`http://127.0.0.1:${refusedPort}/api/health`, { signal: AbortSignal.timeout(1_000) })).ok; } catch { /* nothing listens */ }
+    refusalReports.push({ name: refusal.name, exit, serving, named: refusedOutput.includes(refusal.mentions), output: refusedOutput.slice(-500) });
+    try { rmSync(refusedHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the OS will reap it */ }
   }
 }
+
 // The container image runs the server through server-launcher.js: it must start
 // the server as its own child, through the bootstrap that keeps Node's compile
 // cache on the data volume, and SIGTERM must end both with a clean exit.
@@ -365,72 +337,12 @@ if (listening && process.platform !== "win32") {
   }
 }
 
-// The packaged desktop forks desktop-entry.mjs, which turns on Node's compile
-// cache. Started twice on one cache directory: the first must write the cache
-// while it runs (Windows has no SIGTERM, so a kill skips the exit-time write).
-let desktopEntryReport = null;
-if (listening) {
-  const entryHome = mkdtempSync(join(tmpdir(), "dmz-smoke-entry-"));
-  const cacheDir = join(entryHome, "server-compile-cache");
-  const cacheEntries = () => {
-    try {
-      return readdirSync(cacheDir).filter((name) => /^v\d+\.\d+\.\d+-/.test(name))
-        .flatMap((version) => readdirSync(join(cacheDir, version)).map((file) => `${version}/${file}`));
-    } catch { return []; }
-  };
-  desktopEntryReport = { starts: [] };
-  try {
-    for (let round = 0; round < 2; round++) {
-      const [entryPort, entryWebhookPort] = await freePorts(2);
-      const entry = spawn(process.execPath, [join(staging, "server", "desktop-entry.mjs")], {
-        cwd: staging,
-        env: { ...fixtureEnv, HOME: entryHome, USERPROFILE: entryHome, DMZ_DATA_DIR: join(entryHome, ".dmzbot"),
-          DMZ_PORT: String(entryPort), DMZ_WEBHOOK_PORT: String(entryWebhookPort), DMZ_SERVER_COMPILE_CACHE: cacheDir },
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      let entryOutput = "";
-      entry.stdout.on("data", (chunk) => (entryOutput += chunk));
-      entry.stderr.on("data", (chunk) => (entryOutput += chunk));
-      const exited = new Promise((resolve) => entry.once("exit", (code, signal) => resolve({ code, signal })));
-      let served = false;
-      const until = Date.now() + 45_000;
-      while (Date.now() < until && entry.exitCode === null && !served) {
-        try { served = (await fetch(`http://127.0.0.1:${entryPort}/api/health`, { signal: AbortSignal.timeout(2_000) })).ok; } catch { /* not up yet */ }
-        if (!served) await new Promise((resolve) => setTimeout(resolve, 300));
-      }
-      // The bootstrap writes the cache about 10 s after the server starts.
-      const written = Date.now() + 30_000;
-      while (served && round === 0 && Date.now() < written && entry.exitCode === null && cacheEntries().length === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
-      const cached = cacheEntries();
-      entry.kill("SIGTERM");
-      let timer;
-      await Promise.race([exited, new Promise((resolve) => { timer = setTimeout(resolve, 20_000); })]);
-      clearTimeout(timer);
-      if (entry.exitCode === null) entry.kill("SIGKILL");
-      desktopEntryReport.starts.push({ served, cached, output: served ? undefined : entryOutput.slice(-2_000) });
-    }
-  } catch (error) {
-    desktopEntryReport.error = String(error);
-  } finally {
-    try { rmSync(entryHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the OS will reap it */ }
-  }
-}
-
 cleanup();
 
 if (launcherReport && (launcherReport.error || !launcherReport.serverPid || launcherReport.serverPid === launcherReport.launcherPid ||
   !launcherReport.cached || launcherReport.exit?.code !== 0 || launcherReport.stillServing)) {
   console.error("the packaged container launcher did not run the server as its child on its compile cache and stop it cleanly:");
   console.error(JSON.stringify(launcherReport, null, 2));
-  process.exit(1);
-}
-
-if (desktopEntryReport && (desktopEntryReport.error || desktopEntryReport.starts.length !== 2 ||
-  !desktopEntryReport.starts.every((start) => start.served) || desktopEntryReport.starts[0].cached.length === 0)) {
-  console.error("the packaged desktop entry did not start the server twice on a compile cache it wrote:");
-  console.error(JSON.stringify(desktopEntryReport, null, 2));
   process.exit(1);
 }
 
@@ -447,13 +359,8 @@ if (!process.env.DMZ_SMOKE_DIST && versionReport !== repoVersion) {
   process.exit(1);
 }
 
-if (searchReport?.status !== 200 || !Array.isArray(searchReport.body?.hits)) {
-  console.error("The packaged read-only search worker did not respond:", searchReport);
-  process.exit(1);
-}
-
-if (!startersReport || startersReport.error || startersReport.ids.join() !== STARTER_APPS.map((app) => app.id).join() || startersReport.served !== STARTER_APPS.length) {
-  console.error("the packaged server did not list and serve its starter apps:", startersReport);
+if (!startersReport || startersReport.error || startersReport.missing.length > 0) {
+  console.error("the packaged server's starter apps are not beside the bundle:", startersReport);
   process.exit(1);
 }
 
@@ -465,50 +372,46 @@ if (!proxyReport || proxyReport.error || proxyReport.missing.length > 0) {
   process.exit(1);
 }
 
-if (browserBundle && (browserReport?.error || browserReport?.browserEngine?.kind !== "engine" ||
-  browserReport.browserEngine.version !== browserSpec.engine.version || browserReport.browserEnabled !== true)) {
-  console.error("The fresh-home packaged server did not discover its browser bundle with browser access on by default:");
-  console.error(JSON.stringify(browserReport, null, 2));
-  process.exit(1);
-}
-
 if (
   !mcpReport ||
   mcpReport.error ||
   mcpReport.exit?.timeout ||
   mcpReport.exit?.code !== 0 ||
   mcpReport.responses?.find((response) => response.id === 1)?.result?.serverInfo?.name !== "dmzbot-mcp" ||
-  mcpReport.responses?.find((response) => response.id === 2)?.result?.structuredContent?.status !== "connected" ||
   JSON.stringify(mcpReport.responses?.find((response) => response.id === 3)?.result) !== "{}"
 ) {
-  console.error("the packaged MCP stdio server failed its initialize-health-and-drain smoke test:");
+  console.error("the packaged MCP stdio server failed its initialize-and-drain smoke test:");
   console.error(JSON.stringify(mcpReport, null, 2));
   process.exit(1);
 }
 
-if (!headlessReport || headlessReport.error || headlessReport.doctor.body?.server?.capabilities?.jobs !== true ||
-  headlessReport.bots.code !== 0 || !Array.isArray(headlessReport.bots.body?.bots)) {
-  console.error("the packaged dmzbot command's headless verbs failed:");
+const doctorBody = headlessReport?.doctor?.body;
+if (!headlessReport || headlessReport.error || headlessReport.version.code !== 0 || !headlessReport.version.stdout ||
+  doctorBody?.health?.app !== "dmzbot" || doctorBody?.server?.version !== versionReport ||
+  (doctorBody?.problems ?? []).some((problem) => /too old/.test(problem))) {
+  console.error("the packaged dmzbot command failed --version or doctor without a session:");
   console.error(JSON.stringify(headlessReport, null, 2));
   process.exit(1);
 }
 
-const count = Object.keys(proxyReport.resolved).length;
-if (ownerTrustReport?.createStatus !== 201) {
-  console.error("the packaged desktop's own loopback could not run a public mutation:", ownerTrustReport);
+const refusedOpen = refusalReports.filter((report) => report.exit.timeout || report.exit.code === 0 || report.exit.code === null || report.serving || !report.named);
+if (refusalReports.length !== REFUSALS.length || refusedOpen.length > 0) {
+  console.error("the packaged server did not refuse to start, naming the variable, for:", refusedOpen.length > 0 ? refusedOpen : refusalReports);
   process.exit(1);
 }
-if (!serviceTrustReport || serviceTrustReport.error || serviceTrustReport.serving !== true ||
-  serviceTrustReport.healthStatus !== 200 || serviceTrustReport.createStatus !== 403) {
-  console.error("the packaged server's loopback trust gate did not hold at service trust:", serviceTrustReport);
+
+const count = Object.keys(proxyReport.resolved).length;
+const closed = (code) => code === 401 || code === 403;
+if (!strangerReport || strangerReport.error || !closed(strangerReport.list) || !closed(strangerReport.listAsLocalhost) || !closed(strangerReport.create) ||
+  strangerReport.proxiedHealth !== '{"ok":true}') {
+  console.error("the packaged server did not hold the line against a stranger on this machine, or its health probe says more than ok through a proxy:", strangerReport);
   process.exit(1);
 }
 console.log(`packaged server started with no node_modules in reach (port ${port}) ✓`);
 console.log(`all ${count} spawned proxy paths resolve inside the packaged server dir ✓`);
-console.log("packaged MCP stdio server reached the API and flushed its final frames ✓");
-console.log("packaged dmzbot doctor and bots answered from the bundle ✓");
-console.log(`packaged server listed and served its ${startersReport.served} starter apps on a fresh data folder ✓`);
-console.log("packaged loopback trust gate: health serves, a public mutation is refused at service trust ✓");
+console.log("packaged MCP stdio server answered its handshake and flushed its final frames ✓");
+console.log("packaged dmzbot command ran from the bundle: --version, and doctor read the server without a session ✓");
+console.log(`packaged server's starter app pages sit beside the bundle (${STARTER_APPS.length}) ✓`);
+console.log(`packaged server refuses to start for ${REFUSALS.map((refusal) => refusal.name).join(", ")} ✓`);
+console.log("packaged server gives a stranger on this machine 401/403, and only ok through a proxy ✓");
 if (launcherReport) console.log("packaged container launcher ran the server as its child and stopped it cleanly ✓");
-if (desktopEntryReport) console.log(`packaged desktop entry started the server twice on its compile cache (${desktopEntryReport.starts[0].cached.length} entries) ✓`);
-if (browserBundle) console.log(`packaged browser discovered without installation; access on by default ✓ ${JSON.stringify(browserReport)}`);

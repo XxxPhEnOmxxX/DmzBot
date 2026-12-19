@@ -21,10 +21,14 @@ import {
   installAgentBrowserBinary,
   resolveAgentBrowserBinary,
 } from "../../server/browser-engine.ts";
+import { useAgentBrowserAsTestDriver } from "../../server/browser/config.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { FIXTURE_PUBLIC_URL, fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
 import { devProxy } from "../dev-proxy.ts";
 import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
+
+// This driver, and the tests that import it, run the screens with agent-browser: the tool of the tests, not the bots' browser.
+useAgentBrowserAsTestDriver();
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** Gitignored, persistent: the binary and its Chrome download once per checkout. */

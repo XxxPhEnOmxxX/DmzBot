@@ -23,9 +23,9 @@ export function localDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** A run that never checks in: a desktop app's own server, a source checkout, the tests, CI and the smoke runs. */
-export function checkinSilenced(env: NodeJS.ProcessEnv, input: { desktopManaged: boolean; source: boolean }): boolean {
-  return input.desktopManaged || input.source || Boolean(env.CI) || Boolean(env.VITEST) || env.NODE_ENV === "test" || env.DMZ_SMOKE_TEST === "1";
+/** A run that never checks in: a source checkout, the tests, CI and the smoke runs. */
+export function checkinSilenced(env: NodeJS.ProcessEnv, input: { source: boolean }): boolean {
+  return input.source || Boolean(env.CI) || Boolean(env.VITEST) || env.NODE_ENV === "test" || env.DMZ_SMOKE_TEST === "1";
 }
 
 export interface DailyCheckinDeps {

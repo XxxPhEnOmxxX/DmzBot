@@ -35,7 +35,6 @@ export interface BotCreateRouteDeps {
   cfg: AppConfig;
   presetStore: Pick<PresetStore, "resolve">;
   orgInstallStatuses(): ReadonlyMap<string, OrgInstallStatus>;
-  desktopManaged: boolean;
   /** The place a new bot works on when neither its request nor the New bot defaults name one: on the desktop app,
    * This computer, where it can use the person's own files and apps; undefined (Auto) everywhere else. */
   newBotComputer?(selection: ModelSelection): "local" | undefined;
@@ -85,7 +84,6 @@ function askedSettings(body: Record<string, unknown>): Record<string, unknown> {
 export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
   const {
     store, cfg, presetStore, orgInstallStatuses,
-    desktopManaged: DESKTOP_MANAGED,
     maxWorkspaceBots: MAX_WORKSPACE_BOTS,
     storedAvatarExists, defaultSelection, checkedModelSelection, wireBot,
   } = deps;
@@ -150,7 +148,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           return json(res, 400, userError("serverError.department.chiefOnlyExtra"));
         }
         if (body.acknowledgePeerScope !== true) return json(res, 400, userError("serverError.department.confirmExtra"));
-        if (auth.kind === "loopback" && !DESKTOP_MANAGED && store.bots.some(bot => bot.busy)) {
+        if (auth.kind === "loopback" && store.bots.some(bot => bot.busy)) {
           return json(res, 409, { error: "Stop running bots before granting access to another department" });
         }
       }

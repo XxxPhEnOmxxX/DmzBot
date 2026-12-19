@@ -84,14 +84,14 @@ async function world() {
   const allowed = new Set<string>();
   // Wired as server/index.ts wires it.
   const agentNetwork = createAgentNetworkHost({
-    serverMode: true, dataDir, config: () => cfg, bot: (id) => bot(id) as never, actorOf: (threadId) => actors.get(threadId) ?? null,
+    dataDir, config: () => cfg, bot: (id) => bot(id) as never, actorOf: (threadId) => actors.get(threadId) ?? null,
     activeGeneration: (threadId) => active.get(threadId), holder: (session) => resources.holder(`browser:${session}`),
     botOfTurn: (turn) => botOf.get(turn.threadId) ?? null, mayDrive: (person, id) => allowed.has(`${person} ${id}`),
   })!;
   const host = createBrowserHost({
     cfg, store: () => ({ bots, bot, botByThread: () => bots[0] }) as unknown as Pick<Store, "bots" | "bot" | "botByThread">,
     turnResources: resources, activeInternalGenerationByThread: active, mintInternalCapability: () => "capability-token",
-    DESKTOP_MANAGED: false, PORT: 4100, agentNetwork: agentNetwork.browser,
+    PORT: 4100, agentNetwork: agentNetwork.browser,
   });
   cleanups.push(() => host.browserRuntime.closeAll());
 

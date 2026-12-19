@@ -37,7 +37,6 @@ const CALL_WAIT_MS = 3_000;
 const TEST_IDLE_MINUTES = 137;
 const TEST_IDLE_MS = 2_500;
 /** How long a viewer stays open before it drops: the old window would have ended a second later, as before. */
-const VIEWER_OPEN_MS = TEST_IDLE_MS - 1_000;
 
 // the fake docker is a POSIX shell script, like every process fixture here
 const posixOnly = describe.skipIf(process.platform === "win32");
@@ -197,7 +196,7 @@ posixOnly("VPS turn routing e2e (fake ACP fleet + fake docker over SSH)", () => 
     }
   };
 
-  async function boot(server: boolean) {
+  async function boot() {
     chmodSync(FAKE_CLI, 0o755);
     home = mkdtempSync(join(tmpdir(), "dmz-vps-routing-"));
     mkdirSync(join(home, ".dmzbot"), { recursive: true });
@@ -253,7 +252,7 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       HOME: home,
       USERPROFILE: home,
-      ...(server ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       DMZ_PORT: String(PORT),
       DMZ_EXTRA_PATH: fakeBin,
       FAKE_DOCKER_DIR: fakeBin,
@@ -283,9 +282,9 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
-    owner = server ? seedOwner(join(home, ".dmzbot"), BASE) : undefined;
+    owner = seedOwner(join(home, ".dmzbot"), BASE);
   }
-  beforeAll(() => boot(true), 40_000);
+  beforeAll(() => boot(), 40_000);
 
   const shutDown = async () => {
     await waitForExit(child, { signal: "SIGTERM" });
@@ -993,50 +992,4 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       await api("POST", `${path}/control`, { action: "release" });
     }
   }, 30_000);
-
-  // Local mode: the viewer's address there is the tunnel on this machine; in server mode the server relays it at /desktop-viewer.
-  describe("in local mode", () => {
-    beforeAll(async () => {
-      await shutDown();
-      await boot(false);
-    }, 60_000);
-
-    it("closes the old viewer on a server switch, opens a fresh tunnel, and renews the idle window when the viewer drops", async () => {
-      const dir = dirname(dockerLog);
-      const template = join(dir, "container.json.tpl");
-      const original = readFileSync(template, "utf8");
-      const container = JSON.parse(original);
-      container[0].Config.Labels[VPS_ENVIRONMENT_LABEL] = loadEnvironmentId(join(home, ".dmzbot"));
-      const unreachable = join(dir, "unreachable.production-vps");
-      try {
-        writeFileSync(template, JSON.stringify(container));
-        expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-        expect((await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: TEST_IDLE_MINUTES } })).status).toBe(200);
-        const { bot } = (await api("POST", "/api/bots")).body;
-        const path = `/api/bots/${bot.id}`;
-        expect((await api("PATCH", path, { computer: "cloud", cloudBackend: "vps" })).status).toBe(200);
-        const oldJoin = await api("POST", `${path}/computer/join?threadId=${bot.threadId}`, {});
-        expect(oldJoin.status).toBe(200);
-        writeFileSync(unreachable, "");
-        expect((await api("PATCH", path, { vpsAlias: "alpha-vps" })).status).toBe(200);
-        const newJoin = await api("POST", `${path}/computer/join?threadId=${bot.threadId}`, {});
-        expect(newJoin.status).toBe(200);
-        expect(newJoin.body.joinUrl).not.toBe(oldJoin.body.joinUrl);
-        const stopped = () => {
-          const log = readFileSync(dockerLog, "utf8");
-          const stopAt = log.lastIndexOf(`ssh://alpha-vps stop ${CONTAINER_ID}`);
-          return stopAt >= 0 && log.slice(stopAt).includes(`ssh://alpha-vps inspect ${vpsContainerName(bot.id)}`);
-        };
-        await new Promise(resolve => setTimeout(resolve, VIEWER_OPEN_MS));
-        const droppedAt = performance.now();
-        process.kill(Number(readFileSync(join(dir, "viewer.pid"), "utf8")));
-        await until(async () => stopped(), "idle stop on the new server", 8000);
-        expect(performance.now() - droppedAt).toBeGreaterThanOrEqual(TEST_IDLE_MS);
-      } finally {
-        rmSync(unreachable, { force: true });
-        writeFileSync(template, original);
-        await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: 480 } });
-      }
-    }, 25_000);
-  });
 });

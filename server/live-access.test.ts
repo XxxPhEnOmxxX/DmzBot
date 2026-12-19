@@ -7,13 +7,12 @@ import { createSessionShell, type SessionRecord } from "./identity/session-recor
 import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
 import { createIdentityGate, createSession } from "./identity/sessions.ts";
 import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
-import { requiredScope, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "./request-auth.ts";
+import { requiredScope, resolveRequestAuth, type RequestAuth } from "./request-auth.ts";
 
 const LIVE = "/api/live/session";
 const COOKIE = "dmz_session_test";
 const REMOTE = { host: "bots.example.com", "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" };
 const LOCAL = { host: "127.0.0.1:8799" };
-const DESKTOP = { loopbackMutationToken: "desktop-secret" };
 
 const sessions = createSessionShell();
 let identity: ReturnType<typeof temporaryIdentity>;
@@ -22,20 +21,28 @@ const signedIn = new WeakSet<object>();
 beforeEach(() => { identity = temporaryIdentity(); owner = undefined; });
 afterEach(() => identity.close());
 
-interface Place { resolve?: Partial<ResolveOptions>; othersOnLoopback?: boolean; provider?: "azure" | "openai" | "fish" | "gemini" | "elevenlabs" }
+interface Place { othersOnLoopback?: boolean; provider?: "azure" | "openai" | "fish" | "gemini" | "elevenlabs" }
+
+/** A request from this machine that holds no session: server mode refuses it at the gate (its 401 is below), so the Live rule is only ever reached with the
+ * loopback auth built by hand, which the rule still judges for production callers (the CLI's service trust, an operator's owner trust). */
+const HERE = (trust?: "service"): RequestAuth => ({ kind: "loopback", scopes: ["admin", "client"], ...(trust ? { trust } : {}) });
+
+/** The Live rule's own answer for a caller already admitted: "gets a call", or the limit the person reads. */
+function limit(auth: RequestAuth, place: Place = {}): string {
+  const refuse = place.provider === "fish" ? fishLiveCallRefusal : place.provider === "gemini" ? geminiLiveCallRefusal
+    : place.provider === "elevenlabs" ? elevenLabsLiveCallRefusal : azureLiveCallRefusal;
+  const refusal = refuse(auth, { othersOnLoopback: place.othersOnLoopback ?? false });
+  return refusal ? `limit: ${refusal}` : "gets a call";
+}
 
 /** "gets a call", or the words the person reads and who said them. */
 function verdict(headers: Record<string, string>, place: Place = {}): string {
   const { auth, status, error } = resolveRequestAuth({ headers, method: "POST" } as unknown as IncomingMessage, {
     sessions, ...(signedIn.has(headers) ? { identity: createIdentityGate(identity.db) } : {}), cookieName: COOKIE, streamPath: "/api/events", url: new URL(LIVE, "http://x"),
     scopeRefusal: (method, path) => liveScopeRefusal({ live: { provider: place.provider ?? "azure" } }, method, path),
-    ...place.resolve,
   });
   if (!auth) return `sign-in gate ${status}: ${error}`;
-  const refuse = place.provider === "fish" ? fishLiveCallRefusal : place.provider === "gemini" ? geminiLiveCallRefusal
-    : place.provider === "elevenlabs" ? elevenLabsLiveCallRefusal : azureLiveCallRefusal;
-  const refusal = refuse(auth, { othersOnLoopback: place.othersOnLoopback ?? false });
-  return refusal ? `limit: ${refusal}` : "gets a call";
+  return limit(auth, place);
 }
 
 /** A person signed in with the given profile, asking from the server's own page: a browser's cookie, as server mode has it. */
@@ -48,27 +55,20 @@ function person(role: "owner" | "admin" | "member") {
   signedIn.add(headers);
   return headers;
 }
-const SERVICE = { resolve: { loopbackTrust: "service" as const } };
 const CALL = "gets a call";
 const AT_LIMIT = `limit: ${LIVE_AZURE_REFUSAL}`;
 
 describe("an Azure Live call", () => {
-  describe("in the desktop app", () => {
-    const place = { resolve: DESKTOP };
-    it("goes to the app's own window", () => {
-      expect(verdict({ ...LOCAL, "x-dmzbot-desktop-owner": "desktop-secret" }, place)).toBe(CALL);
-    });
-    it("is refused to a bot's shell", () => {
-      expect(verdict(LOCAL, place)).toMatch(/^sign-in gate 403: forbidden: this change must come from the desktop app/);
-    });
-    it("is refused to a signed-in member, who is no owner of the app", () => {
-      expect(verdict(person("member"), place)).toBe(AT_LIMIT);
+  describe("from this machine, with no session", () => {
+    it("is stopped at the sign-in gate, which any bot's shell on this machine would meet too", () => {
+      expect(verdict(LOCAL)).toMatch(/^sign-in gate 401: /);
+      expect(verdict({ ...LOCAL, "x-dmzbot-desktop-owner": "desktop-secret" })).toMatch(/^sign-in gate 401: /);
     });
   });
 
   describe("on a server one person uses", () => {
     it("goes to the owner, locally or signed in", () => {
-      expect(verdict(LOCAL)).toBe(CALL);
+      expect(limit(HERE())).toBe(CALL);
       expect(verdict(person("owner"))).toBe(CALL);
     });
   });
@@ -80,19 +80,19 @@ describe("an Azure Live call", () => {
     });
     it("is refused to a member, and to a local request, which may be any bot's shell", () => {
       expect(verdict(person("member"), place)).toBe(AT_LIMIT);
-      expect(verdict(LOCAL, place)).toBe(AT_LIMIT);
+      expect(limit(HERE(), place)).toBe(AT_LIMIT);
     });
   });
 
   describe("on a person's own Cloud", () => {
     it("goes to the owner's session, and is refused to a bot's shell", () => {
-      expect(verdict(person("admin"), { ...SERVICE, othersOnLoopback: true })).toBe(CALL);
-      expect(verdict(LOCAL, SERVICE)).toMatch(/^sign-in gate 403: forbidden: on this shared server/);
+      expect(verdict(person("admin"), { othersOnLoopback: true })).toBe(CALL);
+      expect(limit(HERE("service"))).toBe(AT_LIMIT);
     });
   });
 
   describe("on a Team Cloud", () => {
-    const place = { ...SERVICE, othersOnLoopback: true };
+    const place = { othersOnLoopback: true };
     it("goes to a Super admin and an Admin", () => {
       expect(verdict(person("owner"), place)).toBe(CALL);
       expect(verdict(person("admin"), place)).toBe(CALL);
@@ -101,15 +101,15 @@ describe("an Azure Live call", () => {
       expect(verdict(person("member"), place)).toBe(AT_LIMIT);
     });
     it("is refused to a bot's shell", () => {
-      expect(verdict(LOCAL, place)).toMatch(/^sign-in gate 403: forbidden: on this shared server/);
+      expect(limit(HERE("service"), place)).toBe(AT_LIMIT);
     });
   });
 
   describe("on a shared company workspace", () => {
-    const place = { ...SERVICE, othersOnLoopback: true };
+    const place = { othersOnLoopback: true };
     it("is refused to a local request, even where an operator made loopback the owner", () => {
-      expect(verdict(LOCAL, place)).toMatch(/^sign-in gate 403: forbidden: on this shared server/);
-      expect(verdict(LOCAL, { othersOnLoopback: true, resolve: { loopbackTrust: "owner" } })).toBe(AT_LIMIT);
+      expect(limit(HERE("service"), place)).toBe(AT_LIMIT);
+      expect(limit(HERE(), place)).toBe(AT_LIMIT);
     });
   });
 
@@ -124,19 +124,13 @@ describe("an Azure Live call", () => {
       expect(verdict(riding("https://abc.example.page"))).toBe("sign-in gate 403: forbidden: cross-origin request");
       expect(verdict(riding("null"))).toBe("sign-in gate 403: forbidden: cross-origin request");
     });
-    it("is refused inside the desktop app's window too, where the app adds its owner header to every request", () => {
-      const sandboxed = { ...LOCAL, "x-dmzbot-desktop-owner": "desktop-secret", origin: "null", "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" };
-      expect(verdict(sandboxed, { resolve: DESKTOP })).toBe("sign-in gate 403: forbidden: cross-origin request");
-      const sameHostPage = { ...LOCAL, "x-dmzbot-desktop-owner": "desktop-secret", origin: "http://127.0.0.1:9999", "sec-fetch-site": "same-site", "sec-fetch-dest": "empty" };
-      expect(verdict(sameHostPage, { resolve: DESKTOP })).toMatch(/^sign-in gate 401: unauthorized: this browser is not signed in/);
-    });
     it("is refused to a signed-out browser of the server", () => {
       const headers = { ...REMOTE, origin: `https://${REMOTE.host}`, "sec-fetch-site": "same-origin" };
       signedIn.add(headers);
       expect(verdict(headers)).toMatch(/^sign-in gate 401: /);
     });
     it("is refused with no credential at all", () => {
-      expect(verdict({ ...REMOTE, origin: "https://abc.example.page" })).toMatch(/^sign-in gate 403: forbidden: this request came through a proxy/);
+      expect(verdict({ ...REMOTE, origin: "https://abc.example.page" })).toMatch(/^sign-in gate 401: unauthorized: sign in to this server/);
     });
   });
 
@@ -172,11 +166,10 @@ describe("the words for a local session without the admin scope", () => {
 
 describe("a Fish Audio Live call", () => {
   const FISH = { provider: "fish" as const };
-  const TEAM = { ...FISH, ...SERVICE, othersOnLoopback: true };
+  const TEAM = { ...FISH, othersOnLoopback: true };
 
-  it("goes to the desktop app's own window, the owner, and a team admin, as on Azure", () => {
-    expect(verdict({ ...LOCAL, "x-dmzbot-desktop-owner": "desktop-secret" }, { ...FISH, resolve: DESKTOP })).toBe(CALL);
-    expect(verdict(LOCAL, FISH)).toBe(CALL);
+  it("goes to the owner and a team admin, as on Azure", () => {
+    expect(limit(HERE(), FISH)).toBe(CALL);
     expect(verdict(person("admin"), FISH)).toBe(CALL);
     expect(verdict(person("admin"), TEAM)).toBe(CALL);
   });
@@ -184,7 +177,7 @@ describe("a Fish Audio Live call", () => {
   it("goes to any signed-in person (the client gets a session of that call alone), and is refused in its own words to a local request others share", () => {
     expect(verdict(person("member"), FISH)).toBe(CALL);
     expect(verdict(person("member"), TEAM)).toBe(CALL);
-    expect(verdict(LOCAL, { ...FISH, othersOnLoopback: true })).toBe(`limit: ${LIVE_FISH_REFUSAL}`);
+    expect(limit(HERE(), { ...FISH, othersOnLoopback: true })).toBe(`limit: ${LIVE_FISH_REFUSAL}`);
     const unknown = { kind: "something-new", scopes: ["admin", "client"] } as unknown as RequestAuth;
     expect(fishLiveCallRefusal(unknown, { othersOnLoopback: false })).toBe(LIVE_FISH_REFUSAL);
   });
@@ -192,10 +185,10 @@ describe("a Fish Audio Live call", () => {
 
 describe("a Gemini Live call", () => {
   const GEMINI = { provider: "gemini" as const };
-  const TEAM = { ...GEMINI, ...SERVICE, othersOnLoopback: true };
+  const TEAM = { ...GEMINI, othersOnLoopback: true };
 
   it("goes to the owner and a team admin, as on Fish Audio", () => {
-    expect(verdict(LOCAL, GEMINI)).toBe(CALL);
+    expect(limit(HERE(), GEMINI)).toBe(CALL);
     expect(verdict(person("admin"), GEMINI)).toBe(CALL);
     expect(verdict(person("admin"), TEAM)).toBe(CALL);
   });
@@ -203,16 +196,16 @@ describe("a Gemini Live call", () => {
   it("goes to any signed-in person, and is refused in its own words to a local request others share", () => {
     expect(verdict(person("member"), GEMINI)).toBe(CALL);
     expect(verdict(person("member"), TEAM)).toBe(CALL);
-    expect(verdict(LOCAL, { ...GEMINI, othersOnLoopback: true })).toBe(`limit: ${LIVE_GEMINI_REFUSAL}`);
+    expect(limit(HERE(), { ...GEMINI, othersOnLoopback: true })).toBe(`limit: ${LIVE_GEMINI_REFUSAL}`);
   });
 });
 
 describe("an ElevenLabs Live call", () => {
   const ELEVENLABS = { provider: "elevenlabs" as const };
-  const TEAM = { ...ELEVENLABS, ...SERVICE, othersOnLoopback: true };
+  const TEAM = { ...ELEVENLABS, othersOnLoopback: true };
 
   it("goes to the owner and a team admin, as on Fish Audio", () => {
-    expect(verdict(LOCAL, ELEVENLABS)).toBe(CALL);
+    expect(limit(HERE(), ELEVENLABS)).toBe(CALL);
     expect(verdict(person("admin"), ELEVENLABS)).toBe(CALL);
     expect(verdict(person("admin"), TEAM)).toBe(CALL);
   });
@@ -220,6 +213,6 @@ describe("an ElevenLabs Live call", () => {
   it("goes to any signed-in person, and is refused in its own words to a local request others share", () => {
     expect(verdict(person("member"), ELEVENLABS)).toBe(CALL);
     expect(verdict(person("member"), TEAM)).toBe(CALL);
-    expect(verdict(LOCAL, { ...ELEVENLABS, othersOnLoopback: true })).toBe(`limit: ${LIVE_ELEVENLABS_REFUSAL}`);
+    expect(limit(HERE(), { ...ELEVENLABS, othersOnLoopback: true })).toBe(`limit: ${LIVE_ELEVENLABS_REFUSAL}`);
   });
 });

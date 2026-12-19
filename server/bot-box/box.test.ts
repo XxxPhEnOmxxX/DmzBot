@@ -11,7 +11,6 @@ import { previewBoxes } from "./preview.ts";
 import { boxUploadsDir, visibleInBox } from "./plan.ts";
 import { DENIED_SYSCALLS, seccompBytes, seccompSupported } from "./seccomp.ts";
 import { engineInstallRoots, npmEnginesPrefix } from "../engine-roots.ts";
-import { networkRoute } from "../network-route.ts";
 import { spawnCli } from "../procs.ts";
 import { waitForExit } from "../procs.ts";
 
@@ -214,15 +213,18 @@ describe("BotBox", () => {
     expect(wrapped.args).toContain(join(dataDir, "box", "harness.sock"));
     expect(wrapped.args).toContain("/run/dmz/harness.sock");
     expect(wrapped.args).toContain("/run/dmz/broker.sock");
-    expect(box.report()).toMatchObject({ box: "bwrap", bridge: "node", boxed: 1, checks: null, broker: { on: true, tokens: 0 } });
+    // A process with no key keeps the token, which only names it to the egress gate.
+    expect(box.report()).toMatchObject({ box: "bwrap", bridge: "node", boxed: 1, checks: null, broker: { on: true, tokens: 1 } });
+    wrapped.release();
+    expect(box.report().broker.tokens).toBe(0);
     // A key becomes a token bound to this process; releasing it (the process exit) revokes it.
-    const keyed = box.wrap({ command: "/usr/local/bin/claude", args: [], cwd: join(dataDir, "task-workspaces", "b1", "t1"), env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-ant-real", XAI_API_KEY: "xai-real" } })!;
+    const keyed = box.wrap({ command: "/usr/local/bin/claude", args: [], cwd: join(dataDir, "task-workspaces", "b1", "t1"), env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-ant-real" } })!;
     expect(keyed.token).toMatch(/^dmz_t0_[a-f0-9]{48}$/);
     expect(keyed.env.ANTHROPIC_API_KEY).toBe(keyed.token);
     expect(keyed.env.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:18080/b/${keyed.token}/anthropic`);
     expect(JSON.stringify(keyed.env)).not.toContain("sk-ant-real");
-    expect(keyed.unbrokered).toEqual(["XAI_API_KEY"]);
-    expect(box.report().broker).toMatchObject({ on: true, tokens: 1, unbrokered: ["XAI_API_KEY"] });
+    expect(keyed.unbrokered).toEqual([]);
+    expect(box.report().broker).toMatchObject({ on: true, tokens: 1, unbrokered: [] });
     keyed.release();
     expect(box.report().broker.tokens).toBe(0);
     box.noteChecks({ passed: 20, total: 21, failed: ["egress-public-allowed"], at: 1 });
@@ -577,11 +579,7 @@ describe("the box's gates in server mode", () => {
   const network = { identify: () => null, agentNetwork: () => null };
 
   it("turns the fixed blocks on in the egress gate and the broker, takes the network connectors out of the egress gate, and puts the agents' network in", () => {
-    expect(boxGateOptions({ DMZ_MODE: "server" }, network)).toEqual({ egress: { fixedBlocks: true, identify: network.identify, agentNetwork: network.agentNetwork }, broker: { fixedBlocks: true } });
-  });
-
-  it("leaves local mode as it is: the network connectors route their sites, no fixed blocks, and no agents' network policy", () => {
-    expect(boxGateOptions({}, network)).toEqual({ egress: { fixedBlocks: false, upstream: networkRoute }, broker: { fixedBlocks: false } });
+    expect(boxGateOptions(network)).toEqual({ egress: { fixedBlocks: true, identify: network.identify, agentNetwork: network.agentNetwork }, broker: { fixedBlocks: true } });
   });
 });
 

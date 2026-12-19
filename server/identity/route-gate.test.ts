@@ -77,9 +77,9 @@ describe("each rule against each caller", () => {
     for (const caller of [STRANGER, TURN]) expect(status("GET", "/api/seats", caller)).toBe(401);
   });
 
-  it("closes the routes of the Cloud's Slack worker", () => {
+  it("judges the retired routes of the Cloud's Slack worker as any other unknown path, no longer as server_mode", () => {
     for (const [method, path] of [["POST", "/api/bots/x/messages/guarded"], ["GET", "/api/bots/x/requests/y"], ["POST", "/api/bots/x/requests/y/interrupt"]] as const) {
-      for (const caller of [OWNER, MEMBER, STRANGER, TURN]) expect([path, judgeRoute(method, path, caller)]).toEqual([path, { allow: false, status: 404, code: "server_mode" }]);
+      for (const caller of [OWNER, MEMBER, STRANGER, TURN]) expect(judgeRoute(method, path, caller), path).toEqual(judgeRoute(method, "/api/bots/x/made-up", caller));
     }
   });
 

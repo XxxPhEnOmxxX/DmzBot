@@ -1,7 +1,6 @@
 import { connect } from "node:net";
 import { describe, expect, it } from "vitest";
 
-import type { ListenerOwnership } from "./ownership.ts";
 import type { EgressHost } from "./policy.ts";
 import { isRedditAddress, isRedditHost, REDDIT_HOSTS } from "./reddit.ts";
 import { BrowserEgress, OwnListeners } from "./registry.ts";
@@ -43,13 +42,12 @@ describe("Reddit's names", () => {
 });
 
 describe("the egress gate on the desktop and a self-hosted server", () => {
-  const ownership = { botOwned: async () => false } as unknown as ListenerOwnership;
   /** Every name a gate looks up. None resolves, so nothing here reaches the network. */
   const egressOn = (host: EgressHost) => {
     const looked: string[] = [];
     const egress = new BrowserEgress();
     egress.configure({
-      host, config: () => ({}), ownership,
+      host, config: () => ({}),
       listeners: new OwnListeners(host, { env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
       resolve: async (name) => { looked.push(name); return []; },
     });

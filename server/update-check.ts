@@ -56,14 +56,12 @@ export function updateCommand(install: InstallKind, target?: { version: string; 
 }
 
 export function installKind(input: {
-  desktopManaged: boolean;
   managed: boolean;
   serverRoot: string;
   exists?: (path: string) => boolean;
   env?: NodeJS.ProcessEnv;
 }): InstallKind {
   const exists = input.exists ?? existsSync;
-  if (input.desktopManaged) return "desktop";
   if (input.managed) return "managed";
   if ((input.env ?? process.env).DMZ_PODMAN_SERVICE?.trim()) return "podman-service";
   if ((input.env ?? process.env).DMZ_INSTALLED_BY === "desktop-ssh") return "desktop-ssh";

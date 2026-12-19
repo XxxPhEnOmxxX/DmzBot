@@ -548,7 +548,7 @@ describe("the upkeep loop", () => {
 
   it("never learns again what the person asked a bot to forget, until they ask to remember it", async () => {
     ensureWorkspace(BOT.id);
-    rememberForgotten("short answers", passageMatcher("short answers")!);
+    rememberForgotten("short answers", passageMatcher("short answers")!, BOT.id);
     const said = { person: "Remember: I prefer short answers and I'm in India (IST).", bot: "Got it." };
     const answer = JSON.stringify([
       { text: "The person prefers short answers", kind: "preference", evidence: "I prefer short answers", aboutUser: true, confidence: 0.9 },
@@ -558,7 +558,7 @@ describe("the upkeep loop", () => {
     expect(await upkeep().capture({ botId: BOT.id, threadId: "t1", turns: [said] })).toMatchObject({ added: 1, aboutMe: 1 });
     expect(memory()).not.toContain("short answers");
     expect(aboutMeAdded).toEqual(["The person is in India (IST)"]);
-    clearForgotten("The person prefers short answers");
+    clearForgotten("The person prefers short answers", BOT.id);
     answers.push(answer);
     expect(await upkeep().capture({ botId: BOT.id, threadId: "t2", turns: [said] })).toMatchObject({ added: 1 });
     expect(memory()).toContain("The person prefers short answers");

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import * as procs from "../procs.ts";
 import { CLAUDE_BUNDLED_SKILL_LISTING } from "./claude-bundled-skills.ts";
-import { readClaudeAuthSettings } from "./claude.ts";
 import { claudeCliSupports, claudeCliUpdate, parseClaudeCliVersion } from "./claude-cli-version.ts";
 import { BASH_MAX_TIMEOUT_MS } from "../system-prompt.ts";
 import { registerPathDir, resetPathCacheForTests } from "../env-path.ts";
@@ -98,9 +97,6 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.settings).toEqual({ claudeMdExcludes: personalMemory(), env: { ENABLE_TOOL_SEARCH: "true", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }, skillOverrides: CLAUDE_BUNDLED_SKILL_LISTING });
     expect(seen.env.ANTHROPIC_API_KEY).toBe("workspace-key");
     expect(seen.env.ANTHROPIC_BASE_URL).toBeUndefined();
-    expect(readClaudeAuthSettings({ HOME: fx.scratch, CLAUDE_CONFIG_DIR: join(fx.scratch, "other-account") })).toEqual({});
-    writeFileSync(join(account, "settings.json"), "malformed");
-    expect(readClaudeAuthSettings({ CLAUDE_CONFIG_DIR: account })).toEqual({});
   });
 
   it("withholds a flag from a CLI that predates it, instead of failing every turn", async () => {

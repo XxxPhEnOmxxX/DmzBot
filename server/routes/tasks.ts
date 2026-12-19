@@ -35,7 +35,6 @@ export interface TaskRouteDeps {
     | "messagesFor" | "deleteTasks" | "deleteProject" | "createTask" | "forkTask" | "createProject" | "appendMessage">;
   sideConversations: Pick<SideConversations, "get" | "drop">;
   /** The desktop app owns this server, so a loopback caller is its owner. */
-  desktopManaged: boolean;
   /** A shared company workspace: Full access comes only from its operator. */
   routines(): Pick<RoutineManager, "isActiveThread"> | null;
   coordinator: Pick<Coordinator, "cancelDirect">;
@@ -87,7 +86,6 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
     checkedTaskModelSwitch, threadTitleGate, generateThreadTitle, settleDirectFollowup, clearTurnDigestState,
     revokeInternalCapabilitiesForThread, stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages, sideConversations,
   } = deps;
-  const DESKTOP_MANAGED = deps.desktopManaged;
   const customMoved = (auth: RequestAuth, botId: string, before: ApprovalMode, after: ApprovalMode) => {
     if (before !== after && (before === "custom" || after === "custom")) deps.approvalChanged?.(auth, botId, before, after);
   };
@@ -331,7 +329,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         const nextAllow = profile.alwaysAllow ?? [];
         const widensAllow = nextAllow.some((key) => !(current.alwaysAllow ?? []).includes(key));
         // Full has no DMZ-side guard here; the narrower levels keep this one.
-        if (nextMode !== "full" && (widensMode || widensAllow) && auth.kind === "loopback" && !DESKTOP_MANAGED && !req.headers.origin && store.bots.some((bot) => bot.busy)) {
+        if (nextMode !== "full" && (widensMode || widensAllow) && auth.kind === "loopback" && !req.headers.origin && store.bots.some((bot) => bot.busy)) {
           return json(res, 409, { error: "Change approval mode from the app or a paired device while bots are working." });
         }
         const levelBefore = approvalModeFor(current);
@@ -403,7 +401,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
           return json(res, 400, { error: "This provider does not support the selected approval level" });
         }
         if (current.approvalGrant) return json(res, 409, { error: "the bot's approval mode is still being confirmed" });
-        if (mode === "auto" && approvalModeFor(current) !== "auto" && auth.kind === "loopback" && !DESKTOP_MANAGED && !req.headers.origin && store.bots.some((bot) => bot.busy)) {
+        if (mode === "auto" && approvalModeFor(current) !== "auto" && auth.kind === "loopback" && !req.headers.origin && store.bots.some((bot) => bot.busy)) {
           return json(res, 409, { error: "Change approval mode from the app or a paired device while bots are working." });
         }
         if (mode === "auto" && current.computer === "local" && approvalModeFor(current) !== "auto" && body.acknowledgeLocalAuto !== true) {

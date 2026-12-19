@@ -2,45 +2,43 @@ import { describe, expect, it } from "vitest";
 
 import { remoteAccessPaths } from "../cloud-team-policy.ts";
 import { findRoute } from "./route-gate.ts";
-import { readServerMode, serverModeRefusal } from "./server-mode.ts";
+import { startRefusal } from "./server-mode.ts";
 
-const good = { DMZ_MODE: "server", DMZ_PUBLIC_URL: "https://dmz.example.test" };
+const good = { DMZ_PUBLIC_URL: "https://dmz.example.test" };
 
-describe("server mode", () => {
-  it("is on only for DMZ_MODE=server", () => {
-    expect(readServerMode({})).toBe(false);
-    expect(readServerMode({ DMZ_MODE: "" })).toBe(false);
-    expect(readServerMode(good)).toBe(true);
-    expect(readServerMode({ DMZ_MODE: " server\n" })).toBe(true);
-    expect(readServerMode({ DMZ_MODE: "xyz" })).toBe(false);
+describe("the start of a server", () => {
+  it("starts with a public https address and nothing else asked", () => {
+    expect(startRefusal(good)).toBeNull();
+    expect(startRefusal({ ...good, DMZ_MODE: "server" })).toBeNull();
+    expect(startRefusal({ ...good, DMZ_MODE: " server\n" })).toBeNull();
   });
 
-  it.each(["xyz", "Server", "local", "1"])("refuses DMZ_MODE=%s and names the value it accepts", (value) => {
-    const refusal = serverModeRefusal({ ...good, DMZ_MODE: value });
+  it.each(["xyz", "Server", "local", "1"])("refuses DMZ_MODE=%s, names the variable and says to remove it", (value) => {
+    const refusal = startRefusal({ ...good, DMZ_MODE: value });
     expect(refusal).toContain("DMZ_MODE");
-    expect(refusal).toContain('"server"');
-  });
-
-  it("starts with a public https address and service or no loopback trust", () => {
-    expect(serverModeRefusal(good)).toBeNull();
-    expect(serverModeRefusal({ ...good, DMZ_LOOPBACK_TRUST: "service" })).toBeNull();
+    expect(refusal).toContain("Remove DMZ_MODE");
+    expect(refusal).not.toContain("local mode");
   });
 
   it.each([
     ["a desktop child", { DMZ_DESKTOP_PARENT: "1" }, "DMZ_DESKTOP_PARENT"],
     ["owner loopback trust", { DMZ_LOOPBACK_TRUST: " Owner " }, "DMZ_LOOPBACK_TRUST"],
+    ["service loopback trust", { DMZ_LOOPBACK_TRUST: "service" }, "DMZ_LOOPBACK_TRUST"],
+    ["any other loopback trust", { DMZ_LOOPBACK_TRUST: "none" }, "DMZ_LOOPBACK_TRUST"],
     ["no public address", { DMZ_PUBLIC_URL: undefined }, "DMZ_PUBLIC_URL"],
     ["a plain http address", { DMZ_PUBLIC_URL: "http://dmz.example.test" }, "DMZ_PUBLIC_URL"],
     ["an unreadable address", { DMZ_PUBLIC_URL: "dmz.example.test" }, "DMZ_PUBLIC_URL"],
   ])("refuses %s and says what to change", (_label, env, variable) => {
-    expect(serverModeRefusal({ ...good, ...env })).toContain(variable);
+    const refusal = startRefusal({ ...good, ...env });
+    expect(refusal).toContain(variable);
+    expect(refusal).not.toContain("local mode");
   });
 
-  it("asks nothing of a local server", () => {
-    expect(serverModeRefusal({ DMZ_DESKTOP_PARENT: "1", DMZ_LOOPBACK_TRUST: "owner", DMZ_PUBLIC_URL: "http://x" })).toBeNull();
+  it("has no local mode to fall back to: an environment with none of it is refused for the address alone", () => {
+    expect(startRefusal({})).toContain("DMZ_PUBLIC_URL");
   });
 
-  it("covers every way of remote access local mode has", () => {
+  it("covers every way of remote access local mode had", () => {
     expect(remoteAccessPaths().filter((path) => findRoute("POST", path)?.rule !== "off")).toEqual([]);
   });
 });

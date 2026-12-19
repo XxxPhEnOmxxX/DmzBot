@@ -28,7 +28,7 @@ it("refuses an MCP card's Turn on from a local browser while a bot is busy, and 
   const cards = new McpRequestService({ store, apply, answer: () => true, decide: () => {} });
   const { requestId } = cards.propose({ botId: kiwi.id, threadId: kiwi.threadId, action: "enable", name: "linear", targetHash: "0".repeat(64) }, "https://mcp.linear.app/mcp");
   const deps = {
-    store, routines: () => null, desktopManaged: false, activeGroupTurnForBot: () => null,
+    store, routines: () => null, activeGroupTurnForBot: () => null,
     requestBehavior: (value: unknown) => (value === "allow" || value === "deny" || value === "answer" ? value : null),
     answeredIn: (threadId: string) => threadId,
     cardAnswerRefusal: () => null,
@@ -85,7 +85,7 @@ it.each(["a private chat", "a room"] as const)("lets a company server's card in 
     undefined, where === "a room" ? { botId: kiwi.id, name: "Kiwi", color: "#000" } : undefined);
   const permissions = { ada: new Set<string>(["connectors.manage"]), bia: new Set<string>() };
   const deps = {
-    store, routines: () => null, desktopManaged: false, activeGroupTurnForBot: () => null,
+    store, routines: () => null, activeGroupTurnForBot: () => null,
     requestBehavior: (value: unknown) => (value === "allow" || value === "deny" || value === "answer" ? value : null),
     answeredIn: (id: string) => id, cardAnswerRefusal: () => null, resolveAndSendTrust: () => false,
     answeringCardAs: async (_auth: RequestAuth, _threadId: string, _requestId: string, work: () => Promise<unknown>) => { await work(); },

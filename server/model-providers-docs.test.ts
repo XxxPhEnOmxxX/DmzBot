@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DATA_DIR, OPENCODE_PROVIDER_ENV, PROVIDER_CREDENTIAL_ENV, WORKSPACE_CREDENTIAL_ENV, stripWorkspaceCredentialEnv } from "./config.ts";
 import { newClaudeEndpoint } from "./claude-endpoints.ts";
 import { discoverOpenCodeModels, ensureOpenCodeInjectModel, resetOpenCodeModelCache } from "./drivers/acp/opencode-go.ts";
-import { readClaudeAuthSettings, readClaudeModelCatalog } from "./drivers/claude.ts";
+import { readClaudeModelCatalog } from "./drivers/claude.ts";
 import { OPENROUTER_FAILURES, freeLabel } from "./drivers/openrouter-free.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -57,14 +57,6 @@ describe("Claude Code section", () => {
   };
 
   it("sends people to the settings.json env block, which Claude bots carry over", () => {
-    const home = settingsHome(providerEnv);
-
-    expect(readClaudeAuthSettings({ HOME: home }).env).toEqual({
-      ANTHROPIC_BASE_URL: providerEnv.ANTHROPIC_BASE_URL,
-      ANTHROPIC_AUTH_TOKEN: providerEnv.ANTHROPIC_AUTH_TOKEN,
-      ANTHROPIC_CUSTOM_HEADERS: providerEnv.ANTHROPIC_CUSTOM_HEADERS,
-    });
-
     const text = section("### Claude Code");
     expect(text).toContain("Put `ANTHROPIC_BASE_URL` and your key in the `env` block of `~/.claude/settings.json`.");
     expect(text).toContain("OpenRouter's and DeepSeek's guides use shell exports, which the desktop app doesn't see, so copy those lines into the `env` block.");
@@ -82,8 +74,6 @@ describe("Claude Code section", () => {
     expect(custom).toEqual([providerEnv.ANTHROPIC_MODEL, providerEnv.ANTHROPIC_DEFAULT_SONNET_MODEL]);
     expect(JSON.stringify(catalog)).not.toContain(providerEnv.CLAUDE_CODE_SUBAGENT_MODEL);
     expect(JSON.stringify(catalog)).not.toContain("glm-latest");
-    const carried = Object.keys(readClaudeAuthSettings({ HOME: home }).env ?? {});
-    expect(carried.filter((key) => /MODEL/u.test(key))).toEqual([]);
 
     const label = EN["model.useLocal"];
     expect(label).toBe("Use a local model");
@@ -95,14 +85,11 @@ describe("Claude Code section", () => {
     expect(text).not.toMatch(/such as `ANTHROPIC_MODEL`, aren't carried/u);
   });
 
-  it("drops that setup while an Anthropic key is saved in Connections, as the page says", () => {
-    const home = settingsHome(providerEnv);
-    expect(readClaudeAuthSettings({ HOME: home }, { ANTHROPIC_API_KEY: "connections-fake-key" })).toEqual({});
+  it("says that setup applies only while no Anthropic key is saved in Connections", () => {
     expect(section("### Claude Code")).toContain("It applies only while no Anthropic API key is saved in Connections.");
   });
 
   it("runs a bot on a custom endpoint without this computer's Claude settings", () => {
-    const home = settingsHome(providerEnv);
     const created = newClaudeEndpoint({ instances: {} } as never, {
       displayName: "DeepSeek", baseUrl: "https://api.deepseek.com/anthropic", token: "sk-fake", model: "deepseek-chat",
     });
@@ -111,7 +98,6 @@ describe("Claude Code section", () => {
       environment: Record<string, string>;
     };
     expect(entry.config.configDir).toBe(join(DATA_DIR, "providers", created.instanceId));
-    expect(readClaudeAuthSettings({ HOME: home }, entry.environment)).toEqual({});
     expect(entry.environment.ANTHROPIC_MODEL).toBe("deepseek-chat");
     expect(entry.config.endpointModels).toEqual(["deepseek-chat"]);
 
