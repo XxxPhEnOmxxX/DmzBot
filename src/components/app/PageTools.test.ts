@@ -18,6 +18,7 @@ import { createAppPool, type AppPool } from "./app-pool";
 import { AppMessage, forgetAppRows } from "./AppMessage";
 import { PAGE_HEIGHT } from "./PageTools";
 import { PointedChips } from "./PointedChips";
+import { pageGivenTo, stubFrameWindows } from "@/testing/frame-window";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -74,6 +75,7 @@ const fromFrame = (data: unknown, source: unknown) => act(async () => {
 const PICK = { jsonrpc: "2.0", method: POINTED_METHOD, params: { tag: "button", role: "button", text: "Choose Pro", selector: "main > section:nth-of-type(2) > button", html: "<button>Choose Pro</button>" } };
 
 beforeEach(() => {
+  stubFrameWindows();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (path, init) => {
     const url = new URL(path, "http://dmz.test");
@@ -124,11 +126,11 @@ describe("a bot's page in the chat", () => {
     await click("Earlier version", card());
     expect(card().querySelector("[data-page-version]")?.textContent).toBe("v1 of 2");
     expect(documents().at(-1)!.searchParams.get("rev")).toBe("0");
-    expect(inlineFrame().srcdoc).toContain("<p>version 1</p>");
+    expect(pageGivenTo(inlineFrame())).toContain("<p>version 1</p>");
     expect(button("Earlier version", card()).disabled).toBe(true);
     await click("Back to the latest", card());
     expect(card().querySelector("[data-page-version]")?.textContent).toBe("v2");
-    expect(inlineFrame().srcdoc).toContain("<p>newest</p>");
+    expect(pageGivenTo(inlineFrame())).toContain("<p>newest</p>");
   });
 
   it("points inline: only the page's own frame, only while Point is on, and the pick becomes a chip for the version on screen", async () => {

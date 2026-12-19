@@ -6,12 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LocalApp } from "../../../shared/local-apps";
 import { botHtmlDocument } from "../../../shared/app-frame/document";
+import { APP_FRAME_SHELL_PATH, shellLoad } from "../../../shared/app-frame/shell";
+import { stubFrameWindows } from "@/testing/frame-window";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock("@/state/api", () => ({ api, ApiError: class extends Error { status = 0; } }));
 const { LocalAppThumb } = await import("./LocalAppThumb");
+const { appThemeContext } = await import("../app/app-host-context");
 
 const app = (id: string): LocalApp => ({ id, name: "Sales board", botId: "mira", bot: { name: "Mira", color: "blue" }, threadId: "t", messageId: "m",
   versions: [{ rev: 0, at: 1 }], rev: 0, createdAt: 1, updatedAt: 1, manifest: { name: "Sales board" }, chat: true });
@@ -21,19 +24,32 @@ let host: HTMLElement;
 let seen: ((entries: Array<{ isIntersecting: boolean }>) => void) | null;
 beforeEach(() => {
   api.mockReset();
+  stubFrameWindows();
   seen = null;
   vi.stubGlobal("IntersectionObserver", class { constructor(cb: typeof seen) { seen = cb; } observe() {} disconnect() {} });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const show = async (id: string) => {
   await act(async () => root.render(createElement(LocalAppThumb, { app: app(id) })));
 };
 const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)); });
 const thumb = () => host.querySelector<HTMLElement>("[data-local-app-thumb]")!;
+const shellSays = (what: string, source: unknown = host.querySelector("iframe")!.contentWindow) =>
+  act(async () => { window.dispatchEvent(new MessageEvent("message", { data: { dmzShell: what }, source: source as MessageEventSource })); });
+const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const onScreen = async (id: string, html = "<p>board</p>") => {
+  const doc = botHtmlDocument({ messageId: "m", rev: 0, html });
+  api.mockResolvedValue(doc);
+  await show(id);
+  await act(async () => seen!([{ isIntersecting: true }]));
+  await settle();
+  const posted = vi.spyOn(host.querySelector("iframe")!.contentWindow!, "postMessage").mockImplementation(() => {});
+  return { doc, posted };
+};
 
 describe("a saved app's card picture", () => {
   it("shows the app's mark, and fetches nothing until the card is on screen", async () => {
@@ -55,7 +71,8 @@ describe("a saved app's card picture", () => {
     expect(frame.getAttribute("aria-hidden")).toBe("true");
     expect(frame.hasAttribute("inert")).toBe(true);
     expect(frame.className).toContain("pointer-events-none");
-    expect(frame.getAttribute("srcdoc")).toContain("<p>board</p>");
+    expect(frame.getAttribute("src")).toBe(APP_FRAME_SHELL_PATH);
+    expect(frame.hasAttribute("srcdoc")).toBe(false);
     expect(api.mock.calls[0]![0]).toContain("/api/local-apps/la_thumb000000000002/app?");
   });
 
@@ -92,5 +109,28 @@ describe("a saved app's card picture", () => {
     expect(posted).toEqual([]);
     expect(api).toHaveBeenCalledTimes(1);
   });
-});
 
+  it("gives the shell the page and the theme when it is ready, and shows the card once the page has loaded", async () => {
+    const { doc, posted } = await onScreen("la_thumb000000000006");
+    await shellSays("ready", window);
+    expect(posted).not.toHaveBeenCalled();
+    await shellSays("ready");
+    expect(posted.mock.calls).toEqual([[shellLoad(doc.srcdoc, appThemeContext().theme), "*"]]);
+    // the shell's own load is not the page's
+    await act(async () => { host.querySelector("iframe")!.dispatchEvent(new Event("load")); });
+    await shellSays("loaded", window);
+    await wait(450);
+    expect(thumb().dataset.localAppThumb).toBe("mark");
+    await shellSays("loaded");
+    await wait(450);
+    expect(thumb().dataset.localAppThumb).toBe("live");
+  });
+
+  it("gives up and keeps the mark when the page is blocked", async () => {
+    await onScreen("la_thumb000000000007");
+    await shellSays("ready");
+    await shellSays("blocked");
+    expect(host.querySelector("iframe")).toBeNull();
+    expect(thumb().dataset.localAppThumb).toBe("mark");
+  });
+});
