@@ -312,11 +312,6 @@ The [sidebar fixture](sidebar.md) checks archive and delete confirmations, their
 default focus, keyboard wrapping and focus return against two disposable bots;
 its departments recipe drags bots to reorder them and into new departments.
 
-The [sidebar attention geometry fixture](sidebar-attention.md) measures the
-Active Threads popover's width and inset in the open sidebar and its column of
-avatars in a headless Electron window, so the menu never crosses the window's
-left edge and loses its title.
-
 The [avatar provider fixture](avatar-providers.md) checks image-provider settings,
 keyless local generation, saved-key handling, and safe errors with a local fake API.
 
@@ -374,9 +369,8 @@ The [automatic recovery fixture](automatic-recovery.md) checks opt-in, one-shot
 backup model dispatch after proven pre-prompt ACP failures, preserving the
 conversation, approval level and Stop/new-message precedence.
 
-The [skill approval lifecycle recipe](skill-approval-lifecycle.md) checks Deny,
-missing staged records and active-thread deletion in two isolated app windows,
-including the surviving conversation and sending again without deleting the bot.
+The [skill approval lifecycle recipe](skill-approval-lifecycle.md) checks the ordering of a bot's
+transcript snapshots and events, so Deny always targets the thread the person sees.
 
 The [Codex account recipe](codex-account.md) checks account switching against an
 offline Codex CLI whose identity is synthetic and whose credential directory is empty.
