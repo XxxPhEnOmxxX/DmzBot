@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
 import { setLocale, t } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, page: undefined as unknown }));
+const fixture = vi.hoisted(() => ({ advanced: true, browser: false, page: undefined as unknown }));
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -25,7 +25,6 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
-vi.mock("./AndroidDevicePanel", () => ({ AndroidDevicePanel: () => null, useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }) }));
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: ({ page }: { page?: unknown }) => { fixture.page = page; return null; } }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
@@ -79,7 +78,6 @@ const open = async (bot: Bot) => {
 };
 const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="computer-tabs"] [role="tab"]')];
 const tab = (label: string) => tabs().find((candidate) => candidate.textContent?.trim() === label)!;
-const tabLabels = () => tabs().map((candidate) => candidate.textContent?.trim());
 const selected = () => tabs().find((candidate) => candidate.getAttribute("aria-selected") === "true")?.textContent?.trim();
 const tabStops = () => tabs().filter((candidate) => candidate.getAttribute("tabindex") === "0").map((candidate) => candidate.textContent?.trim());
 const tabListName = () => document.querySelector('[data-testid="computer-tabs"]')?.getAttribute("aria-label");
@@ -101,7 +99,6 @@ beforeEach(() => {
     removeItem: (key: string) => void saved.delete(key),
   });
   fixture.advanced = true;
-  fixture.android = false;
   fixture.browser = false;
   fixture.page = undefined;
 });
@@ -187,28 +184,6 @@ describe("Computer panel tab", () => {
     await settle();
     expect(selected()).toBe("Screen");
     expect(document.activeElement).toBe(tab("Screen"));
-  });
-
-  it("moves over an Android tab that appeared", async () => {
-    fixture.android = true;
-    await open(makeBot());
-    expect(tabLabels()).toEqual(["Screen", "Routines", "Phone", "Browser", "Data"]);
-    press("Routines", "ArrowRight");
-    await settle();
-    expect(selected()).toBe("Phone");
-  });
-
-  it("keeps one selected tab when Android disconnects", async () => {
-    fixture.android = true;
-    await open(makeBot());
-    flushSync(() => tab("Phone").click());
-    await settle();
-    expect(selected()).toBe("Phone");
-
-    fixture.android = false;
-    await open(makeBot());
-    expect(tabLabels()).not.toContain("Phone");
-    expect(selected()).toBe("Screen");
   });
 
   it("has no tab row in Simple mode, and links the Screen to Browser and Files", async () => {

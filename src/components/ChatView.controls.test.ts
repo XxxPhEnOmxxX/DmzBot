@@ -11,7 +11,7 @@ import { en } from "@/locales";
 const fixture = vi.hoisted(() => {
   vi.stubGlobal("window", {});
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
-  return { showThreads: true, advanced: true, menus: [] as { ariaLabel: string; items: MenuRow[] }[], dispatch: vi.fn(), canWrite: null as boolean | null, showToolCalls: false, trusted: false, platform: "other", localReasonCode: "cua-driver-unavailable", localMessage: "", model: null as ComponentProps<typeof ModelPicker> | null,
+  return { showThreads: true, advanced: true, menus: [] as { ariaLabel: string; items: MenuRow[] }[], dispatch: vi.fn(), canWrite: null as boolean | null, showToolCalls: false, trusted: false, platform: "other", model: null as ComponentProps<typeof ModelPicker> | null,
   };
 });
 type MenuRow = { key: string; disabled?: boolean; heading?: string; active?: boolean; note?: string; submenu?: MenuRow[]; onSelect?: () => void };
@@ -30,7 +30,7 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({
 // The real useCaptionChrome rides along: it only asks this module for the window chrome.
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: fixture.platform }, localComputer: { available: false, reasonCode: fixture.localReasonCode, message: fixture.localMessage } }, ready: true }),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: fixture.platform }, localComputer: { available: false, reasonCode: "cua-driver-unavailable", message: "" } }, ready: true }),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/thread-preferences", async (importOriginal) => ({
@@ -580,33 +580,6 @@ describe("thread control placement", () => {
     }
   });
 
-  it("offers the matching macOS Settings and relaunch actions only for a named CUA permission failure", () => {
-    fixture.platform = "darwin";
-    fixture.localMessage = "Screen Recording required";
-    window.ogb = { platform: "darwin", permOpenSettings: vi.fn(), relaunch: vi.fn() } as unknown as NonNullable<Window["ogb"]>;
-    const screen = renderToStaticMarkup(createElement(ErrorRow, {
-      message: "DmzBot can't use this computer yet — embedded host failed: Screen Recording required. Relaunch DmzBot after granting any missing macOS permission.",
-    }));
-    expect(screen).toContain("Open Screen Recording Settings");
-    expect(screen).toContain("Relaunch DmzBot");
-    expect(screen).not.toContain("Open Accessibility Settings");
-    fixture.localMessage = "Accessibility required";
-    const accessibility = renderToStaticMarkup(createElement(ErrorRow, {
-      message: "DmzBot can't use this computer yet — Accessibility required",
-    }));
-    expect(accessibility).toContain("Open Accessibility Settings");
-    expect(accessibility).not.toContain("Open Screen Recording Settings");
-    expect(renderToStaticMarkup(createElement(ErrorRow, {
-      message: "DmzBot can't use this computer yet — Screen Recording required",
-    }))).not.toContain("Open Screen Recording Settings");
-    expect(renderToStaticMarkup(createElement(ErrorRow, { message: "Network timeout" }))).not.toContain("Open Screen Recording Settings");
-    fixture.localReasonCode = "remote-server";
-    expect(renderToStaticMarkup(createElement(ErrorRow, { message: "DmzBot can't use this computer yet — Screen Recording required" }))).not.toContain("Open Screen Recording Settings");
-    fixture.localReasonCode = "cua-driver-unavailable";
-    fixture.platform = "other";
-    fixture.localMessage = "";
-    delete window.ogb;
-  });
   it.each([
     "شغّل الاختبارات\nThen run typecheck\nوبعدها ارفع الفرع",
     "שלום עולם\nThen run typecheck\nתודה רבה",
