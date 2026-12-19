@@ -674,7 +674,8 @@ describe("jobs that load only part of the server", () => {
     const ci = parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
     const filters = (run: string) => run.split(/\s+/).filter((word) => /^(?:scripts|server|evals)\//.test(word));
     const runOf = (job: string, name: string) => (ci.jobs[job].steps as { name?: string; run?: string }[]).find((step) => step.name === name)!.run!;
-    expect(filters(runOf("ui-smoke", "Drive the real renderer through control-dmz ui"))).toEqual(JOB_TESTS["ui-smoke"]);
+    // Two steps of the one job: the time limit is the job's, and 41 files in one command would not leave a step to read.
+    expect([...filters(runOf("ui-smoke", "Drive the real renderer through control-dmz ui")), ...filters(runOf("ui-smoke", "Drive the real renderer through control-dmz ui (the other screen tests)"))]).toEqual(JOB_TESTS["ui-smoke"]);
     expect(filters(runOf("browser-identity", "Drive a real Chrome through the launcher"))).toEqual(JOB_TESTS["browser-identity"]);
     expect(filters(runOf("browser-driver", "S4 on the runner's Google Chrome"))).toEqual(JOB_TESTS["browser-driver"]);
     // The container leg runs a subset of the same files.
