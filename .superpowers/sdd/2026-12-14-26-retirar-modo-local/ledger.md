@@ -2468,3 +2468,6 @@ Rodada final na ponta: `vitest run scripts/` 1272 passam, 83 pulam, **8 falham**
 ### 6.8, fechamento (20/12)
 
 Main com o #163 (6.6/6.7) juntada. Os três testes de tela (`sidebar-attention-ui`, `model-switch-ui`, `delete-pending-approval-ui`) saíram da EXEMPT e entraram no passo `ui-smoke` do `ci.yml` e em `JOB_TESTS["ui-smoke"]` (fim das duas listas, depois de `app-frame-sealed-ui`); `model-switch-approval.e2e` entrou em `RENDERER_TESTS_ELSEWHERE`. Isso libera o 6.9 a apagar `smoke-approval-modes`, os smokes de UI de aprovação e `sidebar-attention-ui-smoke` quando estes estiverem na main. `AppNotices.test` ainda importa `electron/desktop-prefs` (espera o #164 da exec-passo-7); se não entrar, vai no 6.9.
+
+### 4b.9, main juntada (19/12)
+`origin/main` (com o #166) em `377d05ea9a`: conflito em `src/state/team-chats.ts` (a main já tirou `usePerPerson` e a leitura de `openedThreads`; ficou a versão da main com o comentário ajustado) e em `team-chats.session.test.ts` (apagado: só provava `openedThreads`). tsc -b, tsc server e phone-protocol limpos; oxlint limpo; 95 arquivos de teste (tocados pelo 4b.9, pelo merge e as 3 catracas): 1534 casos verdes, 3 arquivos pulados como antes.
