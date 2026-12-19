@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, ConfigStatus, InstanceInfo } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ owner: true as boolean | null, track: vi.fn(), api: vi.fn(), connectedApps: vi.fn() }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.owner }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.owner }));
 vi.mock("@/lib/analytics", () => ({ track: fixture.track, analyticsEnabled: () => true }));
 vi.mock("@/lib/connected-apps", () => ({ preloadConnectedApps: fixture.connectedApps }));
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), api: fixture.api }));
@@ -75,7 +75,7 @@ describe("useUsageSnapshot", () => {
   it("sends one snapshot once the app is ready and the viewer owns it", async () => {
     await draw(ready());
     expect(sent()).toHaveLength(1);
-    expect(sent()[0]![1]).toMatchObject({ bots: 0, engines: ["claude"], platform: "browser", remote_client: false });
+    expect(sent()[0]![1]).toMatchObject({ bots: 0, engines: ["claude"], platform: "browser" });
     // Its reads are background reads: nobody is using a Cloud home when the day's snapshot goes (src/state/api.ts).
     expect(fixture.api.mock.calls.length).toBeGreaterThan(0);
     expect(fixture.api.mock.calls.every(([, init]) => (init as { background?: boolean } | undefined)?.background === true)).toBe(true);
@@ -131,26 +131,7 @@ describe("useUsageSnapshot", () => {
 
 describe("what the snapshot asks this page's app", () => {
   const asked: string[] = [];
-  const bridges = {
-    companion: { state: async () => { asked.push("companion"); return { devices: [{ id: "p1" }, { id: "p2" }] }; } },
-  };
   beforeEach(() => { asked.length = 0; });
-
-  it("asks the desktop app's own window for paired phones", async () => {
-    vi.stubGlobal("ogb", { remoteClient: { active: false }, ...bridges });
-    await draw(ready());
-    expect(asked.sort()).toEqual(["companion"]);
-    expect(sent()[0]![1]).toMatchObject({ phones_paired: 2, remote_client: false });
-  });
-
-  it("asks nothing of the desktop app as a remote client, and does not wait for webhooks it never loads", async () => {
-    vi.stubGlobal("ogb", { remoteClient: { active: true }, ...bridges });
-    await draw(ready({ webhookIngress: null }));
-    expect(asked).toEqual([]);
-    expect(sent()[0]![1]).toMatchObject({ remote_client: true });
-    expect(sent()[0]![1]).not.toHaveProperty("cloud_plan");
-    expect(sent()[0]![1]).not.toHaveProperty("webhooks");
-  });
 
   it("asks nothing in a plain browser", async () => {
     await draw(ready({ config: { ...ready().config!, cloudHome: true } }));

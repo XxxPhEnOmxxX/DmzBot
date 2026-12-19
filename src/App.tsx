@@ -17,8 +17,6 @@ import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
 import { serverPrivacyArrived } from "@/lib/usage-data";
 import { useAppLoadSignal } from "@/lib/app-load";
-import { parseComputerHelp } from "@/lib/computer-control";
-import { viewerClosedRelease } from "@/components/computer-takeover";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { HandoffExchangeHost } from "@/components/HandoffExchange";
@@ -29,7 +27,7 @@ import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
-  PluginsPanel, preloadScreens, PublishedAppsPage, RemoteAgentSettingsPanel, SkillBurgersPage, RemoteDesktopPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
+  PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
   ForkPanel, GroupView, NoEngines, RoomFeedView, WebPanelPage,
@@ -50,7 +48,6 @@ import { newChatBot } from "@/state/new-chat";
 import { useTeamPresence } from "@/state/team-presence";
 import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady } from "@/state/inbox";
 import { DesktopCapabilitiesProvider, useCaptionChrome, useDesktopCapabilities, WindowDragStrip, windowFramed } from "@/components/DesktopCapabilities";
-import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowFrameBar } from "@/components/WindowFrameBar";
 import { cn } from "@/lib/cn";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -61,7 +58,6 @@ import { useThreadCycleKeys } from "@/components/thread-cycle";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
 import { phonePairingSettingsAction, takePhonePairingRequest } from "@/lib/phone-pairing"; import { useConnectLink } from "@/lib/use-connect-link";
-import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
 import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
@@ -69,7 +65,7 @@ import { usePhoneBack } from "@/hooks/use-phone-back";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { closeSidePanels } from "@/lib/page-open";
 import { phoneBackStep, phoneBackSteps } from "@/lib/phone-back";
-import { useDesktopNotificationOpens, useExternalChatLinks } from "@/hooks/use-external-chat-links"; import { isPlaceId } from "@/lib/place-chat"; import { PlaceChatKeeper } from "@/components/PlaceChatKeeper";
+import { useExternalChatLinks } from "@/hooks/use-external-chat-links"; import { isPlaceId } from "@/lib/place-chat"; import { PlaceChatKeeper } from "@/components/PlaceChatKeeper";
 import { useUsageSnapshot } from "@/hooks/use-usage-snapshot";
 import { useReadShownChatOnFocus } from "@/hooks/use-read-shown-chat";
 import { usePresence } from "@/hooks/use-presence"; import { useFeature } from "@/lib/use-feature";
@@ -80,7 +76,6 @@ import { useSessionEnded } from "@/lib/session-ended";
 import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
-import { serverFetch } from "@/lib/relay-server";
 import { replaceUrl } from "@/lib/replace-url";
 import { api } from "@/state/api";
 
@@ -132,7 +127,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const unreadCount =
     bots.filter((bot) => !bot.hidden && !isPlaceId(bot.id)).reduce((sum, bot) => sum + botUnreadCount(bot), 0) +
     groups.filter((group) => group.unread).length;
-  const remoteClient = window.ogb?.remoteClient?.active === true;
   const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
   const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
   const sidebarAndNarrowPanelFit = useMediaQuery(SIDEBAR_AND_NARROW_PANEL_FIT, true);
@@ -141,27 +135,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useEffect(() => {
     if (!sidebarInline && forkPanel) dispatch({ type: "closeForkPanel" });
   }, [sidebarInline, forkPanel, dispatch]);
-  useRememberedSidePanel({ activeView, computerOpen, inspectorOpen, appSettingsOpen }, dispatch, { enabled: sidebarInline, inspector: !remoteClient });
-  useEffect(() => {
-    if (!window.ogb?.environments) return;
-    const open = (computerId?: string | null) => {
-      if (computerId) {
-        const target = new URL(window.location.href);
-        target.searchParams.set("share-computer", computerId);
-        replaceUrl(`${target.pathname}${target.search}${target.hash}`);
-      }
-      dispatch({ type: "toggleAppSettings", open: true, section: "desktopWorkspaces" });
-    };
-    const url = new URL(window.location.href);
-    const requestedSettings = url.searchParams.get("desktop-settings");
-    if (requestedSettings === "workspaces" || (requestedSettings === "organization" && window.ogb.organization && !remoteClient)) {
-      url.searchParams.delete("desktop-settings");
-      replaceUrl(`${url.pathname}${url.search}${url.hash}`);
-      if (requestedSettings === "organization") dispatch({ type: "toggleAppSettings", open: true, section: "organization" });
-      else open();
-    }
-    return window.ogb.environments.onOpenSettings?.(open);
-  }, [dispatch]);
+  useRememberedSidePanel({ activeView, computerOpen, inspectorOpen, appSettingsOpen }, dispatch, { enabled: sidebarInline, inspector: true });
   useEffect(() => {
     const rest = takePhonePairingRequest(window.location.href);
     if (rest === null) return;
@@ -170,10 +144,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   }, [dispatch]);
   useConnectLink(dispatch);
   useExternalChatLinks({ hydrated, read: store.state }, dispatch);
-  useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch);
   usePresence({ hydrated, language: config?.language, read: store.state }, dispatch);
   useTeamPresence({ activeView, selectedId, bots, groups });
-  usePageLanguage(effectiveLanguage(useLanguageChoice(), config?.language), true);
+  usePageLanguage(effectiveLanguage(useLanguageChoice(), config?.language));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [localVmWorkspaceBotId, setLocalVmWorkspaceBotId] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -191,16 +164,16 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({ selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
     view: activeView, pluginsOpen, settingsOpen });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
-  const notificationFeed = useNotificationFeed() && !remoteClient;
+  const notificationFeed = useNotificationFeed();
   const advanced = useAdvancedMode(), skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
   // A thread opened from a room's feed sits beside it while both fit, and takes the feed's place when they don't.
   const feedThreadFull = useFeedThreadFull(group && roomFeed && sidebarInline && forkPanel?.kind === "group" && forkPanel.ownerId === group.id ? forkPanel.threadId : null);
-  const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen }, simple: !advanced && !remoteClient });
+  const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen }, simple: !advanced });
   const appPreview = useAppPreview();
   const filePreview = useFilePreview();
   const previewBeside = previewHoldsChatSide(activeView, appPreview, filePreview);
   const sidePanels: OpenSidePanels = {
-    simple: !advanced, remoteClient, bot: Boolean(bot) && settingsOpen, room: roomPanelOpen, inbox: inboxShown, inboxWide: inboxPanel.wide === true,
+    simple: !advanced, bot: Boolean(bot) && settingsOpen, room: roomPanelOpen, inbox: inboxShown, inboxWide: inboxPanel.wide === true,
     notifications: notificationFeed && notificationsOpen,
     wide: (Boolean(bot) && (computerOpen || inspectorOpen || activityOpen)) || Boolean(forkPanel) || previewBeside,
   };
@@ -299,8 +272,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useThreadCycleKeys();
   useReadShownChatOnFocus();
   useEffect(() => {
-    if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(unreadCount);
-    else showBrowserUnread(unreadCount);
+    showBrowserUnread(unreadCount);
   }, [unreadCount]);
 
   useEffect(() => {
@@ -363,33 +335,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     appSettingsOpen ||
     pluginsOpen;
 
-  useEffect(() => {
-    return window.ogb?.onOpenAppSettings?.(section => dispatch(section === "phone" ? phonePairingSettingsAction()
-      : { type: "toggleAppSettings", open: true, ...((section === "organization" && window.ogb?.organization && !remoteClient) || isSettingsPage(section) ? { section } : {}) }));
-  }, [dispatch]);
-
-  useEffect(() => {
-    return window.ogb?.desktopViewer?.onState((viewer) => {
-      if (viewer.open || !viewer.contextId) return;
-      const botId = viewer.contextId, release = viewerClosedRelease(botId);
-      if (release) void serverFetch(`/api/bots/${botId}/computer/control`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(release),
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((snap) => {
-          if (snap) dispatch({ type: "computerControl", botId, held: snap.held === true, helpReason: snap.helpReason ?? null, help: parseComputerHelp(snap.help) });
-        })
-        .catch(() => {});
-      void serverFetch(`/api/bots/${botId}/computer/viewer-close`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      }).catch(() => {});
-    });
-  }, [dispatch]);
-
   const framed = windowFramed(capabilities);
   // The sidebar is on screen, so its update button is too. In Simple that button is the one; the top bar leaves its own out.
   const sidebarShown = !calendarFocus && (sidebarInline || drawerOpen);
@@ -449,7 +394,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <TeamFilesPage />
       ) : activeView === "routines" ? (
         <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : !remoteClient && localVmWorkspaceBotId ? (
+      ) : localVmWorkspaceBotId ? (
         <LocalVmWorkspace
           primaryBotId={localVmWorkspaceBotId}
           overlayOpen={nativeViewOverlayOpen}
@@ -479,20 +424,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       )}
       {/* Sibling panels need distinct keys: two keyed `bot.id` collide in React's keyed reconciliation. */}
       <PlaceChatKeeper />{settingsOpen && bot && !isPlaceId(bot.id) && (
-        remoteClient
-          ? <RemoteAgentSettingsPanel bot={bot} overlay={computerOpen && !twoSidePanelsFit} />
-          : <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)} />
+        <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)} />
       )}
       {computerOpen && bot && !isPlaceId(bot.id) && (
-        remoteClient ? (
-          <RemoteDesktopPanel key={`computer:${bot.id}`} bot={bot} />
-        ) : (
-          <ComputerPanel
-            key={`computer:${bot.id}`}
-            bot={bot}
-            onOpenVmWorkspace={openLocalVmWorkspace}
-          />
-        )
+        <ComputerPanel
+          key={`computer:${bot.id}`}
+          bot={bot}
+          onOpenVmWorkspace={openLocalVmWorkspace}
+        />
       )}
       <AppPreviewPanel />
       <FilePreviewPanel threadId={group?.threadId ?? bot?.threadId} />
@@ -500,8 +439,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {!forkPanel && roomPanelOpen && group && (
         <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && notificationsOpen && !twoSidePanelsFit} />
       )}
-      {!remoteClient && !forkPanel && inspectorOpen && bot && !isPlaceId(bot.id) && <InspectorPanel key={bot.threadId} bot={bot} />}
-      {!remoteClient && activityOpen && bot && !isPlaceId(bot.id) && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
+      {!forkPanel && inspectorOpen && bot && !isPlaceId(bot.id) && <InspectorPanel key={bot.threadId} bot={bot} />}
+      {activityOpen && bot && !isPlaceId(bot.id) && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
       {inboxShown && <InboxPanel />}
       {notificationTray && notificationsOpen && <NotificationsPanel />}
       {notificationTray && !framed && <NotificationRail />}
@@ -526,10 +465,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         className="pointer-events-none absolute left-3 top-3 size-[30px] md:hidden"
       />}
       </div>
-      {/* Last child on purpose: Blink resolves -webkit-app-region in DOM order, so no-drag buttons must follow every drag region. */}
-      <WindowCaptionButtons
-        visible={capabilities.windowChrome === "win-caption" && Boolean(window.ogb?.windowControls)}
-      />
     </div>
   );
 }

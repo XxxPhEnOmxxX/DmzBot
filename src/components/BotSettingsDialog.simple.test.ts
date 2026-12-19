@@ -19,7 +19,7 @@ const fixture = vi.hoisted(() => {
   return {
     advanced: false,
     setAdvanced: (() => {}) as (enabled: boolean) => void,
-    ownerOrAdmin: false as boolean | null,
+    canUse: false as boolean | null,
     permissions: null as string[] | null,
     values: [] as unknown[],
     index: 0,
@@ -71,10 +71,10 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
 }));
 // Always the server mode, with the permissions a test gives (none by default): the identity read stays out of the mocked useState.
 vi.mock("@/identity/use-identity", () => {
-  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.permissions ?? (fixture.ownerOrAdmin ? ["bots.manage", "connectors.manage"] : []) } });
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.permissions ?? (fixture.canUse ? ["bots.manage", "connectors.manage"] : []) } });
   return { useIdentity: state, currentIdentity: state };
 });
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canUse }));
 vi.mock("@/lib/app-links", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/app-links")>()),
   openExternalLink: (url: string) => fixture.openExternal(url),
@@ -295,7 +295,7 @@ const pressed = (html: string, attr: string) => [...html.matchAll(new RegExp(`${
 beforeEach(() => {
   fixture.advanced = false;
   fixture.setAdvanced = vi.fn();
-  fixture.ownerOrAdmin = false;
+  fixture.canUse = false;
   fixture.permissions = null;
   fixture.slackUrl = null;
   fresh();
@@ -730,7 +730,7 @@ describe("the Details tab", () => {
     });
 
     it("keeps a reasoning pick in a conversation on another engine to that conversation, whatever the bot's approval level", () => {
-      fixture.ownerOrAdmin = true;
+      fixture.canUse = true;
       fixture.storeState = { ...fixture.storeState, instances: [engine(), engine({ instanceId: "codex", driverKind: "codex" })] };
       const codex = { instanceId: "codex", model: "gpt-5.6" };
       const onCodex = (approvalMode: Bot["approvalMode"]) => ({ ...thread({ ...codex, effort: "low" }), approvalMode });
@@ -739,8 +739,8 @@ describe("the Details tab", () => {
       }
     });
 
-    it.each([true, false, null] as const)("sets the reasoning level on the open conversation only, whatever its model (owner: %s)", (ownerOrAdmin) => {
-      fixture.ownerOrAdmin = ownerOrAdmin;
+    it.each([true, false, null] as const)("sets the reasoning level on the open conversation only, whatever its model (owner: %s)", (canUse) => {
+      fixture.canUse = canUse;
       expect(pickHigh(thread())).toEqual({ type: "setModel", botId: "scout", threadId: "thread-scout", selection: { ...opus, effort: "high" } });
       const haiku = { instanceId: "claude", model: "claude-haiku-4-5" };
       expect(pickHigh(thread({ ...haiku, effort: "low" }))).toEqual({
@@ -753,8 +753,8 @@ describe("the Details tab", () => {
         fixture.storeState = { ...fixture.storeState, newChat: { session: 1, botId: "scout", held } };
       };
 
-      it.each([true, false, null] as const)("sets the reasoning level on the blank chat, not the conversation it covers (owner: %s)", (ownerOrAdmin) => {
-        fixture.ownerOrAdmin = ownerOrAdmin;
+      it.each([true, false, null] as const)("sets the reasoning level on the blank chat, not the conversation it covers (owner: %s)", (canUse) => {
+        fixture.canUse = canUse;
         blank();
         const haiku = { instanceId: "claude", model: "claude-haiku-4-5", effort: "max" as const };
         expect(pickHigh(thread(haiku))).toEqual({ type: "setModel", botId: "scout", threadId: "new-chat-scout", selection: { ...opus, effort: "high" } });
@@ -1069,7 +1069,7 @@ describe("the Bot settings page", () => {
 
   it("archives and deletes the bot for its owner, through the sidebar's confirmations, and not a default bot", () => {
     expect(has(settingsPage(makeBot()), "data-panel-row", "delete")).toBe(false);
-    fixture.ownerOrAdmin = true;
+    fixture.canUse = true;
     const rendered = settingsPage(makeBot());
     expect(find(rendered, "data-panel-row", "archive").props.title).toBe("Archive");
     expect(find(rendered, "data-panel-row", "delete").props.danger).toBe(true);
@@ -1227,7 +1227,7 @@ describe("the Bot settings page", () => {
   });
 
   it("draws Archive and Delete as actions, with no drill-in chevron", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canUse = true;
     const rendered = settingsPage(makeBot());
     expect(find(rendered, "data-panel-row", "archive").props.drill).toBe(false);
     expect(find(rendered, "data-panel-row", "delete").props.drill).toBe(false);
@@ -1567,8 +1567,6 @@ describe("the drill-in pages", () => {
     const pickSkillFolder = vi.fn()
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ files, skipped: [{ path: ".git/", reason: "hidden" }], skippedCount: 1 });
-    (window as unknown as { ogb: unknown }).ogb = { pickSkillFolder, remoteClient: { active: true } };
-    expect(has(body("skills"), "data-panel-link", action)).toBe(false);
     (window as unknown as { ogb: unknown }).ogb = { pickSkillFolder };
     fixture.api = vi.fn(async () => ({ imported: [{ name: "pdf-forms", files: 1, scripts: 0, skipped: [], skippedCount: 0 }] }));
 
@@ -1630,7 +1628,7 @@ describe("the drill-in pages", () => {
   });
 
   it("closes the Apps pop-up before Open browser shows the browser", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canUse = true;
     (ofType(opened(makeBot(), "apps", "data-panel-page"), BrowserLogins)!.props.onOpenBrowser as () => void)();
     expect(onPopup).toHaveBeenLastCalledWith(null);
     const dispatch = vi.mocked(fixture.dispatch);
@@ -1640,7 +1638,7 @@ describe("the drill-in pages", () => {
     expect(onPopup.mock.invocationCallOrder.at(-1)!).toBeLessThan(dispatch.mock.invocationCallOrder[shows]!);
   });
   it("shows only the signed-in sites in the Apps pop-up's sites, with no browser or record-steps switch", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canUse = true;
     expect(ofType(opened(makeBot(), "apps", "data-panel-page"), BrowserLogins)!.props).toMatchObject({ bot: expect.objectContaining({ id: "scout" }), browserEnabled: true });
     const rendered = capture(() => BrowserLogins({ bot: makeBot(), browserEnabled: true, onOpenBrowser: vi.fn() }));
     expect(ofType(rendered, SignedInSites)!.props).toMatchObject({ bare: true, target: { bot: "scout" }, sharedBy: ["Scout"], disabled: false });

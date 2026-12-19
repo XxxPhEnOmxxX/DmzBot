@@ -11,7 +11,7 @@ import { useHeldMenuMotion } from "./MenuMotion";
 import { intlLocale, t } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
 import { imeComposing } from "@/lib/send-key";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { isTickable, opensRowMenuFromKey } from "@/lib/bulk-select";
 import { threadRefUrl, threadWebRefUrl } from "@/lib/thread-refs";
 import { copyText } from "@/lib/copy-text";
@@ -328,7 +328,7 @@ const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { ta
   sameFields(previousTask, task) && sameFields(previous, next);
 
 function SetMainThreadItem({ main, onPick }: { main: boolean; onPick: () => void }) {
-  if (useOwnerOrAdmin() !== true || window.ogb?.remoteClient?.active === true) return null;
+  if (useCan("bots.manage") !== true) return null;
   return <button type="button" disabled={main} title={main ? t("sidebar.bot.simple.isMainThread") : undefined} onClick={onPick} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink hover:bg-menu-hover disabled:opacity-40"><Star size={16} />{t("sidebar.bot.simple.setMainThread")}</button>;
 }
 

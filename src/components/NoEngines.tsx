@@ -14,7 +14,6 @@ export function NoEngines() {
   const instances = useStoreSelector((state) => state.instances);
   const dispatch = useStoreDispatch();
   const { refreshInstances } = useStoreActions();
-  const remoteClient = window.ogb?.remoteClient?.active === true;
   const [rechecking, setRechecking] = useState(false);
   const recheck = async () => {
     setRechecking(true);
@@ -24,23 +23,6 @@ export function NoEngines() {
       setRechecking(false);
     }
   };
-
-  if (remoteClient) {
-    return (
-      <main className="relative flex h-full min-w-0 flex-1 items-center justify-center bg-app px-6">
-        <WindowDragStrip />
-        <div className="max-w-[520px] rounded-2xl border border-hairline/40 bg-card p-6 text-center">
-          <h1 className="text-[20px] font-semibold text-ink">{t("noEngines.remote.title")}</h1>
-          <p className="mt-2 text-[14px] leading-relaxed text-ink-secondary">
-            {t("noEngines.remote.body", { app: productName() })}
-          </p>
-          <button onClick={() => void recheck()} disabled={rechecking} className="mt-5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-60">
-            {t(rechecking ? "common.checking" : "common.checkAgain")}
-          </button>
-        </div>
-      </main>
-    );
-  }
 
   const engines = instances
     .filter((i) => i.install)
@@ -79,7 +61,7 @@ export function NoEngines() {
               <>
                 {subscription.length > 0 && <EngineGroupLabel className="px-1">{t("engines.cloud")}</EngineGroupLabel>}
                 {subscription.map(card)}
-                {api.length > 0 && window.ogb?.remoteClient?.active !== true && (
+                {api.length > 0 && (
                   <button
                     type="button"
                     data-no-engines-api-keys

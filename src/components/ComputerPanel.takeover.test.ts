@@ -5,7 +5,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action, AppState, Bot, InstanceInfo } from "@/state/store";
-import { viewerClosedRelease } from "./computer-takeover";
 
 const fixture = vi.hoisted(() => ({
   advanced: false,
@@ -103,6 +102,7 @@ const makeBot = (patch: Partial<Bot> = {}): Bot => ({
 
 let root: Root | null = null;
 let state: AppState;
+let tab: { opener: unknown; closed: boolean; close: () => void; location: { replace: (url: string) => void } };
 let shown: Bot;
 const draw = () => flushSync(() => root!.render(createElement(BotEditorStore, {
   value: {
@@ -166,7 +166,8 @@ beforeEach(() => {
   vi.stubGlobal("ogb", {
     desktopViewer: { open: vi.fn(async () => true), close: vi.fn(async () => true), onState: () => () => {}, currentState: async () => ({ open: false, contextId: null }) },
   });
-  vi.spyOn(window, "open").mockImplementation(() => null);
+  tab = { opener: null, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+  vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? "{}"));
     fixture.beacons.push({ url, body, keepalive: init?.keepalive === true });
@@ -476,18 +477,12 @@ describe("taking control of other computers", () => {
     expect(fixture.beacons.some((beacon) => beacon.url.startsWith("/api/bots/scout/computer/viewer-close"))).toBe(true);
   });
 
-  it("a cloud computer's provider-hosted desktop still opens in the app's own viewer window", async () => {
+  it("a cloud computer's provider-hosted desktop opens in a tab of its own", async () => {
     await open(makeBot({ computer: "cloud" }));
     await press("Take control");
     expect(liveDesktop()).toBeNull();
     expect(fixture.posts).toContain("/api/bots/scout/computer/join");
-    expect(window.ogb!.desktopViewer!.open).toHaveBeenCalledWith("https://desktop.invalid/scout", "Scout's live desktop", "scout");
-  });
-
-  it("closing a cloud computer's viewer window gives back the hold its open took, by that lease", async () => {
-    await open(makeBot({ computer: "cloud" }));
-    await press("Take control");
-    expect(viewerClosedRelease("scout")).toEqual({ action: "release", controlLeaseId: fixture.controls[0]!.controlLeaseId });
+    expect(tab.location.replace).toHaveBeenCalledWith("https://desktop.invalid/scout");
   });
 
   it("a cloud computer's desktop is taken before it opens even while the bot shows a hold another device has elsewhere", async () => {
@@ -497,6 +492,6 @@ describe("taking control of other computers", () => {
     await press("Full screen");
     expect(fixture.controls).toEqual([{ action: "take", controlLeaseId: expect.stringMatching(/^[0-9a-f]{36}$/) }]);
     expect(fixture.controlPaths.at(-1)).toContain("threadId=thread");
-    expect(window.ogb!.desktopViewer!.open).toHaveBeenCalledWith("https://desktop.invalid/scout", "Scout's live desktop", "scout");
+    expect(tab.location.replace).toHaveBeenCalledWith("https://desktop.invalid/scout");
   });
 });

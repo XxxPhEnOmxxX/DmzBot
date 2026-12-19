@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, CheckCheck, LayoutTemplate, Loader2, MessagesSquare, Pause, Play, SlidersHorizontal, SquarePen, Trash2, UserPlus, Users } from "lucide-react";
 import { isPausedHere, setPaused } from "@/lib/bot-pause";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { cn } from "@/lib/cn";
 import { departmentUnread, markDepartmentRead } from "@/lib/folder-read";
 import { t } from "@/lib/i18n";
@@ -36,12 +36,12 @@ function MarkDepartmentRead({ name, className, onDone }: { name: string; classNa
   </button>;
 }
 
-/** Pause or resume every bot in the department: only the owner or an admin. */
+/** Pause or resume every bot in the department: only whoever manages the server. */
 function PauseDepartment({ name, className, onDone }: { name: string; className: string; onDone: () => void }) {
   const config = useStoreSelector((state) => state.config);
   const dispatch = useStoreDispatch();
   const [saving, setSaving] = useState(false);
-  if (useOwnerOrAdmin() !== true) return null;
+  if (useCan("server.manage") !== true) return null;
   const paused = isPausedHere(config, "department", name);
   const toggle = async () => {
     setSaving(true);

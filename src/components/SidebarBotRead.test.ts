@@ -12,7 +12,7 @@ vi.mock("@/identity/use-identity", () => {
   const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: ["bots.create", "bots.manage", "server.manage"] } });
   return { useIdentity: state, currentIdentity: state };
 });
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 const mode = vi.hoisted(() => ({ advanced: true }));
 vi.mock("@/lib/interface-mode", async (original) => ({
@@ -107,11 +107,6 @@ describe("bot menu bulk reads", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("does not expose bulk sibling reads to thread-pinned remote clients", () => {
-    window.ogb = { remoteClient: { active: true } } as typeof window.ogb;
-    draw(); expect(button()).toBeUndefined();
-  });
-
   it("offers Simple mode one toggle: Mark as read while anything is unread, Mark as unread once nothing is", async () => {
     mode.advanced = false;
     const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => response(JSON.parse(String(init?.body)).threadId));
@@ -158,11 +153,6 @@ describe("Advanced mode's bot menu", () => {
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ kind: "all", paused: false });
   });
 
-  it("keeps the pause items off a paired desktop's menu", () => {
-    window.ogb = { remoteClient: { active: true } } as typeof window.ogb;
-    paused(true); draw();
-    expect(button("Resume every bot")).toBeUndefined();
-  });
 });
 
 describe("Simple mode's bot menu", () => {

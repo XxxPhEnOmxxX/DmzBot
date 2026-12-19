@@ -15,14 +15,14 @@ const fixture = vi.hoisted(() => {
     inspectorOpen: false,
     find: vi.fn(),
     team: false,
-    ownerOrAdmin: null as boolean | null,
+    canManageBots: null as boolean | null,
   };
 });
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, inspectorOpen: fixture.inspectorOpen, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
 });
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canManageBots }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.advanced && fixture.threadsChosen }));
 vi.mock("@/lib/chat-find", async (importOriginal) => ({
@@ -71,7 +71,7 @@ beforeEach(() => {
   fixture.threadsChosen = true;
   fixture.inspectorOpen = false;
   fixture.team = false;
-  fixture.ownerOrAdmin = null;
+  fixture.canManageBots = null;
   fixture.dispatch.mockClear();
   fixture.find.mockClear();
 });
@@ -118,29 +118,29 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
   });
 
   it("starts a new thread with the bot and displays the platform shortcut hint", () => {
-    const win = globalThis.window as { ogb?: { platform?: string } };
+    const navigatorBefore = globalThis.navigator;
     try {
-      for (const [platform, expected] of [["darwin", "⌘ ⇧ N"], ["win32", "Ctrl Shift N"], ["linux", "Ctrl Shift N"]] as const) {
-        win.ogb = { platform };
+      for (const [platform, expected] of [["Macintosh", "⌘ ⇧ N"], ["Windows", "Ctrl Shift N"], ["Linux", "Ctrl Shift N"]] as const) {
+        vi.stubGlobal("navigator", { userAgent: platform });
         const menu = menuOf(createElement(ChatMoreMenu, { bot }));
         const newThread = menu.items.find((item) => item.key === "new-thread")!;
         expect(renderToStaticMarkup(createElement("div", null, newThread.trailing))).toContain(expected);
       }
     } finally {
-      delete win.ogb;
+      vi.stubGlobal("navigator", navigatorBefore);
     }
   });
 
   it("shows the platform Start fresh chord beside the menu item", () => {
-    const win = globalThis.window as { ogb?: { platform?: string } };
+    const navigatorBefore = globalThis.navigator;
     try {
-      for (const [platform, expected] of [["darwin", "⌘ ⇧ K"], ["win32", "Ctrl Shift K"]] as const) {
-        win.ogb = { platform };
+      for (const [platform, expected] of [["Macintosh", "⌘ ⇧ K"], ["Windows", "Ctrl Shift K"]] as const) {
+        vi.stubGlobal("navigator", { userAgent: platform });
         const item = menuOf(createElement(ChatMoreMenu, { bot })).items.find((one) => one.key === "start-fresh")!;
         expect(renderToStaticMarkup(createElement("div", null, item.trailing))).toContain(expected);
       }
     } finally {
-      delete win.ogb;
+      vi.stubGlobal("navigator", navigatorBefore);
     }
   });
 
@@ -251,7 +251,7 @@ describe("Set as main thread, for the conversation on screen", () => {
     menuOf(createElement(menu, { bot: item })).items.find((one) => one.key === "set-main");
 
   it("makes the open conversation the bot's main thread, in Simple and Advanced", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canManageBots = true;
     for (const advanced of [false, true]) {
       fixture.advanced = advanced;
       fixture.dispatch.mockClear();
@@ -263,12 +263,12 @@ describe("Set as main thread, for the conversation on screen", () => {
   });
 
   it("stays shown but off on the main thread, saying why", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canManageBots = true;
     expect(setMain({ ...bot, mainThreadId: "side" })).toMatchObject({ disabled: true, title: "This is already the main thread" });
   });
 
   it("is left out for automation runs, private, archived and bot-opened threads, and for a blank new chat", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canManageBots = true;
     expect(setMain(withSide({ routineRunId: "run-2" }))).toBeUndefined();
     expect(setMain(withSide({ private: true }))).toBeUndefined();
     expect(setMain(withSide({ archivedAt: 1 }))).toBeUndefined();
@@ -278,7 +278,7 @@ describe("Set as main thread, for the conversation on screen", () => {
 
   it("is only for the owner or an admin, as the sidebar's item is", () => {
     for (const allowed of [false, null]) {
-      fixture.ownerOrAdmin = allowed;
+      fixture.canManageBots = allowed;
       expect(setMain(bot)).toBeUndefined();
     }
   });
@@ -286,12 +286,7 @@ describe("Set as main thread, for the conversation on screen", () => {
 
 describe("Publish's choices", () => {
   const choices = () => menuOf(createElement(ChatMoreMenu, { bot })).items.find((item) => item.key === "publish")!.submenu!.map((item) => item.key);
-  afterAll(() => { (window as { ogb?: unknown }).ogb = undefined; });
-
-  it("offers Save folder… on the desktop, not to a remote client", () => {
-    (window as { ogb?: unknown }).ogb = { pickFolder: vi.fn() };
-    expect(choices()).toEqual(["publish:community", "publish:repo", "publish:save", "publish:download"]);
-    (window as { ogb?: unknown }).ogb = { pickFolder: vi.fn(), remoteClient: { active: true } };
+  it("offers no Save folder… in the browser", () => {
     expect(choices()).toEqual(["publish:community", "publish:repo", "publish:download"]);
   });
 });

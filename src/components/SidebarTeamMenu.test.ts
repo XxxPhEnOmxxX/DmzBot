@@ -11,7 +11,7 @@ vi.mock("@/state/store", async (original) => ({
   api: fixture.api,
 }));
 
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 
 const { TeamMenuItems } = await import("./SidebarTeamMenu");
 

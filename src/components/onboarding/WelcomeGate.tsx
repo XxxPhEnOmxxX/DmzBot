@@ -18,14 +18,13 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
   }), sameFields);
   const dispatch = useStoreDispatch();
   const [dismissed, setDismissed] = useState(false);
-  const remoteClient = window.ogb?.remoteClient?.active === true;
   // No welcome here, or one already finished: nothing waits for its usage-data question.
   const passed = Boolean(viewer && state.config) && (hostedMember(viewer!) || !welcomeDue(state.config, {
-    remoteClient, legacyDone: emailGateDone(), hosted: viewer!.hosted, canSave: viewer!.canSave, cloudHome: viewer!.cloudHome }));
+    remoteClient: false, legacyDone: emailGateDone(), hosted: viewer!.hosted, canSave: viewer!.canSave, cloudHome: viewer!.cloudHome }));
   useEffect(() => { if (passed) analyticsOnboardingPassed(); }, [passed]);
   if (!viewer) return null;
   if (hostedMember(viewer)) {
-    return remoteClient ? null : (
+    return (
       <SharedWorkspaceHint
         replay={state.welcomeOpen}
         onClose={() => {
@@ -37,7 +36,7 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
   const due =
     !dismissed &&
     welcomeDue(state.config, {
-      remoteClient,
+      remoteClient: false,
       legacyDone: emailGateDone(),
       hosted: viewer.hosted,
       canSave: viewer.canSave,

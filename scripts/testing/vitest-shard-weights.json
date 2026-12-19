@@ -104,7 +104,6 @@
     "src/components/ComputerPanel.takeover.test.ts": 7,
     "src/components/EngineSetup.antigravity.test.ts": 9,
     "src/components/EnginesSettings.ai-sign-in.dom.test.ts": 5,
-    "src/components/PhoneSetupFlow.onDemand.test.ts": 12,
     "src/components/app/AppMessage.compact.test.ts": 8,
     "src/locales/vocabulary.test.ts": 7
   },

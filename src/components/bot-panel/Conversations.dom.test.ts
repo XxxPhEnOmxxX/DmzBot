@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
   api: vi.fn(),
   admin: true as boolean | null,
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -267,20 +267,6 @@ describe("a bot's conversations in its panel", () => {
       "/api/threads/launch/messages?limit=8",
     ]);
     expect(fixture.api.mock.calls[0]![1]).toEqual({ background: true });
-  });
-
-  it("leaves the place out when the threads run on this computer, keeping the second line only for who closed one", () => {
-    const lead = { botId: "lead", name: "Lead", at: now };
-    Object.assign(window, { ogb: { companion: {} } });
-    try {
-      page(research({ tasks: tasks.map((task) => task.threadId === "deck" ? { ...task, closedBy: lead } : task) }));
-      click(toggleOf("ended"));
-      expect(host.querySelector("[data-thread-place]")).toBeNull();
-      expect(row("who").querySelector("[data-thread-meta]")).toBeNull();
-      expect(row("deck").querySelector("[data-thread-meta]")!.textContent).toBe("closed by Lead");
-    } finally {
-      delete (window as { ogb?: unknown }).ogb;
-    }
   });
 
   it("puts who closed a thread on its second line, beside the place, and drops Archived under the Archived heading", () => {

@@ -10,7 +10,6 @@ import { api } from "./api";
 import { currentIdentity, useIdentity } from "@/identity/use-identity";
 import { serverDenies } from "@/lib/use-permission";
 import { openAsksOf } from "@/lib/bot-unread";
-import { readSessionState } from "@/lib/session";
 
 /** `pictureUrl`: their picture, served to the team's members only; absent when they have none. `here`: whether they are
  * here now (shared/team-presence.ts). `managesBots`: server mode, told only to who manages bots too. */
@@ -144,11 +143,7 @@ async function loadPeople(): Promise<Omit<TeamPeople, "admin" | "needsYou">> {
   const people = listed.map((person): TeamPerson => ({ ...person, role: "member", ...(person.email.toLowerCase() === address ? { you: true as const } : {}) }));
   return { people, me: people.find((person) => person.you) ?? null, presence, perPerson: true as const };
 }
-const adminOf = (session: Awaited<ReturnType<typeof readSessionState>>) => {
-  // In server mode managing is a permission, never the session's scope.
-  if (currentIdentity().status === "server") return !serverDenies("bots.manage");
-  return session.kind === "session" ? session.scopes.includes("admin") : session.kind === "loopback";
-};
+const adminOf = () => !serverDenies("bots.manage");
 async function loadNeedsYou(): Promise<NeedsYouItem[]> {
   const answer = await api<{ items?: NeedsYouItem[] }>("/api/needs-you", { background: true });
   return Array.isArray(answer?.items) ? answer.items : [];
@@ -186,8 +181,8 @@ function refreshPeople(): void {
 /** Someone joined, left or changed role (theirs or this person's own): the people and this session's role again. */
 export function reloadTeamPeople(): void {
   if (!snapshot) return;
-  void Promise.all([loadPeople(), readSessionState()]).then(([people, session]) => {
-    if (snapshot) publish({ ...snapshot, ...people, admin: adminOf(session) });
+  void loadPeople().then((people) => {
+    if (snapshot) publish({ ...snapshot, ...people, admin: adminOf() });
   }).catch(() => {});
 }
 
@@ -210,9 +205,9 @@ let generation = 0;
 function loadTeam(): void {
   const mine = ++generation;
   setStatus("loading");
-  void Promise.all([loadPeople(), readSessionState(), loadNeedsYou()]).then(([people, session, needsYou]) => {
+  void Promise.all([loadPeople(), loadNeedsYou()]).then(([people, needsYou]) => {
     if (mine !== generation) return;
-    publish({ ...people, admin: adminOf(session), needsYou });
+    publish({ ...people, admin: adminOf(), needsYou });
     setStatus("ready");
   }).catch(() => { if (mine === generation) setStatus("failed"); });
 }

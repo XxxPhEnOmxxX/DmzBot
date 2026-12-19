@@ -2587,3 +2587,456 @@ Branch `dev/2026-12-14-26-p7b3`, saída da `main` `f9077792af` (depois do #166).
   - `docs/mcp-server.md` e `docs/browser-packaging.md` ainda falam de "packaged desktop builds"/companion: 7.7.
   - `docs/voice-mode.md` e `docs/analytics.md` ainda citam vozes do Mac e desktop; o README ainda os linka.
   - Dúvidas a confirmar no código: a frase do OpenCode sobre chave de ambiente "só onde o ambiente é de uma pessoa" em `self-hosting.md`; se "Admin activity" grava sempre no modo servidor (`server/index.ts:964`); se um processo fora do contêiner alcança `/api/internal/*` pelo proxy (bridge `DMZ_HARNESS_URL`); menções a "DmzBot Cloud" em usage/quota; "the Cloud VM runner" nos gatilhos do README.
+
+## 7-C1a, desenho (19/12, etapa 1 só leitura, base `origin/main` `0218c391ef`)
+
+**Medido.** 176 arquivos de produto em `src/` leem `window.ogb`, `remoteClient` ou `localDesktopPage` (sem testes, prévias e `src/types`); 3 deles são catálogo (`locales/*.json`, texto) e 1 é `src/pair/PairPage.tsx` (sai com o #164), então **172 de código**. 188 arquivos de teste citam `ogb`. Por pasta: `components` 91, `lib` 46, `onboarding` 5, `settings` 4, `bot-settings` 4, `settings/pages` 3, `src` raiz 3, `state` 2, `hooks` 2, `keys` 2, `browser` 2, e 1 em cada: `lib/theme`, `identity`, `room-feed`, `published-apps`, `github`, `automations`, `app`, `announcements`.
+
+**O que se lê.** `remoteClient?.active` (90 leituras: ramo "este é um cliente do desktop pareado", sempre falso no navegador); chaves da ponte do desktop, as de maior uso: `setCredential` 14, `platform` 14, `updater` 12, `openExternal` 12, `desktopViewer` 11, `workspaces` 8, `environments` 8, `pickFolder` 7, `desktopWorkspace` 7, `organization` 6, `rail` 5, `permOpenSettings` 5, `approvals` 5, e uma cauda de 30 chaves de 1 a 4 leituras. No navegador `window.ogb` não existe; todo ramo guardado por ele já é inerte, então a retirada é: o ramo do desktop sai, fica o caminho da web, sem mudança para quem usa.
+
+**Cruzamento com o passo 6.** A branch `passo-6e` (6.8, ainda sem PR) só mexe em testes e scripts; **nenhum arquivo de produto de `src/` em comum** com a lista acima (comparado com `git diff --name-only origin/main...dev/2026-12-14-26-passo-6e`); toca em `scripts/testing/electron-import-ratchet`, `ui-e2e-ratchet` e três testes de `src` (`DevicesPage.dom`, `notices`, `share-access`), que o 7-C1a não edita. O 6.9 (`git rm electron/`) ainda vai tocar `ogb.d.ts` e os leitores dos módulos movidos: esses ficam no 7-C1b, depois dele. Refazer a comparação na hora de começar.
+
+**Divisão em subagentes (arquivos disjuntos, um commit por pasta, cada um compila):**
+- A `src/lib` (46) + `src/lib/theme` + `src/hooks` + `src/state` + `src` raiz (3: `main`, `App` e vizinhos).
+- B `src/components/*.tsx` soltos, metade A–L (≈46).
+- C `src/components/*.tsx` soltos, metade M–Z (≈45).
+- D subpastas: `onboarding`, `settings`, `settings/pages`, `bot-settings`, `keys`, `browser`, `room-feed`, `published-apps`, `github`, `automations`, `app`, `announcements`, `identity` (≈25).
+
+**Fica fora do 7-C1a** (vai ao 7-C1b, depois do 6.9): `src/types/ogb.d.ts` e `desktop-bridge.d.ts`, `lib/desktop.ts`, `lib/remote-desktop.ts`, `askResetBridge`, e o que o 6 ainda mexer. Sai do 7-C1a também o que seria 7-C2 (as telas inteiras do celular, CUA/Android, backup e Tailnet): se um arquivo é só um ramo de desktop, o 7-C1a tira o ramo e deixa a tela para o 7-C2.
+
+**Regra para cada leitura.** (1) `remoteClient?.active` e `window.ogb?.x` em condição: a condição some e fica o ramo do navegador. (2) Leitura que devolve valor (`platform`, `app`, `getCapabilities`): o valor do navegador vira constante só onde já era o resultado sem ponte. (3) Chamada de efeito (`openExternal`, `setCredential`, `pickFolder`): se o ramo do navegador faz outra coisa, fica ela; se só o desktop fazia, a ação e o botão saem, e o executor pára e pergunta se isso mudar o que alguém vê. (4) Testes: o que monta a ponte para provar o ramo do desktop sai; o resto roda sem ponte (já é o caso da web). (5) Nada de texto novo e nenhuma chave de catálogo mexida (chaves órfãs são do 7-C4).
+
+**Prova.** `typecheck`; testes dos arquivos tocados e dos que os importam, pela trava e com `--maxWorkers=2`; catracas `file-size`, `layer-import`, `store-read`, e a `electron-import-ratchet` verde; conferência em tela, no fim do passo, com a fixture do modo servidor. Medir antes e depois: `git grep -c` dos três nomes, que cai a zero fora do que o 7-C1b leva.
+
+**Risco para quem usa.** Nenhum esperado (ramos inertes no navegador); o risco real é um leitor que usa a ponte para algo que o navegador também precisa (por exemplo `openExternal` com fallback). A regra 3 cobre isso.
+
+**Não verificado.** A divisão por metades A–L e M–Z é estimativa (a contagem exata por arquivo sai na execução); a lista de `ogb.d.ts` que o 6.9 deixa.
+
+### 7-C1a aceito com três condições (Chefe, 19/12)
+1. Onde a ponte e o caminho web fazem a mesma coisa por vias diferentes (`setCredential`, `openExternal`, cópia, download), o caminho web fica provado por teste **antes** de o ramo do desktop sair; sem teste, escreve-se um que passe hoje.
+2. Nos 188 testes que citam `ogb`: o que só monta `window.ogb` para provar o ramo do desktop sai; o que monta `ogb` para chegar a um comportamento web é convertido. Mesma lista apagado/convertido do 7-B2a.
+3. Quando sumir botão ou ação, o executor registra a pergunta numa lista única (sem parar o resto) e ela vai ao Chefe de uma vez.
+Código começa da `main` depois do #164; refazer a comparação com a `passo-6e` e o 6.9 nessa hora.
+
+
+### 7-C1a, lista única de perguntas (19/12; grupos A–D; em todas o código ficou como estava)
+
+#### Grupo A
+# Perguntas do grupo A (7-C1a) — código deixado como estava
+
+1. src/lib/reveal-host-path.ts:12-13 (`revealBridge`, lido por ChatMarkdown.tsx, OutsideWorkspacePreview.tsx e outside-workspace-probe.ts): "Show in folder" (revealInFolder) só existia no desktop. Some o botão/ação de revelar o arquivo na pasta e o texto attach.revealMissing/revealFailed. Quem vê hoje: só usuário do desktop; no navegador já é inerte (revealBridge devolve undefined). Leitura mantida.
+2. src/lib/place-chat.ts:33 (`bridge`, usado em 60, 150, 216): módulo inteiro é "My Cloud junto com este computador" (placesTogether), tela inteira do desktop (7-C2). Sem a ponte, openPlaceBot cai em `there()` e o resto do módulo vira código morto. Testes place-chat.dom.test.ts e place-chat-live.test.ts montam ogb.placesTogether. Leitura mantida. (src/lib/places-together.ts:8 tem a mesma leitura e não está na lista do grupo A.)
+3. src/lib/room-panel.ts:54-59 (`simpleRoomHeader({ remoteClient })`) : parâmetro, não leitura da ponte; os chamadores GroupView.tsx:376 e RoomFeedView.tsx:77 estão fora da lista. Remover o parâmetro depende de quem fica com esses dois (e de ChatView.simple-only.test.ts:81-82, room-panel.test.ts:40-46). Mantido.
+4. src/lib/corner-popup.ts:11: `welcomeDue(..., { remoteClient: false, ... })` é literal para a assinatura de welcomeDue (components/onboarding), fora da lista. Mantido; some quando welcomeDue perder o campo.
+5. src/lib/usage-snapshot.ts (linhas 34, 151, 169, 230): campo `remote_client` enviado ao PostHog em app_snapshot (sempre false agora) e `platform: "desktop"`. Não lê a ponte; apagar muda o contrato de análise. Decisão: remover `remote_client`/`remoteClient` do snapshot (e do teste usage-snapshot.test.ts:198)? Mantido.
+6. src/lib/call-presence.ts: `useReportCallPresence()` ficou vazio (só reportava a chamada ao desktop). Chamador em src/components/LiveCallHost.tsx:26 (+ mock em LiveCallHost.dom.test.ts:15) está fora da lista; apagar o hook e o chamador é do grupo dono do LiveCallHost.
+7. src/lib/app-loading.ts: `updating` (texto "Updating My Cloud…", chave app.loading.updating) só o desktop ligava; agora o default é false e o texto não aparece mais. Chave órfã é do 7-C4. Confirmar que o texto pode sumir.
+8. src/lib/local-app-install.ts: virou módulo inerte (estado sempre null; install lança "unavailable"). Os botões Install/Uninstall/Add to Desktop já não apareciam no navegador. Os componentes LocalAppCard/LocalAppView/LocalAppsSection e LocalApps.test.ts (12 casos "an installed app's icon on the Desktop" quebram) são de outro grupo.
+9. src/lib/analytics.ts: analyticsSurface() agora devolve sempre "server" (tipo "local"|"server" mantido); src/lib/sign-in-gate.ts:9 (`!== "local"` retorna) fica morto. Fora da lista.
+10. src/lib/window-prefs.ts: as prefs appearance.showComputers, appearance.windowFrame, general.openAtLogin e general.talkShortcut ficaram `read/write` inertes (como já era appearance.sidebarColor). Remover as chaves exige mudar WindowPrefId (shared) e o servidor.
+11. src/lib/local-voice.ts: localSystemVoicesAvailable() devolve false; o restante do módulo (listLocalSystemVoices etc.) e VoiceSettings.tsx:74 ficam mortos. Fora da lista.
+12. src/lib/setup-import.ts: localSetupImport(_hosted) devolve false; passo "ver a configuração deste computador" do welcome nunca roda no navegador (já era assim).
+
+#### Grupo B
+# Perguntas do grupo B (7-C1a): ramos que só o desktop fazia, deixados como estão
+
+Critério: ação de efeito (ou texto/botão visível) que SÓ existe com a ponte `window.ogb` do desktop e não tem caminho web.
+O código desses pontos ficou intocado; só se tirou o que era condição pura (`remoteClient`, `localDesktopPage`, `platform`, `app`).
+
+1. src/components/AndroidDevicePanel.tsx:30 e :87 (`window.ogb?.androidDevice`) - painel do celular por USB direto no desktop
+   (captura de quadro `bridge.frame`, toque, tecla, rolagem `bridge.input`). Some: a tela de controle do celular plugado no
+   computador do desktop. Quem vê hoje: usuário do desktop com celular por USB. No navegador `bridge` é sempre indefinido: o
+   ramo `serverPhones` (servidor lista os celulares) segue. Decisão pedida: apagar o ramo `!serverPhones` inteiro (frame/input,
+   ~150 linhas) junto com a retirada do desktop (7-C2)?
+2. src/components/AppSettingsRows.tsx:27 e :86 (`window.ogb?.updater`) - linhas "Atualizações" e "Atualizar automaticamente".
+   Hoje só aparecem no desktop (no navegador devolvem null). Some: as duas linhas e os botões de baixar/instalar/verificar.
+   Quem vê: usuário do desktop. Decisão pedida: apagar os dois componentes (e quem os usa) agora ou em 7-C2?
+3. src/components/BrowserPanel.tsx:67 e :386 (`window.ogb?.browserPane`) - modo "painel nativo" do navegador do bot (o
+   desktop desenha o navegador sobre a página: `bridge.show`, posição, visibilidade). Some: o modo pane e o fluxo de
+   `followBounds`. Quem vê: usuário do desktop com `browserEngine.pane`. Apagar `paneMode` e o efeito agora?
+4. src/components/ComputerPanel.tsx:347, :777, :782, :909, :1392, :1528 (`desktopViewer`, `screenFrame`, `permOpenSettings`,
+   `desktopWorkspace`) - janela de visualização nativa do desktop, captura da tela local pelo preload, botão "Abrir
+   Ajustes" (permissão de tela do macOS) e botão do espaço de trabalho da VM local. Some: esses quatro controles/efeitos.
+   Quem vê: usuário do desktop (computador local, VM local). Tela inteira do desktop, parece 7-C2.
+5. src/components/LocalVmWorkspace.tsx:199, :208, :302, :508, :560, :607 (`desktopWorkspace`) - espaço de trabalho da VM
+   local aberto no desktop (abrir, fechar, redimensionar, iniciar). Arquivo inteiro é tela do desktop; só faz sentido em 7-C2.
+6. src/components/DiagnosticsRow.tsx:17-48 (`exportDiagnostics`, `openLogsFolder`) - linha "Diagnósticos": exportar pacote e
+   abrir pasta de logs. Hoje só o desktop mostra os botões (no navegador mostra só o texto de que os logs não estão ao
+   alcance). Some: os dois botões e a mensagem de sucesso/erro. Quem vê: usuário do desktop. O que fica no navegador: só o
+   subtítulo. Apagar a linha toda, ou deixar só o texto?
+7. src/components/EngineSetup.tsx:46 e :76 (`openInstallTerminal`) - botão "Abrir no terminal" do comando de instalação do
+   motor (o preload abre um terminal). No navegador `serverTerminal()` já é falso e fica "Copiar". Some: o botão de terminal.
+   Quem vê: usuário do desktop. Tirei só `remoteClient`; o resto ficou.
+8. src/components/HandoffSuggestion.tsx:73 (`browserCookies`) - oferta "importar a entrada do seu navegador" (cookies da
+   sessão do Chrome do usuário para o navegador do bot). No navegador `bridge` é indefinido e nunca oferece. Some: a
+   oferta de importar cookies. Quem vê: usuário do desktop. Apagar o hook inteiro (`useSignInImport` devolve sempre null)?
+9. src/components/LinuxLocalControl.tsx:42 e :53 (`localControl`) - botões "Ligar/Desligar/Tentar de novo" do controle local
+   no Linux (a ação chama o main do desktop). Componente inteiro é do desktop; no navegador `run` retorna sem fazer nada.
+10. src/components/LocalScreenPreview.tsx:61 e :72 (`beginScreenPreviewIntent`) - pré-visualização da tela local por
+    `getDisplayMedia` com intenção registrada pelo main. No navegador cai em "indisponível". Tela inteira do desktop (7-C2).
+11. src/components/AppNotices.tsx:52, :54, :62 (`desktopNotices`, `organization`) - avisos guardados pelo main do desktop e
+    estado da organização do desktop. Tirei só `remoteClient`/`localDesktopPage`. Consequência já aplicada: `localDesktop`
+    virou falso, então o cartão de estrela (`StarCard`, `STAR_NOTICE`) nunca mais aparece (antes só no desktop local
+    sem marca). O cartão e a entrada `[STAR_NOTICE]: false` ficaram no código; as chaves `star.*` ficam para o 7-C4.
+    Decisão pedida: apagar `StarCard`, `desktopNotices`, `organization` e a constante `STAR_NOTICE` (em `@/lib/notices`) agora?
+12. src/components/ChatMarkdown.tsx:392 (`revealInFolder`) - menu "Mostrar na pasta" de arquivo da mensagem e o aviso de
+    prévia que espera a sondagem do desktop. No navegador `revealHere` já é falso. Some: o item de menu e a sondagem. Quem
+    vê: usuário do desktop. Tirei só `remoteClient`.
+13. src/components/HtmlFilePreview.tsx:78 (`openHtmlInBrowser`) - botão "Abrir no navegador" da prévia de HTML. No
+    navegador `htmlBrowserBridge()` devolve indefinido. Some: o botão. Quem vê: usuário do desktop. Tirei só `remoteClient`.
+14. src/components/ComposerAttachments.tsx:`pathForFile` - virou constante "" (o navegador não sabe o caminho do arquivo).
+    Efeito: no desktop o chat anexava o caminho local do arquivo arrastado; isso some. Decisão tomada por ser leitura de
+    valor com resultado igual no navegador (regra 2), mas anoto por ser visível a quem usava no desktop: arrastar arquivo
+    local passa a anexar sempre pelo upload.
+15. src/components/computer-takeover.ts: removidos os ramos `desktopViewer`/`openExternal` de `openProviderDesktop`
+    (caminho web provado pelos testes existentes) e `recordViewerLease`/`forgetViewerLease`. `viewerClosedRelease` ficou
+    porque `src/App.tsx:374` (fora do grupo B) a usa; ele só lê uma chave que ninguém mais grava, então vira inerte. Os
+    parâmetros `botId` e `title` de `openProviderDesktop` ficaram no tipo (os chamadores, fora do B, ainda passam) mas não
+    são mais lidos.
+
+#### Grupo C
+# Perguntas do grupo C (7-C1a) — código deixado como está, sem decisão
+
+Em todos os pontos abaixo o navegador não faz nada (ou faz outra coisa) quando a ponte não existe; só o desktop via/fazia a ação.
+Quem vê hoje: só quem usa o desktop (no navegador o componente devolve null, o botão não existe ou a ação é no-op), salvo onde indicado.
+A leitura de `remoteClient` foi tirada de todos esses arquivos; ficou só a leitura da ponte própria do desktop.
+
+## A. Componentes que só existem para o desktop (provável 7-C2)
+- src/components/MacCuaRecoveryActions.tsx:19,23,32,47 (permOpenSettings, relaunch): botões "abrir Ajustes" e "reiniciar" da permissão do Mac. Navegador: null.
+- src/components/MacLocalControl.tsx:21,42 (permOpenSettings, localControl.retry): aviso de controle local do Mac. Navegador: null (platform != darwin).
+- src/components/WindowsLocalControl.tsx:19 (localControl.retry): aviso do controle de tela no Windows. Navegador: null.
+- src/components/OpenAtLoginRow.tsx:8 (openAtLogin): linha "abrir ao entrar". Navegador: null.
+- src/components/OpenSystemSettings.tsx:6 (permOpenSettings): botão "Abrir Ajustes do Sistema" ao lado de permissão de microfone/fala negada. Navegador: não aparece.
+- src/components/WindowCaptionButtons.tsx:12,26 (windowControls): botões minimizar/maximizar/fechar. Navegador: botões sem efeito (o componente só é montado com moldura do desktop).
+- src/components/WindowPlaceTitle.tsx:12 (workspaces): título do "lugar" da janela. Navegador: span vazio.
+- src/components/UpdateBanner.tsx:52,58 e src/components/UpdateIndicator.tsx:161 e src/components/SidebarProfileMenu.tsx:153 (useUpdateItem, updater): atualizador do app. Navegador: nada (a linha de atualização do servidor, useServerUpdateItem, ficou ligada com `true`).
+- src/components/ServerUpdateRow.tsx:106 (updateApp -> appUpdate.request): pedir a atualização do app a partir da janela de outro servidor. A leitura `askableAppVersion()` virou `app: null` (sempre null no navegador); `updateApp` ficou porque quem chama está fora da lista.
+- src/components/RemoteAccessCheck.tsx:93 (workspaces.tailscalePeers): checa se o computador está online na rede privada. Navegador: sem resposta, a linha não aparece.
+- src/components/SavedKeysReset.tsx:28 (credentialStore.reset): botão "Redefinir chaves salvas". Navegador: não aparece (savedKeysUnreadable é falso).
+- src/components/RevealOriginalMenu.tsx:17,33,74 (revealInFolder, openFolder, platform): menu "mostrar original no Finder/Explorer". Navegador: sem menu.
+- src/components/Sidebar.tsx:996 (onPackageInstall): abre o importador ao instalar um pacote pelo protocolo do app. Navegador: nada.
+- src/components/TriggersPage.tsx:264 (routines.wakeState): barra "manter o Mac acordado antes da rotina". Navegador: nada.
+- src/components/viewer-pill-host.tsx:45,50 (browserPane.hold): segura/solta a aba do navegador embutido. Navegador: nada.
+
+## B. Aqui o navegador mostra OUTRA coisa e o desktop mostra uma ação a mais (decidir se a ação do desktop sai)
+- src/components/WorkspaceBackupRecovery.tsx:40 (relaunch): no desktop, texto "backup.restartDesktop" + botão de reiniciar o app; no navegador, texto "backup.restart" + botão "tentar de novo". Só o ramo do desktop some se a ponte sair.
+- src/components/publish-template.tsx:38 (pickFolder): no desktop, a escolha "Salvar em pasta" (key "save") aparece junto de comunidade/repositório/baixar; no navegador são 3 escolhas. Quem vê hoje: só o desktop.
+- src/components/remote-desktop-panel.tsx:122,201 (desktopViewer): visualizador da área de trabalho remota em janela própria. No navegador o clique lança o erro "remoteDesktop.viewerUnavailable" (visto por quem usa a web).
+
+## C. Props vindas de arquivo fora da lista (GroupView.tsx)
+- src/components/RoomBulletin.tsx:41,64-71 e src/components/RoomHeader.tsx:153,164,183,283-285: recebem `remoteClient: boolean` como prop de GroupView.tsx:376,467,501 (fora do meu grupo). Intocados; quando o dono de GroupView sair do `remoteClient`, a prop e os ramos `remoteClient` saem juntos (no navegador é sempre false). Testes: src/components/RoomHeader.test.ts (usa remoteClient na prop).
+
+## D. Efeito colateral em testes de arquivos de OUTROS grupos (ver testes-C.md)
+- Ver a seção "Quebras fora do meu grupo" em testes-C.md, se houver.
+
+## Chaves de catálogo que ficaram órfãs (para o 7-C4; nenhuma foi tocada)
+noEngines.remote.title, noEngines.remote.body, connectors.setupNeededRemote, chat.secret.remoteClient, phone.pair.localNetworkHint, routines.scheduleNote.local, room.folder.choose, settings.updates.checkFrom (confirmar com i18n:check), possivelmente sidebar.new.
+
+#### Grupo D
+# Perguntas do grupo D (7-C1a): ações que só o desktop fazia; o código ficou como estava
+
+1. src/components/onboarding/WelcomeFlow.tsx:17-21 (`nameFromComputer`, `desktopProfile.systemName`): na primeira execução o desktop preenche o nome do perfil com o da conta do computador. Some: o nome pré-preenchido. Quem vê hoje: quem abre o desktop pela primeira vez (navegador: nunca, o ramo já retorna antes).
+2. src/components/bot-settings/AccessSection.tsx:52,67 (`pickFolder`, em `useWorkingFolder`; consumido também por bot-panel/pages.tsx e RoomWorkingFolder.tsx): botão "Escolher pasta" e o campo só-leitura com o caminho; no navegador fica o formulário de texto. Some: o seletor de pasta. Quem vê: usuário do desktop.
+3. src/components/bot-settings/SkillsSection.tsx:343-344 (`pickSkillFolder`): botão "importar de uma pasta" das skills. Some: o botão. Quem vê: usuário do desktop sem rascunho de bot. (Só tirei o `remoteClient` da condição.)
+4. src/components/browser/CookieImportDialog.tsx:72,87 e cookie-import.tsx:18 (`browserCookies`): importar cookies dos navegadores instalados no computador. Some: o botão/diálogo de importação (cookie-import.tsx só o oferece com a ponte). Quem vê: usuário do desktop com o motor de navegador que permite importar.
+5. src/components/published-apps/LocalAppsSection.tsx:37 (`localApps.openWindow`): abrir um app local em janela própria. Some: a ação de abrir em janela. Quem vê: usuário do desktop.
+6. src/components/settings/SettingsNav.tsx:259 (`workspaces.settingsPlaces`): o seletor de lugares (PlaceSwitch) do menu de Configurações. Some: o seletor. Quem vê: desktop com mais de um lugar. (Só tirei o `remoteClient`.)
+7. src/components/settings/SettingsWindow.tsx:80 (`onOpenAppSettings`): o menu nativo "Preferências" limpa a busca e abre as Configurações. Some: esse atalho do menu nativo. Quem vê: desktop.
+8. src/components/settings/pages/AppPages.tsx:41,66,93 (`updater`, `exportDiagnostics`, `openAtLogin`): linhas de atualização automática, exportar diagnóstico e abrir ao iniciar a sessão (e as versões inertes delas). Somem as linhas. Quem vê: desktop (todo o bloco está sob `ctx.desktop`).
+9. src/components/settings/pages/DevicesPage.tsx:198,211,238 (`environments.switch/retry/forget`, `serverInstall.reconnect/uninstall`): trocar de lugar, repetir, esquecer, reconectar e desinstalar servidor instalado; também liga `canShare`. Somem essas ações da página Dispositivos. Quem vê: desktop. (Só tirei `platform`, que virou indefinido.)
+10. src/components/settings/pages/OverviewPage.tsx:63,65 (`updater`): no desktop com atualizador, a Visão geral mostra só a linha da sandbox em vez do bloco de versão do servidor. Some: esse bloco para o desktop. Os dois pontos são uma decisão só; se o desktop sai, a linha 65 sai e a 63 perde `&& !window.ogb?.updater`.
+11. src/components/settings/settings-context.ts:49,71,87,94 (`environments`, `workspaces.open`, `rail.openComputer`): lista de lugares do desktop e abrir/ trocar para eles em `useOtherPlaces`/`useKnownPlaceCount`. Some: os outros lugares listados no menu de Configurações. Quem vê: desktop. Os campos `desktop`, `home`, `organization`, `environments` e `placesShown` de `useSettingsContext` (linhas 23-30) ficaram: decidem quais páginas e grupos o desktop vê, é a tela inteira do desktop (7-C2); só `client` virou falso. Constantes nesses campos quebram ~10 testes de SettingsWindow.test.ts, que montam o desktop como página padrão.
+
+### 7-C1a, testes apagados/convertidos (19/12)
+
+#### Grupo A
+# Testes do grupo A (7-C1a)
+
+- src/lib/analytics.desktop-wire.test.ts: APAGADO. Provava o posthog-js real numa página do desktop (user agent do app, opt_out_useragent_filter); só desktop.
+- src/lib/analytics.test.ts: caso convertido (tirada a asserção `analyticsSurface() === "local"` com ogb.environments; o caso "server" fica).
+- src/lib/app-links.test.ts: describe "opening a link from the desktop app" APAGADO (3 casos: openExternal do desktop com código único). Fica o caminho do navegador (window.open filtrado), já provado. Mock de @/state/api removido (sem uso).
+- src/lib/app-loading.test.ts: caso apagado "learns from the desktop app that the window reloaded..." (ogb.home.updating).
+- src/lib/call-presence.test.ts: caso apagado "tells main when a call starts and ends" (ogb.callActive); fica callInProgress.
+- src/lib/connector-oauth.test.ts: 3 casos apagados ("keeps Electron external opening", "opens straight to the page from a remote server's page in the desktop app", "says the page did not open when the desktop app refuses it"); só montavam ogb.
+- src/lib/copy-text.test.ts: apagados "falls back to the Electron bridge", "falls back to the bridge when navigator.clipboard is absent", "reports failure when the bridge declines or throws", "prefers the desktop bridge over the legacy path" e "times out and uses the bridge"; convertidos os demais (setEnv sem ponte; "second click"/"keeps the settled outcome" passam a esperar "failed" depois do timeout).
+- src/lib/language-preference.test.ts: describe "app language in the desktop app" APAGADO (6 casos de desktopLanguage); os do navegador ficam.
+- src/lib/live-call-media.test.ts: apagados "asks the desktop app through permStatus..." e "treats a desktop app that cannot answer..." (ogb.permStatus); beforeEach sem ogb.speechStop (convertido).
+- src/lib/local-voice.test.ts: apagado "defaults a paired Mac to its local installed voices"; "never offers Mac voices on a Windows client" virou "offers no local voices in a browser"; "keeps engine and per-agent voice choices" convertido (sem ogb).
+- src/lib/new-bot.test.ts: caso apagado "from a paired device, sends one request" (remoteClient.active).
+- src/lib/notify.test.ts: describe "on the desktop app, where main shows the banner..." APAGADO (5 casos de desktopNotifications.show); o caminho do navegador tem os casos próprios.
+- src/lib/phone-pairing.test.ts: "pairs with this computer only in the desktop app's own window", "pairs with the Cloud wherever..." e "reads the window's bridges" substituídos por um caso do navegador (server/cloud); phonePairingTarget removido junto.
+- src/lib/saved-keys-reset.test.ts: reescrito (um caso: false numa página); os de credentialStore eram do desktop.
+- src/lib/setup-import.test.ts: caso "looks only from the desktop app's own window" trocado por "looks nowhere from a browser".
+- src/lib/sidebar-fold.test.ts: casos de remoteClient apagados (a field some).
+- src/lib/software-rendering.test.ts: APAGADO com o arquivo (só o desktop sem GPU liga o atributo).
+- src/lib/speech.test.ts: apagado "is the desktop app's helper everywhere else"; convertidos os de Windows/DeepSeek/Scribe que montavam ogb.speechStart (agora sem ogb; onde esperavam a ponte do desktop esperam undefined).
+- src/lib/theme/runtime.dom.test.ts: caso apagado "tells the window's rail how the page looks" (ogb.rail.showLook).
+- src/lib/use-owner-or-admin.test.ts: caso apagado "shows owner controls on a paired desktop" (remoteClient.active).
+- src/lib/window-prefs.test.ts: caso apagado "reads and switches a remote route through the companion bridge" (ogb.companion).
+- src/local-app-window.test.ts: caso apagado "hands Go to chat to the main window as a chat link" (ogb.localApps.openChat).
+- src/hooks/use-external-chat-links.test.ts: apagados os 2 casos de onChatLink e o describe useDesktopNotificationOpens (2 casos).
+- src/hooks/use-usage-snapshot.test.ts: apagados "asks the desktop app's own window for paired phones" e "asks nothing of the desktop app as a remote client".
+- src/components/language-switch.render.test.ts (de outro arquivo, só a chamada usePageLanguage(…, true) -> sem o 2º argumento): ajuste mínimo.
+- Novos (commits à parte, passaram antes da retirada): src/lib/local-vm-workspace.test.ts (caso novo "opening the viewer in the browser", 2 casos), src/lib/template-share.save.test.ts (1 caso).
+- INTOCADO mas quebrado pela retirada: src/components/published-apps/LocalApps.test.ts (12 casos "an installed app's icon on the Desktop" montam ogb.appInstall; dono: o grupo de LocalApp*).
+- Sem teste tocado: corner-popup, fish-speech, keyboard-shortcuts, notification-status, skins, websocket-events, local-app-install, companion-bridge, engine-install, sign-in, store.tsx, App.tsx, usage-data, usage-snapshot.
+
+#### Grupo B
+# Testes do grupo B (7-C1a)
+
+Arquivos de teste dos arquivos da lista (ou que quebraram por causa deles).
+
+- src/components/AboutDialog.test.ts: 2 casos apagados. "in the app on this computer, shows the app's own version" e "in an app too old to say which version it is": só montavam `window.ogb` (app/platform) para provar a versão e a plataforma do desktop; o navegador mostra a versão do bundle (o caso "in a browser" ficou).
+- src/components/AppNotices.test.ts: 2 casos apagados, 1 convertido, restante intocado.
+  - apagado "holds every corner notice until the person has written and had a reply": a segunda metade só provava o cartão de estrela, que era do desktop local (`localDesktop`); a regra de espera segue coberta pelos casos de popup e de cartões.
+  - apagado "no Use my Mac popup": só provava, com os handlers do main do desktop (`cloud-lending:*`), que a página não pergunta; o cartão de estrela que ele usava de sentinela saiu.
+  - convertido "a card left up keeps the corner": usa um cartão remoto de anúncio no lugar do cartão de estrela.
+- src/components/CallView.voiceSetup.test.ts: 3 casos apagados ("opens the remote agent settings instead on a desktop paired to another computer", "opens the member's chat first from a room on a paired desktop", "opens the member's chat as its row does with threads hidden"): só montavam `remoteClient.active` para provar o ramo do desktop pareado, que saiu do CallView. Também saiu o mock de `useShowThreads`, que o CallView não usa mais.
+- src/components/ChatView.controls.test.ts (arquivo de outro dono; o caso testa o ramo `remoteClient` do ChatMoreMenu, que é do B): 1 caso apagado, "keeps the model, the computer and ⋯ in a remote client's Simple header": só montava `ogb.remoteClient` para provar o menu reduzido do cliente remoto. Restante intocado.
+- src/components/ComputerPanel.takeover.test.ts (arquivo de outro dono; quebrou pela mudança em computer-takeover.ts): 1 caso apagado, 2 convertidos, restante intocado.
+  - apagado "closing a cloud computer's viewer window gives back the hold its open took, by that lease": provava `viewerClosedRelease` da janela nativa, cuja gravação saiu.
+  - convertidos "a cloud computer's provider-hosted desktop ..." (agora "opens in a tab of its own") e "a cloud computer's desktop is taken before it opens ...": passam a afirmar `tab.location.replace(...)` em vez de `desktopViewer.open`; o `window.open` falso devolve uma aba falsa. O caso do it.each ("Advanced watches provider-hosted cloud full screen...") passou a funcionar com a mesma aba falsa.
+- src/components/DataResultChip.test.ts: 1 trecho convertido (no caso "opens the exact result..."): saiu a parte que montava `ogb.remoteClient` e esperava botão desabilitado com título "companion".
+- src/components/DecisionModelSettings.test.ts: 1 caso apagado, "on the desktop the key goes to the credential store under its own name": só provava `ogb.setCredential`; o caminho web ("saves the key on the server path") já existia e ficou.
+- src/components/EngineSetup.antigravity.test.ts: convertido. O auxiliar `startSignIn` deixou de montar `ogb` (openExternal e remoteClient) e passou a espiar `window.open`; "opens the same Google link again..." ficou como prova do caminho web; o `it.each([false,true])` do "other-computer wording" virou um caso só (o `true` era o remoteClient).
+- src/components/EngineSetup.test.ts: 2 trechos apagados: o final do caso "finishes the app's own signed-out copy..." (a parte do cliente remoto) e o caso "has no button on a remote client, whose settings hide the keys": só provavam o ramo `remoteClient` de EngineAppCopy/EngineSetup. Restante intocado.
+- src/components/FirstReplyRescueRow.test.ts: 1 linha do it.each apagada ("a remote client in Advanced mode, whose header has no model chip"): só montava `remoteClient`; a linha da sala ficou.
+- src/components/HtmlFilePreview.test.ts: 1 caso convertido: "is hidden in a web browser and when the window shows another computer" virou "is hidden in a web browser" (saiu a metade do `remoteClient`).
+- src/components/ImportDialog.test.ts: 1 caso apagado, "reads a folder the desktop app picks by its path" (só provava `ogb.pickFolder`); 1 caso novo de prova do caminho web ("in a browser, Choose folder opens the browser's own folder picker").
+- src/components/computer-takeover.test.ts: bloco "the app's viewer window" apagado (5 casos de it.each/it, mais 2 de borda: "leaves nothing for a close to give back..." e "opens and closes as if nothing were recorded when the page's storage refuses"): todos montavam `ogb.desktopViewer` para provar a gravação e a devolução da posse pela janela nativa (`recordViewerLease`/`viewerClosedRelease`) e a abertura com endereço inteiro; o caminho web (aba própria) tem os casos do bloco "a provider desktop's own tab", que ficaram.
+- src/components/remote-desktop-panel.open.test.ts (arquivo de OUTRO dono, apagado inteiro): os 6 casos montavam `ogb.desktopViewer` para provar o Take control do cliente remoto pela janela nativa do desktop através de `openProviderDesktop`; sem o ramo `desktopViewer` o painel remoto cairia na aba web e nenhum caso se aplica. Quem é dono de remote-desktop-panel.tsx deve saber (é tela inteira do desktop, parece 7-C2).
+- Testes novos (provas do caminho web, commitados antes das retiradas): LiveKeySetup.web.dom.test.ts, LiveCallSettings.removeKey.dom.test.ts, ChatGptPlanStatus.link.test.ts, LocalComputerSection.confirm.dom.test.ts; casos novos em ImportDialog.test.ts, ClaudeSignIn.interaction.test.ts, DeviceSignIn.server-place.test.ts (e um em EngineSetup.antigravity.test.ts, depois absorvido pela conversão acima).
+- Intocados (rodam e passam): os demais testes dos arquivos da lista (ver relatório).
+- src/components/EnginesSettings.test.ts (arquivo de outro dono; o trecho testa o ramo `remoteClient` do ApiKeyHint/EngineSetup, do B): 1 trecho apagado dentro de "keeps an API-key engine listed after its key is saved..." (o cliente remoto sem linha de chave); restante do caso intocado.
+
+#### Grupo C
+# Testes do grupo C (7-C1a)
+
+## Apagados / casos apagados (motivo)
+- src/components/SecretRequestCard.test.ts: describe "page reached through a desktop paired" apagado (2 casos): so provavam o ramo remoto do desktop (campo oculto / texto "salvar no host"). Caso "sends a provider key typed on a desktop paired..." CONVERTIDO (sem ponte: chave digitada no navegador vai ao servidor).
+- src/components/PluginsPanel.test.ts: caso `remoteClient: true` do aviso de conectores apagado (so provava a mensagem "setupNeededRemote"); parametro `remoteClient` de connectorSetupNotice saiu dos demais casos (convertido).
+- src/components/RoutineScheduleNote.test.ts: caso `local: true` apagado (so provava o lugar "local" do desktop); os casos cloud/server ficaram (convertido).
+- src/components/ReadyBotGallery.test.ts: caso apagado "on a paired device ... makes the bot at once" (so provava o ramo do cliente remoto).
+- src/components/SignInRequestCard.test.ts: caso apagado "does not offer to save a login from a desktop paired..." (so provava o ramo remoto).
+- src/components/SidebarBotRead.test.ts: 2 casos apagados ("does not expose bulk sibling reads to thread-pinned remote clients" e "keeps the pause items off a paired desktop's menu"): so provavam o menu do cliente remoto.
+- src/components/ModelPicker.simple.test.ts: 3 casos apagados (signed-out provider on a paired desktop; it.each "on a paired desktop (Advanced: %s)" = 2 execucoes): so provavam o seletor do cliente remoto.
+- src/components/ModelPicker.interaction.test.ts: 1 caso apagado ("on a paired desktop, sends a signed-out provider's sign-in to the host"): so provava o ramo remoto.
+- src/components/Sidebar.simple-mode.test.ts: trecho final do caso "Edit profile" apagado (a parte com `remoteClient: active`), o resto do caso ficou.
+
+## Convertidos
+- src/components/RevealOriginalMenu.test.ts: 2 casos convertidos (a asserção com `remoteClient: active` saiu; "reads the desktop bridge" e "does nothing on the web or a phone" ficaram).
+- src/components/SecretRequestCard.test.ts (ver acima), PluginsPanel.test.ts, RoutineScheduleNote.test.ts.
+
+## Novos (commit 61f6a96e9d, antes do refactor)
+- src/components/PaidPlanNotice.dom.test.ts: prova o link de planos como link comum sem ponte (clique nao prevenido).
+- src/components/RoomWorkingFolder.dom.test.ts: prova o campo de texto da pasta da sala salvando por PATCH sem ponte.
+(setCredential de VoiceSettings/WorkersAiKeyCard: caminho web ja provado por VoiceSettings.test.ts:196 e WorkersAiKeyCard.ime.test.ts, sem ponte.)
+
+## Intocados (dos meus arquivos, passam sem mudar)
+MacLocalControl.test.ts, OpenSystemSettings.test.ts, SavedKeysReset.test.ts, VaultSettings.test.ts, WindowPlaceTitle.test.ts, publish-template.dom.test.ts, UpdateBanner*.test.ts, UpdateIndicator.test.ts, viewer-pill-host.dom.test.ts, remote-desktop-panel.*.test.ts, PhoneDevicesSection.*.test.ts, VoiceSettings*.test.ts, WorkersAiKeyCard.ime.test.ts, SidebarProfileMenu*.test.ts, StorageNotice.dom.test.ts, RemoteAccessCheck.test.ts, RevealOriginalMenu.dom.test.ts, HelperIntro.test.ts, EngineSetup.grokBuild.test.ts, e ~130 outros de src/components que importam meus arquivos (todos verdes).
+
+## Quebras fora do meu grupo (arquivos de teste de outros grupos, INTOCADOS; falham por causa da minha retirada)
+- src/components/ChatMoreMenu.test.ts > "Publish's choices > offers Save folder... on the desktop, not to a remote client": monta `remoteClient: active` esperando 3 escolhas; publish-template.tsx (meu) nao le mais remoteClient, agora ha 4. O caso e do dono de ChatMoreMenu (tirar o trecho remoto).
+- src/components/EngineSetup.server-place.test.ts (2 casos: "says on a server's page that the sign-in opens in this browser..." e "offers Google's link to open or copy..."): montam ogb de desktop sem openExternal esperando que nada abra sozinho; `opensLinkLater()` (SignInPlace.tsx, meu) agora e `true` (valor do navegador). O caso e do dono de EngineSetup.
+- src/components/WorkspaceBackupSettings.test.ts > "never restarts the local app for a browser or remote workspace": monta relaunch + remoteClient ativo esperando o texto de servidor; WorkspaceBackupRecovery.tsx (meu) nao le mais remoteClient. O caso e do dono de WorkspaceBackupSettings.
+- Nao e meu: src/components/SettingsModal.keys.dom.test.ts (caso "lands on its row, focused") falha igual na base c44b88fa64 (conferido em worktree temporario, ja removido).
+
+#### Grupo D
+# Testes do grupo D (7-C1a)
+
+- src/components/onboarding/WelcomeGate.test.ts: convertido (LOCAL_PAGE/REMOTE_PAGE saem, a página é a do navegador). Caso apagado: "treats a hosted workspace opened inside the desktop app like a browser" (só montava a ponte reduzida do desktop; o caso do navegador já está nos vizinhos). Caso encolhido: "shows nothing to a remote client member..." ficou só com a parte do navegador (sessão desconhecida); a do cliente remoto some. Os 2 testes de `useWelcomeViewer` com ponte ficaram intocados porque welcome-viewer.ts não mudou.
+- src/components/app/app-host-context.test.ts: caso convertido; saiu a asserção `platform: "desktop"` com `ogb: {}` (só provava o ramo do desktop).
+- src/components/keys/key-save.test.ts: apagados 3 casos (guardar no cofre do desktop, escolha da 1ª chave Anthropic via setCredential, desktop pareado); o do navegador (`/api/config`) ficou como prova do caminho web, com título ajustado.
+- src/components/keys/KeyRow.analytics.test.ts: apagados 2 casos (chave Boat recusada "pela ponte do desktop"; chave xAI "pelo cofre do desktop"), só montavam setCredential.
+- src/components/SecretRequestCard.test.ts: apagado 1 caso ("desktop pareado a outro computador envia a chave ao servidor dele"), dependia da cláusula remoteClient de `desktopStore`; o resto (setCredential) ficou intocado porque `desktopStore` continua usado por SecretRequestCard.tsx.
+- src/components/SettingsModal.serverPairing.test.ts: apagado 1 caso ("desktop que dirige outro computador não tem a página Dispositivos"), só montava `remoteClient`.
+- src/components/settings/place-switch.dom.test.ts: caso convertido; saiu a metade "desktop pareado" (remoteClient ativo).
+- src/components/settings/pages/DevicesPage.dom.test.ts: caso convertido; o link do Tailscale agora é o genérico (sem plataforma).
+- src/components/github/GithubAppCard.dom.test.ts: teste NOVO que prova o caminho web dos links (commit separado antes da retirada).
+- Intocados (passaram): use-announcements.test.ts, FirstConversationTour/GuidedTour/WelcomeFlow tests, AccessSection, SkillsSection, useBotSettingsDerived, CookieImportDialog, RoomFeedView.dom, SettingsWindow.* , OverviewPage.picture, IdentityAccount.dom, RoomHeader.test.
+- Falha prévia (também na base c44b88fa64, não é do grupo): SettingsModal.keys.dom.test.ts "lists it by name and section and lands on its row".
+
+### 7-C1a, decisões do Chefe sobre a lista única (19/12)
+Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai com o código (`800a607c98`), só o desktop local o mostrava; a chave fica para o 7-C4. (2) "Updating My Cloud…": sai (`363e86986f`); conferido com `git grep` que nenhum caminho web o mostra (o `App.tsx` já não passa `updating` ao `loadingLine`); a chave `app.loading.updating` vai ao 7-C4. (3) `remote-desktop-panel`: no 7-C1b. (4) `remote_client` do `app_snapshot`: nenhum consumidor além da doc e de um teste, então o campo sai, com `docs/analytics.md` e o mdx de analytics no mesmo commit (`3dd0da5a5c`), `analytics-docs` verde. (5) Pasta, cookies, skills de pasta, "Mostrar na pasta", exportar diagnóstico e abrir ao iniciar: saem com o desktop, nunca existiram no navegador.
+
+### 7-C1a, provas e sobras (19/12, tip `d8477480b1`, com a main `9c59928987`)
+**Provas.** `pnpm typecheck` limpo; 281 testes de `src/` que citam `ogb|remoteClient|localDesktopPage|platform` e os vizinhos dos arquivos tocados, em 3 lotes pela trava; os 40 arquivos tratados (1.032 casos) e os testes dos três commits finais; oxlint, catracas file-size/layer-import/store-read/analytics-docs, `i18n:check`. Testes novos que provam o caminho web antes de tirar a ponte: ~12 (`GithubAppCard`, `PaidPlanNotice`, `RoomWorkingFolder`, `LiveKeySetup.web`, `LiveCallSettings.removeKey`, `ImportDialog`, `ClaudeSignIn.interaction`, `DeviceSignIn.server-place`, `ChatGptPlanStatus.link`, `LocalComputerSection.confirm` e os de abrir o visor da VM e salvar template). Os 23 casos que quebravam entre grupos e ~116 casos de 38 arquivos eram testes do ramo do desktop; nenhum era bug da retirada (⌘⇧K/N segue vindo de `navigator`; o seletor de aprovação segue em `bots.trust`).
+**Falha de base.** `src/components/SettingsModal.keys.dom.test.ts` ("lands on its row, focused", Advanced false e true) falha também na `origin/main` `9c59928987` pura (conferido em worktree temporário, 2 casos); não é desta mudança.
+**Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
+**Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.
+
+## 7-B1, `scopes` e `loopback` saem do cliente (19/12, base `p7c1a` `340d64afd3`)
+**Desenho aceito pelo Chefe.** Sem campo novo no fio: o cliente já tem as permissões em `/api/identity/me`; cada leitura de `scopes`/`isOwnerOrAdmin` pergunta a permissão que a rota da tela exige. Permissão por ação nos pontos agregados; enquanto o `/me` não chega, o administrativo usa `=== true` (escondido até saber) e `!== false` só para o que todos veem; ver MAIS com perfil parcial, quando a rota já permite, fica; ver MENOS, ou mostrar o que a rota recusa, para o leitor e vai ao Chefe. Auditoria: o `before` de `session.revoke` leva a lista de permissões no lugar de `scopes` (na hora de tirar o campo do fio). `ownerOrAdmin` sai de `src/` (critério 1 da spec), menos `src/locales/*` e a leitura de `serverError.chat.ownerOrAdmin` em `ChatErrorBanner.tsx:70`, da exec-4b0 no 4b.10. Pareamento, celular e acesso (`phone-pairing`, `phone-status`, `server-access`, `access-list`, partes de celular de `devices.ts`) saem no 7-C2a; `session.ts`, `ApprovalCard`, `cloud-guest`, `team-chats` esperam o 4b.9 (#172).
+
+**Resultado.** Grupo servidor (`3a9f3d1004`): `seats.ts` perde o ramo "sessão sem e-mail = dispositivo pareado" (conta 0 assentos em vez de 1, só valia com pareamento); `CliLoginWire` sem leitor sai. `own-home` e `person-names` já estavam migrados (#166). Grupo cliente (`1449050474`): `useCan` devolve `null` até o `/me` chegar e não cai mais em `scopes`; leitores em `bots.manage`, `bots.trust`, `server.manage`, `usage.manage`, `people.manage`; o flag `admin` sai de `settings-context`/`settings-index`; `useWelcomeViewer` espera o `/me`; `team-people`, `identity-root`, `session-reuse` perdem `scopes`/`loopback`; `PeopleSection` sai (a página Pessoas só abre com `people.manage` em modo servidor, e a lista de login local já não era alcançável). Testes: 85 arquivos trocam o mock de `use-owner-or-admin` por mock parcial de `useCan`; `PeopleSection.test` apagado com o código.
+
+### 7-B1, tabela leitor→permissão (lida na main)
+# 7-B1: leitores de `scopes` / `loopback` na main (c44b88fa64)
+
+Base lida: `git show origin/main:<arquivo>`. Rotas: `server/identity/route-permissions.ts` (main), abreviado RP:linha.
+Os números de linha do pedido valem para o HEAD desta worktree (9c9266f043, 251 commits atrás da main). Na main alguns já não existem (indicado).
+
+## Fatos que valem para todas as linhas
+
+- Hoje `useOwnerOrAdmin()` = `scopes.includes("admin")` = a pessoa tem as 11 permissões administrativas (`scopesForPermissions`, shared/identity/permissions.ts). Trocar por qualquer permissão ADMINISTRATIVA nunca tira nada de quem hoje vê. Só tiraria se a escolhida fosse cotidiana (`bots.create`, `connections.own`, `webhooks.create`...). Nenhuma proposta abaixo é cotidiana.
+- Por isso a coluna "MENOS" é quase sempre "ninguém". O risco real é o oposto: um leitor que guarda controles de rotas com permissões diferentes. Se a troca usar a permissão mais fraca, o controle aparece e a rota recusa.
+- `useCan` (src/lib/use-permission.ts:15-21) só lê `me.permissions` quando `identity.status === "server"`. Antes disso cai em `useOwnerOrAdmin` (lê /api/auth/session). Ao remover o ramo, `useCan` deve devolver `null` enquanto /me não chegou. Os leitores `!== false` (ApprovalCard, FailedTurnFix, SharedQueueLine, Sidebar, TeamDialog, use-department-lead) mostram no desconhecido. Os `=== true` escondem.
+- `/api/auth/session` (server/routes/identity-me.ts:36 e server/index.ts:10852) ainda devolve `scopes`. Isso sai só depois do último leitor do cliente.
+
+## Cliente
+
+| Leitor (main) | Controla | Rota/ação chamada e permissão que a rota exige | Permissão proposta | Vê MAIS que hoje (perfil parcial) | Vê MENOS | Mostra algo que a rota recusa? | Morto? | p4b9? |
+|---|---|---|---|---|---|---|---|---|
+| ApprovalCard.tsx:261 `reviewsTeamMemory` | Botão Desfazer num cartão de memória do time | POST /api/threads/:id/undo = `base` (RP:255). Ramo `teamMemoryRequest` em index.ts:7919 não mostra checagem de permissão. Rotas de memória do time: `bots.manage` (RP:401) | `bots.manage` | só `bots.manage` passa a ver | ninguém | NÃO VERIFICADO: o ramo de undo não checa permissão na leitura que fiz; a regra real pode estar em `teamMemoryRequests.undo` | não | SIM (ApprovalCard.tsx, remove CloudGuestApprovalNote; linha 261 intacta, conflito só de vizinhança) |
+| BrowserProfilesManager.tsx:42-43 | Criar/renomear/remover perfil de navegador (Configurações) | PATCH /api/config, campo `browserProfiles`. RP:325 pede qualquer das 4 áreas. O campo pede `server.manage` (server/config-permissions.ts, `browserProfiles: SERVER`) | `server.manage` | só `server.manage` | ninguém | não | não | não |
+| ChatMoreMenu.tsx:58-59 `canSetMain` | "Definir como conversa principal" | PATCH /api/bots/:id (RP `base`), campo `mainThreadChoice`. bot-patch.ts:128 manda quem não tem `bots.manage` para `memberBotPatchViolation`; `mainThreadChoice` não está em CLIENT/EDITOR/OWNER_BOT_PATCH_FIELDS (request-auth.ts:258-330) | `bots.manage` | só `bots.manage` | ninguém | não (dono sem `bots.manage` já não vê hoje e a rota o recusa) | não | não |
+| FailedTurnFix.tsx:25 `admin` | Atalho "Abrir gastos" no erro de limite | Abre Configurações > uso: PATCH /api/config `budgets/usageCaps/billing` = `usage.manage` | `usage.manage` | só `usage.manage` | ninguém | não | não | não |
+| HandoffSuggestion.tsx:96,104 | Ao conectar, liga o app no bot (`updateBot`) | Conectar: POST /api/connectors/:slug/authorize = `connectors.manage` (RP:314). Ligar no bot: PATCH /api/bots/:id; `connectorScopes/composio/connectorTools` são campos de quem tem acesso `edit` (request-auth.ts:324-331) ou `bots.manage` | duas: `connectors.manage` para o botão Conectar; a parte do `updateBot` não é permissão, é `bot.yourAccess==="edit"` ou `bots.manage` | só `connectors.manage` | ninguém | SIM: o botão Conectar não tem guarda no cliente e a rota recusa quem não tem `connectors.manage` (já é assim hoje) | não | não |
+| PendingApproval.tsx:275,281 `canRememberCommand` | "Lembrar este comando" no cartão de aprovação | `commandRememberRefusal` → `canManageCommandAllowlist` = `may(auth,"bots.trust")` (index.ts:829-831; command-allowlist.ts:155) | `bots.trust` | só `bots.trust` | ninguém | não | não | não |
+| thread-approval.tsx:22,46 | Abre CommandAllowlistDialog | /api/bots/:id/command-allowlist/* = `bots.trust` (RP:292) | `bots.trust` | só `bots.trust` | ninguém | não | não | não |
+| SavedStepsChip.tsx:11 `canForget` | "Esquecer" passos salvos | DELETE /api/bots/:id/saved-steps/:id = `bots.manage` OU dono do bot (`ownerToo`, RP:397) | `bots.manage` | só `bots.manage` | ninguém (o dono sem permissão já não vê) | não | não | não |
+| SharedQueueLine.tsx:34-41 `mayActOn` | Parar/repetir pedido de outra pessoa na sala | interrupt / queue DELETE são `base` (RP:`/api/bots/:id/interrupt`, `queue/:id`). A recusa por remetente está em handler | tentativa: `bots.manage` | só `bots.manage` | ninguém | NÃO VERIFICADO: não achei qual permissão o handler usa para agir em pedido alheio | não | não |
+| Sidebar.tsx:926 `teamSettingsAllowed` (usos 1161,1172,1384,1481-1484) | Criar, renomear, apagar, salvar como modelo, "configurar para todos", importar departamento | criar/renomear/apagar: /api/sidebar-sections = `bots.manage` (RP:403). Salvar como modelo: /api/share/* = `bots.manage` (RP:404). Importar: POST /api/share/import = `bots.create` (RP:405). "Para todos": PUT /api/sidebar-sections/defaults = `base` + `mayManageDepartment` (`bots.manage` ou Líder, department-access.ts:134-136) | `bots.manage` (importar também exige `bots.create`) | só `bots.manage` | ninguém | importar: quem tem `bots.manage` sem `bots.create` vê (hoje igual via `canCustomizeNewBot`); a rota recusa | não | só testes (Sidebar.*.test.ts); Sidebar.tsx não |
+| SidebarTeamMenu.tsx:44 `PauseDepartment` | Pausar/retomar departamento | POST /api/paused = `server.manage` (RP:334) | `server.manage` | só `server.manage` | ninguém | não | não | não |
+| SidebarThreadRow.tsx:331 `SetMainThreadItem` | "Definir como principal" no menu da conversa | igual ChatMoreMenu: PATCH /api/bots/:id `mainThreadChoice` | `bots.manage` | só `bots.manage` | ninguém | não | `window.ogb.remoteClient` morto | não |
+| TeamDialog.tsx:37 `lead` | Escolhe a rota e filtra os bots oferecidos | lead: PUT /api/sidebar-sections/bots (`base` + `mayManageDepartment`). Não-lead: /api/sidebar-sections (`bots.manage`, RP:403) | `!useCan("bots.manage")` | quem tem `bots.manage` parcial deixa de ser tratado como lead e vê todos os bots (hoje só os `edit`) | ninguém | não | não | não |
+| settings/settings-context.ts:20,39 `admin` e `can` | `ctx.admin` alimenta settings-index.ts:55 (`browserAdmin`), :93, :286 (check-in diário = /api/config privacy = `server.manage`), OverviewPage:65/70, DataPages:29 | cada consumidor chama rota diferente | remover `admin`; cada `when` usa `ctx.can("<perm>")`. `can` perde o ramo `: admin` | depende de cada consumidor | ninguém | settings-index:93 já usa `can("people.manage")` em modo servidor. DataPages:29 e OverviewPage:65/70 têm ramo `identity.status !== "server"`, morto | SIM, ramos de modo local | não |
+| lib/place-view.ts:102-104 `role` | `role:"user"` esconde ações e põe "Peça a um Admin" (packages/phone-protocol/src/place-view.ts:278-284) | 11 ações em `ADMIN_ONLY` (choose-model, open-tools, sign-in, see-plan, manage-computers, open-my-cloud, add-boat-key, turn-on-browser, open-team-map, open-vm-settings, change-routine), cada uma abre uma tela com permissão própria (providers/usage/bots.trust/bots.manage...). Mapa por ação NÃO VERIFICADO | por ação, não uma só. Uma permissão única mostraria ação que a rota recusa | sim | ninguém | SIM se usar uma permissão única | `source` "auto-pin"/Cloud: parte morta | não (packages/phone-protocol/src/place-view.ts é diferente do arquivo da p4b9) |
+| lib/use-department-lead.ts:11-23 | Quem gerencia/abre departamento | server/department-access.ts:87-89,134-136 usa `may(auth,"bots.manage")` | `bots.manage` (+ Líder da lista) | só `bots.manage` | ninguém | não | não | não |
+| lib/use-permission.ts:15-21 (fallback) | `useCan` cai em `useOwnerOrAdmin` | n/a | apagar o ramo; devolver `null` até /me chegar | n/a | ninguém | n/a | SIM: `useOwnerOrAdmin` inteiro (inclui `remoteClient.active`, :14-19) | não |
+| lib/phone-pairing.ts:48,56 | "Conectar celular" | /api/auth/pair, /api/pair, /api/auth/pairing/*: `off` (RP:410-412) | nenhuma | n/a | n/a | SIM, se ficar: oferece pareamento que a rota recusa | SIM (conceito de pareamento saiu; consumidores App.tsx, HelperSetup, SidebarPhoneButton, SidebarProfileMenu, WidgetMessage, DevicesPage) | não |
+| settings/phone-status.ts:27 | Estado "celular" no menu do perfil | /api/phones/* `off` (RP:422) | nenhuma | n/a | n/a | SIM, se ficar | SIM | não |
+| lib/server-access.ts:12-17,22-33 | `canPairDevices`, `pairingBlockedReason`, `usePairAccess` | /api/config `membership.pairingCodes` (local) | nenhuma | n/a | n/a | SIM | SIM (usado em PeopleSection, SignInAccessCard, PhoneSections, DevicesPage) | não |
+| lib/use-devices.ts:56,64-68 `admin` | Página Dispositivos: celulares, sessões, computadores dos bots | /api/phones off (RP:422); /api/shared-computers off (RP:418); /api/auth/sessions = `server.manage` (RP:368); /api/computers/bots = `bots.trust` (RP:293) | sessões: `server.manage`. computadores dos bots: `bots.trust`. Celulares e lent: remover | só `server.manage` / só `bots.trust` | ninguém | SIM se juntar numa permissão | celulares e lent mortos | não |
+| BrowserPanel.tsx:546 (pedido: :547) | Botão "Instalar o navegador" | POST /api/browser-engine/install = `server.manage` (RP:348). Faz fetch próprio de /api/auth/session e lê `scopes` | `server.manage` via `useCan` (apagar o fetch) | só `server.manage` | ninguém | não | não | não |
+| PeopleSection.tsx:79 | Rótulo admin/membro na lista de pessoas por sessões | a seção usa listas de login `config.signIn` e /api/auth/sessions (`server.manage`); em servidor, pessoas são /api/identity/people (`people.manage`, RP:78) | nenhuma (apagar `peopleFromSessions` e a seção local) | n/a | n/a | NÃO VERIFICADO: DataPages.tsx:39 monta `<PeopleSection/>` sem checar identidade; pode aparecer em modo servidor | provável: lista de login local | não |
+| lib/access-list.ts:49,54 | `chatOnly` de sessões e pareamentos | /api/auth/pairings (pareamento, `off`) | nenhuma | n/a | n/a | n/a | SIM (AccessList.tsx e pareamento) | não |
+| lib/devices.ts:256,355 | `access: full/chat` e filtro de sessões | /api/auth/sessions = `server.manage` | nenhuma: "acesso total/só chat" é do pareamento | n/a | n/a | n/a | SIM (também `fromPhone`, `fromPhoneApp`, `lent`) | não |
+| lib/onboarding.ts:44 `canSave` | Quem vê a boas-vindas | salvar: PATCH /api/config `onboarding` = `server.manage` (config-permissions.ts) | `server.manage`. `welcomeViewer(session)` não é hook: precisa receber `me.permissions` | só `server.manage` | ninguém | não | `hosted`, `cloudHome`, `teamRole`: restos de Cloud | não |
+| state/team-chats.ts:95 | linha do HEAD | na main o arquivo tem 91 linhas e já não lê `scopes` (`useTeamChats` fixa `member:true`) | n/a | n/a | n/a | n/a | restos de comentário | SIM (p4b9 mexe em team-chats.ts: remove `openedThreads`). Não tocar |
+| state/team-people.ts:147-151 `adminOf` | `team.admin` (mayRename, offersChief, ...) | em modo servidor já usa `!serverDenies("bots.manage")`. A linha 150 é o ramo local | `bots.manage`; apagar a linha 150 | n/a (já migrado) | ninguém | não | ramo local morto | não |
+| main.tsx:100 | linha do HEAD | na main o arquivo tem 79 linhas. :56-59 só testa `kind === "unauthenticated"` e não decide permissão | n/a | n/a | n/a | n/a | ramo `loopback` fica em identity-root.tsx:57 e lib/session.ts | session.ts: SIM |
+| lib/session.ts:27,28,77 e use-owner-or-admin.ts | `profileForSession` usa `scopes.includes("admin")` (:28). `isOwnerOrAdmin` trata `loopback` como dono (:77) | n/a | `profileForSession` usa `server.manage`; apagar `isOwnerOrAdmin` e o tipo `loopback` | n/a | ninguém | n/a | SIM, `kind:"loopback"` (também em identity-root.tsx:57, session-reuse.ts:39, cloud-guest.ts:49, devices-preview.tsx:193) | SIM (session.ts) |
+
+## Servidor
+
+| Leitor (main) | Controla | Rota/permissão | Proposta | MAIS | MENOS | Recusa? | Morto? | p4b9? |
+|---|---|---|---|---|---|---|---|---|
+| host/person-names.ts:35-36 `seedFromPairing` | Nome do aparelho pareado vira nome da pessoa | pareamento (`off`) | apagar a função | n/a | n/a | n/a | SIM (pareamento) | SIM, a p4b9 já apaga |
+| own-home.ts:30 e :40 | `ownServerOwner`, `selfHostedPersonName` | n/a | `may(auth,"server.manage")` | só `server.manage` conta como dono | ninguém | n/a | `!session.token && scopes` (dispositivo sem endereço) morto | NÃO migrado na main, ao contrário do esperado: a main ainda tem `auth.scopes.includes("admin")` nas linhas 30 e 40. Quem migra é a p4b9 (own-home.ts no diff). Não repetir no 7-B1 |
+| routes/seats.ts:7,24 | Conta de assentos: sessões sem e-mail = "pareado" = 1 pessoa | GET /api/seats = `usage.manage` (RP:324) | apagar o ramo `paired`/`ownerKnown` e o `scopes?` | n/a | n/a | n/a | SIM (dispositivo sem endereço) | não |
+| index.ts:817-818 `cloudOwnerDevice` | Prova de dono para Mac emprestado/memória/recall (`ownerPerson`, index.ts:2348) | n/a (interno) | pessoa com `server.manage` (principal da sessão) | só `server.manage` | ninguém | n/a | Mac emprestado: conceito de Cloud | SIM, a p4b9 remove `cloudOwnerPerson/Device`. Não tocar |
+| index.ts:1086 (auditoria `session.revoke`) | Grava `scopes` da sessão revogada em `before` | /api/admin-activity = `audit.view` | gravar `permissions` da sessão em vez de `scopes`, ou omitir | n/a | n/a | n/a | não | não (p4b9 toca index.ts em outras linhas) |
+| request-auth.ts:23,437,499,510 | tipo `RequestAuth.scopes`; `scopeRefusal` com `lacksScope admin` para `session.installation`; `installation ? ["client"]` | n/a | remover `scopes` do tipo quando o último leitor sair. `installation` e `dmzbotMayReach` são do app desktop | n/a | n/a | n/a | `installation` provavelmente morto (sem desktop) | não |
+| routes/identity-me.ts:36 | `scopes: auth.scopes` em GET /api/auth/session | `base` (RP) | remover o campo por último | n/a | n/a | n/a | n/a | não |
+
+## PARAR: vê MENOS ou vê o que a rota recusa
+
+Nenhum leitor faz alguém ver MENOS: todas as permissões propostas são administrativas, e o perfil Admin tem as 11. Os pontos abaixo são os que travam o 7-B1.
+
+1. **own-home.ts NÃO está migrado na main** (linhas 30 e 40 ainda leem `scopes`). Só a p4b9 troca para `may(auth,"server.manage")`. O 7-B1 não pode tocar own-home.ts, person-names.ts, index.ts:818 nem session.ts/team-chats.ts/ApprovalCard.tsx sem antes decidir a ordem de merge com a p4b9.
+2. **place-view `role`** (src/lib/place-view.ts:104): um único `role` guarda 11 ações com permissões distintas. Uma permissão só mostraria ação que a rota recusa. Falta o mapa por ação (NÃO VERIFICADO).
+3. **use-devices `admin`** (:56): junta /api/auth/sessions (`server.manage`), /api/computers/bots (`bots.trust`), /api/phones e /api/shared-computers (`off`). Separar por rota.
+4. **settings-context `admin`**: alimenta telas com rotas diferentes. Trocar cada consumidor por `ctx.can("<perm>")`; não criar uma `admin` nova.
+5. **HandoffSuggestion**: o botão Conectar não tem guarda e a rota pede `connectors.manage`. A parte `updateBot` depende de acesso `edit` ao bot, não de permissão.
+6. **Sidebar `teamSettingsAllowed`**: tudo sob `bots.manage`, exceto Importar (`bots.create` na rota) e Pausar departamento (`server.manage`, já separado em SidebarTeamMenu).
+7. **Não verificado**: permissão de ApprovalCard (undo de memória do time) e SharedQueueLine (agir em pedido alheio). Ler o handler antes de fixar.
+8. **PeopleSection** é montada em DataPages.tsx:39 sem checar identidade. Pode mostrar a lista de login local em modo servidor. Confirmar, depois apagar.
+9. **Código morto a apagar junto**: pareamento (phone-pairing, phone-status, server-access, access-list, devices.ts celulares, PhoneSections, AccessList, SignInAccessCard), `useOwnerOrAdmin` com `remoteClient`, `kind:"loopback"` do cliente, `seedFromPairing`, ramo `paired` de seats.ts.
+
+### 7-B1, leitores do cliente e PARAR (grupo CL)
+# 7-B1, grupo CL: leitores do cliente
+
+Base: worktree `2026-12-14-26-p7b1-cl`. Regra do `useCan`: devolve `null` até o /api/identity/me chegar (não cai mais em `scopes`). Administrativo usa `=== true`; `!== false` só onde todos veem.
+Rotas lidas em `server/identity/route-permissions.ts` (RP), `server/config-permissions.ts` e nos handlers.
+
+| arquivo:linha (HEAD) | permissão | rota que a exige | vê MAIS (perfil parcial) | vê MENOS |
+|---|---|---|---|---|
+| components/BrowserProfilesManager.tsx (era :42) | `server.manage` | PATCH /api/config `browserProfiles` (config-permissions: SERVER) | só `server.manage` | ninguém |
+| components/ChatMoreMenu.tsx:57 | `bots.manage` | PATCH /api/bots/:id `mainThreadChoice` (bot-patch.ts: quem não tem `bots.manage` cai em `memberBotPatchViolation`) | só `bots.manage` | ninguém |
+| components/FailedTurnFix.tsx:25 | `usage.manage` | PATCH /api/config `budgets/usageCaps/billing` (USAGE) | só `usage.manage` | ninguém. Enquanto /me não chega: nem o atalho nem a frase "peça ao dono" (antes o atalho aparecia) |
+| components/HandoffSuggestion.tsx:96 | `bots.manage` (só para ligar o app no bot, `updateBot`) | PATCH /api/bots/:id | só `bots.manage` | ninguém. O botão Conectar NÃO foi guardado (ver PARAR 1) |
+| components/PendingApproval.tsx:275 | `bots.trust` | `canManageCommandAllowlist` = `may(auth,"bots.trust")` | só `bots.trust` | ninguém |
+| components/thread-approval.tsx:18 | `bots.trust` (já lido como `trusted`; saiu o `useOwnerOrAdmin` duplicado) | /api/bots/:id/command-allowlist/* (RP:292) | só `bots.trust` | ninguém |
+| components/SavedStepsChip.tsx:11 | `bots.manage` | DELETE /api/bots/:id/saved-steps/:id (`ownerToo`, RP) | só `bots.manage` | ninguém (dono sem permissão já não via) |
+| components/SharedQueueLine.tsx:40 (`mayActOn`) | `bots.manage` | `removeRefusal`/`retryRefusal`/`stopRefusal` usam `Actor.admin` = `may(auth,"bots.manage")` (server/host/run-owner.ts:27) | só `bots.manage` | ninguém. Enquanto /me não chega, o pedido alheio não aparece (antes aparecia) |
+| components/Sidebar.tsx:917 `teamSettingsAllowed` | `bots.manage` (criar, renomear, apagar, compartilhar, "para todos") e `bots.create` (Importar) | /api/sidebar-sections, /api/share/* = `bots.manage` (RP:403-404); POST /api/share/import = `bots.create` (RP:405) | só `bots.manage`; Importar só com os dois | ninguém. Sem flag novo. Enquanto /me não chega o menu administrativo some (antes `!== false` o mostrava) |
+| components/SidebarTeamMenu.tsx:44 | `server.manage` | POST /api/paused (RP:334) | só `server.manage` | ninguém |
+| components/SidebarThreadRow.tsx:331 | `bots.manage` | PATCH /api/bots/:id `mainThreadChoice` | só `bots.manage` | ninguém |
+| components/TeamDialog.tsx:37 `lead` | `bots.manage` (`=== false` = Líder sem ele) | PUT /api/sidebar-sections/bots (Líder) / /api/sidebar-sections (`bots.manage`) | quem tem `bots.manage` parcial deixa de ser tratado como Líder e vê todos os bots | ninguém |
+| lib/use-department-lead.ts:11,20 | `bots.manage` (ou Líder/lista) | server/department-access.ts:89,136 `may(auth,"bots.manage")` | só `bots.manage` | ninguém. Antes do /me: só Líder/lista (antes `!== false` abria tudo) |
+| components/settings/settings-context.ts:20,39 `admin` | removido; `can(perm)` = false até o /me | cada consumidor pergunta a sua permissão | n/a | n/a |
+| components/settings/settings-index.ts :55 `browserAdmin`, :93, :164, :266, :286 | `people.manage` (Pessoas), `server.manage` (check-in diário); atalho "activity" e entrada "activity" do modo local saem | /api/identity/people (RP:78); PATCH /api/config `privacy` (SERVER) | só quem tem a permissão | ninguém |
+| components/settings/pages/OverviewPage.tsx:63,65,70 | `server.manage` (linha do sandbox); `identity===true` (resumo de IA) | config `botSandbox` (somente leitura, "só admin") | só `server.manage` | ninguém |
+| components/settings/pages/DataPages.tsx:29 | (linha do modo local, saiu) | n/a | n/a | n/a |
+| lib/place-view.ts:102 `role` | `providers.manage`+`bots.trust`+`bots.manage`+`server.manage`+`usage.manage` TODAS (ver PARAR 2) | as 11 ações de ADMIN_ONLY (packages/phone-protocol/src/place-view.ts:278) | ninguém | ninguém (igual a hoje: 11 permissões) |
+| lib/use-devices.ts:56,64-68 `admin` | sessões: `server.manage` (RP:368); computadores dos bots: `bots.trust` (RP:293); celulares: `server.manage && !server` (morto, fica para o 7-C2a) | /api/auth/sessions, /api/computers/bots | só `server.manage` / só `bots.trust` | ninguém |
+| lib/onboarding.ts:44 + components/onboarding/welcome-viewer.ts | `server.manage` (`canSave`) | PATCH /api/config `onboarding` (SERVER) | só `server.manage` | ninguém. Enquanto /me não chega o viewer é `null` (nada da boas-vindas) |
+| components/BrowserPanel.tsx:546 | `server.manage` | POST /api/browser-engine/install (RP:348) | só `server.manage` | ninguém. Saiu o fetch próprio de /api/auth/session |
+| state/team-people.ts:147-151 `adminOf` | `bots.manage` via `!serverDenies` (como em modo servidor); ramo `scopes`/`loopback` saiu; `readSessionState` saiu das duas cargas | n/a | n/a | n/a |
+| components/PeopleSection.tsx:79 | nenhuma | n/a | n/a | n/a. Ver "Correção/defeito" abaixo |
+| lib/session-reuse.ts:39, identity/identity-root.tsx:57 | `kind:"loopback"` saiu | n/a | n/a | n/a |
+
+## Conferência pedida (PeopleSection, DataPages:39)
+PeoplePage (DataPages.tsx) já devolvia `<IdentityPeople>` em modo servidor ANTES de montar `<PeopleSection/>`; ela só aparecia fora do modo servidor. NÃO era defeito (a lista de login local não aparecia em modo servidor); por isso sem teste vermelho. Como a página "Pessoas" já só abre com `can("people.manage")` (modo servidor), a seção ficou inalcançável: SAIU `PeopleSection` (componente, `peopleFromSessions`, `PortalPeople`, `PeopleTable`, `mergePeople`, `inviteLink`) e seu teste; ficou só `CopyLink` (usado por WorkspacesSection) no mesmo arquivo.
+
+## PARAR
+1. HandoffSuggestion "Conectar" (item a). PROVADO por teste (`HandoffSuggestion.permission.dom.test.ts`): sem `connectors.manage` o clique chama POST /api/connectors/:slug/authorize, o servidor recusa (403) e a linha termina em "Couldn't connect X" com "Try again". Porém, com o app JÁ conectado (`status.connected`) o clique é útil para qualquer pessoa: liga o app no bot (se `bots.manage`) e responde o pedido de login. Esconder o botão tiraria esse caminho e deixaria o cartão só com texto sem ação (e eu não posso criar texto novo). Deixei como está: DECISÃO DO CHEFE (esconder só quando não conectado e sem `connectors.manage`, ou texto de "peça a quem conecta").
+2. place-view `role`: fica UM `role` agregado (as 5 permissões de ação exigidas, todas), não uma por ação. Fazer por ação exige mudar `packages/phone-protocol/src/place-view.ts` (`ADMIN_ONLY` decide a ação e a frase "peça a um Admin") e o mapa ação→permissão não está verificado (choose-model/open-tools/change-routine/open-team-map: `bots.manage` ou acesso `edit`; sign-in: `providers.manage`; manage-computers/open-vm-settings/start/wake: `bots.trust`; add-boat-key/turn-on-browser: `server.manage`; see-plan/open-my-cloud: `usage.manage`?). Hoje isso dá o mesmo resultado que antes (nem mais nem menos), sem flag `admin` novo. Refinar por ação é decisão/pacote do protocolo.
+3. `ChatErrorBanner.tsx:70` lê `serverError.chat.ownerOrAdmin` (e `src/locales/*`): NÃO mexi, é da exec-4b0 (4b.10).
+4. ApprovalCard.tsx:18,261 (`useOwnerOrAdmin() !== false`, undo de memória do time) FICA de fora (4b.9/#172), então `src/lib/use-owner-or-admin.ts` (+ teste) e `isOwnerOrAdmin`/`kind:"loopback"`/`scopes` em `lib/session.ts` continuam até o 4b.9. Permissão proposta para ApprovalCard: `bots.manage` (rotas de memória do time: RP:401). Handler do undo (POST /api/threads/:id/undo = `base`): o ramo `teamMemoryRequest` não checa permissão que eu tenha achado; a regra real pode estar em `teamMemoryRequests.undo` (NÃO verificado).
+5. `ApprovalCard.team-memory.test.ts` ainda mocka `use-owner-or-admin` (do 4b.9). `lib/session.ts` `profileForSession` (usa `scopes.includes("admin")`; leitores TemplateCard e SidebarProfileMenu) fica com o 4b.9: permissão sugerida `server.manage`.
+6. Fora por ordem do Chefe (7-C2a): phone-pairing, phone-status, server-access, access-list, partes de celular e "acesso total/só chat" de devices.ts (ainda leem `isOwnerOrAdmin`/`scopes`). Cruzamento: `use-devices.ts` só trocou a leitura da permissão; a linha de /api/phones (`canSeeSessions && !server`) e `/api/shared-computers` continuam, mortas, para o 7-C2a apagar.
+7. `lib/cloud-guest.ts:49` e `state/team-chats.ts` (loopback/scopes) ficam para o 4b.9.
+8. `useWelcomeViewer`: `LOCAL_VIEWER` por `window.ogb.remoteClient` (desktop) e no erro de /api/auth/session ficam; são do 7-C1b.
+9. Nomes de prop com `ownerOrAdmin` em arquivo de fora do meu grupo: nenhum (as props renomeadas eram locais).
+
+### 7-B1, leitores do servidor (grupo SV)
+# 7-B1 grupo sv: leitores de `scopes` no servidor (base 340d64afd3 + commit do sv)
+
+## Feito
+
+| Arquivo:linha | Antes | Permissão / rota | MAIS | MENOS |
+|---|---|---|---|---|
+| server/routes/seats.ts:24 (era) `session.scopes?.includes("admin")` | `ownerKnown` + ramo `paired` (sessão sem e-mail = dispositivo pareado = +1 pessoa) | nenhuma: GET /api/seats exige `usage.manage` (route-permissions) e o ramo era do pareamento (`off` em modo servidor) | ninguém | a contagem deixa de somar 1 por sessão sem endereço (só existia por pareamento) |
+| shared/cli-login.ts:10 `CliLoginWire.scopes` | interface sem nenhum leitor (git grep: só `CLI_LOGIN_PATH` é usado, por cloud-team-policy.ts) | n/a | n/a | n/a. Interface apagada; `CLI_LOGIN_PATH` fica |
+
+Já migrado no HEAD (nada a fazer): server/own-home.ts (`may(auth,"server.manage")`, sem `scopes`), server/host/person-names.ts, `selfHostedPersonName`.
+
+## Não é leitor, fica até a remoção final do campo (constroem ou repassam `scopes`)
+
+- server/app-settings/registry.ts:389-390: monta a sessão interna do app (`scopes: ["admin","client"]`); o tipo ainda exige o campo.
+- server/testing/session.ts:1,26: `scopesForPermissions(permissions)` ao montar `RequestAuth` de teste.
+- server/testing/team-inbox-fixture.ts:23,30: `scopes: ["client"]` em fixtures.
+
+## Lista final para a remoção do campo (arquivo:linha, todos servidor/fio)
+
+- server/index.ts:1058: auditoria `session.revoke` grava `scopes: session.scopes` em `before` (LEITOR; trocar por `permissions` ou omitir). Do 4b.9.
+- server/index.ts:10820: `scopes: auth.scopes` na resposta de /api/auth/session (SAÍDA no fio).
+- server/routes/identity-me.ts:41: `scopes: auth.scopes` (SAÍDA no fio, GET /api/auth/session).
+- server/request-auth.ts:23: tipo `RequestAuth.scopes`.
+- server/request-auth.ts:437: `held.scopes = again.auth.scopes` (cópia na releitura).
+- server/request-auth.ts:510: `session.installation ? ["client"] : session.scopes` (constrói `auth.scopes`; `installation` provavelmente morto sem desktop).
+- server/identity/session-record.ts:14,42,59: `scopes: Scope[]` em SessionRecord/PublicSession/IssuedSession.
+- server/identity/sessions.ts:6,25,62,87-93: `scopesOf`/`scopesForPermissions`, coluna `scopes` do INSERT, `record(...)`.
+- server/identity/db.ts:60,93: colunas `scopes TEXT NOT NULL` (sessions e tabela irmã; remoção de dado é mudança separada, AGENTS.md).
+- server/identity/script-tokens.ts:37: grava `'client'` na coluna `scopes`.
+- shared/identity/permissions.ts:45: `scopesForPermissions` (usada por sessions.ts e testing/session.ts).
+- packages/phone-protocol/src/responses.ts:63,173-174,186: tipos `scopes` e `kind:"loopback"` no fio.
+- packages/phone-protocol/src/wire.ts:432: `{ kind: "loopback" }`.
+- Leitores de verdade (decidem algo) no servidor: nenhum além do index.ts:1058 acima. Os `lacksScope` (request-auth.ts:499, bots-create.ts:109, connectors.ts:119) só montam mensagem de erro e já decidem por `may(...)`/tabela; não leem `scopes`.
+- Fora de escopo (não são de identidade, descartados): github/*, boat-sign-in, chatgpt-plan-auth, mcp-*, coordinator/job-view, host.scopes (conexões), drivers/agents-catalog.
+
+## PARAR
+
+Nenhum. Nenhum leitor do servidor faz alguém ver MENOS por permissão; a única mudança de comportamento é a contagem de assentos sem o +1 de sessão sem endereço (ramo do pareamento, que a tabela do Chefe mandava apagar).
+
+### 7-B1, prova de que os testes novos ficam vermelhos na base (19/12)
+**Método.** Worktree temporária sobre a `p7c1a` (`18293bbd39`: arquivos de produção da base) com, por cima, os 102 arquivos de teste que o 7-B1 adiciona ou altera (`git diff --diff-filter=AM`); 3 lotes pela trava, `--maxWorkers=2`. Resultado: **24 arquivos falham na base** (um deles, `SettingsModal.keys.dom.test`, é a falha de base conhecida e não conta); **78 passam** nos dois lados.
+**Vermelhos na base (23, sem a falha de base):** `src/components/PendingApproval.command-allowlist.test.ts` `src/components/ComputerPanel.lazy.test.ts` `src/components/settings/settings-index.test.ts` `src/components/onboarding/WelcomeGate.test.ts` `src/components/Sidebar.plus-menu.test.ts` `src/components/Sidebar.header-menus.test.ts` `src/components/SavedStepsChip.test.ts` `src/components/bot-panel/Conversations.dom.test.ts` `src/components/Composer.simple.test.ts` `src/lib/use-permission.dom.test.ts` `src/components/partial-profile.dom.test.ts` `src/components/SidebarTeamMenu.test.ts` `src/components/Sidebar.simple-layout.test.ts` `src/components/ChatMoreMenu.test.ts` `src/components/bot-buttons.test.ts` `src/components/FailedTurnRow.place.test.ts` `src/lib/onboarding.test.ts` `src/components/SharedQueueLine.test.ts` `src/components/PauseMenus.dom.test.ts` `src/components/HandoffSuggestion.permission.dom.test.ts` `src/components/FailedTurnRow.setting-fix.test.ts` `src/components/ComputerPanel.simple.test.ts` `src/components/AdminOnly.dom.test.ts` 
+Os que provam o comportamento pedido: `use-permission.dom` (useCan devolve `null` até o `/me`), `AdminOnly.dom`, `FailedTurnRow.place`, `SharedQueueLine`, `Sidebar.plus-menu` e `Sidebar.header-menus` (o administrativo fica escondido até o `/me` chegar), `partial-profile.dom` (perfil parcial vê o que a rota permite: vê MAIS), `HandoffSuggestion.permission.dom` (o clique sem `connectors.manage` termina em 403), `WelcomeGate` e `onboarding` (`welcomeViewer` recebe a permissão), `PendingApproval`, `SavedStepsChip`, `SidebarTeamMenu`, `ChatMoreMenu` (leitores trocados), `settings-index` (sem o flag `admin`).
+**Passam nos dois lados (78), com o motivo:** são a troca mecânica de mock de `use-owner-or-admin` por mock parcial de `useCan` (85 arquivos): provam comportamento que já existia (o controle aparece para quem pode), então "ninguém vê menos" vale sem ficar vermelho; mais `seats.test` (o caso apagado era só do pareamento) e os testes cujo único ajuste foi nome de variável (`canManageBots`, `canTrust`).
+**Decisões do Chefe (19/12).** (1) HandoffSuggestion "Conectar" fica como está: **pendência de produto**; prova: `HandoffSuggestion.permission.dom.test.ts` mostra que sem `connectors.manage` o clique chama `authorize`, leva 403 e termina em "Couldn't connect X" com "Try again"; com o app já conectado o clique liga o app no bot e responde o pedido de login. Sem texto novo neste passo. (2) `place-view` fica com o `role` que junta as 5 permissões (`providers.manage`, `bots.trust`, `bots.manage`, `server.manage`, `usage.manage`), mesmo resultado de hoje; a **permissão por ação sai da 14-26** e vira pendência no report: o mapa ação→permissão não está verificado e mexe em `packages/phone-protocol/src/place-view.ts`. (3) `scopes` no fio e a auditoria `session.revoke` (o `before` leva a lista de permissões) ficam para o passo final, depois do #172.
+
+### Lição: as prévias de `scripts/testing` ficam fora do tsconfig (19/12)
+A falha do "renderer smoke (control-dmz ui)" no #173 veio de `scripts/testing/threads-preview.tsx` importando `STAR_NOTICE`, que o 7-C1a removeu com o cartão de estrela. O `pnpm typecheck` não cobre `scripts/testing`, então a remoção passou limpa, mas o navegador falha ao carregar o módulo e a página fica vazia (10 dos 13 e2e). **Antes de apagar um export, rodar o esbuild sobre todas as prévias** (`scripts/testing/*preview*.tsx` e `src/*preview*.tsx`; `node_modules/.bin/esbuild --bundle --platform=browser --format=esm --outfile=/dev/null --log-level=error --alias:@=./src --jsx=automatic --loader:.css=empty --loader:.svg=dataurl --loader:.png=dataurl --loader:.webp=dataurl --loader:.mp3=dataurl --loader:.woff2=dataurl --external:'*?url' --external:'*?raw' <entrada>` e procurar "No matching export" e "Could not resolve"). Rodado em 19/12 sobre as 37 entradas da `p7c1a` corrigida (`9dcc1ce49b`), da `p7b1` e da `p7b1-final`: sem erro. Também: dois e2e de `control-dmz ui` rodados ao mesmo tempo disputam a porta e falham; e com a VM carregada (load average 12 a 14) o `agent-browser` estoura os 25 s de "load state" ao abrir a página, o que derruba o `ui launch` por motivo de ambiente.

@@ -13,7 +13,7 @@ vi.mock("@/state/store", async (original) => ({
   useStore: () => ({ state: fixture.state, dispatch: () => {}, refreshInstances: async () => {}, refreshModels: async () => {} }),
   api: async () => ({}),
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useTeamPeople: () => fixture.team, useCloudTeamPeople: () => fixture.team }));
 vi.mock("@/lib/companion-bridge", () => ({ pageIsThisComputer: () => true }));
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_ONBOARDING, LOCAL_VIEWER, WELCOME_VERSION, type WelcomeViewer } from "@/lib/onboarding";
 import { setLocale } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
+const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], canSave: false as boolean | null }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useState: (initial: unknown) => {
@@ -20,6 +20,7 @@ vi.mock("react", async (original) => ({
 }));
 const store = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), api: vi.fn() }));
 vi.mock("@/state/store", () => ({ api: store.api, useStore: () => ({ state: store.state, dispatch: store.dispatch }) }));
+vi.mock("@/lib/use-permission", () => ({ useCan: () => fixture.canSave }));
 vi.mock("@/lib/analytics", () => ({ emailGateDone: () => false }));
 // The gate's job is choosing; the flow itself has its own recipe.
 vi.mock("./WelcomeFlow", () => ({ WelcomeFlow: () => null }));
@@ -62,6 +63,7 @@ beforeEach(() => {
   fixture.values = [];
   fixture.index = 0;
   fixture.effects = [];
+  fixture.canSave = false;
   store.dispatch.mockReset();
   store.api.mockReset();
   store.state = { config: fresh, welcomeOpen: false, appSettingsOpen: false, appSettingsSection: "general", bots: [] };
@@ -75,15 +77,13 @@ afterEach(() => {
 });
 
 describe("who gets the welcome flow", () => {
-  it("opens the desktop flow for the desktop app's own window, exactly as before", () => {
-    vi.stubGlobal("window", LOCAL_PAGE);
+  it("opens the flow for a first run", () => {
     const { tree } = gate(LOCAL_VIEWER);
     expect(tree?.type).toBe(WelcomeFlow);
     expect(tree?.props).toMatchObject({ hosted: false });
   });
 
   it("lands in the chat with the DmzBot the first run introduced", () => {
-    vi.stubGlobal("window", LOCAL_PAGE);
     store.state = { ...store.state, bots: [{ id: "research", chiefOfStaff: true }, { id: "maus" }] };
     const { tree } = gate(LOCAL_VIEWER);
     tree!.props.onDone!("maus");
@@ -92,7 +92,6 @@ describe("who gets the welcome flow", () => {
   });
 
   it("with no choice made, lands with the Chief of Staff wherever it sits in the list, else the first bot", () => {
-    vi.stubGlobal("window", LOCAL_PAGE);
     const finish = () => gate(LOCAL_VIEWER).tree!.props.onDone!(null);
     store.state = { ...store.state, bots: [{ id: "old", hidden: true, chiefOfStaff: true }, { id: "helper" }, { id: "chief", chiefOfStaff: true }] };
     finish();
@@ -110,7 +109,6 @@ describe("who gets the welcome flow", () => {
   });
 
   it("never starts the app tour when the welcome is finished or skipped, nor after a reload", () => {
-    vi.stubGlobal("window", LOCAL_PAGE);
     store.state = { ...store.state, bots: [{ id: "first" }] };
     gate(LOCAL_VIEWER).tree!.props.onDone!(null);
     expect(store.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "toggleTour" }));
@@ -127,7 +125,6 @@ describe("who gets the welcome flow", () => {
   });
 
   it("leaves a DMZ Cloud home's first run to its engine sign-in", () => {
-    vi.stubGlobal("window", REMOTE_PAGE);
     expect(gate({ hosted: false, canSave: true, cloudHome: true }).tree).toBeNull();
   });
 
@@ -174,19 +171,8 @@ describe("who gets the welcome flow", () => {
     expect(html).toBe("");
   });
 
-  it("treats a hosted workspace opened inside the desktop app like a browser", () => {
-    vi.stubGlobal("window", REMOTE_PAGE);
-    expect(gate({ hosted: true, canSave: false }).tree?.type).toBe(SharedWorkspaceHint);
-    const admin = gate({ hosted: true, canSave: true }).tree!;
-    expect(admin.type).toBe(WelcomeFlow);
-    expect(admin.props.hosted).toBe(true);
-  });
-
-  it("shows nothing to a remote client member or while a browser's session is unknown", () => {
+  it("shows nothing while a browser's session is unknown", () => {
     expect(gate(null).tree).toBeNull();
-    vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
-    expect(gate({ hosted: true, canSave: false }).tree).toBeNull();
-    expect(gate(LOCAL_VIEWER).tree).toBeNull();
   });
 
   it("stays closed after the admin finished it", () => {
@@ -196,7 +182,6 @@ describe("who gets the welcome flow", () => {
   });
 
   it("steps aside while Settings is open on the organization sign-in it offers, and is back after", () => {
-    vi.stubGlobal("window", LOCAL_PAGE);
     store.state = { ...store.state, appSettingsOpen: true, appSettingsSection: "organization" };
     expect(gate(LOCAL_VIEWER).tree).toBeNull();
     store.state = { ...store.state, appSettingsOpen: false };
@@ -223,7 +208,7 @@ describe("useWelcomeViewer", () => {
 
   it("asks the server from a hosted page the desktop app opened, whose bridge is reduced", async () => {
     vi.stubGlobal("window", REMOTE_PAGE);
-    store.api.mockResolvedValueOnce({ kind: "session", scopes: ["client"], hosted: true });
+    store.api.mockResolvedValueOnce({ kind: "session", hosted: true });
     expect(viewer()).toBeNull();
     for (const effect of fixture.effects) effect();
     await flush();
@@ -231,13 +216,24 @@ describe("useWelcomeViewer", () => {
     expect(viewer()).toEqual({ hosted: true, canSave: false });
   });
 
-  it("asks a browser's server once and reads hosted and scope from the answer", async () => {
-    store.api.mockResolvedValueOnce({ kind: "session", scopes: ["client"], hosted: true });
+  it("asks a browser's server once, and reads hosted from the answer and what it may save from server.manage", async () => {
+    store.api.mockResolvedValueOnce({ kind: "session", hosted: true });
     expect(viewer()).toBeNull();
     for (const effect of fixture.effects) effect();
     await flush();
     expect(store.api).toHaveBeenCalledExactlyOnceWith("/api/auth/session", { timeoutMs: 10_000 });
     expect(viewer()).toEqual({ hosted: true, canSave: false });
+  });
+
+  it("is not known while the person's permissions have not come, and then follows server.manage", async () => {
+    fixture.canSave = null;
+    store.api.mockResolvedValueOnce({ kind: "session", hosted: true });
+    viewer();
+    for (const effect of fixture.effects) effect();
+    await flush();
+    expect(viewer()).toBeNull();
+    fixture.canSave = true;
+    expect(viewer()).toEqual({ hosted: true, canSave: true });
   });
 
   it("keeps today's behaviour when the answer does not come", async () => {

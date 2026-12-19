@@ -44,12 +44,17 @@ describe("the shared chat's quiet queue line", () => {
     expect(workingForLabel({ name: "mary-ann.lee@acme.test", id: "p_mary" }, "p_tom")).toBe("Working on Mary Ann Lee's request");
   });
 
-  it("lets only the asker, an admin, or anyone for a run no person asked for, stop or retry", () => {
+  it("lets only the asker, whoever manages bots, or anyone for a run no person asked for, stop or retry", () => {
     expect(mayActOn(priya, "p_priya", false)).toBe(true);
     expect(mayActOn(priya, "p_tom", false)).toBe(false);
     expect(mayActOn(priya, "p_tom", true)).toBe(true);
     expect(mayActOn(undefined, "p_tom", false)).toBe(true);
     expect(mayActOn({ name: "Slack" }, "p_tom", false)).toBe(true);
+  });
+
+  it("waits to know whether bots.manage is held before offering another person's request", () => {
+    expect(mayActOn(priya, "p_tom", null)).toBe(false);
+    expect(mayActOn(priya, "p_priya", null)).toBe(true);
   });
 
   it("says who stopped a run: their name to everyone else, you to them", () => {

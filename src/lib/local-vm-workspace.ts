@@ -211,15 +211,13 @@ export function readyLocalVmViewerUrl(raw: JsonValue): string | null {
   return value.viewer_url ?? null;
 }
 
-/** Fetches the viewer address and hands it straight to the desktop viewer window, or to a new tab on the web. Opening is
- * the only moment it exists here: no copy is kept. */
-export async function openLocalVmViewer(title: string): Promise<void> {
+/** Fetches the viewer address and hands it straight to a new tab. Opening is the only moment it exists here: no copy is
+ * kept. */
+export async function openLocalVmViewer(_title: string): Promise<void> {
   const response = await serverFetch(...computerInventoryRequest("status"));
   const url = response.ok ? readyLocalVmViewerUrl(await response.json().catch(() => null)) : null;
   if (!url) return;
-  const viewer = window.ogb?.desktopViewer;
-  if (viewer) await viewer.open(url, title, "local-vm");
-  else window.open(url, "_blank", "noopener,noreferrer");
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 /** A status answer without its viewer address, which carries the VM's VNC password in its fragment: safe for state. */

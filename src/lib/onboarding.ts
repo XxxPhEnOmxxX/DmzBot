@@ -36,12 +36,13 @@ export function spotlightsQuiet(viewer: WelcomeViewer | null): boolean {
   return viewer === null || hostedMember(viewer);
 }
 
-export function welcomeViewer(session: unknown): WelcomeViewer {
-  const record = session && typeof session === "object" ? (session as { hosted?: unknown; scopes?: unknown; cloudHome?: unknown; team?: { role?: unknown } | null }) : {};
+/** `canSave`: whether the person holds `server.manage`, the permission a settings change of the welcome takes. */
+export function welcomeViewer(session: unknown, canSave: boolean): WelcomeViewer {
+  const record = session && typeof session === "object" ? (session as { hosted?: unknown; cloudHome?: unknown; team?: { role?: unknown } | null }) : {};
   const teamRole = record.team?.role;
   return {
     hosted: record.hosted === true,
-    canSave: Array.isArray(record.scopes) ? record.scopes.includes("admin") : true,
+    canSave,
     ...(record.cloudHome === true ? { cloudHome: true } : {}),
     ...(typeof teamRole === "string" ? { teamRole } : {}),
   };

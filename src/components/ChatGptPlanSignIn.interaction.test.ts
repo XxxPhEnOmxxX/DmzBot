@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
   values: [] as unknown[], index: 0, effects: [] as (() => (() => void) | undefined)[],
-  api: vi.fn(), dispatch: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(), openExternal: vi.fn(), track: vi.fn(),
+  api: vi.fn(), dispatch: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(), opened: vi.fn(), track: vi.fn(),
 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2030-01-01T00:00:00.000Z"));
   vi.clearAllMocks();
   fixture.values = [];
-  vi.stubGlobal("window", { setTimeout, clearTimeout, ogb: { openExternal: fixture.openExternal } });
+  vi.stubGlobal("window", { setTimeout, clearTimeout, open: fixture.opened });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -56,7 +56,7 @@ it("starts only on request, opens the official page, and refreshes models after 
   click();
   await flush();
   expect(fixture.api).toHaveBeenCalledWith("/api/instances/chatgpt/auth/start", { method: "POST" });
-  expect(fixture.openExternal).toHaveBeenCalledWith(waiting.authorizationUrl);
+  expect(fixture.opened).toHaveBeenCalledWith(waiting.authorizationUrl, "_blank", "noopener,noreferrer");
   render();
   const cleanup = fixture.effects[0]!();
   await vi.advanceTimersByTimeAsync(2_000);
@@ -71,7 +71,7 @@ it("cancels the same flow and never opens an untrusted authorization URL", async
   fixture.api.mockResolvedValueOnce({ auth: { ...waiting, authorizationUrl: "https://evil.test/login" } }).mockResolvedValueOnce({});
   click();
   await flush();
-  expect(fixture.openExternal).not.toHaveBeenCalled();
+  expect(fixture.opened).not.toHaveBeenCalled();
   click();
   await flush();
   expect(fixture.api).toHaveBeenLastCalledWith("/api/instances/chatgpt/auth/cancel", { method: "POST", body: JSON.stringify({ flowId: "flow-one" }) });
@@ -99,5 +99,5 @@ it.each([undefined, "google-original"])("adds a named account, then hands its id
   expect(fixture.api).toHaveBeenCalledOnce();
   expect(fixture.dispatch).toHaveBeenCalledWith({ type: "instances", instances: accounts });
   expect(onAdded).toHaveBeenCalledWith("chatgpt-second");
-  expect(fixture.openExternal).not.toHaveBeenCalled();
+  expect(fixture.opened).not.toHaveBeenCalled();
 });

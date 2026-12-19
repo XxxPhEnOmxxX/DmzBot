@@ -228,7 +228,6 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `onboarded` | true/false | The first-run tour was finished |
 | `first_turn` | true/false | A bot has answered at least once |
 | `platform` | `desktop`, `browser` | The desktop app or a browser |
-| `remote_client` | true/false | The desktop app is connected to another server |
 
 ## Events
 

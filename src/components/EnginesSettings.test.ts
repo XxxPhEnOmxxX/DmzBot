@@ -348,12 +348,6 @@ describe("Settings → Engines → setup cards", () => {
     expect(saved).toContain("data-key-replace");
     expect(saved).not.toContain("OpenAI needs an API key");
 
-    vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
-    const remote = renderToStaticMarkup(createElement(EnginesSettings));
-    expect(remote).toContain("open Settings → AI on the computer running DmzBot");
-    expect(remote).not.toContain("data-key-row");
-
-    vi.stubGlobal("window", {});
     fixture.instances = [{ ...openai({ state: "available", authenticated: true, version: null }), managed: { organizationId: "org", organizationName: "Acme" } }];
     expect(renderToStaticMarkup(createElement(EnginesSettings))).not.toContain("data-key-row");
     fixture.config = undefined;

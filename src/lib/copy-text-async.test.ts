@@ -5,6 +5,15 @@ class DeferredClipboardItem {
   constructor(readonly data: Record<string, Promise<Blob>>) {}
 }
 
+/** A page whose last way to copy is the classic select-then-copy: the textarea's text is what execCommand "copy" takes. */
+function legacyPage() {
+  const copied: string[] = [];
+  const area = { value: "", style: {}, setAttribute() {}, select() {}, setSelectionRange() {}, remove() {} };
+  const exec = vi.fn(() => { copied.push(area.value); return true; });
+  vi.stubGlobal("document", { body: { appendChild() {} }, activeElement: null, createElement: () => area, execCommand: exec });
+  return { exec, copied };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -41,27 +50,25 @@ describe("copying a conversation whose earlier messages are still loading", () =
     expect(writeText).toHaveBeenCalledWith("Full conversation");
   });
 
-  it("uses the existing desktop fallback after the history has loaded", async () => {
-    const bridge = vi.fn(async () => true);
+  it("uses the classic copy after the history has loaded when the page has no clipboard", async () => {
+    const page = legacyPage();
     vi.stubGlobal("navigator", {});
-    vi.stubGlobal("window", { ogb: { copyText: bridge } });
     expect(await copyText(Promise.resolve("Full conversation"))).toBe("copied");
-    expect(bridge).toHaveBeenCalledWith("Full conversation");
+    expect(page.copied).toEqual(["Full conversation"]);
   });
 
   it("does not replace the clipboard with a partial transcript when loading fails", async () => {
     const content = Promise.withResolvers<string>();
     const write = vi.fn(async ([item]: DeferredClipboardItem[]) => { await item!.data["text/plain"]; });
     const writeText = vi.fn();
-    const bridge = vi.fn();
+    const page = legacyPage();
     vi.stubGlobal("ClipboardItem", DeferredClipboardItem);
     vi.stubGlobal("navigator", { clipboard: { write, writeText } });
-    vi.stubGlobal("window", { ogb: { copyText: bridge } });
     const result = copyText(content.promise);
     content.reject(new Error("History could not load"));
     expect(await result).toBe("failed");
     expect(writeText).not.toHaveBeenCalled();
-    expect(bridge).not.toHaveBeenCalled();
+    expect(page.exec).not.toHaveBeenCalled();
   });
 
   it("does not write an empty result", async () => {
@@ -76,36 +83,34 @@ describe("copying a conversation whose earlier messages are still loading", () =
   it("bounds an unsettled clipboard write after the requested history becomes available", async () => {
     vi.useFakeTimers();
     const content = Promise.withResolvers<string>();
-    const bridge = vi.fn(async () => true);
+    const page = legacyPage();
     const write = vi.fn(() => new Promise(() => {}));
     const writeText = vi.fn(() => new Promise(() => {}));
     vi.stubGlobal("ClipboardItem", DeferredClipboardItem);
     vi.stubGlobal("navigator", { clipboard: { write, writeText } });
-    vi.stubGlobal("window", { ogb: { copyText: bridge } });
     const result = copyText(content.promise);
     await vi.advanceTimersByTimeAsync(WEB_WRITE_TIMEOUT_MS * 2);
-    expect(bridge).not.toHaveBeenCalled();
+    expect(page.exec).not.toHaveBeenCalled();
     content.resolve("Full conversation");
     await vi.advanceTimersByTimeAsync(WEB_WRITE_TIMEOUT_MS - 1);
-    expect(bridge).not.toHaveBeenCalled();
+    expect(page.exec).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(await result).toBe("copied");
-    expect(bridge).toHaveBeenCalledWith("Full conversation");
+    expect(page.copied).toEqual(["Full conversation"]);
     expect(write).toHaveBeenCalledOnce();
     expect(writeText).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("does not start a second native write after a deferred clipboard write rejects", async () => {
-    const bridge = vi.fn(async () => true);
+  it("does not start a second clipboard write after a deferred clipboard write rejects", async () => {
+    const page = legacyPage();
     const write = vi.fn(async () => { throw new Error("Write denied"); });
     const writeText = vi.fn();
     vi.stubGlobal("ClipboardItem", DeferredClipboardItem);
     vi.stubGlobal("navigator", { clipboard: { write, writeText } });
-    vi.stubGlobal("window", { ogb: { copyText: bridge } });
     expect(await copyText(Promise.resolve("Full conversation"))).toBe("copied");
     expect(write).toHaveBeenCalledOnce();
     expect(writeText).not.toHaveBeenCalled();
-    expect(bridge).toHaveBeenCalledWith("Full conversation");
+    expect(page.copied).toEqual(["Full conversation"]);
   });
 });

@@ -8,9 +8,6 @@ import type { Permission } from "../../shared/identity/permissions";
 import { forgetIdentity } from "@/identity/use-identity";
 import { scriptFetch, settle } from "@/testing/identity-dom";
 
-const ownerOrAdmin = vi.hoisted(() => ({ value: null as boolean | null }));
-vi.mock("./use-owner-or-admin", () => ({ useOwnerOrAdmin: () => ownerOrAdmin.value }));
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -28,12 +25,11 @@ async function seen(permission: Permission, script: Parameters<typeof scriptFetc
   return values;
 }
 
-beforeEach(() => { forgetIdentity(); ownerOrAdmin.value = null; });
+beforeEach(() => { forgetIdentity(); });
 afterEach(() => { act(() => root?.unmount()); root = null; vi.unstubAllGlobals(); });
 
 describe("useCan in server mode", () => {
-  it("answers by the permissions the server gave, and asks nothing more of the scope", async () => {
-    ownerOrAdmin.value = false;
+  it("answers by the permissions the server gave", async () => {
     const me = { match: /identity\/me$/, body: meWith(["usage.manage"]) };
     expect((await seen("usage.manage", [me])).at(-1)).toBe(true);
     expect((await seen("providers.manage", [me])).at(-1)).toBe(false);
@@ -44,14 +40,13 @@ describe("useCan in server mode", () => {
     expect((await seen("webhooks.create", [{ match: /identity\/me$/, body: meWith(["webhooks.create", "bots.manage"]) }])).at(-1)).toBe(true);
   });
 
-  it("follows the scope until the first answer arrives, and then the permissions", async () => {
-    ownerOrAdmin.value = true;
+  it("is not known until /api/identity/me has answered, and then follows the permissions", async () => {
     const values = await seen("usage.manage", [{ match: /identity\/me$/, body: meWith(["providers.manage"]) }]);
-    expect(values[0]).toBe(true);
+    expect(values[0]).toBeNull();
     expect(values.at(-1)).toBe(false);
   });
-  it("is not known while the scope is not known either", async () => {
-    expect((await seen("usage.manage", [{ match: /identity\/me$/, status: 500, body: {} }]))[0]).toBeNull();
+  it("stays unknown when /me does not answer as a server", async () => {
+    expect((await seen("usage.manage", [{ match: /identity\/me$/, status: 500, body: {} }])).at(-1)).toBeNull();
   });
 });
 
@@ -87,13 +82,6 @@ describe("serverDenies, for code outside React", () => {
     scriptFetch([{ match: /identity\/me$/, status: 404, body: {} }]);
     await reloadIdentity();
     expect(serverDenies("server.manage")).toBe(false);
-  });
-});
-
-describe("useCan in the local mode", () => {
-  it.each([true, false])("is what useOwnerOrAdmin says (%s)", async (value) => {
-    ownerOrAdmin.value = value;
-    expect((await seen("providers.manage", [{ match: /identity\/me$/, status: 404, body: {} }])).at(-1)).toBe(value);
   });
 });
 

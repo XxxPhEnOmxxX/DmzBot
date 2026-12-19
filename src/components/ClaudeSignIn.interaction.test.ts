@@ -156,6 +156,19 @@ describe("away from the computer (in the app)", () => {
     expect(button("Finish sign-in")).toBeDefined();
   });
 
+  it("in a browser, the Open again link is the page's own link: its click is left to the browser", async () => {
+    await openStepOne();
+    expect(fixture.openExternal).toHaveBeenCalledTimes(1);
+    const again = container.querySelector<HTMLAnchorElement>("a[data-claude-open]")!;
+    expect(again.getAttribute("href")).toBe(waiting.authorizationUrl);
+    let leftToBrowser: boolean | null = null;
+    // Last in the bubble: reads what the page's own handler did, then keeps the test from navigating.
+    document.addEventListener("click", (event) => { leftToBrowser = !event.defaultPrevented; event.preventDefault(); }, { once: true });
+    again.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(leftToBrowser).toBe(true);
+    expect(fixture.openExternal).toHaveBeenCalledTimes(1);
+  });
+
   it("sends the code once, clears it, and never keeps it anywhere", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const onDone = vi.fn();

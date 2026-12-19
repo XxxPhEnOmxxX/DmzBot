@@ -111,7 +111,6 @@ describe("Announcements", () => {
       expect([...notes.querySelectorAll("h3")].map(heading => heading.textContent)).toEqual(["Speed", "Fixes"]);
       expect(notes.querySelector("li strong")?.textContent).toBe("Faster start.");
       expect(notes.querySelectorAll("li")).toHaveLength(3);
-      expect(row("0.1.173").querySelector("[data-release-current]")?.textContent, "the version running here").toBe("You're on this version");
       expect(latest.querySelector("[data-release-current]")).toBeNull();
     });
 

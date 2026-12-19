@@ -36,15 +36,15 @@ describe("which pages show", () => {
   const server = (over: object) => fullContext({ desktop: false, here: false, identity: true, environments: false, ...over });
   const ids = (ctx: ReturnType<typeof fullContext>) => visiblePages(ctx).map((page) => page.id);
   it("offers Security and People to an admin, in Simple too", () => {
-    expect(ids({ ...server({ admin: true }), advanced: false })).toEqual(expect.arrayContaining(["security", "people"]));
+    expect(ids({ ...server({}), advanced: false })).toEqual(expect.arrayContaining(["security", "people"]));
   });
   it("offers neither to a member", () => {
-    expect(ids(server({ admin: false }))).not.toContain("security");
-    expect(ids(server({ admin: false }))).not.toContain("people");
+    expect(ids(server({ can: () => false }))).not.toContain("security");
+    expect(ids(server({ can: () => false }))).not.toContain("people");
   });
   it("never shows Security outside the server mode", () => {
     expect(ids(fullContext())).not.toContain("security");
-    expect(ids(fullContext({ desktop: false, here: false, admin: true }))).not.toContain("security");
+    expect(ids(fullContext({ desktop: false, here: false }))).not.toContain("security");
   });
 });
 

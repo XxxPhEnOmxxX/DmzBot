@@ -15,9 +15,9 @@ const customApiOf = (api: string | undefined): CustomApi => (api === "decisions"
 
 const KEY_URL = { jev: "https://typesafe.ai", openrouter: "https://openrouter.ai/keys" } as const;
 const KEY_SLOT = {
-  jev: { credential: "jevApiKey", field: "key" },
-  openrouter: { credential: "openrouterDeciderKey", field: "openrouterKey" },
-  custom: { credential: "customDeciderKey", field: "customKey" },
+  jev: { field: "key" },
+  openrouter: { field: "openrouterKey" },
+  custom: { field: "customKey" },
 } as const;
 const COPY: Record<"jev" | "openrouter" | "custom", { master: LocaleKey; needsKey: LocaleKey; keyLabel: LocaleKey; placeholder: LocaleKey }> = {
   jev: { master: "decider.master", needsKey: "decider.masterNeedsKey", keyLabel: "decider.key.label", placeholder: "decider.key.placeholder" },
@@ -224,9 +224,7 @@ export function DecisionModelSettings() {
     setError(null);
     setVerdict(null);
     try {
-      const status = window.ogb?.setCredential
-        ? await window.ogb.setCredential(KEY_SLOT[provider].credential, draft)
-        : await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { [KEY_SLOT[provider].field]: draft } }) });
+      const status = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { [KEY_SLOT[provider].field]: draft } }) });
       applied(status);
       setValue("");
     } catch (cause) {

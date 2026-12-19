@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => {
   return {
     advanced: false,
     cloudHome: false,
-    ownerOrAdmin: true as boolean | null,
+    canManageProviders: true as boolean | null,
     values: [] as unknown[],
     index: 0,
     own: 0,
@@ -44,7 +44,7 @@ vi.mock("react", async (original) => ({
 }));
 vi.mock("./MenuMotion", () => ({ useMenuMotion: (open: boolean) => ({ shown: open, closing: false, className: "", exitProps: {} }) }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canManageProviders }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
   useStore: () => ({
@@ -164,7 +164,7 @@ beforeEach(() => {
   forgetFavoriteModelsForTest();
   fixture.advanced = false;
   fixture.cloudHome = false;
-  fixture.ownerOrAdmin = true;
+  fixture.canManageProviders = true;
   fixture.values = [];
   fixture.index = 0;
   fixture.own = 0;
@@ -243,24 +243,6 @@ describe("the model picker in Simple mode", () => {
     const used = open(bot());
     expect(group(used, "grokBuild")!.body).toEqual({ kind: "signIn" });
     expect(region(menu(used.html), "data-simple-effort-band")).toContain("Manage AI accounts");
-  });
-
-  it("keeps a signed-out provider on a paired desktop, where provider settings stay on the host", () => {
-    const localClaude: InstanceInfo = {
-      ...claude(false, [...claudeModels, { id: "ollama::qwen3", label: "qwen3 (Ollama)", custom: true }]),
-      instanceId: "claude-local", displayName: "Claude Local",
-    };
-    fixture.instances = [claude(), signedOutGrok(), localClaude];
-    window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
-    try {
-      const opened = open(bot());
-      expect(group(opened, "grokBuild")!.body).toEqual({ kind: "signIn" });
-      expect(group(opened, "claude-local")!.body).toMatchObject({ kind: "models", signInForOwn: true });
-      expect(menu(opened.html)).toContain(">Grok Build</span>");
-      expect(menu(opened.html)).not.toContain("data-simple-manage");
-    } finally {
-      delete window.ogb;
-    }
   });
 
   it("keeps a signed-out provider's local models without its own-models sign-in row", () => {
@@ -569,9 +551,9 @@ describe("the model picker in Simple mode", () => {
   });
 
   it.each([[false, true], [true, true], [true, false], [true, null], [false, false], [false, null]] as const)(
-    "keeps everyone's model and effort changes in a thread to that thread (Cloud: %s, owner status: %s)", (cloudHome, ownerOrAdmin) => {
+    "keeps everyone's model and effort changes in a thread to that thread (Cloud: %s, owner status: %s)", (cloudHome, canManageProviders) => {
     fixture.cloudHome = cloudHome;
-    fixture.ownerOrAdmin = ownerOrAdmin;
+    fixture.canManageProviders = canManageProviders;
     const opened = open(bot());
     pane(opened)!.props.onPick(instance("claude"), "claude-sonnet-5-5");
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -585,9 +567,9 @@ describe("the model picker in Simple mode", () => {
     });
   });
 
-  it.each([false, null, true])("keeps a named-variant pick in the thread whoever picks it (owner status: %s)", (ownerOrAdmin) => {
+  it.each([false, null, true])("keeps a named-variant pick in the thread whoever picks it (owner status: %s)", (canManageProviders) => {
     fixture.cloudHome = true;
-    fixture.ownerOrAdmin = ownerOrAdmin;
+    fixture.canManageProviders = canManageProviders;
     const variants = [{ id: "default", label: "Default" }, { id: "high", label: "High" }];
     fixture.instances = [{ ...claude(true, [{ id: "claude-opus-5-5", label: "Opus 5.5", variants }]), capabilities: { modelVariants: true } }];
     const row = (pane(open(bot()))!.props.thinking as { variants: ReactElement<ComponentProps<typeof ModelVariantRow>> }).variants;
@@ -599,9 +581,9 @@ describe("the model picker in Simple mode", () => {
     });
   });
 
-  it.each([true, false, null])("has no scope switch in the Advanced picker: its model and effort picks change this thread only (owner status: %s)", (ownerOrAdmin) => {
+  it.each([true, false, null])("has no scope switch in the Advanced picker: its model and effort picks change this thread only (owner status: %s)", (canManageProviders) => {
     fixture.advanced = true;
-    fixture.ownerOrAdmin = ownerOrAdmin;
+    fixture.canManageProviders = canManageProviders;
     const opened = open(bot());
     expect(pane(opened)).toBeUndefined();
     expect(opened.html).not.toContain("Only this thread");
@@ -646,8 +628,8 @@ describe("the model picker in Simple mode", () => {
     }));
   });
 
-  it.each([true, false] as const)("lets the bot panel's picker return its conversation's variant to the session setting, in that conversation only (owner: %s)", (ownerOrAdmin) => {
-    fixture.ownerOrAdmin = ownerOrAdmin;
+  it.each([true, false] as const)("lets the bot panel's picker return its conversation's variant to the session setting, in that conversation only (owner: %s)", (canManageProviders) => {
+    fixture.canManageProviders = canManageProviders;
     const variants = [{ id: "low", label: "Low" }, { id: "high", label: "High" }];
     fixture.instances = [{ ...engine("antigravity", "antigravityAgent", "Google Gemini", "subscription", [
       { id: "gemini-4-neon", label: "Gemini 4 Neon", variants },
@@ -682,9 +664,9 @@ describe("the model picker in Simple mode", () => {
     }));
   });
 
-  it.each([true, false, null] as const)("keeps the bot panel's picker, given the open thread, to that thread (owner: %s)", (ownerOrAdmin) => {
+  it.each([true, false, null] as const)("keeps the bot panel's picker, given the open thread, to that thread (owner: %s)", (canManageProviders) => {
     fixture.cloudHome = true;
-    fixture.ownerOrAdmin = ownerOrAdmin;
+    fixture.canManageProviders = canManageProviders;
     const simple = pane(open(bot(), { contained: true, thread: true }))!;
     expect(simple.props.thinking).toBeNull();
     simple.props.onPick(instance("claude"), "claude-haiku-4-5-20251001");
@@ -756,8 +738,8 @@ describe("the model picker in Simple mode", () => {
   });
 
   it.each([true, false, null] as const)(
-    "keeps the list's rule for a pick in the full picker behind Set up (owner: %s)", (ownerOrAdmin) => {
-      fixture.ownerOrAdmin = ownerOrAdmin;
+    "keeps the list's rule for a pick in the full picker behind Set up (owner: %s)", (canManageProviders) => {
+      fixture.canManageProviders = canManageProviders;
       const missing: InstanceInfo = { ...cursor, snapshot: { state: "unavailable", reason: "`cursor-agent` isn't installed" } };
       fixture.instances = [claude(), missing];
       const forBot = bot();
@@ -1115,28 +1097,6 @@ describe("every capability of the picker stays reachable", () => {
     const onMissing = open({ ...forBot, modelSelection: { instanceId: "cursor", model: "auto" } });
     expect(group(onMissing, "cursor")?.body.kind).toBe("setUp");
     expect(list(onMissing).current).toMatchObject({ meta: "Setup required", warning: true });
-  });
-
-  it.each([false, true])("on a paired desktop (Advanced: %s), still picks models but leaves provider settings to the host", (advanced) => {
-    fixture.advanced = advanced;
-    fixture.instances = rich();
-    const forBot = followed();
-    window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
-    try {
-      const html = menu(open(forBot).html);
-      expect(html).toContain("Sonnet 5.5");
-      for (const hostOnly of ["data-simple-manage", "Model providers and accounts", "data-model-add-api-keys"]) {
-        expect(html, hostOnly).not.toContain(hostOnly);
-      }
-      // Nothing follows the thinking levels, so no divider hangs under them.
-      if (!advanced) {
-        const band = region(html, "data-simple-effort-band");
-        expect(band).toContain(">X-High</button>");
-        expect(band.lastIndexOf('role="separator"')).toBeLessThan(band.indexOf(">X-High</button>"));
-      }
-    } finally {
-      delete window.ogb;
-    }
   });
 
   it("puts a starred model at the top of the Advanced list as soon as it is starred", () => {

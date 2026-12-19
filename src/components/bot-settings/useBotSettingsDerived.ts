@@ -1,4 +1,3 @@
-import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { useServerGrants } from "@/lib/use-permission";
 import { browserAvailable, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { stateForBot } from "@/lib/mascot";
@@ -70,13 +69,12 @@ export function useBotSettingsDerived(bot: Bot) {
       candidate.chiefOfStaff &&
       (candidate.section?.trim() || "") === (bot.section?.trim() || ""),
   ));
-  const { capabilities } = useDesktopCapabilities();
   const patch = (p: BotPatch) => dispatch({ type: "updateBot", botId: bot.id, patch: p });
   const activeState = stateForBot(bot);
   const engine = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
   const approvalMode = approvalModeFor(bot);
   const overHttp = useServerGrants("bots.trust");
-  const trustedModesAvailable = overHttp || Boolean(window.ogb?.approvals && capabilities.host.packaged);
+  const trustedModesAvailable = overHttp;
   const canCoordinate = engine?.capabilities?.agentsMcp === true;
   // Connected apps reach a bot through Composio's MCP or the native Email one; either lets the switch work.
   const canUseConnectedApps = engine?.capabilities?.composioMcp === true || engine?.capabilities?.emailMcp === true;
@@ -85,7 +83,7 @@ export function useBotSettingsDerived(bot: Bot) {
   const connectorGrantState: ConnectorGrantsState = connectorGrantsState(bot);
   const canUseBrowser = engine?.capabilities?.browserMcp === true;
   const desktopBrowser = browserAvailable(state.config);
-  const browserBlockedOnWindows = window.ogb?.platform === "win32" && !desktopBrowser;
+  const browserBlockedOnWindows = false;
   const browserFeature = builtInBrowserEnabled(state.config);
   const browserAllowed = bot.browser !== false;
   const browserEnabled = browserFeature && browserAllowed;
