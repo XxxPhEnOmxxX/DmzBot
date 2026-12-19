@@ -17,9 +17,8 @@ const FRESH_MS = 5 * 60_000;
 /** How long the last answer stands in when the channel cannot be read: an outage of GitHub is no reason to say nothing. */
 const STALE_MS = 24 * 60 * 60_000;
 
-/** "managed" is a hosted or Cloud server that is updated for its owner. "desktop-ssh" a server the desktop app set up
- * over ssh, whose unit sets DMZ_INSTALLED_BY: that app updates it. */
-export type InstallKind = "desktop" | "managed" | "docker" | "desktop-ssh" | "git" | "unknown";
+/** "managed" is a hosted or Cloud server that is updated for its owner. */
+export type InstallKind = "desktop" | "managed" | "docker" | "git" | "unknown";
 
 /** `stable` follows the promoted version; `newest` follows every release, as soon as it is published. */
 export type UpdateChannel = "stable" | "newest";
@@ -47,11 +46,9 @@ export function installKind(input: {
   managed: boolean;
   serverRoot: string;
   exists?: (path: string) => boolean;
-  env?: NodeJS.ProcessEnv;
 }): InstallKind {
   const exists = input.exists ?? existsSync;
   if (input.managed) return "managed";
-  if ((input.env ?? process.env).DMZ_INSTALLED_BY === "desktop-ssh") return "desktop-ssh";
   if (exists("/.dockerenv")) return "docker";
   if (exists(join(input.serverRoot, "..", ".git"))) return "git";
   return "unknown";

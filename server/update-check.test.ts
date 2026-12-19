@@ -44,19 +44,11 @@ describe("server update check", () => {
     expect(installKind({ managed: false, serverRoot: root, exists: none })).toBe("unknown");
   });
 
-  it("knows a server the desktop app set up over ssh by its unit's mark, and names no command: that app updates it", () => {
-    const npm = ["", "home", "maus", ".dmzbot-server", "current", "node_modules", "dmzbot", "dist-server"].join(sep);
-    expect(installKind({ managed: false, serverRoot: npm, exists: () => false, env: { DMZ_INSTALLED_BY: "desktop-ssh" } })).toBe("desktop-ssh");
-    expect(installKind({ managed: false, serverRoot: npm, exists: () => false, env: {} })).toBe("unknown");
-    expect(updateCommand("desktop-ssh", { version: "0.1.194", stable: true })).toBeUndefined();
-  });
-
-  it("no longer knows the rootless Podman service or a Podman Compose install: the project ships neither", () => {
+  it("knows no Podman install and no install the desktop app made over ssh: the project ships neither", () => {
     const root = ["", "app", "dist-server"].join(sep);
-    const env = { DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot" };
-    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env })).toBe("unknown");
-    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/.dockerenv", env })).toBe("docker");
-    expect(installKind({ managed: true, serverRoot: root, exists: () => false, env })).toBe("managed");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv" })).toBe("unknown");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/.dockerenv" })).toBe("docker");
+    expect(installKind({ managed: true, serverRoot: root, exists: () => false })).toBe("managed");
     expect(updateCommand("docker", { version: "0.1.170", stable: false })?.command).toBe("git pull && ./update.sh --version 0.1.170");
     expect(updateCommand("docker", { version: "0.1.170", stable: true })?.command).toBe("git pull && ./update.sh");
   });
