@@ -19,18 +19,6 @@ const newLeaseId = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), 
 
 type Request = (action: "take" | "release", controlLeaseId?: string) => Promise<TakeoverSnapshot>;
 
-const viewerLeaseKey = (botId: string) => `dmzbot.viewer-lease.${botId}`;
-/** What the app's viewer window gives back when it closes: only a hold its open's take owned, by that take's lease, else nothing,
- * so no one else's hold goes. */
-export function viewerClosedRelease(botId: string): { action: "release"; controlLeaseId: string } | null {
-  let lease: string | null = null;
-  try {
-    lease = sessionStorage.getItem(viewerLeaseKey(botId));
-    sessionStorage.removeItem(viewerLeaseKey(botId));
-  } catch { /* no storage: no record */ }
-  return lease ? { action: "release", controlLeaseId: lease } : null;
-}
-
 function releaseWhenClosed(tab: Window, release: () => void): void {
   const watch = window.setInterval(() => {
     if (!tab.closed) return;
