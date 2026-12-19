@@ -6,7 +6,7 @@ Branch: `dev/2026-12-19-01-guarda-da-pagina-do-bot` · PR: nenhum · CI: nenhum
 
 ## Estado
 
-Desenho aceito em 2026-12-19; tarefas 1 a 4 em execução. A 5 espera o 6.6 na `main`.
+Desenho aceito em 2026-12-19. Tarefas 1 a 4 feitas, com a `origin/main` (até o #158) juntada em `d3a8bc8ae8`. A 5 espera o 6.6 na `main`. [Relatório](report.md).
 
 ## Contexto e ADR
 
@@ -46,6 +46,9 @@ Repasse de mensagens nos dois sentidos, `innerHeight` = altura do quadro de fora
 
 - **F-5 (defeito atual, anterior a esta mudança):** página de pasta está quebrada no modo servidor. A página do app sai com `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, o `srcdoc` herda e ignora o `<base>`. Provado no Chrome 153 com `applyIdentityHeaders`, `createPageFiles` e `botHtmlDocument` reais (servidor de teste, não o servidor lançado): só a página e o `favicon` são pedidos; o link vai a `/page2.html` e o quadro mostra erro. Sem esses cabeçalhos (controle), os arquivos carregam e o link abre a `page2.html` por `/api/page-files/<token>/`, que responde com `sandbox allow-scripts; default-src 'none'`: só texto, sem CSS, imagem, script nem ajudante. Com a casca, os arquivos voltam a carregar e o link é barrado sem pedido. A prova da Tarefa 4 ganha um caso de página de pasta.
 
+- **F-6 (anterior a esta mudança, visto pelo subagente C, não conferido com mouse real):** no Chrome 153 headless, um clique no quadro A e depois direto no quadro B não engaja B (`engaged()` dá `[false,false]`), também com o host de `origin/main`; a página hospedeira não recebe evento de foco na passagem. O caso de engajamento da prova tem um clique fora entre os dois. O `smoke-app-frames.mjs` espera a passagem direta no Electron, e o caso equivalente do 6.6 pode falhar no Chrome.
+- **F-7:** o ajudante ouve o clique em `window` com o ouvinte acrescentado na captura, para vir depois dos da própria página (o relatório do subagente B apontou a ordem; teste vermelho e correção em `d895695655`).
+
 ## Ordem
 
 O arquivo `app-frame-sealed-ui.e2e.test.ts` é da exec-p6ci e ainda não existe em nenhuma branch. A Tarefa 5 espera o 6.6 na `main`; o PR desta mudança também (o `smoke-app-frames.mjs` do `electron-smokes` quebraria).
@@ -54,4 +57,8 @@ O arquivo `app-frame-sealed-ui.e2e.test.ts` é da exec-p6ci e ainda não existe 
 
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
-| 1 a 5 | | |
+| 1, casca | `68b0746812` | `shell.test.ts`: módulo inexistente |
+| 2, servidor e proxy (subagente A) | `262a476faa` | 5 falhas: proxy sem a casca (3), `serveStatic` sem a casca (1), e2e com a CSP padrão (1) |
+| 3, host, ajudante e miniatura (subagente B; ordem do ouvinte pelo executor) | `d895695655` | 11 falhas em host, ajudante e miniatura; depois 1 em `helper.test.ts` (ouvinte da página em `window`) |
+| 4, prova no Chrome (subagente C) | `cc2ae0c1b8` | host e miniatura de `origin/main`: 14 falhas, com `leak-href`, `-replace`, `-meta`, `-data`, `-link`, `-relative`, `-onload` e `-thumb` no sink |
+| 5 | | espera o 6.6 |
