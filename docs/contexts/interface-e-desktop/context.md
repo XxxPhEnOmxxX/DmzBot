@@ -44,7 +44,7 @@ Invariantes:
 
 - O renderer consome o contrato de capabilities e não infere suporte pela plataforma, pelo user agent ou pela presença da ponte ([CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Platform rules).
 - Páginas remotas recebem só um subconjunto de `window.ogb` (`remoteKeys` em `electron/preload.cjs`); `electron/bridge-contract.json` fixa os caminhos da ponte e `electron/preload-contract.node-test.mjs` o verifica.
-- A marca é a da MegaDmz: skins `midnight` (Marinho) e `daylight` (Marfim) em `src/lib/skins.ts`, texto em Avenir Next ou Arial sem fonte embutida, e ícones gerados de `build/brand/*.svg` por `build/brand/render.mjs`; a assinatura do web fica em `src/assets/brand/`. As regras visuais estão no [DESIGN.md](../../../DESIGN.md).
+- A marca é a da MegaDmz: skins `midnight` (Marinho) e `daylight` (Marfim) em `src/lib/skins.ts`, texto em Avenir Next ou Arial sem fonte embutida, e ícones do PWA gerados de `src/assets/brand/*.svg` por `src/assets/brand/render.mjs`, junto da assinatura do web. As regras visuais estão no [DESIGN.md](../../../DESIGN.md).
 - Existem só dois idiomas na interface: `en` (catálogo-base, fonte em `src/locales/en.json`, fallback universal) e `pt-br` (`pt-*` vai para ele). Cada tradução fica presa ao hash do inglês em `src/locales/source-hashes.json`, e `pnpm i18n:check` falha se o hash ficar defasado ([docs/localization.md](../../localization.md), [ADR 0008](../../architecture/decisions/0008-idiomas-da-interface.md)). Um terceiro idioma exige decisão nova.
 - Esconder um controle não é a proteção: o servidor recusa o mesmo pedido, e o cliente nunca recebe a conversa de outra pessoa.
 - Mudanças de interface seguem o [DESIGN.md](../../../DESIGN.md) e são conferidas em Marinho e Marfim, em largura ampla e estreita.
