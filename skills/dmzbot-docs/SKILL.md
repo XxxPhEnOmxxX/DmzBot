@@ -69,7 +69,7 @@ a hand edit races the next save.
 | Work one bot hands to another, and what wakes it | `runtime-contract.md` |
 | Teams, shared departments, incidents | `team-sharing.md`, `team-incidents.md` |
 | Self-hosting, a VPS | `self-hosting.md`, `deploy-vps.md`, `byo-vps.md` |
-| The same bots on more than one computer or a phone, an empty Inbox on a new device | `multi-device.md` |
+| The same bots on a phone or another computer: open the workspace's web link and sign in | `phone-web-app.md` |
 | Where a bot's files go, and how to get them out | `files.md`, `bot-box.md` |
 | Browser and computer control | `computer-use-integration.md`, `browser-packaging.md` |
 | Voice, images | `voice-mode.md`, `image-generation.md` |

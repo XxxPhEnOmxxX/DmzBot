@@ -1,5 +1,7 @@
 # ADR 0007 — Ipê Motion e identidade dos avatares de bot
 
+> **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): o Electron deixa de ser alvo de validação; vale a web, inclusive a móvel. O texto original fica onde é história.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -50,4 +52,4 @@ A base por família reduz duplicação. Reconstruir as partes ocultas e alinhar 
 
 ## Migração e verificação
 
-A transição é aditiva e dispensa migração em lote. Provar com dados isolados a abertura N → N-1 → N, inclusive edição alheia no perfil e nos padrões, exportação e restauração. Validar a web móvel, o Electron, o protocolo sincronizado e artefatos sem acesso à internet. Inventariar consumidores e licenças antes da retirada do motor. Preservar atribuições aplicáveis, fixtures históricas e os elementos institucionais reservados à mudança 23. Ao aceitar a ADR, atualizar os charters no mesmo conjunto de mudanças, conforme o comportamento entrar em vigor.
+A transição é aditiva e dispensa migração em lote. Provar com dados isolados a abertura N → N-1 → N, inclusive edição alheia no perfil e nos padrões, exportação e restauração. Validar a web móvel, o Electron (retirado no passo 6 da 2026-12-14-26), o protocolo sincronizado e artefatos sem acesso à internet. Inventariar consumidores e licenças antes da retirada do motor. Preservar atribuições aplicáveis, fixtures históricas e os elementos institucionais reservados à mudança 23. Ao aceitar a ADR, atualizar os charters no mesmo conjunto de mudanças, conforme o comportamento entrar em vigor.
