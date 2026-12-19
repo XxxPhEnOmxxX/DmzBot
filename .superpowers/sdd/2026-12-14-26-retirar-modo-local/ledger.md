@@ -1912,6 +1912,58 @@ Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6;
 
 **Ficam para o 6.8:** `AppNotices.test`, `DevicesPage.dom.test`, `notices.test` e `share-access.test` ainda importam `electron/desktop-prefs` e `place-reach` (os dois primeiros montam a janela do desktop com o preload real). Para o 6.9: os testes do próprio desktop que leem `electron/`.
 
+## 6.8 (19/12, branch `dev/2026-12-14-26-passo-6e`, sem o 6.6): parcial, pausado a pedido do Chefe
+
+**Feito.** `8850a3493d` (scripts e receitas), `377995a912` (catraca de imports de `electron/`), `bf21990207` (teste de tela do popover de atenção).
+
+Saíram: `deploy/e2e/ssh-install*.mjs` e `ssh-box.mjs`, `regenerate-blockmaps`, `regenerate-mac-feed`, `smoke-deb-command`, `smoke-linux-package`, `run-linux-package-smoke`, `smoke-linux-update`, `verify-{organization-settings,server-connection,startup-tray,place-inbox-rail}`, `talk-box-evidence`, `bench-launch` e `bench-launch-entry`; receitas `ssh-install.md`, `startup-tray.md`, `desktop-server-connection.md` e o trecho do app empacotado em `inbox.md`. `bench-server-start` ficou, só com o Node (usa `bench-launch-block.cjs`); `bench-server-tally` é do `bench-desktop`.
+
+**Ficam, esperando o 6.6 ou o 6.9.** O `ci.yml` chama direta ou indiretamente (`check:electron`, `package:linux:offline`, `smoke:cua-*`, `electron-smokes`, `test:electron`): `check-electron`, `bundle-updater`, `patch-*-updater`, `after-pack` (e teste), `cua-*` (e testes), `prepare-cua*`, `smoke-cua*`, `mac-thin`, `prepare-browser`, `smoke-app-{frames,permissions}`, `smoke-approval-modes`, `smoke-deb-upgrade`, `verify-linux-package`. Por acompanharem o que ainda se empacota: `linux-after-install.test.mjs` (prova `build/linux-after-install.sh`) e `generate-cua-sbom` (regenera `third_party/cua-driver`). `smoke-browser-bundle` e `build-windows-browser-vendor` seguem "a decidir".
+
+**Teste de tela.** `scripts/testing/sidebar-attention-ui.e2e.test.ts` passa com `DMZ_UI_E2E=1` (1280 px aberta e coluna de avatares, e 390 px). A largura aberta hoje é 280 (o smoke antigo esperava 320) e o popover termina com os botões do cabeçalho (9 px da borda, não 17): o teste afirma `min(288, barra - 32)` e o alinhamento com os botões. Está isento na `ui-e2e-ratchet` até o 6.6 o pôr no `ui-smoke`. O smoke antigo fica.
+
+**Falta.** (2) Tailscale do `doctor.mjs` e a catraca (`tailnet.mjs`, `tailscale-check.mjs`). (3) `DevicesPage.dom.test`, `notices.test`, `share-access.test`; `AppNotices.test` fica para depois do commit da exec-passo-7 (pedido do coordenador). (5) tabela dos smokes `skill-approval`, `approval` e `model-switch`.
+
+**Verificação.** typecheck e lint verdes; 10 arquivos de catracas, `verification-docs`, `analytics-docs`, `ci-scope` e `ci-workflow` (325 de 326; o que caiu foi a isenção do teste ainda não rastreado, verde depois do commit). `i18n:check` e `check:layers` não rodados. A rodada de todo `scripts/testing/` foi interrompida na pausa; antes disso caíram casos de instalação/atualização do `deploy/` (`update-runner`, 2; `deploy-update-podman`, 6), em arquivos que esta parte não toca e que não conferi na base.
+
+**PAUSA 19/12** (pedida pelo Chefe; o usuário troca de conta). Falta, nesta branch (`dev/2026-12-14-26-passo-6e`): no 6.8, o item 2 (Tailscale do `doctor.mjs`: fica com o PR A do passo 5), o item 3 (`DevicesPage.dom.test`, `notices.test`, `share-access.test`; `AppNotices.test` só depois do commit da exec-passo-7), o item 5 (tabela dos smokes), `i18n:check`, `check:layers` e conferir na base as falhas de `update-runner.test` e `deploy-update-podman.test`; o resto do 6.8, o 6.9 e o 6.10 esperam o 6.6. Próximo passo: item 2 do 6.8.
+
+### 6.8, item 3 (20/12): três testes sem `electron/`
+
+`DevicesPage.dom.test` e `share-access.test` usavam `placeReach` (calculado só pelo desktop); agora trazem o código de alcance como literal, o mesmo que a função devolvia (`unreachable`, `not-running`, `access-removed`, `this-machine-only`, `not-answering`; `null` com o servidor conectado), conferido rodando a função antes. Perde-se só a prova de que o desktop calcula o código certo (sai com o desktop). `notices.test`: saíram o caso "the desktop keeps What's new for its every page" e as duas afirmações `DESKTOP_NOTICES` (paridade com o registro do desktop); as afirmações sobre `NOTICES` da web ficam. `AppNotices.test` espera o commit da exec-passo-7. O `doctor.mjs` sem Tailscale e a descida de `tailnet.mjs`/`tailscale-check.mjs` na catraca ficam com o PR A do passo 5 (revertido aqui em `741b89cd5e`; junto a main quando ele entrar).
+
+### 6.8, item 5: smokes de aprovação
+
+Smokes lidos: `approval-ui-smoke`, `model-switch-ui-smoke`, `skill-approval-ui-smoke` (todos rodam o desktop com `BrowserWindow`; só as afirmações de web/servidor entram). Teste novo: `server/identity/model-switch-approval.e2e.test.ts` (3 casos, verde).
+
+| Afirmação do smoke | Teste que a cobre |
+|---|---|
+| Aviso "Full access controls tool approvals, not provider safety checks" e sem Retry | `src/components/ChatView.controls.test.ts` ("explains provider safety errors without offering an ineffective Retry") |
+| Full no compositor vale na hora, sem diálogo, só para a conversa | `ChatView.controls.test.ts` ("applies Full access from the composer at once...") |
+| Nas configurações do bot, Full vale para o bot e todas as conversas, sem diálogo; botão "Apply Full access to all threads" | `src/components/bot-settings/PermissionsSection.test.ts` ("Full access in bot settings") |
+| No servidor: Full numa conversa não move o bot; Full com `applyToAllThreads` move todas | NOVO `model-switch-approval.e2e.test.ts` ("applies Full to one thread...") |
+| PATCH de tarefa Custom com `approvalMode:"ask"`+modelo ou `resetApprovalToAsk`+modelo dá 403 sem concessão | `server/identity/custom-approval.e2e.test.ts` (`resetApprovalToAsk`, 403 do manager) + NOVO ("refuses a model switch that also leaves Custom, in either form...") para a forma `approvalMode`+modelo |
+| Troca confirmada vale só para a conversa; bot, irmãs e nível do bot ficam; nova conversa começa na última escolha | NOVO ("scopes a confirmed switch to its thread...") |
+| Diálogo "Switch model with Ask permissions?" e "Switch with Ask" despacha `resetApprovalToAsk` sem escrever antes | `src/components/ModelPicker.ai-switch.test.ts` ("asks before a thread-only switch...") |
+| Provedor deslogado fica no seletor com cartão de entrada, sem modelos de nuvem; modelo local continua | `ModelPicker.interaction.test.ts` ("keeps a signed-out Claude on the rail...", "lets a signed-out Claude run a local model...") |
+| Modelo local escolhido aparece ao reabrir | `ModelPicker.simple.test.ts` ("keeps a provider's local models after its own...", "lists a local engine's models...") |
+| Cancelar mantém modelo e nível; foco inicial em Cancel | sem cobertura, anotado (foco em Cancel: o diálogo já é coberto, mas não o foco; o "cancela sem escrever" vale pelo caso do ai-switch, que não despacha antes do clique) |
+| Geometria do seletor em 1280/1000/800/390 e do diálogo em 390; `scrollWidth <= innerWidth` | sem cobertura, anotado (layout real do navegador; mesmo caminho do `ui-smoke`/e2e de tela do 6.6) |
+| Cartão pendente de skill: Deny o responde (`answered:"deny"`), Deny com estágio ausente, reuso do nome | sem cobertura no modo servidor, anotado: lá a skill do próprio bot se aplica na hora (recibo com Desfazer, `server/index-13.test.ts`), então o cartão pendente de skill única só existe no modo local; para lotes e colegas há `skill-batch-host.test.ts` ("releases pending stages when the card is dismissed") e `teammate-skills-host.test.ts` |
+| Apagar a conversa que tem o cartão pendente: segundo cliente (SSE) volta à conversa salva, conversa salva intacta, bot mantido, envio depois | sem cobertura, anotado (exige cartão pendente + dois clientes SSE; o caso do cliente só por SSE fica para o e2e de tela do 6.6) |
+
+### 6.8, as três lacunas de navegador
+
+Fecham as três linhas "sem cobertura" da tabela do item 5. Dois testes de tela novos (`DMZ_UI_E2E=1`, modo servidor, dono do servidor; Chrome do `ensureUiBrowser`), ainda fora de `JOB_TESTS`: o 6.6 os põe no `ui-smoke` e, até lá, ficam na tabela EXEMPT de `ui-e2e-ratchet.test.ts`.
+
+- **`scripts/testing/model-switch-ui.e2e.test.ts`** (o app inteiro em `threads-preview.tsx`, não a prévia `thread-approvals.tsx`, que dependia da ponte do desktop). Um bot no Codex falso com o bot em Custom (`PATCH approvalMode:"custom"` como dono, o que o servidor permite com `bots.trust`). Afirma: o painel `[data-model-picker-content]` fica dentro da janela (left>=0, right<=largura, bottom<=altura), a lista `[data-model-list]` tem altura >= min(180, 0,3*altura)-2 e o seletor de esforço tem <=52px, em 1280x800, 1000x600, 800x480 e 390x844; ao escolher Claude Sonnet 5 abre "Switch model with Ask permissions?" com o foco em "Cancel"; Cancelar mantém Codex e Custom; em 390 o chat não rola na horizontal (`scrollWidth <= innerWidth`) e o `[role=alertdialog]` fica dentro da janela. Diferenças para o smoke: no celular o seletor não está no compositor, e sim nas configurações do bot (menu "..." do cabeçalho, linha "Model"), então os 390 abrem por aí; e lá o seletor de esforço não existe dentro do painel (a linha "Thinking" do painel é o único controle), o que o teste afirma como ausente.
+- **`scripts/testing/delete-pending-approval-ui.e2e.test.ts`** (sem navegador; só o servidor e dois fluxos SSE). O cartão pendente vem do Codex falso em `FAKE_CODEX_MODE=approval` (um bot em Ask, uma conversa salva e outra com o cartão aberto). Afirma: apagar a conversa com o cartão pendente (parada antes, porque o servidor recusa apagar conversa em andamento) a tira da lista; o fluxo que pagina as listas (`/api/events?threads=page`) recebe `thread.deleted` com o bot e a conversa; o fluxo comum, que o app abre hoje, recebe o `bot` já sem a conversa e com a salva; as mensagens da conversa salva ficam idênticas; o bot permanece e aceita uma mensagem depois.
+
+**Cartão pendente de skill única:** só existe no modo local. No servidor a skill do próprio bot se aplica na hora, com recibo e Desfazer, e quem cobre isso é `server/index-13.test.ts`; os lotes e colegas têm `skill-batch-host.test.ts`. Nada a fazer aqui.
+
+**Ficou de fora:** (a) a exclusão do teste do cartão é pela API, não pelo botão da tela (o segundo cliente é um fluxo SSE, como no pedido); a tela do primeiro cliente voltando à conversa salva não é observada. (b) O app de hoje não abre `?threads=page`, então o `thread.deleted` só chega a quem pede; por isso as duas asserções. (c) A geometria foi medida com o Codex falso (esforço presente em tela larga); outros motores mudam a linha de esforço. (d) Os testes não rodam no CI até o 6.6 os incluir.
+
+**Dependência do 6.9 (Chefe 2, 20/12):** enquanto `sidebar-attention-ui`, `model-switch-ui` e `delete-pending-approval-ui` estiverem na EXEMPT do `ui-e2e-ratchet`, eles não rodam no CI. O 6.9 só apaga `smoke-approval-modes`, os três smokes de UI de aprovação e `sidebar-attention-ui-smoke` depois de os três estarem no `ui-smoke` do `ci.yml` e no `JOB_TESTS["ui-smoke"]` do `ci-scope.mjs` (acréscimo no fim das duas listas, depois que o 6.6 entrar), com a EXEMPT esvaziada.
 ## Passo 5, PR A (deploy e npm)
 
 Branch `dev/2026-12-14-26-p5a-deploy`, saída da `origin/main` (`3727867383`), 19/12. Commits: `a5aad9e080` (Podman), `ead3eef03c` (`deploy/local` e compose da raiz), `afb8b8f7c0` (pacote npm), `53b92d2160` (comentário do `Dockerfile`), `a40761b34e` (Tailscale do doctor). Sem push e sem PR.
@@ -2215,3 +2267,7 @@ Rodada final na ponta: `vitest run scripts/` 1272 passam, 83 pulam, **8 falham**
 
 **Junção com a `main` depois do #160 e do #162 (19/12).** Conflitos: o ledger (o da `main` inteiro mais esta seção) e três arquivos de CI. Em `ci-scope.mjs` ficou o que o #162 trouxe (`compose.yaml` fora do padrão `server`) com os cortes do 6.6 por cima (sem as duas linhas de `electron/`, `index.html` em `web`); em `ci-scope.test.ts`, a lista do `WINDOWS_PATH` sem `electron-builder.yml` e sem o `dmzbot.ps1` que o #162 já tirara; em `ci-workflow.test.ts`, o piso.
 **Piso das ações fixadas por SHA: 67**, o número real, sem folga. Conta: `grep -h "uses: .*@<40 hex>" .github/workflows/*.yml | wc -l` nos 9 workflows que restam = 67 (antes: 76 nesta branch, menos os passos que o #162 tirou com os 2 workflows que removeu). Com 68 o teste falha (`expected 67 to be greater than or equal to 68`), com 67 passa.
+
+### 6.8, fechamento (20/12)
+
+Main com o #163 (6.6/6.7) juntada. Os três testes de tela (`sidebar-attention-ui`, `model-switch-ui`, `delete-pending-approval-ui`) saíram da EXEMPT e entraram no passo `ui-smoke` do `ci.yml` e em `JOB_TESTS["ui-smoke"]` (fim das duas listas, depois de `app-frame-sealed-ui`); `model-switch-approval.e2e` entrou em `RENDERER_TESTS_ELSEWHERE`. Isso libera o 6.9 a apagar `smoke-approval-modes`, os smokes de UI de aprovação e `sidebar-attention-ui-smoke` quando estes estiverem na main. `AppNotices.test` ainda importa `electron/desktop-prefs` (espera o #164 da exec-passo-7); se não entrar, vai no 6.9.
