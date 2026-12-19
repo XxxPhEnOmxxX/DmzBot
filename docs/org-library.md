@@ -1,7 +1,7 @@
 # The organization library
 
 An organization's Admin can share packages (whole teams, or skills on their
-own) with the desktops that belong to it, and with its Customers. In
+own) with the installations that belong to it, and with its Customers. In
 DmzBot they appear under **Templates → From {Organization}**, the first
 tab. One click on **Add** adds a package. There is no confirmation step,
 because the person's click is the decision. **Details** opens the same
@@ -35,7 +35,7 @@ Compared with a file:
   **Bot → Skills → From {Organization}** lists them, and **Add** there puts
   one on that bot, switched on and stamped. A team's skills that no bot
   uses are offered the same way. Offered skills are read from the release
-  file that was added. Electron removes a release file a week after the
+  file that was added. The host that downloads release files removes one a week after the
   catalog stops naming it, and then those skills are no longer offered,
   though skills already on a bot stay.
 - **Adding twice does nothing.** The install id is derived from the Admin
@@ -99,19 +99,21 @@ package that disappears from the catalog changes nothing: copies stay.
 
 ## How the catalog arrives
 
-This runtime never talks to Admin. Electron main (`electron/managed-desktop.mjs`)
-owns the Admin connection: it fetches the catalog and each release file,
-checks their SHA-256, and writes the files to
-`DATA_DIR/org-library/blobs/<sha256>.json`. It then relays the catalog over
-the private utility port:
+This runtime never talks to Admin. A parent process that owns the Admin
+connection fetches the catalog and each release file, checks their SHA-256,
+and writes the files to `DATA_DIR/org-library/blobs/<sha256>.json`. It then
+relays the catalog over a private message channel. This repository no longer
+contains such a parent (the Electron desktop app that played this role was
+removed), so on its own the server never receives a catalog; only the test
+route below feeds one. The messages the runtime understands are:
 
 ```jsonc
-// Electron main → runtime
+// parent → runtime
 { "type": "dmzbot:managed-library", "requestId": "…",
   "library": { "adminOrigin": "https://admin.example.com", "organizationId": "<uuid>",
                "organizationName": "Customer Co", "digest": "<sha256 of the catalog body>",
                "catalog": "<the raw catalog body, or the parsed object>" } }   // or library: null
-// runtime → Electron main, at once, before any other work
+// runtime → parent, at once, before any other work
 { "type": "dmzbot:managed-desktop-result", "requestId": "…", "ok": true }
 ```
 
@@ -130,7 +132,7 @@ After acknowledging, the runtime reconciles its index, handles withdrawn
 releases, and sends a full snapshot back:
 
 ```jsonc
-// runtime → Electron main, which posts it to POST /api/desktop/library/report
+// runtime → parent, which posts it to POST /api/desktop/library/report
 { "type": "dmzbot:managed-library-state", "digest": "<applied digest>",
   "packages": [ { "packageId": "<uuid>", "release": "1.3.0", "sha256": "…",
                   "state": "installed" | "failed" | "removed" | "withdrawn",
@@ -144,7 +146,7 @@ The runtime sends this snapshot at three points:
 - after each Add, whether it succeeds or fails;
 - after the person deletes the last record of an install.
 
-Debouncing, retries and the once-per-start report belong to Electron main.
+Debouncing, retries and the once-per-start report belong to the parent.
 A report lists only installs from the current organization. It never
 contains names, paths or error text.
 
@@ -155,8 +157,8 @@ contains names, paths or error text.
 | File | Written by | What |
 |---|---|---|
 | `state.json` | runtime | The index of what was added (contract §3.4), plus `kind`, `name` and `withdrawnHandled` per install, and `adding`: team Adds that have started and not finished. Mode 0600. |
-| `blobs/<sha256>.json` | Electron | Release bytes, checked on every read. |
-| `catalog.json` | Electron | The last applied catalog body. The runtime does not read it. |
+| `blobs/<sha256>.json` | the parent | Release bytes, checked on every read. |
+| `catalog.json` | the parent | The last applied catalog body. The runtime does not read it. |
 | `presets.json` | runtime (`server/presets.ts`) | Preset bots, from files and from installs here ([presets.md](presets.md)). An install's presets are listed under `presets` in `state.json`. |
 
 Preset rows in `presets.json` carry their install id too. They are how a
@@ -238,7 +240,7 @@ These routes use admin scope, like import.
 | `GET /api/org-library/skills?botId=` | Offered skills of added packages, with `added` per bot. |
 | `POST /api/org-library/skills {botId, installId, name}` | `201 {skill}`: puts one offered skill on a bot, switched on. |
 
-Fixtures have no Electron parent. For tests, `POST /api/testing/org-library
+Fixtures have no parent process. For tests, `POST /api/testing/org-library
 {library}` relays a catalog instead. The route exists only when the server
 starts with `DMZ_TEST_ORG_LIBRARY_KEY`, and the request carries that key in
 `x-dmzbot-test-org-library`. Production never sets the key.

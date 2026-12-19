@@ -1,29 +1,24 @@
-# Browser-ready desktop packages
+# The bots' browser: engine and packaging
 
-Desktop installers include the pinned `agent-browser` engine and Chromium
-Headless Shell. A fresh installation needs no separate browser download.
-This is an automation browser, not a headed Google Chrome application.
+DmzBot drives the bots' browser with the pinned `agent-browser` engine and,
+on platforms with a pin, a Chrome it downloads once (see below). This is an
+automation browser, not a headed Google Chrome application.
 Browser access is on by default, both for the workspace (Settings) and for
 each bot (its computer panel); switching either off withholds the browser,
 and bundling executables never overrides that switch.
 
-## Package layout and lookup
+## Engine lookup
 
-`pnpm package:prepare` runs `pnpm build:browser`. It downloads verified vendor
-archives and stages `dist-native/browser/PLATFORM-ARCH`, copied as
-`Resources/browser-engine` on macOS or `resources/browser-engine` elsewhere.
-Each package includes only its target architecture: macOS ARM64/x64,
-Windows x64, or Linux x64.
-
-The server receives `DMZ_RESOURCES_PATH` from Electron. It resolves an explicit
-`DMZ_AGENT_BROWSER_PATH` override first, then the complete bundled engine and
-browser, then a separately installed engine or PATH. An incomplete bundle
-fails closed with a reinstall/update message. An explicit
+The server resolves an explicit `DMZ_AGENT_BROWSER_PATH` override first, then
+a complete engine and browser bundle in `browser-engine/` under the folder
+named by `DMZ_RESOURCES_PATH` (when that variable is set), then the managed
+engine in the data directory, then a separately installed engine or PATH. An
+incomplete bundle fails closed with a reinstall/update message. An explicit
 `AGENT_BROWSER_EXECUTABLE_PATH` still overrides the browser executable.
 Profiles, cookies and downloads are user data, never packaged resources.
 
-The npm/self-hosted distribution stays small and retains its explicit browser
-installation flow. Desktop packaging does not silently enlarge the npm tarball.
+The server image and a checkout retain the explicit browser installation flow
+(`agent-browser install`, or the image's own Chrome for Testing).
 
 ## Which Chrome the bots' browser runs
 
@@ -43,8 +38,8 @@ real Chrome whenever this machine has one, chosen once per machine
    servers on x64 or arm64 today; `scripts/pin-chrome-for-testing.ts` measures
    more). A browser call made
    during the download waits up to 45 seconds, then says how far it got.
-3. A Linux desktop without Google Chrome, and a platform without a pin, keep
-   the bundled headless shell. That stays the machine's choice; it never
+3. A platform without a pin, and a Linux host that has `DMZ_RESOURCES_PATH` set but
+   no Google Chrome, keep the bundled headless shell. That stays the machine's choice; it never
    changes while the server runs.
 
 Servers and the Docker image name their browser with
@@ -87,17 +82,11 @@ page, then the four public bot-test pages, read-only.
 
 Each built-in browser lists its signed-in sites (Settings → Browser profiles,
 or a bot's Browser panel) with Sign out per site and Sign out of all. It works
-the same on desktop, a server and Cloud, for an open or a closed browser. A
+the same for an open or a closed browser. A
 shared profile can instead use **My Chrome**, the person's own running Chrome,
 for sites that refuse the automated one, such as Google sign-in. That needs
 Chrome 144+ with remote debugging on at `chrome://inspect/#remote-debugging`,
-and either the desktop app or My Cloud with a Mac or PC that lends its Chrome.
-That computer lends Chrome only by its own **Your Chrome** switch, off by
-default and dropped when lending is turned off; Chrome then travels over the
-device link, to the DevTools port the computer finds itself, and only the
-person's own conversations and routines use it. My Chrome works only on a
-personal Cloud home when connecting over the device link. Details: [the browser
-engine plan, step 5](plans/browser-engine.md) and DmzBot Cloud.
+and a DevTools address the server can reach.
 
 On a self-hosted server, add a `cdpUrl` to each My Chrome profile that needs
 its own running browser. Set it in the server’s `config.json` and restart
@@ -137,27 +126,26 @@ while they may still send messages to it: watching alone gives nothing. After
 both, pages the last turn left loading stay that bot's, with no person. A
 browser that no turn has held and nobody is driving connects nowhere.
 
-The owner can set an optional unauthenticated SOCKS5 upstream in Settings →
-Bot desktops → Built-in browser. The gate still resolves and checks every
+The owner can set an optional unauthenticated SOCKS5 upstream in the Settings
+Built-in browser row. The gate still resolves and checks every
 destination locally, then passes only a checked public IP to that proxy; local,
 private, own-service, link-local and metadata destinations are never sent
 through it. New connections use the saved proxy immediately. My Chrome keeps
 using the person's own Chrome settings. The built-in browser also follows the
 app's language setting for its Chrome locale and `Accept-Language`; an explicit
 `DMZ_BROWSER_LANG` environment value takes precedence. With no app language
-set it uses the server's `LANG`, and in the desktop app on a Mac or Windows,
-which starts without `LANG`, the computer's system language.
+set it uses the server's `LANG`.
 
-| Destination | Desktop | Self-hosted server | DmzBot Cloud |
-|---|---|---|---|
-| Public internet | yes | yes | yes |
-| DmzBot's own ports (loopback and this machine's addresses) | no | no | no |
-| Other ports on this computer | yes, by `localhost` or an address, not by a public name | only servers a bot's own processes opened (Linux), or allowed below; with "Open sites on this server" on, yes, by `localhost`, an address or a name that points at this server's own addresses, not a public name that points at loopback | only servers a bot's own processes opened |
-| Local network: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7 | yes, unless `browserEngine.egress.localNetwork` is `false` | only what `browserEngine.egress.allow` lists, or all of it with "Open sites on this server" on | no |
-| Link-local and cloud metadata (169.254/16, fe80::/10, `fd00:ec2::254`, 100.100.100.200) | no | no | no |
-| 0/8 | no | no | no |
-| 198.18.0.0/15 (benchmarking range also used by Fake-IP DNS) | treated as local network, or as this computer if it holds the address. DmzBot's own ports stay closed | no | no |
-| Multicast | no | no | no |
+| Destination | Self-hosted server | DmzBot Cloud |
+|---|---|---|
+| Public internet | yes | yes |
+| DmzBot's own ports (loopback and this machine's addresses) | no | no |
+| Other ports on this computer | only servers a bot's own processes opened (Linux), or allowed below; with "Open sites on this server" on, yes, by `localhost`, an address or a name that points at this server's own addresses, not a public name that points at loopback | only servers a bot's own processes opened |
+| Local network: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7 | only what `browserEngine.egress.allow` lists, or all of it with "Open sites on this server" on | no |
+| Link-local and cloud metadata (169.254/16, fe80::/10, `fd00:ec2::254`, 100.100.100.200) | no | no |
+| 0/8 | no | no |
+| 198.18.0.0/15 (benchmarking range also used by Fake-IP DNS) | no | no |
+| Multicast | no | no |
 
 Self-hosted and Cloud browsers refuse addresses in `198.18.0.0/15` before the gate
 consults the SOCKS5 upstream setting. If Fake-IP DNS is returning these addresses
@@ -165,10 +153,9 @@ for a public site, configure the resolver used by the DmzBot process to
 return the site's public IP addresses. For Docker installs, check DNS from
 inside the container.
 
-DmzBot's own ports are the server's and its webhook receiver's, the
-desktop client relay, the companion and its control page and gateway, the Vite
+DmzBot's own ports are the server's and its webhook receiver's, the Vite
 dev server, the Local VM viewer, every port the server process has listened
-on, the ports the desktop app reports, each gate, and agent-browser's stream
+on, each gate, and agent-browser's stream
 servers and Chrome DevTools ports. Servers add their HTTPS edge (8080),
 Caddy's admin API (2019) and the ports of fleet workspaces.
 
@@ -205,8 +192,7 @@ that passes one; the bot opens the address first.
 
 My Chrome is the person's own browser and does not go through the gate; the
 server never treats a browser as its owner (see
-[self-hosting](self-hosting.md#a-browser-signs-in)), and the companion's
-control page needs its per-launch token.
+[self-hosting](self-hosting.md#a-browser-signs-in)).
 
 ## Process hygiene
 
@@ -214,7 +200,7 @@ Each built-in browser is an agent-browser daemon and the Chrome it starts.
 agent-browser starts the daemon in a session of its own and Chrome in a
 process group of its own, so neither stops with DmzBot, and a daemon
 nothing closes keeps its Chrome for the engine's one-hour idle timeout. The
-same rules hold on the desktop, a server and Cloud:
+same rules hold on a server and on Cloud:
 
 - **Closing waits for the processes.** `close` answers before the daemon
   has exited (about 150 ms later on a Mac). A browser counts as closed once
@@ -278,7 +264,7 @@ host that passes no `--init` (a container platform), and a Chrome started
 where `/dev/shm` is under 512 MB, or missing, gets
 `--disable-dev-shm-usage`, which keeps its shared memory in `/tmp`. Both
 Docker compose files and the Podman one still set `init: true` and
-`shm_size: 512m`, as DmzBot's desktop containers do
+`shm_size: 512m`, as DmzBot's own containers do
 (`--shm-size 512m`); an init on top of the image's own is harmless. A
 server whose entrypoint was replaced, so that it is process 1 itself, says
 so in one line at start and starts itself again under the image's tini,
@@ -305,70 +291,16 @@ They are not bundled or required for normal browsing. Higher frame rates use
 more CPU and disk space; the actual distinct frames depend on page repaints.
 There is no recording control in DMZ's browser panel.
 
-## Linux sandbox
-
-Use the `.deb` on Ubuntu 24.04. Its package hooks install a narrowly scoped
-AppArmor policy for the root-owned browser executable under `/opt/DmzBot`.
-They do not disable the browser sandbox or change the global user-namespace
-restriction. See [Linux desktop](linux-desktop.md).
-
-The AppImage contains the same binaries, but cannot install a privileged
-sandbox policy. Restricted hosts may need the `.deb` rather than the AppImage.
-
 ## Release verification and updates
 
 Versions, URLs, sizes and SHA-256 digests live in
 `server/browser-bundle-release.ts`; engine pins are shared with
 `server/browser-engine-release.ts`. Every cached download is rechecked.
-Preparation inventories the entire vendor tree, including licenses. The
-`afterPack` gate rejects missing resources, changed bytes or wrong executable
-architectures before signing. macOS signing changes native bytes, so signed
-packages are subsequently checked using code signatures and runtime tests,
-not the original upstream executable hashes.
-
-Run the real browser check against an unpacked app:
-
-```sh
-node scripts/smoke-browser-bundle.mjs --resources /absolute/app/resources
-```
-
-On macOS, use `/absolute/DmzBot.app/Contents/Resources`. On Linux, run as
-an unprivileged user against the installed `.deb` at
-`/opt/DmzBot/resources`. This check creates its own empty home and local
-web page, checks automatic discovery, navigation, typing/clicking, the
-loopback command relay the server reads, pictures and types through
-(`server/browser-relay.ts`), screenshot delivery and two-bot cookie/storage
-isolation, then removes only its fixture.
-No model account or user browser profile is used. Cross-target `--check-only`
-checks layout only and is not evidence of successful browser execution.
-
-The release workflows run this check on native macOS, Windows and Linux
-runners before publishing. macOS also verifies the browser binaries are signed
-with the app's team identity. The browser is updated through a reviewed app
-release: review the new vendor target/license contents, update all platform
-pins, run preparation/tests and the native package gates, and ship promptly
-when browser security updates are needed. There is no independent automatic
-browser updater in the desktop bundle.
-
-### Windows engine
-
-Windows uses the official Vercel `agent-browser-win32-x64.exe` at the same
-version as the other platforms, pinned by size and SHA-256 in
-`server/browser-engine-release.ts`. It does not carry the handle-inheritance fix
-from [upstream PR #1781](https://github.com/vercel-labs/agent-browser/pull/1781),
-which was closed unmerged: the binary can hang when a newly started background
-browser holds the tool call's output connection open.
-
-The artifact-only **Windows browser vendor build** workflow still builds the
-pinned source and checked-in patch, retains the licenses and build provenance,
-and tests cold start plus close/reopen through the same MCP connection on
-Windows. No vendor build is shipped or downloaded. Shipping one again needs a
-place of DmzBot's own to publish it, a new revision and reviewed pins; published
-vendor bytes must not be overwritten.
-
-Each version has its own managed installation directory, so an old vendor
-download is not mistaken for the official engine. Desktop packages use their
-bundled engine. Explicit executable overrides remain user-managed.
+Chrome for Testing is pinned in `server/browser/chrome/install.ts` and re-measured by
+`scripts/pin-chrome-for-testing.ts`. The browser is updated through a reviewed
+server release: review the new vendor target/license contents, update the pins,
+run the tests and ship promptly when browser security updates are needed.
+There is no independent automatic browser updater.
 
 Complete upstream notices and provenance are in
 [`third_party/browser`](../third_party/browser/README.md). The full Google
