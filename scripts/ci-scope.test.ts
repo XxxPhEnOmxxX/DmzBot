@@ -183,7 +183,7 @@ describe("CI path scope", () => {
 
   it.each([
     ["server/index.ts"], ["shared/types.ts"], ["evals/runners/run-evals.ts"],
-    ["skills/pdf/SKILL.md"], ["Dockerfile"], ["deploy/podman/run.sh"],
+    ["skills/pdf/SKILL.md"], ["Dockerfile"], ["deploy/update.sh"],
     ...SRC_OUTSIDE_RENDERER.map((file) => [file]),
   ])("runs every check that runs the server for %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["server"], checks: checks("server") });
@@ -421,7 +421,7 @@ describe("Windows on a pull request", () => {
   });
 
   it.each([
-    "build/installer.nsh", "electron-builder.yml", "dmzbot.ps1", "scripts/build-cua-win.mjs", "electron/cua-windows-isolation.mjs",
+    "build/installer.nsh", "electron-builder.yml", "scripts/build-cua-win.mjs", "electron/cua-windows-isolation.mjs",
     "scripts/smoke-cua-win-embedded.mjs", "server/win32-paths.ts", "server/shell/windows.ts", "server/foo.win32.test.ts",
     "pnpm-lock.yaml", "pnpm-workspace.yaml", ".gitattributes", "vite.config.ts",
     "third_party/browser/agent-browser-windows-stdio.patch", ".github/workflows/ci.yml", "scripts/ci-scope.mjs",

@@ -1,7 +1,7 @@
 // Update all, on Settings → Devices: every saved server this app may update, then this app last. Each server is driven by
 // its own answers (`GET /api/updates/check`, `GET/POST /api/updates/server`) and counts as updated only once its
 // descriptor reports the `latest` that server named itself.
-import { allowedServerOrigin } from "./server-address.mjs";
+import { allowedServerOrigin } from "../shared/server-address.mjs";
 
 /** `giveUpMs`: how long a server may stay unreachable, the two hours a server itself gives a run before calling it cut off.
  * `waitMs`: how long a machine may stay busy (a chat answering, an engine in use) before it is left as it is. */

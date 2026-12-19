@@ -13,7 +13,7 @@ const fixtureFlag = "--dmz-server-connection-fixture";
 
 if (process.versions.electron && process.argv.includes(fixtureFlag)) {
   const { app, BrowserWindow, ipcMain, Menu, session } = await import("electron");
-  const { parseServerInput } = await import("../electron/server-address.mjs");
+  const { parseServerInput } = await import("../shared/server-address.mjs");
   const { withEnvironment, withActive, withoutEnvironment, workspaceSummary, workspaceMenuTemplate } = createRequire(import.meta.url)("../electron/environments.cjs");
   const [url, output, serverUrl] = process.argv.slice(process.argv.indexOf(fixtureFlag) + 1);
   app.setPath("userData", join(output, "user-data"));
