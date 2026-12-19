@@ -271,9 +271,9 @@ describe("whose GitHub sign-in a bot import uses", () => {
   const memberSession = (email: string): RequestAuth => ({
     kind: "session",
     via: "cookie",
-    scopes: ["client"],
+
     session: {
-      id: "s-1", tokenHash: "0".repeat(64), label: "Ada", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000,
+      id: "s-1", tokenHash: "0".repeat(64), label: "Ada", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000,
       email, teamRole: "member", membershipAuthority: "team",
     } as SessionRecord,
   });

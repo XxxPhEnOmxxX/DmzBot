@@ -11,9 +11,9 @@ import { createCloudTeamHost } from "./cloud-team-host.ts";
 import { createVisibilityHost } from "./visibility-host.ts";
 
 /** A person of identity.db, signed in: their key comes from their id, never from the address. */
-function signedIn(userId: string, permissions: readonly string[] = [], admin = false): RequestAuth {
+function signedIn(userId: string, permissions: readonly string[] = []): RequestAuth {
   return {
-    kind: "session", via: "cookie", scopes: admin ? ["admin", "client"] : ["client"],
+    kind: "session", via: "cookie",
     session: { id: `session-${userId}`, userId, identityPerson: true, email: `${userId}@acme.test` },
     principal: { permissions: new Set(permissions) },
   } as never;
@@ -23,8 +23,8 @@ const ana = signedIn("ana");
 const diego = signedIn("diego");
 const manager = signedIn("mia", ["bots.manage"]);
 // The 11 administrative permissions carry the admin scope (identity/sessions.ts); bots.manage is one of them.
-const everyPermission = signedIn("otto", PERMISSIONS, true);
-const adminWithoutBots = signedIn("sam", ["people.manage", "server.manage"], true);
+const everyPermission = signedIn("otto", PERMISSIONS);
+const adminWithoutBots = signedIn("sam", ["people.manage", "server.manage"]);
 
 const keyOf = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : "");
 

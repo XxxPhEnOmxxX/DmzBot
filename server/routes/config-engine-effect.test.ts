@@ -58,7 +58,7 @@ describe("which config patches can change an engine's status", () => {
 describe("saving config and the engines' status", () => {
   beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
 
-  const auth = { kind: "owner", via: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth;
+  const auth = { kind: "owner", via: "loopback", } as unknown as RequestAuth;
 
   function routes() {
     const vpsDeadlines: number[] = [], switchedBots: string[] = [];

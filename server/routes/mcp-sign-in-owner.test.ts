@@ -33,7 +33,7 @@ afterEach(async () => {
   if (dataDir) rmSync(dataDir, { recursive: true, force: true });
 });
 
-const sessionAuth = (id: string) => ({ kind: "session", via: "bearer", scopes: ["admin", "client"], session: { id, scopes: ["admin", "client"] }, principal: { permissions: new Set(["connectors.manage"]) } }) as unknown as RequestAuth;
+const sessionAuth = (id: string) => ({ kind: "session", via: "bearer", session: { id, }, principal: { permissions: new Set(["connectors.manage"]) } }) as unknown as RequestAuth;
 
 async function serve() {
   oauth = await startFakeOAuth();

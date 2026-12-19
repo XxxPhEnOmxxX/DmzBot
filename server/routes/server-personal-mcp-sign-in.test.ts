@@ -19,8 +19,8 @@ import { createTeamConnectionRoutes, MY_CONNECTIONS_PATH } from "./team-connecti
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const PUBLIC = "https://dmz.example.test";
-const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", scopes: ["client"], session: {
-  id: `s-${id}`, tokenHash: "0".repeat(64), label: id, scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
+const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", session: {
+  id: `s-${id}`, tokenHash: "0".repeat(64), label: id, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
   email: `${id}@acme.test`, userId: id, identityPerson: true,
 } });
 const ada = () => signedIn("id-ada"), bia = () => signedIn("id-bia");

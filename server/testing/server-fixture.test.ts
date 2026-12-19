@@ -23,7 +23,7 @@ function asTheServerSees(cookie: string, token: string) {
     const script = gate.scriptToken(token);
     return {
       session: session && { personId: session.principal.personId, permissions: [...session.principal.permissions] },
-      script: script && { personId: script.principal.personId, permissions: [...script.principal.permissions], scopes: script.scopes },
+      script: script && { personId: script.principal.personId, permissions: [...script.principal.permissions] },
     };
   } finally {
     db.close();
@@ -50,7 +50,6 @@ describe("seedIdentity", () => {
     expect(seen.session?.permissions.some(isAdministrative)).toBe(true);
     expect(seen.script?.permissions.length).toBeGreaterThan(0);
     expect(seen.script?.permissions.filter(isAdministrative)).toEqual([]);
-    expect(seen.script?.scopes).toEqual(["client"]);
   });
 });
 

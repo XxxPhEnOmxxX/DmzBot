@@ -179,7 +179,7 @@ describe("GET /api/computers/bots", () => {
   it("shows a person only the bots and chats they can see", async () => {
     const bots = [bot("mine", { computer: "vm" }, [{ surface: "local" }]), bot("theirs", { computer: "cloud" })];
     const { deps } = fixture(bots, { visibleFor: (auth) => ({ bot: (id) => auth.kind === "session" && auth.principal?.profile.kind === "owner" || id === "mine", thread: () => auth.kind === "session" && auth.principal?.profile.kind === "owner" }) });
-    const member = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s" } } as unknown as RequestAuth;
+    const member = { kind: "session", via: "bearer", session: { id: "s" } } as unknown as RequestAuth;
     const { sent } = await call(createBotComputersRoute(deps), member);
     expect(sent[0]!.body.rows).toEqual([expect.objectContaining({ botId: "mine", kind: "vm" })]);
     expect((await call(createBotComputersRoute(deps))).sent[0]!.body.rows.map((row) => row.threadId ?? row.botId)).toEqual(["mine", "mine-t0", "theirs"]);

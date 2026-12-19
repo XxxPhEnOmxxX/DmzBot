@@ -11,7 +11,7 @@ import { createCloudTeamHost } from "./cloud-team-host.ts";
 import { hiddenThreadRefusal, NO_SUCH_CONVERSATION } from "./team-private.ts";
 import { createVisibilityHost } from "./visibility-host.ts";
 
-const session = (userId: string) => ({ kind: "session", via: "cookie", scopes: ["client"], session: { id: userId, userId, identityPerson: true, email: `${userId}@acme.test` }, principal: { permissions: new Set() } }) as never;
+const session = (userId: string) => ({ kind: "session", via: "cookie", session: { id: userId, userId, identityPerson: true, email: `${userId}@acme.test` }, principal: { permissions: new Set() } }) as never;
 const key = (userId: string) => personKey({ id: "", userId, identityPerson: true });
 
 /** What Diego's request is refused with, when the bot's selected conversation is Ana's private one. */

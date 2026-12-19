@@ -6,7 +6,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createLimitResumeAccess } from "./limit-resume-access.ts";
 
 const session = (email: string, permissions: string[] = []) =>
-  ({ kind: "session", principal: { permissions: new Set(permissions) }, session: { email }, scopes: [] }) as unknown as RequestAuth & { kind: "session" };
+  ({ kind: "session", principal: { permissions: new Set(permissions) }, session: { email } }) as unknown as RequestAuth & { kind: "session" };
 const ana = session("ana@example.test"), bia = session("bia@example.test"), owner = session("owner@example.test");
 const admin = session("admin@example.test", ["providers.manage"]);
 const keyOf = (auth: RequestAuth & { kind: "session" }) => personKey(auth.session);

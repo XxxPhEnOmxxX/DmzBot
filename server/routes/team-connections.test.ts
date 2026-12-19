@@ -27,8 +27,8 @@ function setup() {
     host: { team: { id: "team-acme-1", name: "Acme" }, people, personMcp: () => ["mail"], ownTargets: (_name: string, url: string) => ({ signIn: url, key: url }) } as unknown as TeamConnectionsHost,
     composio: {} as TeamConnectionRouteDeps["composio"], publicOrigin: null,
   });
-  const auth: RequestAuth = { kind: "session", via: "bearer", scopes: ["client"], session: {
-    id: "s-ada", tokenHash: "0".repeat(64), label: "Desktop", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000,
+  const auth: RequestAuth = { kind: "session", via: "bearer", session: {
+    id: "s-ada", tokenHash: "0".repeat(64), label: "Desktop", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000,
     email: EMAIL, teamRole: "member", membershipAuthority: "team",
   } };
   const save = async (body: Record<string, unknown>, duringBodyRead = () => {}) => {

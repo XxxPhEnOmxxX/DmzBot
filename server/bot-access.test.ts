@@ -185,8 +185,8 @@ describe("what a request needs", () => {
     const bot = { id: "pay", threadId: "t-pay", visibility: { people: [BOB] }, access: { everyone: "none" as const, people: { [BOB]: "view" as const } } };
     const visible = new VisibleSet([bot], [], { kind: "member", email: BOB }, undefined, { of: () => undefined, person: null });
     const auth: RequestAuth = {
-      kind: "session", via: "bearer", scopes: ["client"],
-      session: { id: "bob", email: BOB, tokenHash: "0".repeat(64), label: "Bob", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: 1 },
+      kind: "session", via: "bearer",
+      session: { id: "bob", email: BOB, tokenHash: "0".repeat(64), label: "Bob", createdAt: 0, lastSeenAt: 0, expiresAt: 1 },
     };
     const gate = createBotAccessGate({
       botName: () => "Payroll", roomBots: () => undefined, threadOwner: () => ({ bot: "pay" }),

@@ -3,7 +3,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import { effectivePermissions, scopesForPermissions, type Permission } from "../../shared/identity/permissions.ts";
+import { effectivePermissions, type Permission } from "../../shared/identity/permissions.ts";
 import type { SessionEndCode, SessionEndReason } from "../../shared/session-end.ts";
 import type { IdentityGate } from "../request-auth.ts";
 import type { SessionRecord } from "./session-record.ts";
@@ -20,9 +20,6 @@ const RENEW_EVERY_MS = 60_000;
 
 const TICKET_TTL_MS = 60_000;
 const TICKETS_PER_SESSION = 5;
-
-/** `admin` only with every administrative permission, as the profile stands now. */
-const scopesOf = (db: DatabaseSync, profileId: string | null) => scopesForPermissions(profileId ? getProfile(db, profileId)?.permissions ?? new Set() : new Set());
 
 /** Who is calling and what they may do, as their profile stands at this request. A token holds the intersection of what
  * it carries and what its owner's profile gives now. A person with no profile, or a profile that is gone, holds nothing. */
@@ -59,8 +56,8 @@ export function createSession(
   const term = input.verified ? TERMS.verified : TERMS.unverified;
   const session = { token, id, expiresAt: now + term.idle, maxExpiresAt: now + term.max };
   withTransaction(db, () => {
-    db.prepare("INSERT INTO sessions (id, person_id, device_id, token_hash, scopes, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, input.person.id, input.deviceId, hashOf(token), scopesOf(db, input.person.profileId).join(" "), input.verified ? 1 : 0, now, now, session.expiresAt, session.maxExpiresAt);
+    db.prepare("INSERT INTO sessions (id, person_id, device_id, token_hash, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, input.person.id, input.deviceId, hashOf(token), input.verified ? 1 : 0, now, now, session.expiresAt, session.maxExpiresAt);
     db.prepare("UPDATE people SET last_sign_in_at = ? WHERE id = ?").run(now, input.person.id);
     appendAudit(db, { actor: input.person.id, event: "session.created", target: id, ipPrefix: input.ipPrefix ?? undefined, details: { verified: input.verified } }, now);
   });
@@ -84,13 +81,12 @@ export function isSessionLive(db: DatabaseSync, id: string, now: number = Date.n
 
 const PERSON = "p.id AS personId, p.email, p.name, p.profile_id AS profileId, p.state, p.must_change_password AS mustChange";
 
-function record(row: Record<string, unknown>, token: string, scopes: SessionRecord["scopes"]): SessionRecord {
+function record(row: Record<string, unknown>, token: string): SessionRecord {
   const email = String(row.email);
   return {
     id: String(row.id),
     tokenHash: hashOf(token),
     label: (String(row.name) || email).slice(0, 80),
-    scopes,
     createdAt: Number(row.createdAt),
     lastSeenAt: Number(row.lastSeenAt),
     expiresAt: Number(row.expiresAt),
@@ -122,7 +118,7 @@ export function createIdentityGate(db: DatabaseSync, now: () => number = Date.no
       const row = db.prepare(`SELECT s.id, s.created_at AS createdAt, s.last_used_at AS lastSeenAt, s.expires_at AS expiresAt, ${PERSON}
         FROM sessions s JOIN people p ON p.id = s.person_id
         WHERE s.id = ? AND s.ended_at IS NULL AND s.expires_at > ? AND p.state = 'active'`).get(entry.sessionId, now());
-      return row ? { ...record(row, ticket, scopesOf(db, row.profileId as string | null)), cookieOnly: true, principal: principalOf(db, String(row.personId), row.profileId as string | null, "browser") } : null;
+      return row ? { ...record(row, ticket), cookieOnly: true, principal: principalOf(db, String(row.personId), row.profileId as string | null, "browser") } : null;
     },
 
     session(token) {
@@ -131,7 +127,7 @@ export function createIdentityGate(db: DatabaseSync, now: () => number = Date.no
         WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ? AND p.state = 'active'`).get(hashOf(token), now());
       if (!row) return null;
       // Security: a browser's session is its cookie, never a bearer token.
-      return { record: { ...record(row, token, scopesOf(db, row.profileId as string | null)), cookieOnly: true }, mustChangePassword: row.mustChange === 1, principal: principalOf(db, String(row.personId), row.profileId as string | null, "browser") };
+      return { record: { ...record(row, token), cookieOnly: true }, mustChangePassword: row.mustChange === 1, principal: principalOf(db, String(row.personId), row.profileId as string | null, "browser") };
     },
 
     scriptToken(token) {
@@ -141,8 +137,7 @@ export function createIdentityGate(db: DatabaseSync, now: () => number = Date.no
       if (!row) return null;
       db.prepare("UPDATE script_tokens SET last_used_at = ? WHERE id = ? AND coalesce(last_used_at, 0) <= ?")
         .run(now(), String(row.id), now() - RENEW_EVERY_MS);
-      // Security: a script token never holds admin, whatever its owner's profile.
-      return { ...record(row, token, ["client"]), token: true, principal: principalOf(db, String(row.personId), row.profileId as string | null, "token", parseTokenPermissions(row.carried)) };
+      return { ...record(row, token), token: true, principal: principalOf(db, String(row.personId), row.profileId as string | null, "token", parseTokenPermissions(row.carried)) };
     },
 
     /** The credential of `dmzbot team apply|export`: live for minutes, renews nothing, and holds what its person holds now. */
@@ -152,7 +147,7 @@ export function createIdentityGate(db: DatabaseSync, now: () => number = Date.no
         WHERE o.token_hash = ? AND o.ended_at IS NULL AND o.expires_at > ? AND p.state = 'active'`).get(hashOf(token), now());
       if (!row) return null;
       const profileId = row.profileId as string | null;
-      return { ...record(row, token, scopesOf(db, profileId)), principal: principalOf(db, String(row.personId), profileId, "operator") };
+      return { ...record(row, token), principal: principalOf(db, String(row.personId), profileId, "operator") };
     },
 
     sessionEnd(token): SessionEndCode {

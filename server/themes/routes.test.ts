@@ -13,9 +13,9 @@ import { createThemeStore } from "./store.ts";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
-const ann: RequestAuth = { kind: "session", session: { id: "s-ann" } as never, via: "cookie", scopes: ["client"] };
-const bob: RequestAuth = { kind: "session", session: { id: "s-bob" } as never, via: "cookie", scopes: ["client"] };
-const guest: RequestAuth = { kind: "session", session: { id: "s-guest" } as never, via: "cookie", scopes: ["client"] };
+const ann: RequestAuth = { kind: "session", session: { id: "s-ann" } as never, via: "cookie", };
+const bob: RequestAuth = { kind: "session", session: { id: "s-bob" } as never, via: "cookie", };
+const guest: RequestAuth = { kind: "session", session: { id: "s-guest" } as never, via: "cookie", };
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {

@@ -5,7 +5,7 @@ import { cappedMediaRange, MESSAGE_MEDIA_IDLE_MS, MESSAGE_MEDIA_MAX_AGE_MS, MESS
 import type { RequestAuth } from "./request-auth.ts";
 import type { SessionRecord } from "./identity/session-record.ts";
 
-const session = (id: string): RequestAuth => ({ kind: "session", session: { id } as SessionRecord, via: "cookie", scopes: ["client"] });
+const session = (id: string): RequestAuth => ({ kind: "session", session: { id } as SessionRecord, via: "cookie", });
 const owner = session("owner");
 const botTurn: RequestAuth = { kind: "turn" };
 const grant = { threadId: "t1", messageId: "m1", path: "/work/clip.mp4" };

@@ -46,7 +46,7 @@ async function fixture(options: { dataOff?: boolean; paused?: () => boolean; thr
     // A test names a paired person with x-session; otherwise the request is the owner's, on this computer.
     const person = req.headers["x-session"];
     const auth = (typeof person === "string"
-      ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: ["client"] }
+      ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", }
       : ownerTestSession()) as RequestAuth;
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });

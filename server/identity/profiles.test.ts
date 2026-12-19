@@ -137,7 +137,7 @@ describe("changing", () => {
     const person = activePerson(db, "q@example.test", "member");
     give(person.id, p.id);
     db.prepare("UPDATE people SET mfa_exception = 'never' WHERE id = ?").run(person.id);
-    const insert = (id: string) => db.prepare("INSERT INTO sessions (id, person_id, token_hash, scopes, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES (?, ?, ?, 'client', 0, 0, 0, 9, 9)").run(id, person.id, id);
+    const insert = (id: string) => db.prepare("INSERT INTO sessions (id, person_id, token_hash, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES (?, ?, ?, 0, 0, 0, 9, 9)").run(id, person.id, id);
     insert("s1");
     changeProfile(db, "cli", p.id, { ...input("Quiet", ["rooms.create"], true), updatedAt: 1000 }, 2000);
     expect(db.prepare("SELECT ended_at FROM sessions WHERE id = 's1'").get()!.ended_at).toBeNull();

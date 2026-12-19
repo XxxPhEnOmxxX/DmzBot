@@ -18,8 +18,8 @@ import { createTeamConnectionsHost } from "./team-connections-host.ts";
 
 const ADA = personKeyOf("id-ada");
 const PUBLIC = "https://dmz.example.test";
-const ada: RequestAuth = { kind: "session", via: "cookie", scopes: ["client"], session: {
-  id: "s-ada", tokenHash: "0".repeat(64), label: "ada", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
+const ada: RequestAuth = { kind: "session", via: "cookie", session: {
+  id: "s-ada", tokenHash: "0".repeat(64), label: "ada", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
   email: "ada@acme.test", userId: "id-ada", identityPerson: true,
 } };
 

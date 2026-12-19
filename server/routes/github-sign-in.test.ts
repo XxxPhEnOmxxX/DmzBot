@@ -14,7 +14,7 @@ import { PASS } from "./table.ts";
 const PASTED = ["github", "pat", "11FIXTURE0", "y".repeat(40)].join("_");
 const session = (fields: Partial<SessionRecord>, permissions: Permission[] | "everyday"): RequestAuth => ({
   ...testSession({ permissions }),
-  session: { id: "s-1", tokenHash: "0".repeat(64), label: "Desktop", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, ...fields } as SessionRecord,
+  session: { id: "s-1", tokenHash: "0".repeat(64), label: "Desktop", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, ...fields } as SessionRecord,
 }) as RequestAuth;
 const OWNER_WINDOW: RequestAuth = ownerTestSession();
 const NO_SESSION: RequestAuth = { kind: "turn" };
