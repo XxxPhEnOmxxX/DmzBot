@@ -1899,3 +1899,12 @@ Branch `dev/2026-12-14-26-p5b-cli`, saída de `dev/2026-12-14-26-p4b45` (PR #160
 **Gate:** `pnpm lint` e `pnpm typecheck` limpos; `pnpm build:server` e `pnpm test:packaged-server` verdes (o `bundle-server.mjs` não cita nada removido); `server/identity/cli.test.ts`, `config-cli`, `ci-scope`, `verification-docs`, `file-size-ratchet`, `admin-scope-ratchet` e `server/headless-cli.e2e.test.ts` (3 testes) verdes.
 **Falhas que não são deste PR:** `scripts/testing/deploy-update-podman.test.ts` (6) e `update-runner.test.ts` (2), de `deploy/` (PR A, outro agente); `server/identity/route-gate.test.ts` "never gives a path the rule of another one" (`/api/bots%2Fx`), que falha igual na base `11b9b8f597` (arquivos intocados aqui).
 **Não rodei:** `pnpm test` inteiro; o caso "teammate hangs" do `headless-cli.e2e` não apareceu falhando.
+
+### Passo 5, PR B: aceite do Chefe e sobras (19/12)
+
+- **Aceito por leitura** (bate com o plano 5.1 revisto, `#cli-e-avisos-do-chief` e o desenho da etapa 1).
+- **`person.profile` em `/api/auth/session` para token de script** (`server/index.ts`, `packages/phone-protocol/src/responses.ts`): aditivo, fica. O 7-B1, que tira `scopes` do fio no mesmo bloco, deve nascer da `main` com ele.
+- **`serve`: a linha `Reach` vira `Address <url>`** (deixa de checar se o endereço público responde) **e sai o teste da unidade systemd em `registry-c2-recovery`** (não há mais `service`): aceitos pelo Chefe.
+- **`route-gate.test.ts` ("never gives a path the rule of another one"):** o vermelho era o bug do #160, corrigido na `p4b45` (`90383123e2`); some com a `main` juntada depois do #160.
+- **Sobras do passo 7 (seção do 7-B1):** `docs/sentinel.md` ainda fala de `service install --sentinel`; `dmzbot pair` continua em `user-errors.ts`, nos catálogos e em `src/lib/pair-commands.ts`; o cartão `cli-login` e `shared/cli-login.ts` ficaram sem quem os chame (a linha `off` de `/api/auth/cli-login/*` em `route-permissions.ts` fica: o teste `closes every pairing route` a exige).
+- **Sobras podman/npm** (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`): num commit pequeno, depois do 4b.9.
