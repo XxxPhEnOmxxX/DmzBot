@@ -114,6 +114,24 @@ describe("the GitHub row in Apps", () => {
     expect(write).toHaveBeenCalledWith("WDJB-MJHT");
   });
 
+  it("no navegador, os links do GitHub seguem sozinhos: nenhum clique é interceptado", async () => {
+    expect((window as { ogb?: unknown }).ogb).toBeUndefined();
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const followed = (link: Element | null) => {
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link!.dispatchEvent(click);
+      return !click.defaultPrevented;
+    };
+    await show({ "/api/github/sign-in": [CODE] });
+    expect(followed(host.querySelector("[data-github-open]"))).toBe(true);
+    await act(async () => root!.unmount()); root = null; host.innerHTML = "";
+
+    await show({ "/api/github/sign-in": [{ state: "signed-in", login: "octo", source: "dmzbot", scopes: ["repo"], checkedAt: 1, personal: true }] });
+    expect(followed(host.querySelector("a[href='https://github.com/settings/applications']"))).toBe(true);
+    expect(followed(host.querySelector("[data-github-revoke] a"))).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it("never draws a link to anywhere but GitHub's device page, though the code still shows", async () => {
     await show({ "/api/github/sign-in": [{ ...CODE, verificationUrl: "https://github.com.evil.example/login/device" }] as GithubSignInStatus[] });
     expect(host.querySelector("[data-github-code]")!.textContent).toBe("WDJB-MJHT");
