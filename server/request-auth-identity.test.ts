@@ -33,7 +33,7 @@ const HERE = { host: "127.0.0.1:4100" };
 function ask(path: string, headers: Record<string, string>, { method = "GET", identity = true, from = PROXIED, ...more }: { method?: string; identity?: boolean; from?: Record<string, string> } & Partial<Omit<ResolveOptions, "identity">> = {}) {
   const req = { method, url: path, headers: { ...from, ...headers }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
   const options: ResolveOptions = {
-    sessions, cookieName: OLD_COOKIE, streamPath: "/api/events", url: new URL(path, `https://${HOST}`), loopbackTrust: "service",
+    sessions, cookieName: OLD_COOKIE, streamPath: "/api/events", url: new URL(path, `https://${HOST}`),
     ...(identity ? { identity: createIdentityGate(db) } : {}),
     turnBearer: (header) => header === TURN_BEARER,
     ...more,
@@ -104,23 +104,20 @@ describe("server mode: who the gate lets in", () => {
 
 describe("server mode: this machine is a stranger like any other", () => {
   const CLI_SECRET = "c".repeat(43), DESKTOP_SECRET = "synthetic-desktop-capability";
-  const TRUSTS = ["none", "service", "owner"] as const;
   beforeEach(() => vi.stubEnv("DMZ_MODE", "server"));
 
-  it("opens no line of the table without a session, whatever trust the gate is told of", () => {
+  it("opens no line of the table without a session, ", () => {
     let asked = 0;
     for (const entry of ROUTE_PERMISSIONS) {
       const path = entry.path.replace(/:\w+/g, "x").replace(/\/\*$/, "/x");
       for (const method of entry.methods) {
-        for (const loopbackTrust of TRUSTS) {
-          // A bot's internal route that is off says so to everyone; the server answers every other `off` before the gate.
-          const off = findRoute(method, path)?.rule === "turn" && internalRuleOf(method, path)?.turn === "off";
-          expect([method, path, loopbackTrust, ask(path, {}, { method, from: HERE, loopbackTrust })]).toMatchObject([method, path, loopbackTrust, { auth: null, status: off ? 404 : 401 }]);
-          asked += 1;
-        }
+        // A bot's internal route that is off says so to everyone; the server answers every other `off` before the gate.
+        const off = findRoute(method, path)?.rule === "turn" && internalRuleOf(method, path)?.turn === "off";
+        expect([method, path, ask(path, {}, { method, from: HERE })]).toMatchObject([method, path, { auth: null, status: off ? 404 : 401 }]);
+        asked += 1;
       }
     }
-    expect(asked).toBeGreaterThan(1_000);
+    expect(asked).toBeGreaterThan(800);
   });
 
   it.each([
@@ -134,18 +131,17 @@ describe("server mode: this machine is a stranger like any other", () => {
   it("gives the CLI's shortcut no scope, with its header or without", () => {
     for (const [method, path] of [["GET", "/api/auth/pairing"], ["POST", "/api/auth/pairing"], ["GET", "/api/auth/sessions"]] as const) {
       for (const headers of [{}, { "x-dmzbot-cli-owner": CLI_SECRET }] as Record<string, string>[]) {
-        for (const loopbackTrust of TRUSTS) expect(ask(path, headers, { method, from: HERE, cliOwnerToken: CLI_SECRET, loopbackTrust })).toMatchObject({ auth: null });
+        expect(ask(path, headers, { method, from: HERE })).toMatchObject({ auth: null });
       }
     }
   });
 
   it("gives nothing to the desktop's capability or a browser of this machine", () => {
-    const local = { loopbackMutationToken: DESKTOP_SECRET, trustLocalBrowser: true, loopbackTrust: "owner" as const };
     for (const headers of [
       { "x-dmzbot-desktop-owner": DESKTOP_SECRET },
       { origin: "http://127.0.0.1:4100", "sec-fetch-site": "same-origin" },
     ] as Record<string, string>[]) {
-      expect(ask("/api/bots", headers, { from: HERE, ...local })).toMatchObject({ auth: null, status: 401 });
+      expect(ask("/api/bots", headers, { from: HERE })).toMatchObject({ auth: null, status: 401 });
     }
   });
 
@@ -159,14 +155,6 @@ describe("server mode: this machine is a stranger like any other", () => {
       .run(activePerson(db, "other@example.test", "admin").id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
     for (const from of [PROXIED, HERE]) {
       expect(ask("/api/seats", { authorization: `Bearer ${token}` }, { from })).toMatchObject({ auth: null, status: 403, refusal: { code: "permission", permission: "usage.manage" } });
-    }
-  });
-});
-
-describe("a gate told to trust this machine with nothing", () => {
-  it("opens nothing to it, in a process that does not say server mode too", () => {
-    for (const path of ["/api/bots", "/api/health", "/api/internal/threads"]) {
-      expect(ask(path, {}, { identity: false, from: HERE, loopbackTrust: "none" })).toMatchObject({ auth: null, status: 401 });
     }
   });
 });
@@ -211,15 +199,7 @@ describe("server mode: who reaches a bot's internal routes", () => {
 
   it("refuses every bearer when the server gives the gate no way to check one", () => {
     const req = { method: "POST", url: path, headers: { ...HERE, authorization: TURN_BEARER }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
-    expect(resolveRequestAuth(req, { sessions, cookieName: OLD_COOKIE, streamPath: "/api/events", url: new URL(path, `https://${HOST}`), loopbackTrust: "service", identity: createIdentityGate(db) }))
+    expect(resolveRequestAuth(req, { sessions, cookieName: OLD_COOKIE, streamPath: "/api/events", url: new URL(path, `https://${HOST}`), identity: createIdentityGate(db) }))
       .toMatchObject({ auth: null, status: 401 });
-  });
-});
-
-describe("local mode", () => {
-  it("never asks the table of internal routes: the handler checks the bearer, as before", () => {
-    for (const path of ["/api/internal/threads", "/api/internal/made-up"]) {
-      expect(ask(path, {}, { method: "POST", identity: false, from: HERE })).toMatchObject({ auth: { kind: "loopback", trust: "service" } });
-    }
   });
 });

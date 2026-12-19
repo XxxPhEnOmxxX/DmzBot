@@ -20,7 +20,6 @@ import {
   requestOrigin,
   requestSource,
   requiredScope,
-  resolveLoopbackTrust,
   resolveRequestAuth,
   sanitizeSource,
   serializeSessionCookie,
@@ -523,21 +522,6 @@ describe("a browser on this machine is not the owner", () => {
   });
 });
 
-describe("server mode: this machine is never the owner", () => {
-  const pick = (env: NodeJS.ProcessEnv, flags: { fromSource?: boolean } = {}) =>
-    resolveLoopbackTrust({ env, ...flags });
-
-  it("gives loopback no trust at all, whatever else would have made it the owner or a service", () => {
-    for (const flags of [{}, { fromSource: true }]) {
-      const trust = pick({ DMZ_MODE: "server", DMZ_DEV_TRUST_LOCAL_BROWSER: "1" }, flags);
-      expect(trust.trust).toBe("none");
-      expect(trust.localBrowsers).toBe(false);
-    }
-    expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "owner" }).trust).toBe("none");
-    expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "service" }).trust).toBe("none");
-  });
-});
-
 describe("may: what a request may do", () => {
   const session = (permissions?: string[]) => ({
     kind: "session", via: "cookie", scopes: ["client"], session: { id: "s", scopes: ["client"] },
@@ -550,8 +534,7 @@ describe("may: what a request may do", () => {
     expect(may(session([]), "bots.create")).toBe(false);
   });
 
-  it("local mode: the owner and the admin may, a client may not", () => {
-    expect(may({ kind: "loopback", scopes: ["admin", "client"] }, "providers.manage")).toBe(true);
+  it("a session with the admin scope may, one without it may not", () => {
     expect(may(session(), "providers.manage")).toBe(false);
     expect(may({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s", scopes: ["admin", "client"] } } as unknown as Parameters<typeof may>[0], "server.manage")).toBe(true);
   });

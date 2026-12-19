@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(import.meta.dirname, "..", "..");
 const KIND = /kind:\s*"loopback"|kind\s*[!=]==\s*"loopback"/;
 const SCANNED = /^(server|shared|scripts)\/.*\.(ts|tsx|mts)$/;
-const MAY_NAME_IT = new Set(["scripts/testing/loopback-removed-ratchet.test.ts"]);
+// policy.ts names a destination's network kind (an address on this machine), not a RequestAuth.
+const MAY_NAME_IT = new Set(["scripts/testing/loopback-removed-ratchet.test.ts", "server/browser/egress/policy.ts"]);
 
 describe("no auth of kind loopback", () => {
   it("is named nowhere in server/, shared/ or scripts/", () => {
