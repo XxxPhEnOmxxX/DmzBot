@@ -21,6 +21,10 @@ import { McpOAuthManager } from "./mcp-oauth.ts";
 import { probeMcpServer } from "./mcp-probe.ts";
 import { personKey } from "./person-key.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
+import { allowLoopbackFakes } from "./testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 const ADA = personKey({ id: "", email: "ada@acme.test" });
 const ADA_KEY = "Bearer ada-own-wedding-key";

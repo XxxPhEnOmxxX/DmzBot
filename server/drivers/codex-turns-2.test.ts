@@ -14,6 +14,10 @@ import { boxEnvironment } from "../bot-box/env.ts";
 import { autoVerdict } from "../auto-approve.ts";
 import * as procs from "../procs.ts";
 import { launchSettings, useCodexTurns } from "../testing/codex-driver-turns.ts";
+import { allowLoopbackFakes } from "../testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 vi.mock("./codex-release.ts", async (importOriginal) => ({
   ...await importOriginal<typeof import("./codex-release.ts")>(),

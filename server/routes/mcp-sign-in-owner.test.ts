@@ -20,6 +20,10 @@ import { startFakeOAuth, type FakeOAuth } from "../testing/fake-oauth-server.ts"
 import { withFreeSignInPort } from "../testing/ports.ts";
 import { createMcpServerRoutes, type McpServerRouteDeps } from "./mcp-servers.ts";
 import { dispatchRoutes } from "./table.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const base = "/api/mcp/servers/notes/sign-in";
 let oauth: FakeOAuth, mcp: FakeHttpMcp, server: Server, dataDir: string, live: Set<string>, mcpOAuth: McpOAuthManager;
