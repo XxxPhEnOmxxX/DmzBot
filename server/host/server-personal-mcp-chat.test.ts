@@ -17,6 +17,10 @@ import { startFakeOAuth, type FakeOAuth } from "../testing/fake-oauth-server.ts"
 import { createMcpChat } from "./mcp-chat.ts";
 import { isCardOwnerLive } from "./mcp-sign-in-cards.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const PUBLIC = "https://dmz.example.test";
@@ -69,7 +73,7 @@ async function setup(options: { preRegistered?: boolean } = {}) {
     store: store as never, cfg, mcpOAuth, teamConnections: host, mcpServersHost: {} as never,
     managedPolicy: { current: () => null, mcpRefusal: () => undefined, mcpAllowed: () => true, botMcpRefusal: () => undefined } as never,
     secretCards: () => ({}) as never, mcpConfig: () => ({}) as never, threadLanguage: () => undefined,
-    answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => false, cloudGuestDriven: () => false,
+    answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => false,
     liveTurnByThread: new Map(), broadcast: () => {}, publicOrigins: () => [PUBLIC], threadVisible: () => true,
   });
   const tool = (threadId: string) => chat.mcpServerDeps(bot as never, threadId, "gen");

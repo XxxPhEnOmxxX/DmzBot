@@ -1,7 +1,7 @@
 import { createServer, type IncomingHttpHeaders, type RequestListener, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import { BlockList, type AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSafeFetch, FIXED_BLOCK_CODE, isFixedBlock, safeFetch, serverFetch } from "./safe-fetch.ts";
 
@@ -204,9 +204,8 @@ describe("safeFetch: the server's one fetch for content from outside", () => {
 });
 
 describe("serverFetch", () => {
-  it("is safeFetch in server mode and the global fetch in local mode", () => {
-    expect(serverFetch({ DMZ_MODE: "server" })).toBe(safeFetch);
-    expect(serverFetch({})).toBe(globalThis.fetch);
+  it("is safeFetch", () => {
+    expect(serverFetch()).toBe(safeFetch);
   });
 });
 
@@ -233,5 +232,15 @@ describe("the server's fetches for remote MCP, its sign-in, Higgsfield, uploads,
     ["./video-generation.ts", 1],
   ])("%s names the global fetch only where it is allowed (%i)", (file, allowed) => {
     expect(bareFetches(file)).toBe(allowed);
+  });
+});
+
+describe("the server's fetch for content from outside (2026-12-14-26)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it.each([undefined, "server", ""])("never reaches this machine or a reserved address, whatever DMZ_MODE says (%s)", async (mode) => {
+    vi.stubEnv("DMZ_MODE", mode);
+    for (const url of ["http://127.0.0.1:1/", "http://169.254.169.254/latest/meta-data/"]) {
+      await expect(serverFetch()(url), url).rejects.toMatchObject({ cause: { code: FIXED_BLOCK_CODE } });
+    }
   });
 });

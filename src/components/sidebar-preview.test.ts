@@ -90,7 +90,7 @@ describe("sidebar previews", () => {
     const group = (messages: Message[]) => ({ id: "g", name: "Team", memberIds: ["ada"], messages }) as unknown as Group;
     expect(groupPreview(group([typed]), [bot], [], false)).toBe("You: Summarize the report.");
     // A group chat refuses waits (server/routes/waits.ts), so no wait's note reaches one and its preview credits no one here.
-    expect(waitSourceRefusal({ owned: true, room: true, depth: 0, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true, guest: false, op: "create" })).toBe(WAIT_MESSAGES.room);
+    expect(waitSourceRefusal({ owned: true, room: true, depth: 0, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true, op: "create" })).toBe(WAIT_MESSAGES.room);
   });
 
   it("keeps a failed step's error line and a recovery or notice line as they are", () => {

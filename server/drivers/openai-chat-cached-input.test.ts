@@ -14,6 +14,10 @@ import { appendUsage, readUsage } from "../usage-ledger.ts";
 import { createTraceRecorder } from "../usage-trace/recorder.ts";
 import { flushSpans } from "../usage-trace/spans.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
+import { allowLoopbackFakes } from "../testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });

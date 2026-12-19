@@ -48,3 +48,13 @@ describe("the screen-test driver's switch for agent-browser", () => {
     expect(defined.match(/useAgentBrowserAsTestDriver/g)).toHaveLength(1);
   });
 });
+
+// Tests reach their fake services on loopback through a switch in the server's code, which keeps it to the tests.
+describe("the tests' switch for a plain fetch", () => {
+  it("is turned on only from test files, never by the server", () => {
+    const files = execFileSync("git", ["ls-files", "server", "shared", "scripts", "src"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter((file) => /\.(ts|tsx|mts|mjs|cjs|js)$/.test(file));
+    const users = files.filter((file) => /\busePlainFetchInTests\b/.test(readFileSync(join(ROOT, file), "utf8")));
+    expect(users.filter((file) => !/\.test\.ts$|^server\/testing\//.test(file))).toEqual(["server/safe-fetch.ts"]);
+    expect(readFileSync(join(ROOT, "server/safe-fetch.ts"), "utf8").match(/usePlainFetchInTests/g)).toHaveLength(1);
+  });
+});

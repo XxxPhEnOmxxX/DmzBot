@@ -18,6 +18,10 @@ import extension, {
   truncateToolText,
 } from "./pi-mcp-extension.ts";
 import { mcpContentToPiContent } from "../mcp-tool-content.ts";
+import { allowLoopbackFakes } from "../testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 const tempDirs: string[] = [];
 const clients: StdioMcp[] = [];

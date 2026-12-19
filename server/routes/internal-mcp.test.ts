@@ -25,7 +25,6 @@ import { ownerTestSession } from "../testing/session.ts";
 const BOT = "kiwi";
 const THREAD = "thread-1";
 const MAC = { environmentId: "env-mac", label: "Ada's Mac" };
-const OWNER_ONLY = "MCP servers are managed by the owner.";
 const ASK_ADMIN = "Ask a workspace admin to add it.";
 
 const linear = { type: "http", url: "https://mcp.linear.app/mcp", headers: {}, enabled: true };
@@ -39,7 +38,6 @@ const DNS: Record<string, string[]> = { "mcp.linear.app": ["34.117.59.81"], "int
 
 interface Options {
   full?: boolean;
-  guest?: boolean;
   admin?: boolean;
   personal?: string[];
   mcpServers?: string[];
@@ -100,7 +98,6 @@ function fixture(options: Options = {}) {
     readBody: async () => body as Record<string, unknown>,
     sender, threadId: THREAD,
     fullAccess: () => options.full ?? true,
-    guestDriven: () => options.guest ?? false,
     teamAdmin: () => options.admin ?? true,
     canUse: (name) => !options.leftOut?.includes(name),
     config, cfg: () => cfg as AppConfig,
@@ -222,10 +219,9 @@ describe("internal mcp_server restart", () => {
     expect((await post({ action: "restart", name: "missing" })).status).toBe(404);
   });
 
-  it("is an admin's on a team's shared server, and a guest's turn gets nothing", async () => {
+  it("is an admin's on a team's shared server", async () => {
     probeWith({ ok: true, tools: [] });
     expect(await fixture({ admin: false, servers: { notes } }).post({ action: "restart", name: "notes" })).toMatchObject({ status: 403, body: { error: ASK_ADMIN } });
-    expect(await fixture({ guest: true, servers: { notes } }).post({ action: "restart", name: "notes" })).toMatchObject({ status: 403, body: { error: OWNER_ONLY } });
   });
 
   it("says plainly that a test only proves the server started", async () => {
@@ -513,15 +509,6 @@ describe("internal mcp_server route, Full access", () => {
     }
     expect(cfg.mcpServers).toEqual(before);
     expect(probe).not.toHaveBeenCalled();
-  });
-
-  it("every action, list included, is refused in a guest-driven thread with \"MCP servers are managed by the owner.\"", async () => {
-    const { call, post, cfg } = fixture({ guest: true, servers: { linear } });
-    expect(await call("GET")).toEqual({ status: 403, body: { error: OWNER_ONLY } });
-    for (const action of ["list", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out", "remove"]) {
-      expect(await post({ action, name: "linear" }), action).toEqual({ status: 403, body: { error: OWNER_ONLY } });
-    }
-    expect(cfg.mcpServers).toEqual({ linear });
   });
 
   it("add for a bot whose tool selection leaves the server out says so and does not widen toolScope", async () => {

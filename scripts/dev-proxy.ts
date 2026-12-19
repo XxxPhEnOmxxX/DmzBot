@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ProxyOptions } from "vite";
 
+import { APP_FRAME_SHELL_PATH } from "../shared/app-frame/shell.ts";
+
 /** In the dev data folder, beside identity.db. */
 export const DEV_SESSION_FILE = "dev-session.json";
 
@@ -19,14 +21,16 @@ export interface DevCaller {
 const API = "/api";
 const DESCRIPTOR = "/.well-known/dmzbot/environment";
 
-/** Vite's proxy to the server at `target`, as `caller` when there is one. Only the API carries the cookie. */
+/** Vite's proxy to the server at `target`, as `caller` when there is one. The app frame's shell is the server's too. Only the API carries
+ * the cookie. */
 export function devProxy(target: string, caller: DevCaller | null): Record<string, ProxyOptions> {
-  if (!caller) return { [API]: { ws: true, target }, [DESCRIPTOR]: { target } };
+  if (!caller) return { [API]: { ws: true, target }, [DESCRIPTOR]: { target }, [APP_FRAME_SHELL_PATH]: { target } };
   const publicUrl = new URL(caller.publicUrl);
   const asProxy = { host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "127.0.0.1" };
   return {
     [API]: { ws: true, target, headers: { ...asProxy, cookie: caller.cookie } },
     [DESCRIPTOR]: { target, headers: asProxy },
+    [APP_FRAME_SHELL_PATH]: { target, headers: asProxy },
   };
 }
 

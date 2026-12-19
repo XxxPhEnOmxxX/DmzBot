@@ -14,6 +14,10 @@ import { startFakeHttpMcp } from "../../testing/fake-http-mcp-server.ts";
 import {
   classifyCopilotError, CopilotAgentDriver, copilotModelLabel, copilotServerNames, copilotSignedIn, forgetCopilotDiscoverySession, resolveCopilotModels,
 } from "./copilot.ts";
+import { allowLoopbackFakes } from "../../testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
 // The session opens on the first model, as Copilot CLI opens on the person's last terminal pick, not on Auto.

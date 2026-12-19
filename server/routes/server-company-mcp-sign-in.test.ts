@@ -21,6 +21,10 @@ import "../server-line-packs.ts";
 import { createMcpServerRoutes, type McpServerRouteDeps } from "./mcp-servers.ts";
 import { dispatchRoutes } from "./table.ts";
 import { callbackBrowser } from "./team-connections.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const PUBLIC = "https://dmz.example.test";
@@ -71,7 +75,7 @@ async function setup(options: FakeOAuthOptions = {}) {
     store: store as never, cfg, mcpOAuth, teamConnections: host, mcpServersHost: {} as never,
     managedPolicy: { current: () => null, mcpRefusal: () => undefined, mcpAllowed: () => true, botMcpRefusal: () => undefined } as never,
     secretCards: () => ({}) as never, mcpConfig: () => ({}) as never, threadLanguage: () => undefined,
-    answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => false, cloudGuestDriven: () => false,
+    answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => false,
     liveTurnByThread: new Map(), broadcast: () => {}, publicOrigins: () => [PUBLIC], threadVisible: () => true,
   });
   const route = createMcpServerRoutes({

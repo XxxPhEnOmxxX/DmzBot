@@ -9,6 +9,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mcpStdioServer, type StdioServer } from "./mcp-gate-config.ts";
 import { RemoteMcpClient } from "./mcp-http.ts";
 import { startFakeHttpMcp, unrecognizedField, STRICT_INITIALIZE_SCHEMAS, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
+import { usePlainFetchInTests } from "./safe-fetch.ts";
+import { loopbackFakes } from "./testing/loopback-fakes.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 /** codex-cli 0.160.1 (also 0.144.4, 0.149.0) mounting a URL server natively */
 const CODEX = { protocolVersion: "2025-06-18", capabilities: { elicitation: { form: {}, url: {} } }, clientInfo: { name: "codex-mcp-client", title: "Codex", version: "0.160.1" } };
@@ -50,7 +55,7 @@ describe("strict initialize fixture", () => {
   let child: ChildProcessWithoutNullStreams | undefined;
   let forwarder: Server | undefined;
   const startProxy = (descriptor: StdioServer, flags: string[] = [], env: NodeJS.ProcessEnv = process.env) => {
-    child = spawn(descriptor.command, ["--experimental-strip-types", "--no-warnings", ...flags, ...descriptor.args!], { stdio: "pipe", env: { ...env, ...descriptor.env } });
+    child = spawn(descriptor.command, ["--experimental-strip-types", "--no-warnings", ...flags, ...(fake ? loopbackFakes(fake.url).flags : []), ...descriptor.args!], { stdio: "pipe", env: { ...env, ...descriptor.env, ...(fake ? loopbackFakes(fake.url).env : {}) } });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     return async (id: number, method: string, params?: unknown): Promise<Reply> => {
       child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) })}\n`);
@@ -111,7 +116,7 @@ describe("strict initialize fixture", () => {
   ])("serves %s's handshake through DMZ's stdio proxy, forwarding none of its fields", async (_name, handshake) => {
     fake = await startFakeHttpMcp({ strictInitialize: "http-400", tools: TOOLS });
     const descriptor = mcpStdioServer({ type: "http", url: fake.url, headers: {} })!;
-    child = spawn(descriptor.command, ["--experimental-strip-types", "--no-warnings", ...descriptor.args!], { stdio: "pipe", env: { ...process.env, ...descriptor.env } });
+    child = spawn(descriptor.command, ["--experimental-strip-types", "--no-warnings", ...loopbackFakes(fake.url).flags, ...descriptor.args!], { stdio: "pipe", env: { ...process.env, ...descriptor.env, ...loopbackFakes(fake.url).env } });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     const ask = async (id: number, method: string, params?: unknown) => {
       child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) })}\n`);

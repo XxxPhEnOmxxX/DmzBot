@@ -17,8 +17,6 @@ export const WAIT_MESSAGES = {
   room: "Waits are made in a one-to-one chat with the person, not in a room.",
   notPerson: "A wait needs the person's own request in this chat or a verified continuation of its completed wait. Scheduled routines and outside events cannot set one. Work handed on by a bot needs the person's original request and can only create a wait.",
   handedStop: "Work handed to you by a bot can set one wait but not stop one: it ends on its own, or the person stops it.",
-  guest: "File and program waits are only for the owner of this computer. Use url_contains, url_missing or bot_idle.",
-  guestFollowUp: "Guests can be told when something happens, but can't set a follow-up. Make the wait without follow_up.",
   otherComputer: "You work on another computer this turn (a private desktop or a cloud desktop), and file and program waits look at the one DmzBot runs on. Use url_contains, url_missing or bot_idle.",
   noPeer: "No bot you can reach goes by that name. Use a name or id from list_bots.",
   self: "You cannot wait for yourself to finish. Tell the person yourself when you are done.",
@@ -122,20 +120,20 @@ export function parseWaitRequest(body: unknown, home: string): { ok: true; reque
 }
 
 export function waitSourceRefusal(turn: {
-  owned: boolean; room: boolean; depth: number; handedOff: boolean; routineRun: boolean; outsideDriven: boolean; personStarted: boolean; guest: boolean;
+  owned: boolean; room: boolean; depth: number; handedOff: boolean; routineRun: boolean; outsideDriven: boolean; personStarted: boolean;
   op?: "create" | "cancel"; assignmentId?: string; waitContinuation?: boolean;
 }): string | null {
   if (!turn.owned) return WAIT_MESSAGES.notYours;
   if (turn.room) return WAIT_MESSAGES.room;
-  if (turn.waitContinuation && turn.routineRun && turn.depth === 0 && !turn.handedOff && !turn.guest && turn.op === "create") return null;
+  if (turn.waitContinuation && turn.routineRun && turn.depth === 0 && !turn.handedOff && turn.op === "create") return null;
   // A person's own request stands, whatever outside event's work runs alongside it.
   const outside = turn.outsideDriven && !turn.personStarted;
   if (turn.routineRun || outside) return WAIT_MESSAGES.notPerson;
   if (turn.depth > 0 || turn.handedOff) {
-    if (!turn.personStarted || turn.guest || !turn.assignmentId) return WAIT_MESSAGES.notPerson;
+    if (!turn.personStarted || !turn.assignmentId) return WAIT_MESSAGES.notPerson;
     return turn.op === "create" ? null : WAIT_MESSAGES.handedStop;
   }
-  if (!(turn.personStarted || turn.guest)) return WAIT_MESSAGES.notPerson;
+  if (!turn.personStarted) return WAIT_MESSAGES.notPerson;
   return null;
 }
 
@@ -144,8 +142,7 @@ export function handedAssignment(id: string | undefined, node: (id: string) => {
   return found?.parentId !== undefined && found.status === "running" ? found.id : undefined;
 }
 
-export function hostWaitRefusal(turn: { guest: boolean; place: Surface | null }): string | null {
-  if (turn.guest) return WAIT_MESSAGES.guest;
+export function hostWaitRefusal(turn: { place: Surface | null }): string | null {
   if (turn.place === "vm" || turn.place === "cloud") return WAIT_MESSAGES.otherComputer;
   return null;
 }
@@ -173,8 +170,6 @@ export interface WaitRouteContext {
   assignmentId?: () => string | undefined;
   continuationAllowed?: () => boolean;
   hostRefusal: () => string | null;
-  /** A Cloud guest's turn: its follow-up would run later as the owner's, so a guest's wait only tells. */
-  guest: () => boolean;
   peer: (nameOrId: string) => { id: string; name: string } | "self" | null;
 }
 
@@ -213,7 +208,6 @@ export function createWaitRoutes(deps: { waits: Pick<WaitManager, "create" | "li
     const parsed = parseWaitRequest(body, home());
     if (!parsed.ok) return void json(res, 400, { error: parsed.error });
     const { request } = parsed;
-    if (request.followUp && ctx.guest()) return void json(res, 403, { error: WAIT_MESSAGES.guestFollowUp });
     if (request.kind.startsWith("file_") || request.kind.startsWith("process_")) {
       const away = ctx.hostRefusal();
       if (away) return void json(res, 403, { error: away });

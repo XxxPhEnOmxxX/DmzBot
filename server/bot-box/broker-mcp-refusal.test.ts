@@ -18,6 +18,10 @@ import { probeMcpServer } from "../mcp-probe.ts";
 import type { McpServerApp } from "../mcp-server-app.ts";
 import { startFakeHttpMcp, type FakeHttpMcp, type FakeHttpMcpOptions } from "../testing/fake-http-mcp-server.ts";
 import { startFakeOAuth, type FakeOAuth } from "../testing/fake-oauth-server.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const READ = { name: "get_thread", annotations: { readOnlyHint: true }, inputSchema: { type: "object", required: ["threadId"] } };
 const TURN = { botId: "bot-1", threadId: "thread-1" };

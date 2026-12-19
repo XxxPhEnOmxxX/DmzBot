@@ -1,3 +1,4 @@
+import { loopbackFakes } from "../../testing/loopback-fakes.ts";
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,6 +31,10 @@ import { startFakeHttpMcp } from "../../testing/fake-http-mcp-server.ts";
 import { wideSchema } from "../../testing/oversized-tool-schema.ts";
 import * as procs from "../../procs.ts";
 import * as quietStatus from "./quiet-status.ts";
+import { usePlainFetchInTests } from "../../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
 
@@ -121,6 +126,18 @@ const TextStartDriver = createAcpDriver({
 const CONTROL_PLANE_FIXTURE = {
   DMZ_CLOUD_READY_TOKEN: "ready-should-not-leak", DMZ_CLOUD_BOOTSTRAP: "bootstrap-should-not-leak",
   DMZ_INSTALLATION_CREDENTIAL: "fleet-should-not-leak",
+};
+
+// The strict url servers below are fakes on loopback; the proxy the fake agent starts reaches them through this hook.
+const withLoopbackFake = (url: string): (() => void) => {
+  const fakes = loopbackFakes(url);
+  const before = { options: process.env.NODE_OPTIONS, ports: process.env.DMZ_TEST_FAKE_PORTS };
+  process.env.NODE_OPTIONS = [before.options, ...fakes.flags.map((flag) => (flag === "--import" ? flag : JSON.stringify(flag)))].filter(Boolean).join(" ");
+  process.env.DMZ_TEST_FAKE_PORTS = fakes.env.DMZ_TEST_FAKE_PORTS;
+  return () => {
+    if (before.options === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = before.options;
+    if (before.ports === undefined) delete process.env.DMZ_TEST_FAKE_PORTS; else process.env.DMZ_TEST_FAKE_PORTS = before.ports;
+  };
 };
 
 describe("skipSubscriptionAuthForLocalInject", () => {
@@ -1512,6 +1529,7 @@ describe("ACP turns (fake CLI)", () => {
       tools: [{ name: "report", inputSchema: { type: "object" } }, { name: "campaigns", inputSchema: { type: "object" } }],
       requireHeader: { name: "Authorization", value: "Bearer tok-voluum" } });
     process.env.FAKE_ACP_MCP_TRANSPORTS = "http,sse";
+    const restore = withLoopbackFake(strict.url);
     try {
       await create(AcmeDriver, "mcp-tools");
       await instance.adapter.sendTurn({ threadId: "t-strict-acp", text: "go", integrations: { custom: {
@@ -1523,6 +1541,7 @@ describe("ACP turns (fake CLI)", () => {
       expect(strict.initializes).toEqual([{ protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "DmzBot tool proxy", version: "1" } }]);
     } finally {
       delete process.env.FAKE_ACP_MCP_TRANSPORTS;
+      restore();
       await strict.close();
     }
   });
@@ -1574,6 +1593,7 @@ describe("ACP turns (fake CLI)", () => {
 
   it("keeps a tool selection's gate in front of the connector", async () => {
     const strict = await startFakeHttpMcp({ strictInitialize: "http-400", tools: [{ name: "report", inputSchema: { type: "object" } }, { name: "campaigns", inputSchema: { type: "object" } }] });
+    const restore = withLoopbackFake(strict.url);
     try {
       await create(KimiAgentDriver, "mcp-tools");
       await instance.adapter.sendTurn({ threadId: "t-strict-acp-scoped", text: "go", toolScope: { allow: ["native:*", "mcp:voluum:report"] },
@@ -1583,6 +1603,7 @@ describe("ACP turns (fake CLI)", () => {
       expect((text as { text?: string } | undefined)?.text).toBe("voluum: report");
       expect(strict.initializes).toHaveLength(1);
     } finally {
+      restore();
       await strict.close();
     }
   });

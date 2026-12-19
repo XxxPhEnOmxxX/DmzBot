@@ -77,7 +77,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
     mcpServersHost: { botAdd: (_current: unknown, body: any) => { const { name, ...rest } = body; const parsed = parseMcpServerMutation(name, { type: "http", ...rest }); return parsed.ok ? { ok: true, server: parsed.server } : { ok: false, status: 400, error: parsed.error }; }, given: () => [] } as never,
     managedPolicy: { current: () => null, mcpRefusal: () => undefined, mcpAllowed: () => true, botMcpRefusal: () => undefined } as never,
     secretCards: () => cards, mcpConfig: () => config, threadLanguage: () => undefined,
-    answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => options.fullAccess ?? false, cloudGuestDriven: () => false,
+    answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => options.fullAccess ?? false,
     liveTurnByThread: new Map(), broadcast: () => {}, publicOrigins: () => [], threadVisible: () => true,
   });
   /** The key typed into a card in this chat; the secretRef the bot resumes with. */

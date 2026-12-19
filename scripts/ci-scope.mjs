@@ -159,6 +159,7 @@ export const VITEST_SUBSETS = {
       "server/routes/server-company-mcp-sign-in.test.ts",
       "server/routes/server-personal-mcp-sign-in.test.ts",
       "server/routine-run-card.test.ts",
+      "server/routine-held-reasons.test.ts",
       "server/host/chief-notices-retry.test.ts",
       "server/connector-card-text.test.ts",
       "server/host/secret-cards.test.ts",
@@ -291,6 +292,7 @@ export const JOB_TESTS = {
     "scripts/testing/sidebar-attention-ui.e2e.test.ts",
     "scripts/testing/model-switch-ui.e2e.test.ts",
     "scripts/testing/delete-pending-approval-ui.e2e.test.ts",
+    "scripts/testing/app-frame-shell-ui.e2e.test.ts",
   ],
   "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [

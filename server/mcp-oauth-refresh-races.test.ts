@@ -6,6 +6,10 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { McpOAuthManager, type McpRefreshOutcome } from "./mcp-oauth.ts";
 import type { McpOAuthRecord } from "./mcp-oauth-store.ts";
+import { usePlainFetchInTests } from "./safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 interface PendingRequest {
   path: string;

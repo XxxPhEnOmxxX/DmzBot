@@ -12,6 +12,7 @@ import { botHtmlDocument, mcpAppDocument, ROOM_CAN } from "../../../shared/app-f
 import { getDraft, getDraftAttachments, setDraft, setDraftAttachments } from "@/lib/drafts";
 import { createAppPool, type AppPool } from "./app-pool";
 import { AppMessage, forgetAppRows } from "./AppMessage";
+import { pageGivenTo, stubFrameWindows } from "@/testing/frame-window";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -89,6 +90,7 @@ async function engage() {
 const posts = (match: string) => fetchMock.mock.calls.filter(([path, init]) => path.includes(match) && init?.method === "POST").map(([, init]) => JSON.parse(String(init!.body)));
 
 beforeEach(() => {
+  stubFrameWindows();
   fetchMock.mockReset();
   dispatch.mockReset();
   flushBotPatches.mockClear();
@@ -164,7 +166,7 @@ describe("a bot's page", () => {
     expect(find("[data-app]")!.getAttribute("data-app-state")).toBe("live");
     expect(frame().getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     expect(frame().hasAttribute("allow")).toBe(false);
-    expect(frame().getAttribute("srcdoc")).toBe(htmlDoc().srcdoc);
+    expect(pageGivenTo(frame())).toBe(htmlDoc().srcdoc);
     expect(pool.live()).toEqual(["t1:a1"]);
   });
 
@@ -229,7 +231,7 @@ describe("a bot's page", () => {
     await mount(row(htmlPayload()), true);
     expect(find("[data-app]")!.hasAttribute("data-app-room")).toBe(true);
     expect(frame().getAttribute("sandbox")).toBe("allow-scripts allow-forms");
-    expect(frame().getAttribute("srcdoc")).toContain("var room = true;");
+    expect(pageGivenTo(frame())).toContain("var room = true;");
     expect(find("[data-page-tools]")).toBeNull();
     await handshake();
     await engage();
@@ -325,7 +327,7 @@ describe("a bot's page", () => {
     });
     await settle();
     expect(frame()).not.toBe(old);
-    expect(frame().getAttribute("srcdoc")).toContain("Cups today");
+    expect(pageGivenTo(frame())).toContain("Cups today");
     expect(find<HTMLElement>("[data-app-box]")!.style.height).toBe("260px");
   });
 
