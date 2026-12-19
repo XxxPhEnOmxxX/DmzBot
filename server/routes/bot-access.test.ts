@@ -8,6 +8,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
 import { createBotAccessRoutes, type BotAccessRouteDeps } from "./bot-access.ts";
 import { callRoute } from "./call-route.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), GONE = personKeyOf("gone");
 
@@ -60,7 +61,7 @@ describe("PUT /api/bots/:id/access on a server", () => {
 
   it("stays refused in local mode, which shares no bot by level", async () => {
     const { store, bot, put } = fixture({ serverPeople: null });
-    expect((await put({ everyone: "chat", people: {} }, { kind: "loopback", scopes: ["admin", "client"] })).status).toBe(400);
+    expect((await put({ everyone: "chat", people: {} }, ownerTestSession())).status).toBe(400);
     expect(store.bot(bot.id)!.access).toEqual({ everyone: "none", people: {} });
   });
 });

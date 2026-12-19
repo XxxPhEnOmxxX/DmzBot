@@ -22,7 +22,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface UpdateCheckRouteDeps {
   check(options?: { fresh?: boolean }): Promise<UpdateCheck>;
   server?: ServerUpdater;
-  actor?(auth: RequestAuth, req: IncomingMessage): AdminActor;
+  actor(auth: RequestAuth, req: IncomingMessage): AdminActor;
   engines?: EngineUpdatesDeps;
   clis?: CliUpdates;
   hold?: RestartHold;
@@ -35,7 +35,6 @@ export interface EngineUpdatesDeps {
   /** A forced pass, not awaited: an engine a turn uses waits for it. */
   update(): void;
   activeTurns(): number;
-  desktopManaged: boolean;
 }
 
 /** The answer of GET /api/updates/engines. `activeTurns`: chats answering now, which an update waits for. */
@@ -45,18 +44,12 @@ export interface EngineUpdatesAnswer {
   engines: EngineUpdateRow[];
 }
 
-/** SECURITY: a person's admin session, never loopback: on a server, loopback is a bot's shell or a process beside it. This
+/** SECURITY: a person's admin session, never a request with no session: on a server, that is a bot's shell or a process beside it. This
  * guards the button only. The request file it leaves is in a folder of the server's user (under /run, which a bot's box
  * does not have); where the bots' sandbox is off (--no-sandbox, or an install from before it) anything running as that
  * user, a bot included, can leave it too; what that can cause is only the standard update (server/server-update.ts). */
 export function mayUpdateServer(auth: RequestAuth): boolean {
   return auth.kind === "session" && may(auth, "server.manage");
-}
-
-/** SECURITY: as `mayUpdateServer`, or the desktop app's own page; a forced pass installs only the versions the daily one
- * would. A local service never presses it. */
-export function mayUpdateEngines(auth: RequestAuth, desktopManaged: boolean): boolean {
-  return mayUpdateServer(auth) || (desktopManaged && auth.kind === "loopback" && auth.trust !== "service");
 }
 
 /** The answer of POST /api/updates/hold: held until `until`, or refused while `busy` things run or another updater holds it. */
@@ -68,7 +61,7 @@ export function createUpdateCheckRoutes(deps: UpdateCheckRouteDeps): RouteHandle
   return async ({ req, res, url, path, method, json, auth, readBody }) => {
     const engines = deps.engines;
     if (path === "/api/updates/hold" && deps.hold && (method === "POST" || method === "DELETE")) {
-      if (!mayUpdateEngines(auth, engines?.desktopManaged === true)) return json(res, 403, { error: "Only an admin of this server, signed in, can restart it to update.", code: "admin_only" });
+      if (!mayUpdateServer(auth)) return json(res, 403, { error: "Only an admin of this server, signed in, can restart it to update.", code: "admin_only" });
       const by: unknown = Reflect.get(Object(await readBody(req, 1024).catch(() => null)), "by");
       if (typeof by !== "string" || !RESTART_BY.has(by)) return json(res, 400, { error: 'send { by: "update-all" } or { by: "quiet-install" }' });
       if (method === "DELETE") {
@@ -79,14 +72,14 @@ export function createUpdateCheckRoutes(deps: UpdateCheckRouteDeps): RouteHandle
       return json(res, answer.held ? 200 : 409, answer);
     }
     if (path === "/api/updates/engines" && engines && (method === "GET" || method === "POST")) {
-      if (!mayUpdateEngines(auth, engines.desktopManaged)) return json(res, 403, { error: "Only an admin of this server, signed in, can update its engines.", code: "admin_only" });
+      if (!mayUpdateServer(auth)) return json(res, 403, { error: "Only an admin of this server, signed in, can update its engines.", code: "admin_only" });
       if (method === "POST" && !engines.running()) engines.update();
       const answer: EngineUpdatesAnswer = { running: engines.running(), activeTurns: engines.activeTurns(), engines: await engines.rows({ fresh: url.searchParams.get("fresh") === "1" }) };
       return json(res, method === "POST" ? 202 : 200, answer);
     }
     const cliKey = /^\/api\/updates\/clis(?:\/([\w-]+))?$/.exec(path);
     if (cliKey && deps.clis && (cliKey[1] ? method === "POST" : method === "GET")) {
-      if (!mayUpdateEngines(auth, engines?.desktopManaged === true)) return json(res, 403, { error: "Only an admin, signed in, can update AI apps here.", code: "admin_only" });
+      if (!mayUpdateServer(auth)) return json(res, 403, { error: "Only an admin, signed in, can update AI apps here.", code: "admin_only" });
       if (!cliKey[1]) {
         const answer: CliUpdatesAnswer = { clis: await deps.clis.rows({ fresh: url.searchParams.get("fresh") === "1" }) };
         return json(res, 200, answer);
@@ -99,7 +92,7 @@ export function createUpdateCheckRoutes(deps: UpdateCheckRouteDeps): RouteHandle
     if (path === "/api/updates/server" && deps.server && (method === "GET" || method === "POST")) {
       if (!mayUpdateServer(auth)) return json(res, 403, { error: "Only an admin of this server, signed in, can update it.", code: "admin_only" });
       if (method === "GET") return json(res, 200, await deps.server.status());
-      const done = await deps.server.request(deps.actor?.(auth, req) ?? { kind: "loopback" });
+      const done = await deps.server.request(deps.actor(auth, req));
       return json(res, done.status, done.body);
     }
     if (path !== "/api/updates/check" || method !== "GET") return PASS;
@@ -113,19 +106,18 @@ export function createUpdateCheckRoutes(deps: UpdateCheckRouteDeps): RouteHandle
 
 /** A check for the setup doctor: an answer from the last few minutes or a new lookup, never a day-old one that could
  * call this version the newest. */
-export function serverUpdateChecker(where: { desktopManaged: boolean; managed: boolean }): () => Promise<UpdateCheck> {
+export function serverUpdateChecker(where: { managed: boolean }): () => Promise<UpdateCheck> {
   const check = createUpdateChecker({ current: serverVersion(), install: installKind({ ...where, serverRoot: SERVER_ROOT }), channel: updateChannel() });
   return () => check({ fresh: true });
 }
 
 /** Both routes' parts for this server: one shared check, and the button where the install has one. */
 export function updateRouteDeps(where: {
-  desktopManaged: boolean;
   managed: boolean;
   dataDir: string;
   activeTurns(): number;
   actor(auth: RequestAuth, req: IncomingMessage): AdminActor;
-  engines?: Omit<EngineUpdatesDeps, "activeTurns" | "desktopManaged">;
+  engines?: Omit<EngineUpdatesDeps, "activeTurns">;
   /** Left out on a Cloud or hosted workspace, whose AI apps the person does not manage. */
   clis?: CliUpdates;
   hold?: RestartHold;
@@ -135,7 +127,7 @@ export function updateRouteDeps(where: {
   const check = createUpdateChecker({ current: serverVersion(), install, channel });
   const dir = process.env[SERVER_UPDATE_DIR_ENV]?.trim() || (install === "docker" ? SERVER_UPDATE_DIR : undefined);
   const server = createServerUpdater({ dir, dataDir: where.dataDir, install, version: serverVersion(), check, activeTurns: where.activeTurns, followsStable: channel === "stable" });
-  const engines = where.engines ? { ...where.engines, activeTurns: where.activeTurns, desktopManaged: where.desktopManaged } : undefined;
+  const engines = where.engines ? { ...where.engines, activeTurns: where.activeTurns } : undefined;
   const clis = where.managed ? undefined : where.clis;
   return { check, server, actor: where.actor, ...(engines ? { engines } : {}), ...(clis ? { clis } : {}), ...(where.hold ? { hold: where.hold } : {}) };
 }

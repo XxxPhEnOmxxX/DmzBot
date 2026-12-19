@@ -1,6 +1,7 @@
 // A bot made inside a department on a Team Cloud, through the create route with the bodies New bot sends for each
 // "Who can use it" choice. The department's people see a bot filed there by default; nobody else does, and nothing is
 // open to everyone unless that was the choice.
+import { testSession } from "./testing/session.ts";
 import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -30,12 +31,12 @@ function teamCloud() {
   const store = Object.assign(new Store(() => sonnet), { newBotSharing: privateUntilShared });
   const handler = createBotCreateRoutes({
     store, cfg: {} as AppConfig, presetStore: { resolve: () => null }, orgInstallStatuses: () => new Map(),
-    desktopManaged: true, maxWorkspaceBots: 100, paused: () => false,
+    maxWorkspaceBots: 100, paused: () => false,
     cloudOwnerKey: null, cloudRoutineAuthors: null, routines: () => null, storedAvatarExists: () => false,
     defaultSelection: async () => sonnet, checkedModelSelection: (raw: unknown) => ({ ok: true, selection: raw as ModelSelection }),
     cloudOwnerSession: () => false, wireBot: (record: BotRecord) => record as unknown as WireBot,
   } as unknown as BotCreateRouteDeps);
-  const auth = { kind: "session", scopes: ["admin", "client"], session: { id: "s", email: OLIVE, membershipAuthority: "team" } } as unknown as RequestAuth;
+  const auth = { ...testSession({ email: OLIVE, permissions: "all" }), session: { id: "s", email: OLIVE, membershipAuthority: "team" } } as unknown as RequestAuth;
   const create = async (body: Record<string, unknown>): Promise<BotRecord> => {
     const sent: Array<{ status: number; body: any }> = [];
     const out = await handler({

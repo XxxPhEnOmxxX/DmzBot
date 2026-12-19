@@ -16,9 +16,9 @@ describe("browser engine proxy configuration", () => {
 });
 
 describe("the desktop pane setting", () => {
-  it("is off unless set, and needs the Chrome engine", () => {
+  it("is off unless set", () => {
     expect(browserPaneWanted({})).toBe(false);
-    expect(browserPaneWanted({ browserEngine: { surface: "pane" } })).toBe(false);
+    expect(browserPaneWanted({ browserEngine: { surface: "pane" } })).toBe(true);
     expect(browserPaneWanted({ browserEngine: { engine: "chrome" } })).toBe(false);
     expect(browserPaneWanted({ browserEngine: { engine: "chrome", surface: "stream" } })).toBe(false);
     expect(browserPaneWanted({ browserEngine: { engine: "chrome", surface: "pane" } })).toBe(true);
@@ -38,10 +38,10 @@ describe("cloud display setting", () => {
     expect(cloudDisplayWanted({ browserEngine: { engine: "chrome" } }, "container", "linux")).toBe(false);
   });
 
-  it("needs the new engine, a server and Linux", () => {
+  it("needs a server and Linux", () => {
     expect(cloudDisplayWanted(on, "container", "linux")).toBe(true);
     expect(cloudDisplayWanted(on, "server", "linux")).toBe(true);
-    expect(cloudDisplayWanted({ browserEngine: { cloudDisplay: true } }, "container", "linux")).toBe(false);
+    expect(cloudDisplayWanted({ browserEngine: { cloudDisplay: true } }, "container", "linux")).toBe(true);
     expect(cloudDisplayWanted(on, "desktop", "linux")).toBe(false);
     expect(cloudDisplayWanted(on, "server", "darwin")).toBe(false);
   });
@@ -51,17 +51,11 @@ describe("cloud display setting", () => {
   });
 });
 
-describe("the engine of the bots' browsers in server mode", () => {
-  const server = { DMZ_MODE: "server" };
+describe("the engine of the bots' browsers", () => {
+  const server = {};
 
   it("is the Chrome engine, whatever config.json asks for", () => {
-    for (const cfg of [{}, { browserEngine: { engine: "agent-browser" as const } }, { browserEngine: { engine: "chrome" as const } }]) expect(browserEngineKind(cfg, server)).toBe("chrome");
-  });
-
-  it("stays as configured in local mode: agent-browser by default", () => {
-    expect(browserEngineKind({}, {})).toBe("agent-browser");
-    expect(browserEngineKind({ browserEngine: { engine: "agent-browser" } }, {})).toBe("agent-browser");
-    expect(browserEngineKind({ browserEngine: { engine: "chrome" } }, {})).toBe("chrome");
+    for (const cfg of [{}, { browserEngine: { engine: "agent-browser" as const } }, { browserEngine: { engine: "chrome" as const } }]) expect(browserEngineKind(cfg)).toBe("chrome");
   });
 
   it("refuses agent-browser wherever it is asked for, and says where", () => {
@@ -84,8 +78,7 @@ describe("the engine of the bots' browsers in server mode", () => {
     expect(agentBrowserServerModeRefusal({ browserEngine: { attachCdpUrl: "9222" } }, server)?.asked).toEqual(["attach"]);
   });
 
-  it("has nothing to refuse when nothing asks for agent-browser, and nothing at all in local mode", () => {
+  it("has nothing to refuse when nothing asks for agent-browser", () => {
     expect(agentBrowserServerModeRefusal({ browserEngine: { engine: "chrome" }, browserProfiles: [{ id: "work", name: "Work" }] }, { ...server, DMZ_AGENT_BROWSER_PATH: " " })).toBeNull();
-    expect(agentBrowserServerModeRefusal({ browserEngine: { engine: "agent-browser" } }, { DMZ_AGENT_BROWSER_PATH: "/x" })).toBeNull();
   });
 });

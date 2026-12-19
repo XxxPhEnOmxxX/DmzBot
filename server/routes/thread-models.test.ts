@@ -2,12 +2,13 @@ import { rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { Store } from "../store.ts";
 import { createThreadModelRoutes } from "./thread-models.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -32,7 +33,7 @@ async function serve(store: Store, options: { busy?: Set<string> } = {}): Promis
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
-      const auth: RequestAuth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+      const auth: RequestAuth = ownerTestSession();
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
@@ -66,7 +67,7 @@ function fixture() {
 
 describe("Switch them too", () => {
   it("is admin-scoped, like the bot's model", () => {
-    expect(requiredScope("POST", "/api/bots/bot-1/threads/follow-model")).toBe("admin");
+    expect(routeRule("POST", "/api/bots/bot-1/threads/follow-model")).toBe("bots.manage");
   });
 
   it("clears exactly the threads on a model of their own, and leaves a running one until it settles", async () => {

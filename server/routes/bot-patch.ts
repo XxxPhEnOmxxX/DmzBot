@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
-import { normalizeConnectorScopes, widensConnectorScopes } from "../../shared/connector-scopes.ts";
+import { normalizeConnectorScopes } from "../../shared/connector-scopes.ts";
 import { isBotLiveVoice } from "../../shared/live-call.ts";
 import { normalizeOutboundPolicy } from "../../shared/outbound.ts";
 import { sameModelSelection } from "../../shared/thread-model.ts";
-import { parseToolScope, toolScopeWidens } from "../../shared/tool-scope.ts";
+import { parseToolScope } from "../../shared/tool-scope.ts";
 import type { MemoryModelSelection } from "../../shared/memory-model.ts";
 import { parseToolsOff, TOOL_GROUPS } from "../../shared/tool-groups.ts";
 import { isMascotColor, MASCOT_COLOR_NAMES, type BotUpdateResponse, type WireBot, type WireGroup } from "../../shared/wire.ts";
@@ -36,7 +36,7 @@ import { mainThreadChoicePatch } from "../main-thread.ts";
 import type { MemoryUpkeep } from "../memory-upkeep.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
-import { may, memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
+import { may, memberBotPatchViolation, pairedDeviceBotPatchViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
@@ -66,7 +66,6 @@ export interface BotPatchRouteDeps {
   routines(): RoutineManager | null;
   activeVpsThreads: { has(botId: string): boolean };
   /** Full access comes only from the workspace policy. */
-  desktopManaged: boolean;
   broadcast(payload: Record<string, unknown>): void;
   wireBot(bot: BotRecord): WireBot;
   publicGroupState(group: GroupRecord): WireGroup;
@@ -106,7 +105,6 @@ export interface BotPatchRouteDeps {
 export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, supportsApprovalMode, activeVpsThreads,
-    desktopManaged: DESKTOP_MANAGED,
     broadcast, wireBot, publicGroupState, audienceChanged, storedAvatarExists, requestedTaskBot, threadBusy, activeGroupTurnForBot, groupTurnsForBot,
     checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession, interruptAllDirectThreads, cancelGroupTurnOperations,
     revokeInternalCapabilitiesForThread, runningTurnInstance, closeOpenApprovals, assertTeamComputerChangeIdle, forgetTemporaryBrowser,
@@ -127,10 +125,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 400, { error: "body must be a JSON object" });
       }
       const pairedDevice = req.headers["x-dmzbot-companion"] === "1";
-      if ((auth.kind !== "loopback" && !may(auth, "bots.manage")) || pairedDevice) {
+      if (!may(auth, "bots.manage") || pairedDevice) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
-        const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
+        const field = pairedDevice && may(auth, "bots.manage") ? pairedDeviceBotPatchViolation(body)
           : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
         if (field) {
           return json(res, 403, {
@@ -624,7 +622,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
       }
       // Auto on this Mac hands a bot the user's real session: only the desktop's warning dialog sends
-      // acknowledgeLocalAuto, so a bot curling the loopback API is refused.
+      // acknowledgeLocalAuto.
       const wantsComputer = computerSpecified ? requestedComputer : existingBot?.computer;
       const wantsAuto = requestedApprovalMode === "auto";
       const alreadyGranted =
@@ -698,39 +696,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
         patch.alwaysAllow = alwaysAllow;
       }
-      // Known gap: outside the packaged desktop, loopback is the owner, so these loosenings are one curl from
-      // the bot they constrain. An originless, session-less loopback caller may loosen only while every bot is idle.
-      const loosened: string[] = [];
-      const trustPatch = patch as Pick<Partial<BotRecord>, "outbound" | "connectorScopes" | "fallback">;
-      if (body.outbound !== undefined && trustPatch.outbound?.policy === "allow" && existingBot?.outbound?.policy !== "allow") loosened.push("outbound");
-      if (body.connectorScopes !== undefined && widensConnectorScopes(existingBot?.connectorScopes, trustPatch.connectorScopes)) loosened.push("connectorScopes");
-      if (body.fallback !== undefined && trustPatch.fallback?.some(candidate =>
-          !existingBot?.fallback?.some(previous => previous.instanceId === candidate.instanceId && previous.model === candidate.model))) loosened.push("fallback");
-      if (Array.isArray(patch.managedSections) && patch.managedSections.some(section => !(existingBot?.managedSections ?? []).includes(section))) {
-        loosened.push("managedSections");
-      }
-      // A shell can forge an Origin header: new cross-team authority from local scripts only while every bot is idle.
-      if (loosened.includes("managedSections") && auth.kind === "loopback" && !DESKTOP_MANAGED && store.bots.some(bot => bot.busy)) {
-        return json(res, 409, userError("serverError.department.stopBots"));
-      }
-      if (section !== undefined && sectionKey(existingBot?.section) !== sectionKey(section)) loosened.push("section");
-      if (Array.isArray(patch.alwaysAllow) && patch.alwaysAllow.some((key) => !(existingBot?.alwaysAllow ?? []).includes(key))) {
-        loosened.push("alwaysAllow");
-      }
-      if (body.mcpServers !== undefined && Array.isArray(existingBot?.mcpServers) &&
-          (requestedMcpServers === undefined || requestedMcpServers.some((name) => !existingBot.mcpServers!.includes(name)))) {
-        loosened.push("mcpServers");
-      }
-      if (Object.hasOwn(body, "toolScope") && toolScopeWidens(existingBot?.toolScope, patch.toolScope)) loosened.push("toolScope");
-      const browserOrigin = typeof req.headers.origin === "string" && req.headers.origin.trim() !== "";
-      if (loosened.length && auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin) {
-        if (store.bots.some((candidate) => candidate.busy)) {
-          return json(res, 409, {
-            error: "A bot is working right now, so this change has to come from the desktop app or a paired device. Try again once every bot is idle.",
-          });
-        }
-        console.warn(`bot ${m[1]}: ${loosened.join(", ")} loosened by ${requestSource(req)} through the local API with no paired session`);
-      }
       if (existingBot?.computer === "local" && computerSpecified && requestedComputer !== "local") {
         await interruptAllDirectThreads(existingBot.id);
         const routine = routines!.activeBotRunForBot(existingBot.id);
@@ -769,23 +734,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
           return json(res, 401, userError("serverError.auth.sessionRevoked"));
         }
-        if (toolScopeWidens(freshBrowserBot?.toolScope, patch.toolScope) && auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin && store.bots.some((candidate) => candidate.busy)) {
-          return json(res, 409, { error: "A bot is working right now, so this change has to come from the desktop app or a paired device. Try again once every bot is idle." });
-        }
-      }
-      if (body.connectorScopes !== undefined && widensConnectorScopes(freshBrowserBot?.connectorScopes, trustPatch.connectorScopes) &&
-          auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin &&
-          store.bots.some((candidate) => candidate.busy || activeGroupTurnForBot(candidate.id))) {
-        return json(res, 409, { error: "A bot is working right now, so this change has to come from the desktop app or a paired device. Try again once every bot is idle." });
       }
       if (body.mcpServers !== undefined) {
         if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
           return json(res, 401, userError("serverError.auth.sessionRevoked"));
-        }
-        if (Array.isArray(freshBrowserBot?.mcpServers) &&
-            (requestedMcpServers === undefined || requestedMcpServers.some((name) => !freshBrowserBot.mcpServers!.includes(name))) &&
-            auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin && store.bots.some((candidate) => candidate.busy)) {
-          return json(res, 409, { error: "A bot is working right now, so this change has to come from the desktop app or a paired device. Try again once every bot is idle." });
         }
       }
       if (normalizedSelection && movedTask) {

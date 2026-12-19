@@ -20,6 +20,7 @@ import { fakeGitHub } from "../testing/fake-github.ts";
 import { workspaceDir } from "../workspace.ts";
 import { createBotSkillsRoutes } from "./bot-skills.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const SKILL = "---\nname: pdf-forms\ndescription: Fills PDF forms.\n---\n\n# PDF forms\nRead references/fields.md, then run scripts/fill.py.\n";
 
@@ -42,7 +43,7 @@ async function serve(botId: string) {
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);
@@ -244,7 +245,7 @@ describe("whose GitHub sign-in a bot import uses", () => {
   }
 
   it("sends the owner sign-in on API requests for an owner or admin", async () => {
-    const { status, body, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"] } as RequestAuth);
+    const { status, body, calls, asked } = await importAs(ownerTestSession());
     expect(status).toBe(201);
     const api = calls.filter((call) => call.url.startsWith("https://api.github.com/"));
     const raw = calls.filter((call) => call.url.startsWith("https://raw.githubusercontent.com/"));
@@ -258,7 +259,7 @@ describe("whose GitHub sign-in a bot import uses", () => {
   });
 
   it("stays anonymous when this request may not use the server sign-in, even if that sign-in exists", async () => {
-    const { status, body, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"], trust: "service" } as RequestAuth);
+    const { status, body, calls, asked } = await importAs({ kind: "turn" });
     expect(status).toBe(201);
     expect(calls.some((call) => call.url.startsWith("https://api.github.com/"))).toBe(true);
     expect(calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
@@ -292,7 +293,7 @@ describe("whose GitHub sign-in a bot import uses", () => {
   });
 
   it("does not look up a token on a Team Cloud when this session has no member sign-in", async () => {
-    const { status, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"] } as RequestAuth, true);
+    const { status, calls, asked } = await importAs({ kind: "turn" }, true);
     expect(status).toBe(201);
     expect(calls.some((call) => call.url.startsWith("https://api.github.com/"))).toBe(true);
     expect(asked).toEqual([]);
@@ -370,7 +371,7 @@ describe("removing a skill from one bot", () => {
     })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
-      const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+      const auth = ownerTestSession();
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     });
     servers.push(server);
@@ -471,7 +472,7 @@ describe("removing a skill from one bot", () => {
     })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
-      const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+      const auth = ownerTestSession();
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     });
     servers.push(server);

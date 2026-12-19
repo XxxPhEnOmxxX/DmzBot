@@ -16,9 +16,11 @@ import { localAppDocRefs, localAppsFile } from "../local-apps/store.ts";
 import { appDocRefs } from "../message-db.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 import { createLocalAppsRoutes } from "./local-apps.ts";
 import { dispatchRoutes } from "./table.ts";
 
+const OWNER_ID = (ownerTestSession() as Extract<RequestAuth, { kind: "session" }>).session.id;
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
 const closers: Array<{ close(): void }> = [];
@@ -39,19 +41,21 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
   closers.push(chatApps, localApps);
   const routes = [createLocalAppsRoutes({
     apps: localApps, store,
-    visibleFor: (auth) => auth.kind === "session"
+    visibleFor: (auth) => auth.kind === "session" && auth.session.id !== OWNER_ID
       ? { everything: options.everything === true, thread: (threadId) => seen(auth.session.id, threadId) }
       : { everything: true, thread: () => true },
-    live: (auth) => auth.kind !== "session" || (options.live?.(auth.session.id) ?? true),
+    live: (auth) => auth.kind !== "session" || auth.session.id === OWNER_ID || (options.live?.(auth.session.id) ?? true),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       if (localApps.serveFile(req, res, url.pathname, req.method ?? "GET")) return;
       const person = req.headers["x-session"];
-      const auth = (typeof person === "string"
-        ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: person.startsWith("admin") ? ["admin", "client"] : ["client"] }
-        : { kind: "loopback", scopes: ["admin", "client"] }) as RequestAuth;
+      // A person is a member holding bots.manage when their name starts with "admin"; the session id stays the name.
+      const auth: RequestAuth = typeof person === "string"
+        ? { ...testSession({ email: `${person}@example.com`, via: "bearer", permissions: person.startsWith("admin") ? ["bots.manage"] : "everyday" }),
+          session: { id: person, email: `${person}@example.com` } as never } as RequestAuth
+        : ownerTestSession();
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {
       json(res, (error as { status?: number }).status ?? 500, { error: error instanceof Error ? error.message : String(error) });

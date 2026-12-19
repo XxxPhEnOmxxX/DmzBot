@@ -16,14 +16,14 @@ async function withFixture(mode: "happy" | "hang", run: (helpers: {
   url: string;
   dataDir: string;
   dump(): Promise<any>;
-}) => Promise<void>, local = false) {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: !local });
+}) => Promise<void>) {
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   try {
     await run({
       url: fixture.info.url, dataDir: fixture.info.dataDir,
       api: async (method, path, body, headers = {}) => {
         const init = { method, headers: { "content-type": "application/json", ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
-        const response = local ? await fetch(`${fixture.info.url}${path}`, init) : await fixtureFetch(`${fixture.info.url}${path}`, init, fixture.auth!);
+        const response = await fixtureFetch(`${fixture.info.url}${path}`, init, fixture.auth!);
         return { status: response.status, body: await response.json() };
       },
       control: (args) => runControlDmz([...args], { env: fixture.auth?.env ?? { DMZBOT_URL: fixture.info.url } }),
@@ -149,27 +149,27 @@ it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persist
   }
 }, 60_000);
 
-// Local mode: the guarded widening path is the loopback caller's (server/routes/bot-patch.ts), which server mode does not have.
-it("saves selection changes during direct and room turns and requires a trusted widening path", async () => {
-  await withFixture("hang", async ({ api, control, dump, url }) => {
+// The owner's own session changes the selection at any time, a bot working or not: the loopback caller's guarded widening
+// path (server/routes/bot-patch.ts) left with the loopback auth.
+it("saves selection changes during direct and room turns, narrowing and widening alike, for the owner's session", async () => {
+  await withFixture("hang", async ({ api, control, dump }) => {
     const { bot } = await control(["new-bot", "--name", "Active scope fixture"]);
     const { bot: idle } = await control(["new-bot", "--name", "Idle scope fixture"]);
     const current = { allow: ["native:*"] };
     expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: current })).status).toBe(200);
     expect((await api("PATCH", `/api/bots/${idle.id}`, { toolScope: { allow: [] } })).status).toBe(200);
     await control(["send", "--bot", bot.id, "--text", "Stay active."]); await dump();
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { allow: [] } }, { origin: url })).status).toBe(200);
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: current })).status).toBe(409);
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: current }, { origin: url })).status).toBe(200);
-    expect((await api("PATCH", `/api/bots/${idle.id}`, { toolScope: null })).status).toBe(409);
-    expect((await api("PATCH", `/api/bots/${idle.id}`, { toolScope: { allow: ["native:read"] } }, { origin: url })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { allow: [] } })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: current })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${idle.id}`, { toolScope: null })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${idle.id}`, { toolScope: { allow: ["native:read"] } })).status).toBe(200);
     expect((await api("PATCH", `/api/bots/${idle.id}`, { toolScope: { allow: [] } })).status).toBe(200);
     await control(["interrupt", "--bot", bot.id]); await control(["wait", "--bot", bot.id, "--timeout", "30"]);
     const { channel } = await control(["new-channel", "--name", "Selected tools room", "--members", bot.id]);
     await control(["send-channel", "--channel", channel.id, "--text", "Stay active in this room."]); await dump();
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { deny: ["native:bash"] } }, { origin: url })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { deny: ["native:bash"] } })).status).toBe(200);
     await control(["interrupt", "--channel", channel.id]); await control(["wait", "--channel", channel.id, "--timeout", "30"]);
-  }, true);
+  });
 }, 60_000);
 
 it("carries the latest original tool selection into fresh direct and room MCP connections", async () => {

@@ -15,13 +15,13 @@ import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
 import { promptWithReply, replyTargetIn } from "../replies.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { acceptedSendMatch, sendFingerprint, SendSequencer } from "../send-idempotency.ts";
 import { _queuedCount, drainSteeredMessages, queuedSteeredMessage, queueSteeredMessage } from "../steer-queue.ts";
 import { Store, type Message } from "../store.ts";
 import { typedWords } from "../typed-sends.ts";
 import { createBotMessageRoutes, type BotMessageRouteDeps } from "./bot-messages.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
@@ -56,9 +56,8 @@ async function fixture() {
   const sequencer = new SendSequencer();
   const state = { accepted: [] as AcceptInput[], prompts: [] as string[], mode: "start" as "start" | "steer" | "queue", refuse: null as DirectSendRefused | null };
 
-  const accept: BotMessageRouteDeps["acceptDirectSend"] = (input, guardedStart) => {
+  const accept: BotMessageRouteDeps["acceptDirectSend"] = (input) => {
     state.accepted.push(input);
-    if (guardedStart) return guardedStart(store.projectBotForTask(input.botId, input.threadId)!);
     return sequencer.run(input.sendId ? `bot:${input.botId}:${input.threadId}:${input.sendId}` : undefined, sendFingerprint(input.text, input.replyTo?.id), async () => {
       if (state.refuse) throw state.refuse;
       if (input.sendId) {
@@ -87,7 +86,6 @@ async function fixture() {
   const deps = {
     store,
     routines: () => null,
-    desktopManaged: true,
     cloudHome: false,
     DirectSendRefused,
     acceptDirectSend: accept,
@@ -99,8 +97,6 @@ async function fixture() {
     requestedTaskBot: (botId: string, rawThreadId: unknown) => store.projectBotForTask(botId, String(rawThreadId))!,
     startTurn: async () => { throw new Error("not reached"); },
     threadBusy: () => false,
-    botAtThreadCapacity: () => false,
-    parksBehindCoordination: () => false,
     activeGroupTurnForBot: () => null,
     cloudThreadRefusal: () => null,
   } as unknown as BotMessageRouteDeps;
@@ -108,7 +104,7 @@ async function fixture() {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
-      const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+      const auth = ownerTestSession();
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {
       json(res, (error as { status?: number }).status ?? 500, { error: error instanceof Error ? error.message : String(error) });
@@ -163,7 +159,6 @@ describe("POST /api/bots/:id/messages with appMessage", () => {
       [{ messageId: text, text: "x" }, 404], [{ messageId: "missing", text: "x" }, 404], [{ messageId: elsewhere, text: "x" }, 404],
       [{ messageId: appId, text: "" }, 400], [{ messageId: appId, text: "x".repeat(4_001) }, 400], [{ messageId: appId }, 400], ["words", 400],
     ] as const) expect((await post({ threadId, sendId: sendId(), appMessage })).status, JSON.stringify(appMessage).slice(0, 60)).toBe(status);
-    expect(await post({ threadId, sendId: sendId(), expectedActiveLeafId: null, appMessage: { messageId: appId, text: "x" } }, "/guarded")).toEqual({ status: 400, body: { error: "guarded sends cannot speak for an app" } });
     expect(await post({ threadId, sendId: sendId(), widgetAction: { messageId: appId, ref: "confirm" }, appMessage: { messageId: appId, text: "x" } })).toEqual({ status: 400, body: { error: "send widgetAction or appMessage, not both" } });
     expect(sent()).toEqual([]);
   });
@@ -253,16 +248,12 @@ describe("app context on the send route", () => {
     expect(row(appId).app!.context).toMatchObject({ delivered: true });
   });
 
-  it("is not delivered when the send is refused, and never through a relay", async () => {
+  it("is not delivered when the send is refused", async () => {
     const { threadId, state, post, page, row, apps } = await fixture();
     const appId = page("Sales");
     apps.setAppContext({ threadId, messageId: appId, content: [{ type: "text", text: "Looking at March" }] });
     state.refuse = new DirectSendRefused(409, { error: "spend cap" });
     expect((await post({ threadId, sendId: sendId(), text: "Hi" })).status).toBe(409);
-    expect(row(appId).app!.context).toMatchObject({ delivered: false });
-    state.refuse = null;
-    expect((await post({ threadId, sendId: sendId(), text: "Hi", expectedActiveLeafId: null }, "/guarded")).status).not.toBe(202);
-    expect(state.accepted.at(-1)).not.toHaveProperty("app");
     expect(row(appId).app!.context).toMatchObject({ delivered: false });
   });
 

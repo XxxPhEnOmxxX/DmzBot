@@ -4,14 +4,10 @@ import type { Server, Socket } from "node:net";
 
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
 import { sanitizePageText } from "../../browser-page-health.ts";
-import { readServerMode } from "../../identity/server-mode.ts";
-import { desktopParent } from "../../parent-port.ts";
-import { botEngineSessions } from "../../procs.ts";
 import { checkAgentConnection, type AgentNetworkSource } from "../../agent-network/policy.ts";
 import { released } from "../../internal-addresses.ts";
 import { openGate, resolveTarget, type EgressGate, type GateTarget, type ResolvedAddress } from "./gate.ts";
-import { ListenerOwnership } from "./ownership.ts";
-import { allowList, parseSocks5Proxy, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal } from "./policy.ts";
+import { parseSocks5Proxy, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal } from "./policy.ts";
 
 /** The server (and its fallbacks), webhooks, the desktop client relay, the companion, its control page and its
  * private origin, the Vite dev server and the Local VM's noVNC. */
@@ -46,15 +42,6 @@ subscribe("tracing:net.server.listen:asyncEnd", (message) => {
   if (address && typeof address === "object") processPorts.add(address.port);
 });
 
-/** The desktop app's own listeners (the companion and its gateway, the client relay), sent each time they change over
- * Electron's private utility-process port; plain Node has none. */
-let reportedPorts = new Set<number>();
-desktopParent?.on("message", ({ data }) => {
-  const message = data as { type?: unknown; ports?: unknown } | undefined;
-  if (message?.type !== "dmzbot:own-listeners" || !Array.isArray(message.ports) || message.ports.length > 256) return;
-  reportedPorts = new Set(message.ports.filter(validPort));
-});
-
 export class OwnListeners {
   private readonly fixed: Set<number>;
   private devTools: { at: number; ports: Set<number> } = { at: -Infinity, ports: new Set() };
@@ -70,7 +57,7 @@ export class OwnListeners {
   }
 
   has(port: number): boolean {
-    if (this.fixed.has(port) || processPorts.has(port) || reportedPorts.has(port)) return true;
+    if (this.fixed.has(port) || processPorts.has(port)) return true;
     // Read fresh: a bot's page may look for a stream server the moment it opens.
     if (this.streamPorts().includes(port)) return true;
     if (this.now() - this.devTools.at >= DEVTOOLS_SCAN_MS) this.devTools = { at: this.now(), ports: new Set(this.devToolsPorts()) };
@@ -85,12 +72,8 @@ export interface EgressSetup {
   host: EgressHost;
   config(): BrowserEgressConfig | undefined;
   listeners?: OwnListeners;
-  ownership?: ListenerOwnership;
   /** How a gate looks names up: the system's resolver unless a test passes one. */
   resolve?(host: string): Promise<ResolvedAddress[]>;
-  /** DMZ_MODE=server: the fixed blocks hold, and the owner's switch, allow-list and a bot's ports open nothing. Read
-   * from the environment when not given. */
-  serverMode?: boolean;
   /** Server mode: the bot using `session` and who asked its current turn (server/index.ts, 2026-12-13-05's minimal
    * wiring, then 2026-12-14-28); without it, or when it answers null, each new connection is refused. */
   who?(session: string): { bot: string; person: string | null } | null;
@@ -117,27 +100,14 @@ export class BrowserEgress {
     this.setup = {
       ...setup,
       listeners: setup.listeners ?? new OwnListeners(setup.host),
-      ownership: setup.ownership ?? new ListenerOwnership({ sessions: botEngineSessions }),
       resolve: setup.resolve ?? resolveTarget,
-      serverMode: setup.serverMode ?? readServerMode(process.env),
     };
   }
 
   rules(): EgressRules {
     const setup = this.setup;
     if (!setup) throw new Error("The browser's network gate is not set up.");
-    if (setup.serverMode) {
-      return { host: setup.host, ownPort: (port) => setup.listeners.has(port), botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true, released: releasedSite };
-    }
-    const config = setup.config();
-    return {
-      host: setup.host,
-      ownPort: (port) => setup.listeners.has(port),
-      botPort: (port) => setup.ownership.botOwned(port),
-      localNetwork: setup.host === "server" ? config?.localNetwork === true : config?.localNetwork !== false,
-      allowed: allowList(setup.host === "server" ? config?.allow : undefined),
-      fixedBlocks: false,
-    };
+    return { host: setup.host, ownPort: (port) => setup.listeners.has(port), botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true, released: releasedSite };
   }
 
   /** The gate port for `session`'s Chrome, opened on first use. */
@@ -147,8 +117,8 @@ export class BrowserEgress {
     if (!gate) {
       gate = openGate({
         decide: (target, addresses) => refusalFor(target, addresses, this.rules()),
-        ...(this.setup.serverMode ? { admit: (target: GateTarget, addresses: readonly ResolvedAddress[]) => this.admit(session, target, addresses) } : {}),
-        ...(this.setup.serverMode && this.setup.preview ? { preview: (target: GateTarget) => this.setup?.preview?.(session, target.port) ?? Promise.resolve(null) } : {}),
+        admit: (target: GateTarget, addresses: readonly ResolvedAddress[]) => this.admit(session, target, addresses),
+        ...(this.setup.preview ? { preview: (target: GateTarget) => this.setup?.preview?.(session, target.port) ?? Promise.resolve(null) } : {}),
         onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
         resolve: this.setup.resolve,
         upstreamProxy: () => parseSocks5Proxy(this.setup?.config()?.proxy),

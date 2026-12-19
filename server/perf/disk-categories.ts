@@ -136,8 +136,8 @@ const BROWSER_ENTRIES: Readonly<Record<string, StorageCategory>> = {
   // The bot's downloads (browser/service.ts downloadDir) and the screenshots it took (#saveScreenshot) are its work.
   downloads: "attachments", screenshots: "attachments",
   // workspace-id (profile.ts), the per-member profiles' record (host/browser.ts AudienceBrowsers, read to erase a deleted
-  // bot's profiles) and the panes each profile opened (pane/backend.ts marksDir).
-  "workspace-id": "browser_profiles", "audiences.json": "browser_profiles", panes: "browser_profiles",
+  // bot's profiles).
+  "workspace-id": "browser_profiles", "audiences.json": "browser_profiles",
   // Temporary profiles, swept when unused (chrome/processes.ts); a display's runtime files (desktop/displays.ts); the
   // calibrated identity, measured again when missing (chrome/calibrate.ts).
   temp: "browser_cache", displays: "browser_cache", identity: "browser_cache",

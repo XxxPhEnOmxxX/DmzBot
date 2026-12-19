@@ -3,11 +3,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../config.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import * as vps from "../vps-computer.ts";
 import { createComputerRoutes, type ComputerRouteDeps } from "./computers.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 vi.mock("../vps-computer.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../vps-computer.ts")>();
@@ -42,7 +42,7 @@ function fixture(bots: BotRecord[], cfg: AppConfig) {
       url: new URL(`http://localhost/api/computers/vps/${CONTAINER}/remove`),
       path: `/api/computers/vps/${CONTAINER}/remove`,
       method: "POST",
-      auth: { kind: "loopback", scopes: ["admin"] } as RequestAuth,
+      auth: ownerTestSession(),
       json: ((_res: ServerResponse, status: number, response: unknown) => {
         sent.push({ status, body: response });
       }) as RouteContext["json"],

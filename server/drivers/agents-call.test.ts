@@ -480,7 +480,7 @@ describe("memory_update", () => {
     expect(work).not.toContain("wants short answers");
     expect(work).toContain("The person works on DmzBot");
     expect(profile.aboutMe).toBe("I live in Pune.");
-    expect(isForgotten("The person likes short answers")).toBe(true);
+    expect(isForgotten("The person likes short answers", bot)).toBe(true);
 
     const nothing = (await callTool("memory_update", { action: "forget", old_text: "short answers" }, ctx)).text;
     expect(nothing).toMatch(/^Nothing saved mentions "short answers": not in your notes, not in About me\./);
@@ -489,7 +489,7 @@ describe("memory_update", () => {
     expect(await callTool("memory_update", { action: "forget" }, ctx)).toMatchObject({ isError: true });
 
     await callTool("memory_update", { action: "append", text: "The person prefers short answers again" }, ctx);
-    expect(isForgotten("The person likes short answers")).toBe(false);
+    expect(isForgotten("The person likes short answers", bot)).toBe(false);
   });
 
   it("lets a forgotten fact count again when the person restores it as a change to an existing entry", async () => {
@@ -497,11 +497,11 @@ describe("memory_update", () => {
     const ctx = context({ botId: bot, client: harness(bot) });
     expect((await callTool("memory_update", { action: "append", text: "The person wants replies in English" }, ctx)).isError).toBeFalsy();
     expect((await callTool("memory_update", { action: "forget", old_text: "long replies" }, ctx)).isError).toBeFalsy();
-    expect(isForgotten("The person likes long replies")).toBe(true);
+    expect(isForgotten("The person likes long replies", bot)).toBe(true);
 
     const changed = await callTool("memory_update", { action: "supersede", old_text: "The person wants replies in English", text: "The person wants long replies in English" }, ctx);
     expect(changed.isError, changed.text).toBeFalsy();
-    expect(isForgotten("The person likes long replies")).toBe(false);
+    expect(isForgotten("The person likes long replies", bot)).toBe(false);
   });
 
   it("keeps a forgotten fact blocked when a supersede names an entry that is not there", async () => {
@@ -512,7 +512,7 @@ describe("memory_update", () => {
 
     const stale = await callTool("memory_update", { action: "supersede", old_text: "The person wants replies in French", text: "The person wants long replies in English" }, ctx);
     expect(stale.isError).toBe(true);
-    expect(isForgotten("The person likes long replies")).toBe(true);
+    expect(isForgotten("The person likes long replies", bot)).toBe(true);
   });
 
   it("reads a blank old_text on append or prefer as left out, since neither uses it", async () => {

@@ -6,12 +6,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { json, onJsonBody, readBody } from "../harness/http.ts";
 import { recordMemoryChange } from "../memory-journal.ts";
 import { commitLearned, planLearned } from "../profile-learned.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import { createBotMemoryRoutes, type BotMemoryRouteDeps } from "./bot-memory.ts";
 import { dispatchRoutes } from "./table.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
 import { seedFixturePerson } from "../testing/server-fixture.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const BOTS: Record<string, { id: string }> = { "bot-123": { id: "bot-123" } };
 const servers: Server[] = [];
@@ -33,7 +34,7 @@ async function serve(deps: Partial<BotMemoryRouteDeps> = {}, beforeDispatch?: (r
     try {
       const handled = await dispatchRoutes(routes, {
         req, res, url, path: url.pathname, method: req.method ?? "GET",
-        auth: { kind: "loopback", scopes: ["admin"] }, json, readBody,
+        auth: ownerTestSession(), json, readBody,
       });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
@@ -56,6 +57,13 @@ describe("the bot-memory module through the route table", () => {
     const file = await fetch(`${base}/api/bots/bot-123/memory/file`);
     expect(file.status).toBe(200);
     expect(await file.json()).toMatchObject({ path: "MEMORY.md", exists: false, text: "" });
+  });
+
+  it("opens nothing on the server's computer: the folder button answers 403 with where the folder is, to the owner too", async () => {
+    const base = await serve();
+    const response = await fetch(`${base}/api/bots/bot-123/memory/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target: "folder" }) });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("only works on the computer running DmzBot"), workspacePath: expect.stringContaining(join("workspaces", "bot-123")) });
   });
 
   it("names the chat in a journal row through the taskByThread seam, and keeps the prior text server-side", async () => {
@@ -196,7 +204,7 @@ describe("the bot-memory module through the route table", () => {
     expect(await response.json()).toMatchObject({ botId: "bot-123", narrowed: true });
   });
 
-  it("is admin-scoped by path in request-auth.ts, every arm of it", () => {
+  it("asks for bots.manage on every arm of it, the one conversation's own memory apart (base)", () => {
     for (const [method, path] of [
       ["GET", "/api/bots/b1/memory"],
       ["PUT", "/api/bots/b1/memory"],
@@ -210,55 +218,10 @@ describe("the bot-memory module through the route table", () => {
       ["GET", "/api/profile/learned"],
       ["POST", "/api/profile/learned/e1/remove"],
       ["POST", "/api/bots/b1/memory/open"],
-      ["GET", "/api/bots/b1/memory/thread/t1"],
-      ["PUT", "/api/bots/b1/memory/thread/t1"],
-      ["DELETE", "/api/bots/b1/memory/thread/t1"],
     ] as const) {
-      expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+      expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
     }
-  });
-});
-
-describe("the bot-memory family behind the gate on a real server", () => {
-  let fixture: VerificationServer;
-  const arms: Array<[string, string, unknown?]> = [
-    ["GET", "/api/bots/b1/memory"],
-    ["PUT", "/api/bots/b1/memory", { text: "x" }],
-    ["GET", "/api/bots/b1/memory/file"],
-    ["PUT", "/api/bots/b1/memory/file", { text: "x" }],
-    ["DELETE", "/api/bots/b1/memory/file"],
-    ["GET", "/api/bots/b1/memory/journal"],
-    ["POST", "/api/bots/b1/memory/journal/e1/revert"],
-    ["GET", "/api/bots/b1/memory/upkeep"],
-    ["POST", "/api/bots/b1/memory/tidy"],
-    ["GET", "/api/profile/learned"],
-    ["POST", "/api/profile/learned/e1/remove"],
-    ["POST", "/api/bots/b1/memory/open", { target: "folder" }],
-  ];
-  const call = async (method: string, path: string, body: unknown, headers: Record<string, string> = {}) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-        ...headers,
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return response.status;
-  };
-
-  beforeAll(async () => {
-    fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
-  });
-  afterAll(async () => {
-    await fixture?.close();
-  });
-
-  it("refuses every arm for a request with no session, before any handler runs", async () => {
-    for (const [method, path, body] of arms) {
-      const status = await call(method, path, body, { origin: "https://elsewhere.example.test" });
-      expect([401, 403], `${method} ${path}`).toContain(status);
-    }
+    for (const method of ["GET", "PUT", "DELETE"]) expect(routeRule(method, "/api/bots/b1/memory/thread/t1"), method).toBe("base");
   });
 });
 

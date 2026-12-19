@@ -1,10 +1,7 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
-import { z } from "zod";
+import type { ServerResponse } from "node:http";
 
 import { ROOM_VIEW_ONLY } from "../../shared/app.ts";
-import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
-import { normalizeReaction, reactionAnswer } from "../../shared/reactions.ts";
 import type { WidgetAction } from "../../shared/widget.ts";
 import { parseFollowUp } from "../../shared/follow-up.ts";
 import { APP_MENTIONS_MAX, parseAppMentions } from "../../shared/app-mentions.ts";
@@ -38,7 +35,6 @@ import { extractSteerImages } from "../turn-images.ts";
 import { followupFacts, helperFollowup, helperFollowupBody, mayFollowUp } from "../helper-followup.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import { forgetSendingSession, noteSendingSession } from "../sending-sessions.ts";
-import { ownWindowSendStarting } from "../own-window-sends.ts";
 import { noteTypedSend } from "../typed-sends.ts";
 import { engineSessionOutdated, startFresh } from "../fresh-start.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
@@ -74,12 +70,11 @@ export interface BotMessageRouteDeps {
   liveTurn(threadId: string): string | undefined;
   directTurnDispatchClaims: { get(threadId: string): { threadId: string } | undefined };
   groupSpeakers: ReadonlyMap<string, { botId: string }>;
-  desktopManaged: boolean;
   DirectSendRefused: abstract new (...args: never[]) => { readonly status: number; readonly body: Record<string, unknown> };
-  acceptDirectSend(input: DirectSendInput, guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>): Promise<DirectSendReceipt>;
+  acceptDirectSend(input: DirectSendInput): Promise<DirectSendReceipt>;
   directSendRefusal(botId: string, threadId: string): { status: number; body: Record<string, unknown> } | null;
   startTurn(botId: string, text: string, opts?: {
-    threadId?: string; replyTo?: Message; sendId?: string; sender?: ResolvedSender; trigger?: UsageTrigger; relayed?: boolean;
+    threadId?: string; replyTo?: Message; sendId?: string; sender?: ResolvedSender; trigger?: UsageTrigger;
     dataContext?: DataContext; compactOnly?: boolean; cardContinuation?: boolean; editedMessageId?: string;
   }): Promise<Message>;
   /** Retry on a line a caller sent through the Bot API, run as that call ran (bot-api-host.ts); null for any other line. */
@@ -94,8 +89,6 @@ export interface BotMessageRouteDeps {
   ownConversation(auth: RequestAuth, bot: BotRecord): string | undefined;
   botForThread(botId: string, threadId: string): BotRecord | null;
   threadBusy(botId: string, threadId: string): boolean;
-  botAtThreadCapacity(botId: string): boolean;
-  parksBehindCoordination(botId: string, threadId: string): boolean;
   activeGroupTurnForBot(botId: string, threadId?: string): { group: GroupRecord; threadId: string } | null;
   runningTurnInstance(bot: BotRecord | null | undefined, threadId: string): RunningInstance;
   engineSteersImages(instance: RunningInstance | undefined): boolean;
@@ -132,8 +125,6 @@ export interface BotMessageRouteDeps {
   pressRecords(bot: BotRecord, action: WidgetAction): string | null;
   /** A press the server answers itself, with no turn: handled, refused (not the owner or an admin), or null for an ordinary press. */
   serverPress(bot: BotRecord, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | "someone-elses" | null;
-  /** Shows a 👍 or 👎 relayed from another app on the message it answered, as that person's reaction. */
-  relayedReaction(threadId: string, messageId: string, person: { email?: string; name?: string }, emoji: string): void;
   /** The conversation an answer to this card belongs to: a run's own, for the copy its automation posted in a chat. */
   answeredIn(threadId: string, requestId: string): string;
   goals: Pick<OneOnOneGoals, "start">;
@@ -144,27 +135,7 @@ export interface BotMessageRouteDeps {
   inboxReply?(auth: RequestAuth, threadId: string, replyToId: string, text: string, line: { sendId?: string; sender?: ResolvedSender }): { status: number; message?: Message; error?: string } | null;
   /** A typed line that answers a bot's question card; null sends it as usual. */
   typedCardAnswer?(auth: RequestAuth, threadId: string, text: string, target: Message | undefined, line: { sendId?: string; sender?: ResolvedSender }): Promise<{ status: number; message?: Message; error?: string } | null>;
-  /** On a Team Cloud: why the person a relayed message names may not chat with this bot; null when they may. */
-  relayRefusal?(bot: BotRecord, email: string | undefined): string | null;
 }
-
-/** External interfaces (the Slack worker) opt in. `onBehalfOf`, advertised by /api/health as
- * capabilities.guardedOnBehalfOf, books the turn to that person; only this admin-scoped route reads it. `reaction`
- * replaces `text` when the person reacted in that app: a 👍 or 👎 (Slack's name for it, or the emoji any platform
- * sends) on the message in `replyToId`, made by `onBehalfOf`. */
-const guardedSendSchema = z.object({
-  threadId: z.string().regex(/^[\w-]+$/),
-  sendId: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),
-  text: z.string().min(1).optional(),
-  reaction: z.string().max(64).optional(),
-  expectedActiveLeafId: z.string().regex(/^[\w-]+$/).nullable(),
-  expectedApprovalMode: z.enum(["ask", "full"]).optional(),
-  replyToId: z.string().optional(),
-  onBehalfOf: z.object({
-    email: z.string().trim().toLowerCase().max(254).pipe(z.email()).optional(),
-    name: z.string().trim().min(1).max(120).optional(),
-  }).strict().refine((who) => Boolean(who.email || who.name)).optional(),
-}).strict().refine((send) => (send.text === undefined) !== (send.reaction === undefined));
 
 /** Plain-send option: `answer: "never"` keeps the line from answering a card, and refuses while one waits. */
 const ANSWER_NEVER = "never";
@@ -190,21 +161,20 @@ const reviewLineState = (report: ReviewReport): "nothing" | "queued" | "failed" 
 export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler {
   const {
     store, registry, handoffs, liveTurn, directTurnDispatchClaims, groupSpeakers,
-    desktopManaged: DESKTOP_MANAGED, DirectSendRefused,
+    DirectSendRefused,
     acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor, messageSender,
     cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
-    botAtThreadCapacity, parksBehindCoordination, activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
+    activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
     turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp,
     resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
     deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
-    cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, relayedReaction, answeredIn, goals,
+    cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, answeredIn, goals,
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
   const pinnedClientThread = pinnedClientThreadGuard(store);
-  /** Security: a bot's own shell must never approve its own card, so a local request counts only from the desktop app, or
-   * from a browser while every bot is idle. */
-  const ownerReview = (auth: RequestAuth, req: IncomingMessage) => auth.kind === "loopback"
-    ? DESKTOP_MANAGED || Boolean(req.headers.origin) && !store.bots.some((bot) => bot.busy || activeGroupTurnForBot(bot.id))
-    : auth.kind === "session" && auth.scopes.includes("admin");
+  /** Security: a bot's own shell must never approve its own card, so only a person who may set a team up counts. */
+  const teamReview = (auth: RequestAuth) => auth.kind === "session" && may(auth, "bots.manage") && may(auth, "bots.trust");
+  /** The same for the card of an MCP server: any person; whether they manage connectors is asked with `manages`, and answered in their words. */
+  const mcpReview = (auth: RequestAuth) => auth.kind === "session";
   /** widget -> sendId of a press on its way in: a second tap before acceptance must not send a second answer. */
   const pressesInFlight = new Map<string, string | undefined>();
   const appMessageRate = new AppMessageRate();
@@ -213,53 +183,38 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     let m: RegExpMatchArray | null = null;
     const requirePinnedClientThread = pinnedClientThread(auth, req);
     const routines = deps.routines();
-    m = path.match(/^\/api\/bots\/([\w-]+)\/messages(?:\/(guarded))?$/);
+    m = path.match(/^\/api\/bots\/([\w-]+)\/messages$/);
     if (m && method === "POST") {
-      const guarded = m[2] === "guarded";
       const body = await readBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return json(res, 400, { error: "body must be a JSON object" });
       }
       const pressed = body.widgetAction !== undefined && body.widgetAction !== null;
-      if (guarded && pressed) return json(res, 400, { error: "guarded sends cannot answer a widget" });
       const fromAnApp = body.appMessage !== undefined && body.appMessage !== null;
-      if (guarded && fromAnApp) return json(res, 400, { error: "guarded sends cannot speak for an app" });
       if (pressed && fromAnApp) return json(res, 400, { error: "send widgetAction or appMessage, not both" });
       if (body.answer !== undefined && body.answer !== ANSWER_NEVER) {
         return json(res, 400, { error: `answer must be "${ANSWER_NEVER}" when set` });
       }
       const answerNever = body.answer === ANSWER_NEVER;
-      if (answerNever && (guarded || pressed || fromAnApp)) {
+      if (answerNever && (pressed || fromAnApp)) {
         return json(res, 400, { error: `answer: "${ANSWER_NEVER}" applies only to a typed message` });
       }
       const pointing = body.pointed !== undefined && body.pointed !== null;
-      if (pointing && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry what the person pointed at" });
+      if (pointing && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry what the person pointed at" });
       const pageOpen = body.openPage !== undefined && body.openPage !== null;
-      if (pageOpen && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry the page the person has open" });
+      if (pageOpen && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry the page the person has open" });
       const browserPageSent = body.page !== undefined && body.page !== null;
-      if (browserPageSent && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry a page from the browser" });
+      if (browserPageSent && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry a page from the browser" });
       const followUp = parseFollowUp(body.followUp);
       if (followUp === null) return json(res, 400, { error: "followUp must be steer, queue or restart" });
       const mentions = parseMentionPicks(body.mentions);
       if (mentions === null) return json(res, 400, { error: "mentions must be a list of up to 20 bot ids" });
       const apps = parseAppMentions(body.apps);
       if (apps === null) return json(res, 400, { error: `apps must be a list of up to ${APP_MENTIONS_MAX} app slugs` });
-      if (followUp && (guarded || pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can choose how it meets the running turn" });
-      // A distinct route, so an older server answers 404 instead of ignoring the safety preconditions.
-      const guardedBody = guarded ? guardedSendSchema.safeParse(body) : null;
-      if (guardedBody && !guardedBody.success) {
-        const onBehalfOfInvalid = guardedBody.error.issues.some((issue) => issue.path[0] === "onBehalfOf");
-        return json(res, 400, { error: onBehalfOfInvalid
-          ? "onBehalfOf must name the person with an email address, a name, or both"
-          : "guarded sends require threadId, sendId, text (or a reaction) and expectedActiveLeafId" });
-      }
-      const relayed = guardedBody?.data?.reaction === undefined ? null : normalizeReaction(guardedBody.data.reaction);
-      if (guardedBody?.data?.reaction !== undefined && (!reactionAnswer(relayed) || !body.replyToId || !guardedBody.data.onBehalfOf)) {
-        return json(res, 400, { error: "a relayed reaction is a 👍 or 👎 on the message in replyToId, made by the person in onBehalfOf" });
-      }
+      if (followUp && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can choose how it meets the running turn" });
       const textRefused = pressed || fromAnApp ? null : messageTextRefusal(body.text);
       if (textRefused) return json(res, 400, { error: textRefused });
-      const typed = pressed || fromAnApp ? "" : relayed ?? String(body.text ?? "").trim();
+      const typed = pressed || fromAnApp ? "" : String(body.text ?? "").trim();
       if (!pressed && !fromAnApp && !typed && !carriesFileComment(body.pointed)) return json(res, 400, { error: "text required" });
       const bot = store.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
@@ -273,7 +228,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const threadId = body.threadId ?? own ?? bot.threadId;
       if ((pressed || fromAnApp) && store.groupByThread(threadId)) return json(res, 409, { error: ROOM_VIEW_ONLY });
       if (body.mode === "goal") {
-        if (guarded || pressed || fromAnApp || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
+        if (pressed || fromAnApp || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
         const goalRefused = directSendRefusal(bot.id, threadId);
         if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
@@ -285,12 +240,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         const message = goals.start(bot.id, threadId, typed, { sendId: goalSendId, sender: messageSender(auth) });
         return json(res, 202, { ok: true, threadId, message });
       }
-      const onBehalfOf = guardedBody?.data?.onBehalfOf;
-      const relayRefused = guardedBody && (onBehalfOf || auth.kind === "loopback") ? deps.relayRefusal?.(bot, onBehalfOf?.email) : null;
-      if (relayRefused) return json(res, 403, { error: relayRefused });
-      const trigger: UsageTrigger = onBehalfOf
-        ? { kind: "user", ...(onBehalfOf.email ? { email: onBehalfOf.email } : {}), ...(onBehalfOf.name ? { label: onBehalfOf.name } : {}) }
-        : usageTriggerFor(auth);
+      const trigger: UsageTrigger = usageTriggerFor(auth);
       // Security invariant: another bot's thread answers like a missing one, before anything reads a widget in it.
       if (pressed && !store.taskByThread(bot.id, threadId)) return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
       const sendId = parseSendId(body.sendId);
@@ -316,17 +266,16 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const pageAttached = browserPage?.attached === true;
       const text = press ? press.text : appSent ? appSent.text : typed;
       const target = resolveReplyTarget(threadId, press ? press.messageId : appSent ? appSent.messageId : body.replyToId);
-      if (relayed && target?.role !== "bot") return json(res, 400, { error: "a relayed reaction answers a bot's message" });
-      const passedBack = !guarded && !press && !appSent && !pointed && !pageAttached && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
+      const passedBack = !press && !appSent && !pointed && !pageAttached && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
       const queuedAgain = Boolean(sendId && queuedSteeredMessage(bot.id, threadId, sendId));
-      const typedAnswer = answerNever || passedBack || guarded || press || appSent || pointed || pageAttached || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
+      const typedAnswer = answerNever || passedBack || press || appSent || pointed || pageAttached || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
       const answeredBack = passedBack ?? typedAnswer;
       if (answeredBack) return json(res, answeredBack.status, answeredBack.message ? { ok: true, threadId, message: answeredBack.message } : refusalText(answeredBack.error ?? ""));
       // Only a real press or reaction, or an app's own words, marks the reply; a typed reply to the same row never does, whatever its words.
       const records = press && target ? pressRecords(bot, press.action) : null;
       const replyTo: ReplyTarget | undefined = press && target ? { ...target, widgetPress: { label: press.label, action: press.action, ...(records ? { records } : {}) } }
         : appSent && target ? { ...target, appMessage: { title: appSent.title, origin: appSent.origin } }
-          : relayed && target ? { ...target, reactedWith: relayed } : target;
+          : target;
       const pressKey = press?.settles ? `${threadId}:${press.messageId}` : undefined;
       if (pressKey && pressesInFlight.has(pressKey) && !(sendId && pressesInFlight.get(pressKey) === sendId)) {
         return json(res, 409, userError("serverError.chat.answerSent"));
@@ -335,8 +284,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const retried = Boolean(sendId && (store.messagesFor(threadId).some((message) => message.sendId === sendId) || queuedSteeredMessage(bot.id, threadId, sendId)));
       const slot = appSent ? appMessageRate.reserve(`${threadId}:${appSent.messageId}`, sendId) : null;
       if (appSent && !slot) return json(res, 429, { error: "This app has sent too many messages. Wait a while, or type your message." });
-      // A relay is not the person at this screen: it never carries what their apps last showed.
-      const appContext = guarded || retried ? null : appContextBlock(store, threadId);
+      const appContext = retried ? null : appContextBlock(store, threadId);
       const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${browserPage?.block ?? ""}`;
       const app = context || appSent || pointed
         ? {
@@ -348,7 +296,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           }
         : undefined;
       const sender = messageSender(auth);
-      const refine = !guarded && !press && !appSent && !pointed && !pageAttached ? refineFocus(text) : null;
+      const refine = !press && !appSent && !pointed && !pageAttached ? refineFocus(text) : null;
       // A resent /refine answers with the line already saved and starts no second review.
       const resent = refine !== null && retried && sendId ? acceptedSendMatch(store.messagesFor(threadId), sendId, text) : null;
       if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: resent.message });
@@ -367,7 +315,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         void review.then(reviewLine, () => deps.reviewSkillsLine?.(bot.id, threadId, "failed"));
         return json(res, 202, { ok: true, threadId, message });
       }
-      if (!guarded && !press && !appSent && !pointed && !pageAttached && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
+      if (!press && !appSent && !pointed && !pageAttached && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
         if (sendId) {
           const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
           if (accepted.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
@@ -381,59 +329,25 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         });
         return json(res, 202, { ok: true, threadId, message });
       }
-      const guardedStart = guarded
-        ? async (currentAtStart: BotRecord): Promise<DirectSendReceipt> => {
-            // No await between these checks and startTurn: never steer or enqueue under stale permissions.
-            const expectedMode = body.expectedApprovalMode ?? "ask";
-            if (approvalModeFor(currentAtStart) !== expectedMode ||
-                (expectedMode === "ask" && (currentAtStart.autoApprove === true || currentAtStart.alwaysAllow?.length))) {
-              throw Object.assign(new Error("guarded sends require the exact expected approval mode; Ask cannot have remembered permissions"), { status: 409, code: "guarded_permissions" });
-            }
-            if (store.activeLeaf(threadId) !== body.expectedActiveLeafId) {
-              throw Object.assign(new Error("the conversation changed before this message could start"), { status: 409, code: "guarded_branch" });
-            }
-            const guardedAdmission = admit("guarded", {}, {
-              botBusy: currentAtStart.busy,
-              threadBusy: threadBusy(bot.id, threadId),
-              atCapacity: botAtThreadCapacity(bot.id),
-              parksBehindCoordination: parksBehindCoordination(bot.id, threadId),
-              groupTurn: Boolean(activeGroupTurnForBot(bot.id)),
-            });
-            if (guardedAdmission.action === "refuse") {
-              throw Object.assign(new Error("wait for a free thread slot before retrying this message"), { status: 409, code: "guarded_busy" });
-            }
-            // The relayed line is named after the person it is for; with no key it is nobody's own line and acts for nobody.
-            const message = await startTurn(bot.id, text, { threadId, replyTo, sendId, sender: onBehalfOf ? { name: onBehalfOf.name ?? onBehalfOf.email! } : sender, trigger, relayed: true, dataContext });
-            return { ok: true as const, threadId, message };
-          }
-        : undefined;
-      // The bot's own shell reaches this route on a headless server (loopback is the owner), so only a
-      // paired session or the desktop capability proves a person and lifts the webhook block.
-      const personPresent = auth.kind === "session" || DESKTOP_MANAGED;
-      if (personPresent && sendId && !guarded && !press && !appSent) noteTypedSend(threadId, sendId, text);
+      // The bot's own shell reaches this route on a headless server so only a
+      // paired session proves a person and lifts the webhook block.
+      const personPresent = auth.kind === "session";
+      if (personPresent && sendId && !press && !appSent) noteTypedSend(threadId, sendId, text);
       const notedSession = auth.kind === "session" && sendId ? noteSendingSession(threadId, sendId, auth.session.id) : false;
-      // The desktop app's own window: in the desktop app a loopback change needs its private capability.
-      // Only a new line the send itself adds: a repeat or a collision must not lend the proof to a line already there or waiting.
-      const ownWindowSend = DESKTOP_MANAGED && auth.kind === "loopback" && !auth.companionDevice && sendId && !guarded && !press && !appSent
-        && !store.messagesFor(threadId).some((line) => line.sendId === sendId) && !queuedSteeredMessage(bot.id, threadId, sendId);
       if (pressKey) pressesInFlight.set(pressKey, sendId);
-      const ownWindowSettled = ownWindowSend ? ownWindowSendStarting(threadId, sendId, text) : undefined;
       try {
         const receipt = await acceptDirectSend({
           botId: bot.id, threadId, text, sendId, replyTo, sender, trigger, dataContext, ...(app ? { app } : {}),
           personPresent, admin: owners.admin(auth), ...(press ? { followUp: "queue" as const } : followUp ? { followUp } : {}),
           ...(mentions?.length && !press && !appSent ? { mentions } : {}),
           ...(apps?.length && !press && !appSent ? { apps } : {}),
-        }, guardedStart);
-        ownWindowSettled?.(true);
+        });
         press?.settle("queueId" in receipt ? receipt.queueId : undefined);
         appContext?.deliver();
-        if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
         // An older server ignores `page`; this tells DmzBot the page reached the bot.
         return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
       } catch (error) {
         slot?.release();
-        ownWindowSettled?.(false);
         if (notedSession) forgetSendingSession(threadId, sendId!);
         if (error instanceof DirectSendRefused) return json(res, error.status, error.body);
         throw error;
@@ -503,7 +417,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           steered === "indeterminate" && current) &&
         store.taskByThread(bot.id, bot.threadId)
       ) {
-        if (auth.kind === "session" || DESKTOP_MANAGED) clearUnattended(bot.threadId);
+        if (auth.kind === "session") clearUnattended(bot.threadId);
         const messages = held.items.map((item) => store.appendMessage(bot.threadId, {
           role: "user",
           kind: "text",
@@ -548,7 +462,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (!parsed.success) return json(res, 400, { error: "body must be { ai, apps?, threadId? }" });
       const threadId = parsed.data.threadId ?? bot.threadId;
       if (store.botByThread(threadId)?.id !== bot.id) return json(res, 404, { error: "no such conversation" });
-      const connects = auth.kind !== "turn" && auth.scopes.includes("admin") ? undefined : deps.teamAiOwnerName?.();
+      const connects = auth.kind !== "turn" && may(auth, "connectors.manage") ? undefined : deps.teamAiOwnerName?.();
       const next = helperFollowup(store.messagesFor(threadId), () => followupFacts(bot, parsed.data, store.bots, routines?.listRoutines() ?? [], connects));
       if (!next) return json(res, 409, { ...userError("serverError.setup.noIntroToFollowUp") });
       if ("existing" in next) return json(res, 200, { message: next.existing });
@@ -684,8 +598,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
         if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
         const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, manages: may(auth, "connectors.manage") };
-        if (await resolveAndSendTeamSetup(res, answer, ownerReview(auth, req))) return;
-        if (await resolveAndSendMcp(res, answer, ownerReview(auth, req))) return;
+        if (await resolveAndSendTeamSetup(res, answer, teamReview(auth))) return;
+        if (await resolveAndSendMcp(res, answer, mcpReview(auth))) return;
         if (resolveAndSendRoutine(res, {
           botId: bot.id,
           botName: bot.name,
@@ -792,13 +706,13 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (setupCard) {
           const setupBotId = setupCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!setupBotId) return json(res, 400, { error: "This team setup has no valid owner" });
-          if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior }, ownerReview(auth, req))) return;
+          if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior }, teamReview(auth))) return;
         }
         const mcpCard = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId && message.card.mcpRequest);
         if (mcpCard) {
           const mcpBotId = mcpCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!mcpBotId) return json(res, 400, { error: "This MCP server card has no valid owner" });
-          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") }, ownerReview(auth, req))) return;
+          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") }, mcpReview(auth))) return;
         }
         const profileCard = store.messagesFor(threadId).find(
           (message) => message.card?.requestId === requestId && message.card.profileRequest,

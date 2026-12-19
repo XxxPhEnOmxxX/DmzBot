@@ -60,7 +60,7 @@ async function serve() {
   server = createServer(async (req, res) => {
     const target = new URL(req.url ?? "/", "http://localhost");
     const who = String(req.headers["x-test-session"] ?? "");
-    const auth = who === "loopback" ? ({ kind: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth) : sessionAuth(who);
+    const auth = who === "no-session" ? ({ kind: "turn" } as RequestAuth) : sessionAuth(who);
     try {
       if (!await dispatchRoutes([route], { req, res, url: target, path: target.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     } catch (error) {
@@ -79,12 +79,12 @@ async function serve() {
   };
   const returned = async (authorizationUrl: string) => (await fetch(authorizationUrl, { redirect: "manual" })).headers.get("location")!;
   const token = () => JSON.parse(readFileSync(file, "utf8")).servers.notes.tokens.access as string;
-  return { ada: as("s-ada"), bia: as("s-bia"), loopback: as("loopback"), returned, token, listed: as("s-ada") };
+  return { ada: as("s-ada"), bia: as("s-bia"), stranger: as("no-session"), returned, token, listed: as("s-ada") };
 }
 
 describe("an MCP server's sign-in, by the session that started it", () => {
   it("is read, finished and cancelled only by its own session, and only once", async () => {
-    const { ada, bia, loopback, returned, token, listed } = await serve();
+    const { ada, bia, stranger, returned, token, listed } = await serve();
     const started = await ada("POST", base);
     expect(started.status).toBe(200);
     expect(started.cache).toBe("no-store");
@@ -93,9 +93,9 @@ describe("an MCP server's sign-in, by the session that started it", () => {
     const callbackUrl = await returned(started.body.auth.authorizationUrl);
     const code = new URL(callbackUrl).searchParams.get("code")!;
 
-    // another administrator's session, and the computer's own, are other owners
+    // another administrator's session, and a caller with no session, are other owners
     expect((await bia("POST", base)).status).toBe(409);
-    for (const other of [bia, loopback]) {
+    for (const other of [bia, stranger]) {
       const read = await other("GET", path);
       expect(read.status).toBe(404);
       expect(read.text).not.toContain(started.body.auth.authorizationUrl);

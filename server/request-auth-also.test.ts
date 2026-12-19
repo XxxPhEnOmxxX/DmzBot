@@ -22,7 +22,7 @@ describe("a permission a route asks for besides its own", () => {
     const req = { method: "POST", url: path, socket: { remoteAddress: "127.0.0.1" }, headers: { host: "dmz.example.test", "x-forwarded-for": "203.0.113.7",
       "x-forwarded-proto": "https", origin: "https://dmz.example.test", "sec-fetch-site": "same-origin", cookie: `__Host-dmz_session=${token}` } } as unknown as IncomingMessage;
     const found = resolveRequestAuth(req, { sessions: createSessionShell(), cookieName: "dmz_session_test", streamPath: "/api/events",
-      url: new URL(path, "https://dmz.example.test"), loopbackTrust: "service", identity: createIdentityGate(db), turnBearer: () => false });
+      url: new URL(path, "https://dmz.example.test"), identity: createIdentityGate(db), turnBearer: () => false });
     const auth = found.auth!;
     expect(requireSender(req, auth)).toBe(auth);
     db.prepare("DELETE FROM profile_permissions WHERE profile_id = ? AND permission = ?").run(profile.id, taken);

@@ -9,7 +9,6 @@
 //
 // This module only exports: dmzbot.ts runs main(), so bundling this file into other entries never runs it twice.
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -17,7 +16,6 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 import { serverVersion } from "./environment.ts";
-import { resolveLoopbackTrust } from "./request-auth.ts";
 import { CRASH_EXIT_CODE, crashed, restartLine, restartPolicy } from "./restart.ts";
 import { ensureCaddy, normalizeDomainOption, startCaddy, type RunningCaddy } from "./caddy.ts";
 import { runServiceCommand } from "./service-cli.ts";
@@ -148,12 +146,9 @@ export function defaultIo(): CliIo {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** On a service-trust server: the secret `serve` handed the server it started, which opens its pairing route. */
-let serveOwnerToken: string | undefined;
-
 async function api(port: number, path: string, init: { method?: string; body?: string } = {}): Promise<{ status: number; body: any }> {
   // x-dmzbot-cli names the tool in the activity log; on loopback it grants nothing.
-  const headers: Record<string, string> = { "content-type": "application/json", "x-dmzbot-cli": "1", ...(serveOwnerToken ? { "x-dmzbot-cli-owner": serveOwnerToken } : path.startsWith("/api/auth/") ? await savedSessionHeaders(`http://127.0.0.1:${port}`) : {}) };
+  const headers: Record<string, string> = { "content-type": "application/json", "x-dmzbot-cli": "1", ...(path.startsWith("/api/auth/") ? await savedSessionHeaders(`http://127.0.0.1:${port}`) : {}) };
   const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: init.method, body: init.body, headers, signal: AbortSignal.timeout(3000) });
   const body: unknown = await res.json().catch(() => ({}));
   return { status: res.status, body };
@@ -309,11 +304,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     DMZ_WEBHOOK_PORT: process.env.DMZ_WEBHOOK_PORT || String(options.port + 1),
   };
   if (options.local) delete env.DMZ_PUBLIC_URL;
-  // The per-launch secret goes over stdin, not the environment that every engine the server starts inherits.
-  const serviceTrust = resolveLoopbackTrust({ env, desktopManaged: false }).trust === "service";
-  const ownerToken = serviceTrust ? randomBytes(32).toString("base64url") : undefined;
-  if (ownerToken) env.DMZ_CLI_OWNER_STDIN = "1";
-  else delete env.DMZ_CLI_OWNER_STDIN;
+  delete env.DMZ_CLI_OWNER_STDIN;
   if (entry.staticDir) env.DMZ_STATIC_DIR = entry.staticDir;
   if (entry.skillsDir && !process.env.DMZ_SKILLS_DIR) env.DMZ_SKILLS_DIR = entry.skillsDir;
   if (options.label && !process.env.DMZ_ENVIRONMENT_LABEL) env.DMZ_ENVIRONMENT_LABEL = options.label;
@@ -338,12 +329,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     }
     if (startupCancelled) throw new SetupCancelled();
     if (publicUrl) env.DMZ_PUBLIC_URL = publicUrl;
-    child = spawn(entry.command, entry.args, { env, stdio: [ownerToken ? "pipe" : "ignore", logFd ?? "inherit", logFd ?? "inherit"], windowsHide: true });
-    if (ownerToken) {
-      child.stdin?.on("error", () => {});
-      child.stdin?.end(`${ownerToken}\n`);
-      serveOwnerToken = ownerToken;
-    }
+    child = spawn(entry.command, entry.args, { env, stdio: ["ignore", logFd ?? "inherit", logFd ?? "inherit"], windowsHide: true });
   } catch (error) {
     if (error instanceof SetupCancelled) {
       log("Startup cancelled. No server was started; your saved work is unchanged.");
@@ -434,7 +420,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI or phone setup: ${prefix} setup`);
     return await childExit;
   } finally {
-    serveOwnerToken = undefined;
     await stop();
     process.removeListener("SIGINT", onSignal);
     process.removeListener("SIGTERM", onSignal); if (process.platform !== "win32") process.removeListener("SIGHUP", onReload);

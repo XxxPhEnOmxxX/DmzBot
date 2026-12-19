@@ -86,8 +86,8 @@ jobs:
           docker exec dmz test -s /tmp/relay.jpg
           timeout 15 docker exec dmz agent-browser --session ci-browser close
       - name: Prove the server never binds a public interface
-        # The loopback-trust model is the auth model, so the image must keep
-        # the server unreachable from the container's own network. Probe from a
+        # The edge's socket is the way in, so the image must keep the server
+        # unreachable from the container's own network. Probe from a
         # sibling container on the same bridge; a positive control first proves
         # the probe can see a socket that does bind 0.0.0.0.
         run: |

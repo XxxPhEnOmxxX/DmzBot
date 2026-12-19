@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { createOperationOutages, OPERATION_ASK_MS, type CloudOperation } from "../../electron/cloud-operation.mjs";
+import { createOperationOutages, OPERATION_ASK_MS, type CloudOperation } from "../../shared/cloud-operation.mjs";
 
-// What the person reads while an operation of the Admin's own has their Cloud down (electron/cloud-operation.mjs): what is
+// What the person reads while an operation of the Admin's own has their Cloud down (shared/cloud-operation.mjs): what is
 // happening and when it is usually back, never "can't be reached". This computer's screen (HomeScreen) shows it whole; the
 // Cloud's own page says it in its connection strip, and a send that failed meanwhile says it calmly (ChatErrorBanner).
 
@@ -58,7 +58,7 @@ export const cloudWorkLine = (operation: CloudWork, now = Date.now()) => `${clou
 
 const PAGE = "page";
 /** This page's outage: from the first time it shows what has its Cloud down until its live stream is back. Past its hard end
- * (electron/cloud-operation.mjs `operationEndsAt`) it says nothing more, whatever the window says, and the strip is the plain
+ * (shared/cloud-operation.mjs `operationEndsAt`) it says nothing more, whatever the window says, and the strip is the plain
  * "reconnecting" again. */
 const outages = createOperationOutages(() => Date.now());
 let current: CloudWork | null = null;

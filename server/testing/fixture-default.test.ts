@@ -1,28 +1,22 @@
-// The fixture's entry points start in server mode when nobody says (2026-12-14-26): local mode is asked for by name,
-// until step 4b removes it.
+// The fixture's entry points start in server mode (2026-12-14-26): the server never runs in local mode.
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 
 import { launchVerificationServer, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
-import { uiServerMode } from "../../scripts/testing/control-dmz-ui.ts";
 import { launchRestartableServer } from "./restartable-server.ts";
 import { BASE, useIndexServer } from "./index-fixture.ts";
 
-const environment = (mode?: { serverMode?: boolean }) => verificationServerEnvironment({}, join(tmpdir(), "dmz-fixture-default"), 9100, mode);
+const environment = () => verificationServerEnvironment({}, join(tmpdir(), "dmz-fixture-default"), 9100);
 
 describe("a fixture nobody gave a mode", () => {
-  it("has server mode's environment, and local mode's only by name", () => {
+  it("has server mode's environment", () => {
     expect(environment()).toMatchObject({ DMZ_MODE: "server" });
     expect(environment()).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
-    expect(environment({ serverMode: false })).not.toHaveProperty("DMZ_MODE");
-    expect(environment({ serverMode: false }).DMZ_DEV_TRUST_LOCAL_BROWSER).toBe("1");
   });
 
-  it("is what `ui launch` starts without a flag", () => {
-    expect(uiServerMode({})).toBe(true);
-    expect(uiServerMode({ "server-mode": true })).toBe(true);
-    expect(uiServerMode({ "local-mode": true })).toBe(false);
+  it("is what `ui launch` starts, with or without --server-mode: there is no other", async () => {
+    expect(await import("../../scripts/testing/control-dmz-ui.ts")).not.toHaveProperty("uiServerMode");
   });
 
   it("is launched with its owner seeded", async () => {

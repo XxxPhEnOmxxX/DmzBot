@@ -497,11 +497,9 @@ esac
   // An init collects browser processes whose parents exit, and Chrome gets the
   // shared memory DmzBot's desktop containers give it.
   it("runs every compose service of the server image with an init and Chrome's shared memory", () => {
-    for (const file of ["../compose.yaml", "../deploy/docker-compose.yml", "../deploy/podman/compose.yaml"]) {
-      const service = parse(readFileSync(new URL(file, import.meta.url), "utf8")).services.dmz;
-      expect(service.init, file).toBe(true);
-      expect(service.shm_size, file).toBe("512m");
-    }
+    const service = parse(readFileSync(new URL("../deploy/docker-compose.yml", import.meta.url), "utf8")).services.dmz;
+    expect(service.init).toBe(true);
+    expect(service.shm_size).toBe("512m");
   });
 
   // 2026-12-12-09 (Q235, E7, E16, Task 6): the image boots in server mode with its edge's socket, as a VM runs it. The
@@ -624,30 +622,23 @@ esac
   });
 
   it("runs Caddy in its own container, reaching the server's sockets, never in the server's network", () => {
-    for (const [file, caddyfile] of [["../compose.yaml", "../deploy/local/Caddyfile"], ["../deploy/docker-compose.yml", "../deploy/caddy/Caddyfile.template"]]) {
-      const { services, volumes } = parse(readFileSync(new URL(file, import.meta.url), "utf8"));
-      expect(services.dmz.ports, file).toBeUndefined();
-      if (file.startsWith("../deploy/")) {
-        // The VM's Caddy is in the host's network, to see each client's real address in IPv4 and IPv6 (Docker's proxy hides
-        // IPv6 behind the bridge's): nothing is published, and the host's firewall governs ports 80 and 443.
-        expect(services.caddy.network_mode, file).toBe("host");
-        expect(services.caddy.ports, file).toBeUndefined();
-      } else {
-        expect(services.caddy.network_mode, file).toBeUndefined();
-        expect(services.caddy.ports.length, file).toBeGreaterThan(0);
-      }
-      expect(services.dmz.volumes, file).toContain("edge:/run/dmzbot");
-      expect(services.caddy.volumes, file).toContain("edge:/run/dmzbot");
-      expect(volumes.edge.driver_opts.type, file).toBe("tmpfs");
-      // The sockets are open to every user (server/edge-socket.ts), so only the server and Caddy may mount their volume.
-      const mounting = Object.entries(services as Record<string, { volumes?: string[] }>).filter(([, service]) => service.volumes?.some((volume) => volume.startsWith("edge:"))).map(([name]) => name);
-      expect(mounting.sort(), file).toEqual(["caddy", "dmz"]);
-      const { DMZ_TUNNEL_SOCKET: api, DMZ_WEBHOOK_SOCKET: hooks } = services.dmz.environment;
-      expect([api, hooks], file).toEqual(["/run/dmzbot/http.sock", "/run/dmzbot/hooks.sock"]);
-      // The local Caddyfile proxies the API twice: once for the trusted TLS terminator, once for everyone else.
-      const proxied = [...new Set([...readFileSync(new URL(caddyfile, import.meta.url), "utf8").matchAll(/reverse_proxy (\S+)/g)].map((m) => m[1]))];
-      expect(proxied.sort(), caddyfile).toEqual([`unix/${hooks}`, `unix/${api}`].sort());
-    }
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+    const { services, volumes } = parse(read("../deploy/docker-compose.yml"));
+    expect(services.dmz.ports).toBeUndefined();
+    // The VM's Caddy is in the host's network, to see each client's real address in IPv4 and IPv6 (Docker's proxy hides
+    // IPv6 behind the bridge's): nothing is published, and the host's firewall governs ports 80 and 443.
+    expect(services.caddy.network_mode).toBe("host");
+    expect(services.caddy.ports).toBeUndefined();
+    expect(services.dmz.volumes).toContain("edge:/run/dmzbot");
+    expect(services.caddy.volumes).toContain("edge:/run/dmzbot");
+    expect(volumes.edge.driver_opts.type).toBe("tmpfs");
+    // The sockets are open to every user (server/edge-socket.ts), so only the server and Caddy may mount their volume.
+    const mounting = Object.entries(services as Record<string, { volumes?: string[] }>).filter(([, service]) => service.volumes?.some((volume) => volume.startsWith("edge:"))).map(([name]) => name);
+    expect(mounting.sort()).toEqual(["caddy", "dmz"]);
+    const { DMZ_TUNNEL_SOCKET: api, DMZ_WEBHOOK_SOCKET: hooks } = services.dmz.environment;
+    expect([api, hooks]).toEqual(["/run/dmzbot/http.sock", "/run/dmzbot/hooks.sock"]);
+    const proxied = [...new Set([...read("../deploy/caddy/Caddyfile.template").matchAll(/reverse_proxy (\S+)/g)].map((m) => m[1]))];
+    expect(proxied.sort()).toEqual([`unix/${hooks}`, `unix/${api}`].sort());
   });
 });
 

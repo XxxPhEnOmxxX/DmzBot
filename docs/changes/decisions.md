@@ -2925,3 +2925,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Recusadas:**
   - opção 1, `frame-src` no cabeçalho da página do app: vale para todos os quadros do app, e o painel web, os sites publicados e a prévia HTML mostram sites de fora; para não quebrá-los teria de liberar qualquer `https:`, e aí não segura o vazamento;
   - opção 3, vigiar o carregamento do quadro e recarregá-lo: não é guarda, porque o pedido já saiu quando o quadro avisa.
+
+<a id="mudancas-em-paralelo-por-agentes"></a>
+
+## 2026-12-18 — Mudanças em paralelo por agentes, com subagentes que alteram arquivos
+
+- **Citação:** “quando for executar uma mudança preciso que uma mudança seja executada em paralelo onde não houver conflito por diferentes agentes. isso vale também quando for executada diversas mudanças ao mesmo tempo também”; reafirmada no objetivo do mesmo dia: “executoras em sessões separadas, Sonnet 5.5 médio com Remote Control, e subagentes delas”.
+- **Escopo:** a 2026-12-14-26 e as mudanças que correm em paralelo com ela.
+- **Validade:** até revogação.
+- **Efeito:**
+  - substitui, nesse escopo, o “sem subagentes” das entradas de 2026-12-12 (“Primeira onda em três equipes” e as que a repetem) e o limite “só para leitura e análise” da entrada de 2026-12-09 “Subagentes para análise”;
+  - cada mudança se divide entre executoras em sessões separadas (Sonnet 5.5 médio, com Remote Control) e subagentes delas, e várias mudanças correm ao mesmo tempo;
+  - subagentes podem alterar arquivos, desde que os arquivos de cada um não se cruzem; os arquivos comuns (por exemplo `server/index.ts`, catálogos de locale, catracas, ledger e relatório) ficam com um só agente;
+  - os testes continuam pela trava de no máximo três ao mesmo tempo; commits, push e PR seguem com a executora e o orquestrador.

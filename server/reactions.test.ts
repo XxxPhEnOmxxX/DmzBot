@@ -2,14 +2,14 @@ import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OptionCardData } from "../shared/wire.ts";
+import { ownerTestSession } from "./testing/session.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { cardReply, createReactions, createRoomReactionNotes, reactionSendPrefix, roomReactionNote, withReactionNotes, type ReactionDeps } from "./reactions.ts";
-import type { RequestAuth } from "./request-auth.ts";
 import { Store, type Message } from "./store.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
-const OWNER: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const OWNER = ownerTestSession();
 const ALICE = { by: "p_alice", name: "alice@example.test" };
 const BOB = { by: "p_bob", name: "bob@example.test" };
 

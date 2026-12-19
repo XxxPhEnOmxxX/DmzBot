@@ -55,9 +55,9 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
   dmzbot service install [the same way-in options as serve] [--port N] [--data-dir DIR] | uninstall
                     [--sentinel]   (the health scan below, every two minutes, instead of the server)
   dmzbot sentinel [--data-dir DIR] [--out DIR] [--once] [--json]   (read-only health scan; see --help)
-  dmzbot owner create --email ADDRESS | owner recover    (DMZ_MODE=server)
-  dmzbot identity audit verify                          (DMZ_MODE=server)
-  dmzbot identity sessions revoke --all                 (DMZ_MODE=server; after a restore)
+  dmzbot owner create --email ADDRESS | owner recover
+  dmzbot identity audit verify
+  dmzbot identity sessions revoke --all                 (after a restore)
   dmzbot config backups | restore NAME    (dated copies of the settings file; see --help)
   dmzbot browser install [--with-deps] | status
 

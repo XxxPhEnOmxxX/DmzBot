@@ -322,8 +322,7 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
-  it("keeps the desktop store's workspace key away from an instance with its own URL", async () => {
-    vi.stubEnv("DMZ_DESKTOP_PARENT", "1");
+  it("gives the operator's key to an instance with its own URL: the server's environment is the operator's", async () => {
     process.env.OPENAI_COMPAT_API_KEY = "sk-or-STORE";
     const seen: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
@@ -336,7 +335,7 @@ describe("OpenAICompatDriver", () => {
     });
     await inst.refreshModels?.();
     await inst.snapshot();
-    expect(JSON.stringify(seen)).not.toContain("STORE");
+    expect(JSON.stringify(seen)).toContain("STORE");
     await inst.dispose();
   });
 

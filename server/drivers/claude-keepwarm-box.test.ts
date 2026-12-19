@@ -22,10 +22,13 @@ const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", 
 const KNOBS = ["FAKE_CLAUDE_DUMP", "FAKE_CLAUDE_PING_DUMP", "FAKE_CLAUDE_COMPACT_DUMP", "FAKE_CLAUDE_STARTS_MCP"] as const;
 const TMPDIR = process.env.TMPDIR;
 
-/** A stand-in for bubblewrap with no namespaces: it runs what follows `--`, and what it runs can tell it is inside. */
+/** A stand-in for bubblewrap with no namespaces: it runs what follows `--`, and what it runs can tell it is inside. The box
+ * in server mode runs the Node bridge in front of the engine (the conversation's preview relay), which would listen on the
+ * host's own loopback ports here, where the turn's bridge already holds them: so it runs the engine without the bridge. */
 const MARKING_BWRAP = `#!/bin/sh
 while [ "$1" != "--" ]; do shift; done
 shift
+case "$2" in */box-bridge*) shift 2; while [ "$1" != "--" ]; do shift; done; shift;; esac
 IN_FAKE_BOX=inside; export IN_FAKE_BOX
 exec "$@"
 `;
@@ -161,7 +164,8 @@ describe("keep-warm forks in the bot box", () => {
     const flags = (argv: string[]) => PREFIX_FLAGS.map((flag) => [flag, argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null]);
     // What the box shows, but for each process's own private files: the turn's folder (MCP config, settings) and prompt,
     // the fork's folder.
-    const PRIVATE = /\/dmz-(claude|mcp|system|keepwarm|hook)-[^/]+(\/|$)/;
+    // The conversation's preview relay is each process's own socket too.
+    const PRIVATE = /\/dmz-(claude|mcp|system|keepwarm|hook)-[^/]+(\/|$)|\/box\/preview-[0-9a-f]+\.sock$/;
     const view = (spawned: WrappedSpawn) => ({
       mounts: spawned.plan.mounts.filter((mount) => !("source" in mount && PRIVATE.test(mount.source))),
       net: spawned.plan.net, botId: spawned.plan.botId, options: spawned.plan.options,

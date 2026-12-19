@@ -12,11 +12,10 @@ import { createBoatSignInStore, type BoatSignInStoreRequest } from "./boat-sign-
 import { setBoatSignIn } from "./boat-sign-in-use.ts";
 import type { AppConfig } from "./config.ts";
 import { boatProviderApi } from "./included-services.ts";
-import { fromPairedDevice, type RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
 
 export interface BoatSignInHostDeps {
-  /** The desktop app started this server (DMZ_DESKTOP_PARENT). */
+  /** Only the desktop app offers this sign-in; a server never does (the caller passes false until the whole host is removed). */
   desktop: boolean;
   /** The port this server really listens on. */
   port: number;
@@ -52,9 +51,6 @@ function page(title: string, text: string): string {
     + `<style>body{font:16px/1.5 system-ui,sans-serif;margin:15vh auto;max-width:28rem;padding:0 1.5rem;color:#1a1a1a;background:#fff}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:0;color:#555}@media(prefers-color-scheme:dark){body{color:#eee;background:#151515}p{color:#aaa}}</style>`
     + `</head><body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></body></html>`;
 }
-
-const localOwner = (req: IncomingMessage, auth: RequestAuth): boolean =>
-  auth.kind === "loopback" && auth.trust !== "service" && !fromPairedDevice(req, auth);
 
 export function createBoatSignInHost(deps: BoatSignInHostDeps): BoatSignInHost {
   const enabled = deps.desktop && BOAT_SIGN_IN_PORTS.includes(deps.port);
@@ -100,9 +96,9 @@ export function createBoatSignInHost(deps: BoatSignInHostDeps): BoatSignInHost {
       res.end(page(answer.title, answer.text));
       return true;
     },
-    routes: async ({ req, res, path, method, auth, json }) => {
+    routes: async ({ res, path, method, auth, json }) => {
       if (!path.startsWith("/api/boat/sign-in")) return PASS;
-      if (!enabled || !localOwner(req, auth)) return json(res, 403, { error: "Sign in with your Boat account from the desktop app on this computer; elsewhere, paste a Boat API key." });
+      if (!enabled || auth.kind !== "session") return json(res, 403, { error: "Sign in with your Boat account from the desktop app on this computer; elsewhere, paste a Boat API key." });
       if (method === "POST" && path === "/api/boat/sign-in/start") {
         try {
           return json(res, 200, { url: signIn.start("owner", deps.port).url });

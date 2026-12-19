@@ -258,7 +258,9 @@ There is no desktop or phone app: the product is the server with the web interfa
 git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
 pnpm install
 
+export DMZ_DATA_DIR="$(mktemp -d)"   # a data folder of its own: dev:server runs as a server
 pnpm dev:server    # harness server → 127.0.0.1:8799
+pnpm dev:seed      # signs the owner and one person in, for the dev proxy
 pnpm dev           # app → http://127.0.0.1:5199
 ```
 

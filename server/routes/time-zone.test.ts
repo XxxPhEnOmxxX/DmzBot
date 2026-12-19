@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
 import { TIME_ZONE_FILE } from "../time-zone.ts";
@@ -24,7 +25,7 @@ async function serve(adopts: boolean, dataDir = mkdtempSync(join(tmpdir(), "dmz-
   const routes = [createTimeZoneRoutes({ adopts, dataDir, changed })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody });
+    const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
     if (!handled) json(res, 404, { from: "inline routes" });
   });
   servers.push(server);

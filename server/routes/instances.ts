@@ -394,7 +394,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     if (own !== PASS) return own;
     // Each phone has its own sign-in, so it never resumes or reads the computer's, or another phone's.
     const signInOwner = () => auth.kind === "session" ? auth.session.id
-      : fromPairedDevice(req, auth) ? `companion:${String(req.headers["x-dmzbot-companion-device"] ?? "")}` : "loopback";
+      : fromPairedDevice(req, auth) ? `companion:${String(req.headers["x-dmzbot-companion-device"] ?? "")}` : "no-session";
     const authStatus = /^\/api\/instances\/([\w.-]+)\/auth\/status$/.exec(path);
     if (method === "GET" && authStatus) {
       res.setHeader("cache-control", "no-store");
@@ -688,7 +688,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         // Antigravity account's sign-in, on either runtime, is in its profile, which is removed below.
         const live = addedChatgpt ? registry.get(instanceId) : undefined;
         if (live?.signOut) {
-          try { await providerAuthSessions.signOut(live, auth.kind === "session" ? auth.session.id : "loopback"); }
+          try { await providerAuthSessions.signOut(live, auth.kind === "session" ? auth.session.id : "no-session"); }
           catch (error) {
             if ((error as { code?: unknown }).code !== "chatgpt_revocation_unconfirmed") {
               return json(res, 409, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });

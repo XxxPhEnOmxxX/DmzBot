@@ -222,9 +222,8 @@ export type GateHost = "server" | null;
 
 /** Where turns wait for room. A self-hosted Linux server in a container that was given a memory
  * or pids limit, which is where a turn too many ends in a killed engine or a refused spawn. Any self-hosted server whose
- * operator set DMZ_TURNS_MAX_RUNNING to a number or "auto". Never the desktop app's own server. */
+ * operator set DMZ_TURNS_MAX_RUNNING to a number or "auto". */
 export function gateHost(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, limited: () => boolean = containerLimited): GateHost {
-  if (env.DMZ_DESKTOP_PARENT === "1") return null;
   const setting = turnsSetting(env.DMZ_TURNS_MAX_RUNNING);
   if (setting === "off") return null;
   if (typeof setting === "number" || env.DMZ_TURNS_MAX_RUNNING?.trim().toLowerCase() === "auto") return "server";

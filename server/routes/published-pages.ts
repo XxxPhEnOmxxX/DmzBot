@@ -115,10 +115,9 @@ export function createPublishedPageRoutes(publisher: PagePublisher, apps?: AppPa
     const open = page && method === "POST" && page[2] === "/open";
     if (ownerPages && page && (open || method === "GET" || method === "HEAD") && ownerPages.ownerOnly(page[1]!)) {
       // Security: a member, a guest and a service-trust bot shell read this as a page that does not exist.
-      if (!may(auth, "publish.create")) return void json(res, 404, { error: "Not found." });
-      // A grant lasts only while the session that asked for it is signed in; this computer's own app has none to end.
-      const viewer: OwnerPageViewer = { key: auth.kind === "session" ? `session:${auth.session.id}` : auth.kind,
-        allowed: () => auth.kind !== "session" || (ownerPages.sessionLive?.(auth.session.id) ?? true) };
+      if (auth.kind !== "session" || !may(auth, "publish.create")) return void json(res, 404, { error: "Not found." });
+      // A grant lasts only while the session that asked for it is signed in.
+      const viewer: OwnerPageViewer = { key: `session:${auth.session.id}`, allowed: () => ownerPages.sessionLive?.(auth.session.id) ?? true };
       if (open) return void json(res, 200, { url: ownerPages.openUrl(page[1]!, viewer) });
       return ownerPages.servePage(req, res, method, page[1]!, page[2], url.search, viewer);
     }

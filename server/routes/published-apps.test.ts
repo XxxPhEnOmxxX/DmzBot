@@ -6,7 +6,8 @@ import type { PublishedApp } from "../../shared/published-apps.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { PublishedApps } from "../host/published-apps.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createPublishedAppsRoutes } from "./published-apps.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -44,12 +45,12 @@ async function fixture() {
 
 describe("the Published apps routes", () => {
   it("are open to a member's session, and nothing beside them is", () => {
-    for (const [method, path] of [["GET", "/api/published-apps"], ["GET", "/api/published-apps/framing"], ["POST", "/api/published-apps/delete"]] as const) {
-      expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
+    for (const [method, path] of [["GET", "/api/published-apps"], ["GET", "/api/published-apps/framing"]] as const) {
+      expect(routeRule(method, path), `${method} ${path}`).toBe("base");
     }
-    for (const [method, path] of [["POST", "/api/published-apps"], ["DELETE", "/api/published-apps/delete"], ["GET", "/api/published-apps/delete"], ["POST", "/api/published-apps/framing"],
-      ["GET", "/api/published-apps/anything"], ["POST", "/api/published-pages/abcdefghijklmnopqrstuvwxyz/unpublish"], ["GET", "/api/web-panels/framing"]] as const) {
-      expect(requiredScope(method, path), `${method} ${path}`).toBe("admin");
+    for (const [method, path, rule] of [["POST", "/api/published-apps/delete", "publish.create"], ["POST", "/api/published-pages/abcdefghijklmnopqrstuvwxyz/unpublish", "publish.create"], ["GET", "/api/web-panels/framing", "server.manage"],
+      ["POST", "/api/published-apps", null], ["DELETE", "/api/published-apps/delete", null], ["GET", "/api/published-apps/delete", null], ["POST", "/api/published-apps/framing", null], ["GET", "/api/published-apps/anything", null]] as const) {
+      expect(routeRule(method, path), `${method} ${path}`).toBe(rule);
     }
   });
 

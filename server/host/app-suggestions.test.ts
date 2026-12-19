@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createAppFindRoute, createAppSuggestionRoutes } from "../routes/app-suggestions.ts";
 import { PASS } from "../routes/table.ts";
 import { createAppSuggestions, SUGGESTIONS_FILE, WANTED_TTL_MS } from "./app-suggestions.ts";
@@ -196,9 +196,9 @@ describe("the routes", () => {
     return { ctx: { req: {}, res: {}, url: new URL(`http://x${path}${query}`), path, method, auth: {}, json, readBody: async () => ({}) } as never, json };
   };
 
-  it("are an admin's, like connecting an app", () => {
-    expect(requiredScope("GET", "/api/connectors/suggestions")).toBe("admin");
-    expect(requiredScope("POST", "/api/connectors/suggestions/pick")).toBe("admin");
+  it("ask for connectors.manage, like connecting an app", () => {
+    expect(routeRule("GET", "/api/connectors/suggestions")).toBe("connectors.manage");
+    expect(routeRule("POST", "/api/connectors/suggestions/pick")).toBe("connectors.manage");
   });
 
   it("passes on the card's bot and app, and bounds the limit", async () => {

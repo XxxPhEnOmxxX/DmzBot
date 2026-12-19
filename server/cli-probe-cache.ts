@@ -11,7 +11,7 @@
 // the same while the version it runs changes.
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute } from "node:path";
 import type { ExecFileOptions } from "node:child_process";
 
 import { writeFileAtomic } from "./atomic.ts";
@@ -19,7 +19,6 @@ import { anyProbeUnsettled, cliProgramFile, probeUnsettled } from "./cli-program
 import { splitCliString } from "./env-path.ts";
 import { execCli, outsideBoxOptions, resolveCli } from "./procs.ts";
 
-export const PROBE_CACHE_FILE = "engine-probes.json";
 const KEPT = 64;
 const OUTPUT_MAX = 64 * 1024;
 const CACHED_ARGS = new Set(["--version", "--help"]);
@@ -28,11 +27,6 @@ const SHELL_INTERPRETERS = /^#!\s*(?:\S*\/)?(?:env\s+(?:-\S+\s+)*)?(?:sh|bash|zs
 
 type Entry = { stdout: string; stderr: string };
 type ExecCli = typeof execCli;
-
-/** The file the desktop app keeps the answers in; null on any other server. */
-export function probeCacheFile(env: NodeJS.ProcessEnv = process.env): string | null {
-  return env.DMZ_DESKTOP_PARENT === "1" && env.DMZ_USER_DATA && isAbsolute(env.DMZ_USER_DATA) ? join(env.DMZ_USER_DATA, PROBE_CACHE_FILE) : null;
-}
 
 
 /** What a probe of `cli` actually runs, found the way execCli finds it (procs.ts): on Windows a shim or #! script becomes
@@ -172,8 +166,8 @@ const unsettledNow = (cli: string): boolean => probeUnsettled(cli) || anyProbeUn
 
 let shared: ReturnType<typeof createCliProbeCache> | null = null;
 
-/** execCli for `--version` and `--help` probes: the desktop app's kept answer when the program is unchanged. */
+/** execCli for `--version` and `--help` probes: run as is: no file keeps the answers on a server. */
 export const execCliProbe: ExecCli = (cli, args, opts: ExecFileOptions, cb) => {
-  shared ??= createCliProbeCache({ file: probeCacheFile(), appVersion: process.env.DMZ_APP_VERSION ?? "dev" });
+  shared ??= createCliProbeCache({ file: null, appVersion: process.env.DMZ_APP_VERSION ?? "dev" });
   shared.exec(cli, args, opts, cb);
 };

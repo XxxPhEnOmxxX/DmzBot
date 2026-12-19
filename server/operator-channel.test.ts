@@ -29,7 +29,7 @@ const gate = (): IdentityGate => ({
 function ask(socket: Record<string, unknown>, headers: Record<string, string> = {}, path = "/api/sidebar-sections") {
   const req = { method: "GET", url: path, headers: { host: "127.0.0.1:8799", authorization: `Bearer ${CREDENTIAL}`, ...headers }, socket } as unknown as IncomingMessage;
   const options: ResolveOptions = {
-    sessions, cookieName: "dmz_session_test", streamPath: "/api/events", url: new URL(path, "http://127.0.0.1:8799"), loopbackTrust: "none", identity: gate(),
+    sessions, cookieName: "dmz_session_test", streamPath: "/api/events", url: new URL(path, "http://127.0.0.1:8799"), identity: gate(),
   };
   return resolveRequestAuth(req, options);
 }

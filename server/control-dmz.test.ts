@@ -5,6 +5,24 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 
+// The launcher reads as the seeded owner through the fixture's node:http request (server/testing/fixture-fetch.ts); a test
+// that wants a slow read holds that request's body back.
+const slowReads = vi.hoisted(() => ({ delayed: [] as string[] }));
+vi.mock("node:http", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:http")>();
+  const request = ((...args: Parameters<typeof actual.request>) => {
+    const req = actual.request(...args);
+    const path = typeof args[0] === "object" && !(args[0] instanceof URL) ? String((args[0] as { path?: string }).path) : "";
+    if (path === "/api/bots" || path.endsWith("/profile")) {
+      slowReads.delayed.push(path);
+      const end = req.end.bind(req) as (...rest: unknown[]) => typeof req;
+      req.end = ((...rest: unknown[]) => { setTimeout(() => end(...rest), 1_100); return req; }) as typeof req.end;
+    }
+    return req;
+  }) as typeof actual.request;
+  return { ...actual, request, default: { ...actual, request } };
+});
+
 import {
   controlResultSucceeded,
   HELP,
@@ -43,6 +61,11 @@ describe("control-dmz command mapping", () => {
     await expect(runControlDmz(["ui", "launch"])).rejects.toThrow("ui launch is available only from the executable CLI");
     await expect(runControlDmz(["ui", "bogus"])).rejects.toThrow('unknown ui command "bogus"');
     await expect(runControlDmz(["ui", "snapshot", "--ui", "/nowhere/ui.json"])).rejects.toThrow("could not read the ui handle");
+  });
+
+  it("offers no other fixture: the server only runs in server mode (2026-12-14-26)", () => {
+    expect(HELP).not.toContain("--local-mode");
+    expect(HELP_UI).not.toContain("--local-mode");
   });
 
   it("refuses a handle whose launch has already been stopped", async () => {
@@ -242,7 +265,7 @@ describe("control-dmz isolated verification loop", () => {
   ])("rejects an unsafe live VM fixture endpoint: %s", async (host) => {
     await expect(launchVerificationServer({}, undefined, {
       binDir: "/fixture/bin", host, sshKey: "/fixture/key", staticDir: "/fixture/dist",
-    }, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false })).rejects.toThrow("explicit loopback Podman machine");
+    })).rejects.toThrow("explicit loopback Podman machine");
   });
 
   it("launches, drives a real fake-engine turn, and removes only its test data", async () => {
@@ -253,7 +276,7 @@ describe("control-dmz isolated verification loop", () => {
       XAI_API_KEY: "must-not-reach-the-fixture",
       FAKE_CLAUDE_PROBE: "fixture-scripting-knob",
     };
-    const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const session = await launchVerificationServer(parentEnv);
     const env = session.auth!.env;
     try {
       const doctor = await runControlDmz(["doctor"], { env }) as any;
@@ -280,27 +303,15 @@ describe("control-dmz isolated verification loop", () => {
     expect(existsSync(session.info.logPath)).toBe(true);
   }, 30_000);
 
-  // Local launcher only: in server mode the launcher reads as the seeded owner through node:http, which this fetch spy cannot delay.
   it("allows slow starter reads and renames within the fixture launch deadline", async () => {
-    const fetch = globalThis.fetch;
-    const delayed: string[] = [];
-    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const path = new URL(String(input)).pathname;
-      if (path === "/api/bots" || path.endsWith("/profile")) {
-        delayed.push(path);
-        await new Promise(resolve => setTimeout(resolve, 1_100));
-      }
-      return fetch(input, init);
-    });
+    slowReads.delayed.length = 0;
     let session: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
     try {
-      session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: false });
-      expect(delayed).toEqual(["/api/bots", expect.stringMatching(/^\/api\/bots\/[^/]+\/profile$/)]);
-      const response = await fetch(`${session.info.url}/api/bots`);
-      const body = await response.json() as { bots: Array<{ name: string }> };
-      expect(body.bots[0].name).toBe("Fixture Starter");
+      session = await launchVerificationServer(process.env);
+      expect(slowReads.delayed).toEqual(["/api/bots", expect.stringMatching(/^\/api\/bots\/[^/]+\/profile$/)]);
+      const body = (await session.api!("GET", "/api/bots")).body as { bots: Array<{ name: string }> };
+      expect(body.bots.some((bot) => bot.name === "Fixture Starter")).toBe(true);
     } finally {
-      spy.mockRestore();
       await session?.close();
     }
   }, 30_000);
@@ -309,7 +320,7 @@ describe("control-dmz isolated verification loop", () => {
     const session = await launchVerificationServer({
       ...process.env,
       FAKE_CLAUDE_TOOL_CALLS: '[{"name":"Bash","input":{"command":"pnpm control:dmz doctor","password":"fixture-secret"},"output":{"text":"fixture healthy","api_key":"fixture-output-secret"},"ok":true},{"name":"Bash","input":{"command":"false"},"output":"fixture command failed","ok":false}]',
-    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    });
     const env = session.auth!.env;
     try {
       const created = await runControlDmz(["new-bot", "--name", "Tool Script Probe"], { env }) as any;

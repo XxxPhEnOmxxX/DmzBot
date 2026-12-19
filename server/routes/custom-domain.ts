@@ -5,7 +5,6 @@ export const CUSTOM_DOMAIN_PATH = "/api/settings/custom-domain";
 
 /** Admin-only by request-auth's default deny; only future pairing links change. */
 export function createCustomDomainRoutes(deps: {
-  desktopManaged: boolean;
   status(): Record<string, unknown>;
   /** Checks the domain's DNS and HTTPS live; throws a refusal the person reads. */
   verify(domain: string): Promise<{ origin: string }>;
@@ -19,7 +18,6 @@ export function createCustomDomainRoutes(deps: {
     res.setHeader?.("cache-control", "no-store");
     if (method === "GET") return json(res, 200, deps.status());
     if (method !== "POST" && method !== "DELETE") return PASS;
-    if (deps.desktopManaged) return json(res, 409, { error: "Custom domains are configured on a self-hosted DmzBot server, not the desktop companion." });
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) {
       return json(res, 415, { error: "content-type must be application/json" });
     }

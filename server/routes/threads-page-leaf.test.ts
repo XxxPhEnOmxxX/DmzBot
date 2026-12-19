@@ -9,7 +9,7 @@ import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
 import { messagePages, pageSize } from "../host/message-pages.ts";
 import * as mdb from "../message-db.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { Store, type Message } from "../store.ts";
 import { dispatchRoutes } from "./table.ts";
 import { createThreadRoutes, type ThreadRouteDeps } from "./threads.ts";
@@ -23,12 +23,11 @@ afterEach(async () => {
 });
 
 async function serve(store: Store, visible = new VisibleSet(store.bots, store.groups, SEES_EVERYTHING)) {
-  const deps = { store, defaultPage: 50, pageSize, ...messagePages(store), viewerFor: () => ({}), visibleTo: () => visible, 
-    desktopMutationToken: () => undefined, cliOwnerToken: () => undefined } as unknown as ThreadRouteDeps;
+  const deps = { store, defaultPage: 50, pageSize, ...messagePages(store), viewerFor: () => ({}), visibleTo: () => visible, cliOwnerToken: () => undefined } as unknown as ThreadRouteDeps;
   const routes = [createThreadRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+    const auth = ownerTestSession();
     const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
     if (!handled) json(res, 404, { from: "inline routes" });
   });

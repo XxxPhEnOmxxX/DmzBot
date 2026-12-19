@@ -1,38 +1,32 @@
-// A self-hosted server several people use without an email allow-list: a phone paired to chat only, or two admins named
-// in Settings. Each other person's reactions are their own key, while the server's own person reacts as "user" wherever
-// they are, so their earlier reactions stay theirs as people come and go. The chat names the others' lines.
+// On a server several people use, each person's script key answers /api/auth/session with that person's own reactor and
+// speaker key, which the chat uses to name their lines for the others. (A person's browser session is answered by
+// routes/identity-me.ts without them; the local owner's "loopback" speaker left with local mode.)
 import { describe, expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 type Fixture = Awaited<ReturnType<typeof launchVerificationServer>>;
 
-function client(fixture: Fixture) {
-  return async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method,
-      headers: { "content-type": "application/json", ...headers },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    return { status: response.status, body: await response.json() as any };
-  };
-}
-
-const sessionOf = async (api: ReturnType<typeof client>, headers: Record<string, string> = {}) =>
-  (await api("GET", "/api/auth/session", undefined, headers)).body as { reactor?: string; speaker?: string };
-const reactorOf = async (api: ReturnType<typeof client>, headers: Record<string, string> = {}) => (await sessionOf(api, headers)).reactor;
-const speakerOf = async (api: ReturnType<typeof client>, headers: Record<string, string> = {}) => (await sessionOf(api, headers)).speaker;
+/** A person's script key, the one session a server-mode person has that the server answers with their labels. */
+const sessionOf = async (fixture: Fixture, token: string) => {
+  const response = await fetch(`${fixture.info.url}/api/auth/session`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+  return { status: response.status, ...(await response.json() as { reactor?: string; speaker?: string }) };
+};
 
 describe("speaker labels on a self-hosted server without an email allow-list", () => {
-  it("counts two admins named in Settings as two people, though neither has paired yet", async () => {
-    const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
-    const api = client(fixture);
+  it("gives each person's script key its own reactor and speaker, never the one a person at the server's own computer had", async () => {
+    const fixture = await launchVerificationServer();
     try {
-      expect(await speakerOf(api)).toBeUndefined();
-      expect((await api("PUT", "/api/config", { signIn: { admins: ["ada@example.test", "grace@example.test"] } }, { origin: fixture.info.url })).status).toBe(200);
-      expect(await speakerOf(api)).toBe("loopback");
-      expect(await reactorOf(api)).toBeUndefined();
+      const ada = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "admin" });
+      const grace = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "member" });
+      const seen = [await sessionOf(fixture, fixture.auth!.token), await sessionOf(fixture, ada.token), await sessionOf(fixture, grace.token)];
+      for (const one of seen) {
+        expect(one.status).toBe(200);
+        expect(one.speaker).toMatch(/^p_/);
+        expect(one.reactor).toBe(one.speaker);
+      }
+      expect(new Set(seen.map((one) => one.speaker)).size, "each person is their own key").toBe(3);
     } finally {
       await fixture.close();
     }

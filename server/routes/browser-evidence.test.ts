@@ -7,9 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BrowserEvidence } from "../browser-evidence.ts";
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope, type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createBrowserEvidenceRoutes } from "./browser-evidence.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const GEN = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 const cleanup: Array<() => Promise<unknown> | void> = [];
@@ -28,7 +29,7 @@ async function serve() {
   const routes = [createBrowserEvidenceRoutes({ evidence, threadExists: (id) => id.startsWith("thread-") })];
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
   });
   cleanup.push(() => new Promise((done) => server.close(done)));
@@ -90,10 +91,10 @@ describe("recorded browser step routes", () => {
   });
 
   it("is read like the transcript: open to a client session, every other method admin-only", () => {
-    expect(requiredScope("GET", "/api/threads/t1/evidence")).toBe("client");
-    expect(requiredScope("GET", "/api/threads/t1/evidence.tar")).toBe("client");
-    expect(requiredScope("GET", `/api/threads/t1/evidence/${GEN}/step-000042.jpg`)).toBe("client");
-    expect(requiredScope("DELETE", "/api/threads/t1/evidence")).toBe("admin");
-    expect(requiredScope("GET", `/api/threads/t1/evidence/${GEN}/steps.jsonl`)).toBe("admin");
+    expect(routeRule("GET", "/api/threads/t1/evidence")).toBe("base");
+    expect(routeRule("GET", "/api/threads/t1/evidence.tar")).toBe("base");
+    expect(routeRule("GET", `/api/threads/t1/evidence/${GEN}/step-000042.jpg`)).toBe("server.manage");
+    expect(routeRule("DELETE", "/api/threads/t1/evidence")).toBe("server.manage");
+    expect(routeRule("GET", `/api/threads/t1/evidence/${GEN}/steps.jsonl`)).toBe("server.manage");
   });
 });

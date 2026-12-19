@@ -41,7 +41,7 @@ interface Row {
 
 /** One isolated server in a throwaway home, with the fake engines and
  * whatever else the test puts in config.json. */
-async function boot(extraConfig: Record<string, unknown>, { serverMode }: { serverMode: boolean } = { serverMode: true }) {
+async function boot(extraConfig: Record<string, unknown>) {
   for (const name of FAKES) chmodSync(fake(name), 0o755);
   const port = workerPort(18800, 10_000);
   const base = `http://127.0.0.1:${port}`;
@@ -63,7 +63,7 @@ async function boot(extraConfig: Record<string, unknown>, { serverMode }: { serv
     ...extraConfig,
   }));
   let stderr = "";
-  const env: NodeJS.ProcessEnv = { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), HOME: home, USERPROFILE: home, ...(serverMode ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}), DMZ_PORT: String(port), FAKE_CLAUDE_TEXT_ROUTES: routes };
+  const env: NodeJS.ProcessEnv = { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server", DMZ_PORT: String(port), FAKE_CLAUDE_TEXT_ROUTES: routes };
   if (process.env.PATH) env.PATH = process.env.PATH;
   const child: ChildProcess = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], { cwd: join(SERVER_DIR, ".."), env, stdio: ["ignore", "pipe", "pipe"] });
   child.stderr!.on("data", (chunk) => (stderr += chunk));
@@ -72,7 +72,7 @@ async function boot(extraConfig: Record<string, unknown>, { serverMode }: { serv
 
   let owner: FixtureOwner;
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const send = serverMode ? (url: string, init: Parameters<typeof fixtureFetch>[1]) => fixtureFetch(url, init, owner.auth) : fetch;
+    const send = (url: string, init: Parameters<typeof fixtureFetch>[1]) => fixtureFetch(url, init, owner.auth);
     const response = await send(`${base}${path}`, {
       method,
       headers: body ? { "content-type": "application/json" } : undefined,
@@ -98,7 +98,7 @@ async function boot(extraConfig: Record<string, unknown>, { serverMode }: { serv
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
     }, "the server to come up");
-    if (serverMode) owner = seedOwner(join(home, ".dmzbot"), base);
+    owner = seedOwner(join(home, ".dmzbot"), base);
   } catch (error) {
     // a server that never answered is still this test's to stop
     await close();
@@ -126,7 +126,7 @@ async function boot(extraConfig: Record<string, unknown>, { serverMode }: { serv
     return readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as Row).filter((row) => row.botId === botId);
   };
   // In server mode what a bot learns from a person goes to that person's own layer.
-  const layer = serverMode ? "memory/mine" : "memory";
+  const layer = "memory/mine";
   const memory = async (botId: string) => ((await api("GET", `/api/bots/${botId}/${layer}/file?path=MEMORY.md`)).body?.text ?? "") as string;
   return { api, waitFor, getBot, newBot, turn, ledger, memory, close, log: () => stdout, dataDir: join(home, ".dmzbot") };
 }
@@ -205,9 +205,8 @@ posixOnly("the helper model, through the real server", () => {
     // memory upkeep: the panel's answer is the one a server with no helper gives, and the capture that comes due is refused
     expect(await upkeep()).toMatchObject({ modelSteps: false });
     for (const text of ["Just so you know, I'm vegetarian.", "Write the weekly report from the notes.", "Shorter please, five bullets at most."]) await turn(bot, text);
-    // Server mode captures into the person's layer, whose refusal no upkeep note shows (A10, 2026-12-14-26): the note is
-    // asserted in local mode below. The wait is past the capture's quiet time, so the two checks after it mean something.
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    // The refusal is the person's layer's: the panel shows its note, and the wait is past the capture's quiet time.
+    await waitFor(async () => (await upkeep()).lastCapture?.note === NO_TEXT_ENGINE, "the capture to be refused for want of an engine");
     expect(await memory(bot.id)).not.toContain("The person is vegetarian");
     // the skill review: three tool steps are due, and it is refused the same way
     await waitFor(() => server.log().includes(`skill review: ${bot.id}: this bot's engine cannot run a background review`), "the review to be refused");
@@ -310,30 +309,4 @@ posixOnly("without a helper model, through the real server", () => {
     write((config) => { delete config.helper; });
     await waitFor(async () => !(await modelSteps()), "the helper taken out of the file to stop being used");
   }, 120_000);
-});
-
-// Local mode only, leaves with step 4 (A10): the refused capture's note is read from the bot's upkeep, which server mode
-// does not fill (no memory/mine/upkeep route). The rest of the old local block (helper jobs booked, the switch, the
-// refused review and excerpt summary) is the server block above, case for case: same titles and assertions
-// (the turn's trigger is "user" there, "owner" here).
-posixOnly("the helper model, through the real server, in local mode", () => {
-  let server: Awaited<ReturnType<typeof boot>>;
-  beforeAll(async () => {
-    server = await boot({
-      helper: { instanceId: "claude", model: "claude-haiku-5-5" },
-      features: { skillReview: true, skillReviewSteps: 3 },
-    }, { serverMode: false });
-  }, 90_000);
-  afterAll(async () => { await server?.close(); });
-
-  it("tells the memory upkeep panel why a capture was refused once the bot is kept off the helper, in local mode", async () => {
-    const { api, waitFor, newBot, turn, memory } = server;
-    const bot = await newBot("pi");
-    const upkeep = async () => (await api("GET", `/api/bots/${bot.id}/memory/upkeep`)).body;
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { helperModel: false })).status).toBe(200);
-    expect(await upkeep()).toMatchObject({ modelSteps: false });
-    for (const text of ["Just so you know, I'm vegetarian.", "Write the weekly report from the notes.", "Shorter please, five bullets at most."]) await turn(bot, text);
-    await waitFor(async () => (await upkeep()).lastCapture?.note === NO_TEXT_ENGINE, "the capture to be refused for want of an engine");
-    expect(await memory(bot.id)).not.toContain("The person is vegetarian");
-  }, 300_000);
 });

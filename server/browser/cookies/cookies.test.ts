@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -289,9 +289,6 @@ describe("the system key stores", () => {
     expect(calls).toEqual([]);
     expect(await keyStoreFor({}, run).macPassword("Chrome Safe Storage", "Chrome")).toBe("system\n");
     expect(calls).toEqual(["/usr/bin/security"]);
-    // The packaged app never hands the fixture key to its server.
-    const main = readFileSync(new URL("../../../electron/main.mjs", import.meta.url), "utf8");
-    expect(main).toContain(`if (app.isPackaged) delete childEnv.${TEST_COOKIE_KEY_ENV};`);
   });
 
   it("ask each system's own tool by its absolute path, with nothing from a caller in a shell", async () => {

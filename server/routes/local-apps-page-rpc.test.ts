@@ -15,11 +15,11 @@ import { json, readBody } from "../harness/http.ts";
 import { createLocalApps, type LocalApps } from "../local-apps/service.ts";
 import type { StarterSource } from "../local-apps/starters.ts";
 import { withLocalAppDocs } from "../local-apps/store.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
 import { createChatAppRoutes } from "./chat-apps.ts";
 import { createLocalAppsRoutes } from "./local-apps.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
@@ -47,7 +47,7 @@ async function fixture(starters?: StarterSource) {
   ];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+    const auth = ownerTestSession();
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {

@@ -43,13 +43,8 @@ across its processes, `FAKE_CUA_LOG` logs each call, the next `set_value` on a
 live element while `FAKE_CUA_FAIL` exists fails and removes it, and actions
 wait while `FAKE_CUA_HOLD` exists.
 
-The server reads this computer's driver record only from the desktop app,
-over its parent port. `DMZ_TEST_DESKTOP_CUA_CONNECTION` makes the launcher
-start the server with `server/testing/desktop-parent.mjs`, which hands it the
-record the way the app does.
-
 ```sh
-# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+# launch prints the owner's env and cookie: export DMZBOT_URL, DMZBOT_TOKEN and DMZ_COOKIE from them (README, "From a shell").
 SCRATCH=$(mktemp -d)
 cat > "$SCRATCH/calls.json" <<'EOF'
 [{"server":"computer","name":"list_apps"},
@@ -68,7 +63,7 @@ DMZ_TEST_DESKTOP_CUA_CONNECTION="$SCRATCH/cua-connection.json" \
 FAKE_CLAUDE_TOOL_CALLS_FILE="$SCRATCH/calls.json" FAKE_CLAUDE_PROMPTS="$SCRATCH/prompts.jsonl" \
 FAKE_CLAUDE_REPLY_STATE="$SCRATCH/replies" \
 FAKE_CLAUDE_REPLIES='["Typed hello world into TextEdit. Nothing else changed.","Typed hello world into TextEdit again.","Typed it in the Auto thread.","Typed it with the switch off.","Typed it after the saved run failed."]' \
-  node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
+  node --experimental-strip-types scripts/control-dmz.ts launch
 ```
 
 In a second terminal set `SCRATCH` to the same folder, `URL` to the printed
@@ -78,13 +73,13 @@ PATCH picks this computer as T1's place, as the composer's place chip does:
 
 ```sh
 pnpm control:dmz new-bot --name Typist --url $URL
-curl -s -X PATCH $URL/api/bots/$BOT_ID/tasks/$T1 -H 'content-type: application/json' -H "origin: $URL" -d '{"surface":"local"}'
+dmzapi PATCH $URL/api/bots/$BOT_ID/tasks/$T1 '{"surface":"local"}'
 ```
 
 Each round below sends with
 `pnpm control:dmz send --bot $BOT_ID --task $T1 --text "…" --url $URL`, waits
 with `pnpm control:dmz wait --bot $BOT_ID --task $T1 --timeout 300 --url $URL`
-(`settled`), then reads `curl -s "$URL/api/threads/$T1/messages?limit=100"`.
+(`settled`), then reads `dmzapi GET "$URL/api/threads/$T1/messages?limit=100"`.
 "Round 1's words" are `Open TextEdit and type hello world`.
 
 1. **Learn.** Send round 1's words. `prompts.jsonl` has 1 line. The thread
@@ -120,7 +115,7 @@ with `pnpm control:dmz wait --bot $BOT_ID --task $T1 --timeout 300 --url $URL`
    left (`ps -axo pid,command | grep fake-cua-driver`), and the recipe is still
    in the file.
 4. **Forget.**
-   `curl -s -X DELETE $URL/api/bots/$BOT_ID/saved-steps/R -H "origin: $URL"`
+   `dmzapi DELETE $URL/api/bots/$BOT_ID/saved-steps/R`
    prints `{"forgotten":true}`; the file's `recipes` is `[]`.
 5. **Learn again.** `rm "$SCRATCH/cua-state.json"` (the AI's script addresses
    snapshot 1; the document is empty again) and send round 1's words. `prompts.jsonl` has 2 lines; the reply
@@ -130,7 +125,7 @@ with `pnpm control:dmz wait --bot $BOT_ID --task $T1 --timeout 300 --url $URL`
    line and its "Done. I repeated 2 saved steps…" reply, which the engine never
    saw; no later prompt in T1 repeats them.
 6. **Auto place.**
-   `curl -s -X POST $URL/api/bots/$BOT_ID/tasks -H 'content-type: application/json' -H "origin: $URL" -d '{}'`
+   `dmzapi POST $URL/api/bots/$BOT_ID/tasks '{}'`
    gives `task.threadId` (`T2`): no place of its own, Full access. Write `[]` to
    `$SCRATCH/calls.json`, since a screen call in a conversation the person did
    not place on this computer first asks them Allow once or Deny. Send round
@@ -141,7 +136,7 @@ with `pnpm control:dmz wait --bot $BOT_ID --task $T1 --timeout 300 --url $URL`
    this computer was mounted at Full access, and the AI ran because the person
    did not pick the place. Copy `calls.saved.json` back to `calls.json`.
 7. **Switch off.** `rm "$SCRATCH/cua-state.json"`, then
-   `curl -s -X PATCH $URL/api/config -H 'content-type: application/json' -H "origin: $URL" -d '{"features":{"savedSteps":false}}'`
+   `dmzapi PATCH $URL/api/config '{"features":{"savedSteps":false}}'`
    (its answer has `features.savedSteps: false`), and send round 1's words to
    T1. `prompts.jsonl` has 4 lines, the five tool rows are all `ok`, the reply
    "Typed it with the switch off." has no `savedSteps`, and `saved-steps.json`

@@ -93,20 +93,6 @@ describe("admission golden tables", () => {
     expect(admit("room-steer", { ...head, engineCanSteer: false })).toEqual({ action: "queue" });
   });
 
-  it("guarded: any busy shape refuses guarded_busy; it never queues or steers", () => {
-    expect(admit("guarded", {}, {})).toEqual({ action: "start" });
-    for (const state of [
-      { botBusy: true },
-      { threadBusy: true },
-      { atCapacity: true },
-      { parksBehindCoordination: true },
-      { groupTurn: true },
-    ]) {
-      expect(admit("guarded", {}, state)).toEqual({ action: "refuse", code: "guarded_busy" });
-    }
-    expect(admit("guarded", {}, { botBusy: true })).toEqual({ action: "refuse", code: "guarded_busy" });
-  });
-
   it("unattended: shares startTurn admission; busy means a missed run, never a queue", () => {
     expect(admit("unattended", {}, { botPresent: true })).toEqual({ action: "start" });
     expect(admit("unattended", {}, { botPresent: true, atCapacity: true })).toEqual({ action: "refuse", code: "busy" });

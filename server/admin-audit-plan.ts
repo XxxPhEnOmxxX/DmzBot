@@ -1,5 +1,4 @@
 import { routeIsAdministrative } from "./identity/route-gate.ts";
-import { requiredScope } from "./request-auth.ts";
 
 /** What an admin's write request changes, so the admin activity log can record it; null for reads and internal calls. */
 export interface AuditPlan {
@@ -17,13 +16,13 @@ export interface AuditPlan {
 const ACCOUNT_ADD_ENGINES = new Map([["/api/instances/claude-accounts", "claude"], ["/api/instances/chatgpt-accounts", "chatgpt"],
   ["/api/instances/antigravity-accounts", "antigravity"]]);
 
-/** `serverMode`: a change counts as an administrator's when its route asks for an administrative permission (the table in
- * identity/route-permissions.ts); in local mode, when it asks for the admin scope. */
-export function adminAuditPlan(method: string, path: string, sharedComputers: boolean, serverMode = false): AuditPlan | null {
+/** A change counts as an administrator's when its route asks for an administrative permission (the table in
+ * identity/route-permissions.ts). */
+export function adminAuditPlan(method: string, path: string): AuditPlan | null {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return null;
   if (path.startsWith("/api/internal/") || path.startsWith("/api/testing/")) return null;
   const plan: AuditPlan = {
-    config: serverMode ? routeIsAdministrative(method, path) : requiredScope(method, path, { sharedComputers }) === "admin",
+    config: routeIsAdministrative(method, path),
     createsBots: method === "POST" && (path === "/api/bots" || path === "/api/teams/import" || path === "/api/share/import" || path === "/api/org-library/add"),
     createsWebhook: method === "POST" && path === "/api/webhooks",
   };

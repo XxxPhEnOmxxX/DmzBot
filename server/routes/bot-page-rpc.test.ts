@@ -18,6 +18,7 @@ import { AppStates } from "../app-state.ts";
 import { pageRows } from "./bot-page-rpc.ts";
 import { createChatAppRoutes, type ChatAppRouteDeps } from "./chat-apps.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
@@ -46,7 +47,7 @@ async function fixture(options: { dataOff?: boolean; paused?: () => boolean; thr
     const person = req.headers["x-session"];
     const auth = (typeof person === "string"
       ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: ["client"] }
-      : { kind: "loopback", scopes: ["admin", "client"] }) as RequestAuth;
+      : ownerTestSession()) as RequestAuth;
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {

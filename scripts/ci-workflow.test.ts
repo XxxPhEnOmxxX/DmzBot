@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
-import { JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
+import { ciOutputs, JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
 import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
-const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "bot-box"];
+const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "bot-box"];
 /** Which runs start at all on this private repository: the nightly run and pushes to main only while their repository
  * variable is "on" (docs/ci.md, DmzBot on GitHub Free). */
 const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on')";
@@ -112,23 +112,28 @@ describe("CI concurrency", () => {
       expect(shards.map((entry) => entry.shard)).toEqual(Array.from({ length: shards[0]!.shards }, (_, i) => i + 1));
       expect(new Set(shards.map((entry) => entry.e2e))).toEqual(new Set([os === "ubuntu-latest" ? "all" : "host"]));
     }
-    const units = (workflow.jobs.vitest.steps as { name?: string; if?: string; "timeout-minutes"?: number }[]).find((step) => step.name === "Electron unit tests")!;
+    const units = (workflow.jobs.vitest.steps as { name?: string; if?: string; run?: string; "timeout-minutes"?: number }[]).find((step) => step.name === "Node unit tests")!;
+    expect(units.run).toBe("pnpm test:node");
+    expect(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts["test:node"]).toBe('node --test "shared/*.node-test.mjs"');
     expect(units["timeout-minutes"]).toBe(5);
     // Once per platform's full run, and beside the locale tests, never once per shard.
     expect(units.if).toBe("matrix.node_tests");
-    // Browser jobs keep one job per platform, and the packaged server one per platform without the macOS smokes.
+    // Browser jobs keep one job per platform, and the packaged server one per platform ci-scope names.
     expect(workflow.jobs["browser-identity"].strategy.matrix.os).toBe("${{ fromJSON(needs.static.outputs.vitest_os) }}");
     expect(workflow.jobs["browser-driver"].strategy.matrix.os).toBe("${{ fromJSON(needs.static.outputs.vitest_os) }}");
     expect(workflow.jobs["packaged-server"].strategy.matrix.os).toBe("${{ fromJSON(needs.static.outputs.packaged_server_os) }}");
   });
 
-  it("keeps each PR to one macOS job", () => {
+  it("runs the packaged server smoke on Linux alone", () => {
+    // The server mode with its bot box only comes up on Linux (14-28), so no Windows or macOS copy of the smoke remains.
+    expect(ciOutputs({ checks: [] }, ["macos-latest", "ubuntu-latest", "windows-latest"]).packaged_server_os).toEqual(["ubuntu-latest"]);
+  });
+
+  it("gives a PR no macOS job besides the vitest shards", () => {
     const macosJobs = Object.entries(workflow.jobs as Record<string, { "runs-on": string; strategy?: { matrix?: { os?: unknown } } }>)
       .filter(([, job]) => job["runs-on"] === "macos-latest" || JSON.stringify(job.strategy?.matrix?.os ?? "").includes("macos"))
       .map(([name]) => name);
-    expect(macosJobs.sort()).toEqual(["electron-smokes"]);
-    const smokes = workflow.jobs["electron-smokes"].steps.map((step: { run?: string }) => step.run);
-    expect(smokes).toContain("pnpm test:packaged-server");
+    expect(macosJobs.sort()).toEqual([]);
   });
 
   it("checks delegated approval modes on the receipt's work thread, not the selected sibling", () => {
@@ -402,11 +407,11 @@ describe("CI concurrency", () => {
     // The build job runs where the scope selects it, and static holds only what is quick and always runs.
     expect(workflow.jobs.build.if).toBe(`contains(needs.static.outputs.jobs, '"build"')`);
     const buildRuns = (workflow.jobs.build.steps as { run?: string }[]).map((step) => step.run).filter(Boolean);
-    expect(buildRuns.slice(0, 4)).toEqual(["pnpm install --frozen-lockfile", "pnpm typecheck", "pnpm check:electron", "pnpm exec vite build"]);
+    expect(buildRuns.slice(0, 3)).toEqual(["pnpm install --frozen-lockfile", "pnpm typecheck", "pnpm exec vite build"]);
     // Then the one test that needs root on a real kernel (the browsers' memory limit), which fails rather than skips there.
-    expect(buildRuns).toHaveLength(5);
-    expect(buildRuns[4]).toMatch(/sudo setpriv .*--bounding-set=-sys_admin.*DMZ_CGROUP_TEST=require .*vitest run server\/browser\/memory-cgroup\.linux\.test\.ts/s);
-    for (const run of ["pnpm typecheck", "pnpm check:electron", "pnpm exec vite build"]) {
+    expect(buildRuns).toHaveLength(4);
+    expect(buildRuns[3]).toMatch(/sudo setpriv .*--bounding-set=-sys_admin.*DMZ_CGROUP_TEST=require .*vitest run server\/browser\/memory-cgroup\.linux\.test\.ts/s);
+    for (const run of ["pnpm typecheck", "pnpm exec vite build"]) {
       expect((workflow.jobs.static.steps as { run?: string }[]).some((step) => step.run === run), run).toBe(false);
     }
     expect((workflow.jobs.static.steps as { if?: string }[]).some((step) => step.if?.includes("outputs.build"))).toBe(false);
@@ -436,13 +441,21 @@ describe("CI concurrency", () => {
         pinned += 1;
       }
     }
-    expect(pinned).toBeGreaterThan(80);
+    expect(pinned).toBeGreaterThanOrEqual(67);
   });
 
-  it("gives the build and the Linux package the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
-    for (const id of ["build", "package-linux"]) {
-      expect(workflow.jobs[id].env?.NODE_OPTIONS, id).toBe("--max-old-space-size=4096");
-    }
+  it("gives the build the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
+    expect(workflow.jobs.build.env?.NODE_OPTIONS).toBe("--max-old-space-size=4096");
+  });
+});
+
+describe("the sealed app frame proof", () => {
+  it("runs the sealed app frame test in the renderer smoke, on a real Chrome", () => {
+    const sealed = "scripts/testing/app-frame-sealed-ui.e2e.test.ts";
+    expect(JOB_TESTS["ui-smoke"]).toContain(sealed);
+    const runs = (workflow.jobs["ui-smoke"].steps as { name?: string; run?: string }[])
+      .filter((step) => step.name?.startsWith("Drive the real renderer")).map((step) => step.run ?? "");
+    expect(runs.filter((run) => run.split(/\s+/).includes(sealed))).toHaveLength(1);
   });
 });
 
@@ -566,7 +579,7 @@ describe("CI on Boat", () => {
     for (const entry of vitestMatrix(["ubuntu-latest"]).include.slice(0, 2)) {
       const context = { matrix: entry, runner: { temp: "/t" } };
       const tests = steps("vitest").find((step) => step.name === "Run tests")!;
-      const units = steps("vitest").find((step) => step.name === "Electron unit tests")!;
+      const units = steps("vitest").find((step) => step.name === "Node unit tests")!;
       const lane = vitestLane(entry, "/t/vitest-retries.jsonl");
       expect(lane.commands).toEqual([interpolate(tests.run!, context), ...(entry.node_tests ? [units.run] : [])]);
       expect(lane.env).toEqual(Object.fromEntries(Object.entries(tests.env!).map(([key, value]) => [key, interpolate(value, context)])));

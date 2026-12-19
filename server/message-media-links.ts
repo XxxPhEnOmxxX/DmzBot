@@ -37,9 +37,9 @@ interface StoredGrant extends MessageMediaGrant {
   expiresAt: number;
 }
 
-/** Who may use a link: the session that asked for it, or the loopback owner. */
+/** Who may use a link: the session that asked for it, and no one else. */
 export function mediaViewerKey(auth: RequestAuth): string {
-  return auth.kind === "session" ? `session:${auth.session.id}` : "loopback";
+  return auth.kind === "session" ? `session:${auth.session.id}` : "no-session";
 }
 
 export class MessageMediaLinks {

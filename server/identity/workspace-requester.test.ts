@@ -66,8 +66,7 @@ describe("whether a session is the server's own person", () => {
     expect(sessionOwnsServer(session(["admin", "client"], { kind: "admin" }))).toBe(false);
   });
 
-  it("is an admin device or one shared to their own devices in local mode, as before", () => {
-    expect(sessionOwnsServer(session(["admin", "client"]))).toBe(true);
+  it("is, with no principal, only a device shared to the person's own devices", () => {
     expect(sessionOwnsServer(session(["client"], { audience: "own" }))).toBe(true);
     expect(sessionOwnsServer(session(["client"]))).toBe(false);
   });

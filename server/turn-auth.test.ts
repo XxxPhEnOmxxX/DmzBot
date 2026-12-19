@@ -13,8 +13,7 @@ import { createVisibilityHost } from "./host/visibility-host.ts";
 import { mayMoveCustom, mayRunCommands, trustRefusal } from "./identity/trust-fields.ts";
 import { findRoute } from "./identity/route-gate.ts";
 import { ROUTE_PERMISSIONS } from "./identity/route-permissions.ts";
-import { desktopMainMover } from "./move-back.ts";
-import { may, mayOrAdminScope, ownerOrAdmin, resolveRequestAuth, type RequestAuth } from "./request-auth.ts";
+import { may, resolveRequestAuth, type RequestAuth } from "./request-auth.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts";
 import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { callRoute } from "./routes/call-route.ts";
@@ -52,12 +51,11 @@ describe("a live turn's auth", () => {
   });
 
   it("is neither owner nor admin", () => {
-    expect([may(turn, "bots.manage"), may(turn, "server.manage"), mayOrAdminScope(turn, "bots.manage"), ownerOrAdmin(turn)]).toEqual([false, false, false, false]);
+    expect([may(turn, "bots.manage"), may(turn, "server.manage")]).toEqual([false, false]);
     expect([mayOpenDepartmentGroup(turn, "Ops"), mayManageDepartment(turn, "Ops")]).toEqual([false, false]);
-    expect(desktopMainMover(turn, { desktopManaged: true, managed: false })).toBe(false);
     expect(githubAudience(turn, false)).toBeNull();
-    expect(codexLiveCallRefusal(turn, true)).not.toBeNull();
-    expect(azureLiveCallRefusal(turn, { othersOnLoopback: false })).not.toBeNull();
+    expect(codexLiveCallRefusal()).not.toBeNull();
+    expect(azureLiveCallRefusal(turn)).not.toBeNull();
   });
 
   it("does not see everything", () => {

@@ -1,4 +1,4 @@
-import type { CloudColor, CloudSwatch } from "../../electron/cloud-list.mjs";
+import type { CloudColor, CloudSwatch } from "../types/desktop-bridge";
 import type { LocaleKey } from "@/locales";
 import { cloudColorFill } from "@/lib/cloud-look";
 

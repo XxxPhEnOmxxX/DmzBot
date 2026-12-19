@@ -22,7 +22,7 @@ import { messageTextRefusal } from "../message-text.ts";
 import { prepareRoomPointed, roomPickBots, type RoomPick } from "../room-pointed.ts";
 import { refusalBody, userErrorFields } from "../user-errors.ts";
 import { personOf, promptWithReply, type PersonName } from "../replies.ts";
-import { clientGroupPatchViolation, may, requestSource, type RequestAuth } from "../request-auth.ts";
+import { clientGroupPatchViolation, may, type RequestAuth } from "../request-auth.ts";
 import type { RoomContextTracker } from "../room-context.ts";
 import { parseConversationTurnTimeout } from "../room-turn-timeout.ts";
 import type { RoutineManager } from "../routines.ts";
@@ -35,7 +35,7 @@ import type { ThreadStarters } from "../thread-starters.ts";
 import { extractSteerImages } from "../turn-images.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
-import { sameNameRefusal, sameNameRefusalForBots } from "../same-name-mentions.ts";
+import { sameNameRefusal } from "../same-name-mentions.ts";
 import { conversationLanguage } from "../server-lines.ts";
 import { bulkDeleteThreadIds, outsideClosedScope, type BulkDeleteRefusal } from "./bulk-delete.ts";
 import { FORK_BUSY, FORK_NO_TEXT, parseForkRequest } from "./fork-request.ts";
@@ -55,8 +55,6 @@ export interface ChannelRouteDeps {
   cfg: Pick<AppConfig, "budgets">;
   /** What people's lines are called in this conversation (replies.ts PersonName). */
   userName(threadId: string): PersonName;
-  /** The desktop app owns this server, so a loopback caller is its owner. */
-  desktopManaged: boolean;
   /** Why no new room thread starts now (an update is restarting this server), or null. */
   restarting?(): string | null;
   routines(): Pick<RoutineManager, "disableForGroup"> | null;
@@ -105,7 +103,7 @@ export interface ChannelRouteDeps {
     sendId: string | undefined,
     channelMode: "chat" | "goal",
     queueId: undefined,
-    options: { via?: "api"; sender?: ResolvedSender; trigger?: UsageTrigger; threadId?: string; mentions?: string[]; pointed?: RoomPick },
+    options: { sender?: ResolvedSender; trigger?: UsageTrigger; threadId?: string; mentions?: string[]; pointed?: RoomPick },
   ): Message;
   applyRoomHoldsFromMessage(groupId: string, text: string, mentions?: readonly string[]): void;
   cancelGroupTurnOperations(groupId: string, threadId: string): void;
@@ -134,7 +132,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     drainQueuedChannelSends, clearTurnDigestState, closeOpenApprovals, revokeInternalCapabilitiesForThread,
     stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages, speakerOnHandedWork,
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
-  const DESKTOP_MANAGED = deps.desktopManaged;
   const roomStops = new StopReceipts<StopAnswer>();
   const deleteRefusal = (groupId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
     if (groupThreadIsWorking(groupId, threadId)) return { status: 409, error: "this task is running — stop it first" };
@@ -462,14 +459,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const pick = pointed?.pick;
       const sendId = parseSendId(body.sendId);
       const replyTo = resolveReplyTarget(threadId, body.replyToId);
-      // A bot's shell is a loopback caller too: with no paired session and no browser origin the message
-      // is stamped, not trusted as typed (readers, posting budget and transcript see the stamp), and logged.
-      const browserOrigin = typeof req.headers.origin === "string" && req.headers.origin.trim() !== "";
-      const via: "api" | undefined =
-        auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin ? "api" : undefined;
-      if (via) {
-        console.warn(`room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
-      }
       const receipt = await sendSequencer.run(
         sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,
         sendFingerprint(text, replyTo?.id, channelMode),
@@ -514,10 +503,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           if (!current.dm && pageBotIds.some((id) => current.holds?.[id])) {
             throw Object.assign(new Error("the bot that made this page is on hold in this room; let it answer again first"), { status: 409 });
           }
-          // A program on this machine (a bot's shell, a script) reads the ids it can send again with; a person never sees them.
-          const sameName = auth.kind === "loopback" && !browserOrigin
-            ? sameNameRefusalForBots(text, members, mentions, current.name, "sent")
-            : sameNameRefusal(text, members, mentions, conversationLanguage(threadId));
+          const sameName = sameNameRefusal(text, members, mentions, conversationLanguage(threadId));
           if (sameName) throw Object.assign(new Error(sameName), { status: 409 });
           if (channelMode === "chat" && !owners.stopRefusal(auth, threadId)) applyRoomHoldsFromMessage(current.id, text, mentions);
           const threadWorking = groupThreadIsWorking(current.id, threadId);
@@ -527,7 +513,6 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
               replyToId: replyTo?.id,
               sendId,
               mode: channelMode,
-              via,
               sender: messageSender(auth),
               trigger,
               mentions,
@@ -535,7 +520,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             });
             return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt };
           }
-          const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), trigger, threadId, mentions, ...(pick ? { pointed: pick } : {}) });
+          const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { sender: messageSender(auth), trigger, threadId, mentions, ...(pick ? { pointed: pick } : {}) });
           return { ok: true as const, threadId, message };
         },
       );

@@ -74,12 +74,9 @@ export function stripCredentialEnv(env: Record<string, string | undefined>, name
   for (const key of Object.keys(env)) if (secret.has(key.toUpperCase()) && !keep.has(key)) delete env[key];
 }
 
-const DESKTOP_STORE_KEY_ENV: ReadonlySet<string> = new Set(["MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENAI_COMPAT_API_KEY", "DMZ_OPENAI_API_KEY", "DMZ_OPENROUTER_API_KEY"]);
-
-/** A key an operator set on the server. Security: under the desktop app these variables hold workspace keys from its
- * encrypted store, which reach only the instances the workspace routes, never one with a URL of its own. */
+/** A key an operator set on the server. */
 export function operatorEnvKey(name: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return env.DMZ_DESKTOP_PARENT === "1" && DESKTOP_STORE_KEY_ENV.has(name) ? undefined : env[name];
+  return env[name];
 }
 
 /** A connection inherits the workspace OPENAI_COMPAT_MODEL and _PROVIDER only at the workspace server's address (or none): another server can't serve them. */

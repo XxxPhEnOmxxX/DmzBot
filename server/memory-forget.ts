@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { AboutMe } from "./about-me.ts";
 import { parseMemoryEntries, passageMatcher } from "./memory-entries.ts";
 import { scrubMemoryJournal } from "./memory-journal.ts";
-import { clearForgotten, forgetsPerAudience, rememberForgotten } from "./profile-learned.ts";
+import { clearForgotten, rememberForgotten } from "./profile-learned.ts";
 import { isMemorySeed, listMemoryTopics, readMemoryText, updateMemory, workspaceDir, writeMemoryFile, writeMemoryTopic, type MemoryUpdate, type MemoryUpdateResult } from "./workspace.ts";
 
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
@@ -112,11 +112,10 @@ export function botMemoryUpdate(
     const mentions = passageMatcher(passage);
     if (!mentions) return { ok: false, code: "invalid", error: "forget needs old_text: a few words that name what to forget, at least three letters." };
     const forgotten = forgetInNotes(layer, mentions);
-    // Server mode: undo must not bring the words back. This layer's journal only, where the forget just removed them.
-    const own = forgetsPerAudience(layer);
-    if (own) scrubMemoryJournal(layer, mentions);
+    // Undo must not bring the words back. This layer's journal only, where the forget just removed them.
+    scrubMemoryJournal(layer, mentions);
     const aboutMe = opts.aboutMe?.forget(layer, mentions) ?? [];
-    if (own || opts.aboutMe) rememberForgotten(passage, mentions, layer);
+    rememberForgotten(passage, mentions, layer);
     return { ok: true, forgotten, aboutMe };
   }
   const result = updateMemory(layer, { action: body.action, text: body.text, oldText: body.oldText, ...(body.until !== undefined ? { until: body.until } : {}) } as MemoryUpdate, { source: opts.source });
