@@ -83,9 +83,18 @@ describe("initial desktop capabilities", () => {
     expect(desktop.initialDesktopCapabilities().dictation).toEqual(dictation);
   });
 
-  it("report no dictation in a browser", async () => {
+  it("report no dictation in a browser that cannot record", async () => {
     vi.stubGlobal("window", {});
     const desktop = await import("./desktop");
-    expect(desktop.initialDesktopCapabilities().dictation).toMatchObject({ available: false, reasonCode: "desktop-app-required" });
+    expect(desktop.initialDesktopCapabilities().dictation).toMatchObject({ available: false, engine: "fish-audio", onDevice: false, reasonCode: "microphone-unavailable" });
+  });
+
+  it("reports dictation in a browser that records, judged at call time", async () => {
+    vi.stubGlobal("window", { isSecureContext: true });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => {} } });
+    const desktop = await import("./desktop");
+    expect(desktop.initialDesktopCapabilities().dictation).toEqual({ available: true, engine: "fish-audio", onDevice: false });
+    vi.stubGlobal("window", { isSecureContext: false });
+    expect(desktop.initialDesktopCapabilities().dictation.available).toBe(false);
   });
 });
