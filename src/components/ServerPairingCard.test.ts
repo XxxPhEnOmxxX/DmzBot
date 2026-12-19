@@ -3,18 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { codeUntil, lastSeen } from "../lib/pairing-time";
-import { canPairDevices, pairingBlockedReason, phoneRefusedHost, phoneSecretNote, sameWifiOnlyLink, ServerPairingCard, shownDevices } from "./ServerPairingCard";
+import { phoneRefusedHost, phoneSecretNote, sameWifiOnlyLink, ServerPairingCard, shownDevices } from "./ServerPairingCard";
 
 describe("pairing devices from a hosted server's settings", () => {
-  it("is offered to the owner on the box and to admin sessions, never to chat-only sessions", () => {
-    expect(canPairDevices({ kind: "loopback" })).toBe(true);
-    expect(canPairDevices({ kind: "loopback", trust: "service" })).toBe(false);
-    expect(canPairDevices({ kind: "session", id: "s", label: "Her iPad", scopes: ["admin", "client"], expiresAt: 1 })).toBe(true);
-    expect(canPairDevices({ kind: "session", id: "s", label: "Staff phone", scopes: ["client"], expiresAt: 1 })).toBe(false);
-    expect(canPairDevices({ kind: "unauthenticated", error: "pair" })).toBe(false);
-    expect(canPairDevices(null)).toBe(false);
-  });
-
   it("says until when a code works as a clock time, and when a device was last seen", () => {
     expect(codeUntil(new Date(2026, 10, 7, 11, 14).getTime())).toBe("Works once, until 11:14 AM");
     expect(lastSeen(1_000, 30_000)).toBe("just now");
@@ -43,9 +34,6 @@ describe("pairing devices from a hosted server's settings", () => {
 
   it("explains a chat-only connection instead of showing nothing", () => {
     const chatOnly = { kind: "session" as const, id: "s", label: "Mac Studio", scopes: ["client"], expiresAt: 1 };
-    expect(pairingBlockedReason(chatOnly)).toBe("chat-only");
-    expect(pairingBlockedReason({ kind: "loopback" })).toBeNull();
-    expect(pairingBlockedReason({ kind: "unauthenticated", error: "pair" })).toBeNull();
     const html = renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: chatOnly }));
     expect(html).toContain("data-server-pairing-chat-only");
     expect(html).toContain("dmzbot pair");

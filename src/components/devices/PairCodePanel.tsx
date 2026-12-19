@@ -4,12 +4,10 @@ import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { readMembership } from "@/lib/membership";
-import type { SessionState } from "@/lib/session";
-import { readSharedSessionState } from "@/lib/shared-session";
 import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
-import { canPairDevices, computerLink, pairingBlockedReason, phoneRefusedHost, phoneSecretNote, sameWifiOnlyLink, type PairingOffer } from "../ServerPairingCard";
+import { canPairDevices, pairingBlockedReason, usePairAccess } from "@/lib/server-access";
+import { computerLink, phoneRefusedHost, phoneSecretNote, sameWifiOnlyLink, type PairingOffer } from "../ServerPairingCard";
 import { Select } from "../Select";
 import { PhoneCodeCard, TypedCode, Waiting } from "./CodeCard";
 
@@ -48,23 +46,6 @@ function TypeInstead({ address, code, expiresAt }: { address: string; code: stri
       </div>
     </div>
   );
-}
-
-/** Who is asking here and whether this place makes pairing codes at all (an organization's Admin may sign people in
- * instead); null while unread. */
-export function usePairAccess(): { session: SessionState | null; pairingCodes: boolean | null } {
-  const [session, setSession] = useState<SessionState | null>(null);
-  const [pairingCodes, setPairingCodes] = useState<boolean | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void readSharedSessionState().then((state) => {
-      if (!alive) return;
-      setSession(state);
-      if (canPairDevices(state)) void api("/api/config").then((body) => { if (alive) setPairingCodes(readMembership(body).pairingCodes); }).catch(() => { if (alive) setPairingCodes(false); });
-    });
-    return () => { alive = false; };
-  }, []);
-  return { session, pairingCodes };
 }
 
 /** What a device paired with a code may do here: everything, or chat and approvals only. */

@@ -4,9 +4,10 @@ import { QRCodeSVG } from "qrcode.react";
 import { t } from "@/lib/i18n";
 import { copyText, type CopyFeedback } from "@/lib/copy-text";
 import { api } from "@/state/store";
-import { isOwnerOrAdmin, type SessionState } from "../lib/session";
+import type { SessionState } from "../lib/session";
 import { readSharedSessionState } from "../lib/shared-session";
 import { readMembership } from "../lib/membership";
+import { canPairDevices, pairingBlockedReason } from "../lib/server-access";
 import { codeUntil, lastSeen } from "../lib/pairing-time";
 import { revealPhonePairing, takePairOnOpen } from "../lib/phone-pairing";
 import { SettingRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
@@ -42,18 +43,6 @@ export interface PairedDevice {
   email?: string;
   /** The device's person, when the server knows it; the label then names the device. Absent on older servers. */
   person?: string;
-}
-
-/**
- * Security: only the owner on its own machine or an admin session may pair; a chat-only session must not even see the
- * offer.
- */
-export function canPairDevices(state: SessionState | null): boolean {
-  return isOwnerOrAdmin(state);
-}
-
-export function pairingBlockedReason(state: SessionState | null): "chat-only" | null {
-  return state?.kind === "session" && !state.scopes.includes("admin") ? "chat-only" : null;
 }
 
 /** The line a pairing code shows when the phone will not be able to enter secrets on this server. */

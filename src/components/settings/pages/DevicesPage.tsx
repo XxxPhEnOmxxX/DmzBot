@@ -17,7 +17,6 @@ import { AddDevicePanel, lastInputWasKeys, withinPage, type AddKind } from "../.
 import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type NetworkAction, type NetworkShare, type Opened } from "../../devices/DeviceRows";
 import { PhoneCodeInline } from "../../devices/CodeCard";
 import { DeviceMap, deviceMapShown } from "../../devices/DeviceMap";
-import { usePairAccess } from "../../devices/PairCodePanel";
 import { ComputerNameMore, OtherPlacesSection, PhoneAppFacts, ServerPhoneNotes } from "../../devices/PhoneSections";
 import { needsFirst, needsPerson } from "../../devices/device-parts";
 import { ShareComputerPanel } from "../../devices/ShareComputer";
@@ -28,7 +27,7 @@ import { ConfirmDialog } from "../../ConfirmDialog";
 import { PhoneControls } from "../../PairedPhones";
 import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionTailscale } from "../../PhoneDevicesSection";
 import { companionBridge, usePhoneSetupController } from "../../PhoneSetupFlow";
-import { canPairDevices, pairingBlockedReason } from "../../ServerPairingCard";
+import { canPairDevices, pairingBlockedReason, usePairAccess } from "@/lib/server-access";
 import { SettingsGroup, SettingsMark } from "../../SettingsPrimitives";
 import { PlaceBadge } from "../SettingsNav";
 import { SettingsSkeletonCard } from "../SettingsStates";
