@@ -20,7 +20,6 @@ import { activeLocale, t } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
 import { LinkButton, NoticeCard, NoticeToast, NotNowButton } from "./NoticeCard";
 import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
-import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { useDmzBotWelcomeDue } from "./DmzBotWelcome";
 import { NewLookNotice, reportNewLook } from "./NewLookNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
@@ -50,10 +49,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   }), sameFields);
   const dispatch = useStoreDispatch();
   const promotions = promotionsEnabled(config);
-  const remote = window.ogb?.remoteClient?.active === true;
-  const local = localDesktopPage();
-  const localDesktop = !remote && local && Boolean(window.ogb);
-  const desktop = remote ? undefined : window.ogb?.desktopNotices;
+  const desktop = window.ogb?.desktopNotices;
   const desktopState = useDesktopNotices(desktop);
   const [organization, setOrganization] = useState<boolean | null>(window.ogb?.organization ? null : false);
   const [closed, setClosed] = useState(false);
@@ -91,7 +87,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
-  const surface = announcementSurface(local, Boolean(config?.cloudHome || viewer?.cloudHome));
+  const surface = announcementSurface(false, Boolean(config?.cloudHome || viewer?.cloudHome));
   const seenRecord: SeenRecord = { record, desktop: desktopState?.seen ?? [] };
   const picked = remoteCards.length === 0 ? null : pickAnnouncement(remoteCards, {
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface),
@@ -108,11 +104,11 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
   // A first chat's quiet is interrupted by nothing.
   const notice = waits || firstChatQuietNow ? null
-    : localDesktop || simpleDue || announcementNow !== false ? nextNotice({
+    : simpleDue || announcementNow !== false ? nextNotice({
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
     [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
     [ANNOUNCEMENT_NOTICE]: announcementNow,
-    [STAR_NOTICE]: !promotions || !localDesktop || brandStatus().source === "file" || !existing ? false : true,
+    [STAR_NOTICE]: false,
   }, id => id === STAR_NOTICE ? noticeSeen(record, id) : false, launch, closed) : null;
 
   const shownKey = notice === ANNOUNCEMENT_NOTICE ? `${notice}:${announcement?.id}` : notice;
