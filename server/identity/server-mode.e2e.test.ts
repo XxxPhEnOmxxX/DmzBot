@@ -66,7 +66,7 @@ async function stop(server: Server | undefined): Promise<void> {
 describe("a server in server mode", () => {
   let server: Server;
   beforeAll(async () => {
-    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }));
+    server = await ready(await start({ DMZ_PUBLIC_URL: PUBLIC_URL }));
   }, 60_000);
   afterAll(() => stop(server));
 
@@ -125,7 +125,7 @@ describe("a server in server mode", () => {
     expect((await here("GET", "/api/auth/sessions")).status).toBe(401);
     expect((await here("GET", "/api/config")).status).toBe(401);
     const lines: string[] = [];
-    const io = { env: { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }, log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };
+    const io = { env: { DMZ_PUBLIC_URL: PUBLIC_URL }, log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };
     expect(runIdentityCli(["owner", "create", "--email", "owner@example.test", "--data-dir", server.dataDir], io), lines.join("\n")).toBe(0);
   });
 
@@ -171,7 +171,7 @@ describe("a server whose thread-starters.json cannot be read", () => {
   const DAMAGED = { "thread-starters.json": '{"t-1": "p_' };
 
   it("does not start in server mode, says why and what to do, and leaves the file as it was", async () => {
-    const server = await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }, undefined, DAMAGED);
+    const server = await start({ DMZ_PUBLIC_URL: PUBLIC_URL }, undefined, DAMAGED);
     try {
       expect(await exitOf(server)).toBe(1);
       expect(server.output()).toContain("DmzBot startup failed: thread-starters.json cannot be read");
@@ -186,10 +186,10 @@ describe("a server whose thread-starters.json cannot be read", () => {
 describe("a server that may not start", () => {
   it.each([
     ["an unknown mode", { DMZ_MODE: "xyz", DMZ_PUBLIC_URL: PUBLIC_URL }, '"server"'],
-    ["server mode without a public address", { DMZ_MODE: "server", DMZ_PUBLIC_URL: undefined }, "DMZ_PUBLIC_URL"],
+    ["a server without a public address", { DMZ_PUBLIC_URL: undefined }, "DMZ_PUBLIC_URL"],
     ["the retired local mode", { DMZ_MODE: "local", DMZ_PUBLIC_URL: PUBLIC_URL }, '"server"'],
-    ["a server told to trust loopback as a service", { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_LOOPBACK_TRUST: "service" }, "DMZ_LOOPBACK_TRUST"],
-    ["a server told it runs inside the desktop app", { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_DESKTOP_PARENT: "1" }, "DMZ_DESKTOP_PARENT"],
+    ["a server told to trust loopback as a service", { DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_LOOPBACK_TRUST: "service" }, "DMZ_LOOPBACK_TRUST"],
+    ["a server told it runs inside the desktop app", { DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_DESKTOP_PARENT: "1" }, "DMZ_DESKTOP_PARENT"],
   ])("exits for %s, saying what to change", async (_label, env, needle) => {
     const server = await start(env);
     try {
@@ -212,7 +212,7 @@ describe("`dmzbot serve` with DMZ_LOOPBACK_TRUST=service beside server mode", ()
     const serve = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server", "dmzbot.ts"), "serve", "--port", String(port), "--data-dir", join(home, "data")], {
       env: {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_LOOPBACK_TRUST: "service", DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL,
+        HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_LOOPBACK_TRUST: "service", DMZ_PUBLIC_URL: PUBLIC_URL,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

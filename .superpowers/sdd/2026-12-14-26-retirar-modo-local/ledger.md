@@ -2918,6 +2918,35 @@ Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai 
 **Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
 **Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.
 
+## 4b.10, critérios 1 e 3 (19/12)
+
+Branch `dev/2026-12-14-26-p4b10`, sobre a main com o #165. Escopo combinado com o Chefe: `server/`, `scripts/`, workflows, `deploy/`, docs vivos, `SECURITY.md`, `.oss-scanner`; `src/` é do 7-B1 (exec-passo-7).
+
+**Commits**
+- `e4ce49a2ba` refactor(servidor): o servidor sobe sem `DMZ_MODE`; a chave `serverError.chat.ownerOrAdmin` vira `serverError.chat.notAllowed` (mesmo texto em en e pt-br; `source-hashes` regravado; `ChatErrorBanner.tsx` só troca o nome da chave).
+- `312e8428a0` test(scripts): a catraca `admin-scope-ratchet` sai e os scripts deixam de citar `DMZ_MODE`.
+- `c7d12ebdd6` ci(deploy): compose, instalador, `update.sh` e `docker.yml` sobem sem `DMZ_MODE` (`deploy/e2e/run.sh` passa a conferir `DMZ_PUBLIC_URL`).
+- `f5984bfdd3` docs(servidor): `SECURITY.md`, `.oss-scanner/threat_model.md` e `docs/verification` sem as variáveis retiradas.
+
+**Vermelho antes:** `scripts/server-installer.test.ts:773` (o compose escrito não pode ter `DMZ_MODE`; esperava 1 linha) e `scripts/docker-image.test.ts:548` (o `docker run` do smoke não leva `-e DMZ_MODE`) falharam; os demais testes alterados (`server-mode.e2e` sem a variável, `dev-server-env`, `fixture-default`, `control-dmz`) já passavam, o que prova que o servidor sobe e atende sem ela (a leitura em `safe-fetch.ts` saiu no #165). Instalações antigas com `DMZ_MODE: server` no compose seguem subindo: `server-mode.test` ("still starts an install whose compose file says DMZ_MODE=server").
+
+**Critério 1** (`git grep -nwE "DMZ_MODE|DESKTOP_MANAGED|DMZ_DEV_TRUST_LOCAL_BROWSER|SERVICE_ALLOW|ownerOrAdmin|LOOPBACK_SCOPES"` fora de `docs/history` e `docs/changes`, `docs/contexts`, `docs/architecture`, `docs/superpowers`, `.superpowers`, `src/`): ficam só a recusa e as provas dela.
+- `server/identity/server-mode.ts:10,13,14`: a recusa (comentário, leitura e mensagem).
+- `server/identity/server-mode.test.ts:14-16,19-22`: aceita `DMZ_MODE=server` das instalações antigas e recusa os outros valores com a mensagem.
+- `server/identity/server-mode.e2e.test.ts:188,190`: o processo real sai com `DMZ_MODE=xyz` e `local`.
+- `server/identity/cli.test.ts:48`: o CLI recusa `DMZ_MODE=local`.
+- `scripts/smoke-packaged-server.mjs:264`: o pacote recusa `DMZ_MODE=local` e cita a variável.
+- `server/bot-box/env.test.ts:52`: classificação de "toda variável `DMZ_` que o servidor conhece": o servidor ainda lê o nome na recusa.
+- `server/dev-server-env.test.ts:24`, `server/testing/fixture-default.test.ts:15`, `scripts/docker-image.test.ts:548`, `scripts/server-installer.test.ts:773`: provas de ausência (o ambiente do dev, a fixture, o `docker run` e o compose não têm a variável).
+- `scripts/testing/desktop-removed-ratchet.test.ts`: o nome `DESKTOP_MANAGED` é escrito em duas partes na expressão da catraca, para não casar com o grep.
+- `src/` (nomes locais `ownerOrAdmin` e testes `*.simple`, 7-B1) fica fora desta medição: medida em separado, são as ocorrências que restam em `src/components` e `src/lib`.
+
+**Critério 3:** `scripts/testing/admin-scope-ratchet.test.ts` apagada (`REMAINING` vazio desde o #166).
+
+**Desvio combinado:** `docs/contexts/*/specs` e `*/plans`, `docs/architecture/decisions`, `docs/superpowers/plans` e `.superpowers/sdd/**` ficam fora do grep: são registro histórico, como `docs/history`.
+
+**Verificação:** `tsc` 0; `oxlint` limpo nos arquivos alterados; `i18n:check` ok; 82 arquivos de teste dos alterados em 4 blocos, todos verdes. `server/bot-wire-privacy.e2e.test.ts` deu timeout de 20 s com a VM em carga 13 (mesmo código) e passou com `--testTimeout=90000`: o CI confirma.
+
 ## Passo 7: 7-C5 e 7-C6 (docs, charters e receitas)
 
 Executora: exec-p7docs, base `origin/dev/2026-12-14-26-passo-6g` (6.11, ainda fora da `main`). O produto fica só servidor + web (`docs/changes/decisions.md#sem-desktop-e-celular`). Não se reescreve o que a passo-6g já mudou (`git diff --name-only origin/main...origin/dev/2026-12-14-26-passo-6g`); exceções: a linha "Telemetria:" do charter de Interface e a linha do link do `desktop-companion.md` no `CONTRIBUTING.md`.

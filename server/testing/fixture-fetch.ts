@@ -8,13 +8,12 @@ import { TEST_BOX_HOOK_ENV } from "../bot-box/test-box-hook.ts";
 /** The address a server-mode fixture believes it is served at. Nothing resolves it. */
 export const FIXTURE_PUBLIC_URL = "https://dmz.example.test";
 
-/** What every launcher adds in server mode. The mode is the launcher's: nothing the parent shell sets picks it, and the
+/** What every launcher adds in server mode. Nothing the parent shell sets crosses, and the
  * sign-in mail goes to a port nobody listens on. The test build's fake box (server/bot-box/test-box-hook.ts) stays off
  * unless the caller hands in a well-formed key; this sets none. */
 export function serverModeEnvironment(parentEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const key = parentEnv[TEST_BOX_HOOK_ENV] ?? "";
   return {
-    DMZ_MODE: "server",
     DMZ_PUBLIC_URL: FIXTURE_PUBLIC_URL,
     DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9",
     DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@acme.test>",

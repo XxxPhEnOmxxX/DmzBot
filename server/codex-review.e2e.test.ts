@@ -22,7 +22,7 @@ let stderr = "";
 const api = async (method: string, path: string, body?: unknown) => owner.api(method, path, body);
 const start = async () => {
   child = spawn(process.execPath, [join(root, "server", "index.ts")], {
-    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_PORT: String(port), ...serverModeEnvironment(process.env), DMZ_MODE: "server" },
+    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_PORT: String(port), ...serverModeEnvironment(process.env) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   stderr = "";

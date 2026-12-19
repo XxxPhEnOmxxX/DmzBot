@@ -30,7 +30,7 @@ export interface EgressGateOptions {
   connectTimeoutMs?: number;
   /** The team's own network, for the sites its admins listed; null for every other site. Never asked with `fixedBlocks`. */
   upstream?(target: { host: string; port: number }): NetworkRoute | null;
-  /** Server mode (DMZ_MODE=server): every resolved address is checked against the fixed blocks before `decide`, so no
+  /** Server mode (always): every resolved address is checked against the fixed blocks before `decide`, so no
    * decision opens them, and the network connectors are never asked. */
   fixedBlocks?: boolean;
   /** Which addresses the fixed blocks close: isFixedBlock unless a test passes its own. */

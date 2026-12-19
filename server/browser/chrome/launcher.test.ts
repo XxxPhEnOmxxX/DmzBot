@@ -105,7 +105,7 @@ describe("the Chrome launcher", () => {
 
 describe("the launchers in server mode", () => {
   it("leaves agent-browser's launcher inert: no Chrome prepared for it, nothing added to its environment", async () => {
-    const machine = mac({ env: { DMZ_MODE: "server" } });
+    const machine = mac({ env: {} });
     const calibrate = vi.fn(async () => identity("155"));
     const value = launcher(machine, { calibrate });
     const plan = value.plan();
@@ -118,12 +118,12 @@ describe("the launchers in server mode", () => {
   });
 
   it("keeps the Chrome engine's own launcher, which writes no launcher for agent-browser", () => {
-    const machine = mac({ env: { DMZ_MODE: "server" } });
+    const machine = mac({ env: {} });
     expect(launcher(machine, { wrapper: false }).plan().kind).not.toBe("legacy");
   });
 
   it("reads a Chrome's identity in the box too: a box required and missing refuses it before any Chrome starts", async () => {
-    const machine = mac({ env: { DMZ_MODE: "server" } });
+    const machine = mac({ env: {} });
     const asked: number[] = [];
     const value = launcher(machine, { wrapper: false, calibrate: undefined, chromeBox: (fd) => { asked.push(fd); throw new BoxRequiredError("no-bwrap"); } });
     await expect(value.binary()).rejects.toThrow(/requires the bots' sandbox/);

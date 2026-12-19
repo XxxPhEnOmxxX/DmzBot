@@ -67,7 +67,7 @@ export function ChatErrorBanner({ message, onDismiss }: { message: string | null
       </div>
     );
   }
-  const plain = plainErrorLine(message) ?? (member && message.startsWith("forbidden:") ? t("serverError.chat.ownerOrAdmin") : undefined);
+  const plain = plainErrorLine(message) ?? (member && message.startsWith("forbidden:") ? t("serverError.chat.notAllowed") : undefined);
   return (
     <div className="w-full px-5">
       <div role="alert" className="mb-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">

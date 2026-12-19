@@ -165,8 +165,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        ...serverModeEnvironment(process.env), DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         // An own key would go here; nothing may use it.
         DMZ_BOAT_API: relayUrl,
         // The host's container daemon is not this test's subject: a hung

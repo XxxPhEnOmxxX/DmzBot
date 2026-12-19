@@ -64,14 +64,12 @@ Bots have tools:
    - The record behind the bearer is honoured only during that thread's
      active turn. It is revoked when the turn ends or a newer turn starts.
    - One bot or turn must never act with another's capability.
-4. **`SERVICE_ALLOW` on shared servers.**
-   - On a hosted workspace, or with `DMZ_LOOPBACK_TRUST=service`, every bot's
-     shell is a loopback caller.
-   - A loopback request without a session may use only the routes in
-     `SERVICE_ALLOW`.
-   - It must not reach admin routes, settings, keys, people, sessions or
-     pairing, and it must not approve or answer a card.
-   - A Cloud home always uses `service` trust.
+4. **Loopback callers on shared servers.**
+   - Every bot's shell is a loopback caller, and loopback is never trusted.
+   - A loopback request without a session is a stranger: it reaches only the
+     routes declared public, and none that asks for a person.
+   - It must not reach admin routes, settings, keys, people or sessions, and it
+     must not approve or answer a card.
 5. **Phone and tunnel pairing.**
    - The companion sidecar (`companion/src/`) is the only thing a phone talks
      to. Pairing uses a QR credential or a six-digit fallback; both are

@@ -170,8 +170,7 @@ beforeAll(async () => {
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
       ...serverModeEnvironment(process.env),
-      DMZ_MODE: "server",
-    },
+      },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr!.on("data", (chunk) => (stderr += chunk));
