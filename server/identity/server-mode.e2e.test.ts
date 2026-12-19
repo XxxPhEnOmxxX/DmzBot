@@ -137,9 +137,11 @@ describe("a server in server mode", () => {
     expect(runIdentityCli(["owner", "create", "--email", "owner@example.test", "--data-dir", server.dataDir], io), lines.join("\n")).toBe(0);
   });
 
-  it("answers the Cloud's three routes as routes it does not have", async () => {
+  it("answers the Cloud's three retired routes as any other unknown path, no longer as server_mode", async () => {
+    const unknown = await here("GET", "/api/bots/x/made-up");
+    expect(unknown.body.code).not.toBe("server_mode");
     for (const [method, path] of [["POST", "/api/bots/x/messages/guarded"], ["GET", "/api/bots/x/requests/y"], ["POST", "/api/bots/x/requests/y/interrupt"]] as const) {
-      expect([path, await here(method, path)]).toMatchObject([path, { status: 404, body: { code: "server_mode" } }]);
+      expect([path, await here(method, path)]).toEqual([path, unknown]);
     }
   });
 
