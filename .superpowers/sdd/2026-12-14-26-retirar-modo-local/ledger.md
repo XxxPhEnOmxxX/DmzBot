@@ -1824,3 +1824,46 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 ### 6c3: prova de tela do membro (19/12)
 
 Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
+
+## Passo 7, desenho das ondas C e B (19/12, exec-passo-7, etapa 1 só leitura)
+
+Base: `origin/main` `3727867383` (com #156 a #159). Lidas sem tocar: `dev/2026-12-14-26-passo-6d` (6.1 feito; 6.8 a 6.10 pela frente) e `dev/2026-12-14-26-p4b45`. Nada de código; números medidos por `git grep`, a refazer na hora de executar.
+
+### Achados
+
+1. **O `WhatsNewPopup` só tem os dois slides que saem** (`server`, `together`), e os dois só aparecem onde `window.ogb` existe. Tirar os dois é apagar o popup inteiro (`whats-new/`, `lib/whats-new`, `TogetherChoice`, `assets/whats-new`, ids em `lib/notices`, linha `whats_new` de `docs/analytics.md`, menção em `docs/announcements.md`, o item de menu "novidades" se ficar sem destino). No navegador nada muda.
+2. **`ALLOWED.src` fica em 2 módulos depois do 6.1** (`desktop-prefs`, `place-reach`), e só **quatro testes** os importam (`AppNotices.test`, `DevicesPage.dom.test`, `notices.test`, `share-access.test`). Quem os solta é o 6, antes do 6.9. Para o 7 sobram os **leitores** dos módulos movidos e os tipos de `src/types/desktop-bridge.d.ts` (`HomeScreen`/`/home`, `places`, `places-together`, `cloud-look`, `cloud-extra`, `onboarding`, `use-devices`).
+3. **Suspeita de defeito que vale hoje, não verificada em tela:** `App.tsx:581` troca o app pelo `PairPage` quando a sessão acaba no meio do uso, e `/api/auth/pair` está desligada no servidor. No modo servidor o esperado é a entrada por e-mail e senha (recarregar e deixar o `main.tsx` escolher). O 7-B2 começa provando isso com teste vermelho.
+4. **A CLI lê `scopes` do fio** (`server/headless/{client,commands,connect,fleet,login}.ts`, inclusive na saída de `doctor`/`whoami`). Tirar o campo sem mexer nela quebra a CLI. Pasta do passo 5.
+5. **O cliente já tem permissões:** `lib/use-permission.ts` (`useCan`) lê `/api/identity/me`. O 7-B1 não precisa de campo novo no fio.
+6. **A identidade já é sempre verdade na `main`** (#156). A parte do 7-B2 que só depende disso não precisa esperar a `p4b45`; os campos do descritor esperam o 4b.6 (ainda não estão em `p4b45`).
+
+### Onda C
+
+| PR | Conteúdo | Cruza com o 6 (6.1/6.8–6.10)? | Quando |
+| --- | --- | --- | --- |
+| 7-C0a | achado 1: sai o popup de novidades inteiro | só `AppNotices.test.ts`, que o 6 precisa editar para soltar `desktop-prefs`; `docs/analytics.md` pode cruzar com o 6.10 | já; combinar o teste com a exec-passo-6 |
+| 7-C0b | entradas `add-device`, `pair`, `always-on`, `add-always-on`, `talk` do `settings-index`; regenerar `shared/settings-places.ts` (os bots param de citar lugar que não existe) | não | já |
+| 7-C1a | leituras de `window.ogb`, `remoteClient`, `localDesktopPage`: ≈165 arquivos de produto (de 171), por pasta (`lib`/`hooks`/`state`; `components` soltos; subpastas), com os testes que montam a ponte | não: fora os 6 arquivos comuns, `updater.ts` (catálogo `native.*`) e `HomeScreen.dom.test` | já |
+| 7-C1b | os 6 comuns (`HomeScreen`, `cloud-work`, `onboarding`, `places-together`, `places`, `use-devices`), `updater.ts`, `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `askResetBridge`, leitores dos módulos movidos, catraca (e) a zero | **sim** | depois do 6.9 |
+| 7-C2a | telas sem cruzamento: celular, CUA/VM local, Android, Tailnet, backup do desktop (o executor confirma cada backup: `BackupAis` é reserva de IA e **fica**) | não | já, depois do 7-C1a na mesma pasta |
+| 7-C2b | o que passa por `lib/devices`/`use-devices`; `capabilities.localComputer` e o texto de `computer.problem.localNeedsApp` sem citar app (proposta: "Este servidor não usa aquele computador. Escolha outro computador para o bot.") | **sim** (catálogo e `desktop-bridge`) | depois do 6.9 |
+| 7-C3 | prévias e testes que sobraram | **sim** (`scripts/testing` no 6.8, `cloud-work-preview`) | depois do 6.9 |
+| 7-C5 | `apps/docs` e `docs/` que descrevem o desktop | **sim** (6.9 nas receitas, 6.11); `self-hosting` espera o passo 5 | depois do 6.11 |
+| 7-C6 | charters, skills, varredura `git grep` | **sim** (6.11 nos charters) | depois do 6.11 |
+| 7-C4 | catálogo órfão: **último commit do passo** | **sim** | por último, antes do 7-C7 |
+
+### Onda B (contra `p4b45`)
+
+| PR | Conteúdo | Cruza | Quando |
+| --- | --- | --- | --- |
+| 7-B1 | `scopes` fora do fio e do cliente no mesmo commit: `routes/identity-me.ts:41`, `server/index.ts` (818, 1086, 10852), `session-record`, `scopesForPermissions`, a CLI (achado 4); no cliente, os 42 arquivos com `isOwnerOrAdmin`/`useOwnerOrAdmin`/`SessionState` passam a `useCan` com a permissão que a rota de cada um exige; sai também o `kind: "loopback"` de `src/` (`session`, `cloud-guest`, `session-reuse`, `identity-root`, `team-people`, `main.tsx`) | `devices`, `onboarding`, `use-devices` (6) e a CLI (5) | depois da `p4b45` e do 6.9 |
+| 7-B2a | identidade sempre: `main.tsx` simplificado, saem `PairPage`, `BrowserSignInPage`, `TeamLeftPage`, o achado 3, `usePerPerson` constante (27 de produto), o ramo local do `use-permission` | `App.tsx` e `main.tsx`: nada do 6 hoje | **pode ir já** (achado 6) |
+| 7-B2b | leituras do descritor (`selfUpdate`, `remoteSessions`, `install`, `extension`, `jobs`) | `devices`/`update-command` (6) | depois do 4b.6 |
+| 7-B3 | `skills/verify-dmz` (linhas 16 e 17) e `docs/verification/README.md` (49 a 54), que ainda falam de `serverMode: false` | 4b | depois do 4b.7; some se o 4b levar |
+
+Prova de cada PR: teste vermelho onde há comportamento (achado 3, `useCan` por tela no 7-B1, CLI), retirada pura sem teste de ausência; `typecheck`, `lint` e catracas; testes focados pela trava da VM. Onde a tela muda para quem usa (7-B1, 7-B2a, 7-C2), conferência com dono e membro. Subagentes: um por linha da tabela; o 7-C1a, um por grupo de pasta.
+
+### Não verificado
+
+O achado 3 em tela; o mapa permissão-por-leitor do 7-B1 (os 42 arquivos um a um); o que o 6.8 a 6.10 realmente vai tocar além do desenhado no ledger dela.
