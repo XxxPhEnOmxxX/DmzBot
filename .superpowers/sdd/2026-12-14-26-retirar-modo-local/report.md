@@ -276,7 +276,7 @@ Esqueleto, não relatório: o estado abaixo foi medido na `main` `0176c0995f` e 
 
 ### Critérios de aceite da spec (um por linha)
 
-A spec foi escrita antes da decisão de 2026-12-18 ([sem desktop nem celular](../../../docs/changes/decisions.md#sem-desktop-e-celular)); os dois últimos critérios da spec (instalador e ponte de 11 chaves) são substituídos pela linha 7, e a conferência do 6b (primeira tela do instalador) deixa de existir.
+A spec foi escrita antes da decisão de 2026-12-18 ([sem desktop nem celular](../../../docs/changes/decisions.md#sem-desktop-e-celular)); a [emenda de 2026-12-19 da spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md#emenda-de-2026-12-19-sem-desktop-critérios-5-e-6-substituídos) substitui os critérios 5 e 6 (instalador e ponte de 11 chaves) pela linha 7 e retira a conferência do 6b (primeira tela do instalador).
 
 | # | Critério | Hoje (medido) | PRs que provam até agora | Falta | Quem fecha |
 | --- | --- | --- | --- | --- | --- |
