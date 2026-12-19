@@ -1,7 +1,8 @@
 import type { LocaleKey } from "@/locales";
 import type { Action } from "@/state/store";
 import { readMembership } from "./membership";
-import { isOwnerOrAdmin, readSessionState, type SessionState } from "./session";
+import { canPairDevices } from "./server-access";
+import { readSessionState, type SessionState } from "./session";
 import { scrollWithin } from "./scroll-within";
 import { serverFetch } from "./relay-server";
 
@@ -39,7 +40,7 @@ const SUBTITLE: Record<PhonePairingTarget, LocaleKey> = {
 export function connectPhoneEntry(target: PhonePairingTarget, access: PhonePairingAccess | null): ConnectPhoneEntry | null {
   const team = access?.session?.kind === "session" ? access.session.team?.name : undefined;
   if (team) return { target, subtitleKey: "sidebar.menu.connectPhone.team", team };
-  if (target !== "computer" && !(access && access.pairingCodes && isOwnerOrAdmin(access.session))) return null;
+  if (target !== "computer" && !(access && access.pairingCodes && canPairDevices(access.session))) return null;
   return { target, subtitleKey: SUBTITLE[target] };
 }
 
@@ -47,7 +48,7 @@ let pending: Promise<PhonePairingAccess> | null = null;
 
 export function loadPhonePairingAccess(fetchImpl: typeof serverFetch = serverFetch): Promise<PhonePairingAccess> {
   pending ??= readSessionState(fetchImpl).then(async (session): Promise<PhonePairingAccess> => {
-    if (!isOwnerOrAdmin(session)) return { session, pairingCodes: false };
+    if (!canPairDevices(session)) return { session, pairingCodes: false };
     const config: unknown = await fetchImpl("/api/config", { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
       .catch(() => null);

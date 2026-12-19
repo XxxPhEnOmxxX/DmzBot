@@ -90,12 +90,13 @@ export function TemplateCardBody({ card }: { card: TemplateCard }) {
 function useOwnProfileName(): string | null {
   const profile = useStoreSelector((state) => state.config?.profile);
   const [session, setSession] = useState<SessionState | null>(null);
+  const canManageServer = useCan("server.manage");
   useEffect(() => {
     let live = true;
     void readSessionState().then((next) => { if (live) setSession(next); });
     return () => { live = false; };
   }, []);
-  return session ? profileForSession(profile, session)?.name?.trim() ?? "" : null;
+  return session ? profileForSession(profile, session, canManageServer)?.name?.trim() ?? "" : null;
 }
 
 /** What the card's buttons do. The card shown is the latest the server answered, until the message brings a newer one. */

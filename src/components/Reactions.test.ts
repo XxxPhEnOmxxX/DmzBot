@@ -33,7 +33,7 @@ const patched = () => fixture.dispatch.mock.calls.map(([action]) => action).filt
 beforeEach(() => {
   setLocale("en");
   vi.clearAllMocks();
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ kind: "loopback" }))));
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ kind: "session", id: "s", label: "", expiresAt: 0 }))));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

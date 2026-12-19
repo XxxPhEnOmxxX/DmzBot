@@ -25,7 +25,7 @@ export function forgetSharedSession(): void {
 }
 
 /** One session read for readers that ask together: they share the request under way, and its answer serves those that
- * ask within SESSION_REUSE_MS. Only a session or this computer's own trust is kept; a refusal or a failed read is asked
+ * ask within SESSION_REUSE_MS. Only a session is kept; a refusal or a failed read is asked
  * again by the next reader. */
 export function sharedSessionRead(read: () => Promise<SessionState>, now: () => number = Date.now): Promise<SessionState> {
   if (kept) {

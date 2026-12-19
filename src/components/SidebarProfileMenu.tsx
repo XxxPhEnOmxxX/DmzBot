@@ -50,6 +50,7 @@ import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLi
 import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
 import { useFeature } from "@/lib/use-feature";
+import { useCan } from "@/lib/use-permission";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import {
   phonePairNowAction,
@@ -518,10 +519,11 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const update = useUpdateEntry();
   const [signingOut, setSigningOut] = useState(false);
   const session = useSessionState();
+  const canManageServer = useCan("server.manage");
   const triggerRef = useRef<HTMLSpanElement>(null);
   const help = useHelpActions(() => triggerRef.current?.closest("button")?.focus());
 
-  const profile = profileForSession(configProfile, session);
+  const profile = profileForSession(configProfile, session, canManageServer);
   const name = profileLabel(profile);
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
   const news = useAnnouncements();
