@@ -8,7 +8,7 @@ Branch: `dev/2026-12-19-01-guarda-da-pagina-do-bot` · PR: nenhum · CI: nenhum
 
 Desenho aceito em 2026-12-19. Tarefas 1 a 4 feitas, com a `origin/main` (até o #159) juntada em `5401fd5016`. A 5 espera o 6.6 na `main`. [Relatório](report.md).
 
-**PAUSA 19/12** (troca de conta do usuário): tarefas 1 a 4 e a correção do F-6 feitas e commitadas, nada publicado. Falta a tarefa 5 (depois de o 6.6 entrar na `main`) e o PR. Próximo passo exato: esperar o aviso da Chefe 2 de que o 6.6 entrou; então `git fetch origin && git merge origin/main` e, no `app-frame-sealed-ui.e2e.test.ts` que vier, ver o vermelho e adaptar (a página de teste serve a casca pelo `serveStatic`; `lacuna conhecida` vira parte do caso do sink vazio; o ponteiro anda em passos), como descreve a Tarefa 5 do plano.
+**Retomada:** a tarefa 5 foi feita (veja a tabela). ~~PAUSA 19/12~~ (troca de conta do usuário): tarefas 1 a 4 e a correção do F-6 feitas e commitadas, nada publicado. Falta a tarefa 5 (depois de o 6.6 entrar na `main`) e o PR. Próximo passo exato: esperar o aviso da Chefe 2 de que o 6.6 entrou; então `git fetch origin && git merge origin/main` e, no `app-frame-sealed-ui.e2e.test.ts` que vier, ver o vermelho e adaptar (a página de teste serve a casca pelo `serveStatic`; `lacuna conhecida` vira parte do caso do sink vazio; o ponteiro anda em passos), como descreve a Tarefa 5 do plano.
 
 ## Contexto e ADR
 
@@ -63,6 +63,9 @@ O que a pessoa via: **a segunda página do bot não respondia ao clique até cli
 
 Foco por Tab da própria pessoa continua engajando (regra anterior, sem mudança). Foco posto por script sem ponteiro não engaja, nem quando o ponteiro passa por cima depois.
 
+- **F-8 (achado na tarefa 5, corrigido):** um formulário sem `preventDefault`, ao enviar, navega o quadro e o `frame-src` da casca o barra, e isso (a) recarrega a página e (b) na segunda vez a deixa no aviso do Chrome; antes só o `form-action` da página o barrava, sem efeito. O ajudante cancela o envio (o `onsubmit` da página continua a rodar). `form.submit()` por script não passa pelo evento e ainda recarrega a página uma vez. Provado com a sonda do `app-frame-sealed-ui`.
+- **Limite do engajamento (F-6):** sem espaço nenhum entre dois quadros, o `agent-browser` não entrega o `pointerenter` ao app e a passagem direta não engaja; com o espaço dos cartões da conversa, sim. O caso do `app-frame-sealed-ui` dá 40 px de espaço, como a conversa.
+
 ## Ordem
 
 O arquivo `app-frame-sealed-ui.e2e.test.ts` é da exec-p6ci e ainda não existe em nenhuma branch. A Tarefa 5 espera o 6.6 na `main`; o PR desta mudança também (o `smoke-app-frames.mjs` do `electron-smokes` quebraria).
@@ -75,4 +78,5 @@ O arquivo `app-frame-sealed-ui.e2e.test.ts` é da exec-p6ci e ainda não existe 
 | 2, servidor e proxy (subagente A) | `262a476faa` | 5 falhas: proxy sem a casca (3), `serveStatic` sem a casca (1), e2e com a CSP padrão (1) |
 | 3, host, ajudante e miniatura (subagente B; ordem do ouvinte pelo executor) | `d895695655` | 11 falhas em host, ajudante e miniatura; depois 1 em `helper.test.ts` (ouvinte da página em `window`) |
 | 4, prova no Chrome (subagente C) | `cc2ae0c1b8` | host e miniatura de `origin/main`: 14 falhas, com `leak-href`, `-replace`, `-meta`, `-data`, `-link`, `-relative`, `-onload` e `-thumb` no sink |
-| 5 | | espera o 6.6 |
+| 5, com o 6.6 na `main` (#163) | ver abaixo | `app-frame-sealed-ui` com o host da `main`: 3 falhas: sandbox/`src` do quadro; `expected [ 'GET /location' ] to deeply equal []`; `expected [ false, false ] to deeply equal [ false, true ]` |
+| 5b, formulário | commit `fix(interface): o envio de um formulário…` | `helper.test.ts`: o envio chega à página e não é cancelado (`expected false to be true`) |

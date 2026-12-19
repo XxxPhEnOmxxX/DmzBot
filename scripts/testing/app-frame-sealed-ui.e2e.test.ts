@@ -151,6 +151,7 @@ async function hostPage(): Promise<string> {
   });
   // window.ogb stands for something the host page has and a frame must not see.
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>App frame test</title></head>
+<style>/* the room between two cards of a chat, over which the pointer crosses the host page */#frames > div { margin-bottom: 40px }</style>
 <body style="margin:0;width:700px"><div id="frames"></div>
 <script>${bundle.outputFiles[0]!.text.replace(/<\/script/gi, "<\\/script")}</script>
 <script>

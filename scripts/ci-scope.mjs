@@ -286,7 +286,7 @@ export const JOB_TESTS = {
     "scripts/testing/team-template-ui.e2e.test.ts", "scripts/testing/tool-selection-ui.e2e.test.ts", "scripts/testing/trust-controls-ui.e2e.test.ts",
     "scripts/testing/usage-details-ui.e2e.test.ts", "scripts/testing/web-app-ui.e2e.test.ts", 
     "server/browser/saved-login.e2e.test.ts", "server/browser/sign-in-code.e2e.test.ts",
-    "scripts/testing/app-frame-sealed-ui.e2e.test.ts",
+    "scripts/testing/app-frame-sealed-ui.e2e.test.ts", "scripts/testing/app-frame-shell-ui.e2e.test.ts",
   ],
   "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [
