@@ -56,9 +56,7 @@
     "preview": "vite preview",
     "build:server": "tsc -p tsconfig.server.build.json && node scripts/bundle-server.mjs",
     "build:speech": "node electron/build-speech-helper.mjs",
-    "build:browser": "node scripts/prepare-browser.mjs",
     "build:duckdb": "node scripts/prepare-duckdb.mjs",
-    "smoke:browser": "node scripts/smoke-browser-bundle.mjs",
     "test:packaged-server": "pnpm build:server && node scripts/smoke-packaged-server.mjs"
   },
   "dependencies": {

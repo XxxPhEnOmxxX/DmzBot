@@ -14,11 +14,7 @@ const ALLOWED = {
   src: [
     "desktop-prefs.mjs",
   ],
-  scripts: [
-    "app-frame-guard.mjs",
-    "app-permissions.mjs",
-    "screen-preview.cjs",
-  ],
+  scripts: [],
 };
 
 const SPECIFIER = /(?:\bfrom\s+|\bimport\(\s*|\bimport\s+|\bvi\.mock\(\s*)["']((?:\.\.?\/)[^"']+)["']/g;
