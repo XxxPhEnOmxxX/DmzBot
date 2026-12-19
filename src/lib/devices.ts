@@ -350,7 +350,7 @@ export function buildDevices(sources: DeviceSources): Device[] {
   const phones = (sources.companion?.devices ?? []).map((device) => fromPhone(device, connected, sources.companion?.routes));
   const apps = (sources.phoneApps ?? []).map(fromPhoneApp);
   const remote: DeviceRoute = here.kind === "computer" ? (sources.companion?.routes?.tailscale?.on ? "tailscale" : "local") : here.kind === "server" ? "internet" : "cloud";
-  // A Cloud lists only the devices that can manage it: its chat-only sessions are teammates' (ServerPairingCard's rule).
+  // A Cloud lists only the devices that can manage it: its chat-only sessions are teammates' (the pairing rule of `canPairDevices`).
   const signedIn = (sources.sessions?.sessions ?? [])
     .filter((session) => session.id !== sources.sessions?.current && !session.token && (here.kind === "computer" || here.kind === "server" || session.scopes.includes("admin")))
     .reduce<Device[]>((devices, session) => {
