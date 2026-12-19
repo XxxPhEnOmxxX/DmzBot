@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ArrowUpRight, ChevronRight, ChevronsUpDown, Laptop, Search, UserRound, X } from "lucide-react";
 import { cloudColor } from "@/lib/cloud-look";
-import { placeInitials } from "@/lib/places";
+import { placeInitials } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";

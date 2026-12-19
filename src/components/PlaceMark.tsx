@@ -1,7 +1,8 @@
 import { Laptop, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { cloudColor, cloudColorFill } from "@/lib/cloud-look";
-import { placeInitials, type RailPlace } from "@/lib/places";
+import { placeInitials } from "@/lib/cloud-look";
+import type { RailPlace } from "@/lib/places";
 
 // A place's mark on its own, without the rail: the window's title, Settings and the phone's page draw it too, and none
 // of them should load the rail (whose foot loads the account menu, which loads these pages again).
