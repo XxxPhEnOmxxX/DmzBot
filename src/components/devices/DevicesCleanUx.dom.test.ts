@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanionState } from "@/lib/companion-types";
 import { setLocale } from "@/lib/i18n";
-import { resetPlaceMovesForTest } from "@/lib/place-move";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
 import { fullContext } from "../settings/settings-index";
@@ -34,7 +33,6 @@ const type = async (selector: string, value: string) => {
 beforeEach(() => {
   setLocale("en");
   forgetSharedSession();
-  resetPlaceMovesForTest();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

@@ -39,7 +39,6 @@ const ALLOWED = {
     "home-window.mjs",
     "managed-desktop.mjs",
     "onboarding-record.mjs",
-    "one-home.mjs",
     "organization-branding.mjs",
     "place-look.mjs",
     "place-reach.mjs",
