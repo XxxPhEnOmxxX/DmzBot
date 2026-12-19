@@ -31,7 +31,7 @@ const readableFrom = (threadId: string) => (otherThreadId: string) => {
 async function query(args: string, deps: Partial<Parameters<typeof createBotUsageRoute>[0]> = {}, botId = "scout") {
   const path = "/api/internal/engine-limits";
   const json = vi.fn();
-  const route = createBotUsageRoute({ dataDir, env: {}, now: () => now, guestDriven: () => false, caps: () => undefined,
+  const route = createBotUsageRoute({ dataDir, env: {}, now: () => now, caps: () => undefined,
     readableFrom, crossThreadReads: () => true, knownThread: (_botId, threadId) => audiences.has(threadId),
     canReadCapTotals: () => false, onPlan: () => false, ...deps });
   const url = new URL(`http://localhost${path}${args}`);
@@ -129,10 +129,7 @@ it("keeps the current conversation's latest context across the UTC month boundar
   expect((await query("?period=month&thread=this", deps)).result).toMatchObject(expected);
 });
 
-it("refuses guest turns and unbounded filters", async () => {
-  expect((await query("", { guestDriven: () => true })).status).toBe(403);
-  let guestChecks = 0;
-  expect((await query("", { guestDriven: () => ++guestChecks === 2 })).status).toBe(403);
+it("refuses unbounded filters", async () => {
   expect((await query("?period=year")).status).toBe(400);
   expect((await query("?thread=private")).status).toBe(400);
 });

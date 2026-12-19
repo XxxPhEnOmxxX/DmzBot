@@ -348,6 +348,39 @@ const helperSource = (room: boolean) => `(function () {
       return call("dmzbot/connectors/list", {}).then(function (answer) { return answer && Array.isArray(answer.connectors) ? answer.connectors : []; });
     }
   };
+  // The page's frame cannot navigate, so a link that would is carried out here. Heard last: the listener is added as the
+  // click is captured, after any the page put on window, so a page that handles its own click prevents it first. A link to another site goes to the host, which opens it
+  // only for a person who has clicked in the page; a fragment, which in a srcdoc names the app's own address, scrolls.
+  // A form's post has nowhere to go (the page's policy allows no form-action), and trying it would navigate the frame: the
+  // page's own submit handlers still run, and the submission is the one thing taken from it.
+  window.addEventListener("submit", function (event) { event.preventDefault(); });
+  var followLink = function (event) {
+    if (event.defaultPrevented) return;
+    var path = event.composedPath();
+    var link = null;
+    for (var i = 0; i < path.length && !link; i++) {
+      if (path[i].localName === "a" || path[i].localName === "area") link = path[i];
+    }
+    if (!link) return;
+    var href = (link.getAttribute("href") || link.getAttribute("xlink:href") || "").trim();
+    if (href.charAt(0) === "#") {
+      event.preventDefault();
+      var name = href.slice(1);
+      try { name = decodeURIComponent(name); } catch (error) {}
+      var place = name ? document.getElementById(name) || document.getElementsByName(name)[0] : root;
+      if (place) place.scrollIntoView();
+      return;
+    }
+    if (!/^(https?:|\\/\\/)/i.test(href)) return;
+    var url;
+    try { url = new URL(href, document.baseURI).href; } catch (error) { return; }
+    event.preventDefault();
+    api.open(url).catch(function () {});
+  };
+  window.addEventListener("click", function () {
+    window.removeEventListener("click", followLink);
+    window.addEventListener("click", followLink);
+  }, true);
   Object.defineProperty(window, "dmzbot", { value: api, enumerable: true });
 })();`;
 
