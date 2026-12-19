@@ -216,11 +216,10 @@ describe("a request", () => {
 describe("who may press it", () => {
   const session = (scopes: string[]) => ({ kind: "session", session: {}, via: "cookie", scopes }) as unknown as RequestAuth;
 
-  it("an admin's session; never a member, a bot's shell or anything else on loopback", () => {
+  it("an admin's session; never a member, a bot's turn or anything else", () => {
     expect(mayUpdateServer(session(["admin", "client"]))).toBe(true);
     expect(mayUpdateServer(session(["client"]))).toBe(false);
-    expect(mayUpdateServer({ kind: "loopback", scopes: ["admin", "client"] })).toBe(false);
-    expect(mayUpdateServer({ kind: "loopback", scopes: ["client"], trust: "service" })).toBe(false);
+    expect(mayUpdateServer({ kind: "turn" })).toBe(false);
   });
 
   it("is an admin route for the central check: a member's session never reaches it", () => {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fishKeyPrint, fishLiveEndpoint } from "./live-fish.ts";
 import { elevenLabsLiveEndpoint } from "./live-elevenlabs.ts";
 import { liveSessionWiring } from "./live-session-wiring.ts";
+import { ownerTestSession } from "./testing/session.ts";
 
 const TOKEN = { transport: "livekit", session_id: "sess_1", expires_at: "x", max_duration_seconds: 900, livekit_url: "wss://lk.fish.audio", token: "jwt" };
 
@@ -173,7 +174,7 @@ describe("a Gemini Live call's session", () => {
 
   it("asks who is calling as for Fish Audio", () => {
     const w = wiring(fakeFish());
-    expect(w.calls.geminiRefusal({ kind: "loopback", scopes: ["admin", "client"] })).toBeNull();
+    expect(w.calls.geminiRefusal(ownerTestSession())).toBeNull();
   });
 });
 
@@ -223,7 +224,7 @@ describe("an ElevenLabs call's session", () => {
 
   it("asks who is calling as for Fish Audio", () => {
     const w = wiring(fakeFish());
-    expect(w.calls.elevenlabsRefusal({ kind: "loopback", scopes: ["admin", "client"] })).toBeNull();
+    expect(w.calls.elevenlabsRefusal(ownerTestSession())).toBeNull();
   });
 
   it("forwards configured historyLimits to Gemini, ElevenLabs, Fish Audio and OpenAI sessions", async () => {

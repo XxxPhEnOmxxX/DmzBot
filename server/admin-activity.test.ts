@@ -182,7 +182,7 @@ describe("the monthly file", () => {
     const dir = tempDir();
     const old = new Date(Date.UTC(2025, 0, 10));
     const recent = new Date();
-    appendAdminAction(dir, { at: old.toISOString(), category: "config", action: "config.update", actor: { kind: "loopback" } });
+    appendAdminAction(dir, { at: old.toISOString(), category: "config", action: "config.update", actor: BOSS });
     await flushAdminActivity(dir);
     appendAdminAction(dir, { category: "people", action: "people.update", actor: BOSS, before: { "signIn.members": [] }, after: { "signIn.members": ["ada@example.test"] } });
     await flushAdminActivity(dir);
@@ -210,7 +210,7 @@ describe("the monthly file", () => {
     const old = new Date(Date.UTC(2024, 5, 1));
     mkdirSync(join(dir, "admin-activity"), { recursive: true });
     writeFileSync(adminActivityFileFor(dir, old), JSON.stringify({ at: old.toISOString(), category: "bot", action: "bot.create", actor: { kind: "cli" } }) + "\n");
-    appendAdminAction(dir, { category: "config", action: "config.update", actor: { kind: "loopback" } });
+    appendAdminAction(dir, { category: "config", action: "config.update", actor: BOSS });
     await flushAdminActivity(dir);
     expect(readFileSync(adminActivityFileFor(dir, old), "utf8")).toContain("bot.create");
   });

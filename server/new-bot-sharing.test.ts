@@ -40,7 +40,7 @@ describe("how a new bot is shared", () => {
     const session = (membershipAuthority?: "team") => ({ kind: "session", scopes: ["admin"], session: { email: ADA, membershipAuthority } }) as unknown as RequestAuth;
     expect(teamCreator(session("team"))).toEqual({ createdBy: ADA });
     expect(teamCreator(session())).toEqual({});
-    expect(teamCreator({ kind: "loopback" } as unknown as RequestAuth)).toEqual({});
+    expect(teamCreator({ kind: "turn" } as RequestAuth)).toEqual({});
   });
 
   it("on a server whoever makes a bot is recorded by their key, never by their address", () => {
