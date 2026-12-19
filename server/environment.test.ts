@@ -118,24 +118,21 @@ describe("environment identity", () => {
   it("describes the server for clients without leaking anything secret", () => {
     process.env.DMZ_APP_VERSION = "0.1.99";
     process.env.DMZ_ENVIRONMENT_LABEL = "cab mini";
-    const d = environmentDescriptor({ environmentId: "abc", desktopManaged: true, extensionTrusted: true });
+    const d = environmentDescriptor({ environmentId: "abc", desktopManaged: true });
     expect(d).toEqual({
       environmentId: "abc",
       label: "cab mini",
       platform: process.platform,
       version: "0.1.99",
-      capabilities: {
-        remoteSessions: true, selfUpdate: "desktop-managed", emailSignIn: false, jobs: true,
-        extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: false, link: false, emailApp: false, hostedApp: false, bind: true },
-      },
+      capabilities: { selfUpdate: "desktop-managed", emailSignIn: false },
     });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities, "nothing trusted: nothing about DmzBot is advertised").not.toHaveProperty("extension");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "no trusted extension ID: nothing about DmzBot is advertised").not.toHaveProperty("extension");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false, extensionTrusted: true }).capabilities.extension, "a server that trusts it binds DmzBot's codes")
-      .toMatchObject({ bind: true, login: false });
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true, link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
+    // What the desktop app, the extension and the job check once read here is not advertised: nothing reads it (2026-12-14-26, 4b.6).
+    for (const desktopManaged of [false, true]) {
+      for (const key of ["remoteSessions", "install", "extension", "jobs"]) {
+        expect(environmentDescriptor({ environmentId: "abc", desktopManaged }).capabilities, `${desktopManaged} ${key}`).not.toHaveProperty(key);
+      }
+    }
     expect(environmentDescriptor({ environmentId: "abc", desktopManaged: false }).capabilities.selfUpdate).toBe("operator");
-    expect(environmentDescriptor({ environmentId: "abc", desktopManaged: true }).capabilities, "the desktop updates its own server").not.toHaveProperty("install");
     const none = () => false;
     expect(serverInstall({}, "/home/me/.npm/_npx/1a2b/node_modules/dmzbot/dist-server/index.js", none)).toBe("npx");
     expect(serverInstall({ DMZ_CLI_PREFIX: "docker compose exec dmz dmzbot" }, "/app/dist-server/index.js", none)).toBe("docker");
