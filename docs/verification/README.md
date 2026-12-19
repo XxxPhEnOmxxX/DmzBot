@@ -44,7 +44,7 @@ recipe from sending messages to the user's running app by accident.
 
 ## Server mode
 
-DmzBot is server mode only (2026-12-14-26). The fixture starts in server mode:
+DmzBot is server mode only (2026-12-14-26). The fixture is always a server:
 no request is trusted for coming from this machine, and every one goes as a
 person.
 
@@ -80,9 +80,7 @@ take `asOwner(handle)` from `scripts/testing/ui-owner.ts`.
 
 **From a shell.** `control-dmz launch` prints the owner's `env` and `cookie`.
 Export `DMZBOT_URL` and `DMZBOT_TOKEN` from `env` for the headless verbs; a
-plain `curl` to the fixture gets 401. There is no fixture without a person:
-`launch` and `ui launch` take no `--local-mode`, and `ui launch` accepts
-`--server-mode` and ignores it.
+plain `curl` to the fixture gets 401. There is no fixture without a person.
 
 For a request the headless verbs do not make, paste this once. It sends the
 request as the company's reverse proxy would (the same headers as
@@ -108,10 +106,8 @@ pnpm dev
 ```
 
 Give all three the same `DMZ_DATA_DIR` (one shell, or the same value in
-each). Server mode converts the data folder it opens, and that folder does
-not go back to local mode. So `pnpm dev:server` (which also accepts
-`--server-mode`, and ignores it) and `pnpm dev:seed` refuse to run without `DMZ_DATA_DIR`, and never touch
-`.dmzbot` in the home folder.
+each). `pnpm dev:server` and `pnpm dev:seed` refuse to run without
+`DMZ_DATA_DIR`, and never touch `.dmzbot` in the home folder.
 
 `pnpm dev:seed` signs the owner (`owner@acme.test`) and one everyday person
 (`ana@acme.test`) into that folder's `identity.db`. It writes their sessions
