@@ -34,7 +34,6 @@ import { useSettingsPlace } from "./settings/settings-place";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
-import { railShown, usePlaces } from "@/lib/places";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
@@ -417,7 +416,6 @@ export function profileMenuItems({
   onWhatsNew,
   announcements = null,
   signOut = null,
-  sidebarShortcuts = false,
 }: {
   phone: SidebarMenuItem | null;
   /** Connect your phone, right under Devices */
@@ -440,8 +438,6 @@ export function profileMenuItems({
   announcements?: { unread: boolean; onSelect: () => void; active: boolean } | null;
   /** the last row while someone is signed in, where signing out can work from this page */
   signOut?: (() => void) | null;
-  /** Announcements and Help are at the window rail's foot (RailFoot), so the menu leaves them out */
-  sidebarShortcuts?: boolean;
 }): SidebarMenuItem[] {
   const raised: SidebarMenuItem | null = update && updateTop ? {
     ...update,
@@ -455,8 +451,8 @@ export function profileMenuItems({
   const inviting: SidebarMenuItem | null = invite ? { key: "invite", label: t("sidebar.invitePeople"), icon: <UserPlus size={16} />,
     trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: invite } : null;
   const settings: SidebarMenuItem = { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, trailing: settingsKeyHint(), onSelect: onSettings };
-  const support: SidebarMenuItem | null = sidebarShortcuts ? null : { key: "support", label: t("sidebar.menu.helpShort"), icon: <LifeBuoy size={16} />, submenu: help, onSelect: () => {} };
-  const news: SidebarMenuItem | null = announcements && !sidebarShortcuts ? { key: "announcements", label: t("announcements.title"), icon: <Megaphone size={16} />, active: announcements.active,
+  const support: SidebarMenuItem | null = { key: "support", label: t("sidebar.menu.helpShort"), icon: <LifeBuoy size={16} />, submenu: help, onSelect: () => {} };
+  const news: SidebarMenuItem | null = announcements ? { key: "announcements", label: t("announcements.title"), icon: <Megaphone size={16} />, active: announcements.active,
     attention: announcements.unread, onSelect: announcements.onSelect } : null;
   const present = (...items: Array<SidebarMenuItem | null | false>) => items.filter((item): item is SidebarMenuItem => Boolean(item));
   const out: SidebarMenuItem[] = signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }] : [];
@@ -530,13 +526,6 @@ export function useHelpActions(refocus: () => void): { actions: HelpActions; dia
   };
 }
 
-/** Whether the window rail's foot holds Announcements and Help, so the account menu leaves them out. Not
- * without a rail (a browser, or one the person hid), not on a phone's avatar (`circle`), and not on an app too old for
- * the foot, beside which a newer Cloud's page keeps them. */
-export function railFootBeside(besideRail: boolean, circle: boolean): boolean {
-  return besideRail && !circle && typeof window.ogb?.rail?.onAct === "function";
-}
-
 /** `circle` is the phone's round avatar button at the top of the bot list. */
 export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = false, simple: account }: {
   iconOnly?: boolean; rail?: boolean; circle?: boolean; simple?: SimpleAccount;
@@ -561,8 +550,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const profile = profileForSession(configProfile, session);
   const name = profileLabel(profile);
   const remote = window.ogb?.remoteClient?.active === true;
-  const besideRail = railShown(usePlaces());
-  const sidebarShortcuts = railFootBeside(besideRail, circle);
   const desktop = Boolean(window.ogb);
   // Signed in to a company's server, the desktop's window names the account as a browser does, never "this device".
   const browser = useIdentity().status === "server" || !desktop;
@@ -608,10 +595,9 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     announcements: { unread: news.unread, active: activeView === "announcements", onSelect: () => dispatch({ type: "showAnnouncements" }) },
     // Every Sign out asks first: "Sign out of DmzBot?" and what keeps running.
     signOut: !desktop && session?.kind === "session" ? () => setSigningOut(true) : null,
-    sidebarShortcuts,
   });
   // The rail's Announcements button wears its own dot.
-  const newsDot = news.unread && !sidebarShortcuts;
+  const newsDot = news.unread;
   const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !updateHasButton(update.phase);
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);

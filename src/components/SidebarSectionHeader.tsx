@@ -31,7 +31,6 @@ export function SidebarSectionHeader({
   naming,
   dropInto = false,
   department = false,
-  quiet = false,
 }: {
   name: string;
   /** How many rows the section holds, for a section whose size is the point of it. */
@@ -58,13 +57,11 @@ export function SidebarSectionHeader({
   /** A dragged bot would go into this department. */
   dropInto?: boolean;
   department?: boolean;
-  /** A department under a place's header (PlaceGroups.tsx): one step quieter, so the place stays the landmark. */
-  quiet?: boolean;
 }) {
   const reorderable = canReorder && !naming;
   const Mark = collapsed ? Folder : FolderOpen;
-  const nameType = department && quiet ? "text-[13px] leading-[18px] font-medium text-ink-secondary" : department ? "text-[15px] leading-5 font-semibold text-ink" : "text-[13px] leading-[18px] text-ink-secondary";
-  const markSize = quiet ? 15 : 18, markTone = quiet ? "text-ink-tertiary" : "text-ink-secondary";
+  const nameType = department ? "text-[15px] leading-5 font-semibold text-ink" : "text-[13px] leading-[18px] text-ink-secondary";
+  const markSize = 18, markTone = "text-ink-secondary";
   const attentionLabel = attention ? sidebarAttentionLabel(attention) : "";
   const onHeaderKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!reorderable || !event.altKey) return;
@@ -105,7 +102,7 @@ export function SidebarSectionHeader({
         onDragEnd={reorderable ? onDragEnd : undefined}
         className={cn(
           "group/section flex items-center gap-1.5 px-2",
-          department && quiet ? "h-[30px] rounded-[6px] hover:bg-raised/50 touch:h-9" : department ? "mt-3 h-9 rounded-xl hover:bg-ink/[0.06] touch:h-10" : "h-[30px] rounded-[6px] pb-1.5 pt-2 hover:bg-raised/50",
+          department ? "mt-3 h-9 rounded-xl hover:bg-ink/[0.06] touch:h-10" : "h-[30px] rounded-[6px] pb-1.5 pt-2 hover:bg-raised/50",
           reorderable && "cursor-grab", dragging && "opacity-40", naming && !department && "py-0.5", dropMark,
         )}
       >

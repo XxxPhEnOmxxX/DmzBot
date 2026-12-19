@@ -152,13 +152,6 @@ const __APP_VERSION__: string;
       organization?: import("../../electron/managed-desktop.mjs").ManagedDesktopBridge;
       /** Either page in this app: the one-time move's line (on its way, what arrived, coming home). */
       cloudSendPage?: import("../../electron/cloud-send.mjs").CloudSendPageBridge;
-      /** This computer's page only: bots in two places, and the one tap that brings them together on one (electron/two-places.mjs). */
-      twoPlaces?: {
-        state(): Promise<{ suggest: import("../lib/two-places").TwoPlacesSuggestion | null }>;
-        accept(key: string): Promise<{ suggest: import("../lib/two-places").TwoPlacesSuggestion | null }>;
-        dismiss(key: string): Promise<{ suggest: import("../lib/two-places").TwoPlacesSuggestion | null }>;
-        onChanged(callback: () => void): () => void;
-      };
       /** This computer's page: one bot moved to a server of the person's own (electron/place-move-main.mjs). */
       placeMove?: import("../lib/place-move").PlaceMoveBridge;
       /** This computer's page and My Cloud's own page: the other one's bots in this sidebar (electron/places-together.mjs). */

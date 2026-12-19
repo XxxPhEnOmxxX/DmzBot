@@ -4,22 +4,19 @@ import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { APP_REPOSITORY, appVersion } from "@/lib/app-links";
-import { track } from "@/lib/analytics";
 import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay,
   reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
 import { ANNOUNCEMENT_NOTICE, dismissNotice, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
-import { useTwoPlaces } from "@/lib/two-places";
-import { togetherSlideShown, useTogetherNoticeDrawn, useTogetherNoticeDue } from "@/lib/places-together";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { useAdvancedBackDue, useNewLookDue } from "@/lib/new-look";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { promotionsEnabled } from "@/lib/feature-flags";
 import { useSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
 import { askServerSetup } from "@/lib/server-setup-request";
-import { reportWhatsNew, serverSetupHere, togetherSlideDue, whatsNewCarousel, type WhatsNewAction, type WhatsNewSlide } from "@/lib/whats-new";
+import { reportWhatsNew, serverSetupHere, whatsNewCarousel, type WhatsNewAction, type WhatsNewSlide } from "@/lib/whats-new";
 import { welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { useUpdaterState } from "@/lib/updater";
@@ -32,8 +29,6 @@ import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { useDmzBotWelcomeDue } from "./DmzBotWelcome";
 import { NewLookNotice, reportNewLook } from "./NewLookNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
-import { TwoPlacesCard } from "./TwoPlacesCard";
-import { TogetherNotice } from "./TogetherNotice";
 import { WhatsNewPopup } from "./whats-new/WhatsNewPopup";
 
 function StarCard({ onDismiss }: { onDismiss: () => void }) {
@@ -74,20 +69,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const updater = useUpdaterState();
   const moving = useMoveQuiet(now);
   const dmzBot = useDmzBotWelcomeDue(viewer);
-  // Bots in two places: this computer's page only, where main knows what lives here.
-  const two = useTwoPlaces();
-  // Together by default: this computer's page only, where the one list is; never during a live call.
-  const togetherDue = useTogetherNoticeDue();
-  // While the notice of the default is due, or main has not said yet whether it is, the bots of this computer and My
-  // Cloud are about to work together: no suggestion to move them to My Cloud goes ahead of it.
-  const cloudHeld = two.suggest?.kind === "cloud" && togetherDue !== false;
-  const twoFact = !local || two.suggest === null || (cloudHeld && togetherDue === true) ? false : two.suggest === undefined || cloudHeld ? null : true;
-  // Once drawn it stays until closed, though main stops calling it due as soon as one of its switches is used.
-  const [togetherOpen, setTogetherOpen] = useState(false);
-  // The notice's slide in What's new, kept in this page's carousel once shown there (main stops calling it due then).
-  const togetherDrawn = useTogetherNoticeDrawn();
-  const [togetherSlideKept, setTogetherSlideKept] = useState(false);
-  const togetherFact = togetherOpen ? true : remote || !local || togetherDue === false ? false : togetherDue === null || liveCall ? null : true;
   useEffect(() => {
     const org = window.ogb?.organization;
     if (!org) return;
@@ -104,7 +85,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // bots together, for whom that notice is due and was never drawn; closed before that slide, the corner notice shows it on
   // a later launch.
   const whatsNewSeen = noticeSeen(record, WHATS_NEW_NOTICE) || Boolean(desktopState?.seen.includes(WHATS_NEW_NOTICE));
-  const togetherSlide = togetherSlideDue({ here: local && !remote && !branded, due: togetherDue, drawn: togetherDrawn, kept: togetherSlideKept });
   const whatsNewHere = !branded && !whatsNewSeen && (local || !window.ogb);
   useEffect(() => {
     if (whatsNewSeen && desktopState && !desktopState.seen.includes(WHATS_NEW_NOTICE)) void desktop?.seen(WHATS_NEW_NOTICE).catch(() => {});
@@ -116,7 +96,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const advancedBack = backDue && advanced;
   const simpleDue = SIMPLE_ONLY ? newLookDue : advancedBack || !promptSeen;
   const simpleBlocked = useOtherDialogOpen(simpleDue) || liveCall;
-  const whatsNewState = !whatsNewHere ? "none" : togetherSlide === null ? "loading" : whatsNewCarousel({ server: serverSetupHere(local && !remote), together: togetherSlide });
+  const whatsNewState = !whatsNewHere ? "none" : whatsNewCarousel({ server: serverSetupHere(local && !remote) });
   const whatsNew = typeof whatsNewState === "object" ? whatsNewState : null;
   const whatsNewOwed = whatsNewState !== "none";
   const whatsNewBlocked = useOtherDialogOpen(whatsNewOwed, true) || liveCall;
@@ -131,7 +111,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // What's new: once some bot has answered, the launch a new install's welcome finished in included. Never in the launch
   // DmzBot's card took, over a first run's own screens or another dialog, during a live call or a move.
   const whatsNewNow = !whatsNewOwed || moving || firstChat === true || launchDialogShown() === "dmzbot" ? false
-    : whatsNewState === "loading" || !viewer || organization === null || (desktop && !desktopState) || firstChat === null || dmzBotFirst || moving === null || whatsNewBlocked ? null : true;
+    : !viewer || organization === null || (desktop && !desktopState) || firstChat === null || dmzBotFirst || moving === null || whatsNewBlocked ? null : true;
   // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
@@ -152,12 +132,12 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
   // A first chat's quiet is interrupted by nothing.
   const notice = waits || firstChatQuietNow ? null
-    : localDesktop || whatsNewOwed || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false ? nextNotice({
+    : localDesktop || whatsNewOwed || simpleDue || announcementNow !== false ? nextNotice({
     [WHATS_NEW_NOTICE]: whatsNewNow,
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
     [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
-    [TWO_PLACES_NOTICE]: twoFact,
-    [TOGETHER_NOTICE]: togetherFact,
+    [TWO_PLACES_NOTICE]: false,
+    [TOGETHER_NOTICE]: false,
     [ANNOUNCEMENT_NOTICE]: announcementNow,
     [STAR_NOTICE]: !promotions || !localDesktop || moving || brandStatus().source === "file" || !existing ? false : moving === null ? null : true,
   }, id => id === STAR_NOTICE ? noticeSeen(record, id) : false, launch, closed) : null;
@@ -177,8 +157,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
       markLaunchAnnouncement(announcement.id);
       reportAnnouncement(announcement, "shown");
       if (announcement.kind === "sponsor") rememberSponsorDay(seenRecord, now(), remembering);
-    } else if (shownKey === TOGETHER_NOTICE) {
-      setTogetherOpen(true);
     }
   }, [shownKey]);
 
@@ -193,16 +171,12 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
 
   const writer = { desktop, saved: (config: ConfigStatus) => dispatch({ type: "configStatus", config }) };
 
-  if (notice === TOGETHER_NOTICE) return <TogetherNotice onClose={() => { setTogetherOpen(false); close(); }} />;
-
   if (notice === SIMPLE_MODE_NOTICE) {
     return SIMPLE_ONLY || advancedBack ? <NewLookNotice onClose={close} back={advancedBack} /> : <SimpleModePrompt onClose={close} />;
   }
 
   if (notice === WHATS_NEW_NOTICE && whatsNew) {
     const report = (action: WhatsNewAction, slide: WhatsNewSlide) => {
-      // Shown here, the notice of the bots together is done: kept in this carousel, and never in the corner after.
-      if (action === "seen" && slide === "together" && !togetherSlideKept) { setTogetherSlideKept(true); void togetherSlideShown(); }
       reportWhatsNew(action, slide);
     };
     const done = () => { close(); rememberNoticeSeen(WHATS_NEW_NOTICE, record, writer, WHATS_NEW_COVERS); };
@@ -210,12 +184,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
       onSetUpServer={() => { askServerSetup(); dispatch({ type: "toggleAppSettings", open: true, section: "devices" }); }} />;
   }
 
-  if (notice === TWO_PLACES_NOTICE && two.suggest) {
-    const { key, kind } = two.suggest;
-    return <TwoPlacesCard key={key} suggest={two.suggest}
-      onBring={() => { track("two_places_card", { action: "bring", kind }); return two.accept(key).then(close); }}
-      onDismiss={() => { track("two_places_card", { action: "not_now", kind }); two.dismiss(key); close(); }} />;
-  }
   if (notice === ANNOUNCEMENT_NOTICE && announcement) {
     const done = (action: "primary" | "secondary" | "close") => {
       reportAnnouncement(announcement, action); close(); rememberCardSeen(seenRecord, announcement.id, remembering);

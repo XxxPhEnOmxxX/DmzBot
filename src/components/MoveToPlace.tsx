@@ -10,7 +10,6 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { movedToPlace, moveOfRow, movesAlone, refreshPlaceMoves, usePlaceMoves, type PlaceMoveFacts, type PlaceMoveTarget, type PlaceMoveView } from "@/lib/place-move";
 import type { Bot } from "@/state/store";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { useOtherPlaceBots } from "@/lib/place-rows";
 import { MovedRow, useMoveBack } from "./MoveBack";
 
 type MenuItem = (icon: ReactNode, label: string, onClick?: () => void, opts?: { disabled?: boolean; hint?: string }) => ReactNode;
@@ -82,8 +81,7 @@ export function useMoveToPlace() {
  * said twice. */
 export function MovedToPlaceRows({ bots }: { bots: readonly Bot[] }) {
   const back = useMoveBack();
-  const listed = useOtherPlaceBots("");
-  const moved = bots.flatMap((bot) => { const place = movedToPlace(bot); return place && !listed.some((row) => row.id === `${place.key}:${bot.id}`) ? [{ bot, place }] : []; });
+  const moved = bots.flatMap((bot) => { const place = movedToPlace(bot); return place ? [{ bot, place }] : []; });
   if (!moved.length) return null;
   const page = bridge();
   return <div className="flex flex-col px-2 pb-1">
