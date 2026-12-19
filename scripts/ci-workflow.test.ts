@@ -452,6 +452,16 @@ describe("CI concurrency", () => {
   });
 });
 
+describe("the sealed app frame proof", () => {
+  it("runs the sealed app frame test in the renderer smoke, on a real Chrome", () => {
+    const sealed = "scripts/testing/app-frame-sealed-ui.e2e.test.ts";
+    expect(JOB_TESTS["ui-smoke"]).toContain(sealed);
+    const runs = (workflow.jobs["ui-smoke"].steps as { run?: string; env?: Record<string, string> }[])
+      .filter((step) => step.env?.DMZ_UI_E2E === "1").map((step) => step.run ?? "");
+    expect(runs.filter((run) => run.split(/\s+/).includes(sealed))).toHaveLength(1);
+  });
+});
+
 describe("CI switches on a private repository", () => {
   const starts = (event: string, vars: Record<string, string> = {}) =>
     evaluate(SWITCHES, { github: { event_name: event }, vars }) === true;
