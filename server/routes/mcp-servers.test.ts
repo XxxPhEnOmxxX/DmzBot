@@ -19,6 +19,10 @@ import { createMcpConfig } from "../host/mcp-config.ts";
 import { forgetToolBudgets, noteToolBudget } from "../tool-budgets.ts";
 import { createMcpServerRoutes } from "./mcp-servers.ts";
 import { dispatchRoutes } from "./table.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 let server: Server | undefined;
 afterEach(async () => {

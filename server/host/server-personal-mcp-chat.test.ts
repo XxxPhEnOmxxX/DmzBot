@@ -17,6 +17,10 @@ import { startFakeOAuth, type FakeOAuth } from "../testing/fake-oauth-server.ts"
 import { createMcpChat } from "./mcp-chat.ts";
 import { isCardOwnerLive } from "./mcp-sign-in-cards.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const PUBLIC = "https://dmz.example.test";

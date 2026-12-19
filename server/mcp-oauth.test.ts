@@ -2,13 +2,17 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 
 import { cardOwner, McpOAuthError, McpOAuthManager, mcpCallbackOrigin, mcpOAuthRedirectUri, type McpSignInPhase, type McpSignInStatus, withMcpSignIn, withoutPendingSignIn } from "./mcp-oauth.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth, type FakeOAuth, type FakeOAuthOptions } from "./testing/fake-oauth-server.ts";
 import { withFreeSignInPort } from "./testing/ports.ts";
+import { usePlainFetchInTests } from "./safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 let dir: string;
 let oauth: FakeOAuth;
@@ -931,7 +935,7 @@ describe("MCP sign-in in server mode", () => {
 
   it("goes through the fixed blocks: a server on this machine gets neither the first request nor a discovery or registration", async () => {
     await setup();
-    vi.stubEnv("DMZ_MODE", "server");
+    usePlainFetchInTests(false); onTestFinished(() => usePlainFetchInTests());
     const started = await manager.start("docs", mcp.url).catch((error: unknown) => error);
     expect(started).not.toMatchObject({ phase: "waiting" });
     expect(mcp.seenHeaders).toEqual([]);
@@ -943,7 +947,7 @@ describe("MCP sign-in in server mode", () => {
     await approve(await manager.start("docs", mcp.url).then((started) => started));
     for (let i = 0; i < 100 && manager.authState("docs", mcp.url) !== "signed-in"; i++) await new Promise((resolve) => setTimeout(resolve, 10));
     expect(manager.authState("docs", mcp.url)).toBe("signed-in");
-    vi.stubEnv("DMZ_MODE", "server");
+    usePlainFetchInTests(false); onTestFinished(() => usePlainFetchInTests());
     await manager.accessToken("docs", mcp.url).catch(() => null);
     expect(oauth.counts.refresh).toBe(0);
   });

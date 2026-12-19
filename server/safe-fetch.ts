@@ -150,8 +150,8 @@ export function connectorFetch(connector: Connector | undefined): typeof fetch {
 /** Only tests turn this on, in their own process: their fake services listen on loopback, which safeFetch never
  * reaches. The server never calls it (scripts/testing/desktop-removed-ratchet.test.ts). */
 let plainFetch = false;
-export function usePlainFetchInTests(): void {
-  plainFetch = true;
+export function usePlainFetchInTests(on = true): void {
+  plainFetch = on;
 }
 
 /** The server's fetch for content from outside: safeFetch, always (2026-12-14-26). */

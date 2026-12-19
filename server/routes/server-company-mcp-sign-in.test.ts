@@ -21,6 +21,10 @@ import "../server-line-packs.ts";
 import { createMcpServerRoutes, type McpServerRouteDeps } from "./mcp-servers.ts";
 import { dispatchRoutes } from "./table.ts";
 import { callbackBrowser } from "./team-connections.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia");
 const PUBLIC = "https://dmz.example.test";
