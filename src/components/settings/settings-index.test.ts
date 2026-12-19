@@ -151,7 +151,7 @@ describe("old links", () => {
 });
 
 describe("search", () => {
-  it.each(["phone", "pair", "qr", "iphone", "android", "this server", "pair a device", "connect your phone"])("puts Devices' phones first for “%s”", (query) => {
+  it.each(["phone", "phones", "mobile"])("puts Devices' phones first for “%s”", (query) => {
     expect(first(query)).toMatchObject({ page: "devices", anchor: "phones" });
   });
 
@@ -165,7 +165,12 @@ describe("search", () => {
   it.each(["dark mode", "night mode"])("puts Light or dark first for “%s”", (query) => expect(first(query)?.id).toBe("light-dark"));
   it.each(["sign in", "log in", "log out"])("puts Your account first for “%s”", (query) => expect(first(query)?.page).toBe("account"));
   it.each(["wallpaper", "background"])("puts Sidebar picture first for “%s”", (query) => expect(first(query)?.id).toBe("sidebar-picture"));
-  it.each(["voice", "microphone", "dictation"])("puts the Talk shortcut first for “%s” on the desktop", (query) => expect(first(query)?.id).toBe("talk"));
+  it("cites nothing that only the desktop app had: no pairing, always-on home, Same Wi-Fi, private network or talk shortcut", () => {
+    const gone = ["add-device", "private-network", "pair", "wifi", "keep-awake", "always-on", "add-always-on", "talk"];
+    expect(SETTINGS_INDEX.map((entry) => entry.id).filter((id) => gone.includes(id))).toEqual([]);
+    const words = new Set(SETTINGS_PAGES.flatMap((page) => page.synonyms));
+    for (const word of ["add a device", "pair", "pairing", "qr", "wifi", "tailscale", "private network", "talk"]) expect(words.has(word), word).toBe(false);
+  });
   it("puts All bots on You and your bots", () => expect(first("all bots")?.page).toBe("bots"));
   it.each(["kimi", "hidden providers", "unhide"])("puts AI › Providers first for “%s”", (query) => expect(first(query)?.id).toBe("providers"));
   it("finds AI › Providers for “cursor” beside importing from Cursor", () => expect(find("cursor").map((hit) => hit.entry.id)).toEqual(expect.arrayContaining(["providers", "ai-apps"])));
@@ -229,11 +234,9 @@ describe("search", () => {
   });
 
   it("lists This computer's rows under On your other places on My Cloud's rail, and never with one place", () => {
-    const wifi = find("wifi", PEOPLE["My Cloud's page in the desktop window"]);
-    expect(wifi.find((hit) => hit.entry.id === "wifi")?.elsewhere).toBe(true);
-    // My Cloud has no Same Wi-Fi of its own, so its own Devices page isn't offered for it.
-    expect(wifi.some((hit) => hit.entry.id === "page:devices")).toBe(false);
-    expect(find("wifi", PEOPLE["My Cloud in a browser (owner)"]).some((hit) => hit.entry.id === "wifi")).toBe(false);
+    const move = find("move back", PEOPLE["My Cloud's page in the desktop window"]);
+    expect(move.find((hit) => hit.entry.id === "move")?.elsewhere).toBe(true);
+    expect(find("move back", PEOPLE["My Cloud in a browser (owner)"]).some((hit) => hit.entry.id === "move")).toBe(false);
   });
 
   it("finds nothing for nonsense, and never a row whose page can't show here", () => {

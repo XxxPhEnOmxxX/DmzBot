@@ -16,7 +16,7 @@ describe("places", () => {
     expect(placePath("language")).toBe("Settings → General → Language (in Simple mode it is at Settings → This app → Language)");
     expect(placePath("send-key")).toBe("Settings → General → Send messages with (shown in Advanced mode; the switch is at the bottom of Settings)");
     expect(placesList()).not.toContain("appearance.advanced");
-    expect(placePath("wifi")).toMatch(/\(only in the desktop app, on this computer's own page\)$/);
+    expect(placePath("other-computers")).toMatch(/\(only in the desktop app, on this computer's own page\)$/);
     // The move to My Cloud is a switch only someone with a My Cloud sees: a bot never sends a Team plan's owner to it.
     expect(placePath("move")).toMatch(/^Settings → Import & export → Move to My Cloud \(only in the desktop app, on this computer's own page; it is the switch "Keep this computer's bots on this computer", shown only with a My Cloud of the person's own;/);
     expect(placePath("move")).toContain("A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here.");
@@ -25,7 +25,7 @@ describe("places", () => {
 
   it("find a place by the person's words", () => {
     expect(findPlaces("api key")[0]).toBe("Settings → AI → Other services");
-    expect(findPlaces("pair my phone")[0]).toMatch(/^Settings → Devices/);
+    expect(findPlaces("my phone")[0]).toMatch(/^Settings → Devices/);
     expect(findPlaces("connect gmail")[0]).toMatch(/^the Apps panel/);
     expect(findPlaces("zz")).toEqual([]);
   });
@@ -59,6 +59,10 @@ function* sources(dir: string): Generator<string> {
   }
 }
 
+/** Desktop-app strings no web screen or server reads; they cite the old "Add a device" and leave with the catalog cleanup. */
+const DESKTOP_ORPHANS = ["connect.otherComputerDevices", "native.connect.oldCodeDevices", "native.connect.desktopAppDevices", "native.connect.desktopAppTailnetDevices"];
+const readable = (path: string) => readFileSync(path, "utf8").split("\n").filter((line) => !DESKTOP_ORPHANS.some((key) => line.trimStart().startsWith(`"${key}":`))).join("\n");
+
 /** A "Settings → …" (or "›", ">", "->") in text a bot or a person reads whose whole path is no real place. A `{name}`
  * the app fills in is read as a place it names. */
 function inventedPaths(text: string): string[] {
@@ -90,9 +94,14 @@ describe("menu paths in our own text", () => {
     expect(inventedPaths('  "call.live.needsKey": "Add it in Settings → API keys.",')).toEqual(["Settings → API keys.\","]);
   });
 
+  it("excuses only strings the catalog still has, so the list goes when they do", () => {
+    const english = readFileSync(join(ROOT, "src/locales/en.json"), "utf8");
+    expect(DESKTOP_ORPHANS.filter((key) => !english.includes(`"${key}":`))).toEqual([]);
+  });
+
   it("name only places Settings has, so a bot never sends the person to a menu that does not exist", () => {
     const invented = SCANNED.flatMap((dir) => [...sources(join(ROOT, dir))].flatMap((path) =>
-      inventedPaths(readFileSync(path, "utf8")).map((found) => `${relative(ROOT, path)}: ${found}`)));
+      inventedPaths(readable(path)).map((found) => `${relative(ROOT, path)}: ${found}`)));
     expect(invented).toEqual([]);
   });
 });

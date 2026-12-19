@@ -1,6 +1,6 @@
 // More preferences the app window keeps, or reaches through the desktop app's bridge, each applied with Undo on a card
 // saying what it does. A window that can't apply one (a browser has no desktop bridge) refuses it.
-import { PLACE_SWATCHES, TALK_KEYS, type WindowPrefId } from "../../shared/app-settings.ts";
+import { PLACE_SWATCHES, type WindowPrefId } from "../../shared/app-settings.ts";
 import { personOnly, type SettingEntry, type WindowPref } from "./registry.ts";
 
 const turn = (on: boolean, yes: string, no: string) => (on ? yes : no);
@@ -12,10 +12,6 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
   const inAdvanced = (shown = () => false) => (line: string) => (read("appearance.advanced") === false && !shown() ? `${line} (shows in Advanced mode)` : line);
   const flag = (id: Parameters<WindowPref>[0], label: string, help: string, where: Parameters<WindowPref>[3], synonyms: string[], yes: string, no: string, shows = (line: string) => line) =>
     windowPref(id, label, help, where, synonyms, "true or false", { says: (on: boolean) => shows(turn(on, yes, no)) });
-  /** A way in to this computer: a bot may turn it on, but turning it off can cut off the device the person is using now. */
-  const wayIn = (id: Parameters<WindowPref>[0], label: string, help: string, where: Parameters<WindowPref>[3], synonyms: string[], yes: string) =>
-    windowPref(id, label, help, where, synonyms, "true (turning it off is done by the person, in Settings)",
-      { says: () => yes, refusal: (on: boolean) => (on ? null : personOnly(`Turning off ${label}`, where)) });
   return [
     flag("appearance.userBubbles", "Coloured messages", "Your own messages take the bot's colour.", "bubbles", ["bubbles", "message color", "my messages"],
       "Colour your messages with each bot's colour", "Show your messages in plain grey"),
@@ -49,15 +45,5 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
       { says: () => "Stop sharing usage data: website icons turn off too", refusal: (on: boolean) => (on ? personOnly("Turning on Share usage data and fetch website icons", "analytics") : null) }),
     flag("general.openAtLogin", "Open at login", "Start DmzBot when you log in to this computer (desktop app).", "startup", ["startup", "launch", "login", "open at login"],
       "Open DmzBot when you log in", "Don't open DmzBot at login"),
-    windowPref("general.talkShortcut", "Talk shortcut", "A key held anywhere on this Mac to talk to DmzBot (desktop app).", "talk", ["talk", "voice", "dictation", "microphone", "hotkey"],
-      `{"enabled":true|false,"key":${TALK_KEYS.map((key) => `"${key}"`).join(" | ")}}`, {
-        says: ({ enabled, key }: { enabled: boolean; key: string }) => (enabled ? `Hold ${key.replaceAll("-", "+")} anywhere to talk to DmzBot` : "Turn off the talk shortcut"),
-      }),
-    wayIn("remote.wifi", "Same Wi-Fi", "Paired phones reach this computer on the same Wi-Fi network.", "wifi", ["wifi", "wi-fi", "lan", "local network", "remote access"],
-      "Let your paired phones reach this computer on the same Wi-Fi"),
-    wayIn("remote.tailscale", "Tailscale", "Paired devices reach this computer over your Tailscale network (Tailscale must be installed and signed in).", "private-network", ["tailscale", "tailnet", "remote access"],
-      "Let your devices reach this computer over Tailscale"),
-    flag("remote.keepAwake", "Keep awake", "Keep this computer awake while a way in is on, so paired phones can reach it.", "keep-awake", ["sleep", "awake", "overnight"],
-      "Keep this computer awake so paired phones can reach it", "Let this computer sleep"),
   ];
 }
