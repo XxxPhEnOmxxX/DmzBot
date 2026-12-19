@@ -102,11 +102,6 @@ function matches(query: string): boolean {
   try { return typeof matchMedia === "function" && matchMedia(query).matches; } catch { return false; }
 }
 
-/** "desktop" in the Electron app, "web" in a browser reaching a server remotely. */
-export function appPlatform(): "desktop" | "web" {
-  return typeof window !== "undefined" && window.ogb ? "desktop" : "web";
-}
-
 export function appThemeContext(scheme: ColorScheme = readColorScheme()): Pick<AppHostContext, "theme" | "styles"> {
   return { theme: scheme, styles: { variables: appStyleVariables() } };
 }
@@ -121,7 +116,7 @@ export function appHostContext(args: { width: number; maxHeight: number }): AppH
     containerDimensions: { width: Math.round(args.width), maxHeight: Math.round(args.maxHeight) },
     locale: activeLocale(),
     ...(timeZone ? { timeZone } : {}),
-    platform: appPlatform(),
+    platform: "web",
     deviceCapabilities: { touch: matches("(pointer: coarse)") || (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0), hover: matches("(hover: hover)") },
     userAgent: `DmzBot/${appVersion()}`,
   };

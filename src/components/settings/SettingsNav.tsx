@@ -256,7 +256,7 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
 /** Which place Settings shows: main's menu of the person's places, where there is more than one, and Settings opens on
  * the same page at the place chosen. The page learns only how many places there are. */
 export function PlaceSwitch({ page }: { page: SettingsPageId | null }) {
-  const workspaces = window.ogb?.remoteClient?.active ? undefined : window.ogb?.workspaces;
+  const workspaces = window.ogb?.workspaces;
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!workspaces?.settingsPlaces) return;

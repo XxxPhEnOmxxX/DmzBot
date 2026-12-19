@@ -35,13 +35,9 @@ it("offers main's menu of places beside the place Settings shows, naming the pag
   expect(settingsMenu).toHaveBeenCalledWith("ai");
 });
 
-it("offers no switch with one place, in a browser, or on a paired desktop", async () => {
+it("offers no switch with one place or in a browser", async () => {
   vi.stubGlobal("ogb", { workspaces: { settingsPlaces: async () => 1, settingsMenu: vi.fn(), onChanged: () => () => {} } });
   flushSync(() => root.render(createElement(PlaceSwitch, { page: "ai" })));
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(host.querySelector("[data-settings-place-switch]")).toBeNull();
-  vi.stubGlobal("ogb", { remoteClient: { active: true }, workspaces: { settingsPlaces: async () => 3, settingsMenu: vi.fn() } });
-  flushSync(() => root.render(createElement(PlaceSwitch, { page: "devices" })));
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(host.querySelector("[data-settings-place-switch]")).toBeNull();
 });

@@ -454,7 +454,7 @@ describe("the private network", () => {
     await click("[data-network-action]");
     expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(true);
     expect($("[data-network-state]")?.textContent).toBe("Not installed");
-    expect($<HTMLAnchorElement>("a[data-network-action]")?.href).toBe("https://tailscale.com/download/mac");
+    expect($<HTMLAnchorElement>("a[data-network-action]")?.href).toBe("https://tailscale.com/download");
     expect($("[data-network-line]")?.textContent).toContain("free app");
   });
 
