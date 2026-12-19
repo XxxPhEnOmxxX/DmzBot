@@ -9,8 +9,7 @@ import { launchVerificationServer } from "../../scripts/control-dmz.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 const token = randomBytes(32).toString("base64url");
-const launch = (parentEnv: NodeJS.ProcessEnv) => launchVerificationServer(parentEnv,
-  undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const launch = (parentEnv: NodeJS.ProcessEnv) => launchVerificationServer(parentEnv);
 
 it("gives the desktop's owner header no authority", async () => {
   const fixture = await launch(process.env);

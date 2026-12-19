@@ -11,7 +11,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 it("recovers queued/due work and a waiting routine's imported hand-off after restart", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown) => {

@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 
 it("deleting a conversation leaves the pinned, running and ordinary conversations it opened on other bots", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = async (path: string, body?: unknown, method = "POST") => {
     const answer = await session.api!(body === undefined ? "GET" : method, path, body);

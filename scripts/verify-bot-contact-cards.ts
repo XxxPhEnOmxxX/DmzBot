@@ -9,7 +9,7 @@ import { fixtureApi, mountPreview, type MountedPreview } from "./testing/preview
 import { startFakeHttpMcp } from "../server/testing/fake-http-mcp-server.ts";
 
 const VAPI = "https://mcp.vapi.ai/mcp";
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 const mcp = await startFakeHttpMcp({ acceptBearer: (authorization) => authorization === "Bearer good-key",
   tools: [{ name: "create_call", inputSchema: { type: "object", properties: {} } }] });
 let ui: MountedPreview | undefined;

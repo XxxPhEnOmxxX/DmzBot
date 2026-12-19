@@ -21,7 +21,7 @@ describe("spend cap and prices through real turns", () => {
 
   beforeEach(async () => {
     layerDir = mkdtempSync(join(tmpdir(), "dmz-spend-cap-"));
-    session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   }, 60_000);
 
   afterEach(async () => {
@@ -46,7 +46,7 @@ describe("spend cap and prices through real turns", () => {
       [ORGANIZE_MARKER]: '{"moves":[]}',
       [TIDY_MARKER]: '{"pairs":[]}',
     }));
-    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_DUMP: dump }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_DUMP: dump }, undefined, undefined, undefined, undefined, []);
     const created = await api("/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Budgeted memory" }) });
     expect(created.status).toBe(201);
     const { bot } = await created.json() as any;
@@ -126,7 +126,7 @@ describe("spend cap and prices through real turns", () => {
     await session.close();
     session = await launchVerificationServer({ ...process.env,
       FAKE_CLAUDE_TEXT_RESULT: JSON.stringify({ type: "result", result: '{"moves":[]}', ...metadata }),
-    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    }, undefined, undefined, undefined, undefined, []);
     const { bot } = await control(["new-bot", "--name", "Helper usage"]);
     expect((await api(`/api/bots/${bot.id}/memory/file`, {
       method: "PUT", headers: { "content-type": "application/json" },
@@ -216,7 +216,7 @@ describe("spend cap and prices through real turns", () => {
         "The draft has been checked.",
       ]),
       FAKE_CLAUDE_REPLY_STATE: replyState,
-    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    }, undefined, undefined, undefined, undefined, []);
     expect((await put({ budgets: { monthlyUsd: allowedTurns * 0.01 } })).status).toBe(200);
     const lead = (await control(["new-bot", "--name", "Lead"])).bot;
     const worker = (await control(["new-bot", "--name", "Worker"])).bot;
@@ -252,7 +252,7 @@ describe("spend cap and prices through real turns", () => {
     const routes = join(layerDir, "title-replies.json");
     const log = join(layerDir, "one-shots.jsonl");
     writeFileSync(routes, JSON.stringify({ "Reply with only a short title": "Fixture title" }));
-    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log }, undefined, undefined, undefined, undefined, []);
     const logged = () => { try { return readFileSync(log, "utf8"); } catch { return ""; } };
     const titleCalls = (text: string) => logged().split("\n").filter((line) => line.includes("short title") && line.includes(text));
     const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

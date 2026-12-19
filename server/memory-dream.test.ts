@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { ownerOnlyConversation } from "./cloud-lending.ts";
 import {
   DREAM_CONVERSATION_BYTES, DREAM_MARKER, DREAM_TOTAL_BYTES, MAX_IDEAS, MAX_LEARNED,
   dreamConversations, dreamPrompt, parseDream, type DreamConversation, type DreamSource,
@@ -25,6 +24,10 @@ function source(threads: Record<string, { askedAt?: number; title?: string; rout
     activePath: (threadId) => threads[threadId]?.path ?? [],
   };
 }
+
+/** The filter these cases hand the dream: every person's line in the conversation is this person's. */
+const everyLineIsTheirs = (path: readonly Message[], theirs: (person: string | undefined) => boolean) =>
+  path.every((line) => line.role !== "user" || theirs(line.sender?.id));
 
 describe("the chats a dream reads", () => {
   it("takes chats the person wrote in since the last dream, newest first, and only the owner's own lines", () => {
@@ -81,7 +84,7 @@ describe("the chats a dream reads", () => {
     for (const thread of Object.values(threads)) thread.path = thread.path.map((line) => ({ ...line, sender: { id: owner.person, name: owner.name } }));
     const ownerPerson = (person: string | undefined) => person === owner.person;
     const after = dreamConversations(source(threads), "bot", 100,
-      (id) => ownerOnlyConversation(threads[id]!.path, ownerPerson, () => undefined),
+      (id) => everyLineIsTheirs(threads[id]!.path, ownerPerson),
       (sender) => ownerPerson(sender?.id));
     expect(after).toEqual(expected);
   });
@@ -99,7 +102,7 @@ describe("the chats a dream reads", () => {
       { id: "continuation", at: 160, role: "bot", kind: "text", text: "More of the external report.", requestMessageId: "external" },
     ];
     const ownerPerson = (person: string | undefined) => person === owner.id;
-    const allowed = () => ownerOnlyConversation(path, ownerPerson, () => undefined);
+    const allowed = () => everyLineIsTheirs(path, ownerPerson);
     expect(allowed()).toBe(true);
     expect(dreamConversations(source({ a: { askedAt: 140, path } }), "bot", 0, allowed,
       (sender) => ownerPerson(sender?.id))).toEqual([{

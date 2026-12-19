@@ -127,22 +127,17 @@ export interface VerificationServer {
   info: { url: string; pid: number; dataDir: string; logPath: string };
   fixtureDumpPath: string;
   child: ChildProcess;
-  /** Server mode only: the seeded owner's session cookie and script token, and the environment the verbs read. */
-  auth?: FixtureOwner["auth"];
-  /** Server mode only: a request through the reverse proxy, as the owner unless `as` names someone else. */
-  api?: FixtureOwner["api"];
+  /** The seeded owner's session cookie and script token, and the environment the verbs read. */
+  auth: FixtureOwner["auth"];
+  /** A request through the reverse proxy, as the owner unless `as` names someone else. */
+  api: FixtureOwner["api"];
   close(): Promise<void>;
 }
 
-/** How a fixture runs: in server mode, the default, a server asks every request for a person, as a company's does.
- * `serverMode: false` is the exception, until step 4b removes local mode. */
-export interface FixtureMode {
-  serverMode?: boolean;
-}
-
 /** A temporary home in `dataDir`, the fake engine's knobs from `parentEnv`, node
- * on PATH, and nothing else from the parent shell or this machine's CLIs. */
-export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, dataDir: string, port: number, mode: FixtureMode = {}): NodeJS.ProcessEnv {
+ * on PATH, and nothing else from the parent shell or this machine's CLIs. It
+ * runs in server mode, where every request is asked for a person, as a company's server does. */
+export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, dataDir: string, port: number): NodeJS.ProcessEnv {
   const childEnv: NodeJS.ProcessEnv = {};
   const platformKeys = new Set(["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "TZ"]);
   for (const [key, value] of Object.entries(parentEnv)) {
@@ -284,9 +279,7 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   for (const knob of ["DMZ_ACP_QUIET_NOTICE_MS", "DMZ_ACP_QUIET_TICK_MS"] as const) {
     if (/^\d{1,7}$/.test(parentEnv[knob] ?? "")) childEnv[knob] = parentEnv[knob];
   }
-  // The UI checks drive this fixture from a real browser, as `pnpm dev` does; DMZ_DEV_TRUST_LOCAL_BROWSER=0 tests the sign-in.
-  if (mode.serverMode === false && parentEnv.DMZ_DEV_TRUST_LOCAL_BROWSER !== "0") childEnv.DMZ_DEV_TRUST_LOCAL_BROWSER = "1";
-  if (mode.serverMode !== false) Object.assign(childEnv, serverModeEnvironment(parentEnv));
+  Object.assign(childEnv, serverModeEnvironment(parentEnv));
   return childEnv;
 }
 
@@ -325,7 +318,6 @@ export async function launchVerificationServer(
   staticDir?: string,
   /** Tests only: changes the fixture's config.json before its first start, so a test need not start it twice. */
   configure?: (config: Record<string, any>, dataDir: string) => void,
-  mode: FixtureMode = {},
 ): Promise<VerificationServer> {
   if (boatFixtureApi) {
     if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(boatFixtureApi)) {
@@ -421,7 +413,7 @@ export async function launchVerificationServer(
   const logTail = () => `\n${logged().slice(-2_000)}`;
   const start = () => {
     const log = openSync(logPath, "a", 0o600);
-    const childEnv = verificationServerEnvironment(parentEnv, dataDir, port, mode);
+    const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
     // Opt-in live Local VM fixture: keep the temporary home and fake engine,
     // granting only the explicitly selected machine connection and static UI.
     if (localVm) Object.assign(childEnv, {
@@ -484,27 +476,18 @@ export async function launchVerificationServer(
     throw error;
   }
 
-  // Server mode: the owner, seeded straight into identity.db; every request after this one carries that person.
-  let owner: FixtureOwner | undefined;
+  // The owner, seeded straight into identity.db; every request after this one carries that person.
+  let owner: FixtureOwner;
   try {
-    if (mode.serverMode !== false) owner = seedOwner(dataDir, url);
+    owner = seedOwner(dataDir, url);
   } catch (error) {
     await waitForExit(child, { signal: "SIGTERM" });
     await removeTempDir(dataDir);
     throw error;
   }
   const asOwner = async (method: string, path: string, body: unknown, signal: AbortSignal): Promise<{ ok: boolean; status: number; json: unknown }> => {
-    if (owner) {
-      const answer = await owner.api(method, path, body, { signal });
-      return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: answer.body };
-    }
-    const response = await fetch(`${url}${path}`, {
-      method,
-      headers: { origin: url, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal,
-    });
-    return { ok: response.ok, status: response.status, json: response.ok ? await response.json() : null };
+    const answer = await owner.api(method, path, body, { signal });
+    return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: answer.body };
   };
 
   // Pinned: the random starter name shares a pool with names e2e suites plan.
@@ -513,7 +496,7 @@ export async function launchVerificationServer(
     const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
     const list = await asOwner("GET", "/api/bots", undefined, signal ? AbortSignal.any([signal, timeout]) : timeout);
     const body = list.ok ? list.json as { bots?: Array<{ id: string; defaultBot?: { person?: string } }> } : null;
-    // In server mode the owner's own DmzBot (ADR 0011), made at this first request, is beside the starter: not it.
+    // The owner's own DmzBot (ADR 0011), made at this first request, is beside the starter: not it.
     const starters = body?.bots?.filter((bot) => !bot.defaultBot?.person);
     if (!Array.isArray(starters) || starters.length !== 1) {
       throw new Error(`verification fixture did not seed exactly one starter bot (${list.status}); see ${logPath}`);
@@ -575,13 +558,13 @@ async function main() {
     process.once("SIGTERM", cancelStartup);
     let session: VerificationServer;
     try {
-      session = await launchVerificationServer(process.env, startup.signal, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+      session = await launchVerificationServer(process.env, startup.signal);
     } finally {
       process.removeListener("SIGINT", cancelStartup);
       process.removeListener("SIGTERM", cancelStartup);
     }
-    // In server mode every request needs a person: the handle carries the seeded owner's token and session.
-    process.stdout.write(`${JSON.stringify({ ok: true, ...session.info, ...(session.auth ? { env: session.auth.env, cookie: session.auth.cookie } : {}) }, null, 2)}\n`);
+    // Every request needs a person: the handle carries the seeded owner's token and session.
+    process.stdout.write(`${JSON.stringify({ ok: true, ...session.info, env: session.auth.env, cookie: session.auth.cookie }, null, 2)}\n`);
     await new Promise<void>((resolve) => {
       let stopping = false;
       const stop = () => {

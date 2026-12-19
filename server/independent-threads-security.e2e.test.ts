@@ -30,7 +30,7 @@ async function launch(): Promise<Session> {
     config.instances.claude.config.cli = wrapper;
   };
   return launchVerificationServer({ ...process.env, DMZ_TEST_APPROVAL_CLOCK: "1" },
-    undefined, undefined, undefined, undefined, [], undefined, undefined, gated, { serverMode: true });
+    undefined, undefined, undefined, undefined, [], undefined, undefined, gated);
 }
 
 async function ok(api: NonNullable<Session["api"]>, method: string, path: string, body?: unknown): Promise<any> {

@@ -29,7 +29,7 @@ const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer
 
 
 it("boots, starts an interrupted routine once more, and reports it back to its source room", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   try {
@@ -84,7 +84,7 @@ it("boots, starts an interrupted routine once more, and reports it back to its s
 }, 60_000);
 
 it("keeps a routine waiting through a restart, reruns its cut teammate once, and completes it", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   try {
@@ -106,7 +106,7 @@ it("keeps a routine waiting through a restart, reruns its cut teammate once, and
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: { ...verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port), { serverMode: true }), FAKE_CLAUDE_MODE: "happy" },
+      env: { ...verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port)), FAKE_CLAUDE_MODE: "happy" },
       stdio: ["ignore", log, log],
     });
     closeSync(log);

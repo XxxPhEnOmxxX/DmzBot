@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 it("starts the next scheduled run of a routine whose sign-in nobody answered, and stops the old wait", async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   const raw = async (method: string, path: string, body?: unknown, token?: string) => {
     const response = await fixtureFetch(url + path, {
@@ -80,7 +80,7 @@ it("starts the next scheduled run of a routine whose sign-in nobody answered, an
   writeFileSync(file, JSON.stringify(disk));
   const log = openSync(logPath, "a", 0o600);
   restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-    cwd: fileURLToPath(new URL("..", import.meta.url)), env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+    cwd: fileURLToPath(new URL("..", import.meta.url)), env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
   });
   closeSync(log);
 

@@ -6,7 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("preserves conversations and scheduled work when deletion cannot save, then safely retries", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   const botsFile = join(dataDir, "bots.json");
   const retainedBotsFile = join(dataDir, "bots.before-delete-fixture.json");

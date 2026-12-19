@@ -11,7 +11,7 @@ describe("Reload Settings on SIGHUP", () => {
   const saved = () => { try { return JSON.parse(readFileSync(file(), "utf8")) as Record<string, unknown>; } catch { return {}; } };
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env);
   });
   afterAll(async () => {
     await fixture?.close();

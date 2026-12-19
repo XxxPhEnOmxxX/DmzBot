@@ -5,7 +5,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("gives a room turn the memory_update guidance, not the file-tools one", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const env = fixture.auth!.env;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {

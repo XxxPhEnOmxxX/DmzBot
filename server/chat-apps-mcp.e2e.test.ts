@@ -21,7 +21,7 @@ it("learns a server's apps, observes its tool call into an app row, and runs its
   const scratch = mkdtempSync(join(tmpdir(), "dmz-chat-apps-mcp-"));
   const gate = join(scratch, "finish");
   const frames = join(scratch, "frames.jsonl");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, []);
   const evidence: unknown[] = [];
   let engineSide: ChildProcessWithoutNullStreams | undefined;
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {

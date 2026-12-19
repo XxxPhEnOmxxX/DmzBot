@@ -24,7 +24,7 @@ const quantile = (values: number[], q: number): number | null => values.length
 
 const WAIT_MS = Number(arg("wait", "90")) * 1_000;
 
-const server = await launchRestartableServer({ serverMode: true });
+const server = await launchRestartableServer();
 for (const signal of ["SIGINT", "SIGTERM", "SIGALRM"] as const) process.once(signal, () => { void server.close().finally(() => process.exit(1)); });
 const api = async (method: string, path: string, body?: unknown): Promise<any> => {
   const response = await server.api!(method, path, body);

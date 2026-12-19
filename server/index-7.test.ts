@@ -9,7 +9,7 @@ import { proxyHeaders } from "./testing/fixture-fetch.ts";
 import type { SseRecorder } from "./testing/sse.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("answers a sign-in finished while its turn still runs once that turn ends, and never after a Stop", async () => {

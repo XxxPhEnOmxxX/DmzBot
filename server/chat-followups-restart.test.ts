@@ -12,7 +12,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 it("survives a real server crash: queued sends keep receipts, cancellation and uncertain dispatch never replay", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   const evidence: unknown[] = [];

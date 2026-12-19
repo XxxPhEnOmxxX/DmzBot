@@ -17,7 +17,7 @@ it("keeps live room questions fenced but allows task changes after their turn se
   const gates = mkdtempSync(join(tmpdir(), "dmz-room-question-gates-"));
   const finishGate = join(gates, "finish");
   const env = { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_FINISH_GATE: finishGate };
-  const fixture = await launchVerificationServer(env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(env);
   const evidence: unknown[] = [{ fixture: fixture.info }];
   let restarted: ChildProcess | undefined;
   let questionSocket: Socket | undefined;
@@ -117,7 +117,7 @@ it("keeps live room questions fenced but allows task changes after their turn se
     const log = openSync(fixture.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("../", import.meta.url)),
-      env: verificationServerEnvironment(env, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
+      env: verificationServerEnvironment(env, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
       stdio: ["ignore", log, log],
     });
     closeSync(log);

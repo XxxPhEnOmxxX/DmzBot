@@ -14,7 +14,7 @@ import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("refuses to delete a bot while one of its routines is active", async () => {
@@ -471,7 +471,7 @@ describe("harness HTTP API", () => {
       (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
 
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
       await expect.poll(() => JSON.parse(
         readFileSync(join(isolatedData, "browser-cleanups.json"), "utf8"),
       ), { timeout: 5_000 }).toEqual([]);

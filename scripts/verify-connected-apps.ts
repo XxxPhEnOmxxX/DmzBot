@@ -10,7 +10,7 @@ import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv } from "./testing/control-dmz-ui.ts";
 import { mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 let preview: MountedPreview | undefined;
 let closeBrowser: (() => Promise<unknown>) | undefined;
 let authorizationServer: ReturnType<typeof createServer> | undefined;

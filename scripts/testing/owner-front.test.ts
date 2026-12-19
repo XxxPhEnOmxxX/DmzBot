@@ -10,7 +10,7 @@ describe("the owner's front to a server-mode fixture", () => {
   let front: OwnerFront;
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, []);
     front = await openOwnerFront(fixture.info.url, fixture.auth!);
   }, 120_000);
   afterAll(async () => {

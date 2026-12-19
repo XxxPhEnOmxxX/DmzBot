@@ -57,7 +57,7 @@ async function withFixture(test: (f: any) => Promise<void>, options: { ownKey: b
   const seen: Seen[] = [];
   const stub = await serveStub(seen);
   const env = { DMZ_TREG_URL: stub.url };
-  const session = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true }, []);
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
     request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url) as Promise<any>;

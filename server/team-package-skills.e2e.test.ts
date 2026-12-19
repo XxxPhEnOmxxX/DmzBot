@@ -14,7 +14,7 @@ const request = async (path: string, options: RequestInit, auth: { cookie: strin
 };
 
 it("a bot template carries its skills, which arrive disabled; originals stay; a failed install rolls back", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   console.log(JSON.stringify({ fixture: fixture.info }));
   const url = fixture.info.url;
   const post = (path: string, body: unknown) => request(path, { method: "POST", body: JSON.stringify(body) }, fixture.auth!, url);

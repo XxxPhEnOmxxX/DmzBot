@@ -42,7 +42,7 @@ async function withLimitedHandoff(setup: { continueAfterLimit: boolean; chief: u
         environment: { ...config.instances.claude.environment, FAKE_CLAUDE_LIMITED_FILE: join(dataDir, "helper-limited.json") } };
       if (setup.sameSubscriptionBackup) config.instances.helperWork = { ...config.instances.helper, displayName: "Second Helper sign-in" };
       if (setup.continueAfterLimit) config.features = { ...config.features, continueAfterLimit: true };
-    }, { serverMode: true });
+    });
   const { dataDir, url, logPath } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const limitedFile = join(dataDir, "helper-limited.json");

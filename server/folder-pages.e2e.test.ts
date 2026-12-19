@@ -50,7 +50,7 @@ describe("server mode", () => {
     stub = await serveStub();
     fixture = await launchVerificationServer({ ...process.env,
       DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
-      undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+      undefined, undefined, undefined, { scripted: true });
   }, 90_000);
   afterAll(async () => {
     stub?.server.close();

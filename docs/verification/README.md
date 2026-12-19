@@ -46,15 +46,10 @@ recipe from sending messages to the user's running app by accident.
 
 DmzBot is server mode only (2026-12-14-26). The fixture starts in server mode:
 no request is trusted for coming from this machine, and every one goes as a
-person. The `serverMode: false` option of the launchers stays until step 4b.7
-removes it.
+person.
 
 **In a test.** `launchVerificationServer`, `launchRestartableServer` and
-`useIndexServer` need no option. Local mode is the exception, said as
-`serverMode: false` with its reason, for what only exists there.
-`scripts/testing/fixture-mode-ratchet.test.ts` lists the test files that still
-ask for it; that list only goes down, and step 4b removes the mode. In server
-mode the fixture:
+`useIndexServer` take no mode option. The fixture:
 
 - runs with `DMZ_MODE=server`, the public address `https://dmz.example.test`
   (nothing resolves it) and a sign-in mail server nobody listens on. The

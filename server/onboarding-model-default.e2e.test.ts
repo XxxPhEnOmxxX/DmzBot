@@ -24,7 +24,7 @@ type Fixture = {
 };
 
 async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>) {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   const configPath = join(dataDir, "config.json");
   const botsPath = join(dataDir, "bots.json");
@@ -59,7 +59,7 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>)
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -167,7 +167,7 @@ it.each(["signed-out", "disabled"] as const)("does not select a %s provider for 
 }, 120_000);
 
 it("a genuine first install stays unset until its provider account becomes ready", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_AUTH: "out", FAKE_CLAUDE_MODE: "not-logged-in" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_AUTH: "out", FAKE_CLAUDE_MODE: "not-logged-in" });
   const { url, dataDir, logPath } = fixture.info;
   const api = async (method: string, path: string, body?: unknown): Promise<any> => {
     const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json", },

@@ -9,7 +9,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 it("refuses a room's retry of another person's private thread with a 403 that names neither it nor its owner", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir } = fixture.info;
   const owner = async (method: string, path: string, body?: unknown, token?: string, expected = 200) => {
     const response = await fixtureFetch(url + path, {

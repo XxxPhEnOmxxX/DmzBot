@@ -10,7 +10,7 @@ import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 /** Three bots everyone may chat with, a room the lead answers for, and a second person, who is not an admin. */
 async function studio() {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const api = async (path: string, body?: unknown, method = "POST") => {
     const answer = await session.api!(body === undefined && method === "POST" ? "GET" : method, path, body);
     expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
