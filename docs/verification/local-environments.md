@@ -109,7 +109,7 @@ Make the **active** environment unbootable:
 
 ## Dev-mode note
 
-Under `pnpm dev:desktop` the feature is intentionally off: the environments
+When the desktop app runs unpackaged (`electron .`) the feature is intentionally off: the environments
 card does not render, and `environments:create` / local `environments:switch`
 answer `{ ok: false, error: "dev" }`. Remote-server entries keep working in
 dev; only local data-dir switching is packaged-gated.

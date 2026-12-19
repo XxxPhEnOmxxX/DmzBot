@@ -354,7 +354,7 @@ edits that keep the saved token.
 
 The [provider recovery recipe](provider-recovery.md) verifies real Claude
 authentication and OpenCode permissions against loopback APIs, plus scoped thread
-approvals and provider safety errors in an isolated desktop UI.
+approvals and provider safety errors, with the server test and the headless renderer tests.
 
 The [automatic recovery fixture](automatic-recovery.md) checks opt-in, one-shot
 backup model dispatch after proven pre-prompt ACP failures, preserving the
