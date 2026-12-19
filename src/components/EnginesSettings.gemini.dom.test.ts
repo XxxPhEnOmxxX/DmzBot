@@ -22,7 +22,7 @@ vi.mock("@/state/store", async (original) => ({
     return { instances: [...fixture.state.instances, gemini(body.url)] };
   },
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 import { AiSignInSettings, EnginesSettings } from "./EnginesSettings";
 
 function gemini(url: string): InstanceInfo {

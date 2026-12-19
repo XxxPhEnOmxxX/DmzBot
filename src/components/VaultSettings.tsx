@@ -60,8 +60,8 @@ export function useShowsBotVault(): boolean {
 /** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. */
 export function VaultSettings({ botId }: { botId?: string } = {}) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), allBots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
-  const ownerOrAdmin = useCan("connectors.manage");
-  const member = ownerOrAdmin === false;
+  const canManageConnectors = useCan("connectors.manage");
+  const member = canManageConnectors === false;
   const bots = allBots.map((bot) => ({ id: bot.id, name: bot.name }));
   const newItemBots: LoginBots = botId ? [botId] : "all";
   const [logins, setLogins] = useState<LoginSummary[] | null>(null);
@@ -99,7 +99,7 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
     }
     catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : t("settings.vault.loadError")); }
   };
-  useEffect(() => { if (ownerOrAdmin || member) void load(); }, [ownerOrAdmin, member]);
+  useEffect(() => { if (canManageConnectors || member) void load(); }, [canManageConnectors, member]);
 
   const botNames = (value: LoginBots) => {
     if (value === "all") return t("settings.logins.allBots");

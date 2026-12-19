@@ -14,7 +14,7 @@ const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 const api = vi.hoisted(() => vi.fn(() => new Promise<unknown>(() => {})));
 vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => false }));
 vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "loopback" }) }));
 // The full menu: the Simple one keeps the owner under More.
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));

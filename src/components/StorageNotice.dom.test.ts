@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
   server: "env-a",
   gate: null as Promise<void> | null,
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => fixture.dispatch }));
 vi.mock("./CloudRoomCard", () => ({ useCloudRoom: () => ({ snapshot: fixture.room ? { status: "paid", room: fixture.room } : null, bridge: undefined, teamHome: false }) }));
 vi.mock("@/state/api", () => ({

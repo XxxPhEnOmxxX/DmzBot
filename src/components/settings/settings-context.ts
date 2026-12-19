@@ -8,7 +8,6 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { railShown, usePlaces, type RailPlace } from "@/lib/places";
 import { effectivePermissions, type Permission } from "../../../shared/identity/permissions";
 import { useIdentity } from "@/identity/use-identity";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useStorageReport } from "@/lib/use-storage-report";
 import { useStoreSelector } from "@/state/store-select";
 import { workspacesAvailable } from "../WorkspacesSection";
@@ -17,7 +16,6 @@ import type { SettingsContext } from "./settings-index";
 export function useSettingsContext(): SettingsContext {
   const config = useStoreSelector((state) => state.config);
   const advanced = useAdvancedMode();
-  const admin = useOwnerOrAdmin() === true;
   const places = usePlaces();
   const known = useKnownPlaceCount();
   const ogb = typeof window === "undefined" ? undefined : window.ogb;
@@ -36,11 +34,11 @@ export function useSettingsContext(): SettingsContext {
   const permissions = state.status === "server" ? state.me.permissions : null;
   const can = useMemo(() => {
     const held = permissions ? effectivePermissions(new Set(permissions)) : null;
-    return (permission: Permission) => held ? held.has(permission) : admin;
-  }, [permissions, admin]);
+    return (permission: Permission) => held ? held.has(permission) : false;
+  }, [permissions]);
   const storage = useStorageReport({ enabled: can("server.manage") }).status === "ready";
-  return useMemo(() => ({ desktop, here, home, cloud, client, admin, places: placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can }),
-    [desktop, here, home, cloud, client, admin, placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can]);
+  return useMemo(() => ({ desktop, here, home, cloud, client, places: placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can }),
+    [desktop, here, home, cloud, client, placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can]);
 }
 
 /** How many places this app knows (a hidden rail's included), from main's environments list. */

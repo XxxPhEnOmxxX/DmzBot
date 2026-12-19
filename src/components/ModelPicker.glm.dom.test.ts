@@ -9,7 +9,7 @@ import { ModelPicker } from "./ModelPicker";
 const fixture = vi.hoisted(() => ({ owner: true, advanced: true, api: vi.fn() }));
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), api: fixture.api }));
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => fixture.advanced }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.owner }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.owner }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const local: InstanceInfo = {

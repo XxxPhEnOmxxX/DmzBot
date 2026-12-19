@@ -54,6 +54,6 @@ function LinkRoute({ kind, token, serverName }: { kind: LinkKind; token: string 
 export function chooseIdentityRoot({ serverName, pathname, session }: { serverName: string; pathname: string; session: SessionState }): ReactNode | null {
   const kind = identityLinkKind(pathname);
   if (kind) return <LinkRoute kind={kind} token={takeLinkToken()} serverName={serverName} />;
-  if (session.kind === "unauthenticated" || session.kind === "loopback") return <IdentityEntry serverName={serverName} />;
+  if (session.kind === "unauthenticated") return <IdentityEntry serverName={serverName} />;
   return null;
 }
