@@ -5,11 +5,11 @@ import { PlaceMark } from "./PlaceMark";
 
 export { windowPlaceName };
 
-/** The place this window shows, as main tells this page: null in a browser, on a remote client, or until main answers. */
+/** The place this window shows, as main tells this page: null in a browser, or until main answers. */
 export function useWindowPlace(): WorkspaceState | null {
   const [place, setPlace] = useState<WorkspaceState | null>(null);
   useEffect(() => {
-    const workspaces = window.ogb?.remoteClient?.active ? undefined : window.ogb?.workspaces;
+    const workspaces = window.ogb?.workspaces;
     if (!workspaces) return;
     let alive = true;
     const read = () => void workspaces.state().then((next) => { if (alive) setPlace(next); }).catch(() => {});

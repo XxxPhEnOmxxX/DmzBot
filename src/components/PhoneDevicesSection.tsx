@@ -137,12 +137,8 @@ export type PairStep = "consent" | "pairing";
 /** A short line keeps compound words such as "End-to-end" whole: its hyphens never break a line. */
 const keepWhole = (text: string) => text.replace(/(\p{L})-(?=\p{L})/gu, "$1\u2011");
 
-/** The way in to turn on, as a checkbox row: the name, a line, and a note for it. */
-function RouteCard({ chosen, onChoose, hint }: {
-  chosen: boolean; onChoose: (on: boolean) => void;
-  /** under the line (the local network permission) */
-  hint?: ReactNode;
-}) {
+/** The way in to turn on, as a checkbox row: the name and a line. */
+function RouteCard({ chosen, onChoose }: { chosen: boolean; onChoose: (on: boolean) => void }) {
   return (
     <div data-route-card="wifi" data-chosen={chosen ? "" : undefined} className="flex flex-col gap-1 py-3">
       <label className="flex cursor-pointer items-start gap-3">
@@ -152,7 +148,6 @@ function RouteCard({ chosen, onChoose, hint }: {
           <span className="text-[14px] leading-5 text-ink">{t("devices.route.wifi")}</span>
           {/* One measure for the card's text: the line wraps like the hint under it (no early "pretty" wrap). */}
           <span className="text-[13px] leading-[18px] text-ink-secondary [text-wrap-style:auto]">{keepWhole(t("phone.reach.wifiLine"))}</span>
-          {hint && <span className="mt-1 text-[12px] leading-4 text-ink-secondary">{hint}</span>}
         </span>
       </label>
     </div>
@@ -185,13 +180,11 @@ export function PairPhoneSteps({ c, state, codeView }: { c: PhoneSetupController
     setStep("pairing");
     c.useLocal();
   };
-  const localHint = wifi && !state.routes?.wifi?.on && typeof window !== "undefined" && window.ogb?.platform === "darwin";
   if (step === "pairing") return <>{codeView}</>;
   return <>
     <p className="text-[13px] leading-[18px] text-ink-secondary">{t("phone.pair.howReach")}</p>
     <div role="group" aria-label={t("phone.pair.howReach")} className="-my-3 flex flex-col">
-      <RouteCard chosen={wifi} onChoose={setWifi}
-        hint={localHint ? <span data-local-network-hint="">{t("phone.pair.localNetworkHint", { app: productName() })}</span> : undefined} />
+      <RouteCard chosen={wifi} onChoose={setWifi} />
     </div>
     <p className="text-[12px] leading-4 text-ink-secondary">{t("phone.pair.footHere")}</p>
     {c.error && <p role="alert" className="text-[12px] leading-4 text-danger">{c.error}</p>}

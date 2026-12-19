@@ -91,11 +91,10 @@ export function connectorSetupNotice(state: {
   configured: boolean;
   stale: boolean;
   setup: ConnectorSetup | undefined;
-  remoteClient: boolean;
 }): { key: LocaleKey; tone: "info" | "warning" } | null {
   if (state.configured || state.stale) return null;
   if (state.setup === "needs-setup") {
-    return { key: state.remoteClient ? "connectors.setupNeededRemote" : "connectors.setupNeeded", tone: "info" };
+    return { key: "connectors.setupNeeded", tone: "info" };
   }
   return { key: "connectors.notConfigured", tone: "warning" };
 }
@@ -122,7 +121,6 @@ export function PluginsPanel() {
   const teamName = useStoreSelector((state) => state.config?.team?.name ?? null);
   const forYou = useStoreSelector((state) => Boolean(state.config?.composio?.personal && !state.config.composio.personal.held && !state.config.composio.personal.choose));
   const dispatch = useStoreDispatch();
-  const remoteClient = window.ogb?.remoteClient?.active === true;
   const dialogRef = useRef<HTMLDivElement>(null);
   const [cards, setCards] = useState<ToolkitCard[] | null>(() => appCatalogMemory()?.cards ?? null);
   const [source, setSource] = useState<"api" | "curated">(() => appCatalogMemory()?.source ?? "curated");
@@ -439,7 +437,7 @@ export function PluginsPanel() {
   const connectedEmptyCopy = connectedInventoryCopy(inventoryPhase);
   const close = () => dispatch({ type: "togglePlugins", open: false });
   const appName = (slug: string) => cards?.find((card) => card.slug === slug)?.label ?? composioAppName(slug);
-  const setupNotice = connectorSetupNotice({ configured, stale, setup, remoteClient });
+  const setupNotice = connectorSetupNotice({ configured, stale, setup });
   const chooseFilter = (next: AppsFilter) => {
     setCategory(null);
     if (next === "mcp") {
@@ -640,7 +638,7 @@ export function PluginsPanel() {
           ) : (
             <SavedKeysReset notice />
           )}
-          <ComposioDashboardBanner active={configured && mode === "self-hosted" && !remoteClient && filter !== "mcp"} onSwitched={() => loadConnectionInventory(true)} nameOf={appName} />
+          <ComposioDashboardBanner active={configured && mode === "self-hosted" && filter !== "mcp"} onSwitched={() => loadConnectionInventory(true)} nameOf={appName} />
           {setupNotice && filter !== "mcp" && (
             <div
               className={cn(
@@ -655,7 +653,6 @@ export function PluginsPanel() {
                 className={cn(
                   "font-medium underline underline-offset-2",
                   setupNotice.tone === "info" && "text-ink",
-                  remoteClient && "hidden",
                 )}
                 onClick={() => { close(); dispatch(openKeySettings("composio")); }}
               >
@@ -663,7 +660,7 @@ export function PluginsPanel() {
               </button>
             </div>
           )}
-          {configured && !remoteClient && source === "curated" && mode === "self-hosted" && filter !== "mcp" && (
+          {configured && source === "curated" && mode === "self-hosted" && filter !== "mcp" && (
             <div data-apps-featured className="mb-3 text-[12px] text-ink-secondary">{t("connectors.featuredUnread")}</div>
           )}
           {error && <div role="alert" className="mb-3 rounded-xl bg-danger/10 px-3 py-2 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</div>}
@@ -795,7 +792,7 @@ export function PluginsPanel() {
     if (!sectioned || shown.length === 0) return null;
     const action = suggestions.pick === "available"
       ? { label: t(picking ? "apps.suggested.picking" : "apps.suggested.show"), onClick: pick }
-      : suggestions.pick === "needs-key" && !remoteClient
+      : suggestions.pick === "needs-key"
         ? { label: t("apps.suggested.addKey"), onClick: () => { close(); dispatch(openKeySettings("jev")); } }
         : undefined;
     return (

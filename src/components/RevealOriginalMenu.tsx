@@ -14,8 +14,7 @@ const ITEM_CLASS = `${MENU_ITEM} text-ink hover:bg-menu-hover [&>svg]:text-ink-s
 type Reveal = NonNullable<NonNullable<Window["ogb"]>["revealInFolder"]>;
 
 function revealBridge(): Reveal | undefined {
-  const ogb = typeof window === "undefined" ? undefined : window.ogb;
-  return ogb?.remoteClient?.active ? undefined : ogb?.revealInFolder;
+  return typeof window === "undefined" ? undefined : window.ogb?.revealInFolder;
 }
 
 type OpenFolder = NonNullable<NonNullable<Window["ogb"]>["openFolder"]>;
@@ -31,8 +30,7 @@ export async function openLinkedFolder(folderPath: string, open: OpenFolder | un
 }
 
 function openFolderBridge(): OpenFolder | undefined {
-  const ogb = typeof window === "undefined" ? undefined : window.ogb;
-  return ogb?.remoteClient?.active ? undefined : ogb?.openFolder;
+  return typeof window === "undefined" ? undefined : window.ogb?.openFolder;
 }
 
 export function canRevealOriginal(source: string | undefined, reveal: Reveal | undefined = revealBridge()): source is string {

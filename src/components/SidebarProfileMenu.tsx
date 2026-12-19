@@ -1,4 +1,3 @@
-import { useIdentity } from "@/identity/use-identity";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -48,7 +47,6 @@ import type { LocaleKey } from "@/locales";
 import { useCloudTeamPeople } from "@/state/team-people";
 import { useTeamInviteLink } from "./InvitePeople";
 import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLink } from "@/lib/app-links";
-import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
 import { useFeature } from "@/lib/use-feature";
@@ -355,13 +353,6 @@ function keyHint(label: string | null | undefined): React.ReactNode {
   return label ? <span aria-hidden="true" className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{label}</span> : undefined;
 }
 
-/** ⌘, opens Settings from the app's own menu; a browser has no such key. */
-function settingsKeyHint(): React.ReactNode {
-  const platform = typeof window === "undefined" ? undefined : window.ogb?.platform;
-  if (!platform) return undefined;
-  return keyHint(platform === "darwin" ? "⌘," : "Ctrl+,");
-}
-
 const ROLE_WORDS: Record<string, LocaleKey> = { owner: "sidebar.menu.role.owner", admin: "sidebar.menu.role.admin", member: "sidebar.menu.role.member" };
 
 export interface AccountHeader {
@@ -441,7 +432,7 @@ export function profileMenuItems({
   const account: SidebarMenuItem = { key: "account", label: header.name, subtitle: header.line, icon: header.avatar, large: true, chevron: true, onSelect: header.onOpen };
   const inviting: SidebarMenuItem | null = invite ? { key: "invite", label: t("sidebar.invitePeople"), icon: <UserPlus size={16} />,
     trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: invite } : null;
-  const settings: SidebarMenuItem = { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, trailing: settingsKeyHint(), onSelect: onSettings };
+  const settings: SidebarMenuItem = { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, onSelect: onSettings };
   const support: SidebarMenuItem | null = { key: "support", label: t("sidebar.menu.helpShort"), icon: <LifeBuoy size={16} />, submenu: help, onSelect: () => {} };
   const news: SidebarMenuItem | null = announcements ? { key: "announcements", label: t("announcements.title"), icon: <Megaphone size={16} />, active: announcements.active,
     attention: announcements.unread, onSelect: announcements.onSelect } : null;
@@ -482,19 +473,11 @@ export function useSessionState(): SessionState | null {
   return session;
 }
 
-/** The update row: this app's updater, else (a Cloud's page in the desktop window, which can't update the app) where that
- * happens, else the server's own check. */
-export function useUpdateEntry(cloudHome: boolean): UpdateEntry | null {
+/** The update row: this app's updater, else the server's own check. */
+export function useUpdateEntry(): UpdateEntry | null {
   const desktopUpdate = useUpdateItem();
-  const serverUpdate = useServerUpdateItem(!window.ogb?.updater);
-  const openComputer = window.ogb?.rail?.openComputer;
-  const elsewhere = !desktopUpdate && !pageIsThisComputer() && Boolean(window.ogb) && cloudHome && openComputer;
+  const serverUpdate = useServerUpdateItem(true);
   if (desktopUpdate) return desktopUpdate;
-  if (elsewhere) {
-    const label = t("settings.updates.checkFrom", { place: t("rail.thisComputer") });
-    return { phase: "idle", pending: false, label,
-      item: { key: "update", label, wrap: true, icon: <RefreshCw size={16} />, trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: () => void openComputer("app").catch(() => {}) } };
-  }
   return serverUpdate;
 }
 
@@ -521,7 +504,7 @@ export function useHelpActions(refocus: () => void): { actions: HelpActions; dia
 export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = false, simple: account }: {
   iconOnly?: boolean; rail?: boolean; circle?: boolean; simple?: SimpleAccount;
 } = {}) {
-  const { cloudHome, configProfile, teamName, activeView } = useStoreSelector((state) => ({ cloudHome: state.config?.cloudHome === true, configProfile: state.config?.profile, teamName: state.config?.team?.name ?? null, activeView: state.activeView }), sameFields);
+  const { configProfile, teamName, activeView } = useStoreSelector((state) => ({ configProfile: state.config?.profile, teamName: state.config?.team?.name ?? null, activeView: state.activeView }), sameFields);
   const hasTeam = teamName !== null;
   const dispatch = useStoreDispatch();
   const simple = account !== undefined;
@@ -532,7 +515,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const pairing = usePairingPlace();
   const phoneState = usePhonePlaceState(menuOpen && !pairing.server);
   const place = useSettingsPlace();
-  const update = useUpdateEntry(cloudHome);
+  const update = useUpdateEntry();
   const [signingOut, setSigningOut] = useState(false);
   const session = useSessionState();
   const triggerRef = useRef<HTMLSpanElement>(null);
@@ -540,15 +523,11 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
 
   const profile = profileForSession(configProfile, session);
   const name = profileLabel(profile);
-  const remote = window.ogb?.remoteClient?.active === true;
-  const desktop = Boolean(window.ogb);
-  // Signed in to a company's server, the desktop's window names the account as a browser does, never "this device".
-  const browser = useIdentity().status === "server" || !desktop;
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
   const news = useAnnouncements();
 
   const items = profileMenuItems({
-    ...(remote ? { phone: null } : accountDeviceRows(phoneState, place.name, pairing, { open: () => openSettings("phone"), pairNow: () => dispatch(phonePairNowAction()) })),
+    ...accountDeviceRows(phoneState, place.name, pairing, { open: () => openSettings("phone"), pairNow: () => dispatch(phonePairNowAction()) }),
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
     header: teamName !== null ? {
@@ -559,8 +538,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     } : {
       name,
       // A browser's line would name the server's address; Settings → Your account keeps it.
-      line: browser && place.kind === "server" ? profile?.email?.trim() ?? ""
-        : accountLine({ browser, place: place.name }),
+      line: place.kind === "server" ? profile?.email?.trim() ?? ""
+        : accountLine({ browser: true, place: place.name }),
       avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-ink/[0.08]" />,
       onOpen: () => openSettings("account"),
     },
@@ -583,7 +562,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     ...help.actions,
     announcements: { unread: news.unread, active: activeView === "announcements", onSelect: () => dispatch({ type: "showAnnouncements" }) },
     // Every Sign out asks first: "Sign out of DmzBot?" and what keeps running.
-    signOut: !desktop && session?.kind === "session" ? () => setSigningOut(true) : null,
+    signOut: session?.kind === "session" ? () => setSigningOut(true) : null,
   });
   // The rail's Announcements button wears its own dot.
   const newsDot = news.unread;

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useStoreDispatch } from "@/state/store-select";
 import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "lucide-react";
 
-import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isConfigCredentialTarget, isProviderCredentialTarget } from "../../shared/credential-request";
+import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isConfigCredentialTarget } from "../../shared/credential-request";
 import { credentialProvider } from "@/lib/analytics-allowlist";
 import { safeHttpUrl } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
@@ -53,9 +53,6 @@ export function SecretRequestCard({
   const error = localError ?? secret.error;
   const custom = secret.target === CUSTOM_SECRET_TARGET;
   const helpUrl = safeHttpUrl(secret.helpUrl);
-  // A page reached through a desktop paired to another computer: a key that computer keeps in its own encrypted store can
-  // only be typed there. Anything its server keeps, a custom secret or a provider key, is typed here like on any page.
-  const onlyOnHost = window.ogb?.remoteClient?.active === true && secret.target !== CUSTOM_SECRET_TARGET && desktopCredentialSlot(secret.target) !== null && !isProviderCredentialTarget(secret.target);
   const outcome = credentialResumeOutcome(secret);
   const provided = outcome === "provided";
   const declined = outcome === "dismissed";
@@ -246,11 +243,7 @@ export function SecretRequestCard({
       dismissLabel={t("notice.notNow")}
       stays
     >
-      {onlyOnHost ? (
-        <div className="text-[13px] leading-relaxed text-ink-secondary">
-          {t("chat.secret.remoteClient")}
-        </div>
-      ) : email && secret.emailOutgoing && secret.address ? (
+      {email && secret.emailOutgoing && secret.address ? (
         <EmailOutgoingRequestForm
           address={secret.address}
           initial={secret.emailOutgoing}
