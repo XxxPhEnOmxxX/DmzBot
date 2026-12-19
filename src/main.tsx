@@ -1,10 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  previewBrowserSignIn, readSessionState, rememberTeamSignIn, takeBrowserSignInFromLocation, takePairingCodeFromLocation, takeInvitedEmailFromLocation,
-} from "./lib/session";
+import { readSessionState, rememberTeamSignIn, type SessionState } from "./lib/session";
 import { bootstrapBrand, productName } from "./lib/brand";
-import { t } from "./lib/i18n";
 import { loadPageLanguage } from "./lib/language-preference";
 import { applySkinChoice, readSkinChoice } from "./lib/skins";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
@@ -13,10 +10,7 @@ import { applyFont, readFont } from "./lib/fonts";
 import { applySoftwareRendering } from "./lib/software-rendering";
 import { loadTheme, startTheme } from "./lib/theme/runtime";
 import { settleInterfaceMode } from "./lib/new-look";
-import { BrowserSignInPage } from "./pair/BrowserSignInPage";
-import { PairPage, TeamLeftPage } from "./pair/PairPage";
-import { TEAM_LEFT_REFUSAL } from "../shared/cloud-hints";
-import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
+import { HomeScreen } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
 import { endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { signInGateShown } from "./lib/sign-in-gate";
@@ -49,58 +43,23 @@ if (withTheApp) startFirstSnapshot();
 const appPage = withTheApp ? loadApp() : null;
 if (appPage) startDesktopLaunchMarks();
 
-/** A team's name as its server describes itself to anyone (the descriptor's label), null when it can't say. */
-const teamName = () => serverFetch("/.well-known/dmzbot/environment").then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { cloudTeam?: unknown } }>)
-  .then((descriptor) => (descriptor.capabilities?.cloudTeam === true && typeof descriptor.label === "string" ? descriptor.label : null), () => null);
-
-/** The server's descriptor when it says it is in server mode (identity), null for the local mode or when it can't answer. */
-const identityEnvironment = () => serverFetch("/.well-known/dmzbot/environment").then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { identity?: unknown } }>)
-  .then((descriptor) => (descriptor.capabilities?.identity === true ? { label: typeof descriptor.label === "string" ? descriptor.label : "", capabilities: { identity: true } } : null), () => null);
+/** The server's name as its descriptor gives it, or the product's when it can't answer. */
+const serverName = () => serverFetch("/.well-known/dmzbot/environment").then((res) => res.json() as Promise<{ label?: unknown }>)
+  .then((descriptor) => (typeof descriptor.label === "string" ? descriptor.label : productName()), () => productName());
 
 async function chooseRoot(): Promise<React.ReactNode> {
   const home = window.ogb?.home;
   await pageLanguage;
   if (location.pathname === "/home" && home) return <HomeScreen bridge={home} />;
-  // A mailed link's page opens before any session is read, and in server mode /pair never shows the pairing page.
-  if (identityLinkKind(location.pathname) || location.pathname === "/pair") {
-    const environment = await identityEnvironment();
-    const identityRoot = environment ? chooseIdentityRoot({ environment, pathname: location.pathname === "/pair" ? "/" : location.pathname, session: { kind: "unauthenticated", error: "" } }) : null;
-    if (identityRoot) return identityRoot;
-  }
-  if (location.pathname === "/pair") {
-    const signIn = takeBrowserSignInFromLocation();
-    if (signIn) {
-      const preview = await previewBrowserSignIn(signIn);
-      return preview ? <BrowserSignInPage credential={signIn} owner={preview.owner} team={preview.team} /> : <PairPage initialCode={null} reason={t("pair.browser.signInFailed")} />;
-    }
-    return <PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />;
-  }
-  const session = await readSessionState();
+  // A mailed link's page opens before any session is read; /pair is an old bookmark and shows sign in.
+  const before = identityLinkKind(location.pathname) !== null || location.pathname === "/pair";
+  const session: SessionState = before ? { kind: "unauthenticated", error: "" } : await readSessionState();
   if (session.kind === "unauthenticated") {
-    const environment = await identityEnvironment();
-    const identityRoot = environment ? chooseIdentityRoot({ environment, pathname: location.pathname, session }) : null;
-    if (identityRoot) return identityRoot;
-    if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) {
-      signInGateShown("team_left");
-      return <TeamLeftPage team={await teamName()} />;
-    }
-    const ended = endedBeforeReload();
-    signInGateShown(ended ? "session_ended" : "signed_out");
-    const pair = (
-      <PairPage
-        initialCode={null}
-        reason={ended ? t("pair.sessionEnded") : session.error}
-        reasonKey={ended ? undefined : session.errorKey}
-      />
-    );
-    return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
+    if (!before) signInGateShown(endedBeforeReload() ? "session_ended" : "signed_out");
+    return chooseIdentityRoot({ serverName: await serverName(), pathname: location.pathname === "/pair" ? "/" : location.pathname, session });
   }
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);
-  if (session.kind === "loopback" && session.trust === "service") {
-    signInGateShown("service_trust");
-    return <PairPage initialCode={null} reason={t("pair.serviceTrust")} />;
-  }
   if (location.pathname === "/desktop-viewer") {
     const { DesktopViewer } = await import("./components/DesktopViewer");
     return <DesktopViewer />;
