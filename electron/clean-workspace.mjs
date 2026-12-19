@@ -20,7 +20,7 @@
 import nodeFs from "node:fs";
 import path from "node:path";
 
-import { WELCOME_VERSION } from "./onboarding-record.mjs";
+import { WELCOME_VERSION } from "../shared/onboarding-record.mjs";
 import nativeText from "./native-text.cjs";
 
 /** This first conversation stays quiet: no corner notices until a reply, no spotlights (src/lib/onboarding.ts MET_CHIEF_HINT). */

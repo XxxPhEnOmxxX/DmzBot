@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { WELCOME_VERSION } from "../electron/onboarding-record.mjs";
+import { WELCOME_VERSION } from "../shared/onboarding-record.mjs";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 

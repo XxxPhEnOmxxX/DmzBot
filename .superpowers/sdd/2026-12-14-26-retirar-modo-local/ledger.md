@@ -1899,3 +1899,80 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
 
 **PAUSA 19/12** (troca de conta): falta publicar o PR mínimo do SSRF (dev/2026-12-14-26-p4b-ssrf; rodar o conjunto amplo dos testes que usam serverFetch, interrompido, e ligar usePlainFetchInTests nos que caírem) e, depois do #160 e dele, juntar a main na p4b4 e publicar o PR 4. O 4b.9 é da exec-4b-par (dev/2026-12-14-26-p4b9).
+## Passo 6d: desenho do 6.8 a 6.10 (19/12, só leitura, branch `dev/2026-12-14-26-passo-6d`, saída da 6c3)
+
+Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6; reconferir depois dos dois.
+
+**Correções ao plano.**
+- `git rm electron/` quebra a web: `src/` ainda importa 11 módulos (runtime: `app-link`, `server-address`→`tailnet`, `cloud-operation`, `onboarding-record`; tipos: `home-window`, `desktop-prefs`, `desktop-notifications`, `cloud-list`, `cloud-rail`, `places-together`, `server-status`). Antes do 6.9, um commit 6.1 move os de runtime para `shared/` e torna os tipos inline em `src/`.
+- `git rm build/` quebra a web: `components/BrandSignature.tsx:1-2` importa `build/brand/*.svg`. Mover para `src/assets/brand/` no mesmo commit.
+- `scripts/desktop-server-entry.mjs` FICA: é o bootstrap do contêiner (`server/server-launcher.ts:15`, `bundle-server.mjs:154`); a pré-condição 3 do plano está errada.
+- `native.*` tem uso fora de `electron/`: `shared/data-dir-lease.mjs:292` e `src/lib/updater.ts:30-34`; tratar no mesmo commit do catálogo (461 chaves).
+- `test:cua-container` FICA (prova o computador em contêiner do servidor); `data-dir-lease.node-test.mjs` continua na catraca de tamanho.
+- `scripts/testing/dictation-preview.tsx` FICA (`control-dmz-ui.ts:44`).
+
+**6.8, sai.** `deploy/e2e/ssh-install*`; `after-pack*`, `check-electron`, `bundle-updater`, `patch-*-updater`, `regenerate-{blockmaps,mac-feed}`, `cua-*`, `prepare-cua*`, `generate-cua-sbom` (+ `third_party/cua-driver`), `smoke-{cua*,deb-command,deb-upgrade,linux-package,linux-update,app-permissions,approval-modes}`, `run-linux-package-smoke`, `verify-{linux-package,organization-settings,server-connection,startup-tray,place-inbox-rail}`, `linux-after-install.test`, `talk-box-evidence`, `bench-launch` e auxiliares, `bench-server-start` (ou `--node` por padrão). **Muda:** `doctor.mjs` (tirar Tailscale), `prepare-duckdb` (fica; tirar o caso de `electron-builder.yml`). **Espera:** `smoke-app-frames.mjs` (até `app-frame-sealed-ui.e2e` na main). **A decidir (só alimentam `package:*`):** `prepare-browser`, `smoke-browser-bundle`, `build-windows-browser-vendor`.
+
+**6.9.** `electron/` (572 arquivos), `build/` (menos a marca), `electron-builder.yml`, scripts e dependências `electron`, `electron-builder`, `electron-updater`, `@trycua/cua-driver`; `pnpm-workspace`, `.gitignore`, `.dockerignore`, `.oxlintrc`, `vite.config`, `ELECTRON_SKIP_BINARY_DOWNLOAD` (Dockerfile e afins), ISSUE_TEMPLATE, `.oss-scanner`, receitas de `docs/verification`. `test:node` é do Chefe 2.
+
+**Invariantes a mover antes do `git rm`.** (1) `electron/server-child-launch.node-test.mjs` é a única prova do compile cache do bootstrap do contêiner: mover para `server/`. (2) Popover de atenção: `.ui.e2e` largo e 390 px. (3) Conferir, caso a caso, as afirmações de web de `skill-approval`/`approval`/`model-switch` UI smoke contra os testes existentes. (4) `server/device-links.ts` segue vivo e o teste usa o cliente `electron/device-link.mjs`: criar cliente falso em `server/testing` sobre `shared/device-link-protocol.mjs`. (5) `computer-tool-list` e `computer-step`: copiar lista e fixture para `server/testing`. (6) Save com `secretStorage=external` nunca grava segredo (`workspace-credentials-save.node-test`): migrar se os testes do servidor não afirmarem. (7) Testes dos módulos movidos vão junto.
+
+**6.10.** `no-desktop-ratchet` substitui `electron-import-ratchet` (sem duplicar o `desktop-removed-ratchet` do #156); ajustar `check-layer-imports`, `file-size-ratchet`, `upstream-ref-ratchet`, `comment-history`, `analytics-docs`, `grok-bot-retired`, `pre-push-check`, `windows-hide`, `places.test`, `bot-box/env.test`, testes de `src/locales` e de mascote, `vitest-shard-weights.json`.
+
+## 6.1 feito (19/12, branch `dev/2026-12-14-26-passo-6d`)
+
+`27ebc0dee0` (`app-link`, `server-address`, `cloud-operation`, `onboarding-record` e o mínimo de `tailnet` para `shared/`), `5cfae58617` (tipos das pontes em `src/types/desktop-bridge.d.ts`), `b59a114efb` (marca para `src/assets/brand/`), `a342850a49` (`server/desktop-entry.test.ts`), `072e8dac18` (cliente falso do device-link), `ec5b0d831c` (esquema das ferramentas emprestadas para `server/testing/`), `ab472c4d6e` (catraca, commit próprio); `origin/main` (#156, #159) juntada.
+
+**Diff de asserções dos testes movidos:** nenhuma asserção mudou. `server-address.node-test` é renome puro (similaridade 100%). `app-link` e `cloud-operation` foram divididos: a parte pura foi para `shared/*.node-test.mjs`, a que depende do desktop ficou em `electron/`; o caso das funções puras de `tailnet` foi para `shared/tailnet.test.ts`. Os demais testes tocados só trocaram o caminho do import. `node --test shared/*.node-test.mjs`: 67 testes, 65 passam, 2 pulados; o `test:electron` de hoje já os roda.
+
+**Verificação:** typecheck, lint, i18n:check, check:layers, build, build:server; vitest focado 510 arquivos / 6246 testes (1 arquivo pulado) e mais 22 arquivos / 296 testes (`src/locales`, `brand`, `analytics-docs`, `ci-scope`).
+
+**Ficam para o 6.8:** `AppNotices.test`, `DevicesPage.dom.test`, `notices.test` e `share-access.test` ainda importam `electron/desktop-prefs` e `place-reach` (os dois primeiros montam a janela do desktop com o preload real). Para o 6.9: os testes do próprio desktop que leem `electron/`.
+
+## Passo 5, PR A (deploy e npm)
+
+Branch `dev/2026-12-14-26-p5a-deploy`, saída da `origin/main` (`3727867383`), 19/12. Commits: `a5aad9e080` (Podman), `ead3eef03c` (`deploy/local` e compose da raiz), `afb8b8f7c0` (pacote npm), `53b92d2160` (comentário do `Dockerfile`), `a40761b34e` (Tailscale do doctor). Sem push e sem PR.
+
+### O que saiu (conferido: `git ls-files` dos caminhos abaixo devolve zero)
+
+- Podman: `deploy/podman/`, `deploy/e2e/podman.sh`, `podman-service.yml`, `docs/verification/podman-self-hosting.md` e o parágrafo dela no índice, o ramo Podman do `update.sh` (`podman.unit`, `UNIT`, `STORE`, `unit_image`, `podman_compose`), os testes `deploy-update-podman`, `podman-installer` e `podman-containerfile`, o caso do `Containerfile` em `packaged-native-modules`, as linhas de `.gitattributes`, `.gitignore` e dos pesos de shard. A verificação de assinatura da imagem passa a valer sem exceção.
+- Local: `deploy/local/`, `compose.yaml` da raiz, os casos deles em `docker-image.test` e a alternativa `compose.yaml` em `ci-scope.mjs`.
+- npm: `npm-package.yml`, `build-npm-package.mjs`, `update-npm.sh`, `e2e/update-npm.sh`, `update-npm.test` e o caso do manifesto npm.
+- Instalador: não restava texto de pareamento, lista de e-mails nem `access add` (`server-installer.test` já afirma a ausência). `ALLOWED_IPS` é filtro de IP do Caddy e fica. No `Dockerfile`, só o comentário (`pair` virou `doctor`).
+- `scripts/doctor.mjs`: a seção do Tailscale e os imports de `electron/`; a catraca `electron-import-ratchet` desceu (`tailnet.mjs`, `tailscale-check.mjs`).
+- Piso de ações fixadas por SHA em `ci-workflow.test` de 80 para 70 (77 hoje, sem os dois workflows).
+
+### Provas de que a instalação por contêiner continua de pé
+
+- Podman: `deploy-update.test` (67 verdes, 1 pulado; o caminho Docker do `update.sh`), `server-update-e2e.test`, `update-runner.test`; `bash -n` dos `.sh` alterados.
+- Local e compose da raiz: `docker-image.test` (init, shm, sockets do Caddy e volume `edge` em `deploy/docker-compose.yml` e no template), `deploy-caddyfile`, `server-installer`, `ci-scope`.
+- npm: `ci-workflow`, `packaged-native-modules` (módulos nativos que o servidor carrega), `prepare-duckdb.test` e `docker-image.test` (a árvore nativa que vai para a imagem).
+- Instalador e `Dockerfile`: `server-installer`, `deploy-package`, `deploy-backup`, `deploy-e2e`, `deploy-verify`, `docker-image`.
+- Doctor: `node scripts/doctor.mjs` e `--json` saem 0; `electron-import-ratchet` verde.
+- Verde final: 19 arquivos pedidos e vizinhos, 705 testes, 5 pulados, lint e typecheck.
+
+### Vermelhos pré-existentes
+
+`update-runner.test`: "runs nothing when the install's folder, or one above it, can be changed by others" e "--install makes root's folder with the right owners and modes" (falham igual antes de qualquer mudança, nesta VM).
+
+### O que não rodou
+
+`deploy/e2e/{run,update,signing}.sh` (usam `sudo`, `/opt`, portas 80/443 e o Docker do host, que é compartilhado) e `docker build`: ficam para o CI.
+
+### Sobras vistas e não tocadas
+
+- `dmzbot.ps1` e `.env.example` da raiz só serviam ao `compose.yaml` da raiz e ficaram órfãos; não estavam na lista aprovada (`ci-scope.test` cita o `dmzbot.ps1` como exemplo de caminho).
+- `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts`, `src/lib/update-command.ts` e `electron/server-status.*` ainda conhecem os tipos de instalação `podman`, `podman-service` e `npm`, com comandos que apontam para o que saiu.
+- Charter de Distribuição (lista de workflows), `README.md`, `apps/docs` e `docs/self-hosting.md` ainda falam do que saiu (passo 7).
+
+Perda aceita pelo Chefe: `service` e `service --sentinel` saem no PR B, porque com o servidor só em contêiner e sem pacote npm não há systemd onde instalar; `dmzbot sentinel` manual fica.
+
+PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-existentes; falta o executor decidir sobre `dmzbot.ps1` e `.env.example` da raiz, revisar, publicar a branch e abrir o PR — próximo passo: decisão sobre os dois órfãos e PR em rascunho com `full-ci`.
+
+### Passo 5, PR A: decisões do Chefe depois da pausa (19/12)
+
+- **Órfãos:** `dmzbot.ps1` e `.env.example` da raiz saem (só serviam ao `compose.yaml` da raiz, que saiu). Decidido pelo Chefe dentro do aprovado. O exemplo `dmzbot.ps1` de `scripts/ci-scope.test.ts` sai da lista.
+- **Piso de ações fixadas por SHA** (`scripts/ci-workflow.test.ts`): piso = contagem de hoje, 77 (conferido: 78 falha com "expected 77"), no lugar de 70.
+- **Sobras que ficam fora do PR A:** `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts` e `src/lib/update-command.ts` ainda conhecem as instalações `podman`, `podman-service` e `npm`; vão para o PR B, se não cruzarem com outra executora. `electron/server-status.*` é do 6.9.
+- **Verde:** `ci-scope.test` e `ci-workflow.test` (293 testes) e `pnpm typecheck`.
+- **#162 (PR A) publicado como rascunho, `full-ci`, na fila depois do #160.** As sobras podman/npm (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`) ficam juntas, depois que o 4b.9 entrar, num commit pequeno do PR B (ou de um PR C, se o B já tiver saído). Combinado com o Chefe.

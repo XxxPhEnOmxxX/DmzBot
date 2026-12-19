@@ -26,11 +26,16 @@ afterPack: ./scripts/after-pack.mjs
 files:
   - electron/**
   - "!electron/**/*.test.*"
+  - shared/app-link.mjs
+  - shared/cloud-operation.mjs
   - shared/data-dir-lease.mjs
   - shared/device-link-protocol.mjs
   - shared/egress-addresses.mjs
+  - shared/onboarding-record.mjs
+  - shared/server-address.mjs
   - shared/server-origin.mjs
   - shared/skill-folder-plan.mjs
+  - shared/tailnet.mjs
   - "!electron/resources/speech-helper"
   - "!electron/resources/speech-helper.swift"
   - "!electron/resources/speech-helper-Info.plist"

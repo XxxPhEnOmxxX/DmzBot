@@ -23,7 +23,14 @@ export const routeMatches = (entry: RouteEntry, path: string): boolean => TABLE.
 /** The entry that rules a request, or null when the table does not know it.
  * Security: a handler may decode its path (`/api/skill-burgers/x%2Fruns` is `x/runs` to it), so the table reads an encoded
  * slash as the slash it will become, and a `%2F` cannot make one segment out of what the handler splits in two. */
-export const findRoute = (method: string, path: string): RouteEntry | null => TABLE.find(method, path.replace(/%2f/gi, "/"));
+export function findRoute(method: string, path: string): RouteEntry | null {
+  const written = TABLE.find(method, path);
+  // The path as written names no route: an encoded slash never makes one out of segments the line does not join.
+  if (!written || !/%2f/i.test(path)) return written;
+  // Where it does, the line of the path the handler will read (the encoded slash decoded) is the one that counts; a decoded
+  // path no line declares leaves the line as written, which the handler answers as the unknown name it is.
+  return TABLE.find(method, path.replace(/%2f/gi, "/")) ?? written;
+}
 
 const needed = (rule: RouteRule): readonly Permission[] | null =>
   rule === "public" || rule === "account" || rule === "base" || rule === "turn" || rule === "off" ? null : Array.isArray(rule) ? rule : [rule as Permission];

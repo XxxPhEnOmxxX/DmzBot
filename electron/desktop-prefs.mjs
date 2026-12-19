@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import nativeText from "./native-text.cjs";
-import { onboardingHints } from "./onboarding-record.mjs";
+import { onboardingHints } from "../shared/onboarding-record.mjs";
 import { DEFAULT_TALK_KEY, isTalkKey } from "./talk-keys.mjs";
 import { accountFullName } from "./system-name.mjs";
 

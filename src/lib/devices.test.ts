@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../types/desktop-bridge";
 import type { CompanionState, PhoneDevice } from "./companion-types";
 import { vpsServerId, type BotComputerRow } from "../../shared/bot-computers";
 import { withBots } from "./device-bots";
