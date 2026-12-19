@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
-import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { APP_REPOSITORY, appVersion } from "@/lib/app-links";
@@ -8,14 +7,12 @@ import { announcementConditions, announcementPlan, announcementPlatform, announc
   reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, dismissNotice, launchNotice, markLaunchNotice, nextNotice, noticeSeen, SIMPLE_MODE_NOTICE, STAR_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
-import { rememberNoticeSeen } from "@/lib/announcement-history";
+import { ANNOUNCEMENT_NOTICE, dismissNotice, launchNotice, markLaunchNotice, nextNotice, noticeSeen, SIMPLE_MODE_NOTICE, STAR_NOTICE, usedBefore } from "@/lib/notices";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { useAdvancedBackDue, useNewLookDue } from "@/lib/new-look";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { promotionsEnabled } from "@/lib/feature-flags";
 import { useSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
-import { reportWhatsNew, serverSetupHere, whatsNewCarousel, type WhatsNewAction, type WhatsNewSlide } from "@/lib/whats-new";
 import { welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { useUpdaterState } from "@/lib/updater";
@@ -27,7 +24,6 @@ import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { useDmzBotWelcomeDue } from "./DmzBotWelcome";
 import { NewLookNotice, reportNewLook } from "./NewLookNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
-import { WhatsNewPopup } from "./whats-new/WhatsNewPopup";
 
 function StarCard({ onDismiss }: { onDismiss: () => void }) {
   return <NoticeCard titleId="github-star-title" notice="github-star" icon={Star} title={t("star.title")} onDismiss={onDismiss}>
@@ -77,15 +73,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   }, []);
   const record = config?.onboarding;
   const branded = brandStatus().source === "file";
-  // What's new, once per person on every page but a branded build's and another place's page in the desktop's window (it
-  // would count as seen for this desktop, whose own page has slides that page lacks). Its last slide is the notice of the
-  // bots together, for whom that notice is due and was never drawn; closed before that slide, the corner notice shows it on
-  // a later launch.
-  const whatsNewSeen = noticeSeen(record, WHATS_NEW_NOTICE) || Boolean(desktopState?.seen.includes(WHATS_NEW_NOTICE));
-  const whatsNewHere = !branded && !whatsNewSeen && (local || !window.ogb);
-  useEffect(() => {
-    if (whatsNewSeen && desktopState && !desktopState.seen.includes(WHATS_NEW_NOTICE)) void desktop?.seen(WHATS_NEW_NOTICE).catch(() => {});
-  }, [whatsNewSeen, desktopState]);
   // Every page with the app's chrome, desktop or Cloud, new install or not: once per browser, as the mode is. With Simple
   // the only mode, its place goes to the word about the new look, only where Advanced was on; a browser put back on
   // Advanced gets the word that it is back there instead.
@@ -93,22 +80,14 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const advancedBack = backDue && advanced;
   const simpleDue = SIMPLE_ONLY ? newLookDue : advancedBack || !promptSeen;
   const simpleBlocked = useOtherDialogOpen(simpleDue) || liveCall;
-  const whatsNewState = !whatsNewHere ? "none" : whatsNewCarousel({ server: serverSetupHere(local && !remote) });
-  const whatsNew = typeof whatsNewState === "object" ? whatsNewState : null;
-  const whatsNewOwed = whatsNewState !== "none";
-  const whatsNewBlocked = useOtherDialogOpen(whatsNewOwed, true) || liveCall;
 
   const waits = useStoreSelector((s) => cornerPopupWaits(s, updater, { quiet, idle: true, viewer, duringFirstChat: true }));
-  // Promotions never land on a new install's first chat: they wait for its first reply, and the full-screen What's new popup
+  // Promotions never land on a new install's first chat: they wait for its first reply, and the Simple mode popup
   // also for a launch after the one whose welcome just finished. Account and billing notices keep their own rules.
   // Unknown (null) until the bots have loaded, so nothing lower in the queue flashes up before them.
   // DmzBot's first-launch card goes first: the popup waits while it is due, and skips a launch the card used.
   const afterWelcome = welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" || firstChat;
   const dmzBotFirst = dmzBot.due;
-  // What's new: once some bot has answered, the launch a new install's welcome finished in included. Never in the launch
-  // DmzBot's card took, over a first run's own screens or another dialog, during a live call or a move.
-  const whatsNewNow = !whatsNewOwed || firstChat === true || launchDialogShown() === "dmzbot" ? false
-    : !viewer || organization === null || (desktop && !desktopState) || firstChat === null || dmzBotFirst || whatsNewBlocked ? null : true;
   // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
@@ -129,8 +108,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
   // A first chat's quiet is interrupted by nothing.
   const notice = waits || firstChatQuietNow ? null
-    : localDesktop || whatsNewOwed || simpleDue || announcementNow !== false ? nextNotice({
-    [WHATS_NEW_NOTICE]: whatsNewNow,
+    : localDesktop || simpleDue || announcementNow !== false ? nextNotice({
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
     [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
     [ANNOUNCEMENT_NOTICE]: announcementNow,
@@ -142,7 +120,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     if (!shownKey || !notice) return;
     markLaunchNotice(notice);
     // The popups own this launch: DmzBot's first-launch card waits for a later one.
-    if (shownKey === SIMPLE_MODE_NOTICE || shownKey === WHATS_NEW_NOTICE) markLaunchDialog("notices");
+    if (shownKey === SIMPLE_MODE_NOTICE) markLaunchDialog("notices");
     if (shownKey === SIMPLE_MODE_NOTICE && !simpleShown) {
       setSimpleShown(true);
       if (SIMPLE_ONLY || advancedBack) reportNewLook("shown", advancedBack);
@@ -164,18 +142,8 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   if (toast) return <NoticeToast text={toast} onDone={() => setToast(null)} />;
   if (!notice) return null;
 
-  const writer = { desktop, saved: (config: ConfigStatus) => dispatch({ type: "configStatus", config }) };
-
   if (notice === SIMPLE_MODE_NOTICE) {
     return SIMPLE_ONLY || advancedBack ? <NewLookNotice onClose={close} back={advancedBack} /> : <SimpleModePrompt onClose={close} />;
-  }
-
-  if (notice === WHATS_NEW_NOTICE && whatsNew) {
-    const report = (action: WhatsNewAction, slide: WhatsNewSlide) => {
-      reportWhatsNew(action, slide);
-    };
-    const done = () => { close(); rememberNoticeSeen(WHATS_NEW_NOTICE, record, writer, WHATS_NEW_COVERS); };
-    return <WhatsNewPopup view={whatsNew} report={report} onDone={done} />;
   }
 
   if (notice === ANNOUNCEMENT_NOTICE && announcement) {

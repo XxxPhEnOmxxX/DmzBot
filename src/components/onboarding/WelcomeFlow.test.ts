@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { introStaged, stageIntro } from "@/lib/default-bot";
 import { setLocale } from "@/lib/i18n";
-import { WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { EMPTY_ONBOARDING, MET_CHIEF_HINT, WELCOME_VERSION } from "@/lib/onboarding";
 import type { InstanceInfo } from "@/state/store";
 
@@ -38,7 +37,6 @@ const notInstalledOpenCode = { ...freeOpenCode, snapshot: { state: "unavailable"
 const signIn = (): InstanceInfo => ({ ...claude(false), snapshot: { state: "available", authenticated: false }, authentication: { method: "paste-code" } } as InstanceInfo);
 const maus = { id: "maus", threadId: "t", name: "DmzBot", title: "", description: "", notifications: true, color: "chrome", unread: false,
   modelSelection: { instanceId: "claude", model: "m" }, messages: [], defaultBot: {}, chiefOfStaff: true };
-const whatsNew = [WHATS_NEW_NOTICE, ...WHATS_NEW_COVERS];
 
 let host: HTMLDivElement, root: Root;
 const text = () => host.textContent ?? "";
@@ -91,7 +89,7 @@ describe("a new install with an AI working", () => {
     expect(f.checks, "nothing is sent to the AI").toEqual([]);
     expect(completed()).toEqual([{ reason: "completed", at: "chat", replay: false }]);
     await act(async () => {});
-    expect(saved()).toEqual([{ onboarding: expect.objectContaining({ version: WELCOME_VERSION, hintsSeen: [MET_CHIEF_HINT, ...whatsNew] }) }]);
+    expect(saved()).toEqual([{ onboarding: expect.objectContaining({ version: WELCOME_VERSION, hintsSeen: [MET_CHIEF_HINT] }) }]);
   });
 
   it("makes DmzBot the Chief where there is none, and puts it back in the sidebar", async () => {
@@ -123,35 +121,6 @@ describe("a new install with an AI working", () => {
       expect(f.onDone).toHaveBeenCalledExactlyOnceWith(null);
       expect(f.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
     }
-  });
-});
-
-describe("What's new", () => {
-  it("counts as seen for someone new, here, in this browser and on this desktop: the first reply is theirs", async () => {
-    const seen = vi.fn(async (_id: string) => {});
-    vi.stubGlobal("ogb", { remoteClient: { active: false }, desktopNotices: { seen } });
-    await show();
-    await act(async () => {});
-    expect(saved()[0].onboarding.hintsSeen).toEqual([MET_CHIEF_HINT, ...whatsNew]);
-    expect(whatsNew.map((id) => localStorage.getItem(id))).toEqual(whatsNew.map(() => "1"));
-    expect(seen.mock.calls.map(([id]) => id)).toEqual(whatsNew);
-  });
-
-  it("stays for someone who used an earlier version: a welcome finished before, or a reply had already", async () => {
-    f.state = { ...f.state, config: { onboarding: { ...EMPTY_ONBOARDING, completedAt: "2026-09-01T00:00:00.000Z", version: WELCOME_VERSION - 1 } } };
-    await show();
-    await act(async () => {});
-    expect(saved()[0].onboarding.hintsSeen).toEqual([MET_CHIEF_HINT]);
-    expect(localStorage.getItem(WHATS_NEW_NOTICE)).toBeNull();
-
-    f.api.mockClear();
-    f.state = { ...f.state, config: { onboarding: EMPTY_ONBOARDING }, bots: [{ ...maus, tasks: [{ threadId: "t", title: "", createdAt: 1, usage: { turns: 2 } }] }] };
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await show();
-    await act(async () => {});
-    expect(saved()[0].onboarding.hintsSeen).toEqual([MET_CHIEF_HINT]);
-    expect(localStorage.getItem(WHATS_NEW_NOTICE)).toBeNull();
   });
 });
 
