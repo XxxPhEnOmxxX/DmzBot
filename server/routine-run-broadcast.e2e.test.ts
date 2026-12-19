@@ -58,7 +58,7 @@ posixOnly("a routine run's task on the event stream", () => {
       env: {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
-        HOME: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server", DMZ_PORT: String(PORT), DMZ_WEBHOOK_PORT: String(PORT + 1),
+        HOME: home, ...serverModeEnvironment(process.env), DMZ_PORT: String(PORT), DMZ_WEBHOOK_PORT: String(PORT + 1),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

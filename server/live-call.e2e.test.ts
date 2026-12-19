@@ -144,8 +144,7 @@ function liveCalls() {
         DMZ_OPENAI_LIVE_KEY: LIVE_KEY,
         DMZ_FISH_LIVE_URL: `http://127.0.0.1:${fishAddress.port}`,
         DMZ_FISH_AUDIO_API_KEY: "fixture-fish-key",
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      },
+        ...serverModeEnvironment(process.env) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk) => (output += chunk));
@@ -756,8 +755,7 @@ posixOnly("Live calls for everyone, with the person's own OpenAI key", () => {
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir,
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         DMZ_OPENAI_LIVE_URL: live.url,
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      },
+        ...serverModeEnvironment(process.env) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk) => (output += chunk));

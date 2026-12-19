@@ -39,8 +39,7 @@ pnpm exec vitest run src/components/published-apps src/lib/published-links.test.
 
 `src/components/published-apps/preview.security.test.ts` holds the frame's sandbox (`allow-scripts allow-same-origin allow-forms allow-popups`, a
 card's picture only the first two), that the app's own origin and anything but a plain web address is never framed,
-that the preview registers no message listener and passes nothing into the frame, and that the desktop window keeps
-its preload out of frames.
+that the preview registers no message listener and passes nothing into the frame.
 
 ## Renderer and server, end to end
 
@@ -65,5 +64,4 @@ stand-in (`server/testing/fake-netlify.ts`), which the launcher lets cross only 
 `DMZ_PUBLISHED_APPS_REAL_SITES="https://one.netlify.app https://two.netlify.app"` also frames those public sites from a
 link in a message, read-only.
 
-Not proven here: a real Netlify account, the desktop app's own window (the Electron rules are asserted from source),
-and a Team Cloud in the renderer.
+Not proven here: a real Netlify account and a Team Cloud in the renderer.

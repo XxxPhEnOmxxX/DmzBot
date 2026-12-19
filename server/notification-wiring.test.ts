@@ -70,8 +70,7 @@ posixOnly("routine failure notification wiring", () => {
       DMZ_PORT: String(PORT),
       DMZ_WEBHOOK_PORT: String(WEBHOOK_PORT),
       ...serverModeEnvironment(process.env),
-      DMZ_MODE: "server",
-    };
+      };
     if (process.env.PATH) env.PATH = process.env.PATH;
     if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
 

@@ -509,7 +509,7 @@ describe("POST /api/bots/:id/messages with widgetAction", () => {
     expect(sent()).toEqual([]);
     state.serverAnswer = "refused";
     const refused = await post(press);
-    expect(refused).toMatchObject({ status: 403, body: { errorKey: "serverError.chat.ownerOrAdmin" } });
+    expect(refused).toMatchObject({ status: 403, body: { errorKey: "serverError.chat.notAllowed" } });
     // A card that is another person's says so, in place of naming the owner or an admin, who may not press it either.
     state.serverAnswer = "someone-elses";
     expect(await post(press)).toMatchObject({ status: 403, body: { errorKey: "serverError.chat.someoneElsesCard" } });

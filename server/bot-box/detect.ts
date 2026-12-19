@@ -41,11 +41,10 @@ export function serverImage(env: Record<string, string | undefined>): boolean {
   return env[SERVER_IMAGE_ENV] === "1" || env.DMZ_IMAGE === "server";
 }
 
-/** A container Podman runs: Podman says `container=podman` in every container, and the Podman installer's unit sets
- * DMZ_PODMAN_SERVICE (deploy/podman/install.sh). The server image does not try the box there by itself: its self-check
+/** A container Podman runs: Podman says `container=podman` in every container. The server image does not try the box there by itself: its self-check
  * and its profiles are proven under Docker's settings only. DMZ_BOT_BOX=1 or `required` still turn it on. */
 export function podmanContainer(env: Record<string, string | undefined>): boolean {
-  return env.container === "podman" || Boolean(env.DMZ_PODMAN_SERVICE);
+  return env.container === "podman";
 }
 
 /** `DMZ_BOT_BOX`: unset (Cloud homes on, the server image tries, others off), 0/off, 1/on/bwrap, required. */

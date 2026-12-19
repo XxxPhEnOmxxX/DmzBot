@@ -4,22 +4,22 @@ description: Use a Docker desktop on your Linux server as a bot’s computer, wi
 icon: Server
 ---
 
-Use this guide when DmzBot already runs on your computer and you want a bot to
-control a desktop container on a server you own. The agent and its Google, Claude
-or other engine sign-in stay on the computer running DmzBot; Docker commands and
-the managed desktop container run on the VPS over SSH.
+Use this guide when a DmzBot server already runs and you want a bot to
+control a desktop container on another server you own. The agent and its Google,
+Claude or other engine sign-in stay on the server running DmzBot; Docker commands
+and the managed desktop container run on the VPS over SSH.
 
 To move the **whole DmzBot server**, including its agent processes and chats, to
-a VPS instead, follow [Deploy on a VPS](/docs/self-hosting/deploy-vps). Pairing a
-phone or adding a remote DmzBot server does not select this computer backend.
+a VPS instead, follow [Deploy on a VPS](/docs/self-hosting/deploy-vps). Installing
+DmzBot on a VPS does not select this computer backend.
 
 ## Prepare the connection
 
-You need the Docker **client** on the computer running DmzBot, a Docker daemon on
+You need the Docker **client** on the server running DmzBot, a Docker daemon on
 an **x86_64 Linux** VPS, and an SSH user that can run Docker without `sudo`.
 Podman and a Windows Docker host do not replace this VPS backend.
 
-1. Add an alias such as `my-vps` to that computer’s `~/.ssh/config`.
+1. Add an alias such as `my-vps` to that server's `~/.ssh/config`, for the account that runs DmzBot.
 2. Connect manually once to verify the host key, then check Docker over SSH:
 
    ```sh
@@ -34,7 +34,7 @@ Docker access is root-equivalent on that server. Use a dedicated VPS, keep its
 inbound firewall limited to SSH, and verify the host key yourself. DmzBot never
 auto-accepts it. See the [detailed SSH setup and security notes](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/docs/byo-vps.md).
 
-### A computer on your Tailscale network
+### A machine on your Tailscale network
 
 The server can be any x86_64 Linux machine with Docker that you reach over SSH,
 including a home server on your Tailscale network. Install Docker and Tailscale
@@ -89,11 +89,9 @@ command that removes it once the server is back.
 
 ## Workaround when the selector is missing
 
-1. Fully quit the desktop app, including its background process, or stop the
-   headless DmzBot service. Closing a window alone may leave it running. Do this
-   on the computer **hosting** DmzBot, not on a paired phone or desktop client.
-2. Back up `config.json` and `bots.json` in that host’s application data directory
-   (normally `~/.dmzbot`; a custom data directory takes precedence).
+1. Stop the DmzBot service on the server **hosting** DmzBot.
+2. Back up `config.json` and `bots.json` in that server’s data folder
+   (normally `~/.dmzbot`, `/data/.dmzbot` in the image; a custom data directory takes precedence).
 3. If the default alias was not saved through App Settings, merge this fragment
    into `config.json`, preserving every other setting:
 
@@ -136,12 +134,12 @@ configured VPS even when this Auto permission is off.
 
 ## Check the result
 
-- Run `ssh my-vps true` and `docker -H ssh://my-vps info` from the host running
+- Run `ssh my-vps true` and `docker -H ssh://my-vps info` from the server running
   DmzBot. A prompt or permission error must be fixed before the app can connect.
 - First provisioning builds the pinned desktop image on the VPS and may take
   several minutes. Read the Screen panel’s status for the exact failing step.
 - The container publishes no public ports and has no host mounts. **Take control**
-  uses a temporary SSH tunnel to a loopback port on the DmzBot host.
+  uses a temporary SSH tunnel to a loopback port on the DmzBot server.
 - Sleeping the container preserves its filesystem; removing or replacing it does
   not. Copy important results out before removal or an image upgrade. The VPS
   itself is never stopped by DmzBot.

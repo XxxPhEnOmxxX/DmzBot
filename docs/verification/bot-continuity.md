@@ -29,8 +29,8 @@ real model picker, saves a screenshot, changes models, checks server
 persistence, and sends a message through the composer.
 
 A pick in a thread changes only that thread, and the next new thread starts on
-it; the bot's own model, used by groups, changes from its settings. The desktop
-model-switch recipe uses the real picker and private approval channel against
+it; the bot's own model, used by groups, changes from its settings. The
+model-switch recipe uses the real picker and the approval channel against
 offline providers. It checks Cancel, the 390px confirmation layout, and
 switching a Custom Codex thread to Claude with Ask in one confirmed operation
 without changing the bot or another existing Custom thread. HTTP cannot bypass
@@ -61,7 +61,7 @@ reopens the picker, and checks that the selected local model is visible again.
 
 After a Discord report that Claude could no longer be selected, the picker was
 checked in the headless renderer (`control-dmz ui launch`, a Vite preview and
-a headless browser on a disposable fixture; no Electron, no real account):
+a headless browser on a disposable fixture; no real account):
 
 ```sh
 FAKE_CLAUDE_AUTH=out node --experimental-strip-types scripts/control-dmz.ts ui launch --mode not-logged-in
@@ -88,10 +88,8 @@ with Claude's own "Not logged in" frame. Pepper is on that Claude.
 - The browser console had no errors.
 
 This proves the renderer and the fixture server's instance catalog. It does
-not prove a real Claude Code sign-in, a real Ollama or LM Studio server, or
-the Electron shell, and it is not a production qualification. The Electron
-picker smoke's assertions were updated for these rules but were not run for
-this change.
+not prove a real Claude Code sign-in, a real Ollama or LM Studio server, and
+it is not a production qualification.
 
 ![Pepper's signed-out Claude in the picker](evidence/model-picker-signed-out/signed-out.png)
 

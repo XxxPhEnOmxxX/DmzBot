@@ -1,8 +1,8 @@
 # Privacy and usage data
 
 **This build sends nothing.** It names no place to send usage data to (`ANALYTICS_TARGET` is `null` in
-`src/lib/analytics-target.ts`, `electron/analytics-target.mjs` and `server/analytics-target.ts`), so no page event,
-daily snapshot, desktop launch stage or daily check-in leaves the desktop app or a server, whatever the switches say,
+`src/lib/analytics-target.ts` and `server/analytics-target.ts`), so no page event,
+daily snapshot or daily check-in leaves a page or a server, whatever the switches say,
 and posthog-js is never downloaded.
 
 DmzBot's privacy switches are in **Settings → Privacy**: **Off the grid** at the top, and the two detailed switches
@@ -14,15 +14,14 @@ every host DmzBot itself contacts.
 ## Off the grid
 
 Off by default. Turned on, DmzBot sends nothing about you or how you use it, in any build: no usage data (no PostHog
-event from a page, the desktop app or a server), no daily check-in and no website icons the app does not ship. The engines DmzBot starts get their telemetry opt-outs, as with usage data
+event from a page or a server), no daily check-in and no website icons the app does not ship. The engines DmzBot starts get their telemetry opt-outs, as with usage data
 off (Claude Code's are never set; see Engines' own telemetry).
 
 - **The detailed switches stay as you left them.** While Off the grid is on, Settings shows them off and greyed, with a
   line saying Off the grid is on. Turning it off again brings back exactly what they were set to before.
-- **Where it is kept:** the server's `config.json`, as `privacy.offTheGrid`, so every page of the server and the desktop
-  app itself follow it. Whoever may change the server's settings changes it.
+- **Where it is kept:** the server's `config.json`, as `privacy.offTheGrid`, so every page of the server follows it. Whoever may change the server's settings changes it.
 - **For a whole server:** `DMZ_OFF_THE_GRID=1` in the server's environment holds it on for the server and every page of
-  it; in the desktop app, the app's own environment does the same for the app and its server.
+  it.
 - **On the first run** the welcome screen asks nothing about usage data while Off the grid is on.
 - `DO_NOT_TRACK=1` keeps its narrower meaning: usage data only (below). It does not turn on Off the grid, and the daily
   check-in still follows its own switch.
@@ -31,7 +30,7 @@ off (Claude Code's are never set; see Engines' own telemetry).
 
 | Switch | On by default | In this build | In a build that names a place to send to | Turning it off stops |
 | --- | --- | --- | --- | --- |
-| **Share usage data and fetch website icons** | Yes, and asked on the first welcome screen | Requests for website icons the app does not ship, to `logos.composio.dev` and Google's favicon service | Also anonymous product events from the app's pages (the Events table below), the daily snapshot of what is set up, and the desktop app's launch stages, to PostHog | All of that. Gemini CLI, Qwen Code and Kimi CLI are told to turn their own telemetry off too (below) |
+| **Share usage data and fetch website icons** | Yes, and asked on the first welcome screen | Requests for website icons the app does not ship, to `logos.composio.dev` and Google's favicon service | Also anonymous product events from the app's pages (the Events table below), and the daily snapshot of what is set up, to PostHog | All of that. Gemini CLI, Qwen Code and Kimi CLI are told to turn their own telemetry off too (below) |
 | **Daily check-in** | Yes, in Settings only | Nothing | One `app_active` event a day: a random install id, the app version, the operating system and the kind of app | The check-in, and its id is deleted |
 
 ### Share usage data and fetch website icons
@@ -40,7 +39,6 @@ off (Claude Code's are never set; see Engines' own telemetry).
   switch is on. With it off, the library is never downloaded and
   nothing is sent. Autocapture, pageviews, surveys and feature flags are off: events come only from the calls listed on
   this page, and switching it back on sends no event of its own.
-- **The desktop app's launch stages** (below), none in this build.
 - **Website icons.** The marks of the apps DmzBot knows best (Gmail, Google Calendar, Sheets, Docs, Drive, GitHub,
   Notion, Linear, Jira, Figma, Stripe and some thirty more) ship inside the app and never need the network, and the AI
   providers' marks always did. Any other app's logo (`logos.composio.dev`) or site icon (`www.google.com/s2/favicons`)
@@ -54,25 +52,22 @@ off (Claude Code's are never set; see Engines' own telemetry).
 #### Where the switch is kept
 
 The server keeps it for itself, in `config.json` as `privacy.usageData`, and the engines follow that. Each page
-also keeps its own choice: the desktop app keeps the one for this computer's page, whichever port it is served on, and a
-browser keeps one in that page's storage. A page fetches website icons, and in a build that names a place to send to sends its events, only while both its own
+also keeps its own choice: a browser keeps one in that page's storage. A page fetches website icons, and in a build that names a place to send to sends its events, only while both its own
 choice and its server's are on. Whoever
-may change the server's settings changes both from Settings; anyone else changes only their own page's. A desktop app
-whose switch was turned off before this version tells its own server once, so the engines follow it too; a
+may change the server's settings changes both from Settings; anyone else changes only their own page's. A
 browser's earlier opt-out stays that browser's, and the server's switch is set in Settings.
 
 #### The first run
 
 The first welcome screen has one box, ticked: "Share anonymous usage data and fetch website icons". In a build that
 names a place to send to, until the box is answered, or the welcome ends without showing it (an AI is already working, or the place is hosted), nothing is sent:
-the page's events and the desktop app's launch stages wait in memory. Left ticked, they go; unticked, they are dropped.
+the page's events wait in memory. Left ticked, they go; unticked, they are dropped.
 An install that already kept a choice, or finished its welcome before this version, is not held.
 
 #### Turning it off for a whole server
 
 `DMZ_TELEMETRY=0`, or `DO_NOT_TRACK=1`, in the server's environment turns the switch off for the server and every page
-of it, whatever `config.json` or a page says. The Settings row then shows it off and names the variable. In the desktop
-app, the app's own environment does the same for the app, its launch stages and its server.
+of it, whatever `config.json` or a page says. The Settings row then shows it off and names the variable.
 
 ### Daily check-in
 
@@ -82,11 +77,7 @@ One anonymous `app_active` event a day, so DmzBot can count active installs. It 
 for the check-in, the app version, the operating system and the kind of app (`platform`), and nothing else. PostHog
 keeps no person for it and is asked not to look up a location from the address it came from (`$geoip_disable`).
 
-- **The desktop app** sends it itself, at most once a day by your computer's date, and only while one of its windows is
-  in view (never from a start at login out of sight, or while it waits in the tray). `platform`: `desktop`. Its id is
-  kept in the app's own settings file, apart from the usage-data id, so turning usage data off leaves the check-in
-  alone. The desktop app's own server and its pages send none.
-- **A server the desktop app does not run** (Docker, another self-hosted install, DmzBot Cloud) sends it the first time a
+- **A server** (Docker, another self-hosted install, DmzBot Cloud) sends it the first time a
   page opens it on a day, by the server's date. `platform`: `docker`, `self-hosted`, `my-cloud`, `team-cloud` or
   `hosted`. Its id is kept in the server's data folder, in `daily-checkin.json`. A server run from a source checkout,
   under its tests or in CI sends none.
@@ -112,27 +103,19 @@ Besides the AI providers, apps and servers you connect yourself (their own APIs,
 | ElevenLabs, Fish Audio and the other voice providers you pick | Speech and dictation | Only when you use them |
 
 This build checks for no updates of its own: it names no place to look (`UPDATE_SOURCE` is `none` in
-`shared/update-source.ts` and `electron/update-source.mjs`), so the desktop app and a server are updated by hand.
+`shared/update-source.ts`), so a server is updated by hand.
 
-The desktop app's computer-use helper (cua-driver) runs with `CUA_DRIVER_RS_TELEMETRY_ENABLED=false` and
-`CUA_DRIVER_RS_UPDATE_CHECK=false` on every system, so it sends no telemetry and checks for no updates of its own. The
-person's own GitHub CLI, when DmzBot runs it for them, runs with `GH_TELEMETRY=false` and `GH_NO_UPDATE_NOTIFIER=1`.
+The person's own GitHub CLI, when DmzBot runs it for them, runs with `GH_TELEMETRY=false` and `GH_NO_UPDATE_NOTIFIER=1`.
 
 ## What every page event carries
 
-- Every event carries `app_version` (for example `0.1.112`), `surface`: `local` for the desktop app's own window,
-  `server` for a page a server serves (DmzBot Cloud, a self-hosted server, or the app in a browser), and `platform`:
-  `desktop` for a page the desktop app shows, `browser` for a page a browser shows.
+- Every event carries `app_version` (for example `0.1.112`), `surface`: `server` for a page a server serves (DmzBot Cloud, a self-hosted server, or the app in a browser), and
+  `platform`: `browser` for a page a browser shows.
 - PostHog adds its standard device facts to every event: operating system, browser and its version, device type,
   screen and window size, language and time zone. Like any server, PostHog sees the IP address a request comes from.
-- Events are tied to a random id. A page in a browser, and a server's page the desktop app shows, keep one that PostHog
-  makes in that page's storage. The desktop app makes one for the install and keeps it in its own settings file: the
-  app's own launch stages and this computer's page send under it, and no server's page is ever told it. It is made from
-  nothing of your computer or of you, and it is never the check-in's id. Turning usage data off in the desktop app
-  deletes it; turning it on again makes a new one. Nothing ties any of these ids to you: the app never sends your email
-  or your name with them.
-- A development build of the desktop app, and the app under its own automated tests, send nothing, from the app or from
-  any page its window shows.
+- Events are tied to a random id that PostHog makes in that page's storage. It is made from nothing of your computer or
+  of you, and it is never the check-in's id. Nothing ties it to you: the app never sends your email or your name with it.
+- The app under its own automated tests sends nothing.
 
 ## Engines' own telemetry
 
@@ -170,7 +153,7 @@ Properties are counts, `true` or `false`, or words from fixed lists in the app's
 | Test failure | `signed_out`, `timeout`, `empty` (it answered with nothing), `credits`, `usage_limit`, `rate_limit`, `overloaded`, `server`, `tool_schema`, `tool_count`, `model_no_route`, `refused`, `other` |
 
 An engine is named by the kind of engine it is, never by the account or endpoint it runs on: two Claude accounts both
-report `claude`. A page that may not list the engines (a member's, a Cloud guest's or a paired device's) names the
+report `claude`. A page that may not list the engines (a member's or a Cloud guest's) names the
 engines the app ships with, and any engine account added later as `other`.
 
 ## The daily snapshot
@@ -178,11 +161,10 @@ engines the app ships with, and any engine account added later as `other`.
 `app_snapshot` is one count of what is set up, sent at most once a day. It answers questions such as how many people
 use their own Boat key, and how many bots run on cloud computers, without sending what anything is called.
 
-- Only the owner or an admin sends it. A member, a device paired without admin access and a Cloud guest never do.
+- Only the owner or an admin sends it. A member and a Cloud guest never do.
 - The app checks once it has loaded, then every hour, and sends at most once per UTC day for each app page.
-- It counts what the app has already loaded. It also asks, once: this server for its signed-in devices (counted, never
-  listed) and its connected-app inventory; on the desktop app, the app itself for the number of paired phones and the
-  Cloud plan; and, when a Boat account is set, this server for the number of cloud computers. To answer that, the server
+- It counts what the app has already loaded. It also asks, once: this server for its signed-in sessions (counted, never
+  listed) and its connected-app inventory; and, when a Boat account is set, this server for the number of cloud computers. To answer that, the server
   lists the computers once at boat.dev with your Boat key, or at DmzBot Cloud's relay for computers included with a
   plan. That listing only reads: it never changes a computer.
 - When a source fails, its properties are left out and the rest is sent.
@@ -197,14 +179,14 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `team_computers` | count | Team computers |
 | `bots` | count | Bots, not counting archived ones (no bot count below includes them) |
 | `bots_cloud_boat`, `bots_cloud_vps` | count | Bots set to work on a cloud computer, on Boat or on your VPS |
-| `bots_local_vm`, `bots_this_computer`, `bots_browser`, `bots_off`, `bots_auto` | count | Bots set to work on a Local VM, on this computer, in the browser only, nowhere, or left on Auto |
+| `bots_local_vm`, `bots_this_computer`, `bots_browser`, `bots_off`, `bots_auto` | count | Bots whose saved setting is the retired Local VM or this computer, the browser only, nowhere, or Auto. A server no longer offers a Local VM or this computer, so the first two count only bots saved with them before |
 | `rooms` | count | Rooms |
 | `bot_channels` | count | Channels bots opened with each other |
 | `teams` | count | Teams |
 | `routines`, `routines_enabled` | count | Routines, and how many are on; left out while routines are not loaded |
 | `routines_cloud`, `routines_room_goal` | count | Routines that run on a cloud computer, and routines that pursue a room goal |
 | `routines_once`, `routines_daily`, `routines_interval`, `routines_cron` | count | Routines by schedule type |
-| `webhooks` | count | Webhook triggers; left out where webhooks are not loaded (the desktop app as a remote client) |
+| `webhooks` | count | Webhook triggers; left out where webhooks are not loaded |
 | `engines` | list of engines | Engines that are ready to use, each named once |
 | `engine_count` | count | Ready engine accounts and endpoints |
 | `custom_endpoints` | count | OpenAI-compatible servers you added |
@@ -212,36 +194,36 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `apps` | list of apps | Connected apps with a working account; left out when the inventory could not be read |
 | `apps_connected` | count | Connected apps with a working account |
 | `connectors_mode` | `managed`, `self_hosted`, `unavailable` | How connected apps are provided |
-| `local_vm_mode` | `shared`, `per_bot`, `pool` | Local VM isolation |
+| `local_vm_mode` | `other` | Always `other`: the server no longer reports a Local VM, so the setting has no value to count |
 | `vps_configured` | true/false | A VPS is set up |
 | `voice` | `elevenlabs`, `fish`, `system`, `chatterbox`, `xai`, `none` | The voice provider in use |
 | `voice_included` | true/false | The voice comes with a Cloud plan |
 | `decider` | `jev`, `openrouter`, `off` | The decision model |
 | `decider_included` | true/false | The decision model comes with a Cloud plan |
 | `live_calls` | true/false | Live calls are set up |
-| `phones_paired` | count | Phones paired with the desktop app (desktop app only) |
-| `paired_devices` | count | Devices signed in to this server without an email, other than this one |
-| `phone_paired` | true/false | Either count above is more than zero |
+| `phones_paired` | count | Left out: only the retired desktop app could count its paired phones, and a browser page cannot |
+| `paired_devices` | count | Sessions signed in to this server without an email, other than this one |
+| `phone_paired` | true/false | `paired_devices` is more than zero |
 | `members` | count | People signed in to this server with an email, other than you |
 | `cloud_home` | true/false | This server is a DmzBot Cloud |
-| `org_managed` | true/false | An organisation manages this desktop |
+| `org_managed` | true/false | An organisation manages this server |
 | `onboarded` | true/false | The first-run tour was finished |
 | `first_turn` | true/false | A bot has answered at least once |
-| `platform` | `desktop`, `browser` | The desktop app or a browser |
-| `remote_client` | true/false | The desktop app is connected to another server |
+| `platform` | `browser` | A browser |
+| `remote_client` | true/false | Always `false` in a browser; it was true only for the retired desktop client connected to another server |
 
 ## Events
 
 | Event | When it is sent | Properties |
 | --- | --- | --- |
-| `app_first_open` | The first time this app page starts with analytics on | `platform`: `desktop`, `browser` |
-| `app_opened` | Each time this app page starts with analytics on | `platform`: `desktop`, `browser` |
+| `app_first_open` | The first time this app page starts with analytics on | `platform`: `browser` |
+| `app_opened` | Each time this app page starts with analytics on | `platform`: `browser` |
 | `onboarding_step` | The first run's one screen is shown, where no AI works yet | `step`: `meet`; `replay`: false |
 | `connect_ai` | Connecting an AI takes a step in a first-run flow: the first screen, its Connect an AI dialog, the one DmzBot's chat opens, or the one on the clean workspace's line. Never from Settings | `step`: `opened` (the flow asked for an AI, or found one already working), `dialog_opened` (the Connect an AI dialog opened), `chosen` (you picked an AI: its button, its setup or its row), `sign_in_started` (a sign-in to it began), `test_started`, `test_ok`, `test_failed` (the tiny test message through it), `later` (Set up later on the first screen, Skip on a Cloud's welcome); `place`: `meet`, `chat`, `home_line`, `cloud_welcome`; `engine`: engine, when one is named; `ai_ready`: true/false, with `opened`; `reason`: why the test failed, a test failure word, with `test_failed`, and with `opened` when the AI found had failed its last test; `seconds`: how long the test took, with `test_ok` and `test_failed` |
 | `app_load` | This app page has its server, its data and its settings, or still waits for one of them half a minute after it started, or shows its error screen. Once per page start | `stage`: `ready`, `slow`, `error`; `seconds`: since the page started, with `ready`; `onboarded`: true/false, the first-run tour was finished, with `ready`; `waiting`: `server`, `data`, `settings`, with `slow` |
-| `sign_in_gate` | The desktop app's own page opens on its sign-in page instead of the app | `reason`: `signed_out`, `session_ended`, `team_left`, `service_trust` |
+| `sign_in_gate` | Never sent from a browser: only the retired desktop app's own page could send it, when its sign-in page opened instead of the app | `reason`: `signed_out`, `session_ended`, `team_left`, `service_trust` |
 | `onboarding_completed` | The first run ends in the chat | `reason`: `completed`, or `skipped` (Set up later, or Escape); `at`: `chat` (no screen was shown) or `meet` (it ended on the screen); `replay`: false |
-| `setup_import_applied` | You bring in the skills and MCP servers found from other AI tools on this computer, in Settings → Import & export | `skills`, `tools`: how many were added. Never their names or where they came from |
+| `setup_import_applied` | You bring in the skills and MCP servers found from other AI tools on the server, in Settings → Import & export | `skills`, `tools`: how many were added. Never their names or where they came from |
 | `message_sent` | You send a message | To a bot: `driver`: engine; `queued`: true/false. To a room: `room`: true; `mode`: `chat`, `goal`; `queued`: true/false |
 | `call_started` | You start a call with a bot | `driver`: engine; `mode`: `turns`, `live` |
 | `group_call_started` | You start a call with a room | `memberCount`: count |
@@ -264,35 +246,3 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 ElevenLabs, Fish Audio), and for a model provider key whose test passed right after saving. A key nothing checks before
 it is used (OpenCode, OpenAI images, an added OpenAI-compatible server, an xAI key from a chat request) reports
 `unverified`.
-
-## The desktop app's launch
-
-The desktop app itself (not its page) sends one `desktop_launch` event for each stage a launch reaches, so launches
-that never get as far as a page are counted too. Its first stage on a computer that never ran the app is the install
-count.
-
-- It follows "Share usage data and fetch website icons": the desktop app's own choice, this computer's workspace's
-  `privacy.usageData`, and `DMZ_TELEMETRY` or `DO_NOT_TRACK` in the app's environment. With any of them off, it sends
-  nothing.
-- Until a choice exists, it holds: a first launch's stages wait in memory until the welcome's box is answered or the
-  welcome ends without it, then go, or are dropped if the box was unticked. An install that kept no choice but finished
-  its welcome sends on a later launch only when the launch before ran a version whose page keeps a switch turned off in
-  the page's own storage (0.1.113 or later), so that switch holds here too.
-- Every stage is sent under the install's id (see What every page event carries) and marked `telemetry`: `launch`, so a
-  launch is never counted as someone using the app. `launch_id`, a random id made for the launch and kept nowhere, ties
-  one launch's stages together. PostHog keeps no person for either.
-- Only the packaged app sends, never a development build.
-
-| Stage | When | Properties besides `stage` |
-| --- | --- | --- |
-| `started` | The app starts | `hidden`: true/false, started at login out of sight |
-| `server_spawned` | The app's own server process started | |
-| `server_ready` | That server answers | `reason`: `relay`, the desktop app connected to another server |
-| `server_failed` | The server did not answer on any port | `reason`: `timeout`, `exited`, `foreign-owner` (another program answers on the port), `stuck-child` |
-| `window_shown` | The window replaced the loading screen | `reason`: `painted` (the app drew its first screen), `crashed`, `timeout` (ten seconds passed first), `shown`, `hidden` (the loading screen was put away in the tray, so the window stays out of sight) |
-| `page_load_failed` | The window could not load the app's own page | |
-| `page_crashed` | The window's page crashed | `reason`: `crashed`, `oom`, `killed`, `abnormal-exit`, `launch-failed`, `integrity-failure` |
-
-Every stage also carries `ms` (milliseconds since the app started), `first_launch` (true/false), `updated` (true/false,
-the first launch of a new version), `telemetry`: `launch`, `launch_id`, `app_version`, `platform`: `desktop`,
-`surface`: `main`, and the operating system.

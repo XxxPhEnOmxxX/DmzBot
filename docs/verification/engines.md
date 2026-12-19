@@ -47,7 +47,7 @@ prove real OAuth login or native Windows execution.
 
 - Doctor proves server/engine readiness, not authentication against a real
   provider.
-- Model-picker rendering is Electron UI and remains outside this first map.
+- Model-picker rendering is browser UI and remains outside this first map.
 
 ## OMP (Oh My Pi)
 
@@ -189,7 +189,7 @@ of the key from shell environments and command arguments. Renderer tests
 check that both forms start empty (the official URL is only a placeholder;
 an empty Codex URL saves OpenAI), send a typed model, and save a custom
 gateway URL. Discovery tests check that the key never goes to a plain-HTTP
-host off this computer.
+host that is not loopback.
 
 These fixtures do not prove a real gateway's Responses or Messages protocol,
 streaming, tool execution, TLS, DNS, or account authentication. Verify those

@@ -50,7 +50,7 @@ jobs:
         # of the mode (Q235, E7), never its start line.
         run: |
           set -euo pipefail
-          docker run -d --name dmz -e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test \
+          docker run -d --name dmz -e DMZ_PUBLIC_URL=https://dmz.example.test \
             -e DMZ_TUNNEL_SOCKET=/run/dmzbot/http.sock --tmpfs /run/dmzbot:mode=1777,size=1m dmzbot:ci
           # The check runs every 30 s, the first 30 s after the start.
           for i in $(seq 1 60); do
@@ -106,7 +106,7 @@ jobs:
           fi
           echo "unreachable on $ip: loopback-only holds"
       - name: Run the tenant stack (server + Caddy) in server mode, as a stranger sees it
-        # deploy/docker-compose.yml is the product here, in server mode (DMZ_MODE=server), where pairing is off. Through
+        # deploy/docker-compose.yml is the product here, in server mode, where pairing is off. Through
         # TLS, prove what someone without a session gets: the descriptor, a health probe that says only ok, the owner's
         # setup page, 401 or 403 from the API, HTTP redirected to HTTPS, and hooks reachable. A real session (password
         # after the owner's link), authenticated SSE and the __Host- cookie are the VM e2e's (2026-12-12-09, E6, Q319).
@@ -179,14 +179,14 @@ jobs:
           engines() { docker exec "$1" curl -sf http://127.0.0.1:8799/api/health/engines; }
 
           # A stock host, the image as published: the server starts as before, the box is off, and the log says why.
-          docker run -d --name dmz-stock -e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test dmzbot:ci >/dev/null
+          docker run -d --name dmz-stock -e DMZ_PUBLIC_URL=https://dmz.example.test dmzbot:ci >/dev/null
           healthy dmz-stock
           docker logs dmz-stock 2>&1 | grep -F "bot box: off (userns-refused): bots run beside the server"
           jq -e '.sandbox == null' <<<"$(engines dmz-stock)"
           docker stop -t 30 dmz-stock >/dev/null && docker rm dmz-stock >/dev/null
 
           # A stock host told the box is required: the server starts, refuses every bot's command, and counts no engine.
-          docker run -d --name dmz-required -e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test -e DMZ_BOT_BOX=required dmzbot:ci >/dev/null
+          docker run -d --name dmz-required -e DMZ_PUBLIC_URL=https://dmz.example.test -e DMZ_BOT_BOX=required dmzbot:ci >/dev/null
           healthy dmz-required
           docker logs dmz-required 2>&1 | grep -F "bot box: REQUIRED but it could not start (userns-refused)"
           jq -e '.engines == 0 and .sandbox == "refusing"' <<<"$(engines dmz-required)"
@@ -197,7 +197,7 @@ jobs:
           sudo sh deploy/box/prepare-host.sh
           sudo grep '^dmz-home-narrow ' /sys/kernel/security/apparmor/profiles
           box=(--security-opt seccomp=/etc/dmzbot/seccomp-dmz-home.json --security-opt apparmor=dmz-home-narrow --security-opt systempaths=unconfined --security-opt no-new-privileges=true)
-          docker run -d --init --shm-size=512m --name dmz-box "${box[@]}" -e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test -e DMZ_BOT_BOX=required -v /var/run/docker.sock:/var/run/docker.sock:ro dmzbot:ci >/dev/null
+          docker run -d --init --shm-size=512m --name dmz-box "${box[@]}" -e DMZ_PUBLIC_URL=https://dmz.example.test -e DMZ_BOT_BOX=required -v /var/run/docker.sock:/var/run/docker.sock:ro dmzbot:ci >/dev/null
           healthy dmz-box
           docker logs dmz-box 2>&1 | grep -F "bot box: on (bubblewrap, socat bridges, credential broker, seccomp on)"
           jq -e '.sandbox == null' <<<"$(engines dmz-box)"
@@ -252,7 +252,7 @@ jobs:
 
           # Required, and the server's own self-check failing a must-pass check (its fixture's data folder left uncovered,
           # DMZ_BOX_SELF_CHECK_MUTATE, which touches only the self-check's own boxes): every bot's command is refused.
-          docker run -d --init --shm-size=512m --name dmz-checkfail "${box[@]}" -e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test -e DMZ_BOT_BOX=required -e DMZ_BOX_SELF_CHECK_MUTATE=bind-data dmzbot:ci >/dev/null
+          docker run -d --init --shm-size=512m --name dmz-checkfail "${box[@]}" -e DMZ_PUBLIC_URL=https://dmz.example.test -e DMZ_BOT_BOX=required -e DMZ_BOX_SELF_CHECK_MUTATE=bind-data dmzbot:ci >/dev/null
           healthy dmz-checkfail
           selfcheck dmz-checkfail
           for i in $(seq 1 15); do docker logs dmz-checkfail 2>&1 | grep -q "bot box: REQUIRED and its self-check failed (" && break; sleep 2; done

@@ -545,7 +545,8 @@ esac
       const result = smoke({});
       expect(result.status, result.stdout + result.stderr).toBe(0);
       const run = result.calls.split("\n").find((line) => line.startsWith("run "))!;
-      for (const part of ["-e DMZ_MODE=server", "-e DMZ_PUBLIC_URL=https://", "-e DMZ_TUNNEL_SOCKET=/run/dmzbot/http.sock", "--tmpfs /run/dmzbot:mode=1777,size=1m", "dmzbot:ci"]) expect(run).toContain(part);
+      expect(run).not.toContain("DMZ_MODE");
+      for (const part of ["-e DMZ_PUBLIC_URL=https://", "-e DMZ_TUNNEL_SOCKET=/run/dmzbot/http.sock", "--tmpfs /run/dmzbot:mode=1777,size=1m", "dmzbot:ci"]) expect(run).toContain(part);
       expect(result.calls).toMatch(/^inspect .*\.State\.Health\.Status/m);
     });
 

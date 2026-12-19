@@ -1,7 +1,7 @@
 # Proactive routines and the brief
 
 What [Proactive routines](../proactive-routines.md) promises, and how to see it
-without a real Google account, a model or the Electron app.
+without a real Google account, or a model.
 
 ## The end-to-end scenario
 

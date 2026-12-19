@@ -53,8 +53,6 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-const serverMode = () => vi.stubEnv("DMZ_MODE", "server");
-
 /** A local HTTP server that counts what reaches it and answers with `answer`. */
 async function listening(answer: (port: number) => { status: number; location?: string }): Promise<{ url: string; port: number; reached: string[] }> {
   const reached: string[] = [];
@@ -83,7 +81,6 @@ describe("a connected app's upload link", () => {
   });
 
   it("in server mode, is never sent to this machine or a private network, by address or by name", async () => {
-    serverMode();
     const local = await listening(() => ({ status: 200 }));
     names.set("storage.acme.test", LOOPBACK);
     names.set("lan-storage.acme.test", PRIVATE[1]!);
@@ -95,7 +92,6 @@ describe("a connected app's upload link", () => {
   });
 
   it("in server mode, is not sent on when a public storage host redirects it to a private network", async () => {
-    serverMode();
     treatedPublic.add(LOOPBACK);
     names.set("inside.acme.test", PRIVATE[0]!);
     const storage = await listening((port) => ({ status: 307, location: `http://inside.acme.test:${port}/upload` }));
@@ -113,7 +109,6 @@ describe("a mailbox's servers", () => {
   };
 
   it("in server mode, the autoconfig file is never fetched from this machine or a private network", async () => {
-    serverMode();
     names.set("autoconfig.acme.test", LOOPBACK);
     names.set("acme.test", PRIVATE[1]!);
     const discover = liveDiscoverDeps();
@@ -125,7 +120,6 @@ describe("a mailbox's servers", () => {
 
 
   it("in server mode, IMAP and SMTP never connect to this machine or a private network, and connect to the address checked", async () => {
-    serverMode();
     names.set("imap.acme.test", LOOPBACK);
     names.set("smtp.acme.test", PRIVATE[0]!);
     names.set("mail.acme.test", "34.117.59.81");
@@ -148,7 +142,6 @@ describe("the clip link a video provider gives", () => {
   const GEMINI_FILE = "https://generativelanguage.googleapis.com/v1beta/files/clip-1:download?alt=media";
 
   it("in server mode, is never downloaded from this machine or a private network", async () => {
-    serverMode();
     names.set("clips.x.ai", LOOPBACK);
     names.set(`clips.${MODELGO_HOST}`, PRIVATE[0]!);
     expect(await download("xai", "https://clips.x.ai/clip-1.mp4")).toEqual(expect.any(String));
@@ -157,7 +150,6 @@ describe("the clip link a video provider gives", () => {
   });
 
   it("in server mode, Gemini's redirect to a storage host on this machine or a private network is not followed there", async () => {
-    serverMode();
     names.set("storage.googleapis.com", LOOPBACK);
     names.set("video.googleusercontent.com", PRIVATE[1]!);
     for (const storage of ["https://storage.googleapis.com/clip-1", "https://video.googleusercontent.com/clip-1"]) {

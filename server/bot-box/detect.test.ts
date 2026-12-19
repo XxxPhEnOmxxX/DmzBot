@@ -46,10 +46,9 @@ describe("deciding whether turns are boxed", () => {
   it("does not try the box by itself in the server image under Podman; DMZ_BOT_BOX=1 or required still do", () => {
     const working = { platform: "linux" as const, probe: () => true, which: tools({ bwrap: "/usr/bin/bwrap", socat: "/usr/bin/socat" }) };
     expect(podmanContainer({ container: "podman" })).toBe(true);
-    expect(podmanContainer({ DMZ_PODMAN_SERVICE: "/home/maus/dmzbot" })).toBe(true);
+    expect(podmanContainer({ DMZ_PODMAN_SERVICE: "/home/maus/dmzbot" })).toBe(false);
     expect(podmanContainer({ container: "docker" })).toBe(false);
     expect(detectBox({ env: { DMZ_SERVER_IMAGE: "1", container: "podman" }, ...working })).toEqual({ box: "off", reason: "podman", tools: null });
-    expect(detectBox({ env: { DMZ_SERVER_IMAGE: "1", DMZ_PODMAN_SERVICE: "/srv/dmz" }, ...working })).toEqual({ box: "off", reason: "podman", tools: null });
     expect(detectBox({ env: { DMZ_SERVER_IMAGE: "1", container: "podman", DMZ_BOT_BOX: "1" }, ...working }).box).toBe("bwrap");
     expect(detectBox({ env: { DMZ_SERVER_IMAGE: "1", container: "podman", DMZ_BOT_BOX: "required" }, ...working }).box).toBe("bwrap");
     expect(detectBox({ env: { DMZ_CLOUD_ROLE: "home", container: "podman" }, ...working }).box).toBe("bwrap");

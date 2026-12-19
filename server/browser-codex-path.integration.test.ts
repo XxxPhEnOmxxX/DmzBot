@@ -72,8 +72,7 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: FINDER_PATH, HOME: home, DMZ_DATA_DIR: data, DMZ_PORT: String(port),
         DMZ_AGENT_BROWSER_PATH: browser, VITEST: "1",
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      },
+        ...serverModeEnvironment(process.env) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr!.on("data", (chunk) => { stderr += chunk; });

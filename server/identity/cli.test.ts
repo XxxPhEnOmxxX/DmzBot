@@ -21,7 +21,7 @@ let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-owner-")); });
 afterEach(async () => { await removeTempDir(dir); });
 
-function run(argv: string[], env: NodeJS.ProcessEnv = { DMZ_MODE: "server", DMZ_PUBLIC_URL: URL_BASE }) {
+function run(argv: string[], env: NodeJS.ProcessEnv = { DMZ_PUBLIC_URL: URL_BASE }) {
   const out: string[] = [];
   const err: string[] = [];
   const code = runIdentityCli([...argv, "--data-dir", dir], { env, log: (line) => out.push(line), error: (line) => err.push(line) });
@@ -173,7 +173,7 @@ describe("owner and audit commands", () => {
     server.exec("BEGIN IMMEDIATE");
     const child = spawn(process.execPath, [join(ROOT, "server", "dmzbot.ts"), "owner", "create", "--email", "owner@example.test", "--data-dir", dir], {
       cwd: ROOT,
-      env: { ...process.env, DMZ_MODE: "server", DMZ_PUBLIC_URL: URL_BASE },
+      env: { ...process.env, DMZ_PUBLIC_URL: URL_BASE },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";

@@ -14,7 +14,6 @@ const TEST = /\.(?:test|spec)\.|[\\/]__tests__[\\/]/;
 // Keyed by file, so a stale entry fails instead of silently widening what is allowed.
 const allowed: Array<{ file: string; why: string }> = [
   { file: "server/cli-invocation.ts", why: "detects a CLI started from an npx cache and names it; it is how the CLI recognises npx, not a sentence for the person" },
-  { file: "server/environment.ts", why: "reads that same prefix to classify the install as npx; not a sentence for the person" },
 ];
 
 function walk(dir: string): string[] {

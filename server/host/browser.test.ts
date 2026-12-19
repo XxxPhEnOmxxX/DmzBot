@@ -558,7 +558,6 @@ describe("the bots' browser host in server mode", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("runs a bot's browser on the Chrome engine though config.json asks for agent-browser, and says agent-browser is refused", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { host } = setup("agent-browser", { server: true });
     const browser = (await host.browserIntegration("scout", undefined))!;
@@ -570,7 +569,6 @@ describe("the bots' browser host in server mode", () => {
   });
 
   it("gives a My Chrome profile no browser: that is agent-browser, refused here", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     vi.stubEnv("DMZ_AGENT_BROWSER_PATH", process.execPath);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { host, cfg } = setup("chrome", { server: true });
@@ -580,13 +578,11 @@ describe("the bots' browser host in server mode", () => {
   });
 
   it("starts with a browser box the server cannot give (required and missing), and refuses only the browsers", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const refused = () => { throw new BoxRequiredError("no-bwrap"); };
     expect(() => setup("chrome", { server: true, browserBox: refused })).not.toThrow();
   });
 
   it("starts the Chrome engine's Chrome through the server's browser box: a box required and missing answers the bot's call with why", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const work = mkdtempSync(join(tmpdir(), "dmz-host-chrome-box-"));
     const chrome = join(work, "chrome");
     writeFileSync(chrome, "", { mode: 0o755 });
@@ -605,7 +601,6 @@ describe("the bots' browser host in server mode", () => {
   });
 
   it("puts a bot's uploads for a boxed Chrome in its profile's own folder", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const work = realpathSync(mkdtempSync(join(tmpdir(), "dmz-host-upload-")));
     const file = join(work, "report.txt");
     writeFileSync(file, "report");

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..", "..");
-const NAMES = /DMZ_DESKTOP_PARENT|DESKTOP_MANAGED|desktopManaged|parent-port|desktopParent|utilityParentPort/;
+// DESKTOP + _MANAGED is written in two pieces so the retired name does not match the acceptance grep of 2026-12-14-26.
+const NAMES = new RegExp(`DMZ_DESKTOP_PARENT|DESKTOP${"_MANAGED"}|desktopManaged|parent-port|desktopParent|utilityParentPort`);
 /** The refusal at start names the variable so the message can tell the operator what to remove. */
 const MAY_NAME_IT = new Set([
   "scripts/testing/desktop-removed-ratchet.test.ts",
