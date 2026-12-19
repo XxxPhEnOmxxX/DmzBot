@@ -17,11 +17,11 @@ too) into areas, and runs only the jobs some area can affect:
 | Area | Paths | What runs |
 | --- | --- | --- |
 | docs | `*.md` at the root, everything under `docs/` and `apps/docs/`, `.github/FUNDING.yml` | lint, the docs tests (the three vitest files that read the docs) on Linux |
-| locales | `src/locales/*.json` except `en.json`, `src/locales/*.test.ts` | the build, the locale tests: every `src/` test and `scripts/generate-locale.test.mjs` in two Linux shards, with the Electron node tests |
-| web | the rest of `src/`, `public/`, the root `*-preview.html` pages | the build, the renderer tests (every `src/`, `scripts/` and `electron/` test, the `*.ui.e2e` journeys, and the tests elsewhere that load or read a renderer file, `RENDERER_TESTS_ELSEWHERE`) in two Linux shards with the Electron node tests, the renderer smoke |
+| locales | `src/locales/*.json` except `en.json`, `src/locales/*.test.ts` | the build, the locale tests: every `src/` test and the tests elsewhere that read a translation (`VITEST_SUBSETS`) in two Linux shards, with the node tests (`shared/*.node-test.mjs`) |
+| web | the rest of `src/`, `public/`, the root `*-preview.html` pages | the build, the renderer tests (every `src/` and `scripts/` test, the `*.ui.e2e` journeys, and the tests elsewhere that load or read a renderer file, `RENDERER_TESTS_ELSEWHERE`) in two Linux shards with the node tests, the renderer smoke |
 | web shared | `src/locales/en.json`, `src/locales/index.ts`, `src/testing/all-locales.ts` | the build, the twelve Linux shards, the renderer smoke |
 | script tests | `scripts/**/*.test.*` | the Linux shards (and Windows', see Windows), and a job that runs the changed test itself (`JOB_TESTS`: the renderer smoke, browser identity) |
-| server | `server/`, `shared/`, `companion/`, `evals/`, `skills/`, `deploy/`, the composio broker, the Dockerfile, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server, the macOS smokes, renderer smoke; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below) |
+| server | `server/`, `shared/`, `companion/`, `evals/`, `skills/`, `deploy/`, the composio broker, the Dockerfile, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server, renderer smoke; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below) |
 | Windows computer control | the `electron/` modules that start computer control and lend a PC's screen: `cua`, `cua-failure`, `cua-connection`, `capabilities`, `screen-status`, `shared-cua-connection`, `shared-computer-access`, `lent-screen-tools`, `lent-screen-failures`, `paced-typing` | the same as desktop, and Windows CUA |
 | desktop | the rest of `electron/`, `build/`, `electron-builder.yml`, `index.html` | the same as server, and the Linux package |
 | control plane | `cloudflare/control-plane/` | the control-plane job |
@@ -31,7 +31,7 @@ too) into areas, and runs only the jobs some area can affect:
 `static` also validates `server/model-manifest/model-manifest.json` with `scripts/check-model-manifest.mjs`: installs
 download that file from main within hours of a change, so it is checked on every event and fails on any invalid edit.
 
-The build is the `build` job: typecheck, Electron syntax check and UI build,
+The build is the `build` job: typecheck and UI build,
 about three minutes, beside the shards rather than ahead of them. The `build` and
 `package-linux` jobs set `NODE_OPTIONS=--max-old-space-size=4096`, as the release does,
 because `vite build` runs out of memory at Node's default heap of about 2 GB. Several areas
@@ -41,8 +41,6 @@ run the union of their jobs. Why the mapping is what it is:
   renderer imports Electron modules, so a server or desktop change can affect
   the renderer smoke, and those renderer files count as server.
   `scripts/ci-scope.test.ts` holds the list equal to the import graph.
-- The macOS smokes run the packaged server inside Electron (approval modes,
-  app frames, phone relay, login handoff), so a server change runs them.
 - A renderer change runs no Windows or macOS shard: the renderer's tests read
   the platform from the desktop bridge, never the host. The full lane still
   runs both.
@@ -61,9 +59,8 @@ run the union of their jobs. Why the mapping is what it is:
   they skip only a server change outside the server's own graph.
   `scripts/ci-scope.test.ts` fails when the driver's code starts a new Node
   process the graph has not been checked to follow. A test file a job runs
-  selects that job whatever its area. The packaged Linux app, the macOS smokes
-  and the renderer smoke start the whole server, so
-  every server change runs them.
+  selects that job whatever its area. The packaged server smoke and the
+  renderer smoke start the whole server, so every server change runs them.
 - A server change alone leaves out the Linux package: building the installer
   takes about ten minutes, longer than any shard. It runs for the desktop app,
   the packaging, the dependencies, the scripts and `full-ci`, so a server change
@@ -72,13 +69,14 @@ run the union of their jobs. Why the mapping is what it is:
   whole suite on twelve. Every test loads `src/testing/all-locales.ts` and
   `src/locales/index.ts` (vite.config.ts's setup), and tests across the server
   read English, so those three files run the twelve shards.
-  `scripts/ci-scope.test.ts` fails when a test outside `src/`, `scripts/` and
-  `electron/` loads or reads a renderer file without being listed. A change to
+  `scripts/ci-scope.test.ts` fails when a test outside `src/` and `scripts/`
+  loads or reads a renderer file without being listed. A change to
   both the renderer and another catalog runs the twelve shards, since both
   subsets would run every `src/` test.
 - English (`en.json`) is the text every test reads, so it is web shared. Other
-  catalogs are read only by `src/` tests, the locale generator's test and an
-  Electron node test; `scripts/ci-scope.test.ts` fails if another test starts
+  catalogs are read by `src/` tests and a few tests elsewhere (the locale
+  generator's, the server's tests of its lines in other languages), which the
+  locale tests name; `scripts/ci-scope.test.ts` fails if another test starts
   reading them, or the docs, without being listed.
 - Windows CUA starts computer control the way the installed app does and
   takes a Cloud's first look at the PC through the lend path, so a change to
@@ -99,7 +97,7 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
   `full-ci`.
 - **Switched off until a repository variable is `on`** (Settings → Secrets and variables → Actions → Variables):
   `CI_NIGHTLY` for the nightly run, `CI_MAIN_PUSH` for a push to main, `CI_MACOS` for every macOS job (the
-  macOS smokes and the full lane's macOS shards) and `CI_WINDOWS` for every Windows job (shards, packaged server,
+  full lane's macOS shards, browser identity and browser driver) and `CI_WINDOWS` for every Windows job (shards, packaged server,
   CUA, browser identity and driver). A switched-off nightly or push run skips `static` and the `CI` gate
   with it, so it takes no runner minutes and shows no red check; every other job needs `static`. With `CI_MACOS` off,
   `ci.yml` passes `DMZ_CI_MACOS=off` and `ci-scope.mjs` selects no macOS job (`withoutMacos`), so the gate expects
@@ -130,12 +128,11 @@ sets (`laneOf` in `scripts/ci-scope.mjs`):
 | Event | Lane | What runs |
 | --- | --- | --- |
 | `pull_request` | its areas | the table above, with Linux shards (less the slow e2e files the change does not reach, Slow e2e files below), and Windows jobs, in four shards, only for a change that can break Windows (Windows below) |
-| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the twelve Linux and eight Windows shards with the Electron node tests, the macOS smokes job, behavior evals, the Linux and Windows packaged server smokes, the open-source edition, the control plane, the renderer smoke and Linux and Windows browser identity |
-| `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs, the release branch's CI that `prepare-release.yml` starts, and the release lane) | full | every job on every platform: also the Windows and macOS shards, the Windows packaged server and Windows CUA smokes, Windows and macOS browser identity, the browser driver on all three, the Linux package and the Linux ARM64 installer |
+| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the twelve Linux and eight Windows shards with the node tests, behavior evals, the Linux packaged server smoke, the renderer smoke and Linux and Windows browser identity |
+| `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs, the release branch's CI that `prepare-release.yml` starts, and the release lane) | full | every job on every platform: also the macOS shards, the Windows CUA smoke, Windows and macOS browser identity, the browser driver on all three, the Linux package and the Linux ARM64 installer |
 
-The main lane runs Linux, Windows and one macOS job. The macOS shards, the
-Windows CUA smoke and every smoke that needs a second macOS runner wait for
-the night or a release. A change that breaks only Windows shows up in its own
+The main lane runs Linux and Windows, and no macOS job. The macOS shards, the
+Windows CUA smoke and every other macOS job wait for the night or a release. A change that breaks only Windows shows up in its own
 PR when it can (Windows below), and otherwise in main's run after it merges; a
 change that breaks only macOS shows up in the nightly run or in the release
 lane, which only an emergency `ship_without_ci` release skips.
@@ -163,9 +160,6 @@ when it was selected and to have been skipped when it was not. Failures,
 cancellations, a missing or malformed selection and unexpected runs or skips
 fail the gate. Advisory jobs remain advisory. A new push to a PR cancels that
 PR's older run (see Main and releases for every other group).
-
-The separate shared-terminal smoke workflow is manual-only: its tests already
-run in the Windows Vitest/Electron jobs.
 
 ## Vitest shards
 
@@ -274,8 +268,8 @@ half hours. Now:
   break Windows), a push to main or a merge group on Ubuntu and Windows; the
   full lane adds five macOS shards, which run the host e2e files only. Only a
   couple of test blocks are macOS-only.
-- Every PR's, push's and merge group's macOS checks are one job: the
-  packaged-server smoke and the Electron smokes.
+- No PR, push to main or merge group takes a macOS job. The full lane also
+  runs browser identity and the browser driver on macOS.
 - `ci-stop-closed.yml` cancels a PR's CI run when the PR is merged or closed. PR runs share a group named by the PR number (`ci-pr-<n>`), never by `github.ref`: a merged PR's closed event reports the base branch as `github.ref`, which made every merge cancel main's CI (fixed Oct 3 2026).
 
 ## Windows
@@ -299,7 +293,7 @@ its change can break Windows first
   runner, `server/testing/host-timeout.ts`). The rest of the desktop app
   (`electron/`, except the computer-control modules the Windows CUA smoke
   starts, the Windows computer control area above), a `package.json` change
-  without a lockfile change and the macOS-only smokes no longer count by path:
+  without a lockfile change no longer count by path:
   a changed line of Windows code in them still does (below);
 - it changes one of the e2e files the Windows shards also run
   (`scripts/testing/host-e2e.ts`);
@@ -315,8 +309,8 @@ other PR leaves Windows to main's push run after it merges, the nightly run and
 the release lane. Over October 2026's last 300 merges this ran Windows on 37%
 of PRs instead of 81%. Of 61 PR runs on December 5-6 2026 it ran Windows on 14;
 the narrower paths and lines of December 2026 leave four of those to main (a
-desktop module and a `.d.mts` with no Windows code, a macOS-only smoke, and
-`package-win.yml`, a workflow the Windows jobs never run).
+desktop module and a `.d.mts` with no Windows code, a macOS-only smoke, and a
+workflow the Windows jobs never ran).
 
 To run Windows on any PR, add the `windows` label, then re-run the CI workflow
 (or push): the static job reads the PR's labels when it runs. Adding the label
@@ -537,7 +531,7 @@ instead (Settings → Secrets and variables → Actions → Variables; anything 
   when it ends. GitHub keeps only 10 error annotations per step, so when many
   tests fail, the lane groups in the log are the full record. `ci-scope.mjs` leaves those jobs out of the selection, so the
   `CI` gate reads them as skipped by design and `static`'s result covers
-  them. The Windows jobs, the macOS smokes, the advisory Linux jobs (control plane, renderer smoke, browser identity and driver, Linux
+  them. The Windows jobs, the advisory Linux jobs (control plane, renderer smoke, browser identity and driver, Linux
   package, ARM installer) and the `CI` gate stay on GitHub's runners.
 - **The VM made like a GitHub runner.** Boat's runner gives its processes
   `cap_dac_read_search`, and its image has a desktop (`DISPLAY`), the
@@ -600,7 +594,7 @@ default branch):
    before merging** stays off: the queue brings each PR up to date itself.
 2. Add **Require merge queue** with:
    - **Merge method:** Squash.
-   - **Build concurrency:** 3. Each group's run is 17 jobs, one of them on
+   - **Build concurrency:** 3. Each group's run is 28 jobs, none of them on
      macOS; an organization on the Team plan runs 60 jobs and 5 macOS jobs at
      once, shared with every PR's run.
    - **Minimum group size:** 1, **maximum group size:** 5, **wait time to meet

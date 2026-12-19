@@ -1952,3 +1952,9 @@ Saem o job (com o smoke de permissões do desktop e o de frames, reposto no comm
 - **R1 resolvido, e é o contrário do que se queria: os passos "Prepare Electron test runtime" (static e vitest) FICAM até o 6.9.** `electron/updater-handoff.electron.test.mjs` faz `require("electron")` no topo, não pula sem o binário (baixa na hora, dentro do shard). **Dependência para a exec-passo-6:** no commit do 6.9 que apaga `electron/`, sair também os dois passos do `ci.yml` (linhas com `Prepare Electron test runtime`). Avisar a Chefe 2.
 - Entre este PR e o 6.9, mudança só de tradução ou só de `src/` não roda mais os testes de `electron/` (os dois subsets); mudança em `electron/` continua caindo nas áreas dele (até o commit 3) e a lane completa roda tudo.
 - Vermelho antes: `ci-workflow`, `ci-scope` e `ci-linux-lanes`, `Tests  6 failed | 293 passed (299)`. Verde: os três mais `verification-docs`, `comment-history` e `duration-sequencer`, 322/322; `pnpm test:node`, 50 passam, 2 pulam, 0 falham.
+
+### Etapa 2, commit 5: `docs/ci.md` (19/12), e o 6.7
+
+- `docs/ci.md` (subagente autorizado, um arquivo só; diff revisado): sem `electron-smokes`, sem "Electron syntax check", subsets sem `electron/`, lanes e contagem de jobs conferidas com o `ci.yml`, sem o workflow do shared-terminal. `windows-cua` e `package-linux` continuam descritos até o commit 3. `verification-docs` + `ci-scope`: 223/223.
+- Visto fora do escopo, para o 6.11 (não mexido): `docs/ci.md` ainda cita o job `control-plane` (não existe), `companion/` e o composio broker na área `server`, o "packaged server" entre os jobs de Windows, e não lista `desktop.e2e` no browser driver.
+- **6.7 (só conferência):** `git grep -nEi "electron|\.exe|nsis|smartscreen|windows" -- .github/workflows/release.yml docs/releasing.md` acha só a linha que diz que não há instalador Windows. `release-ci.test.ts` 49/49. Sem commit.
