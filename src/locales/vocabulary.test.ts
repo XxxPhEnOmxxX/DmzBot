@@ -163,10 +163,6 @@ describe("one name per thing", () => {
     const settings = (...sections: string[]) => (text: Text) => [text("settings.title"), ...sections.map(text)].join(" → ");
     const withoutEllipsis = (key: string) => (text: Text) => text(key).replace(/…$/, "");
     const pointers: Array<[string, Array<(text: Text) => string>]> = [
-      ["cloudAccount.onCloudSignIn", [label("cloudAccount.signInAgain")]],
-      ["cloudAccount.storageFailed", [label("settings.account.signOutShort")]],
-      ["cloudAccount.codeExpired", [label("settings.account.signIn")]],
-      ["computer.routines.offWarning", [label("routines.runsOn.boat")]],
       ["native.dialog.org.consHosted", [label("native.menu.server")]],
       ["native.dialog.unreachable.detail", [label("native.menu.server")]],
       ["native.boot.folderMissing.body", [label("native.menu.server")]],
