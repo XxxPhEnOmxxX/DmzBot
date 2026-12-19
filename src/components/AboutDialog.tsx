@@ -7,22 +7,10 @@ import {
   RELEASES_URL,
   appVersion,
   openExternalLink,
-  platformLabel,
 } from "@/lib/app-links";
 import { productName } from "@/lib/brand";
 import { BrandSignature } from "./BrandSignature";
 import { t } from "@/lib/i18n";
-
-/** The page's version on one line, with the platform when it is known. */
-export function aboutVersionLines({ app, bundle, platform }: {
-  app?: { version: string } | null;
-  bundle: string;
-  platform: string | null;
-}): string[] {
-  const line = (version: string) => `${t("about.version", { version })}${platform ? ` · ${platform}` : ""}`;
-  if (!app?.version) return [line(bundle)];
-  return [line(app.version)];
-}
 
 export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -42,7 +30,7 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
 
   if (!open) return null;
 
-  const [version] = aboutVersionLines({ app: window.ogb?.app, bundle: appVersion(), platform: platformLabel(window.ogb?.platform) });
+  const version = t("about.version", { version: appVersion() });
 
   return (
     <div

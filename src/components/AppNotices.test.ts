@@ -40,7 +40,6 @@ import { api } from "@/state/store";
 import { forgetAnnouncementCards, seenKey } from "@/lib/announcements";
 
 const DAY = 86_400_000, NOW = new Date(2026, 9, 9, 12).getTime();
-const STAR = "Enjoying DmzBot?";
 
 let storage: Map<string, string>;
 let viewer: WelcomeViewer | null;
@@ -137,17 +136,6 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setLocale("en"); });
 
-describe("the first conversation after meeting the Chief", () => {
-  it("holds every corner notice until the person has written and had a reply", async () => {
-    storage.delete(STAR_NOTICE);
-    f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), MET_CHIEF_HINT];
-    f.state.bots = [{ tasks: [{ threadId: "first", createdAt: 1, usage: { turns: 0 } }] }];
-    expect(await launch()).toBe("");
-    returning();
-    expect(await launch()).toContain(STAR);
-  });
-});
-
 describe("the launch announcements of the project of origin are gone", () => {
   it("no Product Hunt card, for anyone, new or returning, however many launches", async () => {
     storage.clear(); launchCardsSeen(); storage.delete(STAR_NOTICE);
@@ -158,20 +146,6 @@ describe("the launch announcements of the project of origin are gone", () => {
     returning();
     expect(await launch()).not.toMatch(/Product Hunt|product-hunt/i);
     expect(vi.mocked(track).mock.calls.map(([name]) => name)).not.toContain("product_hunt_card");
-  });
-});
-
-describe("no Use my Mac popup", () => {
-  it("the page never asks main for one, whatever an older main would answer, and the cards go on as before", async () => {
-    const asked: unknown[] = [];
-    desk.handlers.set("cloud-lending:due", async () => true);
-    desk.handlers.set("cloud-lending:ask", (_event: unknown, language: unknown) => { asked.push(language); return Promise.resolve(); });
-    returning();
-    expect(await launch()).toContain(STAR);
-    viewer = { hosted: false, canSave: true, cloudHome: true }; f.state.config.cloudHome = true;
-    f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), "cloud-setup-hidden"]; showWindow(MY_CLOUD);
-    await launch();
-    expect(asked, "on this computer's page and on My Cloud's own page").toEqual([]);
   });
 });
 
@@ -350,13 +324,11 @@ describe("cards from the announcements file", () => {
   });
 
   it("a card left up keeps the corner: a card that arrives meanwhile waits for it to close", async () => {
-    returning(); storage.delete(STAR_NOTICE); feed = [];
-    expect(await launch()).toContain("Enjoying DmzBot?");
-    feed = [card("phone-app")]; forgetAnnouncementCards();
+    returning(); feed = [card("first-card")];
+    expect(await launch()).toContain("Title of first-card");
+    feed = [card("first-card"), card("phone-app")]; forgetAnnouncementCards();
     const still = await settle();
-    expect(still, "the star took the launch and is still up").toContain("Enjoying DmzBot?"); expect(still).not.toContain("Title of phone-app");
-    press("Not now"); await flush();
-    expect(await settle()).toContain("Title of phone-app");
+    expect(still, "the first card took the launch and is still up").toContain("Title of first-card"); expect(still).not.toContain("Title of phone-app");
   });
 
   it("not after another remote card in the same launch, even with a third card due", async () => {

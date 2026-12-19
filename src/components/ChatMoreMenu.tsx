@@ -47,7 +47,6 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
         : report.state === "queued" || report.state === "deferred" ? { state: "queued" } : report.state === "nothing" ? { state: "nothing" } : { state: "failed" }))
       .catch(() => setReview({ state: "failed" }));
   };
-  const remoteClient = window.ogb?.remoteClient?.active === true;
   const usage = usageSummary(bot, state.instances);
   const hasMessages = messages.length > 0;
   const contextAction = useContextAction();
@@ -56,7 +55,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const threads = showThreads ? [] : mainThreadFirst(orderedThreadList((profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
   const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
   const ownerOrAdmin = useOwnerOrAdmin();
-  const canSetMain = ownerOrAdmin === true && !remoteClient && openTask !== undefined
+  const canSetMain = ownerOrAdmin === true && openTask !== undefined
     && !openTask.routineRunId && !openTask.private && !openTask.openedBy && !isArchived(openTask);
   const isMain = bot.threadId === profile.mainThreadId;
   const publish = usePublishItem(profile);
@@ -75,14 +74,14 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
     },
   ] : [];
   const phoneScreen: SidebarMenuItem[] = phoneHeader ? [
-    ...(remoteClient ? [] : [{
+    {
       key: "model",
       label: t("model.simple.model"),
       icon: <Cpu size={16} />,
       value: modelName,
       trailing: <UsageBars engine={selection?.instanceId} hover={false} />,
       onSelect: () => openBotSettings(dispatch, "model"),
-    } satisfies SidebarMenuItem]),
+    } satisfies SidebarMenuItem,
     {
       key: "computer",
       label: t("chat.computer"),
@@ -185,7 +184,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       trailing: <span title={usage.detail} data-testid="usage-chip" className="tabular-nums text-[12px] text-ink-secondary">{usage.short}</span>,
       onSelect: () => advanced ? openBotSettings(dispatch, "usage") : dispatch({ type: "toggleAppSettings", open: true, section: "usage" }),
     } satisfies SidebarMenuItem] : []),
-    ...(remoteClient ? [] : [{
+    {
       key: "activity",
       label: t("activity.panel.title"),
       icon: <ListChecks size={16} />,
@@ -200,7 +199,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       // Simple mode keeps Activity and Inspector together, as the panel's menu draws them.
       separatorBefore: advanced,
       onSelect: () => dispatch({ type: "toggleInspector" }),
-    } satisfies SidebarMenuItem]),
+    } satisfies SidebarMenuItem,
   ];
   return { items, on: findOpen || state.inspectorOpen || state.activityOpen };
 }

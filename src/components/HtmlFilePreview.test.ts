@@ -108,10 +108,8 @@ describe("OpenInBrowserButton", () => {
     expect(button()).toContain('aria-label="Open report.html in your browser"');
   });
 
-  it("is hidden in a web browser and when the window shows another computer", () => {
+  it("is hidden in a web browser", () => {
     vi.stubGlobal("window", {});
-    expect(button()).toBe("");
-    vi.stubGlobal("window", { ogb: { openHtmlInBrowser: async () => true, remoteClient: { active: true } } });
     expect(button()).toBe("");
   });
 });

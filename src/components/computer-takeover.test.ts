@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A provider-hosted desktop opened from plain web lives in its own tab, which the app can only watch from outside.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openProviderDesktop, viewerClosedRelease } from "./computer-takeover";
+import { openProviderDesktop } from "./computer-takeover";
 
 type FakeTab = { closed: boolean; opener: unknown; location: { replace: ReturnType<typeof vi.fn> }; close: () => void };
 let tab: FakeTab;
@@ -18,7 +18,6 @@ beforeEach(() => {
   requests = [];
   owns = true;
   tab = { closed: false, opener: window, location: { replace: vi.fn() }, close: () => { tab.closed = true; } };
-  vi.stubGlobal("ogb", undefined);
   vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
 });
 afterEach(() => {
@@ -95,71 +94,6 @@ describe("a provider desktop's own tab", () => {
     tab.closed = true;
     await vi.advanceTimersByTimeAsync(2_000);
     expect(requests).toHaveLength(1);
-  });
-});
-
-describe("the app's viewer window", () => {
-  it.each([
-    { row: "a provider desktop's open took the hold", opens: [true], lease: 0 },
-    { row: "its open found another device's hold", opens: [false], lease: null },
-    { row: "a reopen found another device's hold after an open that took it", opens: [true, false], lease: 0 },
-    { row: "no open recorded it", opens: [], lease: null },
-  ] as Array<{ row: string; opens: boolean[]; lease: number | null }>)("gives back, when it closes, only a hold its open's take owned: $row", async ({ opens, lease }) => {
-    vi.stubGlobal("ogb", { desktopViewer: { open: vi.fn(async () => true) } });
-    for (const owned of opens) {
-      owns = owned;
-      await openProviderDesktop({ botId: "scout", title: "Scout's live desktop", request, current: () => true, join: async () => ({ joinUrl: "https://desktop.invalid/scout" }) });
-    }
-    expect(viewerClosedRelease("scout")).toEqual(lease === null ? null : { action: "release", controlLeaseId: requests[lease]!.lease });
-    expect(viewerClosedRelease("scout"), "a close gives its lease back once").toBeNull();
-  });
-
-  it("gives back, after a reload of the page, the hold its open took before it", async () => {
-    vi.stubGlobal("ogb", { desktopViewer: { open: vi.fn(async () => true) } });
-    await openProviderDesktop({ botId: "scout", title: "Scout's live desktop", request, current: () => true, join: async () => ({ joinUrl: "https://desktop.invalid/scout" }) });
-    vi.resetModules();
-    const reloaded = await import("./computer-takeover");
-    expect(reloaded.viewerClosedRelease("scout")).toEqual({ action: "release", controlLeaseId: requests[0]!.lease });
-  });
-
-  it("opens the native viewer with a whole address when the server names its viewer page by path", async () => {
-    const open = vi.fn(async () => true);
-    vi.stubGlobal("ogb", { desktopViewer: { open } });
-    await openProviderDesktop({
-      botId: "scout", title: "Scout's live desktop", request, current: () => true,
-      join: async () => ({ joinUrl: "/desktop-viewer#target=vps/scout" }),
-    });
-    expect(open).toHaveBeenCalledWith(
-      new URL("/desktop-viewer#target=vps/scout", location.href).toString(), "Scout's live desktop", "scout",
-    );
-    expect(requests.map((entry) => entry.action)).toEqual(["take"]);
-  });
-
-  it("gives back, once the reopened viewer closes, the hold of an open a reload of the page cut off during its join", async () => {
-    vi.stubGlobal("ogb", { desktopViewer: { open: vi.fn(async () => true) } });
-    void openProviderDesktop({ botId: "scout", title: "Scout's live desktop", request, current: () => true, join: () => new Promise(() => {}) });
-    await vi.advanceTimersByTimeAsync(0);
-    vi.resetModules();
-    const reloaded = await import("./computer-takeover");
-    owns = false;
-    await reloaded.openProviderDesktop({ botId: "scout", title: "Scout's live desktop", request, current: () => true, join: async () => ({ joinUrl: "https://desktop.invalid/scout" }) });
-    expect(reloaded.viewerClosedRelease("scout")).toEqual({ action: "release", controlLeaseId: requests[0]!.lease });
-  });
-
-  it("leaves nothing for a close to give back after an open whose join failed gave its hold back", async () => {
-    vi.stubGlobal("ogb", { desktopViewer: { open: vi.fn(async () => true) } });
-    await expect(openProviderDesktop({ botId: "scout", title: "Scout's live desktop", request, current: () => true, join: async () => { throw new Error("join failed"); } })).rejects.toThrow("join failed");
-    expect(requests).toEqual([{ action: "take", lease: requests[0]!.lease }, { action: "release", lease: requests[0]!.lease }]);
-    expect(viewerClosedRelease("scout")).toBeNull();
-  });
-
-  it("opens and closes as if nothing were recorded when the page's storage refuses", async () => {
-    const refuses = () => { throw new Error("storage refused"); };
-    vi.stubGlobal("sessionStorage", { getItem: refuses, setItem: refuses, removeItem: refuses });
-    vi.stubGlobal("ogb", { desktopViewer: { open: vi.fn(async () => true) } });
-    await openProviderDesktop({ botId: "scout", title: "Scout's live desktop", request, current: () => true, join: async () => ({ joinUrl: "https://desktop.invalid/scout" }) });
-    expect(requests.map((entry) => entry.action), "the open went through").toEqual(["take"]);
-    expect(viewerClosedRelease("scout")).toBeNull();
   });
 });
 
