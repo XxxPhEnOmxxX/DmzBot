@@ -1,13 +1,14 @@
 // The usage caps route refuses in words the app says in the person's language: who may change the caps is named by the
 // permission, as the request gate does, and a malformed save or an unknown bot comes with its key beside the English.
 import { describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import type { UsageCapView } from "../host/usage-cap-gate.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteContext } from "./table.ts";
 import { createUsageCapRoutes } from "./usage-caps.ts";
 
-const admin = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const admin = ownerTestSession();
 // A signed-in person whose profile lacks usage.manage.
 const member = { kind: "session", scopes: ["client"], session: { id: "s", userId: "u", identityPerson: true }, principal: { permissions: new Set(["bots.create"]) } } as unknown as RequestAuth;
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { holding, testSession } from "../testing/session.ts";
 import type { EmailService } from "../email/service.ts";
 import { createEmailRoutes } from "./email.ts";
 
@@ -7,7 +8,7 @@ describe("mailbox route refusals", () => {
     const answers: unknown[] = [];
     await createEmailRoutes({ service: service as EmailService })({
       req: { headers: { "content-type": type } }, res: { setHeader() {} },
-      path, method: "POST", auth: { kind: "session", scopes: admin ? ["admin"] : [] },
+      path, method: "POST", auth: admin ? holding("connectors.manage") : testSession(),
       json: (_res: unknown, status: number, body: unknown) => answers.push([status, body]), readBody: async () => input,
     } as never);
     return answers;

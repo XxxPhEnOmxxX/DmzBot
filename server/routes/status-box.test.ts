@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createStatusRoutes, type StatusRouteDeps } from "./status.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -11,7 +12,7 @@ async function health(boxOn?: () => boolean, eventLogDrops?: () => { events: num
   const routes = [createStatusRoutes({ staticDir: null, ...(boxOn ? { boxOn } : {}), ...(eventLogDrops ? { eventLogDrops } : {}) } as unknown as StatusRouteDeps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["client"], trust: "service" }, json, readBody });
+    await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   try {

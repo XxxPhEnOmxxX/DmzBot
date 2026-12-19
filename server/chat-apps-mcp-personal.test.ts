@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ownerTestSession } from "./testing/session.ts";
 import type { Audience } from "./audience.ts";
 import type { AppConfig } from "./config.ts";
 import type { McpServerSpec } from "./contracts.ts";
@@ -106,7 +107,7 @@ async function setup(options: { toolsDelayMs?: number } = {}) {
   const show = (threadId: string, generation: string, server = "notes") => mcp.recordMcpAppCall({ bot, threadId, input: reportFor(server), generation });
   const row = (threadId: string, id: string) => rows(threadId).find((message) => message.id === id) as Message & { app: AppPayload };
   const click = (threadId: string, id: string, person: string | null, method: McpRpcRequest["method"], params: Record<string, unknown> = {}) =>
-    mcp.rpc({ auth: { kind: "loopback" } as never, viewer: { person }, bot, threadId, row: row(threadId, id), method, params });
+    mcp.rpc({ auth: ownerTestSession() as never, viewer: { person }, bot, threadId, row: row(threadId, id), method, params });
   const authorizations = (fake: FakeHttpMcp) => [...new Set(fake.seenHeaders.map((headers) => headers.authorization))];
   return { connections, mcp, personal, company, show, click, row, rows, authorizations };
 }

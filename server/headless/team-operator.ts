@@ -93,3 +93,37 @@ export async function operatorTeamVerb(ctx: VerbContext, open: (credential: stri
     try { if (credential) endOperatorCredential(db, credential); } finally { db.close(); }
   }
 }
+
+/** The fleet verbs that need `server.manage`: `bots pause`, `bots resume` and `stop --all` (decisions.md#pausar-e-parar-pelo-cli-com-operador). */
+export function isOperatorFleetVerb(verb: string, flags: Record<string, unknown>): boolean {
+  return verb === "bots pause" || verb === "bots resume" || ((verb === "stop" || verb === "bots stop") && flags.all === true);
+}
+
+const fleetExample = (verb: string) => `docker compose exec dmz dmzbot ${verb === "stop" || verb === "bots stop" ? `${verb} --all` : `${verb} (BOT… | --team NAME | --all)`} --as person@company.com`;
+
+/** Runs one of those verbs as the person `--as` names, on the same ten-minute credential `team apply` uses. The activity
+ * the server records (agents.work-paused, agents.work-resumed) is in that person's name. `run` is the verb itself. */
+export async function operatorFleetVerb(ctx: VerbContext, open: (credential: string) => Promise<HeadlessClient>, run: (ctx: VerbContext) => Promise<VerbOutcome>, deps: OperatorDeps = {}): Promise<VerbOutcome> {
+  const email = flag(ctx.flags, "as")?.trim();
+  if (!email) throw usageError(`${ctx.verb} needs --as EMAIL, the person it runs on behalf of: ${fleetExample(ctx.verb)}`);
+  const dataDir = dataDirOf(ctx.env, deps);
+  if (!dataDir || !existsSync(join(dataDir, "identity.db"))) {
+    throw new HeadlessError(`${ctx.verb} runs only inside the server container, on behalf of a person who manages the server: ${fleetExample(ctx.verb)}`, EXIT.notAllowed);
+  }
+  const db = openIdentityDb(dataDir);
+  let credential: string | undefined;
+  try {
+    const issued = issueOperatorCredential(db, { email, needs: ["server.manage"] });
+    if (issued.status === "lacks") throw new HeadlessError(`${email} does not hold ${issued.missing.join(", ")}`, EXIT.notAllowed, "nothing was changed");
+    if (issued.status !== "ok") throw new HeadlessError(`${email} is not an active person of this server`, EXIT.notAllowed);
+    credential = issued.credential;
+    try {
+      return await run({ ...ctx, client: () => open(issued.credential) });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes(issued.credential)) error.message = error.message.split(issued.credential).join("«credential»");
+      throw error;
+    }
+  } finally {
+    try { if (credential) endOperatorCredential(db, credential); } finally { db.close(); }
+  }
+}

@@ -9,13 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
 import { createThreadRoutes, type ThreadRouteDeps } from "./threads.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const highWaterMark = 16 * 1024;
-const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+const auth = ownerTestSession();
 
 const captured = vi.hoisted(() => ({
   handles: [] as import("node:fs/promises").FileHandle[],
@@ -229,10 +230,10 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
       const unlinkedRefusal = await callRoute({ body: { path: unlinkedFile, allowOutsideWorkspace: true }, ownerOutsideFileRefuse: [DATA_DIR] });
       expect(unlinkedRefusal.statusCode).toBe(403);
 
-      // Non-admin callers, service loopback, and cloud deployments (no ownerOutsideFileRefuse) cannot open outside files.
+      // Non-admin callers, a caller with no person, and cloud deployments (no ownerOutsideFileRefuse) cannot open outside files.
       const nonOwner = { kind: "session", session: { id: "member-1", membershipAuthority: "local" }, scopes: [] } as unknown as RequestAuth;
-      const serviceLoopback = { kind: "loopback", trust: "service", scopes: [] } as unknown as RequestAuth;
-      for (const caller of [nonOwner, serviceLoopback]) {
+      const noPerson: RequestAuth = { kind: "turn" };
+      for (const caller of [nonOwner, noPerson]) {
         const res = await callRoute({ body: { path: outsideFile }, caller, ownerOutsideFileRefuse: [DATA_DIR] });
         expect(res.statusCode).toBe(403);
         expect(JSON.parse(res.body).canOpenOutside).toBeUndefined();

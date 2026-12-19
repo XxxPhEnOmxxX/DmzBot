@@ -7,7 +7,7 @@ import { isSettingsCardId, SETTINGS_CARD_IDS, type AppSettingRequest, type Setti
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
-import type { TurnOwnerRefusal } from "../host/desktop-owner.ts";
+import type { CloudLendingRefusal } from "../cloud-lending.ts";
 import type { ServerTurn, ServerTurnRefusal } from "../host/server-turn.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
@@ -74,9 +74,9 @@ export interface AppSettingsDeps {
   store: Pick<Store, "appendMessage" | "bot" | "messagesFor" | "patchMessage">;
   dataDir: string;
   entries: readonly SettingEntry[];
-  /** Non-null when the turn is the owner's own (phones.turnOwner); null on a Team Cloud or hosted workspace. */
+  /** Non-null when the turn is the owner's own (turnOwner); null on a Team Cloud or hosted workspace. */
   turnOwner(turn: Turn): string | null;
-  /** Why turnOwner is null (phones.turnOwnerRefusal), for the refusal's words only; turnOwner stays the guard. */
+  /** Why turnOwner is null (ownerRefusal), for the refusal's words only; turnOwner stays the guard. */
   ownerRefusal?(turn: Turn): TurnOwnerRefusal | null;
   guestDriven(threadId: string): boolean;
   /** Server mode: replaces turnOwner and ownerRefusal, and keeps values out of conversations others read. */
@@ -377,6 +377,8 @@ function mayUndo({ entry, before }: Undoable, may: ((permission: Permission) => 
   return Boolean(may) && ["server.manage" as const, ...values.flatMap((value) => settingNeeds(entry.id, value))].every(may!);
 }
 
+/** Why a turn is not the owner's own where one person uses the server. */
+export type TurnOwnerRefusal = "shared" | "service" | CloudLendingRefusal | "memory-changed" | "memory-changed-here";
 type NotOwners = TurnOwnerRefusal | ServerTurnRefusal | "guest" | "unknown";
 const isServerRefusal = (why: NotOwners): why is ServerTurnRefusal => why.startsWith("server-");
 

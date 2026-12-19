@@ -1,5 +1,5 @@
 import { isWindowPrefId, WINDOW_PREFS, windowPrefReportSchema, type WindowPrefId } from "../../shared/app-settings.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may } from "../request-auth.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export const INTERNAL_APP_SETTINGS_PATH = "/api/internal/app-settings";
@@ -22,14 +22,13 @@ export function createInternalAppSettingsRoutes(deps: {
  * can apply. One the window never reported is one it can't change (a browser has no desktop bridge). */
 export function createWindowPrefs(deps: {
   broadcast(frame: Record<string, unknown>, options: { permission: "server.manage" }): void;
-  ownerOrAdmin(auth: RequestAuth): boolean;
   /** An owner's app window holds its live event stream open now. */
   windowOpen(): boolean;
 }) {
   const values = new Map<WindowPrefId, unknown>();
   const routes: RouteHandler = async ({ req, res, path, method, auth, json, readBody }) => {
     if (method !== "PUT" || path !== WINDOW_PREFS_PATH) return PASS;
-    if (!deps.ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner's window reports its preferences." });
+    if (!may(auth, "server.manage")) return json(res, 403, { error: "Only the owner's window reports its preferences." });
     const parsed = windowPrefReportSchema.safeParse(await readBody(req));
     if (!parsed.success) return json(res, 400, { error: "values must be an object of preference id to value" });
     for (const [id, value] of Object.entries(parsed.data.values)) {

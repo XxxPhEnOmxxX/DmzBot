@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 let provider: Server;
 let api: Server;
@@ -45,7 +46,7 @@ beforeAll(async () => {
     const url = new URL(req.url ?? "/", "http://localhost");
     await route({
       req, res, url, path: url.pathname, method: req.method ?? "GET", json, readBody,
-      auth: { kind: "loopback", scopes: ["admin", "client"] },
+      auth: ownerTestSession(),
     });
   });
   apiUrl = await listen(api);

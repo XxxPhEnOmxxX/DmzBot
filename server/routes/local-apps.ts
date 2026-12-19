@@ -6,7 +6,7 @@ import type { LocalApps } from "../local-apps/service.ts";
 import { nameOf } from "../local-apps/service.ts";
 import type { LocalAppRecord } from "../local-apps/store.ts";
 import { personKey } from "../person-key.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface LocalAppsRouteDeps {
@@ -50,7 +50,7 @@ export function createLocalAppsRoutes(deps: LocalAppsRouteDeps): RouteHandler {
   /** Renaming, keeping a version and removing: whoever saved it or an admin, and never from a conversation the caller
    * may not change. */
   const mayChange = (auth: RequestAuth, record: LocalAppRecord): string | null => {
-    if (!(auth.kind !== "turn" && auth.scopes.includes("admin")) && record.owner !== ownerOf(auth)) return "Only whoever saved this app can change it.";
+    if (!(auth.kind !== "turn" && may(auth, "bots.manage")) && record.owner !== ownerOf(auth)) return "Only whoever saved this app can change it.";
     return null;
   };
   const shown = (auth: RequestAuth, record: LocalAppRecord): LocalApp => ({ ...apps.view(record), canChange: mayChange(auth, record) === null });

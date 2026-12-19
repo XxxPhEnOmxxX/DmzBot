@@ -20,7 +20,7 @@ function sharedServer(engines: number | "old server", refusal = 403) {
       return { app: "dmzbot", engines };
     }
     if (path === "/.well-known/dmzbot/environment") return { version: "0.1.160", label: "bots.example.com", capabilities: { jobs: true } };
-    if (path === "/api/auth/session") return { kind: "loopback", scopes: ["client"], trust: "service" };
+    if (path === "/api/auth/session") return { kind: "session", scopes: ["client"] };
     throw refused(403);
   });
   const out: string[] = [];
@@ -39,7 +39,7 @@ describe("doctor on a shared server, without a session", () => {
     const human = await sharedServer(2)(["doctor"]);
     expect(human.code).toBe(0);
     expect(human.out.join("\n")).toContain("Engines available: 2 (which ones needs a session)");
-    expect(human.out.join("\n")).toContain("as a local service, not the owner");
+    expect(human.out.join("\n")).toContain('session "unnamed" with chat access');
   });
 
   it("is not ready when none can, and says so", async () => {

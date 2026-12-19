@@ -23,7 +23,7 @@ describe("a server of one person's own", () => {
   it("answers its one owner's admin sign-in only: their paired devices, or their address when the list names one", () => {
     expect(ownServerOwner(solo, session(["admin", "client"]))).toBe(true);
     expect(ownServerOwner(solo, session(["client"])), "a device that may only chat").toBe(false);
-    expect(ownServerOwner(solo, { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth), "a program on the server itself").toBe(false);
+    expect(ownServerOwner(solo, { kind: "turn" }), "a bot's own turn, which is nobody signed in").toBe(false);
     const listed = { ...solo, admins: ["me@example.test"] };
     expect(ownServerOwner(listed, session(["admin"], "Me@Example.test"))).toBe(true);
     expect(ownServerOwner(listed, session(["admin"], "her@example.test"))).toBe(false);

@@ -4,8 +4,9 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createBotOrderRoutes } from "./bot-order.ts";
 import { callRoute } from "./call-route.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
-const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const auth: RequestAuth = ownerTestSession();
 
 describe("callRoute", () => {
   it("runs a real route with the given body and returns what it wrote", async () => {

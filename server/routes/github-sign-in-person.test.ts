@@ -44,9 +44,9 @@ describe("GitHub sign-in routes in server mode", () => {
     }
   });
 
-  it("refuse the loopback and a session that names no person", async () => {
+  it("refuse a caller with no session and a session that names no person", async () => {
     const paired: RequestAuth = { kind: "session", via: "bearer", scopes: ["admin"], session: { id: "d", tokenHash: "0".repeat(64), label: "Phone", scopes: ["admin"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000 } as SessionRecord };
-    for (const auth of [{ kind: "loopback", scopes: ["admin"] } as RequestAuth, paired]) {
+    for (const auth of [{ kind: "turn" } as RequestAuth, paired]) {
       const { answer, seen } = await call(auth, "GET", "/api/github/sign-in");
       expect(answer.status).toBe(403);
       expect(answer.body.error).not.toContain("Cloud");

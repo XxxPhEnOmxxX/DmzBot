@@ -1,24 +1,21 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
 import type { SecretCards } from "../host/secret-cards.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRecord } from "../identity/session-record.ts";
 import { createSecretCardRoutes, secretAnswerRefusal, type SecretAnswerContext } from "./secret-cards.ts";
 import type { RouteContext } from "./table.ts";
 
-const session = (scopes: Array<"admin" | "client">): RequestAuth => ({
-  kind: "session", via: "bearer", scopes, session: { id: "s1", email: "ada@example.test" } as SessionRecord,
-});
-const ADMIN = session(["admin", "client"]);
-const MEMBER = session(["client"]);
+const ADMIN = testSession({ email: "ada@example.test", permissions: ["connectors.manage"] });
+const MEMBER = testSession({ email: "ada@example.test" });
 const team = (owner: string | null, person: string | null): SecretAnswerContext => ({ shared: true, owner, person });
 
 describe("who may type a secret into a card", () => {
   it("is this computer's own app, never a local service", () => {
     const desktop = { shared: false, owner: null, person: null };
-    expect(secretAnswerRefusal({ kind: "loopback", scopes: ["admin", "client"] }, desktop)).toBeNull();
-    expect(secretAnswerRefusal({ kind: "loopback", scopes: ["admin"], trust: "service" }, desktop)).toMatch(/local service cannot/u);
+    expect(secretAnswerRefusal(ownerTestSession(), desktop)).toBeNull();
+    expect(secretAnswerRefusal({ kind: "turn" }, desktop)).toMatch(/local service cannot/u);
   });
 
   // An admin who answers an ordinary card for a member never types a member's secret.

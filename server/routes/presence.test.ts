@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 import { createPresenceRoutes } from "./presence.ts";
 
 function call(auth: RequestAuth, body: unknown, active = vi.fn(async () => ({ returned: true })), team = false) {
@@ -17,37 +18,39 @@ function call(auth: RequestAuth, body: unknown, active = vi.fn(async () => ({ re
 
 describe("POST /api/presence/active", () => {
   it("records only the owner's activation, with a time zone and language it can read", async () => {
-    const owner = call({ kind: "loopback", scopes: ["admin", "client"] }, { source: "phone", timeZone: "Asia/Kolkata", language: "pt-BR" });
+    const owner = call(ownerTestSession(), { source: "phone", timeZone: "Asia/Kolkata", language: "pt-BR" });
     await owner.done;
     expect(owner.active).toHaveBeenCalledWith("phone", "Asia/Kolkata", "pt-br");
     expect(owner.answers).toEqual([[200, { ok: true, returned: true }]]);
-    const odd = call({ kind: "loopback", scopes: ["admin", "client"] }, { timeZone: "Not/A Zone; drop", language: "<script>" });
+    const odd = call(ownerTestSession(), { timeZone: "Not/A Zone; drop", language: "<script>" });
     await odd.done;
     expect(odd.active).toHaveBeenCalledWith("desktop", undefined, undefined);
   });
 
   it("answers a guest without recording anything", async () => {
-    const guest = call({ kind: "loopback", scopes: ["client"], trust: "service" }, { source: "desktop", language: "fr" });
-    await guest.done;
-    expect(guest.active).not.toHaveBeenCalled();
-    expect(guest.heard).not.toHaveBeenCalled();
-    expect(guest.answers).toEqual([[200, { ok: true, returned: false }]]);
+    for (const auth of [testSession(), { kind: "turn" } as RequestAuth]) {
+      const guest = call(auth, { source: "desktop", language: "fr" });
+      await guest.done;
+      expect(guest.active).not.toHaveBeenCalled();
+      expect(guest.heard).not.toHaveBeenCalled();
+      expect(guest.answers).toEqual([[200, { ok: true, returned: false }]]);
+    }
   });
 
   it("hears the language the owner's app shows, and on a Team Cloud each member's, for the lines written for them", async () => {
-    const owner = call({ kind: "loopback", scopes: ["admin", "client"] }, { language: "de-DE" });
+    const owner = call(ownerTestSession(), { language: "de-DE" });
     await owner.done;
-    expect(owner.heard).toHaveBeenCalledWith(expect.objectContaining({ kind: "loopback" }), "de-de");
-    const member = call({ kind: "loopback", scopes: ["client"] }, { language: "es" }, undefined, true);
+    expect(owner.heard).toHaveBeenCalledWith(expect.objectContaining({ kind: "session" }), "de-de");
+    const member = call(testSession(), { language: "es" }, undefined, true);
     await member.done;
     expect(member.heard).toHaveBeenCalledWith(expect.anything(), "es");
-    const none = call({ kind: "loopback", scopes: ["admin", "client"] }, { language: "not a tag" });
+    const none = call(ownerTestSession(), { language: "not a tag" });
     await none.done;
     expect(none.heard).not.toHaveBeenCalled();
   });
 
   it("passes on the conversation open in the app, and only a well-formed id", async () => {
-    const owner = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+    const owner = ownerTestSession();
     const open = call(owner, { source: "desktop", language: "en", threadId: "3f2a-thread_1" });
     await open.done;
     expect(open.sawChat).toHaveBeenCalledWith(owner, "3f2a-thread_1", false);
@@ -65,7 +68,7 @@ describe("POST /api/presence/active", () => {
   });
 
   it("counts the open conversation of every member of a Team Cloud, and elsewhere only the owner's", async () => {
-    const member = { kind: "loopback", scopes: ["client"] } as RequestAuth;
+    const member = testSession();
     const onTeam = call(member, { threadId: "t1" }, undefined, true);
     await onTeam.done;
     expect(onTeam.sawChat, "a User's open chat is in front of them as an admin's is").toHaveBeenCalledWith(member, "t1", false);

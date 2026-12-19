@@ -20,6 +20,7 @@ import type { BotRecord } from "../store.ts";
 import { McpRequestService } from "../host/mcp-requests.ts";
 import { applyMcpChange, createInternalMcpRoutes, otherBotsGiven, showMcpActivity, type InternalMcpDeps } from "./internal-mcp.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const BOT = "kiwi";
 const THREAD = "thread-1";
@@ -141,7 +142,7 @@ function fixture(options: Options = {}) {
     const res = Object.assign(new EventEmitter(), { writableEnded: false }) as unknown as ServerResponse;
     const ctx: RouteContext = {
       req: {} as IncomingMessage, res, path: "/api/internal/mcp-servers", method, url: new URL("http://fixture.invalid/api/internal/mcp-servers"),
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, readBody: vi.fn(async () => payload), json,
+      auth: ownerTestSession(), readBody: vi.fn(async () => payload), json,
     };
     const out = await route(ctx);
     expect(out).not.toBe(PASS);
@@ -170,7 +171,7 @@ async function createInternalMcpRoutesCall(deps: InternalMcpDeps, payload: Recor
   const res = Object.assign(new EventEmitter(), { writableEnded: false }) as unknown as ServerResponse;
   await createInternalMcpRoutes({ ...deps, readBody: async () => payload })({
     req: {} as IncomingMessage, res, path: "/api/internal/mcp-servers", method: "POST", url: new URL("http://fixture.invalid/api/internal/mcp-servers"),
-    auth: { kind: "loopback", scopes: ["admin", "client"] }, readBody: vi.fn(async () => payload), json,
+    auth: ownerTestSession(), readBody: vi.fn(async () => payload), json,
   });
   const [, status, body] = json.mock.calls[0]!;
   return { status, body };

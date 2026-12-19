@@ -20,11 +20,12 @@ import { DESKTOP_CLOSE, DesktopViews, type DesktopRequest } from "../browser/des
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createBrowserViewerRoutes, type BrowserViewerRouteDeps } from "./browser-viewers.ts";
 import { dispatchRoutes } from "./table.ts";
 import { createUpgrades } from "./upgrades.ts";
 
-const LOOPBACK: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const OWNER: RequestAuth = ownerTestSession();
 const FRAME = Buffer.from([255, 216, 255, 217]);
 const METADATA = { deviceWidth: 1280, deviceHeight: 800, offsetTop: 0, pageScaleFactor: 1, scrollOffsetX: 0, scrollOffsetY: 0 };
 
@@ -152,7 +153,7 @@ async function serve({ attach, current = () => true, download, audience = () => 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
-      if (!await dispatchRoutes([route], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: LOOPBACK, json, readBody })) json(res, 404, { error: "no route" });
+      if (!await dispatchRoutes([route], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: OWNER, json, readBody })) json(res, 404, { error: "no route" });
     } catch (error) {
       json(res, (error as { status?: number }).status ?? 500, { error: error instanceof Error ? error.message : "failed" });
     }
@@ -233,7 +234,7 @@ describe("the v2 stream", () => {
     expect(texts).toEqual([{ type: "viewport", width: 1280, height: 800, setting: { mode: "fill" }, zoom: 1 }]);
     expect(fixture.inputs).toEqual(interactive ? [...mutations, null] : []);
     expect(fixture.attachments).toEqual([{
-      owner: "local-owner", person: "local-owner", botId: "pepper", canOperate: interactive, maxWidth: 1280, maxHeight: 800, quality: 70, pace: "hi", authPrompts: true, pagePopups: true,
+      owner: "owner@acme.test", person: "person-of-owner@acme.test", botId: "pepper", canOperate: interactive, maxWidth: 1280, maxHeight: 800, quality: 70, pace: "hi", authPrompts: true, pagePopups: true,
       ...(interactive ? { size: { width: 1600, height: 1000 } } : {}),
     }]);
   });
@@ -324,7 +325,7 @@ describe("the v2 stream", () => {
     socket.write(textFrame({ type: "takeControl" }));
     await until(() => fixture.inputs.length === 1);
     const closedAt = Date.now();
-    fixture.stream.closeForOwner("local-owner");
+    fixture.stream.closeForOwner("owner@acme.test");
     expect(closes).toBe(1);
     socket.write(textFrame({ type: "navigate", url: "https://after-sign-out.example/" }));
     expect(await ended - closedAt).toBeLessThan(5_000);
@@ -445,7 +446,7 @@ describe("the v1 live view", () => {
     expect((await fetch(`http://${fixture.origin}/api/bots/pepper/browser/live?resume=old-viewer`)).status).toBe(204);
     expect((await fetch(`http://${fixture.origin}/api/bots/pepper/browser/live`)).status).toBe(204);
     expect(fixture.resumes).toEqual(["old-viewer", null]);
-    expect(fixture.people).toEqual(["local-owner", "local-owner"]);
+    expect(fixture.people).toEqual(["person-of-owner@acme.test", "person-of-owner@acme.test"]);
   });
 
   it("opens the view at the panel's size, and leaves a collapsed or missing one to the page", async () => {
@@ -467,7 +468,7 @@ describe("the page's file picker and downloads", () => {
       return fetch(`http://${fixture.origin}/api/bots/pepper/browser/upload?chooser=${chooser}`, { method: "POST", body });
     };
     expect((await upload("chooser-1")).status).toBe(204);
-    expect(fixture.answers).toEqual([{ owner: "local-owner", chooser: "chooser-1", files: [{ name: "notes.txt", text: "hello" }] }]);
+    expect(fixture.answers).toEqual([{ owner: "owner@acme.test", chooser: "chooser-1", files: [{ name: "notes.txt", text: "hello" }] }]);
     const stale = await upload("stale");
     expect(stale.status).toBe(409);
     expect(await stale.json()).toEqual({ error: "The page's file picker is no longer open." });
@@ -505,7 +506,7 @@ describe("the page's file picker and downloads", () => {
     expect(refused.status).toBe(429);
     first.end(tail);
     expect(await firstAnswered).toBe(204);
-    expect(fixture.answers).toEqual([{ owner: "local-owner", chooser: "chooser-1", files: [{ name: "notes.txt", text: "hello" }] }]);
+    expect(fixture.answers).toEqual([{ owner: "owner@acme.test", chooser: "chooser-1", files: [{ name: "notes.txt", text: "hello" }] }]);
   });
 
   it("refuses more than 20 files at once", async () => {
@@ -572,8 +573,8 @@ describe("the desktop view", () => {
     expect(await closeCode(`ws://${fixture.origin}/api/bots/pepper/browser/desktop`)).toBe(DESKTOP_CLOSE.pictures);
     expect(await closeCode(`ws://${fixture.origin}/api/bots/pepper/browser/desktop?interactive=false&threadId=t1`)).toBe(DESKTOP_CLOSE.pictures);
     expect(fixture.desktops.map(({ owner, person, canOperate, botId }) => ({ owner, person, canOperate, botId }))).toEqual([
-      { owner: "local-owner", person: "local-owner", canOperate: true, botId: "pepper" },
-      { owner: "local-owner", person: "local-owner", canOperate: false, botId: "pepper" },
+      { owner: "owner@acme.test", person: "person-of-owner@acme.test", canOperate: true, botId: "pepper" },
+      { owner: "owner@acme.test", person: "person-of-owner@acme.test", canOperate: false, botId: "pepper" },
     ]);
     expect(fixture.desktops[0]!.isCurrent()).toBe(true);
   });

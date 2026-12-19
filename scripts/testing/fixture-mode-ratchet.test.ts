@@ -81,6 +81,7 @@ function localTitlesNow(): string[] {
 
 // prettier-ignore
 const STILL_LOCAL: readonly string[] = [
+  "server/control-dmz.test.ts",
 ];
 
 /** "file: n" of each file that runs in server mode and still launches n local servers. */

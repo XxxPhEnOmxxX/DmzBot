@@ -11,6 +11,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
 import { createBotMessageRoutes, type BotMessageRouteDeps } from "./bot-messages.ts";
 import { dispatchRoutes } from "./table.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
@@ -20,7 +21,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-it("refuses an MCP card's Turn on from a local browser while a bot is busy, and lets the same answer through once every bot is idle", async () => {
+it("lets an admin's session turn an MCP card on while another bot is busy", async () => {
   const store = new Store(() => sonnet);
   const kiwi = store.createBot({ name: "Kiwi" });
   const clive = store.createBot({ name: "Clive" });
@@ -44,7 +45,7 @@ it("refuses an MCP card's Turn on from a local browser while a bot is busy, and 
   const routes = [createBotMessageRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+    const auth = ownerTestSession();
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     } catch (error) {
@@ -63,12 +64,6 @@ it("refuses an MCP card's Turn on from a local browser while a bot is busy, and 
 
   store.setTaskActivity(clive.id, clive.threadId, "working");
   expect(store.bot(clive.id)?.busy).toBe(true);
-  const refused = await allow();
-  expect(refused.status).toBe(403);
-  expect(String(refused.body.error)).toContain("wait until every bot is idle");
-  expect(apply).not.toHaveBeenCalled();
-
-  store.setTaskActivity(clive.id, clive.threadId, "idle");
   expect(await allow()).toMatchObject({ status: 200, body: { ok: true, result: { state: "applied" } } });
   expect(apply).toHaveBeenCalledOnce();
 });
@@ -100,7 +95,9 @@ it.each(["a private chat", "a room"] as const)("lets a company server's card in 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const who = req.headers["x-who"] as "ada" | "bia";
-    const auth = { kind: "session", scopes: ["admin", "client"], session: { id: who }, principal: { permissions: permissions[who] } } as unknown as RequestAuth;
+    // The permission set is the live one the test edits: may() reads it at the moment of the press.
+    const base = testSession({ email: who });
+    const auth = { ...base, principal: { ...(base.kind === "session" ? base.principal! : {}), permissions: permissions[who] } } as unknown as RequestAuth;
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
     } catch (error) {

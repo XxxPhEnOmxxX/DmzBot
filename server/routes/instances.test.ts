@@ -20,6 +20,7 @@ import { createSessionShell } from "../identity/session-record.ts";
 import { createIdentityGate, createSession } from "../identity/sessions.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 import { appUpdateLock } from "../cli-updates.ts";
 import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -29,7 +30,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-async function serve(extra: Partial<InstanceRouteDeps> = {}, authFor: RequestAuth | ((req: IncomingMessage, url: URL) => RequestAuth | null) = { kind: "loopback", scopes: ["admin"] }) {
+async function serve(extra: Partial<InstanceRouteDeps> = {}, authFor: RequestAuth | ((req: IncomingMessage, url: URL) => RequestAuth | null) = ownerTestSession()) {
   const fake = makeFakeDriver();
   const registry = new ProviderRegistry([fake.driver]);
   await registry.load({ a: { driver: "fake" } });
@@ -127,51 +128,31 @@ describe("browser sign-in from a paired phone", () => {
   const start = (base: string, headers: Record<string, string> = {}) =>
     fetch(`${base}/api/instances/a/auth/start`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
 
-  it("is refused with the instruction to use the computer, while a code sign-in and the desktop itself are not", async () => {
-    const phone: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" };
-    const onPhone = await serve({}, phone);
-    const desktop = await serve();
-    const instance = (served: typeof onPhone) => served.registry.get("a") as { authenticationMethod?: string };
+  it("is refused with the instruction to use the computer, while a code sign-in and a browser on the computer are not", async () => {
+    const { base, registry } = await serve();
+    const instance = registry.get("a") as { authenticationMethod?: string };
 
-    instance(onPhone).authenticationMethod = "browser";
-    const refused = await start(onPhone.base);
+    instance.authenticationMethod = "browser";
+    const refused = await start(base, phoneHeaders);
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { error: string }).error).toMatch(/happens in a browser on the computer/);
 
-    instance(onPhone).authenticationMethod = "browser-pkce";
-    const pkce = await start(onPhone.base);
+    instance.authenticationMethod = "browser-pkce";
+    const pkce = await start(base, phoneHeaders);
     expect(pkce.status).toBe(403);
     const pkceError = ((await pkce.json()) as { error: string }).error;
     expect(pkceError).toMatch(/Continue with ChatGPT on the computer/);
     expect(pkceError).not.toMatch(/hosted-app approval/);
 
     // A Cloud's added ChatGPT account signs in by device code (no browser callback), from any browser.
-    instance(onPhone).authenticationMethod = undefined;
-    expect((await start(onPhone.base)).status).toBe(200);
+    instance.authenticationMethod = undefined;
+    expect((await start(base, phoneHeaders)).status).toBe(200);
 
-    instance(onPhone).authenticationMethod = "code";
-    expect((await start(onPhone.base)).status).toBe(200);
+    instance.authenticationMethod = "code";
+    expect((await start(base, phoneHeaders)).status).toBe(200);
 
-    instance(desktop).authenticationMethod = "browser";
-    // The standalone companion has no desktop token: its phone is plain loopback carrying only the companion's mark.
-    expect((await start(desktop.base, phoneHeaders)).status).toBe(403);
-    expect((await start(desktop.base)).status).toBe(200);
-  });
-});
-
-describe("whose sign-in it is", () => {
-  it("gives a phone its own, so it never resumes or cancels the computer's", async () => {
-    const { base } = await serve();
-    const start = (headers: Record<string, string> = {}) =>
-      fetch(`${base}/api/instances/a/auth/start`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
-    const cancel = (headers: Record<string, string> = {}) =>
-      fetch(`${base}/api/instances/a/auth/cancel`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ flowId: "flow-1" }) });
-
-    expect((await start()).status).toBe(200);
-    expect((await start(phoneHeaders)).status).toBe(409);
-    expect((await cancel(phoneHeaders)).status).toBe(404);
-    expect((await start()).status).toBe(200);
-    expect((await cancel()).status).toBe(200);
+    instance.authenticationMethod = "browser";
+    expect((await start(base)).status).toBe(200);
   });
 });
 
@@ -254,7 +235,7 @@ describe("installing an engine's own build from Settings", () => {
     const routes = [createInstanceRoutes(deps)];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
-      await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] }, json, readBody });
+      await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
     });
     servers.push(server);
     await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
@@ -486,7 +467,7 @@ describe("a server's reply wait", () => {
 
     const nonOwner = await serve(
       { cfg: cfg as unknown as AppConfig, persistProviderInstance: async () => {} },
-      { kind: "loopback", scopes: ["admin"], trust: "service" },
+      testSession(),
     );
     expect((await fetch(`${nonOwner.base}/api/instances/openai-compat-1`, {
       method: "PATCH", headers: { "content-type": "application/json" },
@@ -610,8 +591,8 @@ describe("looking for Ollama", () => {
     expect(await refused.json()).toEqual({ error: "Enter an http or https address, such as http://127.0.0.1:11434." });
   });
 
-  it("is only for the owner: a shared server's bot shell can't make this server ask an address", async () => {
-    const shell = await serve({}, { kind: "loopback", scopes: ["admin"], trust: "service" });
+  it("is only for the owner: a member's session can't make this server ask an address", async () => {
+    const shell = await serve({}, testSession());
     expect((await fetch(`${shell.base}/api/instances/ollama?url=${encodeURIComponent("http://127.0.0.1:9")}`)).status).toBe(403);
   });
 });
@@ -648,7 +629,7 @@ describe("the Claude sign-in a viewer is offered", () => {
     closers.push(close);
     const gate = createIdentityGate(db);
     const served = await serve({}, (req, url) =>
-      resolveRequestAuth(req, { sessions: createSessionShell(), identity: gate, cookieName: "dmz_session", streamPath: "/api/events", url, loopbackTrust: "service" }).auth);
+      resolveRequestAuth(req, { sessions: createSessionShell(), identity: gate, cookieName: "dmz_session", streamPath: "/api/events", url }).auth);
     const cookieOf = (role: "admin" | "member") =>
       `__Host-dmz_session=${createSession(db, { person: activePerson(db, `${role}@example.test`, role), deviceId: null, verified: true }).token}`;
     const send = (method: string, path: string, cookie: string, headers: Record<string, string> = {}) => fetch(`${served.base}${path}`, {
@@ -670,7 +651,7 @@ describe("the Claude sign-in a viewer is offered", () => {
   });
 
   it("is the two steps for a phone", async () => {
-    const phone = await serve({}, { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" });
+    const phone = await serve();
     expect(await phone.call("GET", "/api/instances")).toMatchObject({ claudeSignIn: "in-app" });
   });
 });

@@ -71,7 +71,6 @@ describe("a mailbox on a server is the person's who connected it", () => {
     const { call, connect } = setup();
     for (const auth of [
       session("cy", ["connectors.manage"]),
-      { kind: "loopback", scopes: ["admin"] } as RequestAuth,
       { kind: "turn" } as unknown as RequestAuth,
     ]) {
       expect((await call(auth, "GET")).status).toBe(403);

@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createComposioSignIn, SIGN_IN_TIMEOUT_MS } from "./composio-sign-in.ts";
-import { requiredScope } from "./request-auth.ts";
+import { routeRule } from "./testing/route-rule.ts";
 import { createComposioUserRoutes } from "./routes/composio-users.ts";
 
 const KEY = "uak_fixture_signed_in";
@@ -128,8 +128,8 @@ describe("the sign-in routes", () => {
     };
   }
 
-  it("are an admin's only, as saving a key is", () => {
-    for (const method of ["GET", "POST", "DELETE"]) expect(requiredScope(method, "/api/connectors/composio-sign-in")).toBe("admin");
+  it("ask for connectors.manage, as saving a key does", () => {
+    for (const method of ["GET", "POST", "DELETE"]) expect(routeRule(method, "/api/connectors/composio-sign-in")).toBe("connectors.manage");
   });
 
   it("are not offered where a personal key isn't: a server several people share, or one with a guest", async () => {

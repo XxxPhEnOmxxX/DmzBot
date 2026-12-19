@@ -1,16 +1,16 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
+import { ownerTestSession } from "../testing/session.ts";
 
 import type { SuggestionRow } from "../../shared/suggested-reply.ts";
 import type { ModelCatalog, TextGenerationOptions } from "../contracts.ts";
 import { createJobSlots } from "../job-slots.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { createSideJobs, type SideJobBot, type SideJobInstance, type SideJobsDeps } from "../side-jobs.ts";
 import { lightModelFor } from "../suggested-reply/light-model.ts";
 import { createSuggestedReplyRoutes, type SuggestedReplyDeps } from "./suggested-reply.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
-const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+const auth = ownerTestSession();
 const REPLY = "I drafted the launch email and saved it in your drafts folder for review.";
 const rows: SuggestionRow[] = [
   { id: "u0", role: "user", kind: "text", text: "SECRET-OLDER-QUESTION" },

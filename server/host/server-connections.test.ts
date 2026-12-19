@@ -96,7 +96,7 @@ const session = (userId: string): RequestAuth => ({ kind: "session", via: "cooki
   id: `s-${userId}`, tokenHash: "0".repeat(64), label: userId, scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
   email: `${userId}@acme.test`, userId, identityPerson: true,
 } });
-const loopback = { kind: "loopback", trust: "user", scopes: ["admin", "client"] } as unknown as RequestAuth;
+const noSession: RequestAuth = { kind: "turn" };
 /** Ada allowed "adas" and not "bens". */
 const served = (person: string, botId: string) => person === ADA && botId === "adas";
 
@@ -106,7 +106,7 @@ describe("a bot's page calling an app", () => {
     expect(viewer(session("ada"), "adas")).toBe(ADA);
     expect(viewer(session("ada"), "bens")).toBeNull();
     expect(viewer(session("ben"), "adas")).toBeNull();
-    expect(viewer(loopback, "adas")).toBeNull();
+    expect(viewer(noSession, "adas")).toBeNull();
   });
 });
 

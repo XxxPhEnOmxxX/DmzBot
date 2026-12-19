@@ -49,5 +49,5 @@ resumed for each in its own place.
 - `POST /api/turns/stop` with `{ "all": true }` or `{ "botIds": [...] }` stops the work those bots are doing now and
   pauses nothing; it answers `{ botIds, stopped }`.
 
-All of these are admin requests. From a terminal: `dmzbot bots pause | resume (BOT… | --team NAME | --all)` and
-`dmzbot stop (BOT… | --team NAME | --all)` ([the command line](headless-cli.md)).
+All of these are admin requests. From a terminal inside the server container: `dmzbot bots pause | resume (BOT… | --team NAME | --all) --as EMAIL` and
+`dmzbot stop --all --as EMAIL` ([the command line](headless-cli.md)); the person must hold `server.manage`.

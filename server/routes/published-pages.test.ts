@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PagePublisher } from "../pages/publisher.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { testSession } from "../testing/session.ts";
 import { createPagesInternalRoutes, createPublishedPageRoutes, type OwnerPages, type PagesInternalContext } from "./published-pages.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
@@ -94,10 +96,12 @@ describe("the card's Unpublish", () => {
 
 describe("an owner-only page's stable link", () => {
   const PAGE = "abcdefghijklmnopqrstuvwxyz";
-  const HOME: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-  // The route reads only the kind and scopes through ownerOrAdmin; a real session record is the gate's business.
-  const OWNER = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s1" } } as unknown as RequestAuth;
-  const MEMBER = { kind: "session", scopes: ["client"], via: "bearer", session: { id: "s2" } } as unknown as RequestAuth;
+  // The route asks the session for publish.create through may(); a real session record is the gate's business.
+  const signedIn = (id: string, permissions: Permission[]): RequestAuth =>
+    ({ ...testSession({ via: "bearer", permissions }), session: { id } as never }) as RequestAuth;
+  const OWNER = signedIn("s1", ["publish.create"]);
+  const OWNER_TWO = signedIn("s3", ["publish.create"]);
+  const MEMBER = signedIn("s2", []);
 
   function ownerPage(only = true, sessionLive?: (id: string) => boolean) {
     const served: unknown[][] = [];
@@ -119,11 +123,11 @@ describe("an owner-only page's stable link", () => {
   it("serves the owner any file of the page at its link, keeping the query string, never through a redirect", async () => {
     const pages = ownerPage();
     await serve(pages);
-    await serve(pages, `/api/published-pages/${PAGE}/data.csv?period=2026-11`, "HEAD", HOME);
+    await serve(pages, `/api/published-pages/${PAGE}/data.csv?period=2026-11`, "HEAD", OWNER_TWO);
     await serve(pages, `/api/published-pages/${PAGE}`);
     expect(pages.served).toEqual([
       ["GET", PAGE, "/", "", "session:s1", true],
-      ["HEAD", PAGE, "/data.csv", "?period=2026-11", "loopback", true],
+      ["HEAD", PAGE, "/data.csv", "?period=2026-11", "session:s3", true],
       ["GET", PAGE, undefined, "", "session:s1", true],
     ]);
   });
@@ -142,7 +146,7 @@ describe("an owner-only page's stable link", () => {
 
   it("refuses a viewer who is not the owner, and any page that is not owner-only", async () => {
     expect(await serve(ownerPage(), undefined, "GET", MEMBER)).toMatchObject({ status: 404, body: { error: "Not found." } });
-    expect(await serve(ownerPage(), undefined, "GET", { kind: "loopback", scopes: ["client"], trust: "service" })).toMatchObject({ status: 404 });
+    expect(await serve(ownerPage(), undefined, "GET", { kind: "turn" })).toMatchObject({ status: 404 });
     expect((await serve(ownerPage(false))).out).toBe(PASS);
     expect((await serve(ownerPage(false), `/api/published-pages/${PAGE}/open`, "POST")).out).toBe(PASS);
     expect((await serve(undefined)).out).toBe(PASS);

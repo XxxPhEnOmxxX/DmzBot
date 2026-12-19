@@ -49,9 +49,7 @@ async function doctorOnce(ctx: VerbContext): Promise<VerbOutcome> {
   const browser = config?.browserEngine ?? null;
   if (browser && browser.kind !== "engine") warnings.push(`bots have no built-in browser here: ${browser.reason ?? "not installed"}${browser.installable ? " (install it with `dmzbot browser install`)" : ""}`);
   const ok = isDmz && !tooOld && availableCount > 0;
-  const who = !session ? "unknown" : session.kind === "loopback"
-    ? `this computer${session.trust === "service" ? " (as a local service, not the owner)" : " (the owner)"}`
-    : `session "${session.label || "unnamed"}" with ${Array.isArray(session.scopes) && session.scopes.includes("admin") ? "full access" : "chat access"}${typeof session.expiresAt === "number" ? `, until ${new Date(session.expiresAt).toISOString().slice(0, 10)}` : ""}`;
+  const who = !session ? "unknown" : `session "${session.label || "unnamed"}" with ${Array.isArray(session.scopes) && session.scopes.includes("admin") ? "full access" : "chat access"}${typeof session.expiresAt === "number" ? `, until ${new Date(session.expiresAt).toISOString().slice(0, 10)}` : ""}`;
   return {
     result: {
       ok, health, availableEngines, availableEngineCount: availableCount, instances,

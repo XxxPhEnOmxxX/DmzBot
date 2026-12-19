@@ -15,6 +15,7 @@ import { FishRelays, FISH_AGENT_VOICE } from "./live-fish.ts";
 import type { LiveElevenLabsSession, LiveFishSessionToken, LiveGeminiSession } from "../shared/wire.ts";
 import { addHeldSecretScrubber, HELD_SECRET_MASK, redactSecretsInText } from "./redact.ts";
 import type { RequestAuth } from "./request-auth.ts";
+import { ownerTestSession, testSession } from "./testing/session.ts";
 import { Store, type Message, type StoreChange } from "./store.ts";
 
 class FakeSocket implements LiveSocket {
@@ -36,7 +37,7 @@ class FakeSocket implements LiveSocket {
   appends(kind: string) { return this.sent.filter((e) => e.type === `session.${kind}.append`); }
 }
 
-const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
+const owner: RequestAuth = ownerTestSession();
 const BOT = { botId: "bot1", botName: "Ada", threadId: "t1" };
 const ENDPOINT: LiveEndpoint = { provider: "openai", apiBase: "https://api.openai.com/v1", model: "gpt-live-1" };
 const CODEX_ENDPOINT: LiveEndpoint = { provider: "codex", apiBase: "", model: "" };
@@ -213,7 +214,7 @@ describe("LiveCallController lifecycle", () => {
   describe("with Azure chosen", () => {
     const AZURE: LiveEndpoint = { provider: "azure", apiBase: "https://res.openai.azure.com/openai/v1", model: "live-dep" };
     const REFUSED = "only an admin, in these words";
-    const member: RequestAuth = { kind: "loopback", scopes: ["client"], trust: "service" };
+    const member: RequestAuth = testSession();
     const azure = (overrides: Partial<LiveCallDeps> = {}) => {
       const t = setup(overrides);
       t.settings.endpoint = AZURE;
@@ -266,7 +267,7 @@ describe("LiveCallController lifecycle", () => {
 
   describe("with a custom endpoint chosen", () => {
     const CUSTOM: LiveEndpoint = { provider: "custom", apiBase: "https://gateway.example.com/v1", model: "gpt-live-1" };
-    const member: RequestAuth = { kind: "loopback", scopes: ["client"], trust: "service" };
+    const member: RequestAuth = testSession();
     const custom = (overrides: Partial<LiveCallDeps> = {}) => {
       const t = setup(overrides);
       t.settings.endpoint = CUSTOM;
@@ -289,7 +290,7 @@ describe("LiveCallController lifecycle", () => {
   describe("with Fish Audio chosen", () => {
     const FISH: LiveEndpoint = { provider: "fish", apiBase: "https://api.fish.audio/v1/agent", model: "agent_1" };
     const REFUSED = "only an admin, in these words";
-    const member: RequestAuth = { kind: "loopback", scopes: ["client"], trust: "service" };
+    const member: RequestAuth = testSession();
     const TOKEN: LiveFishSessionToken = {
       transport: "livekit", session_id: "fish_1", expires_at: "2026-11-11T00:00:00Z", max_duration_seconds: 900, livekit_url: "wss://lk.example", token: "jwt",
     };

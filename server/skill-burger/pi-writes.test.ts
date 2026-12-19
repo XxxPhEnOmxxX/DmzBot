@@ -11,12 +11,12 @@ import type { RunMessage } from "../../shared/skill-burger/layers.ts";
 import { ensureDirs } from "../config.ts";
 import { PiDriver } from "../drivers/pi.ts";
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { recordEvents } from "../testing/events.ts";
 import { createSkillBurgerRoutes } from "./routes.ts";
 import type { RunEnvelope } from "./runner.ts";
 import { createSkillBurgerRuns, RESUME_PATH, RUN_PATH } from "./runs.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const roots: string[] = [];
 const servers: Server[] = [];
@@ -67,7 +67,7 @@ async function replay(content: string, name = "write", path = "report.txt") {
   const turn = { botId: "lead", threadId: "write-report", cwd: root, mayEditBurgers: true, publish() {}, internal: async () => { throw new Error("unexpected external call"); } };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes([routes, runs.internalRoutes(turn)], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

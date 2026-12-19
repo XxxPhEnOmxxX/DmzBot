@@ -20,6 +20,7 @@ import { forgetToolBudgets, noteToolBudget } from "../tool-budgets.ts";
 import { createMcpServerRoutes } from "./mcp-servers.ts";
 import { dispatchRoutes } from "./table.ts";
 import { usePlainFetchInTests } from "../safe-fetch.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 // The fake services this test starts listen on loopback, which the server never reaches.
 usePlainFetchInTests();
@@ -37,7 +38,7 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
   const cfg: Pick<AppConfig, "mcpServers"> = { mcpServers: {} };
   let busy = false;
   const mcpOAuth = new McpOAuthManager({ file: join(DATA_DIR, "mcp-route-oauth.json") });
-  const teamConnections = { personMcp: () => ["private"], people: {} as TeamConnectionsHost["people"] };
+  const teamConnections = { personMcp: () => ["private"], people: { connection: () => null } as unknown as TeamConnectionsHost["people"] };
   const mcpServerResponse = () => ({ servers: listMcpServers(cfg.mcpServers).map((server) => ({ ...server, ...options.listed?.[server.name] })) });
   const sessions = { isLive: () => true };
   const config = createMcpConfig({
@@ -65,7 +66,7 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
     const url = new URL(req.url ?? "/", "http://localhost");
     await dispatchRoutes([route], {
       req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody,
+      auth: ownerTestSession(), json, readBody,
     });
   });
   server = active;

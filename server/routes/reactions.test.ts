@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import type { Message } from "../store.ts";
 import { userErrorThrown } from "../user-errors.ts";
 import { createReactionRoutes, type ReactionRouteDeps } from "./reactions.ts";
@@ -29,7 +29,7 @@ async function fixture(overrides: Partial<ReactionRouteDeps> = {}) {
   const routes = [createReactionRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+    const auth = ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) {
       json(res, 404, { from: "no route" });
     }
@@ -51,7 +51,7 @@ describe("POST /api/threads/:threadId/messages/:messageId/reactions", () => {
     const { calls, send } = await fixture();
     const sent = await send({ emoji: "👍", by: "bot-123", on: true });
     expect(sent).toEqual({ status: 200, body: { message: { ...MESSAGE, reactions: [{ emoji: "👍", by: "p_alice" }] }, delivery: "started" } });
-    expect(calls).toEqual([{ auth: expect.objectContaining({ kind: "loopback" }), threadId: "t1", messageId: "m1", emoji: "👍", reactor: { by: "p_alice", name: "alice@example.test" }, on: true }]);
+    expect(calls).toEqual([{ auth: expect.objectContaining({ kind: "session" }), threadId: "t1", messageId: "m1", emoji: "👍", reactor: { by: "p_alice", name: "alice@example.test" }, on: true }]);
   });
 
   it("takes a reaction however a client or channel spells it", async () => {

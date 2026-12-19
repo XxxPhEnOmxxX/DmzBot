@@ -8,6 +8,7 @@ import { SSE_MAX_BUFFERED_BYTES } from "../sse-fanout.ts";
 import { openSse } from "../testing/sse.ts";
 import { createUpgrades } from "./upgrades.ts";
 import { createEventFeed, type EventWriter } from "./event-feed.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 it("destroys the stalled SSE transport on the write that crosses its buffer limit", async () => {
   const upgrades = createUpgrades();
@@ -25,7 +26,7 @@ it("destroys the stalled SSE transport on the write that crosses its buffer limi
       queuedAtDestroy = res.writableLength;
       return destroy(error);
     }) as typeof res.destroy;
-    feed(req, res, { kind: "loopback", scopes: ["admin", "client"] }, current => { writer = current; }, () => { removed++; });
+    feed(req, res, ownerTestSession(), current => { writer = current; }, () => { removed++; });
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

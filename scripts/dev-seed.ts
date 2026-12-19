@@ -1,6 +1,6 @@
 // `pnpm dev:seed`: signs the owner and one person into the identity.db of the dev data folder (DMZ_DATA_DIR, the
-// folder `pnpm dev:server --server-mode` runs on; it refuses to run without one) and writes their sessions beside it, in dev-session.json, for
-// Vite's proxy (scripts/dev-proxy.ts). Run it after `pnpm dev:server --server-mode` has started once; run it again for
+// folder `pnpm dev:server` runs on; it refuses to run without one) and writes their sessions beside it, in dev-session.json, for
+// Vite's proxy (scripts/dev-proxy.ts). Run it after `pnpm dev:server` has started once; run it again for
 // fresh sessions. It prints who it seeded, never a session. Delete dev-session.json to go back to the plain proxy.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { seedIdentity } from "../server/testing/server-fixture.ts";
 import { EVERYDAY_PERMISSIONS } from "../shared/identity/permissions.ts";
 import { DEV_SESSION_FILE } from "./dev-proxy.ts";
 
-/** The address `pnpm dev:server --server-mode` answers as (server/dev-server.ts). */
+/** The address `pnpm dev:server` answers as (server/dev-server.ts). */
 export const DEV_PUBLIC_URL = "https://dmz.example.test";
 const OWNER = "owner@acme.test";
 const MEMBER = "ana@acme.test";
