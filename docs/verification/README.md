@@ -331,9 +331,6 @@ The [GitHub Copilot engine checks](copilot-engine.md) cover its ACP catalog,
 model and effort selection, sign-in detection, and moving a bot or conversation
 between Claude, Copilot and a custom ACP agent with fake engines.
 
-The [mobile generated-image checks](mobile-generated-images.md) cover native image
-attachments and message-scoped download authorization using isolated fixtures.
-
 The [Live calls fixture](live-calls.md) checks the call id on spoken requests,
 the one "call" row a finished call leaves, its generated title and the desktop's
 record row, against the fake GPT-Live in a disposable workspace. `control-dmz`

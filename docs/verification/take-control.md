@@ -10,7 +10,7 @@ pnpm exec vitest run server/computer-take-control.e2e.test.ts server/boat-deskto
 The panel checks mount the real `ComputerPanel` with its real control requests;
 only the live desktop itself is a stand-in. They prove:
 
-- On a Local VM or a VPS, **Take control** turns the panel's own picture into
+- On a VPS, **Take control** turns the panel's own picture into
   the live desktop at once. **Full screen** watches without taking control in
   Simple and Advanced modes; its separate **Take control** button opens the live
   desktop at full size. Nothing opens in another window or tab. The take carries
@@ -34,27 +34,6 @@ screen capture. They prove that a screen preview in flight never blocks taking
 control or the desktop link, for a bot's own cloud computer, a team's shared one
 and the Team map's take, while putting the computer to sleep still waits for the
 capture, and two viewers share one capture. Each request for a desktop link is
-bounded, so a provider that never answers cannot leave the bot waiting. A Local
-VM or VPS desktop gets a process cap of 4096; one made under the old 512 cap is
+bounded, so a provider that never answers cannot leave the bot waiting. A VPS
+desktop gets a process cap of 4096; one made under the old 512 cap is
 raised in place once, and a cap someone chose stays.
-
-## By hand, against a real Local VM
-
-Use Docker on macOS or Linux and a server from source in a temporary home:
-`HOME` and `DMZ_DATA_DIR` in a new temporary folder, the fake engine in its
-`config.json` with `localVm: { mode: "per-bot" }`, `DMZ_STATIC_DIR` set to a
-`pnpm exec vite build` output and `DMZ_DEV_TRUST_LOCAL_BROWSER=1`. Give a bot
-the Local VM, create its VM from the panel and send it a message so it works.
-
-1. Press **Take control**. Within a fraction of a second the panel's picture
-   becomes the live desktop and the label reads “You're in control”. Click into
-   a window and type: the desktop answers, and the bot's computer calls wait.
-2. Press **Full screen**: the same desktop fills the window. Type a line with the
-   field at the top, then **Exit fullscreen**.
-3. Press **Hand control back**: the bot's waiting call returns “The person has
-   handed this computer back” and its next call goes through.
-4. Take control again and close the panel, then again and close the page: the
-   bot's next call goes through within a second each time.
-
-Remove the bot's VM container afterwards. This does not drive the packaged
-Electron window or a provider-hosted cloud desktop.
