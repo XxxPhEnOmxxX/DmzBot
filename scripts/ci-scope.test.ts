@@ -195,7 +195,7 @@ describe("CI path scope", () => {
       expect(selectCiScope([file]).checks).toContain("windows-cua");
     });
 
-  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"], ["rail.html"]])("runs the server's checks and the Linux package for the desktop's %j", (file) => {
+  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"]])("runs the server's checks and the Linux package for the desktop's %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: [...checks("server"), "package-linux"].sort() });
   });
 
@@ -433,7 +433,7 @@ describe("Windows on a pull request", () => {
 
   it.each([
     "server/index.ts", "src/components/WindowFrame.tsx", "server/darwin.ts", "server/twin.ts", "scripts/verify-sidebar.ts",
-    "scripts/testing/rail-preview.tsx", "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
+    "scripts/control-dmz.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
     // The desktop app's other code, a workflow the Windows jobs do not run, the macOS smokes and a package.json alone.
     "electron/main.mjs", "electron/chrome-rail.d.mts", ".github/workflows/package-win.yml", "scripts/smoke-approval-modes.cjs",
     "scripts/ci-import-graph.mjs", "package.json",

@@ -5,7 +5,7 @@ import { DESKTOP_NOTICES } from "../../electron/desktop-prefs.mjs";
 import { TEAM_PERSONAL_HINTS } from "../../shared/cloud-hints";
 import { ANNOUNCEMENT_NOTICE, CLOUD_OFFER_NOTICE, dismissNotice, EARLIER_WHATS_NEW_NOTICE, FOLLOWERS, launchNotice, markLaunchNotice,
   MUST_ACT, nextNotice, noticeSeen, NOTICES, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, skipWhatsNew,
-  STAR_NOTICE, TEAMS_NOTICE, TOGETHER_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
+  STAR_NOTICE, TEAMS_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
 
 let storage: Map<string, string>, session: Map<string, string>;
 beforeEach(() => {
@@ -17,11 +17,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const record = (hintsSeen: string[] = []): OnboardingStatus => ({ ...EMPTY_ONBOARDING, completedAt: "2026-09-01", version: 1, hintsSeen });
 const facts = (over: Partial<NoticeFacts> = {}): NoticeFacts => ({ [WHATS_NEW_NOTICE]: false, [SIMPLE_MODE_NOTICE]: false,
-  [TWO_PLACES_NOTICE]: false, [TOGETHER_NOTICE]: false, [ANNOUNCEMENT_NOTICE]: false, [STAR_NOTICE]: false, ...over });
+  [ANNOUNCEMENT_NOTICE]: false, [STAR_NOTICE]: false, ...over });
 const none = () => false;
 
 it("is one queue, in this order, and a notice whose answer is unknown holds everything lower", () => {
-  expect(NOTICES).toEqual([WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, TWO_PLACES_NOTICE, TOGETHER_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
+  expect(NOTICES).toEqual([WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
   const all = Object.fromEntries(NOTICES.map((id) => [id, true])) as NoticeFacts;
   for (const [index, id] of NOTICES.entries()) {
     const before = new Set<NoticeId>(NOTICES.slice(0, index));
@@ -39,11 +39,11 @@ it("the desktop keeps What's new for its every page; a retired card's id stays f
 });
 
 it("one notice a launch: only an announcement card follows it", () => {
-  const both = facts({ [WHATS_NEW_NOTICE]: true, [TOGETHER_NOTICE]: true });
+  const both = facts({ [WHATS_NEW_NOTICE]: true, [SIMPLE_MODE_NOTICE]: true });
   expect(nextNotice(both, none)).toBe(WHATS_NEW_NOTICE);
   expect(nextNotice(both, (id) => id === WHATS_NEW_NOTICE, WHATS_NEW_NOTICE), "What's new closed: nothing else this launch").toBeNull();
   expect(nextNotice(both, none, WHATS_NEW_NOTICE), "a reload while it is up shows it again").toBe(WHATS_NEW_NOTICE);
-  expect(nextNotice(both, (id) => id === WHATS_NEW_NOTICE), "the next launch").toBe(TOGETHER_NOTICE);
+  expect(nextNotice(both, (id) => id === WHATS_NEW_NOTICE), "the next launch").toBe(SIMPLE_MODE_NOTICE);
   expect([...FOLLOWERS]).toEqual([ANNOUNCEMENT_NOTICE]);
   expect([...MUST_ACT]).toEqual([]);
   const card = facts({ [WHATS_NEW_NOTICE]: true, [ANNOUNCEMENT_NOTICE]: true, [STAR_NOTICE]: true });
@@ -52,7 +52,7 @@ it("one notice a launch: only an announcement card follows it", () => {
 
 it("a launch keeps the notice it showed first for the window's session; storage that throws keeps it for the page", () => {
   expect(launchNotice()).toBeNull();
-  markLaunchNotice(WHATS_NEW_NOTICE); markLaunchNotice(TOGETHER_NOTICE);
+  markLaunchNotice(WHATS_NEW_NOTICE); markLaunchNotice(SIMPLE_MODE_NOTICE);
   expect(launchNotice()).toBe(WHATS_NEW_NOTICE);
   expect(session.get("dmz.launch.notice")).toBe(WHATS_NEW_NOTICE);
   session.set("dmz.launch.notice", "something-else");

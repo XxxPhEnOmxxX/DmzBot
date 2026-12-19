@@ -8,7 +8,6 @@ import { serveStatic } from "./static-files.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-static-"));
 writeFileSync(join(dir, "index.html"), "app");
-writeFileSync(join(dir, "rail.html"), "rail");
 mkdirSync(join(dir, "assets"));
 writeFileSync(join(dir, "assets", "rail-1a2b.js"), "js");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -23,14 +22,6 @@ function get(path: string, staticDir: string = dir, headers: Record<string, stri
 }
 
 describe("serveStatic", () => {
-  it("answers the window's rail with its own small page, never cached", () => {
-    const rail = get("/rail");
-    expect(rail.body).toBe("rail");
-    expect(rail.headers).toMatchObject({ "content-type": "text/html", "cache-control": "no-cache", "x-frame-options": "DENY" });
-    expect(rail.headers.etag).toMatch(/^W\/"/);
-    expect(rail.headers["content-length"]).toBe(4);
-  });
-
   it("answers the app's paths with the app, and keeps hashed assets for good", () => {
     expect(get("/").body).toBe("app");
     expect(get("/settings").body).toBe("app");

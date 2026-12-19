@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
 import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { RailPlace, RailState } from "../../electron/cloud-rail.mjs";
-import type { PlaceColorOutcome } from "../../electron/place-look.mjs";
 import { ipcErrorText } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
-
-type CloudRemoveOutcome = "removed" | "refused" | "gone" | "unsupported" | "failed";
 
 const NONE: RailState = { places: [], add: { cloud: false, link: false, address: false } };
 let current: RailState = NONE;
@@ -46,48 +43,6 @@ export function usePlaces(): RailState {
     return () => { listeners.delete(setState); };
   }, []);
   return state;
-}
-
-/** Show bots together, from a circle's menu on the window's rail: what main says it is now, or null when it could not change. */
-export async function setTogetherFromRail(on: boolean): Promise<boolean | null> {
-  const turn = bridge()?.together;
-  if (!turn) return null;
-  try {
-    const now = await turn(on);
-    void refreshPlaces();
-    return now;
-  } catch {
-    return null;
-  }
-}
-
-/** A place's colour, chosen in its menu on the window's rail: main saves it (on the Admin for a Cloud) whatever that
- * place's server runs, and the circle shows it once the list is read again. */
-export async function recolorPlace(id: string, swatch: CloudSwatch | null): Promise<PlaceColorOutcome> {
-  const answer = await bridge()?.recolor?.(id, swatch).catch(() => null);
-  if (!answer) return "failed";
-  if (answer.outcome === "saved") void refreshPlaces();
-  return answer.outcome;
-}
-
-/** Remove from list, from a circle's menu once the person said yes: main takes that Cloud off their list on the Admin, and
- * the circle goes with main's next list. An older app (no such channel) answers `unsupported`. */
-export async function removePlace(id: string): Promise<CloudRemoveOutcome> {
-  const remove = bridge()?.remove;
-  if (!remove) return "unsupported";
-  const answer = await remove(id).catch(() => null);
-  if (!answer) return "failed";
-  if (answer.outcome === "removed" || answer.outcome === "gone") void refreshPlaces();
-  return answer.outcome;
-}
-
-/** Rename, from a server's menu: main saves the name for that server on this computer only. An older app (no such channel)
- * answers `failed`. */
-export async function renamePlace(id: string, name: string): Promise<"saved" | "name" | "failed"> {
-  const answer = await bridge()?.rename?.(id, name).catch(() => null);
-  if (!answer) return "failed";
-  if (answer.outcome === "saved") void refreshPlaces();
-  return answer.outcome === "saved" || answer.outcome === "name" ? answer.outcome : "failed";
 }
 
 /** Make … my home, from a server's menu: main starts moving this computer's bots there. True once it started, else main's
@@ -139,21 +94,6 @@ export async function createLocal(name: string, color: CloudSwatch | null): Prom
   if (!answer) return "failed";
   if (answer.outcome === "made") void refreshPlaces();
   return answer.outcome;
-}
-
-/** A workspace's new name or colour, from its circle's menu. */
-export async function editLocal(id: string, changes: { name: string } | { color: CloudSwatch | null }): Promise<"saved" | "name" | "taken" | "failed"> {
-  const answer = await bridge()?.local?.edit(id, changes).catch(() => null);
-  if (!answer) return "failed";
-  if (answer.outcome === "saved") void refreshPlaces();
-  return answer.outcome === "saved" || answer.outcome === "name" || answer.outcome === "taken" ? answer.outcome : "failed";
-}
-
-/** Removes a workspace from this computer, once the person said yes in its circle's menu. */
-export async function removeLocal(id: string): Promise<"removed" | "failed"> {
-  const answer = await bridge()?.local?.remove(id).catch(() => null);
-  if (answer?.outcome === "removed" || answer?.outcome === "gone") { void refreshPlaces(); return "removed"; }
-  return "failed";
 }
 
 /** A circle's letters: the first of up to two words, so "Client A" is CA and "Acme" is A. */

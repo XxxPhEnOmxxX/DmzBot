@@ -8,10 +8,8 @@
 //  &home=on|off (Always-on home on this computer) &vps=default (a default SSH server too; page=ai&advanced=1 shows the
 //  Self-hosted VPS panel under AI's computers) &e2e=0 (an older phone link: a typed code beside the QR)
 //  &map=0|1 (the picture above the list off or on, whatever SHOW_DEVICE_MAP says)
-//  &updates=1 (Update all: the Mac mini and the Hetzner box can update, this app has one downloaded)
+//  &updates=1 (this app has an update downloaded)
 //  &team=1 (a Team Cloud's admin: the Office network section) &office=add|install (its Add form; a connector's set-up steps)
-//  &updateAll=open|running|done|older (its dialog with the skipped list open; rows mid-run; rows near the end; a server too
-//  old to hold its chats, with Update anyway)
 //  &share=open|none (Share this computer opened; with none, no address another device can use) &vpsReach=not-running|asleep|…
 //  (why the Hetzner box can't be reached) &shareLink=1 (a link made, then the access list shows it)
 //  &setup=pick|nohosts|running|failed|done (Add a device → Your own server, set up over SSH; Set up walks the steps)
@@ -101,37 +99,7 @@ const statuses = full ? [
   { id: "vps", state: params.get("vpsState") ?? "cantReach", since: now - 40 * MIN, version: "0.1.180", behind: false, install: "docker", cause: "refused", reach: params.get("vpsReach") ?? "not-running" },
   { id: "garage", state: params.get("garageState") ?? (params.get("tunnel") === "down" ? "cantReach" : "connected"), since: now - 40 * MIN, version: params.get("garageVersion") ?? "0.1.180", behind: params.has("garageVersion"), install: "global" },
 ] : [];
-const lendViews: Record<string, DesktopLendView> = {
-  mini: { name: "Studio Mac mini", lendable: true, on: true, connected: true, paused: false },
-  vps: { name: "Hetzner box", lendable: true, on: false, connected: false, paused: false },
-};
-const updates = params.get("updates") === "1" || params.has("updateAll");
-const updateAllShot = params.get("updateAll");
-const failedRun = { why: "run", status: { mode: "button", current: "0.1.171", available: true, activeTurns: 0, run: { outcome: "rolled-back", from: "0.1.171", at: now - 3 * MIN } } };
-const updateView = updateAllShot === "running" ? { running: true, rows: {
-  "engines:vps": { phase: "engines-waiting", since: now - MIN, turns: 1 },
-  "engines:here": { phase: "updating", since: now - MIN },
-  app: { phase: "turns", since: now - MIN, turns: 1 },
-} } : updateAllShot === "done" ? { running: true, rows: {
-  "engines:vps": { phase: "failed", since: now - 4 * MIN, failure: { why: "engine", engine: "Codex", reason: "npm could not reach the registry" } },
-  vps: { phase: "done", since: now - MIN, latest: "0.1.175", version: "0.1.175" },
-  lan: { phase: "failed", since: now - MIN, latest: "0.1.175", failure: failedRun },
-  "engines:here": { phase: "done", since: now - MIN },
-  app: { phase: "restarting", since: now - 10_000 },
-} } : updateAllShot === "older" ? { running: false, rows: {
-  vps: { phase: "failed", since: now - MIN, latest: "0.1.175", failure: { why: "no-hold" } },
-} } : { running: false, rows: {} };
-const updateSurvey = {
-  servers: [
-    { id: "mini", plan: { updates: false, why: "by-hand", current: "0.1.171", latest: "0.1.175", command: "git pull && pnpm install" } },
-    { id: "vps", plan: { updates: true, current: "0.1.170", latest: "0.1.175", activeTurns: 1 },
-      engines: [{ driverKind: "claudeAgent", name: "Claude Code", current: "2.1.301", latest: "2.1.319" }, { driverKind: "codex", name: "Codex", current: "0.160.0", latest: "0.167.0" }] },
-    { id: "lan", plan: { updates: true, current: "0.1.171", latest: "0.1.175", activeTurns: 0 },
-      engines: [{ driverKind: "codex", name: "Codex", current: "0.161.2", latest: "0.167.0" }] },
-  ],
-  here: [{ driverKind: "geminiAgent", name: "Gemini CLI", current: "0.66.1", latest: "0.67.0" }],
-  app: { version: "0.1.182", handoff: false }, view: updateView,
-};
+const updates = params.get("updates") === "1";
 const setupShot = params.get("setup");
 const SETUP_STEPS = ["connect", "check", "install", "start", "pair"] as const;
 const stepsAt = (at: number, last: "running" | "failed" | "done" = "running") =>
@@ -182,7 +150,6 @@ const ogb = {
   app: { version: "0.1.180" },
   ...(updates && place === "computer" ? {
     updater: { check: async () => {}, install: async () => {}, onState: (cb: (state: unknown) => void) => { cb({ status: "downloaded", version: "0.1.182", installMode: "restart" }); return () => {}; } },
-    updateAll: { survey: async () => updateSurvey, start: async () => updateView, retry: async () => updateView, onState: (cb: (view: unknown) => void) => { cb(updateView); return () => {}; } },
   } : {}),
   ...(place === "computer" ? {
     companion: companionBridge,
@@ -194,9 +161,6 @@ const ogb = {
       onStatus: (cb: () => void) => { statusListeners.add(cb); return () => { statusListeners.delete(cb); }; },
       switch: async () => {}, forget: async () => {}, retry: async () => {}, addFromLink: async () => {}, create: async () => ({ ok: true, state: null }), pickDir: async () => ({ ok: false }) },
     computerSharing: { servers: async () => (full ? [{ id: "mini", enabled: true, connected: true, paused: false }] : []) },
-    // The one lend switch on a server's card (src/lib/use-lend-computer.ts): the Mac mini lends, the VPS doesn't yet.
-    lendComputer: { state: async (id: string | null) => lendViews[id ?? ""] ?? lendViews.vps!, set: async (id: string | null, on: boolean) => (lendViews[id ?? ""] = { ...(lendViews[id ?? ""] as Extract<DesktopLendView, { lendable: true }>), on, connected: on }),
-      allowScreen: async (id: string | null) => lendViews[id ?? ""]!, wish: async () => true },
     workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}), homeOffers: async () => (setupShot === "done" ? ["garage"] : params.has("offer") ? [params.get("offer")!] : []), onChanged: () => () => {},
       makeHome: async () => ({ started: true }),
       add: async (how: string, address?: string) => {
@@ -308,11 +272,6 @@ createRoot(document.getElementById("root")!).render(
 const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
 const after = (ms: number, run: () => void) => window.setTimeout(run, ms);
 if (params.get("check") === "1") after(900, () => click("[data-network-action]"));
-if (updateAllShot === "open") after(900, () => { click("[data-update-all]"); after(200, () => click("[data-update-all-skipped]")); });
-if (updateAllShot === "running" || updateAllShot === "done" || updateAllShot === "older") after(900, () => {
-  document.querySelector("[data-settings-block=group-computers]")?.scrollIntoView({ block: "start" });
-  document.body.dataset.shotReady = "";
-});
 const select = params.get("select");
 if (select) after(900, () => {
   click(`[data-device-node="${select}"]`);

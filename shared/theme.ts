@@ -129,7 +129,6 @@ export function rehomeThemeCss(css: string, fromId: string, toId: string): strin
 export const THEME_HOOKS = [
   { selector: '[data-look="app"]', what: "the whole window, behind everything" },
   { selector: '[data-look="window"]', what: "the desktop app's rounded card holding the chat, beside the sidebar (not in the web app)" },
-  { selector: '[data-look="rail"]', what: "the rail of places down the side (desktop app)" },
   { selector: '[data-look="sidebar"]', what: "the sidebar" },
   { selector: '[data-look="sidebar-bot"]', what: "a bot's row in the sidebar" },
   { selector: '[data-look="sidebar-thread"]', what: "a conversation's row in the sidebar" },
@@ -183,7 +182,7 @@ export function themeGuide(): string {
     '- Picture: [data-look="chat-backdrop"] { background: linear-gradient(color-mix(in srgb, var(--color-app) 62%, transparent), color-mix(in srgb, var(--color-app) 62%, transparent)), url("/api/theme-assets/<id>/<file>") center / cover no-repeat; }',
     '- Moving gradient: [data-look="chat-backdrop"]::before { content: ""; position: absolute; inset: -50%; background: conic-gradient(from 0deg, #1d3557, #e63946, #f1faee, #1d3557); opacity: 0.25; animation: bg-turn 60s linear infinite; } @keyframes bg-turn { to { transform: rotate(1turn); } }',
     '- Drifting pattern: [data-look="chat-backdrop"]::after { content: ""; position: absolute; inset: -40px 0 0; background: url("data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'40\' height=\'40\'><circle cx=\'20\' cy=\'20\' r=\'2\' fill=\'%23888\'/></svg>"); opacity: 0.35; animation: bg-drift 8s linear infinite; } @keyframes bg-drift { to { transform: translateY(40px); } }',
-    '- The whole window instead: the same background on [data-look="app"] (with !important), then [data-look="window"], [data-look="chat"] { background: transparent !important; } [data-look="sidebar"], [data-look="rail"] { background: color-mix(in srgb, var(--color-panel) 80%, transparent) !important; }',
+    '- The whole window instead: the same background on [data-look="app"] (with !important), then [data-look="window"], [data-look="chat"] { background: transparent !important; } [data-look="sidebar"] { background: color-mix(in srgb, var(--color-panel) 80%, transparent) !important; }',
     "",
     "Stable selectors (other class names change between releases, so never rely on them):",
     ...THEME_HOOKS.map((hook) => `- ${hook.selector}: ${hook.what}`),

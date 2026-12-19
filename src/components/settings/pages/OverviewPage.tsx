@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import { t } from "@/lib/i18n";
+import { useCan } from "@/lib/use-permission";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { BotSandboxRow } from "../../BotSandboxRow";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
 import { DefaultBotSidebarRow } from "../../DefaultBotControls";
-import { PlaceLookRows } from "../../PlaceLookCard";
+import { PlacePicture } from "../../PlacePicture";
 import { ServerUpdateRow } from "../../ServerUpdateRow";
 import { SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
 import { AdvancedSection } from "../AdvancedSection";
@@ -41,6 +42,8 @@ function useGroupedNote(): [boolean, () => void] {
 export function OverviewPage() {
   const { ctx, place, go } = useSettingsShell();
   const dispatch = useStoreDispatch();
+  const config = useStoreSelector((state) => state.config);
+  const admin = useCan("server.manage") === true;
   const sandboxShown = useStoreSelector((state) => Boolean(state.config?.botSandbox));
   const engines = useStoreSelector((state) => state.instances.filter((instance) => instance.snapshot.state === "available").length);
   const [note, dismiss] = useGroupedNote();
@@ -72,7 +75,7 @@ export function OverviewPage() {
       </SettingsRows>
     </SettingsGroup>
     <SettingsGroup label={t("settings.overview.sidebar")} block="sidebar">
-      <SettingsRows><PlaceLookRows /><DefaultBotSidebarRow simple /></SettingsRows>
+      <SettingsRows><PlacePicture banner={config?.workspaceBanner ?? null} canChange={admin} subtitle={t("placeLook.pictureLine")} /><DefaultBotSidebarRow simple /></SettingsRows>
     </SettingsGroup>
     {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is DmzBot's to manage, so it
         has none here (no administrator or proxy steps for a person who has no server to set up). */}

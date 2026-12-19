@@ -104,11 +104,6 @@ describe("Your account on the desktop, in server mode", () => {
     expect(sent.map((call) => call.path)).not.toContain("/api/usage/traces");
   });
 
-  it("keeps the organization sign-in where this computer has one", async () => {
-    await render([], { organization: true, advanced: true });
-    expect(host.textContent).toContain(t("settings.section.organization"));
-  });
-
   it("is a browser's page without the desktop's rows", async () => {
     delete (window as unknown as { ogb?: unknown }).ogb;
     await render(["usage.manage"], { desktop: false });
