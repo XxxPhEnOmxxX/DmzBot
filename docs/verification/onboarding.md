@@ -102,7 +102,7 @@ Skills, instructions and MCP servers another AI tool keeps, sent from the browse
 as a zip in Settings → Import & export.
 
 ```sh
-pnpm exec vitest run server/setup-import.test.ts server/setup-import-upload.test.ts server/identity/setup-import.e2e.test.ts server/imported-skills.test.ts server/toml-lite.test.ts src/components/ImportSettings.test.ts src/components/HelperIntro.test.ts src/lib/setup-import.test.ts
+pnpm exec vitest run server/setup-import.test.ts server/setup-import-upload.test.ts server/identity/setup-import.e2e.test.ts server/imported-skills.test.ts server/toml-lite.test.ts src/components/HelperIntro.test.ts src/lib/setup-import.test.ts
 ```
 
 ## Straight into the chat
