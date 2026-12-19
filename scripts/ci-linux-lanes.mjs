@@ -14,7 +14,7 @@ export function vitestLane(entry, retryLog) {
     env: { DMZ_VITEST_RETRY_LOG: retryLog, DMZ_VITEST_E2E: entry.e2e, DMZ_VITEST_SUBSET: entry.files, DMZ_VITEST_SKIP: entry.skip ?? "", DMZ_VITEST_WORKERS: entry.workers },
     commands: [
       `pnpm exec vitest run ${entry.files} --shard=${entry.shard}/${entry.shards} --reporter=default --reporter=github-actions`,
-      ...(entry.node_tests ? ["pnpm test:electron"] : []),
+      ...(entry.node_tests ? ["pnpm test:node"] : []),
     ],
   };
 }
