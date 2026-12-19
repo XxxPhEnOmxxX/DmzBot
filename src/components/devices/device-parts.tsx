@@ -84,7 +84,7 @@ export const botsLabel = (bots: ReturnType<typeof useBotsOn>) => (bots.length ? 
 /** The one thing a device needs, on its row, by what it needs. An update is a command to run there, so its button opens
  * the details that show it. */
 const NEED: Partial<Record<NonNullable<Device["note"]>, ReadonlyArray<DeviceAction["type"]>>> = {
-  update: ["copy-update", "setup-again"], "signed-out": ["pair-again", "setup-again"], insecure: ["pair-again", "setup-again"],
+  update: ["copy-update"],
   unreachable: ["retry", "reconnect"], reconnecting: ["reconnect"], "no-way-in": ["turn-on-way"],
 };
 export const needOf = (device: Device) => {

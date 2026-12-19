@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import { takePhonePairingRequest, takePairOnOpen } from "@/lib/phone-pairing";
-import { askServerSetup, takeServerSetup } from "@/lib/server-setup-request";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
 import type { Permission } from "../../../../shared/identity/permissions";
@@ -87,6 +86,24 @@ describe("the Devices page on a server in server mode", () => {
     expect(requests.filter((request) => OFF.test(request))).toEqual([]);
   });
 
+  it("shows a member no way to add a device and no route of the add flow, only their own device row", async () => {
+    scopes = ["client"];
+    sessions = [{ ...phone, id: "me", label: "Bob’s laptop" }];
+    await render(server(held()));
+    expect($(PAIRING)).toBeNull();
+    expect($("[data-add-panel], [data-add-back], [data-pair-blocked]")).toBeNull();
+    expect($("[data-device-row='session:s-phone']")).toBeNull();
+    expect($("[data-devices-page]")?.textContent ?? document.body.textContent).not.toMatch(/desktop app|Add your own server/i);
+    expect(requests.filter((request) => OFF.test(request))).toEqual([]);
+  });
+
+  it("shows an administrator the signed-in devices and no other way to add one, with no text that sends them elsewhere", async () => {
+    await render();
+    expect($(PAIRING)).toBeNull();
+    expect($("[data-add-panel], [data-add-back], [data-pair-blocked]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/desktop app|Add your own server|Add a device/i);
+  });
+
   it("removes a signed-in device, and says so though its group goes with it", async () => {
     await render();
     await click("[data-device-node='session:s-phone']");
@@ -135,13 +152,6 @@ describe("the Devices page on a server in server mode", () => {
     expect($("[data-device-row='session:s-phone']")).not.toBeNull();
     expect($("[data-add-panel], [data-add-back]")).toBeNull();
     expect(takePairOnOpen()).toBe(false);
-  });
-
-  it("uses up a request to set up a server without opening anything", async () => {
-    askServerSetup();
-    await render();
-    expect($("[data-device-row='session:s-phone']")).not.toBeNull();
-    expect(takeServerSetup()).toBe(false);
   });
 
   it("leaves adding and pairing out of the search", () => {

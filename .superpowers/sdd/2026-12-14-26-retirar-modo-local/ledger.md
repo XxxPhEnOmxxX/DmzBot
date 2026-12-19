@@ -1541,6 +1541,41 @@ Ordem em 3 commits de produção, cada um com o compilador como lista:
 Testes: os ~170 arquivos com `{ kind:"loopback" }` migram para `testSession`/`ownerTestSession`/`holding` (`server/testing/session.ts`); a exec-4b-par já converteu parte na p4b-par. Os 9 que o PR 1 tocou (`request-auth.test`, `routes/bot-*.test`, `bots-create`, `sign-in`, `update-check`) entram no PR 2.
 Risco: `desktop-owner.ts` (162 linhas) e `routes/desktop-viewer.ts`/`desktop-viewer-targets.ts` são o "espelho do desktop da pessoa" (VM/Chrome local); perguntar ao Chefe se saem inteiros no 4b.3 (proposta: sim, nenhum cliente desktop, `#sem-desktop-e-celular`).
 
+## Passo 6c1 e 6c2: `src/` (19/12, exec-passo-6, branch `dev/2026-12-14-26-passo-6c1`, base `0176c0995f`)
+
+### Provas verdes de hoje, antes de qualquer retirada
+
+`src/components/Sidebar*`, `HomeScreen*`, `settings/pages`, `onboarding` e `scripts/testing/electron-import-ratchet.test.ts`: 87 arquivos, 1059 testes verdes (`--maxWorkers=2`).
+
+### Por que cada tela sai sem perda no modo servidor (critério "retirada não perde funcionalidade")
+
+No navegador `window.ogb` é indefinido: `settings-context.ts:26-30` dá `desktop=false`, `organization=false`; `pageIsThisComputer()` (`companion-bridge.ts:9-12`) exige `ogb.companion`. Item do plano: passo 6, 6.3 e 6.4.
+
+| Tela | Guarda que a esconde | Item |
+| --- | --- | --- |
+| `CompanyBackupSettings` | `ImportExportPage.tsx:20-24` devolve só `ServerAppsImport` com `usePerPerson()` antes de chegar a ele (`:32`) | 6.4 |
+| `OrganizationSettings` | `AccountPages.tsx:25` sob `ctx.desktop`; `:74` sob `ctx.organization` (= `ogb.organization`) | 6.4 |
+| `ComputerSharingSettings`, `ServerList`, `LendingActivity` | só por `ConnectedWorkspacesSettings`, `AppPages.tsx:74-76` sob `ctx.desktop && ogb.environments`; em `DeviceDetails` o `LendComputerSwitch` exige `ogb.lendComputer.wish` (`:47`) | 6.3 e 6.4 |
+| `RemoteComputerSection` | `AppPages.tsx:77` sob `ctx.desktop` | 6.4 |
+| `UpdateAll` | `AppPages.tsx:59` exige `ogb.updateAll`; `DevicesPage.tsx:231` usa `enabled: ctx.here` | 6.4 |
+| `ServerSetup` | só instala com `ogb.serverInstall` (`:178,208`); sem a ponte devolve o slot `manual` | 6.4 (ver decisão 2) |
+| `TalkShortcutRow` | `AppPages.tsx:141` exige `ogb.talkShortcut` | 6.4 |
+| `TailnetComputers`/`OtherComputersSetting` | `SettingsCard.tsx:16` sob `pageIsThisComputer` | 6.4 |
+
+### Decisões do Chefe (19/12), dentro do já aprovado
+
+1. A marca da empresa sai (`OrganizationIdentity`, `use-organization-branding`, `OrganisationRow`): em `src/` ela só vem de `window.ogb.organization` ("Native enrollment only"), e na web devolve `null`; ninguém a vê hoje. Marca pelo servidor seria mudança nova (spec e ADR), não uma perda.
+2. "Adicionar dispositivo" no `DevicesPage` (celular, computador, servidor) leva a coisas já retiradas (app de celular, pareamento de computador, frota por Tailscale e cliente). O fluxo inteiro sai no 6c2 (`AddDevicePanel`, `PairCodePanel`, `ServerSetup`, passos manuais, chaves do catálogo), depois de conferir se sobra tipo de adição que funcione no servidor (computadores do time ou dos bots); se sobrar, fica. Prova: teste de tela no modo servidor com admin, antes (o beco) e depois.
+3. `canPairDevices` (`ServerPairingCard.tsx:51`): ver o que esconde em `PeopleSection` e `SignInAccessCard`; UI de pareamento sai junto; o que continua vivo vai para um módulo próprio (`src/lib/server-access.ts`) com teste. `TailnetComputers` e `ServerPairingCard` saem.
+
+### Buraco entre o 6 e o 7 (exec-passo-7)
+
+`AccountMove`, `CloudSendStrip`, `CloudKeepHere`, `MoveToMyCloud`, `MoveBack`, `MoveToPlace`, `PlaceGroups`, `TwoPlacesCard`, `LivesOn`, `DeviceMoveBots` e `src/lib/cloud-*` importam `electron/cloud-send*` e o plano não os nomeava; entram no 6c1 ou no 6c2 com a mesma prova de "não aparece no modo servidor". As 14 receitas de `docs/verification` que citam `electron/` saem no PR do 6.9. O 7-A5 apaga `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard`; `PeopleSection` fica para o 6c2. O 7-A1 apaga cerca de mil chaves do catálogo: quem entrar depois junta os JSON.
+
+### Reposição pedida pelo Chefe para o 6.8 a 6.10 (19/12)
+
+`scripts/testing/sidebar-attention-*` provavam a geometria do popover de atenção da barra lateral, que existe na web. Ao apagá-los, a prova volta como teste de tela (`DMZ_UI_E2E`, que o `ui-smoke` roda no CI): o popover abre dentro da janela, larga e estreita (390 px), no modo servidor. Fica como tarefa do 6.8, antes de apagar os `sidebar-attention-*`.
+
 ## Passo 7, desenho (19/12, exec-passo-7, etapa 1 só leitura, base `0176c0995f`)
 
 Insumos: plano 7.1 a 7.9, M2 §4, ledgers do 4b (`p4b1`), do passo 5 e do passo 6 (pré-condições), e medições na `main` (scripts em scratch, nada no repositório). Não escrevi código nem docs. Números abaixo são da `main` de hoje; o executor refaz a conta na hora.
@@ -1777,3 +1812,72 @@ Ficam, a apagar no passo 6 com o resto do empacotamento (scripts, electron-build
 ### "Identidade lenta" do browser-identity.e2e (perda aceita com uma exceção do Chefe)
 O caso "gives the first page the same complete client hints when the identity is slow to land" atrasava a resposta do `Emulation.setUserAgentOverride` na conexão do agent-browser (`startIdentitySidecar`, `server/browser/chrome/sidecar.ts`): ali o sidecar espera a resposta (`await cdp.send(... setUserAgentOverride ...)`, sidecar.ts:72) e só então solta a página (`runIfWaitingForDebugger`, :79); a espera é do próprio sidecar, que o motor Chrome não usa (o launcher do servidor é `wrapper:false`, sem sidecar).
 No motor Chrome (`server/browser/cdp/targets.ts`), `setUpDocumentSession` manda o override e o `Runtime.runIfWaitingForDebugger` na mesma sessão, sem esperar entre os dois (targets.ts:75 e :85); quem garante que a página não corre antes é o CDP, que executa os comandos de uma sessão na ordem em que chegam, e o Chrome mantém o alvo parado (`waitForDebuggerOnStart`, targets.ts:61) até o release. Não há um "atraso do lado de cá" a testar: a lentidão está no Chrome, atrás da ordem. A prova que cabe, sem Chrome: `server/browser/cdp/targets-identity-order.test.ts` (override antes do release em página, iframe de outro processo e worker, com a resposta do override atrasada; e o setup só termina quando ela chegou). Verificado vermelho com a asserção invertida (3 falhas) e verde com a certa. Fica sem teste em Chrome real, nesta VM sem Chrome: a prova ponta a ponta do mesmo comportamento (página, worker, service worker e frame com a mesma identidade) continua em `s4-identity.e2e.test.ts`.
+
+### 6c1: o que saiu até aqui (19/12, branch `dev/2026-12-14-26-passo-6c1`)
+
+Commits (sobre a `main` com o #150): `08c86a1a7a` trilho da janela, `ChromeRail*`, `WindowFrameRow`, `rail.tsx`/`rail.html`, entrada e plugin do Vite, rota `/rail` do servidor e as prévias de `scripts/testing/rail-preview`; `9eafce8a75` `ServerList`, `ConnectedWorkspacesSettings` (`updateCommand` foi para `src/lib/update-command.ts`); `d4dd7d4a6b` `PlaceLookCard` e a cor do lugar (fica o `PlacePicture`, com teste de tela novo `OverviewPage.picture.dom.test.ts`: o admin sobe o banner); `c3dec22066` `DesktopWorkspaceSwitcher` só com o indicador de nuvem (teste novo `DesktopWorkspaceSwitcher.server.dom.test.ts`, `cloudHome=true`); `cd872d3ee5` família "lugares juntos" (79 arquivos); `lazy-screens` sem `rail.tsx`.
+
+**Prova de tela, modo servidor, dono (fixture `ui launch`, a aplicação inteira em `/`):** janela larga (1280 px) e estreita (390 px, com a gaveta aberta), antes (`08c86a1a7a`) e depois (`cd872d3ee5` mais a junção): a barra lateral mostra o mesmo (Entrada, Todos, Pepper e DmzBot, Conectar apps, busca). Capturas em `/tmp/claude-0/s/416572322016/scratchpad/shots/` (scratch, fora do Git). **Membro não foi capturado:** a fixture só injeta o cookie do dono; falta o caminho `DMZ_DEV_AS=member pnpm dev`. Os hooks que saíram da `Sidebar` (`useOtherPlaceBots`, `useOneList`, `usePlaceList`) já devolviam vazio no navegador, sem papel envolvido.
+
+**Pergunta para o passo 7 (do Chefe):** "o `cloudHome` ainda pode ser `true` depois da retirada do Cloud (09-10)? E mostrar o e-mail do dono a qualquer pessoa é desejado?". Não muda agora.
+
+Fica para depois (6c2 e 6c3): `lib/places.ts` e `lib/places-together.ts` enxugados (os importam `PlaceMark`, `SettingsNav`, `WindowPlaceTitle`, `settings-context`, `PlaceAddSheet`, `HomeLine`, `MoveChanges`, `TogetherChoice`); `lib/place-switches.ts` sem importador (6c2); ids `TWO_PLACES_NOTICE` e `TOGETHER_NOTICE` em `lib/notices.ts`; slide "together" do `WhatsNewPopup`; `SwatchRadios` (o `PlaceAddSheet` do 6c3 o importa); `scripts/verify-server-connection.mjs:284,310` importam o que saiu (6.8); pref `appearance.sidebarColor` virou stub em `window-prefs`. Falha que já existia: `SettingsModal.keys.dom.test.ts` (fishAudio), que falha igual no HEAD sem as mudanças.
+
+### 6c1: prova de tela do membro (19/12)
+
+Pedida pelo Chefe. Fixture do modo servidor (`ui launch`, dono), um membro semeado por `seedFixturePerson(..., { profile: "member" })` e uma segunda prévia do Vite que fala com o servidor com o cookie do membro; a aplicação inteira em `/`. Barra lateral do membro em 1280 px, em 390 px e na gaveta de 390 px, **antes** (`origin/main`, `fec019ad6e`, em worktree temporário) e **depois** (`45d9581a66`): iguais (muda só a hora e o piscar da coruja). O membro vê: Entrada, os círculos P e O, o cartão do Chefe de Gabinete, a conversa com o DmzBot, Conectar apps e a busca. Capturas em `/tmp/claude-0/s/416572322016/scratchpad/shots/{before,after}-member-*.png` (scratch, fora do Git). A primeira carga numa prévia nova passa de 25 s (o Vite pré-empacota de novo); o script de captura espera e tenta de novo.
+
+## 6c2: mover e Cloud, empréstimo, organização, backup (19/12, branch `dev/2026-12-14-26-passo-6c2`, saída da 6c1)
+
+Commits: `463936fcec` (mover bot, `MoveTo*`, `MoveBack`, `MoveChanges`, `DeviceMoveBots`, e por dependência `CloudSendStrip` e `AccountMove`), `ea3372c3a5` (`CloudKeepHere`, `HomeLine`, `MakeHomeLine`; `MakeHomeConfirm` fica para o `ServerSetup` do 6c3), `fd362f6399` (libs sem leitor; `cloud-send.ts` fica só com `ipcErrorText`), `38a088b85d` (`LendComputerSwitch` fica só com `AddFormLendSwitch` para o `PlaceAddSheet` do 6c3; saem `ComputerSharingSettings`, `LendingActivity`, `RemoteComputerSection`), `3316bc955a` (`OrganizationSettings`, `CompanyBackupSettings`, `OrganizationIdentity`, `OrganisationRow`, `use-organization-branding`), `58e4159dc1` (`UpdateAll`, `TalkShortcutRow`), `9a09735bd8` (`ogb.d.ts` sem os membros sem leitor). Mais as receitas de `docs/verification` do atalho de fala e da linha da organização.
+
+Guardas (nada disto aparece no navegador do modo servidor): `placeMove`, `cloudSendPage`, `workspaces`, `companyBackups`, `updateAll`, `lendComputer` e `talkShortcut` vêm só da ponte; `ctx.desktop` e `ctx.organization` dependem de `window.ogb` (`settings-context.ts:26-30`); `CompanyBackupSettings` fica atrás de `usePerPerson()` (`ImportExportPage.tsx`). `lib/org-library` e as telas que a usam FICAM: chamam `/api/org-library`, rota viva do servidor (o plano a listava por engano).
+
+Catraca: `ALLOWED.src` de 21 para 14. Restam `app-link`, `chrome-rail`, `cloud-list`, `cloud-operation`, `cloud-rail`, `desktop-notifications`, `desktop-prefs`, `home-window`, `onboarding-record`, `place-reach`, `places-together`, `server-address`, `server-probe`, `server-status`.
+
+**Única coisa visível no modo servidor que a retirada tirou:** a linha `lend.browser` do `ComputerPanel` (`LendHere`), que aparecia no navegador com o bot em "Este computador" indisponível e dizia que só o app de desktop empresta o computador, com o link de download. Apontava para um produto em retirada. Decisão do Chefe: aceitar ou repor um aviso sem o app.
+
+Pendências para o 6c3 ou o passo 7: slide "together" do `WhatsNewPopup`, `TogetherChoice` e `togetherSlideDue` (mudam o carrossel de 2 para 1 slide); `ogb.d.ts` ainda importa `electron/` para `places-together`, `home-window`, `desktop-prefs`, `desktop-notifications`, `chrome-rail`, `cloud-rail`, `cloud-list`, `server-probe` e `server-status` (têm leitores em `src/`); entrada "talk" de `settings-index.ts:290` (regenerar `shared/settings-places.ts`); `phone-relay-preview` fica (monta `DevicesPage`); `place-reach.mjs` só por testes. Chaves de catálogo órfãs (`lend.*`, `cloudSend.*`, `placeMove.*`, `devicesPage.updateAll.*`, `settings.general.talkOff` e outras) saem no commit final do passo. Receitas: `docs/verification/talk-shortcut.md` (e `evidence/talk-shortcut`) e a linha da ponte da organização em `onboarding.md` saíram; o `verification-docs.test` passou a verde.
+
+### 6c2: o que a pessoa vê no lugar da linha `lend.browser` (19/12)
+
+Decisão do Chefe: a linha sai (mandava baixar o app que `#sem-desktop-e-celular` retira). Conferido: com o bot em "Este computador" e a opção indisponível, o `ComputerPanel` entra na fase `local-unavailable` (`ComputerPanel.tsx:416`) e mostra a linha de estado dessa fase (`ComputerPanel.tsx:1183`): `localComputerDisabledReason` (`lib/local-computer.ts:35`), que no navegador devolve `computer.problem.localNeedsApp` ("Só o app {app} neste computador pode permitir que um bot use a máquina"), ou `computer.phase.localUnavailable` ("Local computer control isn't ready."). Portanto o painel não fica sem explicação. O texto `localNeedsApp` ainda cita o app de desktop; reescrevê-lo (o bot roda no computador do servidor ou do time) é do passo 7, junto com a retirada de `capabilities.localComputer`.
+Divisão do trabalho (Chefe, 19/12): os itens 6.6 (CI e workflows) e 6.7 (release sem instalador) passam ao Chefe 2; ficam com este executor o 6c3, o 6.8, o 6.9 e o 6.10. Não mexer em `ci.yml`, `ci-scope`, `release.yml` nem nos `package-*`.
+
+## 6c3: o que o modo servidor mostra (19/12, branch `dev/2026-12-14-26-passo-6c3`, saída da 6c2, passo 0 antes de apagar)
+
+"Modo servidor" = `useIdentity().status === "server"`, que vira `ctx.identity === true` (`settings-context.ts:30`); no navegador `window.ogb` é indefinido. Linhas de `DevicesPage.tsx` abaixo valem para o commit `d16404f934`.
+
+| Peça | Administrador vê? | Membro vê? | Guarda |
+| --- | --- | --- | --- |
+| Botão "Adicionar dispositivo" do cabeçalho | não | não | `DevicesPage.tsx:231` `!server &&`; `:229` `isAdding = !server && ...` |
+| "Adicionar" por grupo (celular, computador, servidor) e os vazios | não | não | `:458` `addLabel={server \|\| ...}` vira `null` (`DeviceRows.tsx:215,225` só desenham com rótulo) |
+| `AddDevicePanel` (e dentro dele `PairCodePanel`, `ServerSetup`, `OwnServerLink`) | não | não | `:146` `startAdding` devolve cedo em `server`; `:335` `adding && !server`; pedido de link (`pair=open`) e `askServerSetup` são consumidos e descartados (prova: `DevicesPage.server.dom.test.ts`, "uses up a pairing request" e "uses up a request to set up a server") |
+| Reparar ("pair-again", "setup-again") e `OwnServerLink` de `DeviceDetails` | não | não | `:78` filtra as duas ações em `server` |
+| `ShareComputerPanel` / criar link | não | não | `:480` `onCreateLink` indefinido em `server`; `canShare` (`:240`) exige `ogb.environments` |
+| Notas de celular (`ServerPhoneNotes`), `ComputerNameMore`, `AlwaysOnHomeSection`, `OpenCodeRow` | não | não | `:391` `server ? null`; `:451,:472` `!server &&`; `:475` `server ? null`; `:461` `!server &&` |
+| `ServerPairingCard` (componente) | não: nenhum arquivo o renderiza (só os auxiliares exportados) | não | sem importador de componente em `src/` |
+| `SignInAccessCard` | não: ninguém o renderiza | não | só o próprio teste o importa |
+| `PeopleSection` (convites e pessoas) | **sim**, em Dados > Membros | não (`return null`) | `DataPages.tsx:39` `!ctx.desktop && !ctx.cloud`; `PeopleSection.tsx:264` `canPairDevices(session)` (guarda VIVA) |
+| `TailnetComputers`/`OtherComputersSetting` | não | não | `SettingsCard.tsx:16` sob `pageIsThisComputer()` (exige `ogb.companion`) |
+| `PlaceAddSheet`, `NewLocalFromMenu` | não | não | `NewLocalFromMenu` só reage a `ogb.workspaces.onNewLocal`; `PlaceAddSheet` não tem renderizador |
+| Página Dispositivos em si | lista as sessões entradas e remove uma (exige `server.manage`); sem botão de adicionar | só a página sem sessões; nenhuma rota de pareamento | `DevicesPage.server.dom.test.ts` |
+
+Conclusão do passo 0: no modo servidor o fluxo "Adicionar dispositivo" é inalcançável para administrador e para membro (não é beco: nem aparece), e nada do que ele contém funciona no servidor (códigos de `/api/phones`, `/api/shared-computers`, `/api/auth/pairing` estão desligados lá: `OFF` no teste). A única guarda viva é `canPairDevices`, usada por `PeopleSection`; vai para `src/lib/server-access.ts` (com `pairingBlockedReason` e `usePairAccess`), com teste. Provas novas em `DevicesPage.server.dom.test.ts`: membro e administrador sem botão, sem painel, sem texto que mande ao app de desktop ou a "Add your own server", e sem as rotas desligadas. Nada precisa de texto novo no catálogo (a decisão sobre `devicesPage.addFlow.serverDesktopOther` fica: o fluxo some sem aparecer, não há o que explicar).
+
+### 6c3: o que saiu (19/12)
+
+Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção acima), `120e079745` (`canPairDevices`, `pairingBlockedReason` e `usePairAccess` em `src/lib/server-access.ts`, com teste; `PeopleSection`, `SignInAccessCard`, `PhoneSections` e `DevicesPage` importam de lá), `283b1b14d1` (fluxo "Adicionar dispositivo"), `2218a5a053` (`ServerPairingCard`, `TailnetComputers`, `PlaceAddSheet` e o resto), `e0505e6218` (`ogb.d.ts`).
+
+- Saíram: `AddDevicePanel`, `PairCodePanel`, `ServerSetup` (+ teste de tela), `SshHostCombobox`, `MakeHomeLine` (só tinha `MakeHomeConfirm`), `lib/server-setup-request`, `AlwaysOnHomeSection` (+ teste; só tinha leitor no fluxo de adicionar: seus botões chamavam o fluxo), `ServerPairingCard` (+ 4 testes), `TailnetComputers` (+ teste), `PlaceAddSheet` (+ teste; `OwnServerLink`, `NewLocalFromMenu`), `use-tailscale-peers`, `SwatchRadios`, `LendComputerSwitch` (`AddFormLendSwitch`), `lib/saved-servers`, e de `lib/places.ts` as funções `makeHome`, `createLocal` e `suggestedLocalName`. Ações `pair-again` e `setup-again` saíram de `lib/devices.ts` (só existiam para saved servers do desktop). `GroupSection` perdeu `addLabel`/`onAdd`; `DeviceDetails` perdeu o formulário "pair again". `withinPage` e `lastInputWasKeys` foram para `devices/page-input.ts` (a `ShareComputer` os usa).
+- `SettingsCard`: o cartão "other-computers" do chat continua dizendo no navegador onde se liga ("elsewhere", `chat.settingsCard.elsewhereDevices`); só perdeu o controle que existia no app de desktop.
+- `AppNotices` não chama mais `askServerSetup`; o slide `server` do `WhatsNewPopup` segue só onde `window.ogb.serverInstall` existe (nunca no navegador). O botão dele não abre mais nada: passo 7 tira o slide (`serverSetupHere`, `whatsNewCarousel({ server })`, `WhatsNewSlide`).
+- `ogb.d.ts`: saíram `workspaces.add/probe/makeHome/homeOffers/local/onNewLocal`, `alwaysOnHome` (+ `AlwaysOnHomeState`) e todo `cloudAdd` salvo `reopen` (leitor: `HomeScreen`); `rail` e `desktopNotifications` ganharam tipo inline mínimo. `ALLOWED.src` de 14 para 11: saíram `chrome-rail`, `desktop-notifications` e `server-probe`.
+- Fica para o passo 7 (têm leitor vivo em `src/`): `app-link`, `cloud-list` (`cloud-look`, `cloud-extra`), `cloud-operation`, `cloud-rail` (`lib/places.ts`), `desktop-prefs`, `home-window`, `onboarding-record`, `place-reach`, `places-together` (slide "together", `TogetherChoice` e `togetherSlideDue` seguem: o slide só aparece onde `window.ogb` existe, e tirá-lo muda o carrossel e os testes de `AppNotices`; não mexi), `server-address`, `server-status`.
+- Entradas de busca (`add-device`, `pair`, `always-on`, `add-always-on` em `settings-index.ts`) já eram escondidas no modo servidor (`identity !== true`/`hereOnly`) e agora apontam para nada nos outros modos; `shared/settings-places.ts` é gerado e não foi tocado: passo 7 remove as entradas e regenera.
+- `devices-preview.tsx` perdeu os simulados dos membros que saíram; o resto da prévia (monta `DevicesPage`) fica.
+- Nada que a pessoa vê ou faz no modo servidor foi tirado: o fluxo era inalcançável para administrador e membro (tabela acima), e as provas novas de `DevicesPage.server.dom.test.ts` seguem verdes.
+
+### 6c3: prova de tela do membro (19/12)
+
+Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.

@@ -4,13 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanionState } from "@/lib/companion-types";
 import { setLocale } from "@/lib/i18n";
-import { resetPlaceMovesForTest } from "@/lib/place-move";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
 import { fullContext } from "../settings/settings-index";
 import { SettingsShellContext, type SettingsShell } from "../settings/settings-shell";
 import { DevicesPage } from "../settings/pages/DevicesPage";
-import { SshHostCombobox } from "./SshHostCombobox";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.now();
@@ -22,19 +20,10 @@ let root: Root;
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 const $ = <T extends Element = HTMLElement>(selector: string) => document.body.querySelector<T & HTMLElement>(selector);
 const click = async (selector: string) => { await act(async () => $(selector)!.click()); await settle(); };
-const type = async (selector: string, value: string) => {
-  const input = $<HTMLInputElement>(selector)!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await settle();
-};
 
 beforeEach(() => {
   setLocale("en");
   forgetSharedSession();
-  resetPlaceMovesForTest();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -146,135 +135,5 @@ describe("Clean Devices UX", () => {
     expect($("[data-network-state]")?.getAttribute("data-network-state")).toBe("ready");
     expect($("[data-network-line]")?.textContent).toContain("Tailscale is running as ada‑mac");
     expect($("[data-network-share]")?.getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("lets people switch device modes in one click via mode cards and surfaces live-probed Tailscale peers first", async () => {
-    const { render } = setupDevicesWorld({
-      tailscalePeers: async () => ({
-        tailnet: { name: "tail1.ts.net", magicDnsSuffix: "tail1.ts.net" },
-        peers: [
-          { id: "p-nas", hostName: "nas-box", dnsName: "nas-box.tail1.ts.net", addresses: ["100.64.0.2"], os: "linux", online: true },
-          { id: "p-mac", hostName: "office-mac", dnsName: "office-mac.tail1.ts.net", addresses: ["100.64.0.3"], os: "macos", online: true },
-        ],
-      }),
-      probe: async (address: string) =>
-        address.includes("office-mac")
-          ? { outcome: "found", label: "Office Mac", version: "0.1.200", transport: "tailscale" }
-          : { outcome: "problem", problem: "unreachable", host: address },
-    });
-    await render();
-    await click("[data-add-device]");
-    await click("[data-add-kind=phone]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-
-    // Switch straight to Computer in one click via the mode cards strip without pressing Back.
-    await click("[data-add-kind=computer]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("computer");
-    expect($("[data-add-computer-mode=connect]")?.getAttribute("aria-pressed")).toBe("true");
-
-    const peerButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-tailscale-peer]")];
-    expect(peerButtons.map((btn) => btn.getAttribute("data-tailscale-peer"))).toEqual([
-      "office-mac.tail1.ts.net",
-      "nas-box.tail1.ts.net",
-    ]);
-    expect(peerButtons[0]!.hasAttribute("data-tailscale-peer-ready")).toBe(true);
-    expect(peerButtons[0]!.textContent).toContain("Office Mac");
-
-    // Clicking the ready peer selects it immediately with its found label shown.
-    await click("[data-tailscale-peer='office-mac.tail1.ts.net']");
-    expect($<HTMLInputElement>("[data-own-server-link]")?.value).toBe("office-mac.tail1.ts.net");
-    expect($("[data-connect-found]")?.textContent).toContain("Office Mac");
-  });
-
-  it("moves bots directly from a device's details and supports moving moved bots back", async () => {
-    const start = vi.fn(async () => ({ started: true }));
-    const facts = vi.fn(async (botId: string, key: string) => ({
-      bot: { id: botId, name: botId === "b1" ? "Scout" : "Writer" },
-      to: { key, name: key === "computer" ? "This computer" : "Studio Mac mini" },
-      from: key === "computer" ? { key: "s12345678", name: "Studio Mac mini" } : undefined,
-      ai: null,
-      folder: null,
-    }));
-    const { render } = setupDevicesWorld({
-      homeOffers: ["s12345678"],
-      bots: [
-        { id: "b1", name: "Scout", color: "green" },
-        { id: "b2", name: "Writer", color: "purple" },
-        { id: "b3", name: "RemoteBot", color: "orange", movedTo: { state: "moved", team: { id: "place-s12345678", name: "Studio Mac mini" } } },
-      ],
-      placeMove: {
-        state: vi.fn(async () => ({
-          on: true,
-          places: [{ key: "s12345678", name: "Studio Mac mini", state: "ready" }],
-          sources: [{ key: "s12345678", name: "Studio Mac mini", state: "ready" }],
-          moves: [],
-          here: { name: "This computer" },
-        })),
-        facts,
-        start,
-        cancel: vi.fn(async () => ({ cancelled: true, moves: [] })),
-        retry: vi.fn(async () => ({ moves: [] })),
-        seen: vi.fn(async () => ({ moves: [] })),
-        open: vi.fn(async () => ({ opened: true })),
-        onChanged: vi.fn(() => () => {}),
-      },
-    });
-    await render();
-    await click("[data-device-node='place:s12345678']");
-
-    // Shows Move a bot here, Make home, and Move back for the bot already living there.
-    expect($("[data-device-move-bot]")).not.toBeNull();
-    expect($("[data-device-make-home='s12345678']")).not.toBeNull();
-    expect($("[data-device-move-back='b3']")).not.toBeNull();
-
-    // Open inline bot picker, pick Scout, and confirm.
-    await click("[data-device-move-bot]");
-    expect($("[data-device-move-picker]")).not.toBeNull();
-    await click("[data-device-move-choice='b1']");
-    expect(facts).toHaveBeenCalledWith("b1", "s12345678");
-    expect($("[data-place-move-confirm='s12345678']")).not.toBeNull();
-    const confirmBtn = [...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button, [role=dialog] button")].at(-1)!;
-    await act(async () => confirmBtn.click());
-    await settle();
-    expect(start).toHaveBeenCalledWith("b1", "s12345678");
-
-    // Move RemoteBot back to this computer.
-    await click("[data-device-move-back='b3']");
-    expect(facts).toHaveBeenCalledWith("b3", "computer");
-    expect($("[data-move-back-confirm='s12345678']")).not.toBeNull();
-  });
-
-  it("filters SSH config hosts live in SshHostCombobox and falls back to typing a custom address", async () => {
-    const hosts = [
-      { name: "prod-eu", hostname: "10.0.0.1", user: "ops", port: 22 },
-      { name: "mac-mini", hostname: "mini.local", user: "ada", port: 22 },
-      { name: "gpu-box", hostname: "gpu.tail1.ts.net", user: "ml", port: 2222 },
-      { name: "staging", hostname: "10.0.0.2", user: "ops", port: 22 },
-    ];
-    let chosen = "prod-eu";
-    let typed = "";
-    const rerender = async () => {
-      await act(async () => root.render(createElement(SshHostCombobox, {
-        hosts,
-        chosen,
-        onChoose: (next) => { chosen = next; },
-        typed,
-        onType: (next) => { typed = next; },
-        disabled: false,
-      })));
-      await settle();
-    };
-    await rerender();
-    expect($("[data-setup-host-search]")).not.toBeNull();
-
-    await type("[data-setup-host-search]", "gpu");
-    await rerender();
-    expect(chosen).toBe("gpu-box");
-    expect([...document.querySelectorAll("[data-setup-host]")].map((el) => el.getAttribute("data-setup-host"))).toEqual(["gpu-box", "other"]);
-
-    await type("[data-setup-host-search]", "root@new.example.com");
-    await rerender();
-    expect(typed).toBe("root@new.example.com");
-    expect($("[data-setup-address]")).not.toBeNull();
   });
 });

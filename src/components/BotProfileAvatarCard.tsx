@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { MASCOT_COLOR_LABEL, colorSwatch, MASCOT_COLOR_NAMES } from "@/lib/mascot";
 import { BOT_AVATAR_CROPS } from "../../shared/bot-avatar";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, useAvatarImage, useResetAvatar, type AvatarPatch } from "./avatar-editing";
+import { AvatarFraming, useAvatarImage, useResetAvatar, type AvatarPatch } from "./avatar-editing";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
 import { IpeGallery } from "./IpeGallery";
 import { t } from "@/lib/i18n";
@@ -36,7 +36,6 @@ export function BotProfileAvatarCard({
       </div>
 
       <div className="p-3">
-        <OrganizationAvatarIcons busy={busy} onUpload={(file) => void upload(file)} />
         {crop !== "mascot" && bot.avatarUrl && <AvatarFraming bot={bot} disabled={busy} onPatch={onPatch} />}
 
         <div className="mb-2 mt-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">

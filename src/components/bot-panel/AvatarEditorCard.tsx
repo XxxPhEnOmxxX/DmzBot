@@ -8,7 +8,7 @@ import type { LocaleKey } from "@/locales";
 import { colorSwatch, MASCOT_COLOR_LABEL, MASCOT_COLOR_NAMES } from "@/lib/mascot";
 import { type Bot } from "@/state/store";
 import { AvatarImageGenerator } from "../AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, useAvatarImage, useResetAvatar, type AvatarPatch } from "../avatar-editing";
+import { AvatarFraming, useAvatarImage, useResetAvatar, type AvatarPatch } from "../avatar-editing";
 import { IpeGallery } from "../IpeGallery";
 import { Segmented } from "./rows";
 
@@ -124,7 +124,6 @@ export function AvatarEditorCard({ bot, onPatch, onClose }: {
 
         {tab === "upload" && (
           <>
-            <OrganizationAvatarIcons busy={busy} onUpload={(file) => void upload(file)} />
             {showsImage && <AvatarFraming bot={bot} disabled={busy} onPatch={onPatch} />}
             <input
               ref={fileRef}

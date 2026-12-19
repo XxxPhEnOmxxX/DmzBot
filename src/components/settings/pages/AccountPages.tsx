@@ -6,7 +6,6 @@ import { useState } from "react";
 import { InertRow, useSwitchToComputer } from "../inert";
 import { PlaceBadge } from "../SettingsNav";
 import { SignOutConfirm } from "../SignOutConfirm";
-import { OrganizationSettings } from "../../OrganizationSettings";
 import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
 import { useYou } from "../account-summary";
 import { useSettingsShell } from "../settings-shell";
@@ -25,11 +24,6 @@ export function AccountPage() {
           <SettingsLinkRow title={t("settings.bots.aboutYou")} badge={<PlaceBadge place={place} size={14} />} value={identity.me.person.name} onClick={() => go("bots", "about-you")} data={{ "data-account-name-row": "" }} />
         </SettingsRows>
       </SettingsGroup>
-      {ctx.organization && (
-        <SettingsGroup label={t("settings.section.organization")} block="organization">
-          <OrganizationSettings simple={!ctx.advanced} />
-        </SettingsGroup>
-      )}
       {/* The week's spend is read with usage.manage, and counts only the conversations this person may see. */}
       {!ctx.advanced && !ctx.client && (place.kind === "computer" || place.kind === "server") && ctx.can("usage.manage") && (
         <SettingsGroup block="spent">
@@ -70,11 +64,7 @@ function LocalAccountPage() {
         {signingOut && <SignOutConfirm browser here={place.name} onConfirm={() => api("/api/auth/logout", { method: "POST" }).finally(() => location.reload())} onClose={() => setSigningOut(false)} />}
       </SettingsGroup>
     )}
-    {ctx.organization ? (
-      <SettingsGroup label={t("settings.section.organization")} block="organization">
-        <OrganizationSettings simple={!ctx.advanced} />
-      </SettingsGroup>
-    ) : elsewhere && ctx.advanced && (
+    {elsewhere && ctx.advanced && (
       // The organization sign-in is This computer's: it stays in place on a Cloud's page, inert, with the way there.
       <SettingsGroup label={t("settings.section.organization")} block="organization">
         <SettingsRows><InertRow title={t("settings.account.orgSignIn")} control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.account.signIn")}</button>} /></SettingsRows>
