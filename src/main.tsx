@@ -12,7 +12,6 @@ import { settleInterfaceMode } from "./lib/new-look";
 import { PageBoundary } from "./components/PageBoundary";
 import { endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { signInGateShown } from "./lib/sign-in-gate";
-import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import { serverFetch } from "./lib/relay-server";
 import { startFirstSnapshot } from "./state/first-snapshot";
 import { startStaleChunkGuard } from "./lib/stale-chunk";
@@ -38,7 +37,6 @@ const withTheApp = !PAGES_WITHOUT_THE_APP.has(location.pathname);
 // Asked before the app's scripts, so it isn't queued behind them on a browser's few connections per server.
 if (withTheApp) startFirstSnapshot();
 const appPage = withTheApp ? loadApp() : null;
-if (appPage) startDesktopLaunchMarks();
 
 /** The server's name as its descriptor gives it, or the product's when it can't answer. */
 const serverName = () => serverFetch("/.well-known/dmzbot/environment").then((res) => res.json() as Promise<{ label?: unknown }>)
