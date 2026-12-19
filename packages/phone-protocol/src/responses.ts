@@ -60,7 +60,6 @@ export interface PairResponse {
 export interface PairedSession {
   id: string;
   label: string;
-  scopes: Array<"admin" | "client">;
   createdAt: number;
   lastSeenAt: number;
   expiresAt: number;
@@ -171,7 +170,6 @@ export interface InstancesResponse {
 /** GET /api/auth/session for a caller on this computer with no session. */
 export interface LoopbackSessionResponse {
   kind: "loopback";
-  scopes: ReadonlyArray<"admin" | "client">;
   environmentId: string;
   trust?: "service";
   /** The id on this viewer's own lines, sent only where several people use the server, so the chat names the others'. */
@@ -183,7 +181,6 @@ export interface SignedInSessionResponse {
   kind: "session";
   id: string;
   label: string;
-  scopes: ReadonlyArray<"admin" | "client">;
   expiresAt: number;
   via: "bearer" | "cookie" | "ticket";
   environmentId: string;
