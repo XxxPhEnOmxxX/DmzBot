@@ -17,11 +17,11 @@ DmzBot runs Google's own Antigravity CLI and lets it do everything that touches 
 
 DmzBot needs Antigravity CLI 1.5.1 or later: older releases serve only editors on Google's allowlist.
 
-Already installed Google's Antigravity CLI yourself, with Google's installer or Homebrew (`agy`)? DmzBot finds it on that computer and uses it, so you skip step 2; you still sign in with Google once for DmzBot, because your terminal sign-in is not used. Select **Install DmzBot's copy** under the accounts to have DmzBot keep its own copy up to date instead. A copy older than 1.5.1 is named on the card with what to do.
+Already installed Google's Antigravity CLI yourself, with Google's installer or Homebrew (`agy`)? DmzBot finds it on the server and uses it, so you skip step 2; you still sign in with Google once for DmzBot, because your terminal sign-in is not used. Select **Install DmzBot's copy** under the accounts to have DmzBot keep its own copy up to date instead. A copy older than 1.5.1 is named on the card with what to do.
 
 ## After upgrading from the Classic runtime
 
-Earlier versions of DmzBot ran Google's packaged 1.4.3 runtime (the Classic runtime). That release serves only editors on Google's allowlist, so DmzBot no longer starts it. On a computer that has it, DmzBot installs the Google Antigravity CLI in its engine update pass (a few minutes after it starts, while no bot is working), or when you select **Install Google Antigravity CLI** on the card. The CLI keeps its Google sign-in in a different file, and DmzBot does not copy the old one across: select **Sign in with Google** once more on each Google account. The Classic runtime stays on disk; nothing starts it.
+Earlier versions of DmzBot ran Google's packaged 1.4.3 runtime (the Classic runtime). That release serves only editors on Google's allowlist, so DmzBot no longer starts it. On a server that has it, DmzBot installs the Google Antigravity CLI in its engine update pass (a few minutes after it starts, while no bot is working), or when you select **Install Google Antigravity CLI** on the card. The CLI keeps its Google sign-in in a different file, and DmzBot does not copy the old one across: select **Sign in with Google** once more on each Google account. The Classic runtime stays on disk; nothing starts it.
 
 A saved legacy `agy` path, and the Classic runtime's own name `agy_acp_server`, now run the CLI DmzBot installs (or the one you installed yourself, until DmzBot has its own).
 
@@ -33,7 +33,7 @@ Create another Antigravity engine instance for another account. Each instance ha
 
 ## Remote servers
 
-The CLI prints Google's sign-in link and waits for the code Google's page shows, so signing in works the same from another computer, a remote server or a Cloud: open the link wherever your browser is, then paste the code into DmzBot.
+The CLI prints Google's sign-in link and waits for the code Google's page shows, so signing in works the same from any browser: open the link wherever your browser is, then paste the code into DmzBot.
 
 ## Usage limits
 
@@ -49,4 +49,4 @@ The normal mode asks before protected actions. Full access maps to Antigravity's
 
 DmzBot updates the CLI itself (a few minutes after it starts, then once a day), keeps its release folder read-only, turns the CLI's own self-update off, and starts it so that each account keeps its sign-in in its own folder: two accounts can be two Google accounts, and a sign-in of the Antigravity CLI in a terminal is neither used nor signed out. The CLI always runs in its `default` mode and DmzBot answers its requests by the bot's approval level.
 
-On a computer with no Antigravity runtime at all, DmzBot installs the CLI by itself in its engine update pass when the server is started with `DMZ_ANTIGRAVITY_NATIVE_CLI=1`, or when Antigravity is in use there: an added Google account, or a bot or the default model on a Google account. Otherwise nothing is downloaded until you select **Install Google Antigravity CLI**.
+On a server with no Antigravity runtime at all, DmzBot installs the CLI by itself in its engine update pass when the server is started with `DMZ_ANTIGRAVITY_NATIVE_CLI=1`, or when Antigravity is in use there: an added Google account, or a bot or the default model on a Google account. Otherwise nothing is downloaded until you select **Install Google Antigravity CLI**.
