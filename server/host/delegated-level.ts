@@ -18,9 +18,6 @@ export interface DelegatedLevelDeps {
   /** The level a bot's turn in a thread runs at. */
   turnLevel: (bot: BotRecord, peerInitiated: boolean, threadId: string) => ApprovalMode;
   driverKind: (bot: BotRecord) => string | undefined;
-  guestDriven: (threadId: string) => boolean;
-  /** Outside lineage inherits nothing (docs/runtime-contract.md §3). */
-  handsNoLevel: (threadId: string) => boolean;
   /** `target` is reached from `from` across audiences by the department bridge alone (personal-reach.ts bridgeOnly). */
   bridged: (from: BotRecord, target: BotRecord) => boolean;
 }
@@ -48,7 +45,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
   /** The level work `from` hands `target` comes down with, or null to keep `own`. */
   function handedDown(from: Hop | undefined, target: BotRecord, own: ApprovalMode) {
     const above = chiefAbove(from, target);
-    if (!from || !above || from.botId === target.id || above.chief.id === target.id || deps.handsNoLevel(from.threadId) || deps.handsNoLevel(above.threadId)) return null;
+    if (!from || !above || from.botId === target.id || above.chief.id === target.id) return null;
     const chiefMode = deps.sourceLevel(above.chief.id, above.threadId);
     const level = delegatedApprovalMode({
       senderIsChief: true, senderMode: chiefMode, sameBot: from.botId === target.id || above.chief.id === target.id,
@@ -78,7 +75,6 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
 
   /** A room thread is shared, so a Chief's level rides the hand-off (`source`, the requester's node) and never lands on it. */
   function roomTurn(bot: BotRecord, threadId: string, source: Hop | undefined): ApprovalMode {
-    if (deps.guestDriven(threadId)) return "ask";
     const own = deps.turnLevel(bot, source !== undefined, threadId);
     return handedDown(source, bot, own)?.level ?? own;
   }

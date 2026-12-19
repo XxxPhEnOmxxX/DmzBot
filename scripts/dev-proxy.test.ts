@@ -20,6 +20,7 @@ describe("the dev proxy", () => {
     expect(devProxy(TARGET, null)).toEqual({
       "/api": { ws: true, target: TARGET },
       "/.well-known/dmzbot/environment": { target: TARGET },
+      "/app-frame-shell": { target: TARGET },
     });
   });
 
@@ -33,7 +34,10 @@ describe("the dev proxy", () => {
 
   it("never sends the cookie anywhere but the API", () => {
     const proxy = devProxy(TARGET, OWNER);
-    expect(Object.keys(proxy).sort()).toEqual(["/.well-known/dmzbot/environment", "/api"]);
+    expect(Object.keys(proxy).sort()).toEqual(["/.well-known/dmzbot/environment", "/api", "/app-frame-shell"]);
+    const shell = proxy["/app-frame-shell"]!;
+    expect(shell.headers).toMatchObject({ host: "dmz.example.test", origin: "https://dmz.example.test", "x-forwarded-proto": "https" });
+    expect(shell.headers).not.toHaveProperty("cookie");
     const descriptor = proxy["/.well-known/dmzbot/environment"]!;
     expect(descriptor.headers).toMatchObject({ host: "dmz.example.test", origin: "https://dmz.example.test", "x-forwarded-proto": "https" });
     expect(descriptor.headers).not.toHaveProperty("cookie");
@@ -118,13 +122,16 @@ describe("a Vite page behind the dev proxy", () => {
       const fromBrowser = { origin: page.origin, cookie: "elsewhere=1" };
       await fetch(new URL("/api/bots", page), { method: "POST", headers: fromBrowser, body: "{}" });
       await fetch(new URL("/.well-known/dmzbot/environment", page), { headers: fromBrowser });
+      await fetch(new URL("/app-frame-shell", page), { headers: fromBrowser });
+      expect(seen.get("/app-frame-shell")).toMatchObject({ host: "dmz.example.test", "x-forwarded-proto": "https" });
+      expect(seen.get("/app-frame-shell")!.cookie ?? "").not.toContain("dmzs_owner");
       expect(seen.get("/api/bots")).toMatchObject({
         host: "dmz.example.test", origin: "https://dmz.example.test", "x-forwarded-proto": "https", cookie: OWNER.cookie,
       });
       const descriptor = seen.get("/.well-known/dmzbot/environment")!;
       expect(descriptor).toMatchObject({ host: "dmz.example.test", origin: "https://dmz.example.test", "x-forwarded-proto": "https" });
       expect(descriptor.cookie ?? "").not.toContain("dmzs_owner");
-      expect([...seen.keys()].sort()).toEqual(["/.well-known/dmzbot/environment", "/api/bots"]);
+      expect([...seen.keys()].sort()).toEqual(["/.well-known/dmzbot/environment", "/api/bots", "/app-frame-shell"]);
     } finally {
       await preview.close();
       server.close();

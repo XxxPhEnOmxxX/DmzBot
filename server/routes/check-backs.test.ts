@@ -39,17 +39,16 @@ function setup(refusal: string | null = null) {
   return { checkBacks, call };
 }
 
-const person: CheckBackTurnFacts = { owned: true, room: false, depth: 0, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true, guest: false };
+const person: CheckBackTurnFacts = { owned: true, room: false, depth: 0, handedOff: false, routineRun: false, outsideDriven: false, personStarted: true };
 
 describe("checkBackRefusal", () => {
   it("lets the person's own turn in a one-to-one chat set one", () => {
     expect(checkBackRefusal(person)).toBeNull();
   });
 
-  it("refuses rooms, guests, handed-on work, routines and outside events with a line for the bot", () => {
+  it("refuses rooms, handed-on work, routines and outside events with a line for the bot", () => {
     expect(checkBackRefusal({ ...person, owned: false })).toBe(CHECK_BACK_MESSAGES.notYours);
     expect(checkBackRefusal({ ...person, room: true })).toBe(CHECK_BACK_MESSAGES.room);
-    expect(checkBackRefusal({ ...person, guest: true })).toBe(CHECK_BACK_MESSAGES.guest);
     for (const facts of [{ depth: 1 }, { handedOff: true }, { routineRun: true }, { outsideDriven: true }, { personStarted: false }]) {
       expect(checkBackRefusal({ ...person, ...facts })).toBe(CHECK_BACK_MESSAGES.notPerson);
     }

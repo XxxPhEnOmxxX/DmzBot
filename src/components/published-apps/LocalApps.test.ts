@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LocalApp } from "../../../shared/local-apps";
 import { botHtmlDocument } from "../../../shared/app-frame/document";
+import { pageGivenTo, stubFrameWindows } from "@/testing/frame-window";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,6 +48,7 @@ const calls: Array<{ method: string; path: string; body?: unknown }> = [];
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  stubFrameWindows();
   saved = [BOARD, ROTA];
   published = [];
   calls.length = 0;
@@ -231,7 +233,7 @@ describe("a saved app open in its own view", () => {
     expect(host.querySelector("h1")?.textContent).toBe("Sales board");
     const frame = view.querySelector("iframe")!;
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
-    expect(frame.srcdoc).toContain("Sales board version 3");
+    expect(pageGivenTo(frame)).toContain("Sales board version 3");
     expect(calls.find((call) => call.path.startsWith(`/api/local-apps/${BOARD.id}/app`))!.path).toContain("rev=2");
     act(() => button(host, "Back to apps").click());
     expect(host.querySelector("[data-local-app-view]")).toBeNull();
@@ -246,12 +248,12 @@ describe("a saved app open in its own view", () => {
     await settle();
     expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ pinnedRev: 0 });
     expect(host.querySelector("[data-local-app-version]")?.textContent).toBe("Version 1 · kept");
-    expect(host.querySelector("iframe")!.srcdoc).toContain("Sales board version 1");
+    expect(pageGivenTo(host.querySelector("iframe")!)).toContain("Sales board version 1");
     act(() => button(host, "Versions").click());
     await act(async () => menuItem("Newest").click());
     await settle();
     expect(calls.filter((call) => call.method === "PATCH").at(-1)?.body).toEqual({ pinnedRev: null });
-    expect(host.querySelector("iframe")!.srcdoc).toContain("Sales board version 3");
+    expect(pageGivenTo(host.querySelector("iframe")!)).toContain("Sales board version 3");
   });
 
   it("goes to the chat from the header, and has none for an app whose chat is gone", async () => {

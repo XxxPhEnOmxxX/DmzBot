@@ -18,7 +18,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
+function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -86,7 +86,6 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
     store: store as never, dataDir, entries,
     turnOwner: () => (options.owner === false ? null : "owner"),
     ownerRefusal: () => (options.owner === false ? (options.ownerRefusal ?? null) : null),
-    guestDriven: () => options.guest === true,
     ...(options.server ? { server: { refusal: () => options.server!.refusal, asker: () => options.server!.asker, shows: () => true, decidedBy: () => undefined, ownBot: () => null, person: () => options.server!.asker } as never } : {}),
     automated: () => options.automated === true,
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
@@ -166,7 +165,6 @@ describe("reads", () => {
     };
     expect(await said({ owner: false, ownerRefusal: "shared" })).toContain("Several people share this server");
     expect(await said({ owner: false, ownerRefusal: "service" })).toContain("set up as a shared or hosted server");
-    expect(await said({ guest: true })).toContain("A guest writes in this conversation");
     const someoneElse = await said({ owner: false, ownerRefusal: "someone-else" });
     expect(someoneElse).toContain("asking again here won't work");
     expect(someoneElse).toContain("a new conversation with this bot that only they write in");
@@ -195,12 +193,6 @@ describe("reads", () => {
     expect(serverWide).toMatch(/^Bots can't change settings on this server\. /);
     expect(serverWide).toContain("Several people share this server, so bots never change its settings in any chat on it. Asking again in another chat won't help.");
     expect(serverWide).not.toContain("for each bot on its own");
-  });
-
-  it("refuses writes in a guest-driven conversation", async () => {
-    const { set, saved } = fixture({ guest: true });
-    expect((await set("general.language", "de")).status).toBe(403);
-    expect(saved).toEqual([]);
   });
 
   it("refuses an unknown id and a value the schema rejects", async () => {
@@ -1072,12 +1064,6 @@ describe("a secret on a server", () => {
     expect(credentialCards).toEqual([]);
   });
 
-  it("refuses a turn a guest drives, even for the person who asked", async () => {
-    const { set, credentialCards } = fixture({ guest: true, server: { refusal: null, asker: ASKED } });
-    expect((await set("keys.xaiApiKey")).status).toBe(403);
-    expect(credentialCards).toEqual([]);
-  });
-
   it("never takes a value, whoever asks", async () => {
     const { set, credentialCards } = fixture({ server: { refusal: null, asker: ASKED } });
     expect((await set("keys.xaiApiKey", "sk-test-123")).status).toBe(400);
@@ -1099,12 +1085,6 @@ describe("a person's own profile on a server", () => {
   ])("is refused in %s", async (_name, server) => {
     const { set, saved } = fixture({ server });
     for (const [id, value] of [["profile.name", "Ana"], ["profile.aboutMe", "Finance"], ["profile.photo", { path: "" }]] as const) expect([id, (await set(id, value)).status]).toEqual([id, 403]);
-    expect(saved).toEqual([]);
-  });
-
-  it("is refused to a guest-driven turn, even for the person who asked", async () => {
-    const { set, saved } = fixture({ guest: true, server: { refusal: null, asker: ASKED } });
-    expect((await set("profile.name", "Ana")).status).toBe(403);
     expect(saved).toEqual([]);
   });
 

@@ -106,7 +106,7 @@ describe("WaitManager", () => {
       method: "POST", path: "/api/internal/waits", res: {} as never, json,
       botId: "bot-1", threadId: "t-1",
       readBody: async () => ({ label: "the build", kind: "url_contains", url: "https://example.test/build", text: "done", follow_up: "Run tests." }),
-      sourceRefusal: () => null, continuationAllowed, hostRefusal: () => null, guest: () => false, peer: () => null,
+      sourceRefusal: () => null, continuationAllowed, hostRefusal: () => null, peer: () => null,
     });
     try {
       await expect.poll(() => h.pageInFlight).toBe(1);
@@ -132,7 +132,7 @@ describe("WaitManager", () => {
       method: "POST", path: "/api/internal/waits", res: {} as never, json,
       botId: "bot-1", threadId: "t-1",
       readBody: async () => ({ label: "the build", kind: "url_contains", url: "https://example.test/build", text: "done", follow_up: "Run tests." }),
-      sourceRefusal: () => null, continuationAllowed: () => continuation, hostRefusal: () => null, guest: () => false, peer: () => null,
+      sourceRefusal: () => null, continuationAllowed: () => continuation, hostRefusal: () => null, peer: () => null,
     });
     expect(json).toHaveBeenCalledWith(expect.anything(), 200, { text: expect.stringContaining("Carry out follow_up now in this turn: Run tests.") });
     expect(h.manager.list("bot-1")).toEqual([]);

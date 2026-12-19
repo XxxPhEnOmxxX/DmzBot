@@ -22,7 +22,6 @@ export function readsExactCaps(audience: Audience, turn: UsageTurn): boolean {
 
 interface BotUsageDeps {
   dataDir: string;
-  guestDriven(threadId: string): boolean;
   readableFrom(threadId: string): (otherThreadId: string) => boolean;
   crossThreadReads(): boolean;
   knownThread(botId: string, threadId: string): boolean;
@@ -33,8 +32,6 @@ interface BotUsageDeps {
   now?(): Date;
 }
 
-const GUEST_REFUSAL = "Bot usage belongs to this workspace, and this conversation was started by someone else.";
-
 function usageReadableFrom(deps: BotUsageDeps, botId: string, threadId: string, currentOnly: boolean) {
   const canReadThread = deps.readableFrom(threadId);
   const checked = new Map<string, boolean>();
@@ -42,7 +39,7 @@ function usageReadableFrom(deps: BotUsageDeps, botId: string, threadId: string, 
     if (typeof other !== "string" || !other || (currentOnly && other !== threadId)) return false;
     const cached = checked.get(other);
     if (cached !== undefined) return cached;
-    const visible = deps.knownThread(botId, other) && canReadThread(other) && !deps.guestDriven(other);
+    const visible = deps.knownThread(botId, other) && canReadThread(other);
     checked.set(other, visible);
     return visible;
   };
@@ -66,7 +63,6 @@ function capShare({ scope, period, unit, used, limit, reached, resetsAt }: CapSt
 export function createBotUsageRoute(deps: BotUsageDeps) {
   return async (ctx: { method: string; path: string; url: URL; res: ServerResponse; json: typeof sendJson; botId: string; threadId: string; turn: UsageTurn; requireActive(): void }): Promise<typeof PASS | void> => {
     if (ctx.method !== "GET" || ctx.path !== "/api/internal/engine-limits" || ctx.url.searchParams.get("scope") !== "bot") return PASS;
-    if (deps.guestDriven(ctx.threadId)) return void ctx.json(ctx.res, 403, { error: GUEST_REFUSAL });
     const period = ctx.url.searchParams.get("period") ?? "today";
     const thread = ctx.url.searchParams.get("thread");
     if ((period !== "today" && period !== "month") || (thread !== null && thread !== "this")) {
@@ -75,7 +71,6 @@ export function createBotUsageRoute(deps: BotUsageDeps) {
 
     await flushUsageLedger(deps.dataDir);
     ctx.requireActive();
-    if (deps.guestDriven(ctx.threadId)) return void ctx.json(ctx.res, 403, { error: GUEST_REFUSAL });
     const now = deps.now?.() ?? new Date();
     const month = parseUsageRange(null, null, now)!;
     let ledger: UsageRow[];

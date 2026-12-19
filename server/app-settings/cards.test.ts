@@ -18,7 +18,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; shared?: boolean; guest?: boolean; group?: boolean; here?: boolean; on?: true | null; cards?: false } = {}) {
+function fixture(options: { owner?: boolean; shared?: boolean; group?: boolean; here?: boolean; on?: true | null; cards?: false } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "settings-cards-"));
   dirs.push(dataDir);
   const messages: Array<Message & { threadId: string }> = [];
@@ -35,7 +35,6 @@ function fixture(options: { owner?: boolean; shared?: boolean; guest?: boolean; 
   const host = createAppSettings({
     store: store as never, dataDir, entries: [],
     turnOwner: () => (options.owner === false ? null : "owner"),
-    guestDriven: () => options.guest === true,
     ...(options.shared ? { ownerRefusal: () => "shared" as const } : {}),
     requestCredential: async () => ({ status: 500, body: {} }),
     connectorThread: () => (options.group ? { group: { id: "g", name: "Room" } as never } : null),
@@ -116,12 +115,10 @@ describe("app_settings show_card", () => {
     }
   });
 
-  it("shows only in a turn the server counts as the owner's own (turnOwner), and never where a guest drives the thread", async () => {
-    for (const options of [{ owner: false }, { guest: true }]) {
-      const { show, messages } = fixture(options);
-      expect((await show("other-computers")).status).toBe(403);
-      expect(messages).toEqual([]);
-    }
+  it("shows only in a turn the server counts as the owner's own (turnOwner)", async () => {
+    const { show, messages } = fixture({ owner: false });
+    expect((await show("other-computers")).status).toBe(403);
+    expect(messages).toEqual([]);
   });
 
   it("on a server several people share, the refusal says no chat on it shows the card, not to ask in another one", async () => {

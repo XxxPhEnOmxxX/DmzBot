@@ -77,7 +77,6 @@ export interface AppSettingsDeps {
   turnOwner(turn: Turn): string | null;
   /** Why turnOwner is null (ownerRefusal), for the refusal's words only; turnOwner stays the guard. */
   ownerRefusal?(turn: Turn): TurnOwnerRefusal | null;
-  guestDriven(threadId: string): boolean;
   /** Server mode: replaces turnOwner and ownerRefusal, and keeps values out of conversations others read. */
   server?: Pick<ServerTurn, "refusal" | "shows" | "decidedBy" | "ownBot" | "asker" | "person">;
   /** The turn answers a routine, webhook or other automation, owner-written ones included: no lasting move onto this computer. */
@@ -109,7 +108,6 @@ export function createAppSettings(deps: AppSettingsDeps) {
     ...(entry.tier !== "owner-only" && advancedOnlyPlace(entry.where) ? { inSimple: "set it as usual; never switch modes for it" } : {}) });
   /** Null when the turn is the owner's own; otherwise why not, so the refusal can say what the person can do instead. */
   const notOwners = (turn: Turn): NotOwners | null => {
-    if (deps.guestDriven(turn.threadId)) return "guest";
     if (deps.server) return deps.server.refusal(turn);
     return deps.turnOwner(turn) !== null ? null : (deps.ownerRefusal?.(turn) ?? "unknown");
   };
@@ -184,11 +182,11 @@ export function createAppSettings(deps: AppSettingsDeps) {
     const perBot = entry.where === "bot-settings";
     let notOwner = notOwners(turn);
     // A key's secure card goes to the person who asked for it themselves in their own private conversation, whatever they
-    // hold besides providers.manage, which the permission check already asked; a room, a routine, a webhook, a guest and
+    // hold besides providers.manage, which the permission check already asked; a room, a routine, a webhook and
     // another person's line stay refused (2026-12-18-07).
-    if (deps.server && entry.tier === "secret") notOwner = deps.guestDriven(turn.threadId) ? "guest" : deps.server.asker(turn) ? null : (notOwner ?? "shared");
+    if (deps.server && entry.tier === "secret") notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
     // A person's own profile is theirs to change by asking, in their own private conversation and nowhere else (2026-12-18-07).
-    if (deps.server && SELF_SETTINGS.has(entry.id)) notOwner = deps.guestDriven(turn.threadId) ? "guest" : deps.server.asker(turn) ? null : (notOwner ?? "shared");
+    if (deps.server && SELF_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
     if (notOwner === "server-permission" && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) notOwner = null;
     if (notOwner) {
       const why = whyNotOwners(notOwner, placePath(entry.where), perBot);
@@ -240,13 +238,13 @@ export function createAppSettings(deps: AppSettingsDeps) {
     return `${said} Nothing changed. ${whyNotOwners(why, placePath("theme"))}`;
   };
 
-  /** A theme is the person's whose own message began the work, never a teammate's or a guest's. */
+  /** A theme is the person's whose own message began the work, never a teammate's. */
   async function theme(turn: Turn, body: Record<string, unknown>) {
     const themes = deps.themes;
     if (!themes) return refuse(404, "Themes are not available on this server.");
     const bot = store.bot(turn.botId);
     if (!bot) return refuse(404, "This bot no longer exists.");
-    const person = deps.guestDriven(turn.threadId) ? null : themes.person(turn);
+    const person = themes.person(turn);
     if (!person) return refuse(403, themeRefusal(turn));
     if (body.action === "theme") return themes.overview(person, body.id);
     if (body.action === "theme_history") return themes.history(person);
@@ -378,7 +376,7 @@ function mayUndo({ entry, before }: Undoable, may: ((permission: Permission) => 
 
 /** Why a turn is not the owner's own where one person uses the server. */
 export type TurnOwnerRefusal = "shared" | "service" | "unproven" | "not-owner" | "someone-else" | "memory-changed" | "memory-changed-here";
-type NotOwners = TurnOwnerRefusal | ServerTurnRefusal | "guest" | "unknown";
+type NotOwners = TurnOwnerRefusal | ServerTurnRefusal | "unknown";
 const isServerRefusal = (why: NotOwners): why is ServerTurnRefusal => why.startsWith("server-");
 
 /** Why a turn is not the owner's own, and what the person can do instead, in words the bot can pass on. `perBot`: the
@@ -394,7 +392,6 @@ export function whyNotOwners(why: NotOwners, where: string, perBot = false): str
       ? `Several people share this server, so bots never change settings in any chat on it, a room or a 1:1 chat, not even a bot's own. Asking again in another chat won't help. ${themselves}`
       : `Several people share this server, so bots never change its settings in any chat on it. Asking again in another chat won't help. ${themselves}`;
     case "service": return `This server is set up as a shared or hosted server, so bots never change its settings. ${themselves}`;
-    case "guest": return `A guest writes in this conversation, so it is not the owner's own. ${themselves}`;
     case "someone-else": return `Someone else wrote or answered in this conversation, or a bot opened it, so asking again here won't work. ${themselves} ${fresh}`;
     case "not-owner": return `This turn was started by someone other than the owner, or by a routine, webhook or app the owner didn't write. ${themselves} ${fresh}`;
     case "memory-changed":
