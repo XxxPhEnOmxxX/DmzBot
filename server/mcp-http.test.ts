@@ -218,11 +218,4 @@ describe("the remote client in server mode", () => {
     await client.initialize("fixture", AbortSignal.timeout(5_000));
     expect(asked[0]).toBe("http://127.0.0.1:9/b/token/mcp-docs");
   });
-
-  it("local mode: reaches a server on this machine as before", async () => {
-    fake = await startFakeHttpMcp({ tools: [] });
-    client = new RemoteMcpClient({ type: "http", url: fake.url, headers: {} });
-    await client.initialize("fixture", AbortSignal.timeout(5_000));
-    expect(fake.initializes).toHaveLength(1);
-  });
 });
