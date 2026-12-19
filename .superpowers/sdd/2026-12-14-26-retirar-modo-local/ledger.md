@@ -1376,3 +1376,34 @@ Decisão: `decisions.md#pausar-e-parar-pelo-cli-com-operador` ("Aprovo", commit 
 - **Ordem:** o operador da 17-42 já está na `main` (#141); só `headless-cli-commands.e2e` depende do #147 e tem de estar na `main`; o código do atalho só sai depois que os três comandos já funcionam pelo operador, no mesmo PR.
 - **Teste vermelho antes do código** (`server/identity/headless-cli-commands.e2e.test.ts`): o caso que hoje prova a recusa com token vira prova de que, com `--as` dentro do contêiner, pausa, retoma e para (`/api/paused` muda de estado; o `stop --all` para as tarefas); mais três casos: sem `--as` recusa pedindo o e-mail; `--as` de pessoa sem `server.manage` recusa citando a permissão; fora do contêiner recusa. A atividade registra a pessoa, não o token nem o operador.
 - **Condição do Chefe para tirar o atalho (4b.5):** a lista dos comandos que ainda rodam no contêiner depois do 4b (`team apply/export`, `doctor`, `status`, `bots pause/resume`, `stop --all`) com a prova de cada um sem o atalho.
+
+## 4b.0b: a retirada das rotas `guarded` entra no PR 1 (18/12)
+
+Chefe: ok em 18/12. Âncoras: retirada do Cloud (2026-12-09-10), `decisions.md#achados-da-15-07`, 2026-12-18-07 item 9, Q354. O 4b.1 só fecha com a catraca zerada, e os blocos locais que provam estas rotas não podem mais subir servidor local; por isso a retirada sai da 4b.4 e vai ao PR 1, como parte da 4b.0b.
+
+### Prova de que cada rota está `off` no servidor (a)
+
+`server/identity/route-permissions.ts`, linhas 430-432, todas `off`:
+- `POST /api/bots/:id/messages/guarded` (:430)
+- `GET /api/bots/:id/requests/:id` (:431)
+- `POST /api/bots/:id/requests/:id/interrupt` (:432)
+
+O texto dos três: "a service loopback caller's routes, which the Cloud's Slack worker used: local mode, 2026-12-14-26". `off` responde 404 com `code: "server_mode"` a qualquer chamador. Provas que ficam depois da retirada: `server/identity/route-gate.test.ts:80-84` (dono, membro, estranho e turno, todos `{ allow: false, status: 404, code: "server_mode" }`) e `server/identity/server-mode.e2e.test.ts:138-142` (HTTP real, 404 `server_mode`). O Cloud saiu na 2026-12-13-06; quem usa o servidor não tem o worker do Slack, então nada se perde.
+
+### O que sai (inventário na `main` de2b79c1bc)
+
+- `server/guarded-requests.ts` (63 linhas) e `guarded-requests.test.ts` (63).
+- `server/index.ts`: import `:27`, `guardedRequestSnapshot` e o que o usa (`:4227-4270`), o trecho da rota `requests/:id` e `/interrupt` (`:13232-13260`), o parâmetro `guardedStart` de `acceptDirectSend` (`:6556,6606`), os dois textos `guarded_*` e a nota de "Slack worker" de `:13467,13479`. `index.ts` só diminui.
+- `server/routes/bot-messages.ts`: o ramo `guarded` da rota de mensagens (`:216-427`), `guardedSendSchema`, `guardedStart`, o campo `onBehalfOf` do envio guardado e os `guarded &&` de recusa (`:224-247`); o tipo de `acceptDirectSend` perde o segundo parâmetro.
+- Testes: `guarded-messages-api.test.ts` (296 linhas), os casos `guarded` de `bot-messages.test.ts` (`:487,688-689,756-780`) e dos `bot-messages-apps.test.ts`, `request-auth.test.ts:734`, e os cinco blocos locais da 4b.0 que provam o vínculo "resposta ↔ pedido" e o 409 `guarded_permissions`: `direct-coordination` (4 casos), `full-access-workflows`, `live-call` (relé), `main-thread` (askedAt) e `onboarding-model-default`.
+- **As três linhas `off` de `route-permissions.ts` também saem** (decisão do Chefe, 18/12: uma declaração para rota que não existe é sobra; a rota retirada se comporta como qualquer caminho desconhecido). As duas provas mudam: `route-gate.test.ts:80-84` e `server-mode.e2e.test.ts:138-142` passam a afirmar que os três caminhos antigos são recusados como caminho não declarado (`route_undeclared`), como qualquer outro, sem que nada rode, no lugar do 404 `server_mode`. Qualquer catraca que exija declaração para cada rota do `index.ts` segue verde, porque a rota some junto. `capabilities.guardedOnBehalfOf` só sai se nada mais o ler (o compilador diz).
+- O que a pessoa via antes e por que some: nada na interface. Só o worker do Slack do Cloud usava estas rotas; no servidor eram 404 desde a 3d.
+
+### Mapa de PRs atualizado
+
+| PR | Conteúdo | Depende de |
+| --- | --- | --- |
+| 1 | 4b.0b (zerar `STILL_LOCAL` e `MIXED_LOCAL`, com a retirada do `guarded`, de `parent-port.e2e` e de `talk-server.e2e`) + 4b.1 + 4b.2 | #147 (lote E) na `main` |
+| 2 | 4b.3 (loopback) | PR 1 |
+| 3 | 4b.4 sem o `guarded` + 4b.5 (inclui pausar e parar pelo operador) | PR 2 e `headless-cli-commands.e2e` do #147 |
+| 4 | 4b.6 + 4b.7 + 4b.8 | PR 3 |
