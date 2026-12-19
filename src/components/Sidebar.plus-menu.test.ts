@@ -41,7 +41,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 import { Sidebar } from "./Sidebar";
-import { NewBotItems } from "./LivesOn";
+import { NewBotItems } from "./NewBotItems";
 const drawSidebar = (Sidebar as unknown as { type: (props: import("react").ComponentProps<typeof Sidebar>) => import("react").ReactNode }).type;
 
 type Props = { children?: ReactNode; onClick?: () => void; role?: string; className?: string; [key: string]: unknown };

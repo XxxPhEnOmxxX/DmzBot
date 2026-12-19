@@ -11,7 +11,7 @@ import { t } from "@/lib/i18n";
 import type { LivingPlace, LivingPlaceKind } from "@/lib/lives-on";
 import { HERE, moveOfRow, placeMoveLine, refreshPlaceMoves, rowMoveText, targetLine, usePlaceMoves, type PlaceMoveView } from "@/lib/place-move";
 import type { Bot } from "@/state/store";
-import { PlaceRow } from "./LivesOn";
+import { PlaceRow } from "./PlaceRow";
 import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 import type { useMoveBack } from "./MoveBack";
 import type { useMoveToMyCloud } from "./MoveToMyCloud";

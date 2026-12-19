@@ -1482,6 +1482,41 @@ Achado: 27 dos 43 testes que citam `DMZ_UI_E2E` (ou se chamam `*.ui.e2e.test.ts`
 - #109 (3d) entrou na main (18/12): junção feita, `ci.yml` e `JOB_TESTS` já sem `org-library-ui`, que a main apagou; a catraca e o `ci-scope.test` seguem verdes. #143 (4b.0) entrou na main: `workspace-backup-ui` e `included-hosting-ui` saíram das listas junto com os arquivos apagados. A catraca apanhou dois testes novos da main com o mesmo gate (`server/browser/saved-login.e2e.test.ts`, `server/browser/sign-in-code.e2e.test.ts`); entram no 2º passo e em `JOB_TESTS["ui-smoke"]`.
 - Primeira rodada do 2º passo no #149 (19/12): 24 de 27 verdes. Os 3 vermelhos eram testes velhos, sem mudar produto: `team-computers-ui` e `team-map-computers-ui` pediam a API da fixture sem a sessão do dono (agora `fixtureApi(previewOf(fixture))`; o lançador `team-computers-preview.ts --map` semeava o mapa com `info.cookie`, que o handle não imprime, e agora usa `previewOf(info)`); `web-app-ui` precisa de `dist/`, então o job ganhou um passo `vite build` (heap de 4 GB) entre os dois passos. Na VM, com Chrome e `DMZ_UI_E2E=1`, os três passam. Aí juntar a `main` e ajustar as listas: o #143 apaga `org-library-ui` e `workspace-backup-ui` e tira o primeiro da lista; o #109 liga os testes de tela por dois commits temporários e corrige vários dos 27.
 
+## Passo 6c1 e 6c2: `src/` (19/12, exec-passo-6, branch `dev/2026-12-14-26-passo-6c1`, base `0176c0995f`)
+
+### Provas verdes de hoje, antes de qualquer retirada
+
+`src/components/Sidebar*`, `HomeScreen*`, `settings/pages`, `onboarding` e `scripts/testing/electron-import-ratchet.test.ts`: 87 arquivos, 1059 testes verdes (`--maxWorkers=2`).
+
+### Por que cada tela sai sem perda no modo servidor (critério "retirada não perde funcionalidade")
+
+No navegador `window.ogb` é indefinido: `settings-context.ts:26-30` dá `desktop=false`, `organization=false`; `pageIsThisComputer()` (`companion-bridge.ts:9-12`) exige `ogb.companion`. Item do plano: passo 6, 6.3 e 6.4.
+
+| Tela | Guarda que a esconde | Item |
+| --- | --- | --- |
+| `CompanyBackupSettings` | `ImportExportPage.tsx:20-24` devolve só `ServerAppsImport` com `usePerPerson()` antes de chegar a ele (`:32`) | 6.4 |
+| `OrganizationSettings` | `AccountPages.tsx:25` sob `ctx.desktop`; `:74` sob `ctx.organization` (= `ogb.organization`) | 6.4 |
+| `ComputerSharingSettings`, `ServerList`, `LendingActivity` | só por `ConnectedWorkspacesSettings`, `AppPages.tsx:74-76` sob `ctx.desktop && ogb.environments`; em `DeviceDetails` o `LendComputerSwitch` exige `ogb.lendComputer.wish` (`:47`) | 6.3 e 6.4 |
+| `RemoteComputerSection` | `AppPages.tsx:77` sob `ctx.desktop` | 6.4 |
+| `UpdateAll` | `AppPages.tsx:59` exige `ogb.updateAll`; `DevicesPage.tsx:231` usa `enabled: ctx.here` | 6.4 |
+| `ServerSetup` | só instala com `ogb.serverInstall` (`:178,208`); sem a ponte devolve o slot `manual` | 6.4 (ver decisão 2) |
+| `TalkShortcutRow` | `AppPages.tsx:141` exige `ogb.talkShortcut` | 6.4 |
+| `TailnetComputers`/`OtherComputersSetting` | `SettingsCard.tsx:16` sob `pageIsThisComputer` | 6.4 |
+
+### Decisões do Chefe (19/12), dentro do já aprovado
+
+1. A marca da empresa sai (`OrganizationIdentity`, `use-organization-branding`, `OrganisationRow`): em `src/` ela só vem de `window.ogb.organization` ("Native enrollment only"), e na web devolve `null`; ninguém a vê hoje. Marca pelo servidor seria mudança nova (spec e ADR), não uma perda.
+2. "Adicionar dispositivo" no `DevicesPage` (celular, computador, servidor) leva a coisas já retiradas (app de celular, pareamento de computador, frota por Tailscale e cliente). O fluxo inteiro sai no 6c2 (`AddDevicePanel`, `PairCodePanel`, `ServerSetup`, passos manuais, chaves do catálogo), depois de conferir se sobra tipo de adição que funcione no servidor (computadores do time ou dos bots); se sobrar, fica. Prova: teste de tela no modo servidor com admin, antes (o beco) e depois.
+3. `canPairDevices` (`ServerPairingCard.tsx:51`): ver o que esconde em `PeopleSection` e `SignInAccessCard`; UI de pareamento sai junto; o que continua vivo vai para um módulo próprio (`src/lib/server-access.ts`) com teste. `TailnetComputers` e `ServerPairingCard` saem.
+
+### Buraco entre o 6 e o 7 (exec-passo-7)
+
+`AccountMove`, `CloudSendStrip`, `CloudKeepHere`, `MoveToMyCloud`, `MoveBack`, `MoveToPlace`, `PlaceGroups`, `TwoPlacesCard`, `LivesOn`, `DeviceMoveBots` e `src/lib/cloud-*` importam `electron/cloud-send*` e o plano não os nomeava; entram no 6c1 ou no 6c2 com a mesma prova de "não aparece no modo servidor". As 14 receitas de `docs/verification` que citam `electron/` saem no PR do 6.9. O 7-A5 apaga `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard`; `PeopleSection` fica para o 6c2. O 7-A1 apaga cerca de mil chaves do catálogo: quem entrar depois junta os JSON.
+
+### Reposição pedida pelo Chefe para o 6.8 a 6.10 (19/12)
+
+`scripts/testing/sidebar-attention-*` provavam a geometria do popover de atenção da barra lateral, que existe na web. Ao apagá-los, a prova volta como teste de tela (`DMZ_UI_E2E`, que o `ui-smoke` roda no CI): o popover abre dentro da janela, larga e estreita (390 px), no modo servidor. Fica como tarefa do 6.8, antes de apagar os `sidebar-attention-*`.
+
 ## Passo 7, desenho (19/12, exec-passo-7, etapa 1 só leitura, base `0176c0995f`)
 
 Insumos: plano 7.1 a 7.9, M2 §4, ledgers do 4b (`p4b1`), do passo 5 e do passo 6 (pré-condições), e medições na `main` (scripts em scratch, nada no repositório). Não escrevi código nem docs. Números abaixo são da `main` de hoje; o executor refaz a conta na hora.
@@ -1651,3 +1686,17 @@ Desenho de 18/12 (etapa 1, só leitura), aceito pelo Chefe no mesmo dia. Um PR s
 - **`new-channel --team` com token:** o servidor **não recusa** (conferido com servidor real: sai 0 e a sala é criada). Não há o que traduzir; a tradução em `new-channel` foi tirada (código que não dispara), a pedido do Chefe. Diverge do pedido inicial, que previa a recusa também para salas.
 - **`send` + `wait`:** caso novo em `identity/headless-cli-send.e2e` com motor falso roteirizado: `send --send-id`, `wait --for turn` sai 0, a resposta do bot é lida. Sem mudança de produto.
 - **Verde:** `commands.test`, `args.test`, `main.test`, o e2e, `ci-scope.test` e `duration-sequencer.test`, lint e typecheck. `vitest-shard-weights.json` só lista arquivos pesados (um teste de unidade novo não entra); nenhuma entrada nova.
+
+### 6c1: o que saiu até aqui (19/12, branch `dev/2026-12-14-26-passo-6c1`)
+
+Commits (sobre a `main` com o #150): `08c86a1a7a` trilho da janela, `ChromeRail*`, `WindowFrameRow`, `rail.tsx`/`rail.html`, entrada e plugin do Vite, rota `/rail` do servidor e as prévias de `scripts/testing/rail-preview`; `9eafce8a75` `ServerList`, `ConnectedWorkspacesSettings` (`updateCommand` foi para `src/lib/update-command.ts`); `d4dd7d4a6b` `PlaceLookCard` e a cor do lugar (fica o `PlacePicture`, com teste de tela novo `OverviewPage.picture.dom.test.ts`: o admin sobe o banner); `c3dec22066` `DesktopWorkspaceSwitcher` só com o indicador de nuvem (teste novo `DesktopWorkspaceSwitcher.server.dom.test.ts`, `cloudHome=true`); `cd872d3ee5` família "lugares juntos" (79 arquivos); `lazy-screens` sem `rail.tsx`.
+
+**Prova de tela, modo servidor, dono (fixture `ui launch`, a aplicação inteira em `/`):** janela larga (1280 px) e estreita (390 px, com a gaveta aberta), antes (`08c86a1a7a`) e depois (`cd872d3ee5` mais a junção): a barra lateral mostra o mesmo (Entrada, Todos, Pepper e DmzBot, Conectar apps, busca). Capturas em `/tmp/claude-0/s/416572322016/scratchpad/shots/` (scratch, fora do Git). **Membro não foi capturado:** a fixture só injeta o cookie do dono; falta o caminho `DMZ_DEV_AS=member pnpm dev`. Os hooks que saíram da `Sidebar` (`useOtherPlaceBots`, `useOneList`, `usePlaceList`) já devolviam vazio no navegador, sem papel envolvido.
+
+**Pergunta para o passo 7 (do Chefe):** "o `cloudHome` ainda pode ser `true` depois da retirada do Cloud (09-10)? E mostrar o e-mail do dono a qualquer pessoa é desejado?". Não muda agora.
+
+Fica para depois (6c2 e 6c3): `lib/places.ts` e `lib/places-together.ts` enxugados (os importam `PlaceMark`, `SettingsNav`, `WindowPlaceTitle`, `settings-context`, `PlaceAddSheet`, `HomeLine`, `MoveChanges`, `TogetherChoice`); `lib/place-switches.ts` sem importador (6c2); ids `TWO_PLACES_NOTICE` e `TOGETHER_NOTICE` em `lib/notices.ts`; slide "together" do `WhatsNewPopup`; `SwatchRadios` (o `PlaceAddSheet` do 6c3 o importa); `scripts/verify-server-connection.mjs:284,310` importam o que saiu (6.8); pref `appearance.sidebarColor` virou stub em `window-prefs`. Falha que já existia: `SettingsModal.keys.dom.test.ts` (fishAudio), que falha igual no HEAD sem as mudanças.
+
+### 6c1: prova de tela do membro (19/12)
+
+Pedida pelo Chefe. Fixture do modo servidor (`ui launch`, dono), um membro semeado por `seedFixturePerson(..., { profile: "member" })` e uma segunda prévia do Vite que fala com o servidor com o cookie do membro; a aplicação inteira em `/`. Barra lateral do membro em 1280 px, em 390 px e na gaveta de 390 px, **antes** (`origin/main`, `fec019ad6e`, em worktree temporário) e **depois** (`45d9581a66`): iguais (muda só a hora e o piscar da coruja). O membro vê: Entrada, os círculos P e O, o cartão do Chefe de Gabinete, a conversa com o DmzBot, Conectar apps e a busca. Capturas em `/tmp/claude-0/s/416572322016/scratchpad/shots/{before,after}-member-*.png` (scratch, fora do Git). A primeira carga numa prévia nova passa de 25 s (o Vite pré-empacota de novo); o script de captura espera e tenta de novo.

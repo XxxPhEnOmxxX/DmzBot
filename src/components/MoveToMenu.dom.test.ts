@@ -7,7 +7,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import type { PlaceMoveState, PlaceMoveView } from "@/lib/place-move";
-import type { PlacesTogetherState } from "@/lib/places-together";
 
 const mode = vi.hoisted(() => ({ advanced: false }));
 vi.mock("@/lib/interface-mode", async (original) => ({
@@ -29,8 +28,6 @@ const { BotEditorStore, initialState } = await import("@/state/store");
 const { resetPlaceMovesForTest } = await import("@/lib/place-move");
 const { PlaceMovesSettled } = await import("./MoveTo");
 const { resetPlacesTogetherForTest } = await import("@/lib/places-together");
-const { resetPlaceRowsForTest } = await import("@/lib/place-rows");
-const { resetPlaceListForTest } = await import("@/lib/place-list");
 
 const MINI = { key: "s0a1b2c3d", name: "Mac mini" };
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
@@ -88,7 +85,7 @@ afterEach(async () => {
   // Another place's menu is kept by its module while open: closed here, so it never carries into the next test.
   await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
   await act(async () => root.unmount()); host.remove(); document.body.innerHTML = "";
-  resetPlacesTogetherForTest(); resetPlaceRowsForTest(); resetPlaceListForTest();
+  resetPlacesTogetherForTest();
   vi.unstubAllGlobals(); delete (window as { ogb?: unknown }).ogb;
 });
 
@@ -129,20 +126,6 @@ const OLD = { key: "s9f3a61c2", name: "Old box" };
 const ON: PlaceMoveState = { on: true, places: [{ ...MINI, state: "ready" }, { ...OLD, state: "update" }], sources: [{ ...MINI, state: "ready" }, { key: "cloud", name: "My Cloud", state: "ready" }], moves: [], here: { name: "Work laptop" } };
 const going = (over: Partial<PlaceMoveView> = {}): PlaceMoveView => ({ bot: { id: "scout", name: "Scout" }, to: MINI, state: "moving", step: "copy", cancel: true, progress: { done: 2, total: 5 }, ...over });
 const placeRows = () => all("[data-bot-menu-flyout=place] [data-move-to]").map((row) => `${row.dataset.moveTo}${row.hasAttribute("disabled") ? " (dimmed)" : ""}: ${row.textContent}`);
-
-describe("with the switch off, another place's row keeps its one item", () => {
-  it.each([false, true])("advanced %s: My Cloud's row of a bot that moved there from here offers only Open on My Cloud's page", async (advanced) => {
-    mode.advanced = advanced;
-    const together = { v: 1, available: true, on: true, here: "computer", home: "computer", arranged: [],
-      other: { home: "cloud", state: "ready", bots: [{ home: "cloud", id: "ivy", threadId: "t-ivy", name: "Ivy", color: "blue" }], newBot: true } } as unknown as PlacesTogetherState;
-    window.ogb = { placeMove, cloudSendPage, placesTogether: { state: vi.fn(async () => together), open: vi.fn(async () => true), openInPlace: vi.fn(async () => ({ ok: true })),
-      onChanged: vi.fn(() => () => {}), arrange: vi.fn(async (entries: unknown[]) => entries) } } as never;
-    await render([...OWN, onCloud("ivy")]);
-    await click(q('[data-placed-actions="cloud:ivy"]'));
-    expect(all("[data-placed-menu] [role=menuitem]").map((item) => item.textContent)).toEqual(["Open on My Cloud's page"]);
-    expect(q("[data-move-to-open]")).toBeNull();
-  });
-});
 
 describe("with the switch on, one Move to lists every place", () => {
   it.each([false, true])("advanced %s: Move to replaces Move to My Cloud and Move to {server}; its rows open the confirms that exist", async (advanced) => {
@@ -243,19 +226,4 @@ describe("with the switch on, one Move to lists every place", () => {
     expect(placeMove.seen).not.toHaveBeenCalledWith("ledger");
   });
 
-});
-
-describe("with every place in one list, another place's row of a bot that moved there from here has the way back", () => {
-  const cloudRows = [{ home: "cloud" as const, id: "ivy", threadId: "t-ivy", name: "Ivy", color: "blue" }, { home: "cloud" as const, id: "atlas", threadId: "t-atlas", name: "Atlas", color: "blue" }];
-  const together: PlacesTogetherState = { v: 1, available: true, on: true, here: "computer", home: "computer", other: { home: "cloud", state: "ready", bots: cloudRows, newBot: true }, arranged: [] } as PlacesTogetherState;
-  const placesTogether = { state: vi.fn(async () => together), open: vi.fn(async () => true), openInPlace: vi.fn(async () => ({ ok: true })), onChanged: vi.fn(() => () => {}), arrange: vi.fn(async (entries: unknown[]) => entries) };
-
-  it("while Ivy comes, its row there says how far, and its menu cancels", async () => {
-    known.now = { ...ON, moves: [{ bot: { id: "ivy", name: "Ivy" }, to: { key: "computer", name: "Work laptop" }, from: { key: "cloud", name: "My Cloud" }, state: "moving", step: "copy", cancel: true }] };
-    window.ogb = { placeMove, cloudSendPage, placesTogether } as never;
-    await render([...OWN, onCloud("ivy")]);
-    expect(q('[data-sidebar-bot-row="cloud:ivy"] [data-row-move-text]')!.textContent).toBe("Moving to this computer…");
-    await click(q('[data-placed-actions="cloud:ivy"]'));
-    expect(all("[data-placed-menu] [role=menuitem]").map((item) => item.textContent)).toEqual(["Open on My Cloud's page", "Cancel move"]);
-  });
 });
