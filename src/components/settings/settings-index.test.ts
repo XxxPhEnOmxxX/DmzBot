@@ -262,3 +262,12 @@ describe("Off the grid", () => {
     expect(find(query).some((hit) => hit.entry.page === "privacy")).toBe(true);
   });
 });
+
+describe("a lost phone", () => {
+  // On a server a member ends their own sign-ins in Your account; an admin also lists everyone's on Devices.
+  const server = fullContext({ desktop: false, here: false, identity: true });
+
+  it.each(["lost phone", "lost device", "sign out other devices"])("search for “%s” brings Your account first", (query) => {
+    expect(first(query, server)).toMatchObject({ page: "account" });
+  });
+});

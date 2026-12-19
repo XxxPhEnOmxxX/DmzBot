@@ -28,6 +28,9 @@ describe("places", () => {
     expect(findPlaces("my phone")[0]).toMatch(/^Settings → Devices/);
     expect(findPlaces("connect gmail")[0]).toMatch(/^the Apps panel/);
     expect(findPlaces("zz")).toEqual([]);
+    // Ending one's own sign-ins is in Your account, which everyone reaches; Devices lists them for who runs the server.
+    for (const query of ["lost phone", "sign out other devices"]) expect(findPlaces(query)[0]).toBe("Settings → Your account");
+    expect(findPlaces("lost phone")).toContain("Settings → Devices");
   });
 
   it("list every place after how Settings opens", () => {
