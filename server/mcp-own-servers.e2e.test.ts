@@ -14,7 +14,7 @@ const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.me
 it("a bot's server from a conversation folder is kept in its own folder, and a server that doesn't start rides along on no bot's turns", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-own-mcp-"));
   const gate = join(scratch, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
     const response = await fixtureFetch(fixture.info.url + path, {
       method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },

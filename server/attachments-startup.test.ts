@@ -24,7 +24,7 @@ vi.mock("node:child_process", async (importOriginal) => {
 });
 
 it("starts despite attachment cleanup failure and initializes quota after the directory is repaired", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   try {
     await expect(runControlDmz(["doctor"], { env: session.auth!.env })).resolves.toMatchObject({ ok: true });
     expect(readFileSync(session.info.logPath, "utf8")).toContain("attachments: startup partial cleanup failed:");

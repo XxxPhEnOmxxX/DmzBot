@@ -8,7 +8,7 @@ import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { mountPreview } from "./testing/preview-fixture.ts";
 import { ensureUiBrowser, sessionEnv, agentBrowser } from "./testing/control-dmz-ui.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 const engine: InstanceInfo = {
   instanceId: "kimi", driverKind: "kimiAgent", displayName: "Kimi",
   models: { default: "fixture", options: [] },

@@ -11,7 +11,7 @@ describe("usage ledger through real turns", () => {
   let session: VerificationServer;
 
   beforeEach(async () => {
-    session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   }, 60_000);
 
   afterEach(async () => {

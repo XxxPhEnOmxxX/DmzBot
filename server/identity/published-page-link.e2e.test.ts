@@ -12,7 +12,7 @@ let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 let member: FixturePerson;
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, []);
   member = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { permissions: ["bots.create"] });
 }, 90_000);
 afterAll(async () => { await fixture?.close(); });

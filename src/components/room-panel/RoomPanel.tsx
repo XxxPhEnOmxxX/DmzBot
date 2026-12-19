@@ -9,7 +9,6 @@ import { closeRoomPanel } from "@/lib/room-panel";
 import { responderShortLabel } from "@/lib/room-responder";
 import type { LocaleKey } from "@/locales";
 import type { Bot, Group } from "@/state/store";
-import { usePerPerson } from "@/state/per-person";
 import { sameItems, useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "../Avatar";
 import { useCaptionChrome } from "../DesktopCapabilities";
@@ -131,7 +130,6 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
     sameItems,
   );
   const folder = roomWorkingFolder(group);
-  const perPerson = usePerPerson();
   const closeMembers = useCallback(() => setMembersOpen(false), []);
 
   const openPage = (next: RoomPage) => {
@@ -220,7 +218,7 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
                   tooltip={folder?.path}
                   onClick={() => openPage("folder")}
                 />
-                {perPerson && <NavRow data-panel-page="memory" icon={Brain} title={t("room.panel.memory")} onClick={() => openPage("memory")} />}
+                <NavRow data-panel-page="memory" icon={Brain} title={t("room.panel.memory")} onClick={() => openPage("memory")} />
                 <InstructionsRow group={group} />
                 <NavRow
                   ref={membersRowRef}

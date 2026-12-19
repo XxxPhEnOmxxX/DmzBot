@@ -16,7 +16,7 @@ const answer = {
 };
 
 async function setup(extraEnv: NodeJS.ProcessEnv) {
-  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, ["codex"]);
   const control = async (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (path: string, body?: unknown) => {
     const answer = await fixture.api!(body === undefined ? "GET" : "POST", path, body);

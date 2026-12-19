@@ -8,7 +8,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 it("Chief creation uses the workspace default or a validated explicit model without inheriting permissions", async () => {
   const temp = mkdtempSync(join(tmpdir(), "dmz-create-model-"));
   const gate = join(temp, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, ["codex"]);
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
     // The bot's own capability goes as the engine sends it; everything else is the owner, through the proxy.
     const answer = token

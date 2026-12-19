@@ -17,7 +17,7 @@ import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/pr
 assert(process.argv.slice(2).every((arg) => arg === "--check"), "Usage: node --experimental-strip-types scripts/verify-data.ts [--check]");
 const check = process.argv.includes("--check");
 const root = fileURLToPath(new URL("..", import.meta.url));
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 const { url, dataDir, logPath } = fixture.info;
 const stopped = parkUntilSignal();
 const capabilityKey = randomUUID();
@@ -50,7 +50,7 @@ async function startServer() {
   const log = openSync(logPath, "a", 0o600);
   server = spawn(process.execPath, ["--experimental-strip-types", join(root, "server/index.ts")], {
     cwd: root,
-    env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: capabilityKey },
+    env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_TEST_INTERNAL_CAPABILITY_KEY: capabilityKey },
     stdio: ["ignore", log, log],
   });
   closeSync(log);

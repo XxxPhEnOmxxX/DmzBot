@@ -43,7 +43,7 @@ const botsNow = async () => json(await cli(["bots", "--json"])).bots as any[];
 
 beforeAll(async () => {
   // A port range of its own (19975-19999), and a scripted fake engine.
-  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true }, []);
   dir = mkdtempSync(join(tmpdir(), "dmz-headless-cli-"));
 }, 60_000);
 
@@ -65,7 +65,7 @@ describe("dmzbot headless: team apply → run --wait job → export", () => {
     writeFileSync(join(dir, "skills", "launch-report", "SKILL.md"), "---\nname: launch-report\ndescription: How to write the launch report.\n---\nList what each visitor tried and the fixes that matter.\n");
     const doctor = await cli(["doctor", "--json"]);
     expect(doctor.code, doctor.stderr).toBe(0);
-    expect(json(doctor)).toMatchObject({ ok: true, server: { capabilities: { jobs: true } }, session: { kind: "session" } });
+    expect(json(doctor)).toMatchObject({ ok: true, server: { capabilities: { selfUpdate: "operator" } }, session: { kind: "session" } });
     model = json(await cli(["models", "--json"])).instances.find((instance: any) => instance.instanceId === "claude").models.default;
     teamFile = join(dir, "launch-room.yaml");
     writeFileSync(teamFile, `version: 1

@@ -6,7 +6,7 @@ import type { WireBot } from "../shared/wire.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("saves, reads and resets facial feature color through the isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method, headers: { "content-type": "application/json" },
@@ -37,7 +37,7 @@ it("saves, reads and resets facial feature color through the isolated HTTP route
 }, 60_000);
 
 it("saves, reads and clears a custom body color through the isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method, headers: { "content-type": "application/json" },
@@ -67,7 +67,7 @@ it("saves, reads and clears a custom body color through the isolated HTTP routes
 }, 60_000);
 
 it("saves, reads and clears each finish through the isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method, headers: { "content-type": "application/json" },

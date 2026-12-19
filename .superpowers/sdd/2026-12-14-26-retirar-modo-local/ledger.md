@@ -1803,6 +1803,22 @@ Conferido contra `origin/main` (com o PR 1 já aplicado, onde o modo servidor é
 **Linhas da tabela sem rota achada pela leitura do código** (a leitura achava pelos regex do `CLIENT_ALLOW`): oito rotas reais, com o caminho montado de constante, entraram em `OUTSIDE_API` do ratchet.
 **Perdas por decisão:** `route-permission-ratchet` "never gives a person more than the scope gate does" e "leaves to a stranger, of what SERVICE_ALLOW opens" saem: (a) não há mais gate de escopo nem `service`, (b) as linhas da tabela, o "has a line for every path" e `authorization.e2e`/`per-person.e2e`. Os testes de `requiredScope` viraram `routeRule` (server/testing/route-rule.ts) com a regra exata da tabela; onde a tabela dá menos ou mais que o `CLIENT_ALLOW` dava, a tabela já era o único portão no modo servidor (nada mudou para a pessoa).
 **4b.5:** o atalho do dono do CLI saiu no 4b.3. Aqui `bots pause`, `bots resume` e `stop --all`/`bots stop --all` rodam só dentro do contêiner, com `--as EMAIL` obrigatório, na credencial de operador de 10 minutos do `team apply` (`operatorFleetVerb`), que exige `server.manage` da pessoa; a atividade (`agents.work-paused`, `agents.work-resumed`) é gravada pela rota em nome dela. `stop BOT` sem `--all` segue pelo token. Teste: `server/headless/fleet-operator.test.ts` (12 casos). Docs: `headless-cli.md`, `pausing-bots.md`, `self-hosting.md`.
+
+## 4b.6: descritor público
+O descritor perde `remoteSessions`, `install`, `extension` e `jobs` (o do proxy fica `identity: true`); o `doctor` perde a checagem "too old" (lia `jobs`); `EXTENSION_ORIGINS`/`DMZ_EXTENSION_IDS` no `index.ts` só alimentava `extension` e saiu (a extensão já tinha saído em `d9f041f0a8`). `serverInstall()` fica: a telemetria e a conta do Codex o usam. Vermelhos `a4390c3771` reaplicados e verdes. Leitores que restam são do desktop (`electron/server-status.mjs`, `extension-grants.mjs`, passo 6).
+
+## 4b.7, sobras da catraca de escopos
+- `own-home.ts` não é só do empréstimo (chave que age como o dono, leitura entre conversas, `own` da sessão, nome nas linhas): migrado para `may(auth, "server.manage")`. O ramo "aparelho sem endereço" de `selfHostedPersonName` sai: (a) `people.email` é `NOT NULL` e `record()` sempre o põe; (b) os casos por endereço em `own-home.test.ts`.
+- `seedFromPairing` (`person-names.ts`) saiu: (a) nenhum chamador (o pareamento saiu); o nome escolhido segue por `createPersonNames` (`me.test.ts`).
+- `cloudOwnerDevice` sai: (a) `createSessionShell().list()` devolve `[]`, então já respondia sempre `false`; `noProvenOwnerDevice` mantém o mesmo.
+- A catraca de escopos fica só com `headless/*` (passo 5). **Achado para decidir:** por (a), nenhuma fala é hoje reconhecida como "de dono provado" por aparelho (o que ia ao computador emprestado, memória e recall); já era assim antes deste PR.
+
+## 4b.7, código morto do empréstimo
+- `cloud-lending.ts`: saem o teste de turno "provado do dono" (`cloudHomeLendingRefusal`, `handedOnForOwner`, `ownerOnlyConversation`, `CloudLendingTurn`). (a) `git grep` só os achava no próprio módulo, nos testes e em `cloudLendingTurn`, que o `index.ts` não pegava; memória e recall não os leem (o comentário que dizia o contrário saiu). Ficam `createCloudRoutineAuthors`, `routineFingerprint` e `answeredByPerson`.
+- `host/cloud-lending-turns.ts` vira `host/room-turns.ts`, só o registro do turno de cada membro da sala. Saem do `index.ts` `cloudRoutineRunIsOwners`, `cloudCardAnswerer` e `noProvenOwnerDevice`.
+- (b) Verdes: `cloud-lending.test`, `room-turns.test`, `memory-dream.test` (o filtro de dono dos dois casos é do próprio teste), `routine-list.test`, `index-10.test`.
+- **Achado registrado, sem mudança:** "dono provado" pelo perfil `owner` da pessoa não existe no modo servidor.
+- **Falta:** os ramos `home` de `outside-lineage.ts` (ver a passagem ao Chefe).
 ## CI do #156: o que saiu do pacote desktop (decisão do Chefe; adianta parte do 6.6 do plano)
 O 4b.2 faz o servidor recusar `DMZ_DESKTOP_PARENT`, que é como o app Electron o sobe; o app empacotado não sobe mais. Saíram do job `package-linux` (ci.yml) só os dois passos que dependiam disso:
 - `node scripts/smoke-browser-bundle.mjs --resources /opt/DmzBot/resources`: provava que o .deb instalado descobre o agent-browser empacotado sob as restrições de sandbox do Ubuntu. No servidor o agent-browser está desligado (`agentBrowserOff()`), o Chrome roda na caixa do bot; a prova do motor Chrome continua em `browser-driver` e `browser-identity`. Saída por decisão (só do desktop).
@@ -1882,6 +1898,7 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 
 Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
 
+**PAUSA 19/12** (troca de conta): falta publicar o PR mínimo do SSRF (dev/2026-12-14-26-p4b-ssrf; rodar o conjunto amplo dos testes que usam serverFetch, interrompido, e ligar usePlainFetchInTests nos que caírem) e, depois do #160 e dele, juntar a main na p4b4 e publicar o PR 4. O 4b.9 é da exec-4b-par (dev/2026-12-14-26-p4b9).
 ## Passo 6d: desenho do 6.8 a 6.10 (19/12, só leitura, branch `dev/2026-12-14-26-passo-6d`, saída da 6c3)
 
 Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6; reconferir depois dos dois.
@@ -1912,6 +1929,58 @@ Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6;
 
 **Ficam para o 6.8:** `AppNotices.test`, `DevicesPage.dom.test`, `notices.test` e `share-access.test` ainda importam `electron/desktop-prefs` e `place-reach` (os dois primeiros montam a janela do desktop com o preload real). Para o 6.9: os testes do próprio desktop que leem `electron/`.
 
+## 6.8 (19/12, branch `dev/2026-12-14-26-passo-6e`, sem o 6.6): parcial, pausado a pedido do Chefe
+
+**Feito.** `8850a3493d` (scripts e receitas), `377995a912` (catraca de imports de `electron/`), `bf21990207` (teste de tela do popover de atenção).
+
+Saíram: `deploy/e2e/ssh-install*.mjs` e `ssh-box.mjs`, `regenerate-blockmaps`, `regenerate-mac-feed`, `smoke-deb-command`, `smoke-linux-package`, `run-linux-package-smoke`, `smoke-linux-update`, `verify-{organization-settings,server-connection,startup-tray,place-inbox-rail}`, `talk-box-evidence`, `bench-launch` e `bench-launch-entry`; receitas `ssh-install.md`, `startup-tray.md`, `desktop-server-connection.md` e o trecho do app empacotado em `inbox.md`. `bench-server-start` ficou, só com o Node (usa `bench-launch-block.cjs`); `bench-server-tally` é do `bench-desktop`.
+
+**Ficam, esperando o 6.6 ou o 6.9.** O `ci.yml` chama direta ou indiretamente (`check:electron`, `package:linux:offline`, `smoke:cua-*`, `electron-smokes`, `test:electron`): `check-electron`, `bundle-updater`, `patch-*-updater`, `after-pack` (e teste), `cua-*` (e testes), `prepare-cua*`, `smoke-cua*`, `mac-thin`, `prepare-browser`, `smoke-app-{frames,permissions}`, `smoke-approval-modes`, `smoke-deb-upgrade`, `verify-linux-package`. Por acompanharem o que ainda se empacota: `linux-after-install.test.mjs` (prova `build/linux-after-install.sh`) e `generate-cua-sbom` (regenera `third_party/cua-driver`). `smoke-browser-bundle` e `build-windows-browser-vendor` seguem "a decidir".
+
+**Teste de tela.** `scripts/testing/sidebar-attention-ui.e2e.test.ts` passa com `DMZ_UI_E2E=1` (1280 px aberta e coluna de avatares, e 390 px). A largura aberta hoje é 280 (o smoke antigo esperava 320) e o popover termina com os botões do cabeçalho (9 px da borda, não 17): o teste afirma `min(288, barra - 32)` e o alinhamento com os botões. Está isento na `ui-e2e-ratchet` até o 6.6 o pôr no `ui-smoke`. O smoke antigo fica.
+
+**Falta.** (2) Tailscale do `doctor.mjs` e a catraca (`tailnet.mjs`, `tailscale-check.mjs`). (3) `DevicesPage.dom.test`, `notices.test`, `share-access.test`; `AppNotices.test` fica para depois do commit da exec-passo-7 (pedido do coordenador). (5) tabela dos smokes `skill-approval`, `approval` e `model-switch`.
+
+**Verificação.** typecheck e lint verdes; 10 arquivos de catracas, `verification-docs`, `analytics-docs`, `ci-scope` e `ci-workflow` (325 de 326; o que caiu foi a isenção do teste ainda não rastreado, verde depois do commit). `i18n:check` e `check:layers` não rodados. A rodada de todo `scripts/testing/` foi interrompida na pausa; antes disso caíram casos de instalação/atualização do `deploy/` (`update-runner`, 2; `deploy-update-podman`, 6), em arquivos que esta parte não toca e que não conferi na base.
+
+**PAUSA 19/12** (pedida pelo Chefe; o usuário troca de conta). Falta, nesta branch (`dev/2026-12-14-26-passo-6e`): no 6.8, o item 2 (Tailscale do `doctor.mjs`: fica com o PR A do passo 5), o item 3 (`DevicesPage.dom.test`, `notices.test`, `share-access.test`; `AppNotices.test` só depois do commit da exec-passo-7), o item 5 (tabela dos smokes), `i18n:check`, `check:layers` e conferir na base as falhas de `update-runner.test` e `deploy-update-podman.test`; o resto do 6.8, o 6.9 e o 6.10 esperam o 6.6. Próximo passo: item 2 do 6.8.
+
+### 6.8, item 3 (20/12): três testes sem `electron/`
+
+`DevicesPage.dom.test` e `share-access.test` usavam `placeReach` (calculado só pelo desktop); agora trazem o código de alcance como literal, o mesmo que a função devolvia (`unreachable`, `not-running`, `access-removed`, `this-machine-only`, `not-answering`; `null` com o servidor conectado), conferido rodando a função antes. Perde-se só a prova de que o desktop calcula o código certo (sai com o desktop). `notices.test`: saíram o caso "the desktop keeps What's new for its every page" e as duas afirmações `DESKTOP_NOTICES` (paridade com o registro do desktop); as afirmações sobre `NOTICES` da web ficam. `AppNotices.test` espera o commit da exec-passo-7. O `doctor.mjs` sem Tailscale e a descida de `tailnet.mjs`/`tailscale-check.mjs` na catraca ficam com o PR A do passo 5 (revertido aqui em `741b89cd5e`; junto a main quando ele entrar).
+
+### 6.8, item 5: smokes de aprovação
+
+Smokes lidos: `approval-ui-smoke`, `model-switch-ui-smoke`, `skill-approval-ui-smoke` (todos rodam o desktop com `BrowserWindow`; só as afirmações de web/servidor entram). Teste novo: `server/identity/model-switch-approval.e2e.test.ts` (3 casos, verde).
+
+| Afirmação do smoke | Teste que a cobre |
+|---|---|
+| Aviso "Full access controls tool approvals, not provider safety checks" e sem Retry | `src/components/ChatView.controls.test.ts` ("explains provider safety errors without offering an ineffective Retry") |
+| Full no compositor vale na hora, sem diálogo, só para a conversa | `ChatView.controls.test.ts` ("applies Full access from the composer at once...") |
+| Nas configurações do bot, Full vale para o bot e todas as conversas, sem diálogo; botão "Apply Full access to all threads" | `src/components/bot-settings/PermissionsSection.test.ts` ("Full access in bot settings") |
+| No servidor: Full numa conversa não move o bot; Full com `applyToAllThreads` move todas | NOVO `model-switch-approval.e2e.test.ts` ("applies Full to one thread...") |
+| PATCH de tarefa Custom com `approvalMode:"ask"`+modelo ou `resetApprovalToAsk`+modelo dá 403 sem concessão | `server/identity/custom-approval.e2e.test.ts` (`resetApprovalToAsk`, 403 do manager) + NOVO ("refuses a model switch that also leaves Custom, in either form...") para a forma `approvalMode`+modelo |
+| Troca confirmada vale só para a conversa; bot, irmãs e nível do bot ficam; nova conversa começa na última escolha | NOVO ("scopes a confirmed switch to its thread...") |
+| Diálogo "Switch model with Ask permissions?" e "Switch with Ask" despacha `resetApprovalToAsk` sem escrever antes | `src/components/ModelPicker.ai-switch.test.ts` ("asks before a thread-only switch...") |
+| Provedor deslogado fica no seletor com cartão de entrada, sem modelos de nuvem; modelo local continua | `ModelPicker.interaction.test.ts` ("keeps a signed-out Claude on the rail...", "lets a signed-out Claude run a local model...") |
+| Modelo local escolhido aparece ao reabrir | `ModelPicker.simple.test.ts` ("keeps a provider's local models after its own...", "lists a local engine's models...") |
+| Cancelar mantém modelo e nível; foco inicial em Cancel | sem cobertura, anotado (foco em Cancel: o diálogo já é coberto, mas não o foco; o "cancela sem escrever" vale pelo caso do ai-switch, que não despacha antes do clique) |
+| Geometria do seletor em 1280/1000/800/390 e do diálogo em 390; `scrollWidth <= innerWidth` | sem cobertura, anotado (layout real do navegador; mesmo caminho do `ui-smoke`/e2e de tela do 6.6) |
+| Cartão pendente de skill: Deny o responde (`answered:"deny"`), Deny com estágio ausente, reuso do nome | sem cobertura no modo servidor, anotado: lá a skill do próprio bot se aplica na hora (recibo com Desfazer, `server/index-13.test.ts`), então o cartão pendente de skill única só existe no modo local; para lotes e colegas há `skill-batch-host.test.ts` ("releases pending stages when the card is dismissed") e `teammate-skills-host.test.ts` |
+| Apagar a conversa que tem o cartão pendente: segundo cliente (SSE) volta à conversa salva, conversa salva intacta, bot mantido, envio depois | sem cobertura, anotado (exige cartão pendente + dois clientes SSE; o caso do cliente só por SSE fica para o e2e de tela do 6.6) |
+
+### 6.8, as três lacunas de navegador
+
+Fecham as três linhas "sem cobertura" da tabela do item 5. Dois testes de tela novos (`DMZ_UI_E2E=1`, modo servidor, dono do servidor; Chrome do `ensureUiBrowser`), ainda fora de `JOB_TESTS`: o 6.6 os põe no `ui-smoke` e, até lá, ficam na tabela EXEMPT de `ui-e2e-ratchet.test.ts`.
+
+- **`scripts/testing/model-switch-ui.e2e.test.ts`** (o app inteiro em `threads-preview.tsx`, não a prévia `thread-approvals.tsx`, que dependia da ponte do desktop). Um bot no Codex falso com o bot em Custom (`PATCH approvalMode:"custom"` como dono, o que o servidor permite com `bots.trust`). Afirma: o painel `[data-model-picker-content]` fica dentro da janela (left>=0, right<=largura, bottom<=altura), a lista `[data-model-list]` tem altura >= min(180, 0,3*altura)-2 e o seletor de esforço tem <=52px, em 1280x800, 1000x600, 800x480 e 390x844; ao escolher Claude Sonnet 5 abre "Switch model with Ask permissions?" com o foco em "Cancel"; Cancelar mantém Codex e Custom; em 390 o chat não rola na horizontal (`scrollWidth <= innerWidth`) e o `[role=alertdialog]` fica dentro da janela. Diferenças para o smoke: no celular o seletor não está no compositor, e sim nas configurações do bot (menu "..." do cabeçalho, linha "Model"), então os 390 abrem por aí; e lá o seletor de esforço não existe dentro do painel (a linha "Thinking" do painel é o único controle), o que o teste afirma como ausente.
+- **`scripts/testing/delete-pending-approval-ui.e2e.test.ts`** (sem navegador; só o servidor e dois fluxos SSE). O cartão pendente vem do Codex falso em `FAKE_CODEX_MODE=approval` (um bot em Ask, uma conversa salva e outra com o cartão aberto). Afirma: apagar a conversa com o cartão pendente (parada antes, porque o servidor recusa apagar conversa em andamento) a tira da lista; o fluxo que pagina as listas (`/api/events?threads=page`) recebe `thread.deleted` com o bot e a conversa; o fluxo comum, que o app abre hoje, recebe o `bot` já sem a conversa e com a salva; as mensagens da conversa salva ficam idênticas; o bot permanece e aceita uma mensagem depois.
+
+**Cartão pendente de skill única:** só existe no modo local. No servidor a skill do próprio bot se aplica na hora, com recibo e Desfazer, e quem cobre isso é `server/index-13.test.ts`; os lotes e colegas têm `skill-batch-host.test.ts`. Nada a fazer aqui.
+
+**Ficou de fora:** (a) a exclusão do teste do cartão é pela API, não pelo botão da tela (o segundo cliente é um fluxo SSE, como no pedido); a tela do primeiro cliente voltando à conversa salva não é observada. (b) O app de hoje não abre `?threads=page`, então o `thread.deleted` só chega a quem pede; por isso as duas asserções. (c) A geometria foi medida com o Codex falso (esforço presente em tela larga); outros motores mudam a linha de esforço. (d) Os testes não rodam no CI até o 6.6 os incluir.
+
+**Dependência do 6.9 (Chefe 2, 20/12):** enquanto `sidebar-attention-ui`, `model-switch-ui` e `delete-pending-approval-ui` estiverem na EXEMPT do `ui-e2e-ratchet`, eles não rodam no CI. O 6.9 só apaga `smoke-approval-modes`, os três smokes de UI de aprovação e `sidebar-attention-ui-smoke` depois de os três estarem no `ui-smoke` do `ci.yml` e no `JOB_TESTS["ui-smoke"]` do `ci-scope.mjs` (acréscimo no fim das duas listas, depois que o 6.6 entrar), com a EXEMPT esvaziada.
 ## Passo 5, PR A (deploy e npm)
 
 Branch `dev/2026-12-14-26-p5a-deploy`, saída da `origin/main` (`3727867383`), 19/12. Commits: `a5aad9e080` (Podman), `ead3eef03c` (`deploy/local` e compose da raiz), `afb8b8f7c0` (pacote npm), `53b92d2160` (comentário do `Dockerfile`), `a40761b34e` (Tailscale do doctor). Sem push e sem PR.
@@ -1959,6 +2028,157 @@ PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-
 - **Sobras que ficam fora do PR A:** `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts` e `src/lib/update-command.ts` ainda conhecem as instalações `podman`, `podman-service` e `npm`; vão para o PR B, se não cruzarem com outra executora. `electron/server-status.*` é do 6.9.
 - **Verde:** `ci-scope.test` e `ci-workflow.test` (293 testes) e `pnpm typecheck`.
 - **#162 (PR A) publicado como rascunho, `full-ci`, na fila depois do #160.** As sobras podman/npm (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`) ficam juntas, depois que o 4b.9 entrar, num commit pequeno do PR B (ou de um PR C, se o B já tiver saído). Combinado com o Chefe.
+
+## Passo 7, desenho das ondas C e B (19/12, exec-passo-7, etapa 1 só leitura)
+
+Base: `origin/main` `3727867383` (com #156 a #159). Lidas sem tocar: `dev/2026-12-14-26-passo-6d` (6.1 feito; 6.8 a 6.10 pela frente) e `dev/2026-12-14-26-p4b45`. Nada de código; números medidos por `git grep`, a refazer na hora de executar.
+
+### Achados
+
+1. **O `WhatsNewPopup` só tem os dois slides que saem** (`server`, `together`), e os dois só aparecem onde `window.ogb` existe. Tirar os dois é apagar o popup inteiro (`whats-new/`, `lib/whats-new`, `TogetherChoice`, `assets/whats-new`, ids em `lib/notices`, linha `whats_new` de `docs/analytics.md`, menção em `docs/announcements.md`, o item de menu "novidades" se ficar sem destino). No navegador nada muda.
+2. **`ALLOWED.src` fica em 2 módulos depois do 6.1** (`desktop-prefs`, `place-reach`), e só **quatro testes** os importam (`AppNotices.test`, `DevicesPage.dom.test`, `notices.test`, `share-access.test`). Quem os solta é o 6, antes do 6.9. Para o 7 sobram os **leitores** dos módulos movidos e os tipos de `src/types/desktop-bridge.d.ts` (`HomeScreen`/`/home`, `places`, `places-together`, `cloud-look`, `cloud-extra`, `onboarding`, `use-devices`).
+3. **Suspeita de defeito que vale hoje, não verificada em tela:** `App.tsx:581` troca o app pelo `PairPage` quando a sessão acaba no meio do uso, e `/api/auth/pair` está desligada no servidor. No modo servidor o esperado é a entrada por e-mail e senha (recarregar e deixar o `main.tsx` escolher). O 7-B2 começa provando isso com teste vermelho.
+4. **A CLI lê `scopes` do fio** (`server/headless/{client,commands,connect,fleet,login}.ts`, inclusive na saída de `doctor`/`whoami`). Tirar o campo sem mexer nela quebra a CLI. Pasta do passo 5.
+5. **O cliente já tem permissões:** `lib/use-permission.ts` (`useCan`) lê `/api/identity/me`. O 7-B1 não precisa de campo novo no fio.
+6. **A identidade já é sempre verdade na `main`** (#156). A parte do 7-B2 que só depende disso não precisa esperar a `p4b45`; os campos do descritor esperam o 4b.6 (ainda não estão em `p4b45`).
+
+### Onda C
+
+| PR | Conteúdo | Cruza com o 6 (6.1/6.8–6.10)? | Quando |
+| --- | --- | --- | --- |
+| 7-C0a | achado 1: sai o popup de novidades inteiro | só `AppNotices.test.ts`, que o 6 precisa editar para soltar `desktop-prefs`; `docs/analytics.md` pode cruzar com o 6.10 | já; combinar o teste com a exec-passo-6 |
+| 7-C0b | entradas `add-device`, `pair`, `always-on`, `add-always-on`, `talk` do `settings-index`; regenerar `shared/settings-places.ts` (os bots param de citar lugar que não existe) | não | já |
+| 7-C1a | leituras de `window.ogb`, `remoteClient`, `localDesktopPage`: ≈165 arquivos de produto (de 171), por pasta (`lib`/`hooks`/`state`; `components` soltos; subpastas), com os testes que montam a ponte | não: fora os 6 arquivos comuns, `updater.ts` (catálogo `native.*`) e `HomeScreen.dom.test` | já |
+| 7-C1b | os 6 comuns (`HomeScreen`, `cloud-work`, `onboarding`, `places-together`, `places`, `use-devices`), `updater.ts`, `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `askResetBridge`, leitores dos módulos movidos, catraca (e) a zero | **sim** | depois do 6.9 |
+| 7-C2a | telas sem cruzamento: celular, CUA/VM local, Android, Tailnet, backup do desktop (o executor confirma cada backup: `BackupAis` é reserva de IA e **fica**) | não | já, depois do 7-C1a na mesma pasta |
+| 7-C2b | o que passa por `lib/devices`/`use-devices`; `capabilities.localComputer` e o texto de `computer.problem.localNeedsApp` sem citar app (proposta: "Este servidor não usa aquele computador. Escolha outro computador para o bot.") | **sim** (catálogo e `desktop-bridge`) | depois do 6.9 |
+| 7-C3 | prévias e testes que sobraram | **sim** (`scripts/testing` no 6.8, `cloud-work-preview`) | depois do 6.9 |
+| 7-C5 | `apps/docs` e `docs/` que descrevem o desktop | **sim** (6.9 nas receitas, 6.11); `self-hosting` espera o passo 5 | depois do 6.11 |
+| 7-C6 | charters, skills, varredura `git grep` | **sim** (6.11 nos charters) | depois do 6.11 |
+| 7-C4 | catálogo órfão: **último commit do passo** | **sim** | por último, antes do 7-C7 |
+
+### Onda B (contra `p4b45`)
+
+| PR | Conteúdo | Cruza | Quando |
+| --- | --- | --- | --- |
+| 7-B1 | `scopes` fora do fio e do cliente no mesmo commit: `routes/identity-me.ts:41`, `server/index.ts` (818, 1086, 10852), `session-record`, `scopesForPermissions`, a CLI (achado 4); no cliente, os 42 arquivos com `isOwnerOrAdmin`/`useOwnerOrAdmin`/`SessionState` passam a `useCan` com a permissão que a rota de cada um exige; sai também o `kind: "loopback"` de `src/` (`session`, `cloud-guest`, `session-reuse`, `identity-root`, `team-people`, `main.tsx`) | `devices`, `onboarding`, `use-devices` (6) e a CLI (5) | depois da `p4b45` e do 6.9 |
+| 7-B2a | identidade sempre: `main.tsx` simplificado, saem `PairPage`, `BrowserSignInPage`, `TeamLeftPage`, o achado 3, `usePerPerson` constante (27 de produto), o ramo local do `use-permission` | `App.tsx` e `main.tsx`: nada do 6 hoje | **pode ir já** (achado 6) |
+| 7-B2b | leituras do descritor (`selfUpdate`, `remoteSessions`, `install`, `extension`, `jobs`) | `devices`/`update-command` (6) | depois do 4b.6 |
+| 7-B3 | `skills/verify-dmz` (linhas 16 e 17) e `docs/verification/README.md` (49 a 54), que ainda falam de `serverMode: false` | 4b | depois do 4b.7; some se o 4b levar |
+
+Prova de cada PR: teste vermelho onde há comportamento (achado 3, `useCan` por tela no 7-B1, CLI), retirada pura sem teste de ausência; `typecheck`, `lint` e catracas; testes focados pela trava da VM. Onde a tela muda para quem usa (7-B1, 7-B2a, 7-C2), conferência com dono e membro. Subagentes: um por linha da tabela; o 7-C1a, um por grupo de pasta.
+
+### Não verificado
+
+O achado 3 em tela; o mapa permissão-por-leitor do 7-B1 (os 42 arquivos um a um); o que o 6.8 a 6.10 realmente vai tocar além do desenhado no ledger dela.
+
+### Aceite do desenho e pendências anotadas (19/12)
+
+- Aceito pelo Chefe com a ordem por cruzamento. 7-B2a vai já (só depende do #156); a CLI do `scopes` é da exec-passo-5 (7-B1 só depois do PR B dela); `private-network`, `wifi` e `keep-awake` saem no 7-C0b; um subagente por PR, e no 7-C1a um por grupo de pasta.
+- Achado 3 confirmado por teste vermelho e corrigido (`a9f0dbcac8`, vai no PR como correção de defeito).
+- **Para o 7-C4 (catálogo, depois do 6.9):** aviso curto na tela de entrada quando a sessão terminou, algo como "Sua sessão terminou. Entre de novo.", em en e pt-br, com teste. Sem ele, quem é jogado para fora não sabe por quê. O estado já existe (`endedBeforeReload` em `lib/session-ended`).
+- O 6.1 está no #161 (atrás do #160): quando entrar, `src/lib` fica livre para o 7-C1a.
+
+### 7-C0b pronto, local (19/12)
+
+Branch `dev/2026-12-14-26-p7c0b`, commit `af2206f1ae`. Saem as 8 entradas de busca (nenhuma tinha destino no modo servidor) e `shared/settings-places.ts` regenerado. Junto saíram de `server/app-settings` os ajustes que apontavam para esses lugares (`general.talkShortcut`, `remote.wifi`, `remote.tailscale`, `remote.keepAwake`, `phone.pairing`): os quatro primeiros só se aplicavam pela ponte do desktop (`src/lib/window-prefs.ts` usa `window.ogb`/companion), o quinto era só informativo sobre pareamento. `scripts/gen-settings-places.ts` não rodava (faltava `.ts` num import) e foi corrigido.
+
+Ficam para depois:
+- **7-C1b:** os ids em `WINDOW_PREFS` (`packages/phone-protocol`) e os leitores de `src/lib/window-prefs.ts` ficaram órfãos.
+- **7-C4:** `places.test.ts` ganhou uma exceção temporária para quatro chaves que ainda citam "Settings → Devices → Add a device" (`connect.otherComputerDevices` e `native.connect.{oldCodeDevices,desktopAppDevices,desktopAppTailnetDevices}`); o teste falha quando elas saírem do catálogo, para a exceção sair junto.
+- `SettingsModal.keys.dom.test` ("Advanced: false") falha igual na base sem a mudança (segundo o subagente, não reconferido por mim).
+
+### 7-C0b: o que muda na ferramenta `app_settings` dos bots (pedido do Chefe, 19/12)
+
+Medido com `createSettingsRegistry` antes (`main` `3727867383`) e depois (`af2206f1ae`). A lista vale para quem pode tudo (dono/admin); um membro vê um subconjunto, filtrado por permissão em `host.ts`.
+
+**Descrição da ferramenta (o que entra em todo turno): não muda** (`server/drivers/agents-app-settings-tool.ts` e os goldens do catálogo intactos; não cita nenhum desses ajustes). **Economia por turno: 0 tokens.** Muda só o que volta quando o bot chama `find`, `get` ou `places`; a lista de lugares (`places` sem acerto) caiu de 8.307 para 7.467 caracteres (cerca de 200 tokens, só nessa chamada; estimativa de 4 caracteres por token).
+
+**Ajustes: 109 antes, 104 depois.** Saem estes cinco; o texto é o que o bot recebia em `find`/`get` (`id`, nível, rótulo, ajuda, onde):
+
+| id | nível | rótulo e ajuda | onde dizia |
+| --- | --- | --- | --- |
+| `general.talkShortcut` | safe | "Talk shortcut": "A key held anywhere on this Mac to talk to DmzBot (desktop app)." | Settings → General → Talk shortcut (only in the desktop app) |
+| `remote.wifi` | safe | "Same Wi-Fi": "Paired phones reach this computer on the same Wi-Fi network." | Settings → Devices → How your phone reaches this computer → Same Wi-Fi (only in the desktop app) |
+| `remote.tailscale` | safe | "Tailscale": "Paired devices reach this computer over your Tailscale network (Tailscale must be installed and signed in)." | Settings → Devices → Private network (only in the desktop app) |
+| `remote.keepAwake` | safe | "Keep awake": "Keep this computer awake while a way in is on, so paired phones can reach it." | Settings → Devices → How your phone reaches this computer → Keep this computer awake (only in the desktop app) |
+| `phone.pairing` | owner-only | "Paired devices": "Pairing a phone or computer with a code, removing one, and what each paired device may do." | Settings → Devices → Phones and tablets → Add a phone |
+
+**Prova de que os quatro primeiros sempre falhavam no modo servidor.** O `set` passa por `server/routes/app-settings.ts:45`: `if (!values.has(id)) return "The open DmzBot window can't change this here. It is changed in DmzBot's desktop app on this computer.";`. `values` só recebe o que a janela reporta, e o navegador nunca reporta esses quatro, porque a leitura devolve `undefined`:
+
+- `general.talkShortcut`: `src/lib/window-prefs.ts:84-87`, lê `ogb()?.talkShortcut?.state()`; sem `window.ogb`, `undefined`.
+- `remote.wifi`, `remote.tailscale`: `window-prefs.ts:28` e `:88-89`, `companion()` é `companionBridge()` = `window.ogb.companion ?? null` (`lib/companion-bridge.ts:4-6`); `null` no navegador.
+- `remote.keepAwake`: `window-prefs.ts:90`, `(await companion()?.state())?.keepAwake`; `undefined`.
+
+Ou seja: o bot achava o ajuste, tentava e recebia uma recusa que mandava para o app de desktop, que saiu. Desligar Wi-Fi ou Tailscale ainda respondia "só a pessoa, em Settings → Devices → …", um lugar que não existe no servidor.
+
+**`phone.pairing`.** Era só informativo ("managed in Settings") sobre pareamento por código, que o servidor não tem (`server/identity/route-permissions.ts:410-412`, `off` para `/api/auth/pair`, `/api/pair` e `/api/auth/pairing/*`). O que continua existindo, ver e tirar um aparelho conectado, é a página Settings → Devices (no servidor, quem tem `server.manage` lista as sessões: `lib/use-devices.ts:65`), e o bot continua chegando nela: depois da mudança, `places` para "lost phone" responde "Settings → Devices | Settings → Devices → Phones and tablets" (antes incluía "Add a phone" e "Add a device", que não existem). Não verifiquei onde um membro sem `server.manage` encerra os próprios aparelhos.
+
+**Os 104 que ficam (ids):**
+
+`appearance.skin` `appearance.advanced` `appearance.font` `appearance.chatWidth` `appearance.usageIndicator` `appearance.composerOrder` `general.sendKey` `general.notificationSounds` `general.language` `bots.order` `bots.pinned` `bots.groups` `threads.maxConcurrentPerBot` `threads.eventLogRetentionDays` `rooms.turnTimeoutMinutes` `mcp.callTimeoutMinutes` `bots.defaultModel` `providers.anthropic.url` `providers.xai.url` `providers.groq.url` `providers.meta.url` `providers.openaiCompat.url` `providers.openaiCompat.model` `voice.baseUrl` `engines` `bots.approvalModes` `bots.name` `bots.color` `bots.model` `bots.archived` `sidebar.showHelper` `bots.tools` `bots.settings` `bots.picture` `profile.photo` `ai.backupModel` `ai.routing` `ai.images` `profile.name` `profile.email` `profile.aboutMe` `bots.everyBotRules` `bots.newBotEffort` `bots.newBotTemplate` `bots.keepWarm` `bots.teammateSkills` `bots.maxTurnToolCalls` `bots.skillAuthoring` `bots.skillReview` `bots.shareLearnedSkills` `threads.eventLogMaxBytes` `appearance.toolCalls` `desktops.browser` `desktops.browserLocalNetwork` `desktops.browserProxy` `desktops.browserEngine` `desktops.browserIdleTimeout` `desktops.savedSteps` `desktops.browserProfiles` `skills.library` `bots.skills` `appearance.userBubbles` `appearance.showThreads` `appearance.toolsLayout` `appearance.pinnedCircles` `appearance.universalPins` `appearance.pinnedPages` `appearance.showComputers` `appearance.windowFrame` `appearance.sidebarColor` `general.followUp` `general.finishedNotifications` `general.notificationFeed` `general.analytics` `general.openAtLogin` `keys.xaiApiKey` `keys.boxToken` `keys.opencodeGoApiKey` `keys.ttsKey` `keys.geminiTtsKey` `keys.fishAudioKey` `keys.openaiImageApiKey` `keys.onePasswordToken` `keys.composioApiKey` `keys.openaiApiKey` `keys.anthropicApiKey` `keys.openrouterApiKey` `keys.mistralApiKey` `keys.minimaxApiKey` `keys.cerebrasApiKey` `keys.groqApiKey` `keys.greenferenceApiKey` `keys.modelgoApiKey` `keys.metaApiKey` `keys.deepseekApiKey` `cloud.account` `vault.logins` `data.backups` `computer.lending` `data.keepHere` `appearance.sidebarPicture` `account.organization` `people.signIn` `remote.domain`
+
+Restam na lista ajustes e lugares que ainda dizem "only in the desktop app" (por exemplo `computer.lending`); não são deste PR e entram no 7-C1b/7-C2.
+
+**Membro sem `server.manage` e os próprios aparelhos (conferido, 19/12): há caminho.** Settings → Your account (`components/settings/pages/AccountPages.tsx` monta `identity/IdentityAccount`) lista os aparelhos da pessoa (`GET /api/identity/me/devices`), encerra um (`DELETE …/devices/:id`) ou todos os outros (`POST …/devices/sign-out-others`), em `server/routes/identity-me.ts:93-105`, com a permissão `account`, de toda pessoa (`route-permissions.ts:72`). Não é achado. Observação menor, igual antes e depois do 7-C0b: a busca de lugares para "lost phone" aponta para Settings → Devices, não para Your account; acrescentar as palavras na entrada da conta ajudaria o bot a responder.
+
+## PAUSA 19/12 (exec-passo-7; o usuário vai trocar de conta)
+
+Tudo commitado, árvores limpas, sem stash, nada publicado.
+
+| Pasta / branch `dev/2026-12-14-26-…` | HEAD | Estado |
+| --- | --- | --- |
+| `p7b2a` | `14e07a109c` | `a9f0dbcac8` (correção do achado 3) e `51d3cf26f3` (pareamento e entrada por código fora de `session.ts`) prontos; `14e07a109c` é **`wip`**: `usePerPerson` saiu do produto, **testes não compilam** |
+| `p7c0a` | `00343193cb` | pronto (popup de novidades) |
+| `p7c0b` | `e1be12f2e8` | pronto (`af2206f1ae` entradas mortas da busca; `e1be12f2e8` "lost phone" leva à conta) |
+| `p7c` | este commit | ledger das ondas C e B |
+
+**Falta no 7-B2a:** (1) ajustar os testes: `BotSettingsDialog.simple`, `bot-settings/ProposalStatus`, `per-person-about.dom`, `team-browser`, `use-permission.dom`, `team-launch`, `state/per-person` e `team-chats.session` (a prova de `openedThreads` pode ir para `session.test`); (2) revisar os testes que montam o app sem identidade; nenhum teste da parte `usePerPerson` rodou; (3) `pnpm typecheck` inteiro, lint, catracas, `i18n:check`; (4) trocar o `wip` por `refactor(interface)`; (5) conferir em tela, com dono e membro, o que muda enquanto `/api/identity/me` não respondeu (menu de novo bot, "Sobre você", lista de pessoas passam a esperar a resposta; Memória, dica do feed e Cofre aparecem já no carregamento).
+
+**Sobras anotadas pelos subagentes, para depois:** `ImportSettings` e `WorkspaceBackupSettings` sem uso no produto; `useCloudTeamPeople` sempre nulo (`WhoCanUse` e "Reports to" do `NewBotDialog` mortos); `legacyId` de `useComposerDraft` e ramos `member: false` de `team-chats`; chaves `whatsNew.*`, `pair.*`, `aboutYouHome`, `vault.adminOnly` (7-C4); exports de `lib/places-together` sem leitor.
+
+**7-B3 (recado do Chefe):** o PR 4 do 4b (`p4b4`) tira a opção de modo dos lançadores e a catraca `fixture-mode`; o parágrafo de `--local-mode` em `.claude/skills/verify-dmz/SKILL.md` e o README de `docs/verification` são do 7-B3. Desenho contra a `p4b4` local; código depois de o PR 4 entrar.
+
+**Próximo passo:** terminar o 7-B2a e montar **um PR único com 7-B2a, 7-C0a e 7-C0b**. Depois, o 7-C1a por grupo de pasta (`src/lib` livre quando o #161 entrar). Avisar a exec-passo-6 com o hash do `AppNotices.test` quando entrar na main.
+
+## PR único 7-B2a + 7-C0a + 7-C0b pronto, local (19/12)
+
+Branch `dev/2026-12-14-26-p7b2a` (pasta `p7b2a`), com a `main` (inclui #161) e as branches `p7c0a` e `p7c0b` juntadas; sem conflito. Verde: `pnpm typecheck`, `i18n:check`, 40 arquivos / 815 testes (todos os testes tocados mais as catracas `file-size`, `layer-import`, `store-read` e `analytics-docs`).
+
+**7-B2a.** Correção de defeito (sessão encerrada cai na entrada por e-mail e senha, não numa tela de pareamento desligada); saem `src/pair/` e o pareamento de `lib/session.ts`; `usePerPerson` sai e todo leitor perde o ramo local. Enquanto `/api/identity/me` não responde: menu de novo bot, biblioteca de modelos, "Sobre você" e lista de pessoas esperam a resposta; Memória, dica do feed e Cofre já aparecem no carregamento. Resíduo: `useCan` ainda tem o fallback `useOwnerOrAdmin` (sai no 7-B1).
+
+**Testes, convertidos ou apagados (só se a afirmação existia apenas no modo local):**
+- `BotSettingsDialog.simple`, `HandoffCard.dom`, `NewBotDialog`, `Sidebar.simple-layout`, `SidebarBotRead`, `TeamDialog.dom`, `bot-panel/MemoryPage.dom`, `per-person-browser.dom`, `SettingsWindow`: convertidos para a identidade de servidor.
+- Apagados, com o motivo: notas "This thread" da memória (só no modo local); revisão de memória de computador emprestado (`MemoryReviewNotice` saiu); seletor "Who can see it" e a visibilidade da casa web local (`VisibilitySection` saiu); linha `local` das opções de criação e dos escopos do navegador; "Vault is for admins only" (cartão só do modo local); marcas de backup e alias `backups` em Import & export (backup é feito fora do app); metade local de "speaks of no photo" e de "says they are loading"; "does not ask for a second name" (`DisplayNameSetting` saiu); `usePerPerson` "is true in server mode alone"; `useTeamChats` no modo local; linhas locais de `useNewBotMenus`.
+
+**Sobras para depois:** `ImportSettings` e `WorkspaceBackupSettings` sem uso no produto; `useCloudTeamPeople` sempre nulo (`WhoCanUse`, "Reports to"); `legacyId` de `useComposerDraft`; chaves `whatsNew.*`, `pair.*`, `aboutYouHome`, `vault.adminOnly` (7-C4); a ponta do `7-B1` nasce da `main` com o PR B da exec-passo-5 (`person.profile`).
+
+## Passo 5, PR B (CLI)
+
+Branch `dev/2026-12-14-26-p5b-cli`, saída de `dev/2026-12-14-26-p4b45` (PR #160).
+
+**Saiu (commits `refactor(servidor)`, três):** `service` e `service --sentinel` (`service-cli`, `service-unit`, `sentinel --check-install`); `dmzbot` sem verbo, `setup`, `start`, `account status`, `serve --lan/--domain/--no-pair`, `--public-url` sem https; `cli-setup`, `cli-api-setup`, `cli-phone-setup`, `cli-prompts`, `cli-reach`, `caddy` e a seção `cliStartup` do config; `headless/login`, `saved-servers`, `token`, `connect` e os testes. `whoami` virou `headless/whoami.ts`.
+**Perda aceita:** `service` (o servidor só roda em contêiner, sem pacote npm; não há systemd onde instalar; `dmzbot sentinel` manual fica). `login` e `token create` já não funcionavam no modo servidor (pareamento e `cli-login` desligados em `route-permissions.ts`).
+**Perdas pequenas fora do desenho:** a linha `Reach` do `serve` (conferia o endereço público; estava em `cli-reach`) vira `Address URL`; o caso "a service unit does not start a stop that needs a choice again in a loop" de `registry-c2-recovery.test.ts` saiu com a unidade systemd.
+**Fora do desenho:** sessão de token não devolvia `person.profile`; `server/index.ts` passa a devolvê-lo em `/api/auth/session` (e o tipo em `packages/phone-protocol`). O passo que tira `scopes` do fio mexe no mesmo bloco.
+**passo-6d:** muda o import de `headless/connect.ts`; o arquivo foi apagado aqui, nada a fazer.
+**Para outros passos:** `.github/workflows/npm-package.yml:51` ainda roda `account status` (sai com o pacote npm, PR do `deploy/`); `docs/sentinel.md` ainda descreve `service install --sentinel` e `--check-install` (passo 7); mensagens com `dmzbot pair` em `user-errors.ts` e catálogos, e a rota/cartão `cli-login` (passo 7).
+**Vermelhos vistos:** 9 de `serve`/CLI clássico; `--check-install`; 19 de comandos retirados, `whoami`, `status`, `doctor` e dicas; e2e do `whoami` sem `profile`.
+**Verdes:** 47 arquivos, 627 testes (CLI, config, perf, catracas) no corte do CLI clássico; 47 arquivos, 399 testes (headless, CLI, sentinel, catracas) no corte do headless; `pnpm typecheck`.
+
+**Retomada 19/12:** `docs/headless-cli.md` reescrita (seção "Sign in with a script token"; saem login, connect, token, pair); script `pair` do `package.json` fora; catracas: `electron-import-ratchet` (`server-address.mjs` sai de `server`), `fixture-mode-ratchet` (títulos de `cli.test.ts` sem "local mode"), `route-permission-ratchet` (`/api/auth/cli-login/*` em `OUTSIDE_API`: a linha da tabela fica, a rota não existe mais). `admin-scope-ratchet` zerou as 5 entradas de `server/headless/*`.
+**Gate:** `pnpm lint` e `pnpm typecheck` limpos; `pnpm build:server` e `pnpm test:packaged-server` verdes (o `bundle-server.mjs` não cita nada removido); `server/identity/cli.test.ts`, `config-cli`, `ci-scope`, `verification-docs`, `file-size-ratchet`, `admin-scope-ratchet` e `server/headless-cli.e2e.test.ts` (3 testes) verdes.
+**Falhas que não são deste PR:** `scripts/testing/deploy-update-podman.test.ts` (6) e `update-runner.test.ts` (2), de `deploy/` (PR A, outro agente); `server/identity/route-gate.test.ts` "never gives a path the rule of another one" (`/api/bots%2Fx`), que falha igual na base `11b9b8f597` (arquivos intocados aqui).
+**Não rodei:** `pnpm test` inteiro; o caso "teammate hangs" do `headless-cli.e2e` não apareceu falhando.
+
+### Passo 5, PR B: aceite do Chefe e sobras (19/12)
+
+- **Aceito por leitura** (bate com o plano 5.1 revisto, `#cli-e-avisos-do-chief` e o desenho da etapa 1).
+- **`person.profile` em `/api/auth/session` para token de script** (`server/index.ts`, `packages/phone-protocol/src/responses.ts`): aditivo, fica. O 7-B1, que tira `scopes` do fio no mesmo bloco, deve nascer da `main` com ele.
+- **`serve`: a linha `Reach` vira `Address <url>`** (deixa de checar se o endereço público responde) **e sai o teste da unidade systemd em `registry-c2-recovery`** (não há mais `service`): aceitos pelo Chefe.
+- **`route-gate.test.ts` ("never gives a path the rule of another one"):** o vermelho era o bug do #160, corrigido na `p4b45` (`90383123e2`); some com a `main` juntada depois do #160.
+- **Sobras do passo 7 (seção do 7-B1):** `docs/sentinel.md` ainda fala de `service install --sentinel`; `dmzbot pair` continua em `user-errors.ts`, nos catálogos e em `src/lib/pair-commands.ts`; o cartão `cli-login` e `shared/cli-login.ts` ficaram sem quem os chame (a linha `off` de `/api/auth/cli-login/*` em `route-permissions.ts` fica: o teste `closes every pairing route` a exige).
+- **Sobras podman/npm** (`update-check.ts`, `environment.ts`, `bot-box/detect.ts`, `src/lib/update-command.ts`): num commit pequeno, depois do 4b.9.
 
 ## Passo 6: 6.6 e 6.7 (CI e release)
 
@@ -2188,3 +2408,26 @@ Rodada final na ponta: `vitest run scripts/` 1272 passam, 83 pulam, **8 falham**
 
 **Junção com a `main` depois do #160 e do #162 (19/12).** Conflitos: o ledger (o da `main` inteiro mais esta seção) e três arquivos de CI. Em `ci-scope.mjs` ficou o que o #162 trouxe (`compose.yaml` fora do padrão `server`) com os cortes do 6.6 por cima (sem as duas linhas de `electron/`, `index.html` em `web`); em `ci-scope.test.ts`, a lista do `WINDOWS_PATH` sem `electron-builder.yml` e sem o `dmzbot.ps1` que o #162 já tirara; em `ci-workflow.test.ts`, o piso.
 **Piso das ações fixadas por SHA: 67**, o número real, sem folga. Conta: `grep -h "uses: .*@<40 hex>" .github/workflows/*.yml | wc -l` nos 9 workflows que restam = 67 (antes: 76 nesta branch, menos os passos que o #162 tirou com os 2 workflows que removeu). Com 68 o teste falha (`expected 67 to be greater than or equal to 68`), com 67 passa.
+
+### 6.8, fechamento (20/12)
+
+Main com o #163 (6.6/6.7) juntada. Os três testes de tela (`sidebar-attention-ui`, `model-switch-ui`, `delete-pending-approval-ui`) saíram da EXEMPT e entraram no passo `ui-smoke` do `ci.yml` e em `JOB_TESTS["ui-smoke"]` (fim das duas listas, depois de `app-frame-sealed-ui`); `model-switch-approval.e2e` entrou em `RENDERER_TESTS_ELSEWHERE`. Isso libera o 6.9 a apagar `smoke-approval-modes`, os smokes de UI de aprovação e `sidebar-attention-ui-smoke` quando estes estiverem na main. `AppNotices.test` ainda importa `electron/desktop-prefs` (espera o #164 da exec-passo-7); se não entrar, vai no 6.9.
+
+## Passo 7, 7-B3: docs sem modo local (19/12)
+
+Branch `dev/2026-12-14-26-p7b3`, saída da `main` `f9077792af` (depois do #166). Dois commits: (1) skill, receitas de verificação, `README.md` e `docs/cli-onboarding.md`; (2) `docs/self-hosting.md` e as âncoras que ele quebrou.
+
+- **Skill e receitas:** `.claude/skills/verify-dmz/SKILL.md` sem a exceção `serverMode: false`; `docs/verification/README.md` ("a fixture é sempre servidor", sem `--local-mode`, sem `--server-mode` aceito e ignorado, sem "volta ao modo local"); `org-library.md` e `team-setup.md` sem as frases do modo local. `git grep -nE "local-mode|serverMode: false|--server-mode" -- .claude docs/verification` só acha "local-model(s)", que é outra coisa.
+- **README.md:** a seção "Run from a terminal or on a server" virou "Run on a server" (`deploy/install.sh`, `update.sh`, `owner create`, links para `deploy-vps.md`, `self-hosting.md`, `headless-cli.md`; desenvolvimento com `pnpm dev:server` + `DMZ_DATA_DIR` temporário e `pnpm control:dmz`). Saíram do README o desktop, o celular, "this Mac", Local VM, Windows desktop, pareamento, Tailscale, Podman, npm, a seção "Desktop capability status" e a frase sobre desktops de uma organização.
+- **docs/cli-onboarding.md:** de 81 para ~38 linhas (primeiro dono, `doctor`, token de script em Sua conta, credenciais). Mantido, não apagado.
+- **docs/self-hosting.md:** de 1973 para ~1500 linhas. Saíram: app desktop, "Pick a way in", "Golden paths", Troubleshooting, "Ways in", acesso externo sem serviços do DmzBot, "From source", "Many client workspaces" (frota), pareamento, "Loopback trust", celular, lista de e-mails e `access add`, Podman, npm, `service`. Ficam: custom domain (a tela existe), "Running on a container platform" (o título é citado por `server/perf/process-health.ts`), login por e-mail, convites, doctor, update e pausa (`bots pause|resume`, `stop --all` com `--as`).
+- **Âncoras:** `browser-packaging.md` e `mcp-server.md` apontavam para seções apagadas; agora apontam para `#using-it-from-a-browser-or-a-script`. A nota "Security first" deixou de dizer que um programa da máquina conta como dono.
+- **Prova na fixture em modo servidor** (VM, portas 19900-19930, pasta temporária; tokens e cookies omitidos): `control-dmz launch` ok; `doctor --url` ok; `new-bot`, `send`, `wait` (settled/idle) e `messages` com `DMZBOT_URL`/`DMZBOT_TOKEN`; `dmzapi` com cookie do dono 200, sem cookie 401, `curl` simples 401; `ui launch` ok (só o launch); `pnpm dev:server` e `pnpm dev:seed` sem `DMZ_DATA_DIR` recusam (exit 1) e, com ele, sobem e semeiam `owner@acme.test` e `ana@acme.test`. Processos parados por PID.
+- **Verde:** `verification-docs`, `analytics-docs`, `file-size-ratchet`, `upstream-ref-ratchet` e `server/perf/process-health.test` (28 testes).
+- **Sobras fora do 7-B3 (para o 7.6 e 7.7 e o código):**
+  - `apps/docs/content/docs/self-hosting/index.mdx:22` aponta para `#from-the-desktop-app-with-no-terminal` (âncora que saiu); a página inteira é do 7.6.
+  - Mensagem de recusa do `pnpm dev:server` e `pnpm dev:seed` ainda diz "would not go back to local mode"; a flag `server-mode` ainda é declarada em `scripts/testing/control-dmz-ui.ts:468` e citada em `server/dev-server.ts` e `dev-server-env.ts`: código, não doc.
+  - `docs/verification/README.md` ainda liga `local-environments.md` e `desktop-library.md` (receitas do desktop): 7.7.
+  - `docs/mcp-server.md` e `docs/browser-packaging.md` ainda falam de "packaged desktop builds"/companion: 7.7.
+  - `docs/voice-mode.md` e `docs/analytics.md` ainda citam vozes do Mac e desktop; o README ainda os linka.
+  - Dúvidas a confirmar no código: a frase do OpenCode sobre chave de ambiente "só onde o ambiente é de uma pessoa" em `self-hosting.md`; se "Admin activity" grava sempre no modo servidor (`server/index.ts:964`); se um processo fora do contêiner alcança `/api/internal/*` pelo proxy (bridge `DMZ_HARNESS_URL`); menções a "DmzBot Cloud" em usage/quota; "the Cloud VM runner" nos gatilhos do README.

@@ -16,7 +16,7 @@ async function verbs(session: Pick<Awaited<ReturnType<typeof launchVerificationS
 }
 
 async function launch() {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${url}${path}`, {
@@ -189,7 +189,7 @@ it("marks a job's review answer and a webhook post unread where they land", asyn
 }, 120_000);
 
 it("keeps the main thread an install already had across an update, then moves it only when the person does or archives it", async () => {
-  const server = await launchRestartableServer({ serverMode: true });
+  const server = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${server.url}${path}`, {
       method, headers: { "content-type": "application/json" },
@@ -250,7 +250,7 @@ it("keeps the main thread an install already had across an update, then moves it
 }, 180_000);
 
 it("keeps the selected thread as the main one across an update for a bot nobody wrote to", async () => {
-  const server = await launchRestartableServer({ serverMode: true });
+  const server = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${server.url}${path}`, {
       method, headers: { "content-type": "application/json" },
@@ -327,7 +327,7 @@ it("moves an archived or deleted main thread to the only open one, a thread the 
 }, 120_000);
 
 it("leaves an install's memory where it was when the update saves its main thread, and moves it only with the person's own choice", async () => {
-  const server = await launchRestartableServer({ serverMode: true });
+  const server = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${server.url}${path}`, {
       method, headers: { "content-type": "application/json" },
@@ -374,7 +374,7 @@ it("leaves an install's memory where it was when the update saves its main threa
 }, 180_000);
 
 it("shows the main thread the person chose in an older version, not the one saved for them before that", async () => {
-  const server = await launchRestartableServer({ serverMode: true });
+  const server = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${server.url}${path}`, {
       method, headers: { "content-type": "application/json" },
@@ -432,7 +432,7 @@ it("shows the main thread the person chose in an older version, not the one save
 }, 180_000);
 
 it("drops the thread saved for a bot once an older version chooses another, so clearing that choice does not bring it back", async () => {
-  const server = await launchRestartableServer({ serverMode: true });
+  const server = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${server.url}${path}`, {
       method, headers: { "content-type": "application/json" },

@@ -14,7 +14,7 @@ and `team export` run only there, in the container, for a person you name
 (see [The team file](#the-team-file)).
 
 ```sh
-dmzbot serve --no-pair &         # a workspace with no screen (or use your desktop app)
+dmzbot serve --public-url https://bots.example.com &   # the server (in the container, this is its start command)
 dmzbot engine set claude --key-env ANTHROPIC_API_KEY
 dmzbot team apply launch-room.yaml
 dmzbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./rehearsal
@@ -23,92 +23,32 @@ dmzbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./r
 `run` prints progress as it goes, then the Room Lead's final reply and the
 files it links, and writes everything to `./rehearsal`.
 
-## Sign in once
+## Sign in with a script token
+
+This command line signs in with a script token and nothing else. Make one in the web app: Settings, **Your account** (Minha conta), under **Script tokens** (Tokens de script), with Advanced mode on. Creating a token asks you to confirm your password or a code first. The token is shown once; keep it in a file only you can read.
 
 ```sh
-dmzbot login                     # the DmzBot app on this computer
-dmzbot login https://bots.example.com   # a Cloud or a server elsewhere
+dmzbot doctor --url https://bots.example.com --token-file ~/.dmzbot-token
+DMZBOT_URL=https://bots.example.com DMZBOT_TOKEN=$(cat ~/.dmzbot-token) dmzbot status
 ```
 
-`login` asks the server, and the person allows it with one click. On this
-computer the DmzBot app shows a card, "A terminal wants to control DmzBot",
-with a short code; the same code is printed in the terminal, so you allow the
-terminal you are looking at. For a Cloud or a server elsewhere your browser
-opens the server's page, where the same card waits (sign in there first if it
-asks). On a server you started yourself with `dmzbot serve`, a command on
-the same computer is its owner, so `login` signs in without a card.
+A token ends on its date and never renews. It holds what you choose to give it, never more than your own profile has, and never the permissions that manage the server: `bots pause`, `bots resume` and `stop --all` run inside the server container with `--as EMAIL` (see [Pausing bots](pausing-bots.md)), as `team apply` does. Revoke a token on the same screen, where each one shows its end date and when it was last used.
 
-The sign-in lasts 30 days and renews while you use it. It is kept in the macOS
-Keychain, or on Linux and Windows in a file only you can read
-(`~/.config/dmzbot/`), and it is never printed or taken on the command
-line. `--scope chat` signs in for chat only. Every command then goes to that
-server, with that sign-in, and the sign-in is sent only to the exact address
-it was made at.
+`login`, `logout`, `use`, `servers`, `connect` and `token ...` are gone: each answers with exit code 2 and this place to create a token.
 
 | Command | What it does |
 |---|---|
-| `login [SERVER] [--scope chat] [--name NAME]` | Sign in (above); the server becomes the current one. |
-| `logout [NAME]` | End the sign-in on the server and remove it here. |
-| `whoami` | The server the commands go to, and who you are to it. |
-| `servers` | The servers you signed in to; `*` marks the current one. |
-| `use NAME` | Make another saved server the current one. |
+| `whoami` | The server the commands go to, and whose token this is: email and profile. |
 
-Nothing on the computer gets your access for free: a program, a web page or a
-bot can only ask, and only a person pressing Allow in the app (or in a browser
-signed in to the server) lets a terminal in.
-
-**Inside a bot's own shell** the command acts as that bot. It never uses your
-saved sign-in, and `login` refuses there. So one bot cannot delete or stop the
-others through your session by accident. It is not a wall against a bot with
-Full access, which runs as you.
+**Inside a bot's own shell** the command acts as that bot, and a refusal there does not send it to create a token for you.
 
 ## Which workspace, and as whom
 
-- `--url URL` or `DMZBOT_URL`: a workspace somewhere else. `https://`
-  works anywhere; plain `http://` works only on this computer or a private
-  network (a LAN address, Tailscale's 100.x or `*.ts.net`, `*.local`).
+- `--url URL` or `DMZBOT_URL`: the server. `https://` works anywhere; plain `http://` works only on this computer or a private network.
 - `--port N` or `DMZ_PORT`: this computer, on that port.
-- Otherwise the server you signed in to with `login`, or else the command
-  looks on this computer's usual ports (8799, 18799, 28799), as the desktop
-  app uses them.
+- Otherwise the command looks on this computer's usual ports (8799, 18799, 28799).
 
-Without a sign-in, a command on this computer can read from the desktop app
-(`bots`, `status`, `messages`, `export`, `events`) but every change is refused
-until you run `dmzbot login`. A server you started with `dmzbot
-serve` treats a command on its own computer as its owner, and needs no
-sign-in. For scripts and CI, a token in a file works anywhere:
-
-```sh
-dmzbot connect https://bots.example.com --code 7KQ2-M9XD-H4TP --out ~/.dmzbot-token
-dmzbot doctor --url https://bots.example.com --token-file ~/.dmzbot-token
-```
-
-`connect` also takes the whole link the server printed
-(`https://bots.example.com/pair#code=…`), so `--code` can be left out then.
-Make the pairing code in the app's Settings → Devices, or on a server
-with `dmzbot pair` (add `--client --ttl 24h` for a chat-only code that
-stays open up to a day; a code works once). On a server you started with
-`dmzbot serve`, `connect` makes the code itself (`--client` gives a token
-that can chat but not change settings). The token goes to a file only
-you can read, and is never printed. Pass it with `--token-file FILE` or
-`DMZBOT_TOKEN`; there is no `--token` flag, because a command line can be
-read by other programs. A token is never sent while the command is still
-looking for a server: with a token, name the server.
-
-For CI, make an access token that ends on a date you choose:
-
-```sh
-dmzbot token create "Nightly CI" --scope client --expires 90d --out ci-token   # on the server, or with an admin token
-dmzbot token list                     # name, scope, end date, last used (never the token)
-dmzbot token revoke ID                # it stops working at once
-```
-
-A `login` or `connect` session renews itself while it is used, up to 180 days; an access
-token never renews and ends on its date. `--expires` is at most the server's
-session limit (180 days unless `DMZ_SESSION_MAX_DAYS` says otherwise), and
-`--scope client`, the default, can chat and answer approvals but not change
-settings. Tokens are listed and revoked like any session (`dmzbot
-sessions`, and Settings), and the token itself is written only to `--out`.
+The token goes in `DMZBOT_TOKEN` or `--token-file FILE`; there is no `--token` flag, because a command line can be read by other programs. A token is never sent while the command is still looking for a server: with a token, name the server. Inside the server container, `team apply`, `team export`, `bots pause`, `bots resume` and `stop --all` take `--as EMAIL` instead of a token.
 
 ## Output and exit codes
 
@@ -124,7 +64,7 @@ redaction the transcript uses). Durations are written `90`, `90s`, `5m`, `2h` or
 | 1 | Failed, stopped or stalled, or you answered no |
 | 2 | The command line or a file is wrong, or a script left out `--yes` |
 | 3 | Someone must answer (a question or an approval card) |
-| 4 | Needs you signed in (`dmzbot login`); for `run` and `wait`, also timed out (the work keeps running) |
+| 4 | Needs a script token (see Sign in with a script token); for `run` and `wait`, also timed out (the work keeps running) |
 | 5 | Not allowed, cannot reach the server, or the server is too old |
 | 6 | Busy (stop it first); for `team apply --check`, it found changes |
 | 7 | Not found; for `doctor --host`, this machine is missing something the server needs |
@@ -160,8 +100,6 @@ one of its conversations.
 | `events` | The server's live events as JSON lines (below). |
 | `team apply FILE --as EMAIL`, `team export --out FILE --as EMAIL` | Makes the workspace match a team file, or writes one (below). On a server, only inside the container. |
 | `engine set KIND`, `engine list` | Gives the workspace an engine key without a screen (below). |
-| `connect [URL]` | Gets a token for a workspace elsewhere. |
-| `token create NAME`, `token list`, `token revoke ID` | Access tokens for CI that end on their date (above). A script token never has administrative permissions. |
 | `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. |
 | `mcp` | The DmzBot MCP server on stdin and stdout ([docs/mcp-server.md](mcp-server.md)). |
 
@@ -587,7 +525,7 @@ an engine that can limit built-in tools.
   working-directory: dmzbot
 - run: npm install -g @anthropic-ai/claude-code
 # below, `dmzbot` is `pnpm dmz` run from the dmzbot folder: the DmzBot package is not on npm
-- run: dmzbot serve --no-pair --data-dir "$RUNNER_TEMP/dmz" &
+- run: dmzbot serve --public-url "$URL" --data-dir "$RUNNER_TEMP/dmz" &
   env: { DMZ_ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }   # the workspace's Claude key from the start
 - run: dmzbot doctor --wait 2m          # the server answers and an engine is ready
 - run: dmzbot team apply team.yaml
@@ -602,7 +540,7 @@ section, or `dmzbot engine set`, can set it later instead).
 
 The step fails when the job fails (exit 1), needs someone (exit 3) or runs out
 of time (exit 4). To drive a workspace that is already running elsewhere, set
-`DMZBOT_URL` and pass a token made with `dmzbot connect` as a secret
+`DMZBOT_URL` and pass a script token (Settings, Your account) as a secret
 file (`--token-file`).
 
 ## For other agents

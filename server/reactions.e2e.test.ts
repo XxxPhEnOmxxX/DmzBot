@@ -30,7 +30,7 @@ it("answers a bot's yes-or-no question with a 👍, and the bot goes on by itsel
     FAKE_CLAUDE_REPLY_STATE: join(scratch, "reply-state"),
     FAKE_CLAUDE_TOOL_CALLS: "[]",
     FAKE_CLAUDE_PROMPTS: promptLog,
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const me = () => keyOfOwner(fixture.info.dataDir);
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200) => {
@@ -137,7 +137,7 @@ it("leaves a conversation's title alone when a 👍 is the first thing the perso
     FAKE_CLAUDE_REPLIES: JSON.stringify(["Happy to help. What first?"]),
     FAKE_CLAUDE_REPLY_STATE: join(scratch, "reply-state"),
     FAKE_CLAUDE_TOOL_CALLS: "[]",
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const evidence: unknown[] = [];
   const api = client(fixture, evidence);
   try {
@@ -175,7 +175,7 @@ function client(fixture: Fixture, evidence: unknown[]) {
 it("allows an open approval with a 👍 on its card and denies one with a 👎", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-reaction-cards-"));
   const gate = join(scratch, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_FINISH_GATE: gate });
   const me = () => keyOfOwner(fixture.info.dataDir);
   const evidence: unknown[] = [];
   const api = client(fixture, evidence);
@@ -228,7 +228,7 @@ it("in a room, gives the 👍 to the member that asked, by name, and a 👎 to i
     FAKE_CLAUDE_REPLY_STATE: join(scratch, "reply-state"),
     FAKE_CLAUDE_TOOL_CALLS: "[]",
     FAKE_CLAUDE_PROMPTS: promptLog,
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const evidence: unknown[] = [];
   const api = client(fixture, evidence);
   const prompts = (): string[] => existsSync(promptLog) ? readFileSync(promptLog, "utf8").trim().split("\n").map((line) => {

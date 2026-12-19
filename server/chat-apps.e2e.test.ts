@@ -13,7 +13,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 it("shows, replaces and serves a bot's page, and carries its context and its message to the engine", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-chat-apps-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, []);
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
     const init = {

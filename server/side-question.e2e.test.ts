@@ -11,7 +11,7 @@ it("asks /btw side questions beside a chat, leaves the chat as it was, and keeps
   const log = join(scratch, "text-log.jsonl");
   // The fake answers with the first marker a prompt holds, and a follow-up's prompt repeats the earlier question.
   writeFileSync(routes, JSON.stringify({ "Do we use one?": "Yes, every Tuesday.", "What is a release train?": "A release train ships on a fixed schedule." }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log }, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(url + path, {

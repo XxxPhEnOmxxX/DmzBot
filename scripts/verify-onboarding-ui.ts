@@ -84,8 +84,7 @@ assert.equal((await config()).profile.email, "", "the welcome saves no email");
 await poll(async () => Boolean((await config()).onboarding.completedAt), true, "welcome completion saved");
 const hints: string[] = (await config()).onboarding.hintsSeen;
 assert.ok(hints.includes("met-chief-v1"), "the first chat is marked to stay quiet");
-assert.ok(hints.includes("whats-new-2026-12") && hints.includes("teams-2026-11b"), "someone new has no What's new to catch up on");
-console.log("PASS a first run with an AI lands straight in the Chief's chat with its first messages, and no What's new");
+console.log("PASS a first run with an AI lands straight in the Chief's chat with its first messages");
 
 const starter = await evaluate("fetch('/api/bots').then(r => r.json()).then(data => data.bots.find(bot => bot.name === 'Pepper'))");
 assert.ok(starter?.modelSelection?.instanceId && starter.modelSelection.model, "starter has a model without opening the picker");

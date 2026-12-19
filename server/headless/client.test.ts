@@ -52,16 +52,13 @@ describe("the server and the credential", () => {
 describe("explain", () => {
   it("turns refusals and unreachable servers into exit codes a script can branch on", async () => {
     const status = (code: number, message = "nope") => Object.assign(new Error(message), { status: code });
-    expect(await explain(status(401))).toMatchObject({ exitCode: 4, message: "this server needs you signed in", hint: "run `dmzbot login`" });
-    expect(await explain(status(401), undefined, { identity: { kind: "token" } })).toMatchObject({ exitCode: 4, message: "this server did not accept the token given" });
+    const where = expect.stringContaining("Your account (Sua conta)");
+    expect(await explain(status(401))).toMatchObject({ exitCode: 4, message: "this server needs a token", hint: where });
+    expect(await explain(status(401), undefined, { identity: { kind: "token" } })).toMatchObject({ exitCode: 4, message: "this server did not accept the token given", hint: where });
     expect(await explain(status(401), undefined, { botShell: true })).toMatchObject({ exitCode: 4, hint: expect.stringContaining("your own terminal") });
-    const signedIn = { identity: { kind: "saved" as const, name: "local", label: "x", scopes: ["admin", "client"], expiresAt: 0 } };
-    expect(await explain(status(403, "admin scope required"), undefined, signedIn)).toMatchObject({ exitCode: 5, message: "not allowed: admin scope required" });
+    expect(await explain(status(403, "admin scope required"), undefined, { identity: { kind: "token" } })).toMatchObject({ exitCode: 5, message: "not allowed: admin scope required", hint: where });
     expect(await explain(status(403, "admin scope required"), undefined, { botShell: true })).toMatchObject({ exitCode: 5, hint: expect.stringContaining("your own terminal") });
-    expect(await explain(status(403, "DmzBot refused this request because the installed desktop app requires a paired session token.")))
-      .toMatchObject({ exitCode: 4, message: "not allowed: a change from a program on this computer needs you signed in", hint: expect.stringContaining("dmzbot login") });
-    expect(await explain(status(403, "admin scope required"), undefined, { identity: { kind: "saved", name: "local", label: "x", scopes: ["client"], expiresAt: 0 } }))
-      .toMatchObject({ hint: expect.stringContaining("chat only") });
+    expect(await explain(status(403, "admin scope required"), undefined, { identity: { kind: "none" } })).toMatchObject({ exitCode: 4, hint: where });
     expect(await explain(status(409, "stop this bot's turn first"))).toMatchObject({ exitCode: 6, message: "stop this bot's turn first" });
     expect(await explain(status(409, 'DmzBot API error (409): {"error":"stop this bot\'s turn first","code":"thread_busy"}')))
       .toMatchObject({ exitCode: 6, message: "stop this bot's turn first" });
@@ -100,6 +97,6 @@ describe("explain", () => {
     expect(await explain(status(403, 'DmzBot API error (403): {"error":"forbidden: bots.manage"}'), undefined, operator))
       .toMatchObject({ exitCode: 5, message: "the server refused this person's request: bots.manage" });
     const token = await explain(status(403, "admin scope required"), undefined, { identity: { kind: "token" } });
-    expect(token.hint).not.toContain("token create");
+    expect(token.hint).not.toMatch(/token create|dmzbot login/);
   });
 });

@@ -7,6 +7,11 @@ import { BotEditorStore, initialState, reducer, type Action, type AppState, type
 import { BotContextMenu } from "./Sidebar";
 import { setLocale } from "@/lib/i18n";
 
+// Server mode, for a person who may create and manage bots: the new-bot menus follow what the server grants.
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: ["bots.create", "bots.manage", "server.manage"] } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 const mode = vi.hoisted(() => ({ advanced: true }));

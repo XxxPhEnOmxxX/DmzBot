@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { api, BASE, fakeClaudeDump, mintTestCapability, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("a routine's turn in server mode", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
 
   it("changes a company server for its author with the permission, and not once it has stopped", async () => {
     const bot = (await api("POST", "/api/bots", {

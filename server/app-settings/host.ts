@@ -7,7 +7,6 @@ import { isSettingsCardId, SETTINGS_CARD_IDS, type AppSettingRequest, type Setti
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
-import type { CloudLendingRefusal } from "../cloud-lending.ts";
 import type { ServerTurn, ServerTurnRefusal } from "../host/server-turn.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
@@ -378,7 +377,7 @@ function mayUndo({ entry, before }: Undoable, may: ((permission: Permission) => 
 }
 
 /** Why a turn is not the owner's own where one person uses the server. */
-export type TurnOwnerRefusal = "shared" | "service" | CloudLendingRefusal | "memory-changed" | "memory-changed-here";
+export type TurnOwnerRefusal = "shared" | "service" | "unproven" | "not-owner" | "someone-else" | "memory-changed" | "memory-changed-here";
 type NotOwners = TurnOwnerRefusal | ServerTurnRefusal | "guest" | "unknown";
 const isServerRefusal = (why: NotOwners): why is ServerTurnRefusal => why.startsWith("server-");
 

@@ -1,5 +1,5 @@
 // The headless commands that act on bots and threads, with a script's own token against a server-mode instance: what
-// headless/login.e2e.test.ts proved around `dmzbot login` before the pairing it needed was retired (2026-12-14-26).
+// the sign-in by `dmzbot login` proved before the pairing it needed was retired (2026-12-14-26).
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -31,7 +31,7 @@ const json = (ran: Ran) => JSON.parse(ran.stdout);
 const said = (ran: Ran) => `${ran.stdout}\n${ran.stderr}`;
 
 beforeAll(async () => {
-  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, []);
   for (const [name, section] of [["QA Tester 1", "QA"], ["QA Tester 2", "QA"], ["Support Lead", "Support"]]) {
     // A department is an admin's to set, which a script token is not: the owner's session makes the bots.
     const made = await session.api!("POST", "/api/bots", { name, section });
@@ -46,6 +46,8 @@ afterAll(async () => {
 it("says who it acts as, and lists the bots with their state", async () => {
   const whoami = await cli(["whoami"]);
   expect(whoami.code, said(whoami)).toBe(0);
+  // A script token is told whose it is, by email and profile, as a browser is.
+  expect(json(await cli(["whoami", "--json"]))).toMatchObject({ email: "owner@acme.test", profile: "owner" });
   const status = await cli(["status", "--json"]);
   expect(status.code, said(status)).toBe(0);
   const bots = json(status).bots as { name: string; state: string }[];

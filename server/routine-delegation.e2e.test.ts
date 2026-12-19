@@ -72,7 +72,7 @@ describe("routine delegation through the isolated harness", () => {
   /** The isolated fake runs every bot: one slot per bot makes "busy" mean busy. */
   const oneSlotPerBot = () => api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
   beforeEach(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     evidence = [{ fixture: fixture.info }];
     source = (await control(["new-bot", "--name", "Routine owner"]) as any).bot;
     peer = (await control(["new-bot", "--name", "Routine peer"]) as any).bot;

@@ -12,7 +12,7 @@ let fixture: VerificationServer | undefined;
 afterEach(async () => { await fixture?.close(); fixture = undefined; });
 
 it("sends a person's message with its sendId and gives the turn no phone prompt, at the computer", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const api = async (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body);
   const bot = (await runControlDmz(["new-bot", "--name", "Plain"], { env: fixture.auth!.env }) as any).bot;
   const dump = join(fixture.info.dataDir, "fake-claude-dump.json");

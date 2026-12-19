@@ -14,7 +14,7 @@ type Line = { kind?: string; tool?: { name?: string } };
 type Api = NonNullable<VerificationServer["api"]>;
 
 async function withFixture(test: (f: { url: string; api: Api; dataDir: string; botId: string; threadId: string; boot(): Promise<() => Promise<void>> }) => Promise<void>) {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   const running: ChildProcess[] = [];
   try {
@@ -23,7 +23,7 @@ async function withFixture(test: (f: { url: string; api: Api; dataDir: string; b
     const boot = async () => {
       const log = openSync(logPath, "a", 0o600);
       const child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-        cwd: fileURLToPath(new URL("..", import.meta.url)), env: verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+        cwd: fileURLToPath(new URL("..", import.meta.url)), env: verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
       });
       closeSync(log);
       running.push(child);

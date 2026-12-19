@@ -59,7 +59,7 @@ export async function spawnLiveServer(
     },
   }, null, 2));
   const logPath = join(dataDir, "live-server.log");
-  const childEnv = verificationServerEnvironment(parentEnv, dataDir, port, { serverMode: true });
+  const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
   // Only explicitly named variables (plus PATH, so configured CLIs resolve)
   // cross from the developer's shell into the live fixture.
   for (const name of ["PATH", ...passEnvNames]) {

@@ -10,7 +10,7 @@ import { fixtureFetch } from "../testing/fixture-fetch.ts";
 // Cloud homes, where this runs, are Linux; Windows refuses a rename over a log the server may hold open.
 it.skipIf(process.platform === "win32")("a conversation whose logs were trimmed and cut still resumes its engine session and keeps its transcript", async () => {
   // Each turn's engine exits once it answers, so the next turn relaunches it with --resume.
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_EXIT_AFTER_TURN: "1" });
   try {
     const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
     const api = async (method: string, path: string, body?: unknown) => {

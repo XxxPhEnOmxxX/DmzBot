@@ -1,81 +1,38 @@
 # Terminal setup
 
-DmzBot is not published on npm. Install [Node.js](https://nodejs.org/) 24 or newer and pnpm, then run the `dmzbot` command from a checkout of the repository:
+The `dmzbot` command runs inside the server's container, or from a script that talks to a server over HTTPS. It does not start a server, run a setup wizard or pair devices: the server is installed with `deploy/install.sh` ([Install for a company on a VM](deploy-vps.md)), and people use it in the browser.
+
+## First owner
+
+The installer creates the first owner for you. To do it by hand, or to give the owner a new password:
 
 ```sh
-git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
-pnpm install --frozen-lockfile
-pnpm dmz
+docker compose exec dmz dmzbot owner create --email owner@example.com
+docker compose exec dmz dmzbot owner recover
 ```
 
-In the server image, the same command is `docker compose exec dmz dmzbot` (under Podman, `podman exec -it dmzbot dmzbot`).
+Each prints a one-time link that opens in a browser, where the owner chooses a password. `owner create` refuses once the owner has signed in; use `owner recover` then.
 
-Use the same command next time. The first launch guides you through setup; later launches reuse your saved AI connection and phone-access choice. `dmzbot start` is the same as the bare command. If that workspace is already running, DmzBot opens it instead of starting a second server.
-
-## First launch
-
-The setup wizard uses Clack. Use ↑/↓ and Enter to select an option. Plain terminals show numbered choices instead.
-
-1. Choose ChatGPT/Codex, Claude Code, or an API service. Existing supported connections are also listed.
-2. Sign in with the provider, or paste an API key into the hidden prompt. Setup asks before installing a missing Codex or Claude CLI. Codex also offers device-code sign-in for a remote terminal. API choices include OpenAI, OpenRouter, Groq, and other OpenAI-compatible endpoints.
-3. Choose a model and save. An API connection asks permission to send a short test message, which the provider may charge for. Native CLI setup confirms sign-in; it does not test the chosen model with a message. Model access is checked when you send one.
-4. Optionally connect a phone, or choose **Skip for now**. Your AI setup is already saved before this step.
-
-The workspace then starts and opens its local address in a browser on this computer. On SSH or a computer without a graphical desktop, open the printed address using an appropriate connection instead. Automatic browser opening only uses the local address; `--no-open` disables it.
-
-Keep the terminal open while using your bots. This runs a foreground server, not an installed background service. Ctrl-C stops the server without deleting saved work; closing the browser alone does not stop it. Bots keep working only while the computer and server are running.
-
-Codex and Claude Code support agent tools. API-key connections currently support chat only. A ChatGPT or Claude subscription does not include separately billed API usage. Changing the saved default affects **new bots only**; existing bots and conversations keep their settings.
-
-## Optional phone access
-
-A phone cannot connect to this computer's `localhost` address. The harness also does not listen on your LAN address. The guide does not create a phone QR until a configured HTTPS address has been checked against this workspace.
-
-Choose one connection method:
-
-- **Existing Tailscale:** both computer and phone must already be signed in to the same tailnet, with HTTPS certificates enabled. Setup asks before enabling HTTPS serving to that tailnet; it does not install or sign in to Tailscale for you.
-- **Existing HTTPS address (advanced):** supply the origin of a reverse proxy or tunnel you already configured, such as your own `cloudflared` or Caddy, at `https://bots.example.com`. DmzBot provides no public address or account for this; without a domain or a proxy of your own, the server stays on your local network. Do not paste a password, path, query, or pairing code. Entering an address does not create the proxy or open a LAN listener.
-
-After the connection is ready:
-
-- **iPhone/iPad:** scan the QR with Camera to open Safari. If you already have the DmzBot iOS app, use its pairing scanner or paste the full link there.
-- **Android:** the QR is an app link, so scan it inside the DmzBot app. To use a browser instead, open the web address printed above it and type the code.
-
-Choose **Connect** on the phone. Scanning alone is not a successful pairing. The code is private, single-use, and works for 10 minutes. Guided phone pairing grants client access for chat and approvals, not settings or pairing administration.
-
-If the workspace starts but its HTTPS check fails, the local workspace remains usable and no phone code is created. Fix the connection and run `dmzbot pair` in another terminal to try again. A missing Tailscale prerequisite can prevent startup; follow the printed error, or use `dmzbot --local`. To add phone access after skipping it, stop the server, run `dmzbot setup`, then start it again.
-
-## Commands
-
-The examples below write the command as `dmzbot`; from a checkout, write `pnpm dmz` instead.
-
-| Command | Use |
-| --- | --- |
-| `dmzbot` | Set up once, then start with saved settings. |
-| `dmzbot setup` | Revisit AI and optional phone setup, save, and exit without starting. This is not a reset. |
-| `dmzbot --no-open` | Start without opening a browser. |
-| `dmzbot --local` | Ignore saved remote access for this launch; keep the saved choice for next time. |
-| `dmzbot --no-pair` | Suppress phone setup prompts and pairing invitations. This does **not** turn off saved remote access; use `--local` for that. |
-| `dmzbot pair` | Create another phone invitation while the configured workspace and HTTPS connection are running. |
-| `dmzbot devices` | List paired devices; `dmzbot devices revoke ID` signs one out. |
-| `dmzbot serve` | Start without onboarding prompts or automatic browser opening; specify remote-access flags explicitly for a service. |
-| `dmzbot account status` | Show the running server and the address others reach it at; this does not sign in to anything. |
-
-`start` accepts the same server options as `serve`, including `--port`, `--data-dir`, `--tailscale`, and `--public-url`. Keep using your custom data directory and port when starting or pairing:
+## Check the server
 
 ```sh
-dmzbot setup --data-dir /path/to/dmz-data --port 8799
-dmzbot --data-dir /path/to/dmz-data --port 8799
+docker compose exec dmz dmzbot doctor
 ```
 
-Setup needs an interactive terminal. Later starts can run without one once setup is complete. Stop a running server before changing its setup or access mode: `--local` does not turn off a remote connection belonging to a server that is already running. You do not need to delete configuration, bots, or conversations to reconfigure it.
+`doctor` checks that the server answers and that an engine is ready. `dmzbot doctor --host` checks that a Linux machine can run a server, and `dmzbot doctor --data [--fix]` checks (and safely repairs) a data folder. `dmzbot --help` lists every command.
 
-## Credentials and cancellation
+## Script tokens
 
-API keys are hidden while typed or pasted. New API connections save their key in the data directory's `config.json` as **plaintext, not encrypted**, with owner-only permissions (`0600`) on Unix. Keep this file and backups private. Native provider sign-in credentials are managed by the provider's own CLI.
+Commands that act on bots, such as `dmzbot team apply` or `dmzbot run`, need a token:
 
-The packaged desktop app does not keep your AI provider and service keys there: it encrypts them with the operating system (Keychain on macOS, DPAPI on Windows, the system secret store on Linux, where a desktop without one gets only Electron's fixed-key obfuscation) in `credentials.bin` and moves keys it finds in `config.json` into that store at startup. Keys entered through this CLI setup, OpenCode provider keys, keys given to one engine (`environment` or `key`), and MCP header values stay plaintext in `config.json`, on desktop too. `mcp-oauth.json` is also plaintext.
+1. In the web app, open **Your account**, turn on advanced mode, and create a token under **Script tokens**.
+2. Pass it as `DMZBOT_TOKEN`, or save it in a file and use `--token-file FILE`.
+3. Point the command at the server with `DMZBOT_URL` (or `--url`). Without either, the command talks to the server on this computer.
 
-Ctrl-C during AI setup leaves unsaved DMZ changes unapplied. Installations and provider sign-ins already completed remain available. Ctrl-C during the later phone step keeps the AI setup you already saved, exits without starting a server. Run `dmzbot setup` to continue; no destructive reset is needed.
+See [Run DmzBot from scripts and CI](headless-cli.md) for the commands, `--json` output and exit codes.
 
-For remote access and background deployment options, see [self-hosting](self-hosting.md) and [the VPS guide](deploy-vps.md).
+## Credentials
+
+API keys entered in **Settings** are kept by the server in its data folder; keep that folder and its backups private (see [Install for a company on a VM](deploy-vps.md) for the daily encrypted backup). Treat a script token like a password: revoke it from **Your account** when a script no longer needs it.
+
+For the server itself, see [self-hosting](self-hosting.md) and [the VPS guide](deploy-vps.md).

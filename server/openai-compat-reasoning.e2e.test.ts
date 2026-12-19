@@ -30,7 +30,7 @@ it("retains a custom API's selected reasoning level and sends it after restart",
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("fixture did not bind TCP");
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error: unknown) => {
+  const fixture = await launchVerificationServer(process.env).catch(async (error: unknown) => {
     provider.closeAllConnections();
     await new Promise<void>((resolve) => provider.close(() => resolve()));
     throw error;
@@ -52,7 +52,7 @@ it("retains a custom API's selected reasoning level and sends it after restart",
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

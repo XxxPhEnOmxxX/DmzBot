@@ -9,7 +9,7 @@ import { launchRestartableServer } from "./testing/restartable-server.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("keeps a persisted unfinished reply separate from its follow-up in HTTP and CLI Markdown exports", async () => {
-  const fixture = await launchRestartableServer({ serverMode: true });
+  const fixture = await launchRestartableServer();
   const { url, dataDir } = fixture;
   const partial = "Here is the example:\n\n```js\nconst answer = 42;";
   const followUp = "Please use Python instead.";

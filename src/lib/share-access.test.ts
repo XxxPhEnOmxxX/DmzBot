@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { placeReach } from "../../electron/place-reach.mjs";
 import { accessRows, PAIRED_AGAIN_SHOWN_MS, type AccessPairing, type AccessSession } from "./access-list";
 import { buildDevices } from "./devices";
 import { placeDiagnosis } from "./place-reach";
@@ -81,22 +80,23 @@ describe("who can use this computer", () => {
 });
 
 describe("a saved computer that can't be reached", () => {
-  const devices = (status: Record<string, unknown>, origin = "http://192.168.1.40:8799") => buildDevices({
+  // `reach` is what the desktop's check (electron/place-reach.mjs) said for this state, cause and address.
+  const devices = (status: Record<string, unknown>, reach?: string) => buildDevices({
     here: { name: "This computer", kind: "computer", desktop: true },
-    places: { activeId: "local", environments: [{ id: "local", kind: "local", name: "This computer" }, { id: "nuc", kind: "remote", name: "Office NUC", origin }] } as never,
-    statuses: [{ id: "nuc", since: NOW, version: "0.1.180", behind: false, install: null, ...status, reach: placeReach({ origin, status }) ?? undefined }] as never,
+    places: { activeId: "local", environments: [{ id: "local", kind: "local", name: "This computer" }, { id: "nuc", kind: "remote", name: "Office NUC", origin: "http://192.168.1.40:8799" }] } as never,
+    statuses: [{ id: "nuc", since: NOW, version: "0.1.180", behind: false, install: null, ...status, reach }] as never,
     now: NOW,
   });
 
   it("carries why on its row, from the check's cause", () => {
-    expect(devices({ state: "cantReach", cause: "refused" })[1]).toMatchObject({ reach: "not-running", note: "unreachable" });
-    expect(devices({ state: "signedOut" })[1]).toMatchObject({ reach: "access-removed", note: "signed-out" });
-    expect(devices({ state: "cantReach", cause: "refused" }, "http://127.0.0.1:8799")[1]!.reach).toBe("this-machine-only");
+    expect(devices({ state: "cantReach", cause: "refused" }, "not-running")[1]).toMatchObject({ reach: "not-running", note: "unreachable" });
+    expect(devices({ state: "signedOut" }, "access-removed")[1]).toMatchObject({ reach: "access-removed", note: "signed-out" });
+    expect(devices({ state: "cantReach", cause: "refused" }, "this-machine-only")[1]!.reach).toBe("this-machine-only");
     expect(devices({ state: "connected" })[1]!.reach).toBeUndefined();
   });
 
   it("checks step by step, stops at the first that failed, and copies only words and codes", () => {
-    const [, nuc] = devices({ state: "cantReach", cause: "refused" });
+    const [, nuc] = devices({ state: "cantReach", cause: "refused" }, "not-running");
     const diagnosis = placeDiagnosis(nuc!, "0.1.181")!;
     expect(diagnosis.steps.map((step) => [step.id, step.result])).toEqual([["reach", "ok"], ["app", "failed"], ["signin", "unchecked"], ["version", "unchecked"]]);
     expect(diagnosis.next).toHaveLength(1);
@@ -106,7 +106,7 @@ describe("a saved computer that can't be reached", () => {
   });
 
   it("names the private network as a step only when it is what failed", () => {
-    const [, nuc] = devices({ state: "cantReach", cause: "timeout" }, "http://office-nuc.tail4c2e.ts.net:8799");
+    const [, nuc] = devices({ state: "cantReach", cause: "timeout" }, "not-answering");
     expect(placeDiagnosis(nuc!)!.steps[0]!.id).toBe("reach");
     expect(placeDiagnosis({ ...nuc!, reach: "tailscale-off" })!.steps.map((step) => [step.id, step.result])[0]).toEqual(["network", "failed"]);
   });

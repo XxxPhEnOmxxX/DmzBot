@@ -103,8 +103,6 @@ describe("the people in the sidebar, in server mode", () => {
   it("says they are loading, with no team in the config", () => {
     act(() => retryTeamPeople());
     expect(render(createElement(SidebarPeople, { compact: false }), { config: {} as AppState["config"] })).toContain('data-sidebar-people="loading"');
-    identity.state = { status: "local" };
-    expect(render(createElement(SidebarPeople, { compact: false }), { config: {} as AppState["config"] })).not.toContain("data-sidebar-people");
   });
 });
 

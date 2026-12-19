@@ -26,7 +26,7 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
   control: (...args: string[]) => Promise<any>;
   dataDir: string; codexTurns: () => any[]; turns: () => any[]; chief: any; specialist: any; brief: string; evidence: unknown[];
 }) => Promise<void>) {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["codex"]);
   const { dataDir, url, logPath } = fixture.info;
   const codexDump = join(dataDir, "codex-dump.json");
   const planPath = join(dataDir, "room-plan.json");
@@ -56,7 +56,7 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

@@ -6,7 +6,7 @@ import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
 import { api, departmentBots, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("stores the fleet order: a partial, stable reorder every client reads back", async () => {

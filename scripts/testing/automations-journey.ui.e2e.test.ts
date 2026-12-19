@@ -44,7 +44,7 @@ function plan(bots: Array<{ id: string }>) {
 type App = Awaited<ReturnType<typeof openApp>>;
 
 (enabled ? it : it.skip)("explains an old automation notification and keeps it cleared after restart", async () => {
-  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: true });
+  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP });
   let app: App | undefined;
   try {
     const api = async (method: string, path: string, body?: unknown) => {
@@ -202,7 +202,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   let server: RestartableServer | undefined;
   let app: App | undefined;
   try {
-    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: true });
+    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP });
     const live = server;
     const api = async (method: string, path: string, body?: unknown) => {
       const response = await fixtureFetch(`${live.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, live.auth!);

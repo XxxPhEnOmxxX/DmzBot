@@ -22,7 +22,6 @@ import { VoiceSection } from "./bot-settings/VoiceSection";
 import { HistorySection } from "./bot-settings/HistorySection";
 import { UsageSection } from "./bot-settings/UsageSection";
 import { useShowsBotVault, VaultSettings } from "./VaultSettings";
-import { VisibilitySection } from "./bot-settings/VisibilitySection";
 import { PersonAccessSection, useShowsPersonAccess } from "./bot-settings/PersonAccessSection";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -31,8 +30,6 @@ import { LibraryTab } from "./bot-panel/LibraryTab";
 import { BOT_PANEL_ID, sidePanelCls, useSidePanelLeave } from "./bot-panel/side-panel";
 import { sidePanelSectionBodyCls } from "./bot-panel/rows";
 import { HistoryRollbackDialog, useBotHistory, useBotOverview } from "./bot-settings/useBotOverview";
-import { useCan } from "@/lib/use-permission";
-import { usePerPerson } from "@/state/per-person";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 export function BotSettingsDialog({ bot, overlay = false }: {
@@ -52,12 +49,11 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const simpleView = !advanced;
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
   const slackUrl = useSlackManagementUrl(bot.id);
-  const ownerOrAdmin = useCan("bots.manage");
-  const perPerson = usePerPerson(), showsPersonAccess = useShowsPersonAccess();
+  const showsPersonAccess = useShowsPersonAccess();
   const showsVault = useShowsBotVault();
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "slack" || slackUrl !== null)
-    .filter((entry) => entry.id !== "visibility" || (perPerson ? showsPersonAccess : !window.ogb && ownerOrAdmin === true))
+    .filter((entry) => entry.id !== "visibility" || showsPersonAccess)
     .filter((entry) => entry.id !== "vault" || showsVault);
   // Connected apps load only once the person searches; their names find the Access section.
   const searchApps = useBotApps(bot, q !== "");
@@ -160,7 +156,7 @@ export function BotSettingsDialog({ bot, overlay = false }: {
       case "voice":
         return <VoiceSection bot={bot} derived={derived} />;
       case "visibility":
-        return perPerson ? <PersonAccessSection bot={bot} /> : <VisibilitySection bot={bot} />;
+        return <PersonAccessSection bot={bot} />;
       case "history":
         return history.rows === null && history.error ? (
           <div className="rounded-xl bg-card p-4 text-[13px] text-ink-secondary">{t("botSettings.historyFailed")}</div>

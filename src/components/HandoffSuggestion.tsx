@@ -14,7 +14,6 @@ import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { answerSignIn } from "@/lib/sign-in";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { browserScope } from "@/lib/team-browser";
-import { usePerPerson } from "@/state/per-person";
 import { cookieImportAvailable } from "./browser/cookie-import";
 import { api } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -67,8 +66,7 @@ export function useSuggestedApp(site: string, botId: string): { card: ToolkitCar
  * Google, never into a temporary browser); the scope the import names. */
 export function useSignInImport(botId: string, threadId: string, site: string): { site: string; threadId: string | null } | null {
   const ready = useStoreSelector((state) => cookieImportAvailable(state.config) && state.bots.find((bot) => bot.id === botId)?.browserProfile !== "guest");
-  const perPerson = usePerPerson();
-  const scope = useStoreSelector((state) => browserScope(perPerson || state.config?.team, threadId).threadId ?? null);
+  const scope = browserScope(threadId).threadId ?? null;
   const [offered, setOffered] = useState<string | null>(null);
   useEffect(() => {
     setOffered(null);

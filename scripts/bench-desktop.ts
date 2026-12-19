@@ -103,7 +103,7 @@ function newDataDir(): string {
 async function startFixture(options: { dataDir?: string; staticDir?: string; fake?: Record<string, string>; bundle?: { entry: string; cache: string } } = {}): Promise<Fixture> {
   const dataDir = options.dataDir ?? newDataDir();
   const port = await freePortBlock([0, 1]);
-  const env = verificationServerEnvironment(platformEnv(options.fake), dataDir, port, { serverMode: false });
+  const env = verificationServerEnvironment(platformEnv(options.fake), dataDir, port);
   const tallyPath = join(dataDir, "bench-tally.json");
   env.DMZ_BENCH_TALLY = tallyPath;
   if (options.staticDir) env.DMZ_STATIC_DIR = options.staticDir;

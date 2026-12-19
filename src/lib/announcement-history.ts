@@ -3,7 +3,7 @@
 // cards from the project's announcements file come from src/lib/announcements.ts.
 import { useSyncExternalStore } from "react";
 import type { OnboardingStatus } from "@/lib/onboarding";
-import { dismissNotices, noticeSeen } from "@/lib/notices";
+import { noticeSeen } from "@/lib/notices";
 import type { LocaleKey } from "@/locales";
 import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
@@ -163,11 +163,3 @@ export function markAnnouncementsRead(now: number, record: OnboardingStatus | un
   savePersonal([mark], next.length > 100 ? null : next, writer);
   changed();
 }
-
-/** The person closed (or used) a built-in popup; `also`, the notices it stands for. */
-export function rememberNoticeSeen(id: string, record: OnboardingStatus | undefined, writer: RecordWriter, also: readonly string[] = []): void {
-  const ids = [id, ...also], patch = dismissNotices(record, ids);
-  savePersonal(ids, patch?.onboarding.hintsSeen ?? null, writer);
-  changed();
-}
-

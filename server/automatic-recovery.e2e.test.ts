@@ -53,7 +53,7 @@ async function withRecoveryFixture(
         FAKE_CLAUDE_MODE: options.backupFails ? "not-logged-in" : "happy",
       };
       config.automaticRecovery = { enabled: options.enabled !== false, backup };
-    }, { serverMode: true });
+    });
   const { dataDir, url, logPath } = fixture.info;
   const failureFile = join(dataDir, "startup-failure.json");
   const gateFile = join(dataDir, "startup-release");

@@ -9,7 +9,7 @@ const CAPABILITY_KEY = "post-to-room-limits-fixture-key-000000";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY });
 }, 90_000);
 afterAll(async () => { await fixture?.close(); });
 

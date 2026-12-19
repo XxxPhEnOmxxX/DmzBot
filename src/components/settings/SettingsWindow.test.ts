@@ -21,6 +21,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: fixture.setAdvancedMode }));
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const server = { status: "server", me: { person: { id: "u1", email: "bia@acme.test", name: "Bia" }, permissions: [] } };
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn() }));
@@ -121,21 +122,21 @@ describe("the Settings window", () => {
   const order = (html: string, marks: string[]) => marks.map((mark) => html.indexOf(mark));
   const ascending = (places: number[]) => places.every((at, index) => at >= 0 && (index === 0 || at > places[index - 1]!));
   describe.each([["Simple", false], ["Advanced", true]] as const)("Import & export in %s", (_mode, advanced) => {
-    beforeEach(() => { fixture.advanced = advanced; });
+    beforeEach(() => { fixture.advanced = advanced; identity.state = server; });
+    afterEach(() => { identity.state = { status: "local" }; });
 
-    it("is in the menu and holds Bring things in, then Take things out, in the owner's order", () => {
+    it("is in the menu and holds Bring things in", () => {
       const html = render("transfer");
       expect(html).toMatch(/data-settings-page="transfer"[^>]*>[\s\S]*?Import &amp; export/);
       expect(html).toMatch(/<h2[^>]*>Import &amp; export<\/h2>/);
       expect(ascending(order(html, ['data-settings-block="bring-in"', 'data-import-section="apps"',
-        "From your AI apps", "Import backup", 'data-settings-block="take-out"', "Export full backup"]))).toBe(true);
+        "From your AI apps"]))).toBe(true);
       expect(html).not.toContain("Bring in a bot from another app");
       for (const gone of ['data-import-section="grok"', "Grok Bot", "DmzBot MCP"]) expect(html, gone).not.toContain(gone);
     });
 
-    it("opens from the helper's link and an old backups link", () => {
+    it("opens from the helper's link", () => {
       expect(render("import")).toMatch(/data-settings-page-open="transfer"/);
-      expect(render("backups")).toMatch(/data-settings-page-open="transfer"/);
     });
 
     it("shows on My Cloud in a browser", () => {
@@ -306,8 +307,7 @@ describe("Settings → Features", () => {
     fixture.advanced = true;
     fixture.config = { rooms: { turnTimeoutMinutes: 5 } };
     vi.stubGlobal("window", {});
-    expect(render("bots")).toContain("Your name and photo here");
-    identity.state = { status: "server", me: { person: { id: "u1", email: "bia@acme.test", name: "Bia" }, permissions: [] } };
+    identity.state = server;
     try {
       expect(render("bots")).not.toContain("Your name and photo here");
     } finally {

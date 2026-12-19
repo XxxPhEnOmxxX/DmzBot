@@ -44,7 +44,7 @@ async function boot(home: string, request?: string) {
   const port = await freePortBlock([0, 1]);
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-    cwd: ROOT, env: { ...verificationServerEnvironment(process.env, home, port, { serverMode: true }), ...(request ? { [REGISTRY_RECOVERY_ENV]: request } : {}) }, stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: { ...verificationServerEnvironment(process.env, home, port), ...(request ? { [REGISTRY_RECOVERY_ENV]: request } : {}) }, stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
   let output = "";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { api, asPerson, BASE, events, home, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer({ serverMode: true });
+useIndexServer();
 
 describe("message pages", () => {
   /** A mentions-only room posted to without a mention: nothing answers, so no bot turn races the assertions. */

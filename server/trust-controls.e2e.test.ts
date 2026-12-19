@@ -84,7 +84,7 @@ const pending = async (thread: string) => {
 async function startServer(standIn = false) {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   // The stand-in sends a file's bytes to this fixture instead of Composio's storage (server/testing/connector-put-hooks.mjs).
-  const childEnv = { ...verificationServerEnvironment(standIn ? { ...COMPANY_APPS, DMZ_TEST_CONNECTOR_PUT_ORIGIN: brokerOrigin } : COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
+  const childEnv = { ...verificationServerEnvironment(standIn ? { ...COMPANY_APPS, DMZ_TEST_CONNECTOR_PUT_ORIGIN: brokerOrigin } : COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
     DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" };
   composioLinks = standIn;
   child = spawn(process.execPath, verificationServerArgs(childEnv), {
@@ -145,7 +145,7 @@ beforeAll(async () => {
   await new Promise<void>(resolve => broker.listen(0, "127.0.0.1", resolve));
   const address = broker.address() as { port: number };
   brokerOrigin = `http://127.0.0.1:${address.port}`;
-  fixture = await launchVerificationServer({ ...process.env, ...COMPANY_APPS }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, ...COMPANY_APPS }, undefined, undefined, undefined, undefined, []);
   // Seed an already-granted Full task here only: the public API refuses operator grants outside the desktop channel.
   const created = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Existing Full grant" }) }, fixture.auth!);
   expect(created.status).toBe(201);

@@ -50,7 +50,7 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
     if (setup.secondClaude) config.instances.claudeWork = { ...config.instances.claude, displayName: "Second Claude sign-in" };
     if (setup.recovery) config.automaticRecovery = setup.recovery;
     if (setup.features) config.features = { ...config.features, ...setup.features };
-  }, { serverMode: true });
+  });
   const { dataDir, url, logPath } = fixture.info;
   const limitedFile = join(dataDir, "claude-limited.json");
   const promptsFile = join(dataDir, "claude-prompts.jsonl");
@@ -84,7 +84,7 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
     };
     const start = async () => {
       const log = openSync(logPath, "a", 0o600);
-      const env = verificationServerEnvironment(serverEnv, dataDir, Number(new URL(url).port), { serverMode: true });
+      const env = verificationServerEnvironment(serverEnv, dataDir, Number(new URL(url).port));
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
       closeSync(log);
       await ready();

@@ -17,7 +17,7 @@ describe.skipIf(process.platform === "win32")("parallel room threads", () => {
       ...process.env,
       FAKE_CLAUDE_MODE: "slow",
       FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-    }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    });
     const { url } = fixture.info;
     const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
     const api = async (method: string, path: string, body?: unknown) => {

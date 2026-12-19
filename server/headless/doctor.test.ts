@@ -19,8 +19,8 @@ function sharedServer(engines: number | "old server", refusal = 403) {
       if (engines === "old server") throw refused(refusal);
       return { app: "dmzbot", engines };
     }
-    if (path === "/.well-known/dmzbot/environment") return { version: "0.1.160", label: "bots.example.com", capabilities: { jobs: true } };
-    if (path === "/api/auth/session") return { kind: "session", scopes: ["client"] };
+    if (path === "/.well-known/dmzbot/environment") return { version: "0.1.160", label: "bots.example.com", capabilities: {} };
+    if (path === "/api/auth/session") return { kind: "session", label: "CI", scopes: ["client"], email: "ana@acme.test", person: { profile: { id: "p1", kind: "custom", name: "Support" } } };
     throw refused(403);
   });
   const out: string[] = [];
@@ -38,8 +38,10 @@ describe("doctor on a shared server, without a session", () => {
     expect(JSON.parse(out.at(-1)!)).toMatchObject({ ok: true, availableEngines: [], availableEngineCount: 1, problems: [] });
     const human = await sharedServer(2)(["doctor"]);
     expect(human.code).toBe(0);
-    expect(human.out.join("\n")).toContain("Engines available: 2 (which ones needs a session)");
-    expect(human.out.join("\n")).toContain('session "unnamed" with chat access');
+    expect(human.out.join("\n")).toContain("Engines available: 2 (which ones needs a token)");
+    expect(human.out.join("\n")).toContain('You are: ana@acme.test (Support), with the token "CI"');
+    const session = JSON.parse((await sharedServer(1)(["doctor", "--json"])).out.at(-1)!).session;
+    expect(session).toEqual({ kind: "session", label: "CI", email: "ana@acme.test", profile: "Support" });
   });
 
   it("is not ready when none can, and says so", async () => {

@@ -54,7 +54,7 @@ async function send(text: string) {
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => helper.listen(0, "127.0.0.1", resolve));
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   await api("PUT", "/api/config", { decider: { baseUrl: `http://127.0.0.1:${(helper.address() as AddressInfo).port}` } });
   await api("PUT", "/api/config", { decider: { enabled: true, key: "tsk_fixture_only" } });
   const catalog = await runControlDmz(["models"], { env: fixture.auth!.env }) as { instances: Array<{ instanceId: string; models: { options: Array<{ id: string; effortLevels?: string[] }> } }> };

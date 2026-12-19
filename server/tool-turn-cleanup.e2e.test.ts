@@ -4,7 +4,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("keeps a late tool result from changing an interrupted turn's activity", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "interrupted-tool" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "interrupted-tool" }, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   try {
     const { bot } = await runControlDmz(["new-bot", "--name", "Tool fixture"], { env: fixture.auth!.env }) as {

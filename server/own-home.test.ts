@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import { createOwnHome, oneOwner, ownServerOwner, selfHostedPersonName, type OwnServerFacts } from "./own-home.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import type { SessionRecord } from "./identity/session-record.ts";
+import { testSession } from "./testing/session.ts";
 
 const solo: OwnServerFacts = { managed: false, shared: false, admins: [] };
-const session = (scopes: Array<"admin" | "client">, email?: string): RequestAuth => ({
-  kind: "session", via: "cookie", scopes,
-  session: { id: "s1", tokenHash: "0".repeat(64), label: "DmzBot app", scopes, createdAt: 1, lastSeenAt: 1, expiresAt: 2, ...(email ? { email } : {}) } as SessionRecord,
-});
+const session = (manages: boolean, email?: string): RequestAuth => {
+  const base = testSession({ permissions: manages ? ["server.manage"] : "everyday" });
+  return { ...base, session: { id: "s1", label: "DmzBot app", ...(email ? { email } : {}) } as SessionRecord } as RequestAuth;
+};
 
 describe("a server of one person's own", () => {
   it("is one nobody else signs in to: never a Cloud, a team's or a hosted workspace, and never with members or a second admin", () => {
@@ -20,16 +21,16 @@ describe("a server of one person's own", () => {
     expect(oneOwner({ ...solo, admins: ["@example.test"] }), "everyone at a domain").toBe(false);
   });
 
-  it("answers its one owner's admin sign-in only: their paired devices, or their address when the list names one", () => {
-    expect(ownServerOwner(solo, session(["admin", "client"]))).toBe(true);
-    expect(ownServerOwner(solo, session(["client"])), "a device that may only chat").toBe(false);
+  it("answers its one owner only: a session that manages the server, by their address when the list names one", () => {
+    expect(ownServerOwner(solo, session(true))).toBe(true);
+    expect(ownServerOwner(solo, session(false)), "a person who only chats").toBe(false);
     expect(ownServerOwner(solo, { kind: "turn" }), "a bot's own turn, which is nobody signed in").toBe(false);
     const listed = { ...solo, admins: ["me@example.test"] };
-    expect(ownServerOwner(listed, session(["admin"], "Me@Example.test"))).toBe(true);
-    expect(ownServerOwner(listed, session(["admin"], "her@example.test"))).toBe(false);
-    expect(ownServerOwner(listed, session(["admin"]))).toBe(true);
-    expect(ownServerOwner({ ...solo, shared: true }, session(["admin"]))).toBe(false);
-    expect(ownServerOwner({ ...solo, managed: true }, session(["admin"]))).toBe(false);
+    expect(ownServerOwner(listed, session(true, "Me@Example.test"))).toBe(true);
+    expect(ownServerOwner(listed, session(true, "her@example.test"))).toBe(false);
+    expect(ownServerOwner(listed, session(true))).toBe(true);
+    expect(ownServerOwner({ ...solo, shared: true }, session(true))).toBe(false);
+    expect(ownServerOwner({ ...solo, managed: true }, session(true))).toBe(false);
   });
 
   it("takes its owner's computer only while nobody else can sign in, a guest included", () => {
@@ -57,29 +58,20 @@ describe("a server of one person's own", () => {
 
 describe("what a self-hosted server calls someone on their lines", () => {
   const profile = { name: "Ada Lovelace", email: "ada@example.test" };
-  const signIn = (scopes: Array<"admin" | "client">, email?: string) => ({ label: "Chrome on Mac", scopes, ...(email ? { email } : {}) });
+  const signIn = (email?: string) => ({ label: "Chrome on Mac", ...(email ? { email } : {}) });
 
-  it("is the profile's name for the profile's own address, and for the one admin by address or by their own device", () => {
-    expect(selfHostedPersonName(signIn(["client"], "Ada@Example.test"), [], profile)).toBe("Ada Lovelace");
-    expect(selfHostedPersonName(signIn(["admin", "client"]), [], profile)).toBe("Ada Lovelace");
-    expect(selfHostedPersonName(signIn(["admin", "client"], "me@example.test"), ["me@example.test"], profile)).toBe("Ada Lovelace");
-    expect(selfHostedPersonName(signIn(["admin", "client"]), ["me@example.test"], profile)).toBe("Ada Lovelace");
+  it("is the profile's name for the profile's own address, and for the one admin by address", () => {
+    expect(selfHostedPersonName(signIn("Ada@Example.test"), [], profile)).toBe("Ada Lovelace");
+    expect(selfHostedPersonName(signIn("me@example.test"), ["me@example.test"], profile)).toBe("Ada Lovelace");
   });
 
   it("is someone else's address as a name, never the profile's", () => {
-    expect(selfHostedPersonName(signIn(["client"], "grace.hopper@example.test"), [], profile)).toBe("Grace Hopper");
-    expect(selfHostedPersonName(signIn(["admin", "client"], "grace@example.test"), ["me@example.test"], profile)).toBe("Grace");
+    expect(selfHostedPersonName(signIn("grace.hopper@example.test"), [], profile)).toBe("Grace Hopper");
+    expect(selfHostedPersonName(signIn("grace@example.test"), ["me@example.test"], profile)).toBe("Grace");
   });
 
-  it("keeps a device's label when it may be someone else's: one that may only chat, or one paired while several can pair", () => {
-    expect(selfHostedPersonName(signIn(["client"]), [], profile), "a device that may only chat").toBe("Chrome on Mac");
-    expect(selfHostedPersonName(signIn(["admin", "client"]), ["me@example.test", "grace@example.test"], profile)).toBe("Chrome on Mac");
-    expect(selfHostedPersonName(signIn(["admin", "client"]), ["@example.test"], profile), "everyone at a domain").toBe("Chrome on Mac");
-    expect(selfHostedPersonName({ label: "Nightly CI", scopes: ["admin", "client"], token: true }, [], profile), "a script token").toBe("Nightly CI");
+  it("keeps the label of a session with no address", () => {
+    expect(selfHostedPersonName(signIn(), ["me@example.test"], profile)).toBe("Chrome on Mac");
   });
 
-  it("falls back to the address or label while the profile has no name", () => {
-    expect(selfHostedPersonName(signIn(["admin", "client"]), [], { name: " ", email: "" })).toBe("Chrome on Mac");
-    expect(selfHostedPersonName(signIn(["client"], "ada@example.test"), [], { email: "ada@example.test" })).toBe("Ada");
-  });
 });

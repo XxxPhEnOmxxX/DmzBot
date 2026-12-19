@@ -12,7 +12,6 @@ vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, c
 
 import { useViewerEmail } from "@/lib/default-bot";
 import { api } from "./api";
-import { usePerPerson } from "./per-person";
 import { openOwnTeamChat, ownChatOf, setTeamChats, teamChats, useTeamChats } from "./team-chats";
 import { currentTeamPeople, departmentOwner, mayChangeOwner, mayRename, ownerOf, schedulableBots, setTeamPeople, teamBotName, useTeamPeopleLoader } from "./team-people";
 
@@ -34,15 +33,6 @@ afterEach(() => {
   setTeamPeople(null);
   setTeamChats(null);
   vi.mocked(api).mockReset();
-});
-
-describe("usePerPerson", () => {
-  const Probe = () => createElement("p", null, String(usePerPerson()));
-  it("is true in server mode alone", () => {
-    expect(renderToStaticMarkup(createElement(Probe))).toBe("<p>false</p>");
-    identity.state = server();
-    expect(renderToStaticMarkup(createElement(Probe))).toBe("<p>true</p>");
-  });
 });
 
 describe("the people in server mode", () => {
@@ -118,16 +108,11 @@ describe("conversations in server mode", () => {
 
   it("are each person's own, with nothing to wait for", () => {
     identity.state = server(["bots.manage"]);
-    useTeamChats({});
+    useTeamChats();
     expect(teamChats()).toEqual({ teamId: "server", member: true, opened: [], perPerson: true });
     expect(ownChatOf(bot, teamChats()!)).toBe("new");
     const open = vi.fn();
     expect(openOwnTeamChat(vi.fn(), bot, open)).toBe(true);
     expect(open).toHaveBeenCalledWith("new");
-  });
-
-  it("are left alone in the local mode off a team", () => {
-    useTeamChats({});
-    expect(teamChats()).toBeNull();
   });
 });

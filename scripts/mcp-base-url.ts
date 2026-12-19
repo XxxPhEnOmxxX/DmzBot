@@ -70,7 +70,7 @@ export async function fetchJson(url: string, options: RequestInit = {}): Promise
     const text = await response.text().catch(() => "");
     if (response.status === 403 && !new Headers(headers).has("Authorization")) {
       throw new DmzBotApiError(403, /on this shared server/.test(text)
-        ? "This is a shared server, so a program on it without a paired session token may only check its health. Set DMZBOT_TOKEN to a paired session (dmzbot connect), as described in docs/mcp-server.md."
+        ? "This is a shared server, so a program on it without a paired session token may only check its health. Set DMZBOT_TOKEN to a script token (Settings, Your account, Script tokens), as described in docs/mcp-server.md."
         : "DmzBot refused this request because the installed desktop app requires a paired session token. Set DMZBOT_TOKEN as described in docs/mcp-server.md.");
     }
     throw new DmzBotApiError(response.status, `DmzBot API error (${response.status}): ${text || response.statusText}`);

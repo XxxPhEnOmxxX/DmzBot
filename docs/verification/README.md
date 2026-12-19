@@ -44,17 +44,12 @@ recipe from sending messages to the user's running app by accident.
 
 ## Server mode
 
-DmzBot is server mode only (2026-12-14-26). The fixture starts in server mode:
+DmzBot is server mode only (2026-12-14-26). The fixture is always a server:
 no request is trusted for coming from this machine, and every one goes as a
-person. The `serverMode: false` option of the launchers stays until step 4b.7
-removes it.
+person.
 
 **In a test.** `launchVerificationServer`, `launchRestartableServer` and
-`useIndexServer` need no option. Local mode is the exception, said as
-`serverMode: false` with its reason, for what only exists there.
-`scripts/testing/fixture-mode-ratchet.test.ts` lists the test files that still
-ask for it; that list only goes down, and step 4b removes the mode. In server
-mode the fixture:
+`useIndexServer` take no mode option. The fixture:
 
 - runs with `DMZ_MODE=server`, the public address `https://dmz.example.test`
   (nothing resolves it) and a sign-in mail server nobody listens on. The
@@ -85,9 +80,7 @@ take `asOwner(handle)` from `scripts/testing/ui-owner.ts`.
 
 **From a shell.** `control-dmz launch` prints the owner's `env` and `cookie`.
 Export `DMZBOT_URL` and `DMZBOT_TOKEN` from `env` for the headless verbs; a
-plain `curl` to the fixture gets 401. There is no fixture without a person:
-`launch` and `ui launch` take no `--local-mode`, and `ui launch` accepts
-`--server-mode` and ignores it.
+plain `curl` to the fixture gets 401. There is no fixture without a person.
 
 For a request the headless verbs do not make, paste this once. It sends the
 request as the company's reverse proxy would (the same headers as
@@ -113,10 +106,8 @@ pnpm dev
 ```
 
 Give all three the same `DMZ_DATA_DIR` (one shell, or the same value in
-each). Server mode converts the data folder it opens, and that folder does
-not go back to local mode. So `pnpm dev:server` (which also accepts
-`--server-mode`, and ignores it) and `pnpm dev:seed` refuse to run without `DMZ_DATA_DIR`, and never touch
-`.dmzbot` in the home folder.
+each). `pnpm dev:server` and `pnpm dev:seed` refuse to run without
+`DMZ_DATA_DIR`, and never touch `.dmzbot` in the home folder.
 
 `pnpm dev:seed` signs the owner (`owner@acme.test`) and one everyday person
 (`ana@acme.test`) into that folder's `identity.db`. It writes their sessions
@@ -244,16 +235,6 @@ and the relay.
 The [Connected Apps OAuth fixture](connected-apps-oauth.md) checks blocked-popup
 recovery, safe authorization links and abandoned-account retries through real
 renderer components and isolated HTTP routes.
-
-The [desktop server connection smoke](desktop-server-connection.md) mounts the
-real Settings connection component in disposable Electron windows.
-
-The [loading screen and tray smoke](startup-tray.md) checks the startup close
-button, hidden handoff, tray restore, and Quit in a disposable Electron profile.
-
-The [SSH server setup runs](ssh-install.md) set up a server from the real
-desktop app over SSH on a throwaway Docker machine: install, pairing, a
-relaunch through the reopened tunnel, Update and Uninstall.
 
 The [external runtimes recipe](external-runtime.md) proves a bot's standing
 comms capability from `external-runtimes.json` against a disposable server and

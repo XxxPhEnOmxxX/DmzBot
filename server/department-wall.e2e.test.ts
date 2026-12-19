@@ -10,7 +10,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 const CAPABILITY_KEY = "department-wall-internal-capability";
 
 it("hands work across departments only through their Chiefs, refuses the rest by naming the Chief, and leaves rooms alone", async () => {
-  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = async (path: string, body?: unknown, method = "POST") => {
     const answer = await session.api!(body === undefined ? "GET" : method, path, body);
