@@ -7,7 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { waitForExit } from "./testing/cleanup.ts";
 
 it("puts a skill on every bot of the person's with one tool call, and takes it off them all with one more", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
   const { dataDir } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const plans: Record<string, { turns: unknown[] }> = {};

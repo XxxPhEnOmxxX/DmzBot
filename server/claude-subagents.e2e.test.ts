@@ -13,7 +13,7 @@ const secret = "sk-ant-abcdefghijklmnop";
 
 it("persists parallel Claude subagents with parent links and redaction across a server restart", async () => {
   const parentEnv = { ...process.env, FAKE_CLAUDE_MODE: "subagents" };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: false }, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: false }, []);
   let restarted: ChildProcess | undefined;
   try {
     const { url, dataDir } = session.info;
@@ -56,7 +56,7 @@ it("persists parallel Claude subagents with parent links and redaction across a 
     expect(readFileSync(join(dataDir, "native", `${threadId}.ndjson`), "utf8")).not.toContain(secret);
 
     await waitForExit(session.child, { signal: "SIGTERM" });
-    const environment = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
+    const environment = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
     const log = openSync(session.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(environment), { cwd: root, env: environment, stdio: ["ignore", log, log] });
     closeSync(log);

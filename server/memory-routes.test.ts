@@ -29,7 +29,7 @@ describe("memory routes through an isolated HTTP fixture", () => {
   const workspace = () => join(fixture.info.dataDir, "workspaces", botId);
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env);
     // A CLI stand-in that, on a real turn, drops a topic file into the workspace named by memory-target.txt, as a file tool would.
     const target = join(fixture.info.dataDir, "memory-target.txt");
     const wrapper = join(fixture.info.dataDir, "memory-fixture.mjs");

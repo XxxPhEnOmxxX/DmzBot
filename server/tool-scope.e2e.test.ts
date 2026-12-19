@@ -17,7 +17,7 @@ async function withFixture(mode: "happy" | "hang", run: (helpers: {
   dataDir: string;
   dump(): Promise<any>;
 }) => Promise<void>) {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode }, undefined, undefined, undefined, undefined, []);
   try {
     await run({
       url: fixture.info.url, dataDir: fixture.info.dataDir,
@@ -88,7 +88,7 @@ it.each(["explicit", "inherited"] as const)("persists the %s tool selection befo
 }, 60_000);
 
 it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persisted selection fail-closed while reporting the %s result", async (surface) => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   let restarted: ReturnType<typeof spawn> | undefined;
   const log = openSync(fixture.info.logPath, "a", 0o600);
   try {
@@ -102,7 +102,7 @@ it.each(["direct", "preview", "room", "goal"] as const)("keeps a corrupt persist
     storedBot.toolScope = { allow: "all" };
     writeFileSync(file, JSON.stringify(bots));
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-      env: verificationServerEnvironment(process.env, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
+      env: verificationServerEnvironment(process.env, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
       stdio: ["ignore", log, log],
     });
     await expect.poll(async () => {

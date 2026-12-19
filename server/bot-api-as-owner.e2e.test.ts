@@ -13,7 +13,7 @@ afterEach(async () => {
 
 // In server mode a server is never one person's own (server/index.ts, botApiAsOwnerAvailable), so no key acts as its owner.
 it("never lets a key act as its owner in server mode, whoever asks", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const api = async (method: string, path: string, body?: unknown) => fixture!.api!(method, path, body);
   const bot = (await runControlDmz(["new-bot", "--name", "Trusted"], { env: fixture.auth!.env }) as any).bot;
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });

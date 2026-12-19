@@ -12,7 +12,7 @@ import { fixtureFetch } from "../testing/fixture-fetch.ts";
 const CAPABILITY_KEY = "data-surface-e2e-capability";
 
 it("loads, queries, shows, pages, renders and exports through the real server", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200, headers: Record<string, string> = {}) => {
@@ -30,7 +30,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("../index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("../..", import.meta.url)),
-      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY },
+      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY },
       stdio: ["ignore", log, log],
     });
     closeSync(log);

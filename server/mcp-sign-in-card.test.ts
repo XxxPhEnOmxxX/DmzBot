@@ -1,6 +1,7 @@
 // A bot's Sign in card for an MCP server, end to end against a stand-in OAuth provider: the bot's mcp_server sign_in
 // posts the card, the card's routes start the provider's sign-in, the provider's callback settles the card and resumes
 // the bot, and the next turn mounts the server with the new token.
+import { usePlainFetchInTests } from "./safe-fetch.ts";
 import { testSession } from "./testing/session.ts";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -38,6 +39,9 @@ const ROSTER = [
 /** Ada's private chat, where her turns act for her, and the bot's main chat, where Olive's do. */
 const AUDIENCES: Record<string, string> = { "ada-chat": `member:${ADA}` };
 const REQUESTER: Record<string, string> = { "ada-chat": ADA, "main-chat": OLIVE };
+// The fake authorization and MCP servers listen on loopback, which the server never reaches.
+usePlainFetchInTests();
+
 const ON_THE_MAC = { host: "127.0.0.1:8799" };
 const NOT_SIGNED_IN = "The person didn't sign in. The server stays on but signed out.";
 
@@ -122,7 +126,7 @@ async function setup(options: { team?: boolean; origins?: string[]; lifetimeMs?:
     const deps = {
       readBody: async () => ({ action: "sign_in", name }),
       sender: { id: "kiwi" }, threadId,
-      fullAccess: () => true, guestDriven: () => false,
+      fullAccess: () => true,
       teamAdmin: () => team.actsForAdmin(threadId),
       canUse: () => true, cfg: () => cfg,
       personal: () => team.personMcp(),

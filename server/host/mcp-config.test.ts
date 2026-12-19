@@ -11,6 +11,10 @@ import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "../testing/fake-oauth-server.ts";
 import { createMcpConfig } from "./mcp-config.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const remote = (url = "https://data.example.com/mcp"): StoredMcpServer => ({ type: "http", url, headers: {}, enabled: false }) as StoredMcpServer;
 

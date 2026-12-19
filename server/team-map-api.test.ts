@@ -7,7 +7,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("shows coordinate_bots work on the team map while it runs, with ids only", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
   const api = async (path: string) => (await fixtureFetch(`${fixture.info.url}${path}`, {}, fixture.auth!)).json() as Promise<any>;
   const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   try {
@@ -41,7 +41,7 @@ it("shows coordinate_bots work on the team map while it runs, with ids only", as
 
 // The server-mode side of team-setup.e2e, which stays in local mode: a person has one Chief in each team.
 it("keeps one Chief per person in each team", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
   try {
     const api = async (method: string, path: string, body?: unknown) => {
       const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" },

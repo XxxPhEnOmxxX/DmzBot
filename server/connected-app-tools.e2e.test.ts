@@ -56,7 +56,7 @@ it("a bot given Gmail by its app switch reaches gmail.search_emails by name on C
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env, ...COMPANY_APPS,
     FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_ACP_HANG_ON: "Find Ada's mail again",
-  }, undefined, undefined, undefined, undefined, ["cline"], undefined, undefined, undefined, { serverMode: true });
+  }, undefined, undefined, undefined, undefined, ["cline"]);
   const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Paul" }, 201)).bot;
@@ -105,7 +105,7 @@ it("a bot with HighLevel read only runs HighLevel's reads, which name the resour
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env, ...COMPANY_APPS, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Boomer" }, 201)).bot;
@@ -142,7 +142,7 @@ it("a bot's Google Drive upload passes a path that is not its file as it is, and
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env, ...COMPANY_APPS, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Drive" }, 201)).bot;
@@ -193,7 +193,7 @@ it("a bot's Google Drive upload of a file in its working folder reaches Composio
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env, ...COMPANY_APPS, DMZ_TEST_CONNECTOR_PUT_ORIGIN: apps.url, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Drive" }, 201)).bot;
@@ -233,7 +233,7 @@ it("a bot in a room receives the composio connected apps instructions and connec
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env, ...COMPANY_APPS,
     FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "RoomBot" }, 201)).bot;

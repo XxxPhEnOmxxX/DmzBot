@@ -12,7 +12,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 // The reads asked about are a POSIX shell's commands on POSIX paths.
 it.skipIf(process.platform === "win32")("answers a bot's plain reads of its own files at Ask with no card, and still asks for anything else", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" });
   const { url, dataDir } = fixture.info;
   const sockets: Socket[] = [];
   const api = async (method: string, path: string, body?: unknown, status = 200) => {

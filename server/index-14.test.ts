@@ -6,7 +6,7 @@ import { api, asPerson, BASE, connectorRelayCalls, deferredGate, drainSharedServ
 import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true, env: COMPANY_APPS }); // the company's Gmail: about per-bot grants, not whose mail it is
+  useIndexServer({ env: COMPANY_APPS }); // the company's Gmail: about per-bot grants, not whose mail it is
   afterEach(drainSharedServer);
 
   it("enforces per-bot connector tool grants on relayed tool calls", async () => {
@@ -491,7 +491,7 @@ describe("harness HTTP API", () => {
 });
 
 describe("section context API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   it("keeps user-managed briefs isolated by live section and clears them explicitly", async () => {
     const work = (await api("POST", "/api/bots")).body.bot;
     const personal = (await api("POST", "/api/bots")).body.bot;

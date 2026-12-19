@@ -18,7 +18,7 @@ it("captures a repeated quote only when a real statement supports it", async () 
     }]),
     [ORGANIZE_MARKER]: '{"moves": []}',
   }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes }, undefined, undefined, undefined, undefined, ["codex"]);
   const api = async <T>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
     const response = await fixtureFetch(fixture.info.url + path, {
       method,

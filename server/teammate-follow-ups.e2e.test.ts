@@ -40,7 +40,7 @@ function assignments(dataDir: string): Row[] {
 const takeServer = spareServers();
 
 async function scenario(test: (f: any) => Promise<void>) {
-  const session = await takeServer("", () => launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true }));
+  const session = await takeServer("", () => launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, []));
   const { url, dataDir } = session.info;
   try {
     const api = async (method: string, path: string, body?: unknown) => {

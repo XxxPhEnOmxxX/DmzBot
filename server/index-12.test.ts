@@ -6,7 +6,7 @@ import { z } from "zod";
 import { api, BASE, drainSharedServer, events, fakeClaudeDump, fakeDockerLog, fakeSshLog, fakeSshUnavailable, fakeVpsFixture, home, managedVpsNameForFixture, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, storedMessageCount, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("removes the exact managed VPS computer with its bot", async () => {

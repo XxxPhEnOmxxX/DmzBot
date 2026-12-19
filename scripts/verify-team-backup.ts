@@ -8,7 +8,7 @@ import { inChargeOfEvery } from "../server/peer-roster.ts";
 import { createTeamManifest } from "../server/team-manifest.ts";
 
 export async function verifyTeamBackup(report: (event: unknown) => void = () => {}) {
-  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer();
   report({ fixture: fixture.info });
   const url = fixture.info.url;
   const command = async (...args: string[]) => {

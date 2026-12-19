@@ -32,7 +32,7 @@ async function launch(port: number) {
   const log = openSync(logPath, "a", 0o600);
   try {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-      cwd: ROOT, env: verificationServerEnvironment({}, home, port, { serverMode: true }), stdio: ["ignore", log, log],
+      cwd: ROOT, env: verificationServerEnvironment({}, home, port), stdio: ["ignore", log, log],
     });
   } finally { closeSync(log); }
   await vi.waitFor(async () => {

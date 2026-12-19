@@ -73,13 +73,13 @@ export interface UiHandle {
   logPath: string;
   /** Chrome the session launched with; null when agent-browser located a browser itself. */
   chrome: string | null;
-  /** Server mode: the fixture owner's session cookie. A script token may not change the configuration. */
+  /** The fixture owner's session cookie. A script token may not change the configuration. */
   cookie?: string;
-  /** Server mode: the owner's script token, for the headless verbs. */
+  /** The owner's script token, for the headless verbs. */
   token?: string;
 }
 
-/** JSON calls to the fixture, as the owner's session in server mode; a non-2xx status throws with the body. */
+/** JSON calls to the fixture, as the owner's session when there is a cookie; a non-2xx status throws with the body. */
 export function uiApi(url: string, cookie?: string): (method: string, path: string, body?: unknown) => Promise<any> {
   if (!cookie) return fixtureApi(url);
   const call = sessionApi(url, { cookie });
@@ -90,7 +90,7 @@ export function uiApi(url: string, cookie?: string): (method: string, path: stri
   };
 }
 
-/** The headless verbs' credentials for a handle: its token in server mode, none in local mode. */
+/** The headless verbs' credentials for a handle: its token, when it has one. */
 const verbsAs = (handle: Pick<UiHandle, "url" | "token">) => handle.token ? { env: { DMZBOT_URL: handle.url, DMZBOT_TOKEN: handle.token } } : {};
 
 type SessionEnv = Pick<UiHandle, "home" | "session" | "chrome">;
@@ -445,14 +445,14 @@ function parkUntilSignalOrExit(child: ChildProcess, stopRequested: () => boolean
 }
 
 /** What `ui launch` sets on a fresh fixture before the browser opens: English, the DmzBots welcomed, and the seeded
- * bot, whose id it returns. In server mode the settings go as the owner's session and the bot by the owner's token. */
+ * bot, whose id it returns. The settings go as the owner's session and the bot by the owner's token. */
 export async function prepareUiFixture(fixture: Pick<VerificationServer, "info" | "auth">): Promise<string> {
-  const api = uiApi(fixture.info.url, fixture.auth?.cookie);
+  const api = uiApi(fixture.info.url, fixture.auth.cookie);
   await api("PATCH", "/api/config", { language: "en" });
   const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
   for (const bot of bots.filter((bot) => bot.defaultBot)) await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
   const created = await runControlDmz(["new-bot", "--name", SEEDED_BOT, "--url", fixture.info.url],
-    verbsAs({ url: fixture.info.url, token: fixture.auth?.token })) as { bot: { id: string } };
+    verbsAs({ url: fixture.info.url, token: fixture.auth.token })) as { bot: { id: string } };
   return created.bot.id;
 }
 
@@ -466,7 +466,6 @@ export async function launchUi(
   fixtureOptions: { boatFixtureApi?: string } = {},
 ): Promise<void> {
   const values = parse("ui launch", args, { entry: { type: "string" }, "tool-calls": { type: "string" }, mode: { type: "string" }, engine: { type: "string" }, "server-mode": { type: "boolean", default: false } });
-  const serverMode = true;
   const extraEngines: Record<string, "codex" | "customAcp" | "cline" | "copilot" | "opencode"> = { codex: "codex", acp: "customAcp", cline: "cline", copilot: "copilot", opencode: "opencode" };
   if (values.engine !== undefined && !Object.hasOwn(extraEngines, String(values.engine))) {
     throw new ControlDmzError(`unknown --engine ${JSON.stringify(values.engine)}`, "the fake Claude CLI always runs; --engine codex adds the fake Codex app-server beside it, --engine acp, cline or copilot a fake ACP agent, --engine opencode the OpenCode at DMZ_VERIFY_OPENCODE_CLI");
@@ -507,16 +506,15 @@ export async function launchUi(
     const { binary, chrome } = await ensureUiBrowser(parentEnv, note);
     checkpoint();
     fixture = await launchVerificationServer({ ...parentEnv, ...fakeEnv }, startup.signal, undefined,
-      { binaryPath: binary, executablePath: chrome ?? "" }, undefined, values.engine === undefined ? [] : [extraEngines[String(values.engine)]!], fixtureOptions.boatFixtureApi,
-      undefined, undefined, { serverMode });
+      { binaryPath: binary, executablePath: chrome ?? "" }, undefined, values.engine === undefined ? [] : [extraEngines[String(values.engine)]!], fixtureOptions.boatFixtureApi);
     checkpoint();
     const botId = await prepareUiFixture(fixture);
     checkpoint();
     // stdout carries the handle and nothing else; Vite's port and dependency
-    // notes would otherwise land there first. In server mode Vite goes as the
-    // owner, as pnpm dev does after pnpm dev:seed.
+    // notes would otherwise land there first. Vite goes as the owner, as pnpm
+    // dev does after pnpm dev:seed.
     preview = await mountPreview(fixture, { ...entry, logLevel: "warn",
-      ...(fixture.auth ? { proxy: devProxy(fixture.info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: fixture.auth.cookie }) } : {}) });
+      proxy: devProxy(fixture.info.url, { publicUrl: FIXTURE_PUBLIC_URL, cookie: fixture.auth.cookie }) });
     checkpoint();
     const session: SessionEnv = { home: fixture.info.dataDir, session: `dmz-ui-${new URL(fixture.info.url).port}`, chrome };
     const env = sessionEnv(session, parentEnv);
@@ -532,7 +530,8 @@ export async function launchUi(
       botId,
       logPath: fixture.info.logPath,
       chrome,
-      ...(fixture.auth ? { cookie: fixture.auth.cookie, token: fixture.auth.token } : {}),
+      cookie: fixture.auth.cookie,
+      token: fixture.auth.token,
     };
     const handlePath = join(fixture.info.dataDir, "ui.json");
     writeFileSync(handlePath, `${JSON.stringify(handle, null, 2)}\n`, { mode: 0o600 });

@@ -47,7 +47,7 @@ const latestTurnText = (): string => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(process.env);
   data = fixture.info.dataDir;
   base = fixture.info.url;
 }, 30_000);
@@ -80,7 +80,7 @@ async function delayedBody(path: string, body: unknown) {
 
 function bridge(botId: string, threadId: string) {
   const child = spawn(process.execPath, [fileURLToPath(new URL("./drivers/agents-proxy.ts", import.meta.url))], {
-    env: { ...verificationServerEnvironment({}, data, Number(new URL(base).port), { serverMode: true }),
+    env: { ...verificationServerEnvironment({}, data, Number(new URL(base).port)),
       DMZ_HARNESS_URL: base, DMZ_BOT_ID: botId, DMZ_THREAD_ID: threadId,
       DMZ_COMMS_TOKEN: TOKEN, DMZ_EXTERNAL_RUNTIME: "1" },
     stdio: ["pipe", "pipe", "pipe"],

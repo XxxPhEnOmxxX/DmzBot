@@ -72,7 +72,7 @@ it("keeps a recorded note when the loop guard stops the turn, and with every rep
       { name: "Bash", input: { command: "sleep 600" }, ok: true, hold: true },
       ...Array.from({ length: 10 }, () => ({ name: "Bash", input: { command: "git status" }, ok: false, output: "fatal: not a git repository" })),
     ]),
-  }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
+  }, undefined, undefined, undefined, undefined, []).catch(async (error) => {
     speech.close();
     rmSync(scratch, { recursive: true, force: true });
     throw error;

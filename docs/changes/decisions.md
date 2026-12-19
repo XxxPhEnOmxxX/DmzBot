@@ -2910,6 +2910,22 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - só a linha 60 foi aprovada; outra mudança no AGENTS.md (por exemplo a linha 78) precisa de aprovação própria;
   - o release passa a publicar só a imagem do servidor e o pacote de provisionamento, sem instalador do Windows.
 
+<a id="guarda-da-pagina-do-bot"></a>
+
+## 2026-12-19 — Guarda de navegação da página do bot no navegador
+
+- **Pergunta:** “Quer que eu abra essa mudança de segurança, com a opção 2, para o Chefe 2 tocar em paralelo?” (feita pela Chefe, na sessão dela, depois do achado F-1 da 2026-12-14-26, passo 6.6).
+- **Citação:** “sim”
+- **Escopo:** 2026-12-19-01.
+- **Validade:** permanente.
+- **Efeito:**
+  - opção 2: a página do bot (`show_html`) fica dentro de uma casca do próprio servidor, com `frame-src` só para o `srcdoc` do bot; a troca de endereço da página é barrada antes de o pedido sair;
+  - o painel web, os sites publicados e a prévia HTML não mudam;
+  - a altura, o engajamento por clique, o `dmzbot.send` e a recusa da navegação são provados num Chrome real; o iOS e o Android não contam mais ([sem desktop e celular](#sem-desktop-e-celular)).
+- **Recusadas:**
+  - opção 1, `frame-src` no cabeçalho da página do app: vale para todos os quadros do app, e o painel web, os sites publicados e a prévia HTML mostram sites de fora; para não quebrá-los teria de liberar qualquer `https:`, e aí não segura o vazamento;
+  - opção 3, vigiar o carregamento do quadro e recarregá-lo: não é guarda, porque o pedido já saiu quando o quadro avisa.
+
 <a id="mudancas-em-paralelo-por-agentes"></a>
 
 ## 2026-12-18 — Mudanças em paralelo por agentes, com subagentes que alteram arquivos

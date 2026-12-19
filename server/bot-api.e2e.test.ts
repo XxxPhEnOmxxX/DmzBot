@@ -48,7 +48,7 @@ const sh = (command: string) => new Promise<string>((resolve, reject) => {
 });
 
 it("answers the card's own curl with the bot's reply, and refuses a wrong key, an API that is off, and an eleventh call in a minute", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   const api = appApi();
   const bot = (await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env }) as any).bot;
@@ -99,7 +99,7 @@ it("answers the card's own curl with the bot's reply, and refuses a wrong key, a
 }, hostTimeout(180_000));
 
 it.each(["ask", "full", "auto"])("a bot at %s stops at the approval: nothing answers it, and the call says needs_approval", async (level) => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const { dataDir } = fixture.info;
   const api = appApi();
   const bot = (await runControlDmz(["new-bot", "--name", "Careful"], { env: fixture.auth!.env }) as any).bot;
@@ -143,7 +143,7 @@ it.each(["ask", "full", "auto"])("a bot at %s stops at the approval: nothing ans
 
 it("stays on Ask when the person sets the whole bot to Full access afterwards", async () => {
   // Each turn relaunches the fake engine, so its command line shows the level this turn really runs at.
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }, undefined, undefined, undefined, undefined, []);
   const { dataDir } = fixture.info;
   const api = appApi();
   const bot = (await runControlDmz(["new-bot", "--name", "Flipped"], { env: fixture.auth!.env }) as any).bot;
@@ -159,7 +159,7 @@ it("stays on Ask when the person sets the whole bot to Full access afterwards", 
 }, hostTimeout(90_000));
 
 it("a saved command rule never answers for a call: the card waits for the person", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const { dataDir } = fixture.info;
   const api = appApi();
   const bot = (await runControlDmz(["new-bot", "--name", "Ruled"], { env: fixture.auth!.env }) as any).bot;
@@ -182,7 +182,7 @@ it("a saved command rule never answers for a call: the card waits for the person
 }, hostTimeout(90_000));
 
 it("tells the model nothing about the person or their work, works in no folder of theirs, and stays out of their later turns", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, []);
   const { dataDir } = fixture.info;
   const api = appApi();
   const project = join(dataDir, "the-persons-project");
@@ -222,7 +222,7 @@ it("tells the model nothing about the person or their work, works in no folder o
 }, hostTimeout(120_000));
 
 it("a failed call reports to no Chief, whose turn has tools, while a person's own failed turn still does", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "api-error", FAKE_CLAUDE_API_ERROR: "This request is not valid" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "api-error", FAKE_CLAUDE_API_ERROR: "This request is not valid" }, undefined, undefined, undefined, undefined, []);
   const api = appApi();
   // Server mode reports a failure only to the Chief of the person who asked, and the starter Chief is nobody's.
   const owners = (await api("POST", "/api/bots", { name: "Owner chief" })).bot;
@@ -247,7 +247,7 @@ it("a failed call reports to no Chief, whose turn has tools, while a person's ow
 }, hostTimeout(120_000));
 
 it("gives a caller fixed words and a person the Bot API's reason when the engine is too old to confine the call", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.200" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.200" }, undefined, undefined, undefined, undefined, []);
   const api = appApi();
   const bot = (await runControlDmz(["new-bot", "--name", "Dated"], { env: fixture.auth!.env }) as any).bot;
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
@@ -263,7 +263,7 @@ it("gives a caller fixed words and a person the Bot API's reason when the engine
 }, hostTimeout(60_000));
 
 it("says it is still working when the reply takes longer than the caller will wait", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const api = appApi();
   const bot = (await runControlDmz(["new-bot", "--name", "Slow"], { env: fixture.auth!.env }) as any).bot;
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
@@ -274,7 +274,7 @@ it("a Retry in the app on a caller's line runs it again as the call: the caller'
   const replies = mkdtempSync(join(tmpdir(), "dmz-bot-api-retry-"));
   onTestFinished(() => rmSync(replies, { recursive: true, force: true }));
   const replyState = join(replies, "replies");
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_REPLIES: JSON.stringify(["first answer", "retried answer", "edited answer"]), FAKE_CLAUDE_REPLY_STATE: replyState }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_REPLIES: JSON.stringify(["first answer", "retried answer", "edited answer"]), FAKE_CLAUDE_REPLY_STATE: replyState }, undefined, undefined, undefined, undefined, []);
   const { dataDir } = fixture.info;
   const api = appApi();
   const read = () => JSON.parse(readFileSync(join(dataDir, "fake-claude-dump.json"), "utf8"));

@@ -6,6 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AppConnections, type AppClient } from "./mcp-app-connections.ts";
 import { McpHttpError, McpRpcError } from "./mcp-http.ts";
+import { usePlainFetchInTests } from "./safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const spec = { type: "http" as const, url: "http://127.0.0.1:1/mcp", headers: {} };
 const freshSignal = () => new AbortController().signal;

@@ -52,7 +52,6 @@ interface RoomTextMessageProps {
   emerging: boolean;
   eager: boolean;
   onReply: (message: Message) => void;
-  canReact: boolean;
   phone: boolean;
   /** Drawn again in a new language. */
   locale: string;
@@ -81,7 +80,6 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   emerging,
   eager,
   onReply,
-  canReact,
   phone,
   localVoice,
 }: RoomTextMessageProps) {
@@ -132,7 +130,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const botActions = !user && (
     <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...botMenu, ...forkAction]} contextItems={replyAndCopy(() => onReply(m), botText)}>
       <ReplyAction onReply={() => onReply(m)} />
-      {canReact && m.from && <ReactAction threadId={threadId} message={m} />}
+      {m.from && <ReactAction threadId={threadId} message={m} />}
       {botText && <CopyButton text={botText} className={messageActionClass} />}
       {botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
       {botText && (speaking || speakReady(tts, speakerBot?.voice, localVoice)) && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} playbackRate={speakerBot?.voicePlaybackRate ?? tts?.playbackRate ?? 1} tts={tts} localVoice={localVoice} className={cn(messageActionClass, speaking && "text-accent")} />}
@@ -238,7 +236,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
           {formatTime(m.at)}
         </span>
       </div>
-      <ReactionChips threadId={threadId} message={m} bots={members} align={user ? "end" : "start"} canReact={canReact} />
+      <ReactionChips threadId={threadId} message={m} bots={members} align={user ? "end" : "start"} />
       <ForkLinks kind="group" ownerId={groupId} threadId={threadId} messageId={m.id} phone={phone} />
       {!user && m.routedBy && <RoutedByLine routedBy={m.routedBy} />}
       {user && !speaker && m.reach && <div data-message-reach className="mt-1 px-1 text-end text-[11px] text-ink-secondary">{reachWords(m.reach)}</div>}

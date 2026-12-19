@@ -14,7 +14,7 @@ const CALLED = /The user ran/;
 it("calls a skill mid-message from what a person typed, never from a webhook, another bot, an app or a bot's own shell", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-skill-commands-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, []);
   const base = fixture.info.url;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixture.api!(method, path, body);

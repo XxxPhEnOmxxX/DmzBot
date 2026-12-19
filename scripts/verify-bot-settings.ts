@@ -6,7 +6,7 @@ import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { mountPreview, parkUntilSignal, REPO_ROOT, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 let ui: MountedPreview | undefined;
 try {
   for (const name of ["Settings Atlas", "Settings Juniper"]) {

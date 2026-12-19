@@ -34,7 +34,7 @@ it("saving and replacing a workspace key reaches an existing bot's next request 
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("fixture provider has no port");
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const api = async (method: string, path: string, body?: unknown): Promise<any> => {
     const { status, body: answer } = await fixture.api!(method, path, body ?? (method === "GET" ? undefined : {}));
     if (status >= 400) throw new Error(`${method} ${path}: ${JSON.stringify(answer)}`);
@@ -134,7 +134,7 @@ it("switching the workspace endpoint moves discovery and existing chats without 
     if (!address || typeof address === "string") throw new Error("fixture provider has no port");
     return `http://127.0.0.1:${address.port}/v1`;
   }));
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const api = async (method: string, path: string, body?: unknown): Promise<any> => {
     const { status, body: answer } = await fixture.api!(method, path, body ?? (method === "GET" ? undefined : {}));
     if (status >= 400) throw new Error(`${method} ${path}: ${JSON.stringify(answer)}`);

@@ -92,7 +92,7 @@ async function withChatVoice(test: (f: {
   });
   const providerUrl = await listen(provider);
   const speechUrl = await listen(speech);
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []).catch(async (error) => {
     await close(provider);
     await close(speech);
     throw error;

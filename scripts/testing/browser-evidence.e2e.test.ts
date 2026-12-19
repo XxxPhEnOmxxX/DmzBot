@@ -269,7 +269,7 @@ describe("recorded browser steps through the real server", () => {
   });
 
   run("records a recording bot's steps, serves them, and deletes them with the conversation", async () => {
-    const fixture = await launchVerificationServer(process.env.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true });
     const url = fixture.info.url;
     const api = async (method: string, path: string, body?: unknown) => {
       const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);

@@ -14,7 +14,7 @@ it("answers an external caller's long ask at once and lets it poll the slow peer
   const gate = join(scratch, "finish-peer");
   let fixture: VerificationServer | undefined;
   try {
-    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
     const session = fixture;
     const control = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
     const api = async (method: string, path: string, body?: unknown, runtime = false): Promise<any> => {

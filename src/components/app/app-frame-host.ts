@@ -1,6 +1,7 @@
 import type { AppDocument } from "../../../shared/app";
 import { APP_FRAME_LIMITS, createAppBridge, type AppBridgeAdapter, type AppHostContext } from "../../../shared/app-frame/bridge";
 import { APP_HEADING_METHOD, APP_SELECTION_CHARS, APP_SELECTION_METHOD } from "../../../shared/app-frame/helper";
+import { APP_FRAME_SHELL_PATH, shellLoad, shellReport, shellTheme } from "../../../shared/app-frame/shell";
 
 /** Exactly these two tokens: never allow-same-origin, allow-popups or allow-top-navigation, and no `allow`
  * attribute. */
@@ -36,7 +37,20 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   let tabAt = -Infinity;
   let entered = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** This page has seen focus outside the frame since it last judged an entry. */
+  let away = false;
   const now = () => Date.now();
+  // Focus that goes from another frame straight into this one says nothing to this page, so the entry is judged when
+  // the page next looks: once, by where the pointer is then.
+  const observe = () => {
+    if (doc.activeElement !== iframe) return;
+    if (away && (over || near())) entered = true;
+    away = false;
+  };
+  const elsewhere = () => {
+    away = true;
+    entered = false;
+  };
   const check = () => {
     timer = undefined;
     if (doc.activeElement !== iframe) return;
@@ -53,10 +67,23 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   const soon = () => {
     if (timer === undefined) timer = setTimeout(check, 0);
   };
-  const onEnter = () => { over = true; };
-  const onLeave = () => { over = false; };
+  // Security: focus already in the frame when the pointer arrives was not brought by it.
+  const onEnter = () => {
+    if (doc.activeElement === iframe) away = false;
+    else elsewhere();
+    over = true;
+  };
+  const onLeave = () => {
+    observe();
+    over = false;
+  };
   const onKey = (event: KeyboardEvent) => { if (event.key === "Tab") tabAt = now(); };
-  const onMove = (event: PointerEvent) => { last = { x: event.clientX, y: event.clientY }; };
+  const onMove = (event: PointerEvent) => {
+    // Before `last` moves: the entry is judged by where the pointer was when focus could have gone in.
+    if (doc.activeElement === iframe) observe();
+    else elsewhere();
+    last = { x: event.clientX, y: event.clientY };
+  };
   const onGone = () => { last = null; };
   const onLeft = () => { entered = false; };
   iframe.addEventListener("pointerenter", onEnter);
@@ -71,6 +98,7 @@ export function trackAppEngagement(iframe: HTMLIFrameElement): AppEngagement {
   return {
     engaged: () => {
       if (doc.activeElement !== iframe) entered = false;
+      else observe();
       return entered && doc.activeElement === iframe && doc.hasFocus();
     },
     dispose() {
@@ -170,7 +198,7 @@ function parkingPlace(doc: Document): HTMLElement {
 
 type MovableParent = HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void };
 
-/** The caller sets its srcdoc, verbatim, only once the bridge listens. */
+/** The caller sets its src, the shell, only once it listens: the shell asks for the page. */
 export function createAppIframe(doc: Document, title: string, height: number, theme?: "light" | "dark"): HTMLIFrameElement {
   const iframe = doc.createElement("iframe");
   iframe.setAttribute("sandbox", APP_FRAME_SANDBOX);
@@ -199,9 +227,11 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   let gone = false;
   let leaving = false;
   let said: boolean | null | undefined;
-  const bridge = createAppBridge({
+  let context = options.hostContext;
+  let restarted = false;
+  const makeBridge = () => createAppBridge({
     doc,
-    hostContext: options.hostContext,
+    hostContext: context,
     hostVersion: options.hostVersion,
     source: () => iframe.contentWindow,
     ...(options.log ? { log: options.log } : {}),
@@ -218,7 +248,29 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
       now: () => Date.now(),
     },
   });
+  let bridge = makeBridge();
+  // An opaque origin cannot be named: "*" is the only target there is.
+  const tellShell = (message: unknown) => iframe.contentWindow?.postMessage(message, "*");
+  /** A blocked navigation leaves the browser's notice in place of the page: draw it again, once, so a page that
+   * navigates as it loads does not loop. */
+  const restart = () => {
+    if (restarted || leaving) return;
+    restarted = true;
+    bridge.dispose();
+    bridge = makeBridge();
+    said = undefined;
+    options.onSelection?.(null);
+    iframe.src = APP_FRAME_SHELL_PATH;
+  };
   const onMessage = (event: MessageEvent) => {
+    const shell = shellReport(event.data);
+    if (shell !== undefined) {
+      // Security: only the frame's own window, the shell, may ask for the page or have it drawn again.
+      if (event.source !== iframe.contentWindow) return;
+      if (shell === "ready") tellShell(shellLoad(doc.srcdoc, context.theme));
+      else if (shell === "blocked") restart();
+      return;
+    }
     const heading = event.source === iframe.contentWindow ? readPageHeading(event.data) : undefined;
     if (heading !== undefined) {
       // The size first, in the same turn, so the card is laid out once.
@@ -239,7 +291,7 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
   };
   win?.addEventListener("message", onMessage);
   // The router listens before the frame can speak: it loads on insertion.
-  iframe.srcdoc = doc.srcdoc;
+  iframe.src = APP_FRAME_SHELL_PATH;
   container.appendChild(iframe);
 
   const destroy = () => {
@@ -258,7 +310,11 @@ export function mountAppFrame(options: AppFrameHostOptions): AppFrameHost {
       // The frame's scheme follows the theme, as at creation: a View that
       // adopts the new theme in a frame still marked with the old one gets an
       // opaque canvas from Chromium instead of the card showing through.
-      if (partial.theme) iframe.style.colorScheme = partial.theme;
+      context = { ...context, ...partial };
+      if (partial.theme) {
+        iframe.style.colorScheme = partial.theme;
+        tellShell(shellTheme(partial.theme));
+      }
       bridge.contextChanged(partial);
     },
     async teardown() {

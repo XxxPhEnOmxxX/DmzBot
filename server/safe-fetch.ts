@@ -147,8 +147,14 @@ export function connectorFetch(connector: Connector | undefined): typeof fetch {
   return connector ? (input, init) => fetchImpl(input, { ...init, connector } as RequestInit) : fetchImpl;
 }
 
-/** safeFetch when the process says DMZ_MODE=server (every real server does); the global fetch otherwise, which only the
- * unit tests' fakes on loopback rely on. 4b.7 replaces that seam. */
-export function serverFetch(env: NodeJS.ProcessEnv = process.env): typeof fetch {
-  return env.DMZ_MODE === "server" ? (safeFetch as typeof fetch) : globalThis.fetch;
+/** Only tests turn this on, in their own process: their fake services listen on loopback, which safeFetch never
+ * reaches. The server never calls it (scripts/testing/desktop-removed-ratchet.test.ts). */
+let plainFetch = false;
+export function usePlainFetchInTests(on = true): void {
+  plainFetch = on;
+}
+
+/** The server's fetch for content from outside: safeFetch, always (2026-12-14-26). */
+export function serverFetch(): typeof fetch {
+  return plainFetch ? globalThis.fetch : (safeFetch as typeof fetch);
 }

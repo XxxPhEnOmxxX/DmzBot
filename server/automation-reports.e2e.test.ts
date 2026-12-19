@@ -32,7 +32,7 @@ type ScriptEntry = {
 };
 
 async function server(env: NodeJS.ProcessEnv = {}) {
-  fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true }, []);
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, status?: number) => {
     const response = await fixture!.api!(method, path, body);
@@ -457,7 +457,7 @@ it("says in the main chat, once per run of failures, that an automation could no
 }, 120_000);
 
 it("tells the main chat about a run missed while the computer was off, which has no conversation of its own", async () => {
-  const restartable = await launchRestartableServer({ scripted: true, serverMode: true });
+  const restartable = await launchRestartableServer({ scripted: true });
   const api = async (method: string, path: string, body?: unknown) => (await restartable.api!(method, path, body)).body as any;
   try {
     const { bot } = await runControlDmz(["new-bot", "--name", "Pepper"], { env: restartable.auth!.env }) as any;
@@ -510,7 +510,7 @@ it("brings the files a run sent with attach_file into its report", async () => {
 
 it("leaves the images a run's tools returned in the run, and reports the files it sent", async () => {
   const calls = join(mkdtempSync(join(tmpdir(), "dmz-report-files-")), "tool-calls.json");
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, undefined, undefined, undefined, undefined, []);
   const { dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => (await fixture!.api!(method, path, body)).body as any;
   const { bot } = await runControlDmz(["new-bot", "--name", "Pepper"], { env: fixture.auth!.env }) as any;

@@ -4,7 +4,7 @@
 
 **A team of AI bots in a chat app, by MegaDmz.**
 
-Every bot in the sidebar is a real agent — Claude or Codex running locally under the hood — with its own
+Every bot in the sidebar is a real agent — Claude, Codex or Grok Build under the hood — with its own
 personality, its own model, its own cloud computer, and its own connected apps.
 Talk to them like contacts. Watch them work. Approve what matters.
 
@@ -23,18 +23,14 @@ Talk to them like contacts. Watch them work. Approve what matters.
 
 One assistant in one box is the wrong shape for agents. DmzBot treats
 AI as a messaging app (a roster of bots you chat with, each with its own personality,
-memory of its thread, model, computer, and apps), local-first, and on the agents you
-already have:
+memory of its thread, model, computer, and apps), on a server your team runs, and on
+the agents you already use:
 
-- **Bring your own agents.** Bots run on the `claude` and `codex` CLIs installed on your own machine, or on
-  Grok Build, which ships with the app — your existing logins and subscriptions, no new accounts, no proxy in the middle. Point any engine at a
-  custom CLI binary (a versioned build or wrapper) in **Settings → Engines**.
-- **Local first.** One small harness server on `127.0.0.1` owns every agent process. Transcripts, keys, and
-  events live in `~/.dmzbot`, not a cloud.
-- **Agents with hands.** Each bot can use a cloud Linux desktop, an isolated Local VM, or—where the platform
-  safety boundary is currently certified—your own computer, plus 500+ apps through Composio. Host control is
-  available on macOS and Ubuntu Xorg after explicit opt-in. Ubuntu Wayland host control remains disabled while
-  issue #345 is resolved.
+- **Bring your own agents.** Bots run on the `claude` and `codex` CLIs, or on Grok Build, which ships with the
+  server. Point any engine at a custom CLI binary (a versioned build or wrapper) in **Settings → Engines**.
+- **Your own server.** One harness server owns every agent process. Transcripts, keys, and events live in
+  the server's data folder, not in a cloud service of ours. Each person signs in to it from the browser.
+- **Agents with hands.** Each bot can use a cloud Linux desktop, plus 500+ apps through Composio.
 
 ## Features
 
@@ -55,7 +51,7 @@ providers dimmed with the reason. Switch a bot's model mid-conversation.
 ### 🖥️ Every bot gets a computer
 
 Open the Computer panel and the bot's cloud desktop spins up on its own — live screen preview while it
-works, "Open desktop" to take over in your browser, or point the bot at *this Mac* instead.
+works, and "Open desktop" to take over in your browser.
 
 <img src="docs/screenshots/computer-panel.png" alt="Computer panel with live screen preview" width="100%">
 
@@ -67,7 +63,7 @@ works, "Open desktop" to take over in your browser, or point the bot at *this Ma
 ### 🙋 Bots ask before they act
 
 Shell commands, file edits, and questions surface as inline cards — Allow / Deny / answer in chat. A
-permission broker turns every risky action into a decision you make, for cloud and local computers alike.
+permission broker turns every risky action into a decision you make.
 
 <img src="docs/screenshots/approval-card.png" alt="Approval and question cards in chat" width="100%">
 
@@ -98,7 +94,7 @@ messaging app — your agents behave like contacts.
 
 ### 🔑 Keys once, everything lights up
 
-Paste credentials in App Settings — they persist locally and the provider fleet hot-reloads instantly.
+Paste credentials in App Settings — they persist on the server and the provider fleet hot-reloads instantly.
 Secrets are write-only: the UI only ever sees "configured" flags.
 
 <img src="docs/screenshots/app-settings.png" alt="App-level settings with API keys" width="100%">
@@ -135,7 +131,7 @@ conversations, permissions, memory, or computer access.
 Ask a bot to share itself ("publish yourself to GitHub"), or open a department's **…** menu and choose **Share**. You
 get one card: the bots, their instructions, skills and pictures, group chats, routines (paused), the Chief of Staff and
 the apps they use, by name. Chats, memory, keys and connection addresses never go in. **Publish** sends it to the
-community repository on GitHub and gives you a link; **Save folder…** keeps it on your computer. Anyone adds it with
+community repository on GitHub and gives you a link; **Save folder…** keeps it as a folder. Anyone adds it with
 **+ → Import…** and a link or a folder. See [docs/team-sharing.md](docs/team-sharing.md).
 
 ### 🎧 Bots that talk back
@@ -144,7 +140,7 @@ Press the speaker on any reply, or switch a bot to read its answers out as they 
 to what ran overnight while you make breakfast. Hit **call** and it's a conversation: it hears you, tells
 you what it's doing while it works, and asks for approvals out loud.
 
-Choose ElevenLabs, Fish Audio, Grok (xAI), built-in Mac voices, or a local Chatterbox server in an agent profile. Paste a
+Choose ElevenLabs, Fish Audio, Grok (xAI), or a Chatterbox server in an agent profile. Paste a
 cloud key once when needed, pick a voice, and every bot can talk.
 Give a bot its own voice and a channel stops sounding like one person.
 
@@ -155,7 +151,7 @@ quality varies outside xAI’s [officially supported languages](https://docs.x.a
 This adds speech synthesis to the existing call flow; microphone transcription remains unchanged.
 
 **Also in the box:** streaming replies with tool-run activity chips · dictation from the
-composer mic (on-device Apple speech recognition on macOS, Fish Audio speech-to-text on Windows and Linux, in the desktop app) · 18 animated bot avatars that
+composer mic through a hosted speech-to-text service · 18 animated bot avatars that
 follow the conversation · screenshots of the bot's work folded into the transcript.
 
 ## Powered By
@@ -170,7 +166,6 @@ follow the conversation · screenshots of the bot's work folded into the transcr
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-0F172A?logo=tailwindcss&logoColor=38BDF8)
 ![Composio](https://img.shields.io/badge/Composio-e6493a)
 ![Boat](https://img.shields.io/badge/Boat-sponsor-111111)
-![Cua](https://img.shields.io/badge/Cua%20Driver-1f2937)
 ![ElevenLabs](https://img.shields.io/badge/ElevenLabs-000000?logo=elevenlabs&logoColor=white)
 ![Fish Audio](https://img.shields.io/badge/Fish%20Audio-2563eb)
 ![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-ea4aaa)
@@ -179,11 +174,10 @@ follow the conversation · screenshots of the bot's work folded into the transcr
 
 | Service | Purpose |
 |---|---|
-| **Claude · Codex · Grok Build** | The agents behind every bot: Claude and Codex through their local CLIs, Grok Build through its SDK, which ships with the app |
+| **Claude · Codex · Grok Build** | The agents behind every bot: Claude and Codex through their CLIs, Grok Build through its SDK, which ships with the server |
 | **React + Vite + Tailwind CSS** | The chat app UI and its build |
 | **Boat** ([boat.dev](https://boat.dev)) | Each bot's cloud computer · our sponsor |
 | **Composio** | Connected apps — Gmail, Slack, GitHub, and more |
-| **Cua Driver** | Native computer use on your own machine |
 | **ElevenLabs · Fish Audio** | Hosted voices for bots that talk back |
 | **GitHub Sponsors** | One-time and monthly project support |
 
@@ -202,7 +196,7 @@ flowchart LR
         REG[Driver registry] --> BUS[Event bus → SSE]
         BROKER[Permission broker]
     end
-    subgraph agents ["Agents on your computer"]
+    subgraph agents ["Agents on the server"]
         CL[claude CLI]
         CX[codex CLI]
         GR[Grok Build SDK]
@@ -217,10 +211,10 @@ flowchart LR
 
 | Layer | Where | What it does |
 |---|---|---|
-| Drivers | `server/drivers/` | One per provider: Claude and Codex over their local CLIs (stream-JSON / JSON-RPC), the ACP engines, and Grok Build (its SDK in an engine process of its own, driven over ACP), plus a cloud-computer agent. Unknown drivers degrade to "unavailable", never crash the fleet. |
+| Drivers | `server/drivers/` | One per provider: Claude and Codex over their CLIs (stream-JSON / JSON-RPC), the ACP engines, and Grok Build (its SDK in an engine process of its own, driven over ACP), plus a cloud-computer agent. Unknown drivers degrade to "unavailable", never crash the fleet. |
 | Harness | `server/harness/` | Registry (configs → live instances) and the fan-in event bus every client folds. |
 | API | `server/index.ts` | Bots, turns, approvals, model catalog, computer lifecycle, connectors, config — HTTP + SSE. |
-| Voice | `server/tts/` | ElevenLabs, Fish Audio, Grok (xAI), built-in Mac voices, or local Chatterbox. Cloud keys stay on the harness; markdown is rewritten into something worth hearing before it is spoken. |
+| Voice | `server/tts/` | ElevenLabs, Fish Audio, Grok (xAI), or Chatterbox. Cloud keys stay on the harness; markdown is rewritten into something worth hearing before it is spoken. |
 | App | `src/` | The chat shell. Server-backed store, one reducer, zero client-side transports. |
 
 ### Orchestrate DmzBot over MCP
@@ -234,7 +228,7 @@ See [MCP server setup and tool reference](docs/mcp-server.md).
 
 ### Run it from scripts and CI
 
-The `dmzbot` command drives a running workspace without a screen: set a
+The `dmzbot` command drives a running server without a screen: set a
 team up from a file, give a bot one job, wait until it and every teammate it
 asked are done, and export what they made. One JSON document with `--json`,
 and exit codes a script can branch on.
@@ -248,9 +242,12 @@ See [Run DmzBot from scripts and CI](docs/headless-cli.md).
 
 ## Quick start
 
-There is no desktop or phone app: the product is the server with the web interface (change 2026-12-14-26, step 6). The [latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest) carries the provisioning package for a company's VM, its signature and `SHA256SUMS.txt`; see [Releasing](docs/releasing.md).
+DmzBot is a server with a web interface; there is no desktop or phone app. A company installs it on a VM of its own
+with `deploy/install.sh` (Docker Compose behind a Caddy edge): see [Install for a company on a VM](docs/deploy-vps.md)
+and [Self-hosting the DmzBot server](docs/self-hosting.md). The [latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest)
+carries the provisioning package, its signature and `SHA256SUMS.txt`; see [Releasing](docs/releasing.md).
 
-**From source:**
+**From source (development):**
 
 ```sh
 git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
@@ -262,40 +259,11 @@ pnpm dev:seed      # signs the owner and one person in, for the dev proxy
 pnpm dev           # app → http://127.0.0.1:5199
 ```
 
-Requirements: **macOS, Windows, or Ubuntu 24.04 x64**, **Node 24+**, **pnpm**, and at least one engine: an agent CLI — [`claude`](https://claude.com/claude-code) or
-[`codex`](https://github.com/openai/codex) — installed and logged in, or Grok Build, which ships with the app and
+Requirements: **Node 24+**, **pnpm**, and at least one engine: an agent CLI — [`claude`](https://claude.com/claude-code) or
+[`codex`](https://github.com/openai/codex) — installed and logged in, or Grok Build, which ships with the server and
 signs in from it. They appear in the model picker automatically.
 
-### Desktop capability status
-
-| Capability | macOS | Windows x64 | Ubuntu 24.04 Xorg | Ubuntu 24.04 Wayland |
-|---|---|---|---|---|
-| Packaged app, embedded harness, local agent CLIs | Supported | Supported | Beta | Beta |
-| Composio and Boat/cloud computers | Supported | Supported | Beta | Beta |
-| Explicit preview-only local screen capture | Supported | Unavailable | Beta | Beta |
-| Bot control of this computer | Supported | Supported | Beta, explicit opt-in | Disabled: Wayland safety gate (Omarchy with Cua's Hyprland plugin: experimental) |
-| Native on-device dictation | Supported | Unavailable | Planned | Planned |
-| Dictation and Take turns calls through Fish Audio (needs a Fish Audio key) | Not used, on-device instead | Supported | Supported | Supported |
-
-On Windows, choose **This computer** to let a bot control the local desktop. The packaged app includes its own
-CUA driver and SDK; a separate Cua installation is not required. Local bot control is available even though the
-preview-only screen capture above is unavailable. See [Computer use & browser use](docs/computer-use-integration.md).
-
-The Linux preview is user-initiated and never enables local bot control or Auto routing. On Xorg, the reviewed Cua
-Driver 0.63.3 runtime starts only after explicit opt-in and without its full-screen cursor overlay. On Wayland the
-app never starts it and clears legacy opt-ins while that real-seat safety gate remains unresolved. Chat, preview,
-Cloud, and Local VM remain available on both sessions. See the [Ubuntu Desktop guide](docs/linux-desktop.md) and tracking
-issues [#29](https://github.com/XxxPhEnOmxxX/DmzBot/issues/29),
-[#345](https://github.com/XxxPhEnOmxxX/DmzBot/issues/345), and
-[#113](https://github.com/XxxPhEnOmxxX/DmzBot/issues/113).
-
-The Linux packager downloads only the tag-pinned upstream archive during the build, verifies its size, SHA-256,
-complete member allowlist, and inner executable hashes, then packages only the CLI and cursor-theme sidecar. The
-installed app never downloads or self-updates native automation code. Cua's MIT notice, Inter's SIL OFL, a generated
-third-party license report, and a CycloneDX inventory ship with the runtime. See
-[`third_party/cua-driver/`](third_party/cua-driver/) for the reviewed provenance record.
-
-These credentials are optional — local chat works without them. Paste a key once in **App Settings** (gear
+These credentials are optional — chat works without them. Paste a key once in **App Settings** (gear
 in the sidebar footer) when you want to enable its integration:
 
 | Credential | What it enables | Where to get it |
@@ -310,7 +278,7 @@ its trial, and using a cloud computer may incur charges.
 
 ```sh
 pnpm typecheck     # app + server
-pnpm test          # unit, driver, API, and desktop capability tests
+pnpm test          # unit, driver, and API tests
 pnpm build         # typecheck + production build
 ```
 
@@ -320,7 +288,7 @@ A trigger is "when something happens, a bot does something". Tell a bot "every w
 of my inbox" or "whenever our form calls, draft a reply" and it sets the trigger up in that turn with
 its `trigger` tool (no confirmation; the chat shows a live card with Edit, Pause and Undo). **Triggers**, first in
 the sidebar, lists every schedule and webhook, with a calendar and the run history. Bots manage them with
-`trigger_info` (list, app events), `trigger` (create, update, pause, resume, run now) and `delete_trigger`; a webhook a bot makes never shows the bot its secret:
+`trigger_info` (list), `trigger` (create, update, pause, resume, run now) and `delete_trigger`; a webhook a bot makes never shows the bot its secret:
 the person copies the link from the card or the Triggers page.
 
 Schedules (routines) can run once, on selected weekdays, or every 5–1,440 minutes, using either a bot's configured
@@ -331,30 +299,22 @@ The existing duration field remains calendar/display metadata. Webhook triggers 
 but reuse the same queued task executor and calendar
 receipts.
 
-**App events** start a bot when something happens in a connected app ("whenever I get an email from Acme, draft
-a reply"). The bot finds the app's events with `trigger_info` (`action: "events"`) and calls `trigger` with
-`action: "create"` and `when: "app_event"`; the person can also choose **New → Set it up yourself → When something happens in an app**.
-Composio sends each event to DmzBot's connected-apps service, which queues it; the app collects the queue
-with a long poll, so a desktop needs no public address and events wait while it is closed. Gmail is checked every
-15 minutes; Slack, GitHub and other push apps arrive at once. A desktop keeps up to 500 events a day and a paid
-Cloud 2,000; what is skipped shows on the automation. App events need the included connected apps: a server
-using its own Composio key cannot watch apps yet. Details: [docs/composio.md](docs/composio.md#app-events).
+A server with your own Composio project key cannot watch apps yet, so for "whenever X happens in an app" use a
+schedule that checks the app, or a webhook. Details: [docs/composio.md](docs/composio.md#app-events).
 
 DmzBot starts a webhook-only receiver on `127.0.0.1:8800` by default (or one port above `DMZ_PORT`).
 Set `DMZ_WEBHOOK_PORT` to choose another port. A webhook secret is shown once when the trigger is created
 or rotated. Bearer authentication is recommended so the secret stays out of request URLs and most access
 logs; a single capability URL remains available for senders that cannot configure headers. The receiver
 exposes only `/health` and secret `/hooks/...` endpoints; it never exposes the app's broader API.
-DmzBot must remain running to accept a delivery. For public internet delivery, proxy only this
-dedicated receiver through a hosted relay or a tool such as Tailscale Funnel.
+The server must be running to accept a delivery. For public internet delivery, proxy only this
+dedicated receiver through your own reverse proxy or tunnel.
 
 ## Status
 
 Early but real — the loop works end to end: message → agent → streamed reply → tools → approvals →
-computer use. macOS, Windows, and Ubuntu 24.04 x64 have released builds; Ubuntu remains a beta with the
-capability limits above. Rough edges to expect: hosted/mobile connectivity is still being built, and webhook
-triggers currently use the local receiver rather than an always-on hosted relay.
-Hosted voice needs an ElevenLabs, Fish Audio, or xAI key; built-in Mac and local Chatterbox voices need no cloud key. Take-turns calls and the composer mic listen on-device on macOS and through Fish Audio speech-to-text on Windows and Linux (the same Fish Audio key as voices). See [`docs/voice-mode.md`](docs/voice-mode.md) for the design and the known gaps.
+computer use. Rough edges to expect: webhook triggers use a receiver on the server rather than an
+always-on hosted relay. Hosted voice needs an ElevenLabs, Fish Audio, or xAI key; Chatterbox needs no cloud key. See [`docs/voice-mode.md`](docs/voice-mode.md) for the design and the known gaps.
 
 Contributions welcome — the driver SPI in [`server/contracts.ts`](server/contracts.ts) is deliberately
 small; adding a provider is one file in [`server/drivers/`](server/drivers/) plus a one-line registration.
@@ -368,65 +328,29 @@ see [Other model providers](apps/docs/content/docs/providers/model-providers.mdx
 ## Privacy
 
 This build sends nothing: it names no place to send usage data to. Settings → Privacy starts with **Off the grid** (off
-by default, or `DMZ_OFF_THE_GRID=1` on a server): on, DmzBot sends nothing about you or how you use it, in any build.
+by default, or `DMZ_OFF_THE_GRID=1`): on, DmzBot sends nothing about you or how you use it, in any build.
 Under it are two switches, both on by default. **Share usage data and fetch website icons** governs the requests for
 website icons the app does not ship; turning it off stops them and asks Gemini CLI, Qwen Code and Kimi CLI to turn off
-their own telemetry. **Daily check-in** is a switch that sends nothing in this build. On a server, `DMZ_TELEMETRY=0` or
+their own telemetry. **Daily check-in** is a switch that sends nothing in this build. `DMZ_TELEMETRY=0` or
 `DO_NOT_TRACK=1` turns the first off for every page, and `DMZ_DAILY_CHECKIN=0` the second.
 [`docs/analytics.md`](docs/analytics.md) says what each one controls and lists every host DmzBot contacts.
 
-## Run from a terminal or on a server
+## Run on a server
 
-DmzBot is not published on npm. Run the `dmzbot` command from a checkout of this
-repository, with Node 24 or newer and pnpm, as `pnpm dmz`:
+A company's DmzBot runs on a VM of its own, installed with `deploy/install.sh` (Docker Compose, with a Caddy
+edge for HTTPS) and updated with `deploy/update.sh`. The first owner is created inside the container:
 
 ```sh
-git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
-pnpm install --frozen-lockfile
-pnpm dmz
+docker compose exec dmz dmzbot owner create --email owner@example.com
 ```
 
-In the server image, the same command is `docker compose exec dmz dmzbot` (under
-Podman, `podman exec -it dmzbot dmzbot`). First launch guides you with
-arrow-key choices: choose AI access, sign in or paste a hidden API key, choose
-a model, and optionally connect a phone. Next time, the same command reuses your
-saved setup and opens DmzBot on this computer. Keep the terminal open; Ctrl-C stops
-the server, not your saved work. Use `--no-open` to skip opening the browser.
+- [Install for a company on a VM](docs/deploy-vps.md): the VM, the domain, the signed package, backups.
+- [Self-hosting the DmzBot server](docs/self-hosting.md): the server's configuration and the ways in.
+- [Run DmzBot from scripts and CI](docs/headless-cli.md): the `dmzbot` command for scripts, with a script token
+  from **Your account → Script tokens** (advanced mode) in `DMZBOT_TOKEN`.
 
-Phone access is optional and defaults to skipping. Choose an explicitly
-approved managed public HTTPS endpoint protected by pairing, an existing
-Tailscale connection, or your own HTTPS reverse proxy. Both native apps pair from
-this flow: the QR is an app link when you are connecting an Android phone, and the
-iOS app takes either that or the web link. A browser works on either phone. A phone
-cannot use a localhost link. `--local` ignores saved remote access for one launch;
-`--no-pair` suppresses phone prompts and invitations but does not disable a saved
-remote connection.
-
-The web UI can also be installed from Safari or Chrome as a standalone phone
-app. See [Install the phone web app](docs/phone-web-app.md) for Home Screen
-installation and pairing.
-
-Run `pnpm dmz setup` to reconfigure without resetting bots or conversations;
-the saved model default applies only to new bots. Native setup confirms provider
-sign-in; API setup asks before a potentially billable test message. API keys
-from `pnpm dmz setup` and the server are saved as plaintext, not encrypted,
-in private `config.json` (`0600` on Unix). The packaged desktop app keeps your
-AI provider and service keys encrypted through the operating system instead;
-its `config.json` still holds OpenCode provider keys, keys given to one engine,
-and MCP header values in plaintext (a key a bot set from a secret card is kept
-in the Vault, and `config.json` holds only a pointer to it).
-See the [short setup guide](docs/cli-onboarding.md) for account differences,
-phone choices, credential storage, and cancellation.
-
-For a server on a VPS or an always-on computer, run `pnpm dmz serve` from a
-checkout, or `docker compose exec dmz dmzbot serve` in the image, with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
-`--domain` for a certificate on your own domain, `--tailscale` for your
-tailnet, or `--lan` for this network only. Without a domain or a proxy of
-your own, the server stays on your local network. It prints one
-pairing link; paste it into the desktop app under **＋ → Connect to a
-server**. The short path for each install method (a checkout, Docker, Podman) is
-at the top of [docs/self-hosting.md](docs/self-hosting.md); a server from
-scratch is [docs/deploy-vps.md](docs/deploy-vps.md).
+For development, run `pnpm dev:server` with a temporary `DMZ_DATA_DIR` (see Quick start), and check a change
+against an isolated instance with `pnpm control:dmz` ([docs/verification/README.md](docs/verification/README.md)).
 
 ## License
 

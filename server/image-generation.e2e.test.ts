@@ -43,7 +43,7 @@ interface ImageFixture {
 
 async function withImageFixture(test: (f: ImageFixture) => Promise<void>) {
   // A fake image URL exported in the shell would configure Custom in every fixture.
-  const session = await launchVerificationServer({ ...process.env, DMZ_FAKE_IMAGE_API_URL: undefined }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env, DMZ_FAKE_IMAGE_API_URL: undefined }, undefined, undefined, undefined, { scripted: true });
   const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
     const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
     if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });

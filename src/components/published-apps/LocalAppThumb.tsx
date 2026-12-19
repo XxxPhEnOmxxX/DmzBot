@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { LocalApp } from "../../../shared/local-apps";
+import { APP_FRAME_SHELL_PATH, shellLoad, shellReport } from "../../../shared/app-frame/shell";
 import { fetchLocalAppDocument } from "@/lib/local-apps";
 import { cn } from "@/lib/cn";
 import type { Bot } from "@/state/store";
@@ -36,14 +37,16 @@ function savesData(): boolean {
  * A card's picture of the app: its own page drawn small, loaded only while the card is on screen. Until then, and
  * whenever it can't be shown (offline, saving data, a page that never loads), the app's mark.
  *
- * Security: the frame has the chat frame's sandbox and the document's own policy, takes no pointer or keyboard, and no
- * host answers it, so the page can't send a message, set context or call anything.
+ * Security: the frame is the chat's shell with its sandbox, the page keeps the document's own policy, it takes no pointer
+ * or keyboard, and no host answers the page, so it can't send a message, set context or call anything.
  */
 export function LocalAppThumb({ app, bot }: { app: LocalApp; bot?: Bot }) {
   const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
   const [onScreen, setOnScreen] = useState(false);
   const [scale, setScale] = useState(0.2);
   const [srcdoc, setSrcdoc] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [shown, setShown] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
   const allowed = !savesData();
@@ -58,7 +61,6 @@ export function LocalAppThumb({ app, bot }: { app: LocalApp; bot?: Bot }) {
     const watch = new IntersectionObserver((entries) => {
       const visible = entries.at(-1)?.isIntersecting === true;
       setOnScreen(visible);
-      if (!visible) setShown(false);
     }, { rootMargin: "300px" });
     watch.observe(element);
     return () => { size?.disconnect(); watch.disconnect(); };
@@ -72,6 +74,26 @@ export function LocalAppThumb({ app, bot }: { app: LocalApp; bot?: Bot }) {
   }, [onScreen, gaveUp, app]);
 
   const framed = onScreen && !gaveUp && srcdoc !== null;
+  // Listens before the shell can speak: it loads over the network, after this runs.
+  useLayoutEffect(() => {
+    if (!framed) return;
+    const onMessage = (event: MessageEvent) => {
+      const page = frame.current?.contentWindow;
+      if (!page || event.source !== page) return;
+      const shell = shellReport(event.data);
+      // An opaque origin cannot be named: "*" is the only target there is.
+      if (shell === "ready") page.postMessage(shellLoad(srcdoc, appThemeContext().theme), "*");
+      else if (shell === "loaded") setLoaded(true);
+      else if (shell === "blocked") setGaveUp(true);
+    };
+    window.addEventListener("message", onMessage);
+    return () => { window.removeEventListener("message", onMessage); setLoaded(false); setShown(false); };
+  }, [framed, srcdoc]);
+  useEffect(() => {
+    if (!loaded) return;
+    const timer = setTimeout(() => setShown(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [loaded]);
   useEffect(() => {
     if (!framed || shown) return;
     const timer = setTimeout(() => setGaveUp(true), LOAD_TIMEOUT_MS);
@@ -85,13 +107,15 @@ export function LocalAppThumb({ app, bot }: { app: LocalApp; bot?: Bot }) {
       </div>
       {framed && (
         <iframe
-          srcDoc={srcdoc}
+          // A shell takes one page: another document needs another frame.
+          key={srcdoc}
+          ref={frame}
+          src={APP_FRAME_SHELL_PATH}
           title=""
           aria-hidden="true"
           tabIndex={-1}
           sandbox={APP_FRAME_SANDBOX}
           referrerPolicy="no-referrer"
-          onLoad={() => setTimeout(() => setShown(true), SETTLE_MS)}
           style={{ width: PAGE_WIDTH, height: PAGE_HEIGHT, transform: `scale(${scale})`, transformOrigin: "0 0", colorScheme: appThemeContext().theme }}
           className={cn("pointer-events-none absolute left-0 top-0 select-none border-0 transition-opacity duration-200 motion-reduce:transition-none",
             shown ? "opacity-100" : "opacity-0")}

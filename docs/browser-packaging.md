@@ -192,7 +192,7 @@ that passes one; the bot opens the address first.
 
 My Chrome is the person's own browser and does not go through the gate; the
 server never treats a browser as its owner (see
-[self-hosting](self-hosting.md#a-browser-signs-in)).
+[self-hosting](self-hosting.md#using-it-from-a-browser-or-a-script)).
 
 ## Process hygiene
 

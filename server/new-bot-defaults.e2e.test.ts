@@ -6,7 +6,7 @@ import { personKeyOf } from "./person-key.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("applies independent creation templates through the real isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method, headers: { "content-type": "application/json" },

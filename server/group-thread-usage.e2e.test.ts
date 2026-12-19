@@ -5,7 +5,7 @@ import type { WireBot, WireGroup } from "../shared/wire.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("projects historical usage, clears it on thread switch, and refreshes after a real fixture turn", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { url, dataDir } = fixture.info;
   const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const post = async (path: string, body = {}) => {

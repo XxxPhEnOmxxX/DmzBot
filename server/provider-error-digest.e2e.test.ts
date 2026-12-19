@@ -29,7 +29,7 @@ it.each(REJECTIONS)("a provider HTTP $status ends the turn as failed, with the p
     upstream.closeAllConnections();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   };
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env).catch(async (error) => {
     await closeUpstream();
     throw error;
   });

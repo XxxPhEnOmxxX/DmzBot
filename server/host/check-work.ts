@@ -65,7 +65,7 @@ export interface CheckWorkDeps {
   saved: { read(): Array<Place & { answer: string }>; write(list: Array<Place & { answer: string }>): void };
   /** Where a bot's thread keeps files passed to it. */
   folder?(place: Place): string | null;
-  /** What rules a finished turn out. Security: a guest's, an outside sender's or an API caller's words must never drive
+  /** What rules a finished turn out. Security: an outside sender's or an API caller's words must never drive
    * a checker's turn at the checker's own level. */
   turn: {
     ownChat(botId: string, threadId: string): boolean;
@@ -74,7 +74,6 @@ export interface CheckWorkDeps {
     routine(threadId: string): boolean;
     awaitingTeammates(threadId: string): boolean;
     stopped(threadId: string, turnId: string): boolean;
-    guest(threadId: string): boolean;
     outside(threadId: string): boolean;
     asking(threadId: string): boolean;
   };
@@ -326,7 +325,7 @@ export function createCheckWork(deps: CheckWorkDeps) {
       if (!bot?.checkWork || typedTurns.get(threadId) !== true) return false;
       const t = deps.turn;
       if (!t.ownChat(bot.id, threadId) || t.internal(threadId) || t.unattended(bot.id, threadId) || t.routine(threadId) || t.awaitingTeammates(threadId)
-        || t.stopped(threadId, turnId) || t.guest(threadId) || t.outside(threadId) || t.asking(threadId)) return false;
+        || t.stopped(threadId, turnId) || t.outside(threadId) || t.asking(threadId)) return false;
       const messages = deps.messages(threadId);
       const first = messages.findIndex((message) => message.turnId === turnId);
       const request = (first < 0 ? messages : messages.slice(0, first)).findLast((message) => message.role === "user" && message.kind === "text");

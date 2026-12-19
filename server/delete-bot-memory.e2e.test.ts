@@ -6,7 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import type { WireBot } from "../shared/wire.ts";
 
 it("deletes the memory journal and memory index with the bot", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env });
   const api = async <T = unknown>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
     const response = await fixture.api!(method, path, body);

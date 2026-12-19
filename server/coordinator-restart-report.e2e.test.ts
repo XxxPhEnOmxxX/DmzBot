@@ -15,7 +15,7 @@ const CHILD_ID = "child-cut";
 const ROOT_ID = "root-cut";
 
 it("reports a twice-cut own thread when a restart opens the coordinator, without reading ownThreads too early", async () => {
-  const server = await launchRestartableServer({ serverMode: true });
+  const server = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${server.url}${path}`, {
       method,

@@ -12,8 +12,6 @@ export interface EnvironmentDescriptor {
   platform: ServerPlatform;
   version: string;
   capabilities: {
-    /** Pairing and sessions are available (this build). */
-    remoteSessions: true;
     /** Only while the maintainer flag `features.sharedComputers` is on; otherwise absent, like a build without the feature. */
     sharedComputers?: true;
     lendingDetails?: true;
@@ -60,31 +58,7 @@ export interface EnvironmentDescriptor {
     botLinkCommands?: 1;
     /** Who can update the server: the desktop app that runs it, or the operator. */
     selfUpdate: "desktop-managed" | "operator";
-    /** For an operator's server: how it was installed, so a client offers the update command that fits it. */
-    install?: ServerInstall;
     /** Whether /pair offers "sign in with your email" (an allow-list is set). */
     emailSignIn?: boolean;
-    /** GET /api/threads/:id/job answers, long-polled (the headless CLI needs it). */
-    jobs: true;
-    /** What DmzBot, the Chrome extension, may do here. Absent where it may do nothing. */
-    extension?: ExtensionCapabilities;
   };
-}
-
-export interface ExtensionCapabilities {
-  /** Browser link protocol versions: the extension connects only when its range overlaps. */
-  protocol: { min: number; max: number };
-  /** An older extension is told to update instead of connecting. */
-  minExtensionVersion: string;
-  /** Signing in through this desktop app (POST /api/auth/extension-login). Only where the desktop app runs the server. */
-  login: boolean;
-  /** Lending the person's Chrome to the bots here. Never on a team Cloud or a hosted workspace. */
-  link: boolean;
-  /** Signing in to this place by emailed code from the extension. */
-  emailApp: boolean;
-  /** Signing in to a hosted workspace from the extension. */
-  hostedApp: boolean;
-  /** This place trusts DmzBot's extension ID, so a code DmzBot redeems here is bound to its copy (its gate, its removal).
-   * The desktop asks for a Cloud's grant only where this is true. Absent from older places. */
-  bind?: boolean;
 }

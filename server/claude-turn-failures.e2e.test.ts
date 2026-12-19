@@ -21,7 +21,7 @@ const LIMIT_WITH_RESET = /This Claude account has reached its weekly limit, whic
  * names for it, most specific first; any other turn is a happy one. Every
  * turn dumps to <thread>-<bot>.json. */
 async function launch() {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(url + path, {

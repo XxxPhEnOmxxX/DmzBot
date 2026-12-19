@@ -40,7 +40,7 @@ beforeAll(async () => {
   work = mkdtempSync(join(tmpdir(), "dmz-share-e2e-"));
   calls = join(work, "calls.json");
   toolCalls([]);
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, undefined, undefined, undefined, undefined, []);
   console.log(JSON.stringify({ fixture: fixture.info }));
   api = async (method, path, body) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, {
