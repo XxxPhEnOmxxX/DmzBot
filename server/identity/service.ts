@@ -194,7 +194,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
       }
       if (method === "GET" && isProxied(req)) {
         if (path === "/.well-known/dmzbot/environment") {
-          json(res, 200, { environmentId, label: serverName(), capabilities: { remoteSessions: true, identity: true } });
+          json(res, 200, { environmentId, label: serverName(), capabilities: { identity: true } });
           return true;
         }
       }

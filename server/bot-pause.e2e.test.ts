@@ -19,7 +19,7 @@ const send = (bot: { id: string; activeTaskId: string }, text: string) => call("
 const busy = async (botId: string) => ((await ok("GET", "/api/bots")).bots as Array<{ id: string; tasks?: Array<{ busy?: boolean }> }>)
   .find((bot) => bot.id === botId)?.tasks?.some((task) => task.busy) === true;
 
-beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }); }, 120_000);
+beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []); }, 120_000);
 afterAll(async () => { await fixture?.close(); });
 
 it("pausing a bot stops its running work and refuses new work until it is resumed", async () => {

@@ -3,7 +3,7 @@
 // and never a Cloud, a team's Cloud or a hosted workspace.
 import { nameFromEmail } from "../shared/bot-owner.ts";
 import type { OwnServer } from "./person-key.ts";
-import type { RequestAuth } from "./request-auth.ts";
+import { may, type RequestAuth } from "./request-auth.ts";
 import type { SessionRecord } from "./identity/session-record.ts";
 
 export interface OwnServerFacts {
@@ -24,20 +24,18 @@ export function oneOwner(facts: OwnServerFacts): boolean {
   return facts.admins.length === 0 || (facts.admins.length === 1 && !facts.admins[0]!.startsWith("@"));
 }
 
-/** The request is that one person's own: an admin session, by the one admin's address when the sign-in list names one. A
- * paired device carries no address; only an admin pairs one, so it is theirs. */
+/** The request is that one person's own: a session that manages the server, by the one admin's address when the sign-in
+ * list names one. */
 export function ownServerOwner(facts: OwnServerFacts, auth: RequestAuth): boolean {
-  if (!oneOwner(facts) || auth.kind !== "session" || !auth.scopes.includes("admin")) return false;
+  if (!oneOwner(facts) || auth.kind !== "session" || !may(auth, "server.manage")) return false;
   const email = auth.session.email?.trim().toLowerCase();
   return !email || facts.admins.length === 0 || facts.admins[0] === email;
 }
 
-/** A device without an address is the one admin's only with full access (only an admin pairs one); a device that may only
- * chat, or a script token, may be anyone's. */
-export function selfHostedPersonName(session: Pick<SessionRecord, "email" | "label" | "scopes" | "token">, admins: readonly string[], profile?: { name?: string; email?: string }): string {
+/** The profile's name for the profile's own address, and for the one admin's; anyone else by their address. */
+export function selfHostedPersonName(session: Pick<SessionRecord, "email" | "label">, admins: readonly string[], profile?: { name?: string; email?: string }): string {
   const email = session.email?.trim().toLowerCase();
-  const soleAdmin = oneOwner({ managed: false, shared: false, admins });
-  const theirs = email ? email === profile?.email?.trim().toLowerCase() || (soleAdmin && admins[0] === email) : soleAdmin && !session.token && session.scopes.includes("admin");
+  const theirs = Boolean(email) && (email === profile?.email?.trim().toLowerCase() || (oneOwner({ managed: false, shared: false, admins }) && admins[0] === email));
   return (theirs && profile?.name?.trim()) || (email ? nameFromEmail(email) : session.label.trim());
 }
 

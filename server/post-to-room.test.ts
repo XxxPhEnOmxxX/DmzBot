@@ -27,8 +27,7 @@ beforeAll(async () => {
         environment: { FAKE_CLAUDE_DUMP: mentionerDump, FAKE_CLAUDE_REPLIES: JSON.stringify([`@${OUTSIDE_BOT} what do you think?`]) },
         config: { cli: config.instances.claude.config.cli },
       };
-    },
-    { serverMode: true },
+    }
   );
 }, 90_000);
 afterAll(async () => { await fixture?.close(); });

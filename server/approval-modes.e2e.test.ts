@@ -79,7 +79,7 @@ describe("approval levels in server mode", () => {
   const clearAgyRecords = () => writeFileSync(agyRpc(), "[]");
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     ({ dataDir, url } = fixture.info);
     // Restarted with the engines below and the key the test capability needs.
     await waitForExit(fixture.child, { signal: "SIGTERM" });
@@ -109,7 +109,7 @@ describe("approval levels in server mode", () => {
     const log = openSync(fixture.info.logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", here("./index.ts")], {
       cwd: here(".."),
-      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY },
+      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY },
       stdio: ["ignore", log, log],
     });
     closeSync(log);

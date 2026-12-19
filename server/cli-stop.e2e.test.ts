@@ -13,7 +13,7 @@ describe.skipIf(process.platform === "win32")("Stop through the isolated server"
   // Stop interrupts Claude Code's turn and keeps its process for the next message; a CLI that does not end the turn
   // within INTERRUPT_SETTLE_MS is stopped, with every process it started.
   it.each([false, true])("ends the turn on Stop, keeping the process unless it ignores the interrupt (ignores: %s)", async (ignoresInterrupt) => {
-    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     const evidence: unknown[] = [{ fixture: fixture.info, ignoresInterrupt }];
     const pids: number[] = [];
     const control = async (args: string[]) => {

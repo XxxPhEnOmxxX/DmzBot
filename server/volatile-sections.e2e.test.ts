@@ -16,7 +16,7 @@ it("sends a warm Claude process only the changed volatile sections, keeps dmzbot
   const scratch = mkdtempSync(join(tmpdir(), "dmz-volatile-e2e-"));
   const prompts = join(scratch, "claude-prompts.jsonl");
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "model-call", FAKE_CLAUDE_PROMPTS: prompts },
-    undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    undefined, undefined, undefined, undefined, []);
   const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env });
   try {
     const { bots } = (await fixture.api!("GET", "/api/bots")).body as { bots: WireBot[] };

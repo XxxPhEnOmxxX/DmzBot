@@ -18,7 +18,7 @@ it("tells exact headroom in the owner's private turn, only how full the cap is i
   const gate = join(folder, "finish");
   let fixture: VerificationServer | undefined;
   try {
-    fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, []);
     const { info: { url, dataDir }, fixtureDumpPath } = fixture;
     const env = fixture.auth!.env;
     const request = (path: string, init: RequestInit = {}, as: FixtureCaller = fixture!.auth!) =>

@@ -43,7 +43,7 @@ it("lists an OpenAI-compatible server with its provider's mark, and a stored ico
   const port = await freePortBlock([0, 1]);
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-    cwd: ROOT, env: verificationServerEnvironment(process.env, home, port, { serverMode: true }), stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: verificationServerEnvironment(process.env, home, port), stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
   let output = "";

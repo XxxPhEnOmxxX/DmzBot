@@ -9,7 +9,7 @@ import { launchRestartableServer } from "./testing/restartable-server.ts";
 
 it.each([false, true])("replays a retained rename at server boot with the library flag %s", async (enabled) => {
   // The owner, seeded at the first start, signs every call; identity.db keeps that session across the restarts below.
-  const fixture = await launchRestartableServer({ serverMode: true });
+  const fixture = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixture.api!(method, path, body);
     expect(response.status >= 200 && response.status < 300, `${method} ${path} ${JSON.stringify(response.body)}`).toBe(true);

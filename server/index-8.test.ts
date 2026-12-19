@@ -7,7 +7,7 @@ import { DEFAULT_MASCOT_BODY } from "../shared/bot-body.ts";
 import { api, boatRouteCalls, drainSharedServer, events, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, serverFetch, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("refuses to interrupt a conversation after its active task changed", async () => {

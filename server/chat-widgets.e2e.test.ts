@@ -13,7 +13,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 it("shows, replaces and answers a widget on a bot's own conversation, once per press", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-chat-widgets-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, []);
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
     const init = {
@@ -160,7 +160,7 @@ it("shows, replaces and answers a widget on a bot's own conversation, once per p
 it("queues a widget press as its own turn while the bot is busy, with its full payload", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-widget-press-own-turn-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, []);
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
     const init = {
       method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },

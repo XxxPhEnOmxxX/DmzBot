@@ -9,7 +9,7 @@ import { fixtureApi, mountPreview, parkUntilSignal, type MountedPreview } from "
 import { waitForExit } from "../server/testing/cleanup.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 let ui: MountedPreview | undefined;
 const evidence: unknown[] = [];
 const api = fixtureApi(fixture, {

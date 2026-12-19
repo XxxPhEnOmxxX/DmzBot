@@ -54,7 +54,7 @@ describe("a person's picture on a server", () => {
   });
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env);
     [ana, bia, admin] = seedIdentity({ dataDir: fixture.info.dataDir, people: [
       { permissions: [], profileName: "Picture Ana", email: "picture-ana@example.test" },
       { permissions: [], profileName: "Picture Bia", email: "picture-bia@example.test" },

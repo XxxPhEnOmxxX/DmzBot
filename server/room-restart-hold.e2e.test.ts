@@ -7,7 +7,7 @@ import { RESTARTING_REFUSAL } from "./restart-hold.ts";
 let fixture: VerificationServer;
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(process.env);
 }, 90_000);
 afterAll(async () => {
   await fixture?.close();

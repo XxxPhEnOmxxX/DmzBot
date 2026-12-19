@@ -55,7 +55,7 @@ describe("waits set by work a bot handed on", () => {
 
   beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-handed-waits-"));
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env);
     source = (await control(["new-bot", "--name", "Wait owner"]) as any).bot;
     peer = (await control(["new-bot", "--name", "Wait peer"]) as any).bot;
     const wrapper = join(fixture.info.dataDir, "handed-gated.mjs");

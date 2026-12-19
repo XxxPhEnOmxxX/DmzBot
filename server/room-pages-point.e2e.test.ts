@@ -9,7 +9,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
 }, 90_000);
 afterAll(async () => {
   await fixture?.close();

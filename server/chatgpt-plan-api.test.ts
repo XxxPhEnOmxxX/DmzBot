@@ -46,7 +46,7 @@ function expectSignedOut(instance: Record<string, any>) {
   expect(JSON.stringify(instance)).not.toMatch(/access_token|refresh_token|id_token|code_verifier|credentials\.json/);
 }
 
-async function boot({ serverMode }: { serverMode: boolean }) {
+async function boot() {
   owner = undefined;
   home = mkdtempSync(join(tmpdir(), "dmz-chatgpt-api-"));
   mkdirSync(join(home, "tmp"));
@@ -61,7 +61,7 @@ async function boot({ serverMode }: { serverMode: boolean }) {
   const log = openSync(logPath, "a", 0o600);
   try {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-      cwd: ROOT, env: verificationServerEnvironment({}, home, port, { serverMode }), stdio: ["ignore", log, log],
+      cwd: ROOT, env: verificationServerEnvironment({}, home, port), stdio: ["ignore", log, log],
     });
   } finally { closeSync(log); }
   await vi.waitFor(async () => {
@@ -70,7 +70,7 @@ async function boot({ serverMode }: { serverMode: boolean }) {
     expect(health.status).toBe(200);
     expect((await health.json() as { pid: number }).pid).toBe(child!.pid);
   }, { timeout: 20_000, interval: 100 });
-  if (serverMode) owner = seedOwner(home, base);
+  owner = seedOwner(home, base);
 }
 
 async function stop() {
@@ -83,7 +83,7 @@ async function stop() {
 }
 
 describe("ChatGPT plan accounts over isolated HTTP", () => {
-  beforeAll(() => boot({ serverMode: true }), 30_000);
+  beforeAll(boot, 30_000);
   afterAll(stop);
 
   it("starts signed out with an empty live catalog and rejects invalid account names without saving", async () => {

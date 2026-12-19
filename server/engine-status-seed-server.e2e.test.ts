@@ -15,7 +15,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 // The start the retired local-mode engine-status-seed test checked, on a server, where the list also holds engines no run has read yet
 // (the ChatGPT plan account shares the Codex CLI that is stuck): they answer as still being checked.
 it("answers the engine list on a server while a CLI's start-up probe is stuck, and completes it when the probe ends", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const owner = (fixture as unknown as { auth: { cookie: string } }).auth;
   const release = join(fixture.info.dataDir, "release-codex-probe");
   let child: ChildProcess | undefined;
@@ -46,7 +46,7 @@ if (process.argv[2] === "--version") {
 
     const port = await freePortBlock([0, 1]);
     const url = `http://127.0.0.1:${port}`;
-    const env = verificationServerEnvironment(process.env, dataDir, port, { serverMode: true });
+    const env = verificationServerEnvironment(process.env, dataDir, port);
     const log = openSync(logPath, "a");
     child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     closeSync(log);

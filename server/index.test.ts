@@ -15,7 +15,7 @@ import { fixtureApi, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 describe("harness HTTP API", () => {
   // The starter bot keeps its Chief role here until the team-goal lead test below moves it (see useIndexServer).
-  useIndexServer({ starterChief: true, serverMode: true });
+  useIndexServer({ starterChief: true });
   afterEach(drainSharedServer);
 
   it("restores a live unanswered provider question after a server restart", async () => {
@@ -73,7 +73,7 @@ describe("harness HTTP API", () => {
 
     try {
       let server = startServer();
-      await waitForIsolatedServer(server.child, isolatedPort, server.stderr, { serverMode: true });
+      await waitForIsolatedServer(server.child, isolatedPort, server.stderr);
       const created = await isolatedApi("POST", "/api/bots", {
         name: "Restart question holder",
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -138,7 +138,7 @@ describe("harness HTTP API", () => {
       questionSocket = undefined;
 
       server = startServer();
-      await waitForIsolatedServer(server.child, isolatedPort, server.stderr, { serverMode: true });
+      await waitForIsolatedServer(server.child, isolatedPort, server.stderr);
       const restored = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .find((message: { id: string }) => message.id === cardId)?.card;
       expect(restored).toMatchObject({ requestType: "question", requestId });

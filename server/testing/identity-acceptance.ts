@@ -30,7 +30,7 @@ async function main(): Promise<number> {
   const mailbox = await startMailbox();
   const port = await freePortBlock([0, 1]);
   const env = {
-    ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }),
+    ...verificationServerEnvironment(process.env, dataDir, port),
     DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_SERVER_NAME: "MegaDmz",
     DMZ_SIGNIN_SMTP_URL: mailbox.url, DMZ_SIGNIN_SMTP_FROM: "MegaDmz <noreply@example.test>",
   };

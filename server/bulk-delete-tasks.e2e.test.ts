@@ -49,7 +49,7 @@ posixOnly("bulk delete tasks e2e", () => {
           config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
         },
       };
-    }, { serverMode: true });
+    });
   }, 120_000);
 
   afterAll(async () => {

@@ -13,7 +13,7 @@ const told = (turn: any): string => {
 const count = (text: string, part: string): number => Math.max(text.split(part).length, text.split(JSON.stringify(part).slice(1, -1)).length) - 1;
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
   const sectionBot = async (name: string, section: string): Promise<any> => {
     const made = await session.api!("POST", "/api/bots", { name, section });
@@ -115,7 +115,7 @@ it("refuses a file outside the sender's folders, an unsupported type and too man
 }), 60_000);
 
 it("passes a room handoff image as native input only to an image-capable agent", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, ["customAcp"], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, ["customAcp"]);
   // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
   const sectionBot = async (name: string, section: string): Promise<any> => {
     const made = await session.api!("POST", "/api/bots", { name, section });

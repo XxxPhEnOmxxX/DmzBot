@@ -9,12 +9,12 @@ import { buildZip } from "./testing/zip-fixture.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("imports an XMind attachment over HTTP when disk reads return partial metadata", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { dataDir, logPath, url } = fixture.info;
   let server = fixture.child;
   try {
     await waitForExit(server, { signal: "SIGTERM" });
-    const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true });
+    const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
     const args = verificationServerArgs(env);
     const log = openSync(logPath, "a", 0o600);
     try {

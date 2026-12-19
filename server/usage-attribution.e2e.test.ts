@@ -85,7 +85,7 @@ posixOnly("usage attribution e2e", () => {
           config: { cli: FAKE_CODEX },
         },
       });
-    }, { serverMode: true });
+    });
     member = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "member", name: "Ada Member", email: "ada@acme.test" });
     owner = { kind: "user", email: "owner@acme.test", label: "owner@acme.test" };
     person = { kind: "user", email: "ada@acme.test", label: "Ada Member" };

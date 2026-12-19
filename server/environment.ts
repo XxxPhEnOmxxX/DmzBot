@@ -17,7 +17,6 @@ import { dirname, join } from "node:path";
 import { cliPrefix } from "./cli-invocation.ts";
 import type { EnvironmentDescriptor, ServerInstall } from "../packages/phone-protocol/src/environment.ts";
 import { SERVER_ROOT } from "./proxy-paths.ts";
-import { EXTENSION_PROTOCOL, MIN_EXTENSION_VERSION } from "../shared/dmzbot-protocol.ts";
 
 export type { EnvironmentDescriptor, ServerInstall };
 
@@ -127,34 +126,19 @@ export function serverInstall(env: NodeJS.ProcessEnv = process.env, script = pro
  * /api/auth/session answer, never in the description anyone may read before pairing. */
 export const OWNER_LENDING = Object.freeze({ sharedComputers: true, lendingDetails: true, commandTimeouts: true, longCommands: true, fileEdits: true, lentMcp: true, mcpCaller: true } as const);
 
-export function environmentDescriptor(input: { environmentId: string; emailSignIn?: boolean; sharedComputers?: boolean; emailApp?: boolean; hostedApp?: boolean;
-  /** DmzBot's browser link opens here: a place that lends the person's Chrome, never a hosted workspace. */
-  link?: boolean;
-  /** This place trusts some extension ID: a code DmzBot redeems here is bound to its copy. */
-  extensionTrusted?: boolean }): EnvironmentDescriptor {
+export function environmentDescriptor(input: { environmentId: string; emailSignIn?: boolean; sharedComputers?: boolean }): EnvironmentDescriptor {
   return {
     environmentId: input.environmentId,
     label: process.env.DMZ_ENVIRONMENT_LABEL?.trim() || process.env.DMZ_SERVER_NAME?.trim() || hostname(),
     platform: process.platform,
     version: serverVersion(),
     capabilities: {
-      remoteSessions: true,
       // Never advertise a protocol this server would refuse.
       // lendingDetails: a lent computer may say its platform, and this server remembers what was lent to it.
       ...(input.sharedComputers === true ? { sharedComputers: true as const, lendingDetails: true as const, commandTimeouts: true as const, longCommands: true as const, fileEdits: true as const } : {}),
       ...(input.sharedComputers === true ? { lentMcp: true as const, mcpCaller: true as const } : {}),
       selfUpdate: "operator",
-      install: serverInstall(),
       emailSignIn: input.emailSignIn === true,
-      jobs: true,
-      // Never advertised where no extension is trusted: DMZ_EXTENSION_IDS unset trusts none.
-      ...(input.extensionTrusted === true || input.emailApp === true || input.hostedApp === true || input.link === true ? {
-        extension: {
-          protocol: { ...EXTENSION_PROTOCOL }, minExtensionVersion: MIN_EXTENSION_VERSION,
-          login: false, link: input.link === true && input.hostedApp !== true,
-          emailApp: input.emailApp === true, hostedApp: input.hostedApp === true, bind: input.extensionTrusted === true,
-        },
-      } : {}),
     },
   };
 }

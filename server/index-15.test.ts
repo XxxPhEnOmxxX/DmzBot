@@ -7,7 +7,7 @@ import { SIGN_IN_PROMPT } from "./system-prompt.ts";
 import { api, BASE, delayedJsonBody, fakeClaudeDump, home, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("bot memory API", () => {
-  useIndexServer({ serverMode: true });
+  useIndexServer();
   const workspaceOf = (botId: string) => join(home, ".dmzbot", "workspaces", botId);
 
   it("lets a bot attach a file it made, and serves it only through that message", async () => {

@@ -74,7 +74,7 @@ async function withQuotaFixture(
     return answer;
   };
   try {
-    const env = { ...verificationServerEnvironment({}, dataDir, port, { serverMode: true }), ...options.env };
+    const env = { ...verificationServerEnvironment({}, dataDir, port), ...options.env };
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, verificationServerArgs(env), {
       cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],

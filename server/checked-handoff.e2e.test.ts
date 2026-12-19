@@ -21,7 +21,7 @@ const told = (turn: any): string => {
 };
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, []);
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, options: RequestInit = {}) => asOwner(session, path, options);
   try {
@@ -97,7 +97,7 @@ it("refuses a report-back thread brief longer than a hand-off carries instead of
 
 it("says which other provider's AI a checker would start on only when asked: null with one provider, the other with two", async () => {
   for (const extra of [[], ["codex"]] as const) {
-    const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [...extra], undefined, undefined, undefined, { serverMode: true });
+    const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [...extra]);
     const api = (path: string) => asOwner(session, path);
     try {
       const plain = await api("/api/bot-defaults");

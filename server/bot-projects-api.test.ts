@@ -26,7 +26,7 @@ describe("organizational folders through an isolated HTTP fixture", () => {
   const persistedBot = (botId: string) => JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8")).find((bot: any) => bot.id === botId);
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     const wrapper = join(fixture.info.dataDir, "project-fixture.mjs");
     writeFileSync(wrapper, [
       "#!/usr/bin/env node",

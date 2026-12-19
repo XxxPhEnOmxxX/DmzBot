@@ -36,11 +36,8 @@ class Fixture {
   extraConfig: Record<string, unknown> = {};
   owner: ReturnType<typeof seedOwner> | null = null;
   readonly role: Role;
-  /** On the computer (local mode), for what a server does not have: the built-in browser (agent-browser, off in server mode: server/browser/config.ts:148). */
-  readonly local: boolean;
-  constructor(role: Role, mode: { serverMode: boolean } = { serverMode: true }) {
+  constructor(role: Role) {
     this.role = role;
-    this.local = !mode.serverMode;
     mkdirSync(this.dataDir, { recursive: true });
     mkdirSync(this.gates, { recursive: true });
   }
@@ -120,7 +117,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     };
     this.child = spawn(process.execPath, ["--import", prelude, join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
-      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH, HOME: this.home, USERPROFILE: this.home, DMZ_DATA_DIR: this.dataDir, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), ...(this.local ? {} : serverModeEnvironment(process.env)), ...roleEnv, ...this.extraEnv },
+      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH, HOME: this.home, USERPROFILE: this.home, DMZ_DATA_DIR: this.dataDir, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), ...serverModeEnvironment(process.env), ...roleEnv, ...this.extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
     this.child.stdout?.on("data", (chunk) => { this.log += chunk; });
@@ -129,7 +126,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
       if (this.child!.exitCode !== null) throw new Error(`the server exited:\n${this.log}`);
       return fetch(`${this.base}/api/health`).then((r) => r.ok).catch(() => false);
     }, { timeout: 30_000, interval: 100 }).toBe(true);
-    if (!this.local) this.owner = seedOwner(this.dataDir, this.base);
+    this.owner = seedOwner(this.dataDir, this.base);
   }
   release() {
     writeFileSync(join(this.gates, "release"), "finish");

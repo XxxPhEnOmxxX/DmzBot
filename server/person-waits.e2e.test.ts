@@ -14,7 +14,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 const ASK = { tool: "request_credential", arguments: { label: "Mailbox password", reason: "To read the mail.", delivery: "ref" } };
 
 async function scenario(test: (f: Awaited<ReturnType<typeof fixture>>) => Promise<void>): Promise<void> {
-  const server = await launchRestartableServer({ scripted: true, serverMode: true });
+  const server = await launchRestartableServer({ scripted: true });
   try {
     await test(await fixture(server));
   } finally {

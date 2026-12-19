@@ -228,7 +228,7 @@ describe("the bot-memory module through the route table", () => {
 describe("the bot-memory family on a server", () => {
   let fixture: VerificationServer;
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env);
   });
   afterAll(async () => {
     await fixture?.close();

@@ -20,7 +20,7 @@ describe("spend cap inside a team goal run", () => {
       FAKE_CLAUDE_REPLIES: JSON.stringify([
         'The plan is ready.\n<dmzbot-goal>{"status":"continue","next":"Worker","instruction":"Do the thing","detail":"Plan ready"}</dmzbot-goal>',
       ]),
-    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    }, undefined, undefined, undefined, undefined, []);
   }, 60_000);
 
   afterEach(async () => {
@@ -96,7 +96,7 @@ describe("spend cap inside a one-on-one goal", () => {
       FAKE_CLAUDE_REPLIES: JSON.stringify([
         'Half done.\n<dmzbot-goal>{"status":"continue","next":"Solo","instruction":"Finish the thing","detail":"Half done"}</dmzbot-goal>',
       ]),
-    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    }, undefined, undefined, undefined, undefined, []);
   }, 60_000);
 
   afterEach(async () => {

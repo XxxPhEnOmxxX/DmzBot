@@ -5,7 +5,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("gives an engine that takes MCP servers by URL DmzBot's own tools as endpoints, no proxy process each, every one listed and callable", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["customAcp", "omp"], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["customAcp", "omp"]);
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const api = async (method: string, path: string, body?: unknown) => {

@@ -22,7 +22,7 @@ function claudeFolderOf(dataDir: string, cursor: string): string {
 it.skipIf(process.platform === "win32")("a conversation whose ended engine sessions were pruned still resumes the session it is on", async () => {
   // The fake CLI keeps projects/<folder>/<session>.jsonl as Claude Code does and refuses --resume without it; each turn's
   // engine exits once it answers, so the next turn relaunches with --resume.
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" });
   try {
     const dataDir = fixture.info.dataDir;
     let claude = join(dataDir, ".claude");
@@ -83,7 +83,7 @@ it.skipIf(process.platform === "win32")("a conversation whose ended engine sessi
 }, 120_000);
 
 it.skipIf(process.platform === "win32")("a conversation whose session Claude Code's own 30-day sweep removed goes on from its chat, and says so", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" });
   try {
     const dataDir = fixture.info.dataDir;
     let claude = join(dataDir, ".claude");

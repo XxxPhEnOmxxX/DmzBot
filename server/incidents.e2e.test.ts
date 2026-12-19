@@ -18,7 +18,7 @@ async function verbs(session: Pick<Awaited<ReturnType<typeof launchVerificationS
 }
 
 async function launch(boat?: string, env: NodeJS.ProcessEnv = {}) {
-  const fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, undefined, [], boat, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, undefined, [], boat);
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, token?: string, expectedStatus = 200) => {
     const response = await fixtureFetch(url + path, {
