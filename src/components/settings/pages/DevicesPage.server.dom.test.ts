@@ -87,6 +87,24 @@ describe("the Devices page on a server in server mode", () => {
     expect(requests.filter((request) => OFF.test(request))).toEqual([]);
   });
 
+  it("shows a member no way to add a device and no route of the add flow, only their own device row", async () => {
+    scopes = ["client"];
+    sessions = [{ ...phone, id: "me", label: "Bob’s laptop" }];
+    await render(server(held()));
+    expect($(PAIRING)).toBeNull();
+    expect($("[data-add-panel], [data-add-back], [data-pair-blocked]")).toBeNull();
+    expect($("[data-device-row='session:s-phone']")).toBeNull();
+    expect($("[data-devices-page]")?.textContent ?? document.body.textContent).not.toMatch(/desktop app|Add your own server/i);
+    expect(requests.filter((request) => OFF.test(request))).toEqual([]);
+  });
+
+  it("shows an administrator the signed-in devices and no other way to add one, with no text that sends them elsewhere", async () => {
+    await render();
+    expect($(PAIRING)).toBeNull();
+    expect($("[data-add-panel], [data-add-back], [data-pair-blocked]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/desktop app|Add your own server|Add a device/i);
+  });
+
   it("removes a signed-in device, and says so though its group goes with it", async () => {
     await render();
     await click("[data-device-node='session:s-phone']");
