@@ -1,7 +1,7 @@
 // The Grok Bot move (the first-run popup, the import in Settings → Import & export, the "DmzBot MCP" connector and its
 // routes) was retired in 2026-12-15-14 (docs/changes/decisions.md#grok-bot-sai). Only the record of what was done may
 // still name it: docs/, .superpowers/ and the release notes. What stays on purpose is named nowhere here: the backup rule
-// for an old grok-connector-key, and the popup's id kept as retired in electron/desktop-prefs.mjs.
+// for an old grok-connector-key.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -13,9 +13,6 @@ const HISTORY = ["docs/", ".superpowers/", "announcements/releases.json"];
 const LEFT_ON_PURPOSE: Record<string, readonly string[]> = {
   "src/components/settings/settings-index.test.ts": ["dmzbot-mcp"],
   "src/lib/notices.test.ts": ["grok-move-2026-11"],
-  // The retired id stays accepted from an older page, and the test of that list says so.
-  "electron/desktop-prefs.mjs": ["grok-move-2026-11"],
-  "electron/desktop-prefs.node-test.mjs": ["grok-move-2026-11"],
   // A folder name in a test of a bot's own folder, nothing of the move's.
   "server/bot-box/turn-bot-folder.test.ts": ["grok-import"],
 };
@@ -39,7 +36,7 @@ const naming = (where: (file: string) => boolean, names: readonly string[]): str
 describe("the retired Grok Bot move", () => {
   it("is gone from the interface: no popup, no import, no DmzBot MCP, no texts", () => {
     const left = files().filter((file) => /^src\/components\/(GrokMovePopup|GrokMoveDialog|GrokConnector|GrokBotMark)\.|^src\/lib\/grok-move\./.test(file));
-    const interfaceFile = (file: string) => file.startsWith("src/") || file.startsWith("scripts/testing/") || file.startsWith("electron/clean-workspace");
+    const interfaceFile = (file: string) => file.startsWith("src/") || file.startsWith("scripts/testing/");
     expect([...left, ...naming(interfaceFile, ["GrokMovePopup", "GrokMoveDialog", "GrokConnector", "GrokBotMark", "lib/grok-move",
       "GROK_MOVE_NOTICE", "GROK_MOVE_POPUP", "grokMove.", "settings.import.grok", "grok_move_popup", "dmzbot-mcp"])]).toEqual([]);
   });
@@ -52,7 +49,7 @@ describe("the retired Grok Bot move", () => {
   });
 
   it("is gone from the desktop and the measuring scripts: the installer asks for nothing for it, its id stays only where it is retired", () => {
-    expect([...naming(() => true, ["grok-move-2026-11"]), ...naming((file) => file === "electron-builder.yml", ["Grok Bot"])]).toEqual([]);
+    expect([...naming(() => true, ["grok-move-2026-11"])]).toEqual([]);
   });
 
   it("is gone from the documentation site: no page for it, and no page links to it or names Grok Bot", () => {

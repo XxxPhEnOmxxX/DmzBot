@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
@@ -23,7 +22,39 @@ const NOT_A_PERSONS_KEY: Record<string, string> = {
   DMZ_BOAT_API: "the Boat address, not a credential",
 };
 
-const electron = (file: string) => readFileSync(new URL(`../../../electron/${file}`, import.meta.url), "utf8");
+// The keys kept outside config.json (name, env), as the desktop's credential table listed them before the desktop app went away (2026-12-14-26, passo 6).
+const STORED_KEYS: [name: string, env: string][] = [
+  ["openaiApiKey", "DMZ_OPENAI_API_KEY"],
+  ["anthropicApiKey", "DMZ_ANTHROPIC_API_KEY"],
+  ["openrouterApiKey", "DMZ_OPENROUTER_API_KEY"],
+  ["mistralApiKey", "MISTRAL_API_KEY"],
+  ["minimaxApiKey", "DMZ_MINIMAX_API_KEY"],
+  ["cerebrasApiKey", "CEREBRAS_API_KEY"],
+  ["groqApiKey", "DMZ_GROQ_API_KEY"],
+  ["greenferenceApiKey", "DMZ_GREENFERENCE_API_KEY"],
+  ["modelgoApiKey", "DMZ_MODELGO_API_KEY"],
+  ["metaApiKey", "DMZ_META_API_KEY"],
+  ["deepseekApiKey", "DMZ_DEEPSEEK_API_KEY"],
+  ["openaiCompatApiKey", "OPENAI_COMPAT_API_KEY"],
+  ["xaiApiKey", "XAI_API_KEY"],
+  ["boxToken", "BOX_TOKEN"],
+  ["ttsKey", "DMZ_TTS_KEY"],
+  ["fishAudioKey", "DMZ_FISH_AUDIO_API_KEY"],
+  ["geminiTtsKey", "DMZ_GEMINI_API_KEY"],
+  ["cartesiaTtsKey", "DMZ_CARTESIA_API_KEY"],
+  ["jevApiKey", "DMZ_JEV_API_KEY"],
+  ["openrouterDeciderKey", "DMZ_OPENROUTER_DECIDER_KEY"],
+  ["workersAiToken", "DMZ_WORKERS_AI_TOKEN"],
+  ["customDeciderKey", "DMZ_CUSTOM_DECIDER_KEY"],
+  ["openaiImageApiKey", "DMZ_OPENAI_IMAGE_KEY"],
+  ["customImageApiKey", "DMZ_CUSTOM_IMAGE_KEY"],
+  ["geminiImageApiKey", "DMZ_GEMINI_IMAGE_KEY"],
+  ["openaiLiveKey", "DMZ_OPENAI_LIVE_KEY"],
+  ["tregApiKey", "DMZ_TREG_KEY"],
+  ["postizApiKey", "DMZ_POSTIZ_API_KEY"],
+  ["opencodeGoApiKey", "OPENCODE_API_KEY"],
+];
+const SAVED_ONLY_THROUGH_CONFIG_PATCH = ["composioApiKey"];
 
 beforeEach(() => setLocale("en"));
 
@@ -38,9 +69,9 @@ describe("every credential has one home on the keys page", () => {
     expect(new Set(KEY_CATALOG.map((entry) => entry.id)).size).toBe(KEY_CATALOG.length);
   });
 
-  it("covers every key the desktop keeps in its encrypted store, saving the ones with a row through that store", () => {
-    const stored = [...electron("workspace-credentials.mjs").matchAll(/name: "(\w+)", env: "(\w+)"/g)].map(([, name, env]) => ({ name: name!, env: env! }));
-    const patched = [...electron("credential-patch.mjs").matchAll(/^ {2}(\w+): \(value\) =>/gm)].map(([, name]) => name!);
+  it("covers every key kept outside config.json, saving the ones with a row through the same slot", () => {
+    const stored = STORED_KEYS.map(([name, env]) => ({ name, env }));
+    const patched = [...STORED_KEYS.map(([name]) => name), ...SAVED_ONLY_THROUGH_CONFIG_PATCH];
     expect(stored.length).toBeGreaterThan(10);
     for (const { name, env } of stored) {
       const home = KEY_CATALOG.find((entry) => entry.env.includes(env));

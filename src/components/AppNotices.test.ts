@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import vm from "node:vm";
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +5,6 @@ import { withTourFinished } from "@/lib/guided-tour";
 import { setLocale } from "@/lib/i18n";
 import { EMPTY_ONBOARDING, LOCAL_VIEWER, markWelcomeFinished, MET_CHIEF_HINT, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown } from "@/lib/launch-dialogs";
-import { registerDesktopPrefs } from "../../electron/desktop-prefs.mjs";
 
 const f = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], state: {} as any, updater: null as any, dispatch: null as any, brand: "default",
   viewerEmail: undefined as string | null | undefined }));
@@ -45,48 +41,8 @@ let storage: Map<string, string>;
 let viewer: WelcomeViewer | null;
 let now: number;
 
-const PRELOAD = readFileSync(join(process.cwd(), "electron", "preload.cjs"), "utf8").replace(/\r\n/g, "\n");
-const LOCAL_ORIGIN = "http://127.0.0.1:8799", MY_CLOUD = "https://dmz-u-1.fly.dev";
-type Page = "local" | "cloud" | "server";
-type Handler = (event: { page: Page; returnValue?: unknown }, ...args: unknown[]) => unknown;
-interface Desktop {
-  handlers: Map<string, Handler>; listeners: Map<string, Handler>; saved: { seen?: string[] } | null;
-  /** This computer's own workspace config.json, as main reads it. */
-  config: unknown;
-}
-let desk: Desktop;
-
-// Main's own record for this one desktop, behind its real IPC.
-function desktopMachine(): Desktop {
-  const machine: Desktop = { handlers: new Map(), listeners: new Map(), saved: null,
-    config: { onboarding: { completedAt: "2026-09-01", version: 1, hintsSeen: [] } } };
-  registerDesktopPrefs({
-    ipcMain: { handle: (channel, handler) => void machine.handlers.set(channel, handler as Handler), on: (channel, listener) => void machine.listeners.set(channel, listener as Handler) },
-    read: () => machine.saved, write: value => { machine.saved = JSON.parse(JSON.stringify(value)); }, page: event => (event as { page: Page }).page,
-    localConfig: () => machine.config,
-  });
-  return machine;
-}
-
-// The real preload, as this desktop's window loads it for a page.
-function windowOn(origin: string, { click = true } = {}) {
-  const page: Page = origin === LOCAL_ORIGIN ? "local" : origin === MY_CLOUD ? "cloud" : "server";
-  let ogb: Record<string, unknown> = {};
-  vm.runInNewContext(PRELOAD, {
-    process: { platform: "darwin", argv: [`--dmz-local-origin=${LOCAL_ORIGIN}`, "--dmz-company-desktop=1"] },
-    location: { origin }, navigator: { userActivation: { isActive: click } }, TextEncoder,
-    require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_name: string, value: Record<string, unknown>) => { ogb = value; } },
-      ipcRenderer: { on() {}, removeListener() {}, send() {},
-        sendSync: (channel: string) => { const event = { page, returnValue: undefined as unknown }; desk.listeners.get(channel)?.(event); return event.returnValue; },
-        invoke: async (channel: string, ...args: unknown[]) => desk.handlers.get(channel)?.({ page }, ...args) } }),
-  });
-  const fakes: Record<string, unknown> = { openExternal: vi.fn(async () => true), organization: undefined };
-  const setup: Record<string, unknown> = page === "local" ? { serverInstall: ogb.serverInstall ?? {} } : {};
-  return { ...ogb, ...Object.fromEntries(Object.entries(fakes).filter(([key]) => key in ogb)), ...setup };
-}
-const showWindow = (origin: string, options?: { click?: boolean }) => {
-  vi.stubGlobal("window", { ogb: windowOn(origin, options), open: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
-};
+/** The page in a browser: no desktop bridge, and a window.open to see what a card's button opens. */
+const showWindow = () => { vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn(), open: vi.fn() }); };
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 const render = () => { f.index = 0; f.effects = []; return renderToStaticMarkup(createElement(AppNotices, { viewer, now: () => now })); };
@@ -117,7 +73,7 @@ beforeEach(() => {
   // The page's announcement cards live beside the component for the session; no test inherits another's.
   forgetAnnouncementCards();
   vi.clearAllMocks(); vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-  storage = new Map(); f.values = []; f.index = 0; f.effects = []; f.updater = null; f.brand = "default"; f.dispatch = vi.fn(); now = NOW; desk = desktopMachine();
+  storage = new Map(); f.values = []; f.index = 0; f.effects = []; f.updater = null; f.brand = "default"; f.dispatch = vi.fn(); now = NOW;
   setLocale("en"); viewer = LOCAL_VIEWER;
   session = new Map(); f.viewerEmail = undefined;
   vi.stubGlobal("sessionStorage", { getItem: (key: string) => session.get(key) ?? null, setItem: (key: string, value: string) => session.set(key, value) });
@@ -131,7 +87,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
   // The popups start seen: the tests before their own are about the other cards.
   launchCardsSeen();
-  showWindow(LOCAL_ORIGIN);
+  showWindow();
   vi.stubGlobal("document", { documentElement: { dataset: {} }, activeElement: null, body: null, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setLocale("en"); });
@@ -199,11 +155,10 @@ describe("the Simple mode popup after the update", () => {
     expect(prompts()).toEqual([{ action: "shown", mode: "simple" }]);
   });
 
-  it("asks on the Cloud's own page and in a plain browser too, not only on this computer's", async () => {
+  it("asks on the Cloud's own page and on a hosted page alike", async () => {
     viewer = { hosted: false, canSave: true, cloudHome: true }; f.state.config.cloudHome = true;
-    f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), "cloud-setup-hidden"]; showWindow(MY_CLOUD);
+    f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), "cloud-setup-hidden"];
     expect(await launch()).toContain(TITLE);
-    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
     viewer = { hosted: true, canSave: true }; f.state.config.cloudHome = false;
     expect(await launch()).toContain(TITLE);
   });
@@ -301,7 +256,7 @@ describe("cards from the announcements file", () => {
     expect(window.open).toHaveBeenCalledWith("https://example.com/phone-app", "_blank", "noopener,noreferrer");
     expect(events().at(-1)).toEqual({ id: "phone-app", kind: "product", action: "primary" });
     expect(render()).toBe("");
-    expect(storage.get(seenKey("phone-app"))).toBe("1"); expect(hints()).toContain(seenKey("phone-app")); expect(desk.saved?.seen).toContain(seenKey("phone-app"));
+    expect(storage.get(seenKey("phone-app"))).toBe("1"); expect(hints()).toContain(seenKey("phone-app"));
     expect(await relaunch()).not.toContain("Title of phone-app");
   });
 

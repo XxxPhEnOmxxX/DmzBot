@@ -117,7 +117,7 @@ describe("docs/analytics.md", () => {
   const row = (text: string, host: string) => text.split("\n").find((line) => line.split("|")[1]?.includes(`\`${host}\``)) ?? "";
 
   it("says what the user pages about desktop updates say, as UPDATE_SOURCE does", () => {
-    // electron/updater.mjs startUpdater: with UPDATE_SOURCE "none" the packaged app sets status "manual" and returns before it loads electron-updater.
+    // With UPDATE_SOURCE "none" nothing checks for updates, so no user page may promise it.
     const CLAIMS = /\b(checks? for updates|automatic updates?|restart to update|offers the download|what the updater|newer builds include|every update|next update|updater\.log)\b/i;
     const pages = ["troubleshooting/updates.mdx", "troubleshooting/logs.mdx", "features/index.mdx", "getting-started/installation.mdx"];
     const claims = pages.flatMap((page) => [...read(`${DOCS}${page}`).matchAll(new RegExp(CLAIMS, "gi"))].map((match) => `${page}: ${match[0]}`));
@@ -155,7 +155,7 @@ describe("docs/analytics.md", () => {
   });
 
   it("has no server code that fetches models.dev, so only OpenCode reads it", () => {
-    const files = execFileSync("git", ["ls-files", "server", "shared", "electron"], { cwd: ROOT, encoding: "utf8" }).split("\n")
+    const files = execFileSync("git", ["ls-files", "server", "shared"], { cwd: ROOT, encoding: "utf8" }).split("\n")
       .filter((file) => /\.(ts|mjs)$/.test(file) && !/\.(test|node-test)\./.test(file));
     expect(files.filter((file) => read(file).includes("models.dev/api.json"))).toEqual([]);
   });
