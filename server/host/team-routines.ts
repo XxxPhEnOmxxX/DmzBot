@@ -88,7 +88,7 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     automationInTurn,
     /** On a team, who a routine's chats are opened as: its person for a private one; the team (nobody, or outside work)
      * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. On a server only a
-     * private one has an opener: another's chats are the bot's owner's (conversation-person.ts). Null in local mode. */
+     * private one has an opener: another's chats are the bot's owner's (conversation-person.ts). Null for a routine that is not in a private chat. */
     opener(routine: RoutinePlace & { id: string }): string | null {
       if (!deps.team) return home(routine);
       return home(routine) ?? (deps.authors?.writer(routine.id) === CLOUD_OUTSIDE_KEY ? CLOUD_OUTSIDE_KEY : CLOUD_NOBODY_KEY);

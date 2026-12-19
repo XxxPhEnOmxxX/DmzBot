@@ -135,7 +135,7 @@ posixOnly("bulk delete tasks e2e", () => {
       const res = await api("POST", url, body);
       expect(res.status, JSON.stringify(body).slice(0, 60)).toBe(400);
     }
-    // An empty id names no conversation the person can see: 404, where the local mode said 400.
+    // An empty id names no conversation the person can see: 404.
     expect((await api("POST", url, { threadIds: [""] })).status).toBe(404);
     expect((await api("POST", "/api/bots/no-such-bot/tasks/delete", { threadIds: ["a"] })).status).toBe(404);
     expect(await taskIds(bot.id)).toEqual([bot.threadId]);

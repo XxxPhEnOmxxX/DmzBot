@@ -94,7 +94,7 @@ describe("the credential broker under the fixed blocks (server mode)", () => {
     expect(seen).toHaveLength(1);
   });
 
-  it("leaves local mode as it is: a grant on loopback is forwarded", async () => {
+  it("without fixedBlocks (the box's self-check) a grant on loopback is forwarded", async () => {
     const port = await start({});
     expect(await call(broker!.socketPath, `/b/${grant(`http://127.0.0.1:${port}/v1`)}/provider/messages`)).toEqual({ status: 200, body: "upstream" });
   });

@@ -253,7 +253,7 @@ describe("the event socket of a server", () => {
   it("admits only a signed-in person's same-origin browser", async () => {
     expect(await refusedFeed({ ...proxied, origin: PUBLIC_URL })).toBe(401);
     expect(await refusedFeed({ origin: base })).toBe(401);
-    // Without a session nothing else is asked: the answer is 401 whatever the origin (local mode asked the origin first: 403).
+    // Without a session nothing else is asked: the answer is 401 whatever the origin.
     expect(await refusedFeed({})).toBe(401);
     expect(await refusedFeed({ ...proxied, cookie })).toBe(403);
     expect(await refusedFeed({ ...proxied, cookie, origin: "https://another.example" })).toBe(403);

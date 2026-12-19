@@ -41,7 +41,7 @@ describe("the start of a server", () => {
     expect(startRefusal({})).toContain("DMZ_PUBLIC_URL");
   });
 
-  it("covers every way of remote access local mode had", () => {
+  it("refuses every path that would open a remote-access session (pairing, email, member code, CLI login)", () => {
     expect(remoteAccessPaths().filter((path) => findRoute("POST", path)?.rule !== "off")).toEqual([]);
   });
 });
