@@ -1,5 +1,7 @@
 # ADR 0001 — Adoção do framework de desenvolvimento v1.0.0
 
+> **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): a stack não inclui mais o Electron: não há aplicativo de desktop. O texto original fica onde é história.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -12,7 +14,7 @@ O DmzBot é um projeto privado para uso interno e auto-hospedado. A base OpenMau
 
 ## Decisão
 
-Adotar o Dev Workflow 1.0.0 no cenário de adoção, fase mudanças. Manter a stack Node 24+, TypeScript, pnpm, SQLite, React, Vite e Electron. Organizar o roadmap em cinco áreas e criar charters na primeira mudança que as tocar. Aplicar DDD aos limites, à linguagem de domínio e às responsabilidades de dados dos módulos existentes. Quando houver eventos, registrar produtores, consumidores, contratos e as condições relevantes de entrega e falha.
+Adotar o Dev Workflow 1.0.0 no cenário de adoção, fase mudanças. Manter a stack Node 24+, TypeScript, pnpm, SQLite, React, Vite e Electron (o Electron saiu no passo 6 da 2026-12-14-26). Organizar o roadmap em cinco áreas e criar charters na primeira mudança que as tocar. Aplicar DDD aos limites, à linguagem de domínio e às responsabilidades de dados dos módulos existentes. Quando houver eventos, registrar produtores, consumidores, contratos e as condições relevantes de entrega e falha.
 
 Avaliar a viabilidade de cada proposta. Aplicar Specification-Driven Development com critérios observáveis e TDD com falha inicial e verificação após a implementação. Manter a execução em fixture isolada para servidor e conversas, o ambiente funcional sujeito a pedido e alteração autorizada, e a autonomia conservadora com aprovação de planos.
 

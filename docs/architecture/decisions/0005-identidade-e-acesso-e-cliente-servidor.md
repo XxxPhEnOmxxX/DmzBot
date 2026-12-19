@@ -1,5 +1,7 @@
 # ADR 0005 — Contexto Identidade e acesso e arquitetura cliente-servidor por empresa
 
+> **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): não há cliente desktop nem Electron; o produto é o servidor com a interface web. Valem como história o item 1.7, o acoplamento do desktop ao servidor local e o app desktop Electron do contexto. O texto original fica onde é história.
+
 > **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 1.7 (cliente desktop) e a seção “Migração e verificação”, em “Compatibilidade”. O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
 
 | Campo | Valor |
@@ -12,7 +14,7 @@
 
 ## Contexto e problema
 
-O DmzBot passa a ser oferecido a empresas (B2B), para colocar um motor de agentes no negócio de cada uma. Cada empresa tem a própria instalação, acessada pela web e por um app desktop Electron. A base adotada foi feita para um dono por instalação, e isso esbarra no uso por equipes. Fatos, levantados no código em 2026-12-12:
+O DmzBot passa a ser oferecido a empresas (B2B), para colocar um motor de agentes no negócio de cada uma. Cada empresa tem a própria instalação, acessada pela web e por um app desktop Electron (o app desktop saiu no passo 6 da 2026-12-14-26). A base adotada foi feita para um dono por instalação, e isso esbarra no uso por equipes. Fatos, levantados no código em 2026-12-12:
 
 - **Dono único, identidade espalhada.** O servidor confia no loopback como dono ou como serviço (`server/request-auth.ts`). Sessões pareadas guardam só o sha256 do token num arquivo JSON (`server/sessions.ts`). O login é por código de e-mail via SMTP (`server/sign-in-*.ts`), e admins e membros ficam em `config.json`. Não há senha, perfis nem permissões por rota: `requiredScope()` só distingue `admin` de `client`. O código está dividido entre Servidor e conversas (sessões, autenticação, pareamento e auditoria), Integrações e serviços auxiliares (`server/sign-*`) e Distribuição e operação (`server/cli-*`, `server/workspace-*`).
 - **Multipessoa preso ao Cloud.** O isolamento por pessoa (salas, compartilhamento de conversas, níveis de acesso a bots) só liga com `CLOUD_TEAM` (`server/index.ts:695`), que vem do Cloud hospedado retirado na 2026-12-10-07.

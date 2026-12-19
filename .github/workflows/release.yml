@@ -1,6 +1,6 @@
 # Assembles a release by hand (ADR 0009, docs/releasing.md): from ONE commit it
-# requires green CI, builds and proves the Windows installer and the server
-# image, signs the provisioning package, and leaves a draft prerelease. It never
+# requires green CI, builds and proves the server image, signs the provisioning
+# package, and leaves a draft prerelease. It never
 # publishes: a person does, on GitHub, and publishing creates the tag and starts
 # docker.yml's image publish.
 name: Release
@@ -94,73 +94,6 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: node scripts/release-ci.mjs
 
-  windows:
-    name: Windows x64
-    needs: prepare
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-          persist-credentials: false
-      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Clean generated output
-        shell: bash
-        run: rm -rf dist dist-server release
-      - run: pnpm package:win
-      - name: "Gate: bundled browser works with an empty home"
-        run: node scripts/smoke-browser-bundle.mjs --resources "${{ github.workspace }}/release/win-unpacked/resources"
-      - name: "Gate: packaged Windows server discovers its browser"
-        env:
-          DMZ_SMOKE_DIST: ${{ github.workspace }}/release/win-unpacked/resources/server
-        run: node scripts/smoke-packaged-server.mjs --browser-bundle "${{ github.workspace }}/release/win-unpacked/resources/browser-engine"
-      - name: Verify the packaged tree and start the packaged server
-        shell: bash
-        run: |
-          res=release/win-unpacked/resources
-          [ -f "$res/server/index.js" ] || { echo "::error::missing server/index.js"; exit 1; }
-          [ -f "$res/server/desktop-entry.mjs" ] || { echo "::error::missing server/desktop-entry.mjs"; exit 1; }
-          node scripts/check-module-scopes.mjs "$res"
-          [ -f "$res/ui/index.html" ] || { echo "::error::missing ui/index.html"; exit 1; }
-          [ -f "$res/cloudflared/cloudflared.exe" ] || { echo "::error::missing cloudflared.exe"; exit 1; }
-          [ -f "$res/licenses/cloudflared-LICENSE.txt" ] || { echo "::error::missing cloudflared license"; exit 1; }
-          [ -f "$res/licenses/cloudflared-README.md" ] || { echo "::error::missing cloudflared provenance"; exit 1; }
-          expected=$(node --input-type=module -e "import { CLOUDFLARED_ASSETS } from './scripts/prepare-cloudflared.mjs'; console.log(Object.values(CLOUDFLARED_ASSETS).find((asset) => asset.name === 'cloudflared-windows-amd64.exe').binarySha256)")
-          actual=$(sha256sum "$res/cloudflared/cloudflared.exe" | cut -d' ' -f1)
-          [ "$actual" = "$expected" ] || { echo "::error::cloudflared hash is $actual"; exit 1; }
-          "$res/cloudflared/cloudflared.exe" version | grep -Fq "cloudflared version 2026.10.3 " || {
-            echo "::error::cloudflared has the wrong version"; exit 1; }
-          [ ! -e "$res/app-update.yml" ] || { echo "::error::app-update.yml is in the package, but this build has no update source"; exit 1; }
-          HOME="$RUNNER_TEMP/smoke" USERPROFILE="$RUNNER_TEMP/smoke" DMZ_PORT=21987 \
-            node "$res/server/index.js" > "$RUNNER_TEMP/server.log" 2>&1 &
-          pid=$!
-          for _ in $(seq 1 90); do
-            curl -fsS --max-time 2 http://127.0.0.1:21987/api/health >/dev/null 2>&1 && { kill $pid; exit 0; }
-            kill -0 $pid 2>/dev/null || break
-            sleep 1
-          done
-          echo "::error::the packaged server never served /api/health"
-          cat "$RUNNER_TEMP/server.log" || true
-          exit 1
-      - name: Stable-named copy
-        shell: bash
-        run: |
-          v=$(node -p "require('./package.json').version")
-          cp "release/DmzBot-$v-setup.exe" release/DmzBot-setup.exe
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: windows-release
-          path: release/*.exe
-          if-no-files-found: error
-          # Anyone signed in to GitHub can download a public repository's artifacts.
-          retention-days: 1
-
   image:
     name: Server image
     needs: prepare
@@ -211,7 +144,7 @@ jobs:
 
   assemble:
     name: Assemble the draft
-    needs: [prepare, ci, windows, image, deploy]
+    needs: [prepare, ci, image, deploy]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -230,16 +163,12 @@ jobs:
           sparse-checkout: docs/releases
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: windows-release
-          path: assets
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
           name: deploy-package
           path: assets
       - name: Refuse an unexpected file set, and write the checksums
         run: |
           cd assets
-          expected=$(printf '%s\n' "DmzBot-$VERSION-setup.exe" DmzBot-setup.exe "dmzbot-deploy-$VERSION.tar.gz" "dmzbot-deploy-$VERSION.tar.gz.sigstore.json" | sort)
+          expected=$(printf '%s\n' "dmzbot-deploy-$VERSION.tar.gz" "dmzbot-deploy-$VERSION.tar.gz.sigstore.json" | sort)
           test "$(find . -type f -size +0 -printf '%P\n' | sort)" = "$expected" || {
             echo "::error::unexpected release files"; find . -type f -ls; exit 1; }
           mapfile -t files <<<"$expected"

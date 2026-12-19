@@ -1353,6 +1353,31 @@ Branch `dev/2026-12-14-26-p4a-lote-d`, saída da `main` em `ada398e753` (depois 
 - Passo 6/7: `src/` (Phone*, devices, `phone-*`), `electron/` (companion, `phone-link-routes`, `phone-secret-identity`, `after-pack.mjs` e `android-platform-tools`), chaves do catálogo `chat.notice.phone*`, `serverError.secret.savingFromPhone`/`credentialSavingFromPhone` e `serverError.chat.savingCredential` (sem uso agora), `docs/desktop-companion.md`, `scripts/gen-app-fixtures.ts` (fixtures de iOS), `scripts/verify-*` que citam `companion:state`.
 - Lote E: `cli-phone-setup`, `cli-pairing`, `pairing-link`, `member-code`, `/api/team/phone-pairing`.
 
+## Passo 6, pré-condições (18/12, exec-passo-6, base `76ff6ca366`)
+
+Desenho aceito pelo Chefe: seis PRs, 6a a 6f. O código espera o 4b. A pré-condição 2 do plano (`server/` só com `browser-pane-wire`, `launch-probes` e `server-address`) não vale na `main`; o que o servidor ainda importa de `electron/`, com o dono provável:
+
+| Módulo de `electron/` | Quem importa | O que faz no servidor | Dono provável |
+| --- | --- | --- | --- |
+| `tailnet.mjs` | `server/tailscale.ts`, `server/tailnet-listener.ts` (produção) | nomes e endereços da tailnet; escuta e origem Tailscale | lote E (move para `server/`) |
+| `boat-sign-in-store.mjs` | `server/boat-sign-in-store.ts` só cita no comentário; `server/boat-sign-in.test.ts` importa | o desktop guarda a chave do login Boat e a entrega em `DMZ_BOAT_SIGN_IN`; o servidor só lê | 4b.2 (some com o desktop gerenciado); teste migra ou sai em 6b |
+| `secure-credential-state.mjs` | `server/boat-sign-in.test.ts` | estado do cofre de credencial do desktop | 4b.2; senão 6b |
+| `cloud-sync-rules.mjs` | `server/secret-folder.test.ts` | regras de sincronização de pasta na nuvem do desktop | 6b (teste sai ou migra) |
+| `device-link.mjs` | `server/device-links.test.ts`, `server/browser/egress/hostile-pages.e2e.test.ts` | vínculo de dispositivo do desktop; o e2e o usa como hostil | lote E (pareamento); senão 6b |
+| `lent-screen-tools.mjs` | `server/computer-tool-list.test.ts` | lista de ferramentas de tela emprestada | 6b (teste migra; empréstimo é perda aceita) |
+| `talk-server.mjs` | `server/talk-server.e2e.test.ts` | "Quick asks" do atalho de fala do desktop falando com o servidor | 6b (sai com o atalho; perda aceita) |
+| `onboarding-record.mjs` | `server/themes.ui.e2e.test.ts`, `src/` | registro de onboarding | 6.1 (vai para `shared/`) |
+
+Também importam `electron/` e precisam de dono: `server/headless/connect.ts` e `shared/server-origin.mjs` (`server-address`, 6.1); `server/perf/launch-probe.ts` (`launch-probes`, 6.1); `server/browser/pane/*` e `cookies/requests.ts` (`browser-pane-wire`, 6.2); `shared/local-apps*` (`app-link`, 6.1); `shared/update-source.test.ts`; `server/windows-hide.test.ts` (8 módulos do desktop, sai no 6.8); `server/bot-box/env.test.ts` (`android-device`, sai no 6.8). `DESKTOP_MANAGED`, `DMZ_DESKTOP_PARENT` e `desktop-entry` seguem em 34 arquivos de `server/` e `shared/` (4b).
+
+Achado: o `release.yml` tem o job `deploy` (pacote de provisionamento); `assemble.needs` = `prepare, ci, windows, image, deploy`. O 6.7 e o teste vermelho de `ci-workflow.test.ts` passam a esperar `assemble, ci, deploy, image, prepare`. O job `package-linux` do `ci.yml` sai (decisão do Chefe: o `.deb` é do desktop). `server/container-computer.ts` (Cua em contêiner) e `prepare-duckdb` ficam.
+
+### AGENTS.md, linha 60 (aprovada em 18/12, via Chefe)
+
+- Pergunta ao usuário: "Aprova tirar o Electron da lista de tecnologias do AGENTS.md, no primeiro PR do passo 6?". Citação: "Aprovo".
+- Texto novo da linha 60 ("Stack oficial"): "Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind." Entra no 6a.
+- Linha 78 (CI não roda Windows; `verify Windows locally`): não aprovada e, por ora, sem proposta: o desenvolvimento no Windows segue por `windows-fora-do-ci`. Só volta ao usuário se o 6.6 tirar o gatilho `verify Windows locally` do job `static`.
+
 ## Lote E — passo 4a, tarefas 4a.3 (frota), 4a.8 (pareamento, sessões, lista de e-mails) e 4a.9 (Tailscale) (18/12)
 
 Branch `dev/2026-12-14-26-p4a-lote-e`, saída da `main` em `677ecc8418`, mesclada com a `main` depois dos lotes B, C, D e da 2026-12-12-09 (`76ff6ca366`). Quatro commits, um por folha: frota `457b2b84fa`, pareamento e sessões locais (4a.8a) `7dd79da90c`, lista de e-mails (4a.8b) `abf988c0c8`, Tailscale `15ddae64bb`. Desenho aceito pelo Chefe na etapa 1.
@@ -1562,6 +1587,15 @@ Não rodei teste, build nem `docs:build`; a classificação das receitas (7-A4) 
 - Vermelhos antes (dois, vistos na primeira rodada, com a skill e a página ainda presentes): `skill-library.test.ts` "no bundled skill teaches the retired phone app" e `skill-dmzbot-docs.test.ts` "sends questions about more than one device to the web-app page". Verdes depois. A tabela já era checada por "toda página citada existe".
 - Verde: `skill-dmzbot-docs`, `self-help`, `self-help.e2e`, `host/self-help-host`, `app-settings/self-help`, `turn-prompt-budget`. Seis falhas em `skill-library.test.ts` "renaming a library skill" são da `main` (mesmas seis sem a mudança; a VM roda como root e os testes dependem de permissão de arquivo): fora do escopo, não tocadas.
 - Para os bots: a pergunta sobre celular que antes montava a skill morta ("same wi-fi", "on cellular", "phone won't connect") deixa de montar instruções; custo de turno só cai. A resposta sobre "meus bots no celular ou em outro computador" passa a ser a verdade do modo servidor.
+
+## Passo 6, desenho atualizado e 6-cedo (19/12, exec-passo-6)
+
+- **6.2 passa ao 4b.2** (exec-4b0, confirmado pelo Chefe): `server/browser/pane/`, `cookies/requests.ts`, trechos de `host/browser.ts` e `engines.ts`, casos de `cookies.test` e `import-flow.test`. Ao passo 6 sobra conferir que `electron-import-ratchet` baixa `browser-pane-wire.mjs` e apagar `electron/`.
+- **6.1** (mover `launch-probes` e `server-address`) espera o 4b.2. **6.6** (`ci.yml`, `ci-scope`, `docs/ci.md`) espera o PR do 4b.8. **6.8 a 6.10** esperam o 4b.2 e o 6.6.
+- **PR "6-cedo"**: c2 `7bdd2e8c76` (release sem o job `windows`; saem `package-win`, `package-linux`, `windows-defender-check`, `browser-vendor-windows` e `shared-terminal-smoke` (workflows), `scripts/defender-check-win.mjs` e a skill `windows-release`) e c1 `22f915e0a7` (linha 60 do AGENTS.md, ADRs 0001, 0005, 0007, 0008, 0009, 0012, 0016, charters, `docs/releasing.md`, SECURITY, README, CONTRIBUTING).
+- Vermelho visto antes do c2 (`scripts/ci-workflow.test.ts`): os jobs de `release.yml` esperados (`assemble, ci, deploy, image, prepare`) e o conjunto de arquivos do rascunho (sem `.exe`) falhavam. Verde depois: `ci-workflow` 79/79; `release-ci`, `ci-scope` e `docker-image` verdes; `verification-docs` 6/6. O piso de ações fixadas por SHA caiu de 90 para 80 (86 hoje, sem os cinco workflows).
+- O rascunho agora leva o pacote de provisionamento, a assinatura e `SHA256SUMS.txt`; o job `deploy` fica.
+- Fica para o 6.6 e o 6.11: `docs/ci.md`, `pull-requests.md`, itens de CI no CONTRIBUTING, charter Interface e desktop (corpo), README (menções a `docs/desktop-companion.md`, `linux-desktop.md`).
 
 ## Passo 5, desenho aceito
 
