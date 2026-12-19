@@ -44,7 +44,7 @@ export const AREA_CHECKS = {
   everything: EVERY_CHECK,
 };
 
-/** Tests outside src/, scripts/ and electron/ that load a renderer file (beyond SRC_OUTSIDE_RENDERER) or read one by its
+/** Tests outside src/ and scripts/ that load a renderer file (beyond SRC_OUTSIDE_RENDERER) or read one by its
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/places.test.ts",
@@ -142,8 +142,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
 /** The vitest files a pull request runs on Linux when it runs no full Linux
  * shards, as vitest filters. Locale tests: every test that reads a translation
  * other than English (the renderer's files take about nine minutes in one
- * process), with the Electron node tests, which compare their own copy of some
- * strings with every catalog, and the server's tests of its lines in other
+ * process), with the node tests, and the server's tests of its lines in other
  * languages (they load server/server-line-packs.ts). Docs tests: every test that
  * reads the docs. */
 export const VITEST_SUBSETS = {
@@ -151,12 +150,6 @@ export const VITEST_SUBSETS = {
     part: "locale tests",
     files: [
       "src/",
-      "electron/cua-launch.test.mjs",
-      "electron/cua-watch-restart.test.mjs",
-      "electron/cua-windows-isolation.test.mjs",
-      "electron/menu.test.mjs",
-      "electron/phone-key-credential.test.mjs",
-      "electron/updater.test.mjs",
       "scripts/generate-locale.test.mjs",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
@@ -205,16 +198,14 @@ export const VITEST_SUBSETS = {
     part: "renderer tests",
     files: [
       "src/",
-      // Tests under scripts/ and electron/: about a minute on Linux in all, and some read the renderer's files.
+      // Tests under scripts/: about a minute on Linux in all, and some read the renderer's files.
       "scripts/",
-      "electron/",
       // Tests elsewhere that load a renderer file or read one (ci-scope.test.ts holds this list to the repository).
       ...RENDERER_TESTS_ELSEWHERE,
       // The journeys in a real browser against a vite build (server/*.ui.e2e.test.ts); they skip unless a browser is named.
       ".ui.e2e.test.",
     ],
     shards: 2,
-    // The Electron node tests read the renderer's notices and catalogs.
     nodeTests: true,
   },
   "docs-tests": {

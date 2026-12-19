@@ -1945,3 +1945,10 @@ AssertionError: expected 'about:srcdoc' to be 'cross-origin' // Object.is equali
 ### Etapa 2, commit 2: CI sem o `electron-smokes` (19/12)
 
 Saem o job (com o smoke de permissões do desktop e o de frames, reposto no commit 1), a perna dele no `gate`, `MAIN_SCOPE`, `SERVER_CHECKS`, `SELECTABLE_JOBS` e `MACOS_CHECKS` (agora `[]`). `smoke-app-permissions.mjs` e `smoke-app-frames.mjs` ficam no repositório, sem chamador (exec-passo-6). Vermelho antes (expectativas mudadas, código igual): `ci-workflow` + `ci-scope`, `Tests  32 failed | 264 passed (296)`, entre eles `gives a PR no macOS job besides the vitest shards` e `drops the macOS shards from a scope`. Verde: `ci-workflow`, `ci-scope`, `ci-linux-lanes`, `verification-docs` e `comment-history`, 306/306.
+
+### Etapa 2, commit 4: sem `check:electron`, testes de node só de `shared/` (19/12; antes do 3, que espera a p4b45)
+
+- Sai `pnpm check:electron` do `build`. O passo "Electron unit tests" vira "Node unit tests" com `pnpm test:node` (linha nova no `package.json`; `test:electron` fica para a exec-passo-6, 6.9); `ci-linux-lanes.mjs` acompanha. `VITEST_SUBSETS` sem nada de `electron/`.
+- **R1 resolvido, e é o contrário do que se queria: os passos "Prepare Electron test runtime" (static e vitest) FICAM até o 6.9.** `electron/updater-handoff.electron.test.mjs` faz `require("electron")` no topo, não pula sem o binário (baixa na hora, dentro do shard). **Dependência para a exec-passo-6:** no commit do 6.9 que apaga `electron/`, sair também os dois passos do `ci.yml` (linhas com `Prepare Electron test runtime`). Avisar a Chefe 2.
+- Entre este PR e o 6.9, mudança só de tradução ou só de `src/` não roda mais os testes de `electron/` (os dois subsets); mudança em `electron/` continua caindo nas áreas dele (até o commit 3) e a lane completa roda tudo.
+- Vermelho antes: `ci-workflow`, `ci-scope` e `ci-linux-lanes`, `Tests  6 failed | 293 passed (299)`. Verde: os três mais `verification-docs`, `comment-history` e `duration-sequencer`, 322/322; `pnpm test:node`, 50 passam, 2 pulam, 0 falham.

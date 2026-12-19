@@ -194,7 +194,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm check:electron
       - name: production UI build
         run: pnpm exec vite build
       - name: The bots' browsers' kernel memory limit, on a real kernel, as root
@@ -282,13 +281,12 @@ jobs:
         env:
           DMZ_VITEST_RETRY_LOG: ${{ runner.temp }}/vitest-retries.jsonl
         run: node scripts/testing/ci-retry-summary.mjs
-      - name: Electron unit tests
+      - name: Node unit tests
         if: matrix.node_tests
-        # About two minutes on macOS and Windows, which the duration sequencer
-        # counts against this shard; node --test has no overall deadline, so a
-        # file that never exits would otherwise hold the job to its cap.
+        # node --test has no overall deadline, so a file that never exits would
+        # otherwise hold the job to its cap.
         timeout-minutes: 5
-        run: pnpm test:electron
+        run: pnpm test:node
 
   behavior-evals:
     needs: static

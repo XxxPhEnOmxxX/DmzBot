@@ -235,31 +235,26 @@ describe("CI path scope", () => {
 });
 
 describe("CI outputs", () => {
-  it("runs a renderer change's tests on two Linux shards, with the Electron node tests", () => {
+  it("runs a renderer change's tests on two Linux shards, with the node tests", () => {
     const out = ciOutputs(selectCiScope(["src/App.tsx"]), PR);
     expect(out).toMatchObject({ jobs: ["build", "vitest", "ui-smoke"], vitest_os: PR, packaged_server_os: LINUX });
     expect(out.vitest_matrix.include).toEqual([1, 2].map((shard) => ({
       os: "ubuntu-latest", part: `renderer tests ${shard}/2`, shard, shards: 2,
       files: VITEST_SUBSETS["web-tests"].files.join(" "), skip: "", e2e: "all", node_tests: shard === 1, workers: 4,
     })));
-    expect(VITEST_SUBSETS["web-tests"].files.slice(0, 3)).toEqual(["src/", "scripts/", "electron/"]);
+    expect(VITEST_SUBSETS["web-tests"].files.slice(0, 2)).toEqual(["src/", "scripts/"]);
+    expect(Object.values(VITEST_SUBSETS).flatMap((subset) => subset.files).filter((file) => file.startsWith("electron/"))).toEqual([]);
   });
 
   it("runs a server change's tests on Linux and Windows, and its other checks", () => {
     expect(ciOutputs(selectCiScope(["server/index.ts"]), PR)).toEqual({ jobs: SERVER_JOBS, vitest_os: PR, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(PR) });
   });
 
-  it("runs the locale tests in their own shards, with the Electron node tests, when no full Linux run covers them", () => {
+  it("runs the locale tests in their own shards, with the node tests, when no full Linux run covers them", () => {
     const out = ciOutputs(selectCiScope(["src/locales/pt-br.json"]), PR);
     expect(out.jobs).toEqual(["build", "vitest"]);
     expect(VITEST_SUBSETS["locale-tests"].files).toEqual([
       "src/",
-      "electron/cua-launch.test.mjs",
-      "electron/cua-watch-restart.test.mjs",
-      "electron/cua-windows-isolation.test.mjs",
-      "electron/menu.test.mjs",
-      "electron/phone-key-credential.test.mjs",
-      "electron/updater.test.mjs",
       "scripts/generate-locale.test.mjs",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
@@ -550,7 +545,7 @@ describe("the repository's import graph", () => {
   });
 
   it("runs every test outside the renderer that reads a translation other than English with the locale tests", () => {
-    const files = ["server", "shared", "packages", "electron", "evals", "scripts"]
+    const files = ["server", "shared", "packages", "evals", "scripts"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       // The selection names the catalogs without reading them.
       .filter((file) => !/[/\\]ci-scope\.(?:mjs|test\.ts)$/.test(file));
@@ -566,7 +561,6 @@ describe("the repository's import graph", () => {
       .map((file) => relative(ROOT, file).split("\\").join("/"));
     expect(affected).toContain("scripts/generate-locale.test.mjs");
     expect(affected).toContain("server/host/brief-words.test.ts");
-    // The Electron node tests, which compare their own copy of some strings with every catalog, run on the locale tests' first shard.
     expect(affected.filter((file) => !VITEST_SUBSETS["locale-tests"].files.some((filter) => file.includes(filter)))).toEqual([]);
   });
 

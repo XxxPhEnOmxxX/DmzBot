@@ -112,7 +112,9 @@ describe("CI concurrency", () => {
       expect(shards.map((entry) => entry.shard)).toEqual(Array.from({ length: shards[0]!.shards }, (_, i) => i + 1));
       expect(new Set(shards.map((entry) => entry.e2e))).toEqual(new Set([os === "ubuntu-latest" ? "all" : "host"]));
     }
-    const units = (workflow.jobs.vitest.steps as { name?: string; if?: string; "timeout-minutes"?: number }[]).find((step) => step.name === "Electron unit tests")!;
+    const units = (workflow.jobs.vitest.steps as { name?: string; if?: string; run?: string; "timeout-minutes"?: number }[]).find((step) => step.name === "Node unit tests")!;
+    expect(units.run).toBe("pnpm test:node");
+    expect(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts["test:node"]).toBe('node --test "shared/*.node-test.mjs"');
     expect(units["timeout-minutes"]).toBe(5);
     // Once per platform's full run, and beside the locale tests, never once per shard.
     expect(units.if).toBe("matrix.node_tests");
@@ -405,11 +407,11 @@ describe("CI concurrency", () => {
     // The build job runs where the scope selects it, and static holds only what is quick and always runs.
     expect(workflow.jobs.build.if).toBe(`contains(needs.static.outputs.jobs, '"build"')`);
     const buildRuns = (workflow.jobs.build.steps as { run?: string }[]).map((step) => step.run).filter(Boolean);
-    expect(buildRuns.slice(0, 4)).toEqual(["pnpm install --frozen-lockfile", "pnpm typecheck", "pnpm check:electron", "pnpm exec vite build"]);
+    expect(buildRuns.slice(0, 3)).toEqual(["pnpm install --frozen-lockfile", "pnpm typecheck", "pnpm exec vite build"]);
     // Then the one test that needs root on a real kernel (the browsers' memory limit), which fails rather than skips there.
-    expect(buildRuns).toHaveLength(5);
-    expect(buildRuns[4]).toMatch(/sudo setpriv .*--bounding-set=-sys_admin.*DMZ_CGROUP_TEST=require .*vitest run server\/browser\/memory-cgroup\.linux\.test\.ts/s);
-    for (const run of ["pnpm typecheck", "pnpm check:electron", "pnpm exec vite build"]) {
+    expect(buildRuns).toHaveLength(4);
+    expect(buildRuns[3]).toMatch(/sudo setpriv .*--bounding-set=-sys_admin.*DMZ_CGROUP_TEST=require .*vitest run server\/browser\/memory-cgroup\.linux\.test\.ts/s);
+    for (const run of ["pnpm typecheck", "pnpm exec vite build"]) {
       expect((workflow.jobs.static.steps as { run?: string }[]).some((step) => step.run === run), run).toBe(false);
     }
     expect((workflow.jobs.static.steps as { if?: string }[]).some((step) => step.if?.includes("outputs.build"))).toBe(false);
@@ -579,7 +581,7 @@ describe("CI on Boat", () => {
     for (const entry of vitestMatrix(["ubuntu-latest"]).include.slice(0, 2)) {
       const context = { matrix: entry, runner: { temp: "/t" } };
       const tests = steps("vitest").find((step) => step.name === "Run tests")!;
-      const units = steps("vitest").find((step) => step.name === "Electron unit tests")!;
+      const units = steps("vitest").find((step) => step.name === "Node unit tests")!;
       const lane = vitestLane(entry, "/t/vitest-retries.jsonl");
       expect(lane.commands).toEqual([interpolate(tests.run!, context), ...(entry.node_tests ? [units.run] : [])]);
       expect(lane.env).toEqual(Object.fromEntries(Object.entries(tests.env!).map(([key, value]) => [key, interpolate(value, context)])));
