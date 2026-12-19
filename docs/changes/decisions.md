@@ -2909,3 +2909,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a linha passa a ser "Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind.";
   - só a linha 60 foi aprovada; outra mudança no AGENTS.md (por exemplo a linha 78) precisa de aprovação própria;
   - o release passa a publicar só a imagem do servidor e o pacote de provisionamento, sem instalador do Windows.
+
+<a id="mudancas-em-paralelo-por-agentes"></a>
+
+## 2026-12-18 — Mudanças em paralelo por agentes, com subagentes que alteram arquivos
+
+- **Citação:** “quando for executar uma mudança preciso que uma mudança seja executada em paralelo onde não houver conflito por diferentes agentes. isso vale também quando for executada diversas mudanças ao mesmo tempo também”; reafirmada no objetivo do mesmo dia: “executoras em sessões separadas, Sonnet 5.5 médio com Remote Control, e subagentes delas”.
+- **Escopo:** a 2026-12-14-26 e as mudanças que correm em paralelo com ela.
+- **Validade:** até revogação.
+- **Efeito:**
+  - substitui, nesse escopo, o “sem subagentes” das entradas de 2026-12-12 (“Primeira onda em três equipes” e as que a repetem) e o limite “só para leitura e análise” da entrada de 2026-12-09 “Subagentes para análise”;
+  - cada mudança se divide entre executoras em sessões separadas (Sonnet 5.5 médio, com Remote Control) e subagentes delas, e várias mudanças correm ao mesmo tempo;
+  - subagentes podem alterar arquivos, desde que os arquivos de cada um não se cruzem; os arquivos comuns (por exemplo `server/index.ts`, catálogos de locale, catracas, ledger e relatório) ficam com um só agente;
+  - os testes continuam pela trava de no máximo três ao mesmo tempo; commits, push e PR seguem com a executora e o orquestrador.
