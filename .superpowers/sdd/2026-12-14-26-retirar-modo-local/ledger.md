@@ -1917,3 +1917,22 @@ Ou seja: o bot achava o ajuste, tentava e recebia uma recusa que mandava para o 
 Restam na lista ajustes e lugares que ainda dizem "only in the desktop app" (por exemplo `computer.lending`); não são deste PR e entram no 7-C1b/7-C2.
 
 **Membro sem `server.manage` e os próprios aparelhos (conferido, 19/12): há caminho.** Settings → Your account (`components/settings/pages/AccountPages.tsx` monta `identity/IdentityAccount`) lista os aparelhos da pessoa (`GET /api/identity/me/devices`), encerra um (`DELETE …/devices/:id`) ou todos os outros (`POST …/devices/sign-out-others`), em `server/routes/identity-me.ts:93-105`, com a permissão `account`, de toda pessoa (`route-permissions.ts:72`). Não é achado. Observação menor, igual antes e depois do 7-C0b: a busca de lugares para "lost phone" aponta para Settings → Devices, não para Your account; acrescentar as palavras na entrada da conta ajudaria o bot a responder.
+
+## PAUSA 19/12 (exec-passo-7; o usuário vai trocar de conta)
+
+Tudo commitado, árvores limpas, sem stash, nada publicado.
+
+| Pasta / branch `dev/2026-12-14-26-…` | HEAD | Estado |
+| --- | --- | --- |
+| `p7b2a` | `14e07a109c` | `a9f0dbcac8` (correção do achado 3) e `51d3cf26f3` (pareamento e entrada por código fora de `session.ts`) prontos; `14e07a109c` é **`wip`**: `usePerPerson` saiu do produto, **testes não compilam** |
+| `p7c0a` | `00343193cb` | pronto (popup de novidades) |
+| `p7c0b` | `e1be12f2e8` | pronto (`af2206f1ae` entradas mortas da busca; `e1be12f2e8` "lost phone" leva à conta) |
+| `p7c` | este commit | ledger das ondas C e B |
+
+**Falta no 7-B2a:** (1) ajustar os testes: `BotSettingsDialog.simple`, `bot-settings/ProposalStatus`, `per-person-about.dom`, `team-browser`, `use-permission.dom`, `team-launch`, `state/per-person` e `team-chats.session` (a prova de `openedThreads` pode ir para `session.test`); (2) revisar os testes que montam o app sem identidade; nenhum teste da parte `usePerPerson` rodou; (3) `pnpm typecheck` inteiro, lint, catracas, `i18n:check`; (4) trocar o `wip` por `refactor(interface)`; (5) conferir em tela, com dono e membro, o que muda enquanto `/api/identity/me` não respondeu (menu de novo bot, "Sobre você", lista de pessoas passam a esperar a resposta; Memória, dica do feed e Cofre aparecem já no carregamento).
+
+**Sobras anotadas pelos subagentes, para depois:** `ImportSettings` e `WorkspaceBackupSettings` sem uso no produto; `useCloudTeamPeople` sempre nulo (`WhoCanUse` e "Reports to" do `NewBotDialog` mortos); `legacyId` de `useComposerDraft` e ramos `member: false` de `team-chats`; chaves `whatsNew.*`, `pair.*`, `aboutYouHome`, `vault.adminOnly` (7-C4); exports de `lib/places-together` sem leitor.
+
+**7-B3 (recado do Chefe):** o PR 4 do 4b (`p4b4`) tira a opção de modo dos lançadores e a catraca `fixture-mode`; o parágrafo de `--local-mode` em `.claude/skills/verify-dmz/SKILL.md` e o README de `docs/verification` são do 7-B3. Desenho contra a `p4b4` local; código depois de o PR 4 entrar.
+
+**Próximo passo:** terminar o 7-B2a e montar **um PR único com 7-B2a, 7-C0a e 7-C0b**. Depois, o 7-C1a por grupo de pasta (`src/lib` livre quando o #161 entrar). Avisar a exec-passo-6 com o hash do `AppNotices.test` quando entrar na main.
