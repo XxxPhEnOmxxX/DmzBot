@@ -22,7 +22,7 @@ describe("the app frame's shell on a server", () => {
 
   beforeAll(async () => {
     writeFileSync(join(staticDir, "index.html"), "app");
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, staticDir, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, staticDir);
   }, 120_000);
   afterAll(async () => {
     await fixture?.close();
