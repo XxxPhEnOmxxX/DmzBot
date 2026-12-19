@@ -1,4 +1,5 @@
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
+import { serverLine } from "./server-lines.ts";
 
 const MAX_HELD_REASONS = 500;
 const heldReasonsByRequest = new Map<string, string>();
@@ -26,3 +27,7 @@ export function withHeldReason<T extends RuntimeEvent>(event: T): T {
 export function clearHeldReasons(): void {
   heldReasonsByRequest.clear();
 }
+
+/** Why a Bot API conversation's approval card waits when a routine run owns it: the call can only answer from what the bot knows. */
+export const botApiHeldReason = (language: string | undefined, applies: boolean): string | undefined =>
+  applies ? serverLine(language, "server.botApi.confinedWhy") : undefined;

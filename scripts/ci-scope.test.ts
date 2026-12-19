@@ -267,6 +267,7 @@ describe("CI outputs", () => {
       "server/routes/server-company-mcp-sign-in.test.ts",
       "server/routes/server-personal-mcp-sign-in.test.ts",
       "server/routine-run-card.test.ts",
+      "server/routine-held-reasons.test.ts",
       "server/host/chief-notices-retry.test.ts",
       "server/connector-card-text.test.ts",
       "server/host/secret-cards.test.ts",

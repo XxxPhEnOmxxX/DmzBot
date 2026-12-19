@@ -11,7 +11,7 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true, useReactor: () => viewer.reactor, useSpeakerViewer: () => (viewer.reactor !== "user" ? viewer.reactor : null) }));
+vi.mock("@/lib/cloud-guest", () => ({ useReactor: () => viewer.reactor, useSpeakerViewer: () => (viewer.reactor !== "user" ? viewer.reactor : null) }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
