@@ -93,7 +93,7 @@ headless-renderer run with `DMZ_UI_E2E=1`), `server/presets.e2e.test.ts`,
 `server/index.test.ts`, `server/request-auth.test.ts`,
 `server/new-bot-defaults.test.ts`, `server/new-bot-defaults.e2e.test.ts`,
 `server/bot-setup.e2e.test.ts`, `src/state/bot-creation.test.ts`,
-`server/org-library.test.ts`, `server/org-library.e2e.test.ts`,
+`server/org-library.test.ts`,
 `src/lib/org-library.test.ts` and the Share team, organization library and
 New bot headless-renderer recipes passed; the presets
 headless recipe passed six runs in a row after its sidebar clicks learned to
@@ -159,7 +159,7 @@ preset's skill has none. `server/presets.e2e.test.ts` writes a withdrawn
 
 Run on macOS (arm64) against disposable fixtures only: `pnpm typecheck`,
 `pnpm lint`, `pnpm i18n:check`, `server/presets.test.ts`,
-`server/org-library.test.ts`, `server/org-library.e2e.test.ts`,
+`server/org-library.test.ts`,
 `server/routes/bot-presets.test.ts`, `server/package-import.test.ts`,
 `server/package-export.test.ts`, `server/presets.e2e.test.ts`,
 `server/presets.e2e.test.ts`, `scripts/testing/verification-docs.test.ts`

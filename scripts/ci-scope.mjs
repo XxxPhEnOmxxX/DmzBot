@@ -97,8 +97,6 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/limit-resume.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/limit-resume.e2e.test.ts", "server/identity/personal-mcp.e2e.test.ts", "server/identity/personal-always-allow.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/visibility-filters.e2e.test.ts",
-  "server/identity/reaction-replies.e2e.test.ts",
-  "server/identity/search-access-change.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
   "server/identity/learned-facts.e2e.test.ts",
   "server/identity/lists-parity.e2e.test.ts",
@@ -136,6 +134,10 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/task-timeline.test.ts",
   "server/thread-notes-person.e2e.test.ts",
   "server/thread-page-frames.e2e.test.ts",
+  "server/email-card.e2e.test.ts",
+  "server/identity/chief-other-persons-bot.e2e.test.ts",
+  "server/identity/server-mode.e2e.test.ts",
+  "server/mcp-sign-in-card.e2e.test.ts",
 ];
 
 /** The vitest files a pull request runs on Linux when it runs no full Linux

@@ -154,7 +154,7 @@ pnpm exec vitest run server/browser-engine.test.ts server/browser-runtime.test.t
   src/components/BrowserPanel.test.ts src/components/SignInRequestCard.test.ts \
   server/sign-in-request.e2e.test.ts server/login-fill.test.ts server/vault-store.test.ts \
   server/totp.test.ts server/routes/logins.test.ts src/components/VaultSettings.test.ts \
-  server/saved-login.e2e.test.ts server/onepassword.test.ts scripts/prepare-duckdb.test.mjs
+  server/browser/saved-login.e2e.test.ts server/onepassword.test.ts scripts/prepare-duckdb.test.mjs
 ```
 
 Those tests cover native transport lifecycle, owner/session scoping, gate races,

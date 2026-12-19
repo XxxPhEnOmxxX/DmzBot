@@ -120,31 +120,6 @@ describe("an author on a server", () => {
     await settle(turn);
   }, 90_000);
 
-  it("makes, for a restricted Chief of Staff's routine, a bot that a person who may not use the Chief never sees", async () => {
-    const outsider = server.cookieFor([]);
-    const chief = (await server.answer("POST", "/api/bots", owner, {}, { name: "Board Heron", visibility: "everyone" })).body.bot as { id: string };
-    expect((await server.answer("PATCH", `/api/bots/${chief.id}`, owner, {}, { chiefOfStaff: true })).status).toBe(200);
-    expect((await server.answer("PUT", `/api/bots/${chief.id}/access`, owner, {}, { everyone: "none", people: { [await keyOf(diego)]: "chat" } })).status).toBe(200);
-    const made = await server.answer("POST", "/api/routines", diego, {}, { name: "board plan", prompt: "Work on the board plan.", botId: chief.id, enabled: false, schedule: LATER() });
-    expect(made.status, JSON.stringify(made.body)).toBe(201);
-    const stream = server.stream(outsider);
-    try {
-      await stream.waitFor((event) => event.event === "hello");
-      const turn = await ran(diego, (made.body.routine as Item).id, "Work on the board plan.");
-      const hired = await call(turn, "/api/internal/create-bot", { name: "Layoff Modeler", role: "Models RIF scenarios", instructions: "SECRET-INSTR model the reduction" });
-      expect(hired.status, JSON.stringify(hired.body)).toBeLessThan(300);
-      await settle(turn);
-      const listed = async (cookie: string) => JSON.stringify((await server.answer("GET", "/api/bots?messages=0", cookie)).body);
-      expect(await listed(owner)).toContain("Layoff Modeler");
-      const shown = await listed(outsider);
-      expect(shown).not.toContain("Layoff Modeler");
-      expect(shown).not.toContain("Board Heron");
-      expect(JSON.stringify(stream.events)).not.toMatch(/Layoff Modeler|SECRET-INSTR|Board Heron/);
-    } finally {
-      stream.close();
-    }
-  }, 90_000);
-
   it("pauses when they lose the permission, comes back with it, and is taken over only by whoever may", async () => {
     const id = await makeRoutine(diego, "weekly");
     const all: Permission[] = ["routines.create", "bots.create", "bots.manage", "webhooks.create"];

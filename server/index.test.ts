@@ -1,7 +1,6 @@
 // Part 1 of the server's HTTP API suite; the fixture (one server per file) is server/testing/index-fixture.ts.
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { request } from "node:http";
 import { connect, type Socket } from "node:net";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { api, asPerson, BASE, chiefRoomRequest, claudePrompts, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, PORT, readJsonFileWhenReady, releaseTurn, ROOT, SERVER_DIR, serverFetch, staticDir, statusWithHeaders, storedTitle, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { api, asPerson, BASE, chiefRoomRequest, claudePrompts, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, readJsonFileWhenReady, releaseTurn, ROOT, SERVER_DIR, serverFetch, staticDir, storedTitle, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { personKeyOf } from "./person-key.ts";
 import { fixtureApi, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
@@ -585,7 +584,10 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] })).status).toBe(200);
 
       expect((await api("DELETE", `/api/groups/${room.id}`)).status).toBe(200);
-      // What the routine is left as is asserted in local mode below (finding D2).
+      const afterDelete = (await api("GET", "/api/routines")).body.routines.find(
+        (routine: { id: string }) => routine.id === routineId,
+      );
+      expect(afterDelete).toMatchObject({ enabled: false, nextRunAt: null, groupId: room.id });
     } finally {
       await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
       await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
@@ -919,105 +921,5 @@ describe("harness HTTP API", () => {
     expect((await api("GET", "/api/config")).body).not.toHaveProperty("fleet");
     expect((await api("GET", "/api/fleet")).status).toBe(404);
     expect((await api("POST", "/api/fleet/workspaces", { slug: "acme", admins: ["a@b.test"] })).status).toBe(404);
-  });
-});
-
-// Local mode until step 4 of 2026-12-14-26 takes it out: the loopback authority (M1 §4.7), the fleet (M1 §4.2) and the
-// packaged app's health fields (server mode answers /api/health before them) are not in server mode.
-describe("harness HTTP API in local mode", () => {
-  useIndexServer({ serverMode: false });
-  afterEach(drainSharedServer);
-
-  it("identifies itself on /api/health with the static flag and dropped events", async () => {
-    const { status, body } = await api("GET", "/api/health");
-    expect(status).toBe(200);
-    expect(body.app).toBe("dmzbot");
-    expect(typeof body.pid).toBe("number");
-    expect(body.static).toBe(true);
-    expect(body.eventLogDrops).toEqual({ events: expect.any(Number), bytes: expect.any(Number) });
-  });
-
-  it("rejects non-loopback authorities while accepting IPv4 and IPv6 loopback forms", async () => {
-    expect(await statusWithHeaders({ host: "example.com" })).toBe(403);
-    // The reachability probe answers strangers with the app name; node's fetch drops a custom Host header, so http.request.
-    const probe = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
-      const req = request({ hostname: "127.0.0.1", port: PORT, path: "/api/health", headers: { host: "example.com" } }, (res) => {
-        let raw = "";
-        res.on("data", (chunk) => (raw += chunk));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(raw) }));
-      });
-      req.on("error", reject);
-      req.end();
-    });
-    expect(probe.status).toBe(200);
-    expect(probe.body).toEqual({ app: "dmzbot" });
-    const brand = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
-      const req = request({ hostname: "127.0.0.1", port: PORT, path: "/api/brand", headers: { host: "example.com" } }, (res) => {
-        let raw = "";
-        res.on("data", (chunk) => (raw += chunk));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(raw) }));
-      });
-      req.on("error", reject);
-      req.end();
-    });
-    expect(brand.status).toBe(200);
-    expect(Reflect.get(Object(Reflect.get(Object(brand.body), "brand")), "name")).toBe("DmzBot");
-    expect(await statusWithHeaders({ origin: "https://example.com" })).toBe(403);
-    expect(await statusWithHeaders({ host: `127.0.0.2:${PORT}` })).toBe(200);
-    expect(await statusWithHeaders({ host: `[::1]:${PORT}` })).toBe(200);
-    expect(await statusWithHeaders({ origin: `http://[::1]:${PORT}` })).toBe(200);
-  });
-
-
-  // Finding D2 (2026-12-14-26): in server mode a deleted room's routine is hidden from its owner too (server/bot-visibility.ts, routineVisible).
-  it("protects a team-goal lead and pauses the routine when its room is deleted", async () => {
-    const [lead, other] = await Promise.all([api("POST", "/api/bots"), api("POST", "/api/bots")]).then(
-      (created) => created.map((response) => response.body.bot),
-    );
-    const room = (await api("POST", "/api/groups", {
-      name: "Scheduled team",
-      memberIds: [lead.id, other.id],
-      setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } },
-    })).body.group;
-    const created = await api("POST", "/api/routines", {
-      name: "Daily room goal",
-      prompt: "Prepare the daily team report",
-      target: "room-goal",
-      groupId: room.id,
-      botId: lead.id,
-      runOn: "computer",
-      enabled: true,
-      schedule: { type: "daily", time: "10:00", weekdays: [1, 2, 3, 4, 5] },
-    });
-    expect(created.status).toBe(201);
-    const routineId = created.body.routine.id;
-    try {
-      expect((await api("PATCH", `/api/bots/${other.id}`, { chiefOfStaff: true })).status).toBe(200);
-      const chiefToken = await mintTestCapability(BASE, other.id, other.threadId);
-      const internalBlocked = await chiefRoomRequest(BASE, chiefToken, "manage-room", {
-        roomId: room.id, action: "remove_members", memberIds: [lead.id],
-      });
-      expect(internalBlocked.status).toBe(409);
-      expect(internalBlocked.body.error).toMatch(/pause or reassign.*team-goal routine/i);
-      const blocked = await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] });
-      expect(blocked.status).toBe(409);
-      expect(blocked.body.error).toMatch(/pause or reassign.*team-goal routine/i);
-
-      expect((await api("PATCH", `/api/routines/${routineId}`, {
-        botId: other.id,
-      })).status).toBe(200);
-      expect((await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] })).status).toBe(200);
-
-      expect((await api("DELETE", `/api/groups/${room.id}`)).status).toBe(200);
-      const afterDelete = (await api("GET", "/api/routines")).body.routines.find(
-        (routine: { id: string }) => routine.id === routineId,
-      );
-      expect(afterDelete).toMatchObject({ enabled: false, nextRunAt: null, groupId: room.id });
-    } finally {
-      await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
-      await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
-      await api("DELETE", `/api/bots/${lead.id}`).catch(() => undefined);
-      await api("DELETE", `/api/bots/${other.id}`).catch(() => undefined);
-    }
   });
 });

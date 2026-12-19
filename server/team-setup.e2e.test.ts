@@ -4,24 +4,27 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-// Local mode: the setup names a second Chief in another team, where nobody owns a bot (shared/bot-owner.ts, chiefScope).
+// Server mode: the setup names a second Chief in another team. A person has one Chief of Staff per department
+// (shared/bot-owner.ts, chiefScope: owner and department), so Clive's Operations crown and Patch's Engineering one stand together.
 it("Clive sets up multi-provider teams at Ask with no card, keeps existing threads through setup and deletion, and adds a specialist it picked itself at once, with an Undo", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-team-setup-gates-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: false });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, ["codex"]);
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string, fromApp = true) => {
-    const response = await fetch(fixture.info.url + path, { method, headers: { "content-type": "application/json",
-      ...(fromApp ? { origin: fixture.info.url } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    // The app and the CLI go through the reverse proxy as the seeded owner; a turn's capability token is the only credential of its own request.
+    const response = await fixtureFetch(fixture.info.url + path, { method, headers: { "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, token || !fromApp ? null : fixture.auth!);
     const result = await response.json() as any;
     // Never record provider environment/capabilities. Keep actions and safe results.
     evidence.push({ method, path, body, authority: token ? "turn capability" : fromApp ? "app review" : "originless loopback", status: response.status, result });
     expect(response.status, JSON.stringify(result)).toBe(expected); return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]) as any;
+    const result = await runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result }); return result;
   };
   try {
@@ -75,6 +78,9 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     const engineer = created.find((bot: any) => bot.name === "Patch");
     expect(engineer).toMatchObject({ title: "Implementation and verification engineer", section: "Engineering", chiefOfStaff: true, modelSelection: selection(codex), approvalMode: "full", autoApprove: false });
     for (const bot of created) expect(bot.connectorTools, bot.name).toEqual({ slack: { tools: ["SLACK_SEND_MESSAGE"] } });
+    // One Chief per person and department: Clive's in Operations and Patch's in Engineering both stand.
+    // The fixture's own starter keeps its crown in no department; it is not part of the setup.
+    expect(saved.filter((bot: any) => bot.chiefOfStaff && (bot.id === chief.id || !initialBotIds.has(bot.id))).map((bot: any) => `${bot.section}:${bot.name}`).sort()).toEqual(["Engineering:Patch", "Operations:Clive"]);
     expect(engineer.managedSections).toBeUndefined();
     expect(saved.find((bot: any) => bot.id === chief.id).managedSections).toEqual(expect.arrayContaining(plan.newTeams));
     const notice = saved.find((bot: any) => bot.id === chief.id).messages.find((message: any) => message.card?.requestId === applied.requestId).card;

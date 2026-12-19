@@ -54,17 +54,26 @@ pnpm exec vitest run server/bot-visibility.test.ts server/identity/visibility-fi
   src/components/bot-settings/VisibilitySection.test.ts
 ```
 
-- `server/identity/visibility-filters.e2e.test.ts` and `server/identity/visibility-rooms.e2e.test.ts` boot a server
-  with identity accounts: an owner and two people. The owner restricts "Payroll" to one person, puts it in a room
-  with an everyone-visible bot, and gives it a routine, a webhook, an image in its thread and an avatar. As the person
-  who may not use it, they check the bot list, the team map and search, every route to Payroll, its thread, its room
-  and its files (all 404), its routines and webhooks, recall, and the live streams over SSE and WebSocket. As the person
-  who may, the same routes work. Bots with the same audience are teammates and a bot with a different one is not, in
-  the real system prompt.
-- `server/identity/admin-activity.e2e.test.ts` and `server/identity/admin-activity-who.e2e.test.ts` change people, an engine key, a spend
-  limit and settings (as the owner and as people who manage them), add an MCP server with a secret, create, restrict,
-  re-permission and delete a bot, create and delete a webhook and revoke a
-  session; then read `GET /api/admin-activity`
+- `server/identity/visibility-filters.e2e.test.ts` boots a server with an admin (Boss) and
+  two members (Ada, Bob) on the sign-in list and the fake ACP engine. Boss
+  restricts "Payroll" to Ada and "Board" to admins, puts Payroll in a room
+  with an everyone-visible bot, gives it a routine, a webhook, an image in
+  its thread and an avatar. As Bob it checks the bot list (bots, rooms,
+  teams, computer state), 24 routes to Payroll, its thread, its room, its
+  routine and its files (all 404, nothing changed behind them), room and
+  routine creation, search, routines, webhooks and the team map; as Ada the
+  same routes work; Boss and the owner on loopback see everything. Two live
+  streams (Ada, Bob) watch a turn in Payroll's thread (Ada sees it, Bob sees
+  nothing naming it), then Boss adds Bob (Payroll, its room and its team
+  arrive) and makes it admins-only (both streams get `bot.deleted` and
+  `group.deleted`, and later changes to it send them nothing). Finally, two
+  bots with the same audience are teammates and a bot with a different one
+  is not, in the real system prompt.
+- `server/identity/admin-activity.e2e.test.ts` changes people, an engine key, a spend
+  limit and settings (as Boss, as the owner on loopback, and with the
+  command-line marker), adds an MCP server with a secret, creates, restricts,
+  re-permissions and deletes a bot, creates and deletes a webhook, revokes a
+  session; then reads `GET /api/admin-activity`
   with each filter and the CSV. It checks who is named, that display-only
   and refused changes leave no row, that neither secret reaches the file or
   the CSV, that the file is 0600, and that a member gets 403.
@@ -94,7 +103,7 @@ above passed. Before that rebase (main `0bb37982` plus #1708),
 `server/decision-log.test.ts`, `server/decision-log-wiring.test.ts`,
 `server/identity/card-answerers.e2e.test.ts`,
 `server/runtime-coordinator.test.ts`, `server/chief-of-staff.test.ts`,
-`server/thread-capacity-api.test.ts`, `server/cli-service-trust.e2e.test.ts`
+`server/thread-capacity-api.test.ts`, `server/identity/server-mode.e2e.test.ts`
 and the Settings/People/session UI tests passed on macOS.
 
 Mutation checks, each restored afterwards, turned a named test red: the
@@ -117,7 +126,7 @@ A review of #1717 reproduced eight problems; each is now covered.
   `session_search`). Rooms whose bots have a narrower audience than the
   recalling bot are now left out (`roomFeeds` in `server/bot-visibility.ts`),
   and creating a room or adding a member with a different audience is
-  refused. `server/identity/visibility-filters.e2e.test.ts` ("is not recalled to a bot they talk to"; a room fewer people
+  refused. `server/identity/visibility-filters.e2e.test.ts` ("keeps a room fewer people
   can see out of a visible bot's recall…") checks Bob's real reply and the
   real `/api/internal/session-search`.
 - **Restricted at creation.** `POST /api/bots` and `POST /api/teams/import`
