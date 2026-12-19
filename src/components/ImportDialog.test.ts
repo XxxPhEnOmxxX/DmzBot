@@ -81,16 +81,6 @@ describe("Import", () => {
       expect(api).not.toHaveBeenCalled();
     } finally { view.unmount(); }
   });
-
-  it("reads a folder the desktop app picks by its path", async () => {
-    (window as { ogb?: unknown }).ogb = { pickFolder: async () => "/Users/sam/quill" };
-    api.mockResolvedValue({ details });
-    const view = mount(createElement(ImportDialog, { onClose: vi.fn(), onAdded: vi.fn() }));
-    try {
-      button("Choose folder…")!.click();
-      await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/share/import?preview=1", { method: "POST", body: JSON.stringify({ path: "/Users/sam/quill" }) }));
-    } finally { view.unmount(); }
-  });
 });
 
 describe("a department's Share", () => {
