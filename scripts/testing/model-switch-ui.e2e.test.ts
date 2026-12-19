@@ -41,6 +41,9 @@ const SIZES: Array<[number, number]> = [[1280, 800], [1000, 600], [800, 480], [3
     close = async () => { await closeBrowserSession(tools.binary, env); };
     const evaluate = async (js: string) => (await run("eval", js)).result as any;
 
+    // A cold Vite compiles the app on its first request, longer than agent-browser waits for a page to load: ask for the
+    // page and its entry here, with a patient timeout, so the first open below meets a warm server.
+    for (const path of ["", "/scripts/testing/threads-preview.tsx"]) await fetch(new URL(path, preview.previewUrl), { signal: AbortSignal.timeout(240_000) }).catch(() => undefined);
     await run("set", "viewport", "1280", "800");
     await run("open", preview.previewUrl);
     await evaluate(`localStorage.setItem('dmz-advanced-mode', '1'); true`);
