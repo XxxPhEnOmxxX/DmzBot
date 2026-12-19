@@ -11,9 +11,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const ALLOWED = {
   server: [],
   shared: [],
-  src: [
-    "desktop-prefs.mjs",
-  ],
+  src: [],
   scripts: [],
 };
 

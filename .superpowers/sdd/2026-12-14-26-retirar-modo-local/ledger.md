@@ -2441,3 +2441,24 @@ Cada grupo foi um commit com typecheck, lint e as suítes do passo verdes.
 ### 6.8, fechamento (20/12)
 
 Main com o #163 (6.6/6.7) juntada. Os três testes de tela (`sidebar-attention-ui`, `model-switch-ui`, `delete-pending-approval-ui`) saíram da EXEMPT e entraram no passo `ui-smoke` do `ci.yml` e em `JOB_TESTS["ui-smoke"]` (fim das duas listas, depois de `app-frame-sealed-ui`); `model-switch-approval.e2e` entrou em `RENDERER_TESTS_ELSEWHERE`. Isso libera o 6.9 a apagar `smoke-approval-modes`, os smokes de UI de aprovação e `sidebar-attention-ui-smoke` quando estes estiverem na main. `AppNotices.test` ainda importa `electron/desktop-prefs` (espera o #164 da exec-passo-7); se não entrar, vai no 6.9.
+
+### 6.9-d, AppNotices.test (20/12, branch `dev/2026-12-14-26-passo-6f`)
+
+`AppNotices.test.ts` deixa de importar `electron/desktop-prefs.mjs` e de montar o preload (`PRELOAD`, `desktopMachine`, `windowOn`, `vm`, `desk`): a janela é só `window` sem `ogb`, com `window.open` espiado. Verde de base: 24 casos. Depois: 22 casos (18 ficam, 4 reescritos), 2 saem.
+- "holds every corner notice until the person has written and had a reply": reescrito; o aviso de estrela (STAR) só existe com `window.ogb` (`localDesktop`), então a prova de web (nada de canto antes da 1a resposta, depois aparece) passou a usar um cartão de anúncio.
+- "no Product Hunt card, for anyone...": fica; é web (sem asserção de ponte).
+- "no Use my Mac popup / the page never asks main for one...": sai; só prova os handlers `cloud-lending:*` do desktop e as páginas local/nuvem em janela do desktop.
+- Simple mode popup "shows once in each browser, claims the launch, and never comes back once it is closed": fica; localStorage/sessionStorage.
+- "changes the mode live from the popup, both ways, while its words stay": fica; web.
+- "tells someone already on Simple mode so, with the switch on": fica; web.
+- "asks on the Cloud's own page and in a plain browser too, not only on this computer's": reescrito; as duas partes (viewer `cloudHome` e viewer hospedado) rodam sem ponte; só saiu `showWindow(MY_CLOUD)`.
+- "waits during the welcome, the tour, Settings, ...": fica; web.
+- Advanced mode is back: "shows once, with no switch...", "never says so once the person has switched to Simple", "never shows where nothing was put back": ficam; web.
+- Cartões do arquivo: "shows the first card...": fica; web.
+- "its button opens the file's address ... on every record": reescrito; `ogb.openExternal` virou `window.open(url, "_blank", "noopener,noreferrer")` (o caminho de navegador de `openExternalLink`); saiu só `desk.saved.seen` (registro do desktop); ficam localStorage e `hintsSeen`.
+- "a button for one of the app's places opens it in the app, and only that": reescrito; `openExternal` não chamado virou `window.open` não chamado.
+- "one card a launch: the next waits for the next launch": fica; web.
+- "a card left up keeps the corner: a card that arrives meanwhile waits for it to close": sai; o cartão "deixado no canto" é o aviso de estrela, que só existe com a ponte; a regra de um aviso por abertura segue provada por "one card a launch", "not after another remote card" e o popup do Simple mode.
+- "not after another remote card in the same launch...", "never in the launch the welcome took...", "its words are text...", "follows the person's language...", "skips a card for someone else...", "skips sponsored cards...", "one a week: a second sponsor waits...", "never where an organization restricts providers": ficam; web.
+Achado (sem mexer em produção): `STAR_NOTICE` só aparece onde há `window.ogb` (`AppNotices.tsx:55,115`); sem a ponte a web não mostra o pedido de estrela, é do passo 7. Catraca: `ALLOWED.src` ficou `[]` (nada mais importa `desktop-prefs.mjs`).
+
