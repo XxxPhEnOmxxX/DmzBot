@@ -70,7 +70,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/cli-login.e2e.test.ts",
   "server/cli.test.ts",
   "server/email-signin.test.ts",
-  "server/guarded-messages-api.test.ts",
   "server/headless/connect-existing-file.e2e.test.ts",
   "server/headless/login.e2e.test.ts",
   "server/independent-threads-api.test.ts",
@@ -87,12 +86,7 @@ const STILL_LOCAL: readonly string[] = [
 /** "file: n" of each file that runs in server mode and still launches n local servers. */
 // prettier-ignore
 const MIXED_LOCAL: readonly string[] = [
-  "server/direct-coordination.e2e.test.ts: 1",
-  "server/full-access-workflows.e2e.test.ts: 1",
   "server/index-9.test.ts: 1",
-  "server/live-call.e2e.test.ts: 1",
-  "server/main-thread.e2e.test.ts: 1",
-  "server/onboarding-model-default.e2e.test.ts: 1",
 ];
 
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
