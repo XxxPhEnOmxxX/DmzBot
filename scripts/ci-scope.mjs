@@ -292,6 +292,7 @@ export const JOB_TESTS = {
     "scripts/testing/sidebar-attention-ui.e2e.test.ts",
     "scripts/testing/model-switch-ui.e2e.test.ts",
     "scripts/testing/delete-pending-approval-ui.e2e.test.ts",
+    "scripts/testing/app-frame-shell-ui.e2e.test.ts",
   ],
   "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [

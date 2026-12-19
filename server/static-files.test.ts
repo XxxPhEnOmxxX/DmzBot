@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { serveStatic } from "./static-files.ts";
+import { APP_FRAME_SHELL_CSP, APP_FRAME_SHELL_HTML } from "../shared/app-frame/shell.ts";
+import { PAGE_HEADERS, serveStatic } from "./static-files.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-static-"));
 writeFileSync(join(dir, "index.html"), "app");
@@ -12,7 +13,7 @@ mkdirSync(join(dir, "assets"));
 writeFileSync(join(dir, "assets", "rail-1a2b.js"), "js");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-function get(path: string, staticDir: string = dir, headers: Record<string, string> = {}) {
+function get(path: string, staticDir: string | null = dir, headers: Record<string, string> = {}) {
   const answer: { status?: number; headers: Record<string, string | number>; body?: string } = { headers: {} };
   const res = {
     writeHead(status: number, h: Record<string, string | number>) { answer.status = status; answer.headers = h; return res; },
@@ -22,6 +23,30 @@ function get(path: string, staticDir: string = dir, headers: Record<string, stri
 }
 
 describe("serveStatic", () => {
+  it("answers the app frame's shell with its own headers, with or without a bundle", () => {
+    for (const staticDir of [null, dir]) {
+      const shell = get("/app-frame-shell", staticDir);
+      expect(shell.served).toBe(true);
+      expect(shell.status).toBe(200);
+      expect(shell.headers).toEqual({
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": APP_FRAME_SHELL_CSP,
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "no-referrer",
+        "cache-control": "no-cache",
+        "x-content-type-options": "nosniff",
+        "content-length": Buffer.byteLength(APP_FRAME_SHELL_HTML),
+      });
+      expect(shell.body).toBe(APP_FRAME_SHELL_HTML);
+    }
+  });
+
+  it("keeps the app's own pages unframeable", () => {
+    expect(get("/").headers).toMatchObject(PAGE_HEADERS);
+    expect(PAGE_HEADERS).toEqual({ "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "referrer-policy": "no-referrer" });
+    expect(get("/", null).served).toBe(false);
+  });
+
   it("answers the app's paths with the app, and keeps hashed assets for good", () => {
     expect(get("/").body).toBe("app");
     expect(get("/settings").body).toBe("app");
