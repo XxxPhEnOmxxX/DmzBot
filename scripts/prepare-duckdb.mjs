@@ -6,20 +6,17 @@
 // from beside itself, and the Claude engine's official Claude Agent SDK, kept
 // unmodified with its own LICENSE.md (its bundled Claude Code binaries are
 // never installed: the engine runs the person's own `claude`). Each tree holds exactly the pinned DuckDB version: a
-// binding and its libduckdb must come from the same release. Each single-arch
-// mac app keeps only its slice of the universal libduckdb.dylib and re-signs it.
+// binding and its libduckdb must come from the same release.
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { resolveCuaMacArches } from "./cua-mac-arches.mjs";
-import { LIPO_ARCH, isMachO, machOArchs, writeThinMachO } from "./mac-thin.mjs";
 
 const run = promisify(execFile);
 const SCOPE = "@duckdb";
 export const DUCKDB_PACKAGES = ["node-api", "node-bindings"];
-export const LIBRARY_FILE = { darwin: "libduckdb.dylib", linux: "libduckdb.so", win32: "duckdb.dll" };
+export const LIBRARY_FILE = { linux: "libduckdb.so", win32: "duckdb.dll" };
 
 /** The 1Password SDK and the core it requires, pinned together. */
 export const ONEPASSWORD_SCOPE = "@1password";
@@ -95,10 +92,10 @@ export function platformPackage(platform, arch) {
 }
 
 /** resvg (napi-rs) names its platform packages by target triple, not by
- *  platform-arch; the Electron targets map to these. */
+ *  platform-arch; the targets map to these. */
 export const RESVG_SCOPE = "@resvg";
 export const RESVG_PACKAGE = "resvg-js";
-const RESVG_TARGETS = { "darwin-arm64": "darwin-arm64", "darwin-x64": "darwin-x64", "win32-x64": "win32-x64-msvc", "linux-x64": "linux-x64-gnu", "linux-arm64": "linux-arm64-gnu" };
+const RESVG_TARGETS = { "win32-x64": "win32-x64-msvc", "linux-x64": "linux-x64-gnu", "linux-arm64": "linux-arm64-gnu" };
 export function resvgPlatformPackage(platform, arch) {
   const target = RESVG_TARGETS[`${platform}-${arch}`];
   if (!target) throw new Error(`No resvg build for ${platform}-${arch}`);
@@ -153,7 +150,7 @@ export function installedPackage(nodeModules, name, scope = SCOPE, anchors = ["n
   return null;
 }
 
-/** Fetch the exact platform package the host never installs (the other mac
+/** Fetch the exact platform package the host never installs (the other
  *  arch) into the cache, once per version. */
 export async function packedPackage(name, version, cache, scope = SCOPE) {
   const directory = join(cache, `${name}-${version}`);
@@ -169,12 +166,10 @@ export async function packedPackage(name, version, cache, scope = SCOPE) {
   return directory;
 }
 
-/** The trees to stage on this host: both mac arches on macOS (each app is
- *  single-arch), x64 elsewhere, matching electron-builder.yml. On Linux the
- *  Docker build names the image's CPU in DMZ_DUCKDB_ARCH: it stages on the
- *  build host's CPU for either image. */
+/** The trees to stage on this host: x64, except on Linux, where the Docker
+ *  build names the image's CPU in DMZ_DUCKDB_ARCH: it stages on the build
+ *  host's CPU for either image. */
 export function targetsFor(platform = process.platform, env = process.env) {
-  if (platform === "darwin") return resolveCuaMacArches(env).map((arch) => ({ platform, arch }));
   const arch = (platform === "linux" && env.DMZ_DUCKDB_ARCH) || "x64";
   if (arch !== "x64" && arch !== "arm64") throw new Error(`DMZ_DUCKDB_ARCH must be x64 or arm64; found ${arch}`);
   return [{ platform, arch }];
@@ -237,15 +232,6 @@ export async function verifyDuckdbTree(directory, platform, arch, version, resvg
   if (wanted && packageVersion(join(onePassword, "sdk-core")) !== wanted) {
     throw new Error(`${ONEPASSWORD_SCOPE}/sdk-core in ${directory} is ${packageVersion(join(onePassword, "sdk-core"))}; ${ONEPASSWORD_SCOPE}/sdk needs ${wanted}`);
   }
-  if (platform === "darwin") {
-    const wanted = LIPO_ARCH[arch];
-    if (!wanted) throw new Error(`Unsupported macOS architecture for DuckDB: ${arch}`);
-    for (const file of [binary, shared, resvgBinary]) {
-      if (!(await isMachO(file))) throw new Error(`${file} is not a Mach-O file`);
-      const archs = await machOArchs(file);
-      if (archs.join(" ") !== wanted) throw new Error(`${file} is [${archs.join(" ")}], must be exactly ${wanted}`);
-    }
-  }
 }
 
 export async function stageDuckdb({
@@ -255,7 +241,6 @@ export async function stageDuckdb({
   targets = targetsFor(),
   cache = join(nodeModules, ".cache", "dmzbot", "duckdb"),
   pack = packedPackage,
-  sign = process.platform === "darwin",
   log = console.log,
 }) {
   const version = pinnedDuckdbVersion(root);
@@ -323,18 +308,6 @@ export async function stageDuckdb({
       if (found !== claudeSdkVersion) throw new Error(`${CLAUDE_SDK_SCOPE}/${CLAUDE_SDK_PACKAGE} at ${source} is ${found}; package.json pins ${claudeSdkVersion}`);
       mkdirSync(join(destination, "node_modules", CLAUDE_SDK_SCOPE), { recursive: true });
       cpSync(source, join(destination, "node_modules", CLAUDE_SDK_SCOPE, CLAUDE_SDK_PACKAGE), { recursive: true, dereference: true });
-    }
-    if (platform === "darwin") {
-      const native = join(scope, platformPackage(platform, arch));
-      for (const file of ["duckdb.node", LIBRARY_FILE.darwin]) {
-        const path = join(native, file);
-        await writeThinMachO(path, path, LIPO_ARCH[arch]);
-        // Apple's signature covered the universal file; the slice needs its
-        // own or dlopen refuses it. electron-builder re-signs with the app's identity.
-        if (sign) await run("/usr/bin/codesign", ["--force", "--sign", "-", path]);
-      }
-      // resvg ships one single-arch binary per package; only the signature is ours to add.
-      if (sign) await run("/usr/bin/codesign", ["--force", "--sign", "-", join(resvgScope, resvgNative.name, resvgNative.binary)]);
     }
     await verifyDuckdbTree(destination, platform, arch, version, resvgVersion, onePasswordVersion, cursorSdkVersion, claudeSdkVersion);
     staged.push(destination);
