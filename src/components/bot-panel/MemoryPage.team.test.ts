@@ -5,8 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Bot } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ team: true, server: false }));
-vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: fixture.server ? "server" : "local" }), currentIdentity: () => ({ status: "local" }) }));
+const fixture = vi.hoisted(() => ({ team: true }));
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "ada@example.com", name: "Ada" }, permissions: [] } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.team ? { team: { id: "t", name: "Acme" } } : {} }, dispatch: vi.fn() }) };
@@ -27,7 +30,6 @@ let root: Root;
 
 beforeEach(() => {
   fixture.team = true;
-  fixture.server = false;
   calls.length = 0;
   teamLines = [];
   Object.assign(files, { "MEMORY.md": "# Memory\n", "memory/food.md": "- Ada's favourite fruit is durian\n" });
@@ -64,7 +66,6 @@ const field = (scope: string) => host.querySelector<HTMLTextAreaElement>(`[data-
 
 it("in server mode shows the person's own notes, with no team in the config", async () => {
   fixture.team = false;
-  fixture.server = true;
   await act(async () => root.render(createElement(MemoryPage, { bot, derived: {} as never })));
   await settle();
   expect(field("memory/food.md")?.value).toBe("- Ada's favourite fruit is durian\n");
@@ -101,7 +102,7 @@ it("shows no count on the Details tab, only whether it remembers anything", asyn
   expect(host.querySelector('[data-panel-page="memory"]')?.textContent).toBe("What it remembers");
   files["memory/food.md"] = "";
   files["MEMORY.md"] = "";
-  await act(async () => root.render(createElement(BotKeeps, { bot: { ...bot, threadId: "t2" }, onOpen: () => {} })));
+  await act(async () => root.render(createElement(BotKeeps, { bot: { ...bot, id: "other" }, onOpen: () => {} })));
   await settle();
   expect(host.querySelector('[data-panel-page="memory"]')?.textContent).toContain("Nothing yet");
 });

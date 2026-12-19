@@ -56,7 +56,7 @@ const RECHECK_MS = 5_000;
 
 type DevicesTab = "devices" | "this-computer";
 type DevicesView = "list" | "map";
-const THIS_COMPUTER_ANCHORS = new Set(["here", "network", "computers", "reach", "always-on", "access", "computer-name"]);
+const THIS_COMPUTER_ANCHORS = new Set(["here", "network", "computers", "reach", "access", "computer-name"]);
 
 export function DevicesPage() {
   const { ctx, place, go, setSub, anchor } = useSettingsShell();

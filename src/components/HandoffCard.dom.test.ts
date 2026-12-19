@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SignInRequestCardData } from "../../shared/wire";
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: [] } } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 
 import { initialState, StoreContext, type AppState, type Bot, type Message } from "@/state/store";
@@ -114,31 +114,18 @@ describe("a step the bot handed to the person", () => {
     (window as unknown as { ogb: unknown }).ogb = { browserCookies: { offer, sources: async () => [{ id: "chrome", name: "Chrome", engine: "chromium", profiles: [{ id: "Default", name: "Person 1" }] }], import: importIt } };
     try {
       await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
-      expect(offer).toHaveBeenCalledWith({ botId: "scout", threadId: null, site: "github.com" });
+      expect(offer).toHaveBeenCalledWith({ botId: "scout", threadId: "t1", site: "github.com" });
       await act(async () => button("Use my sign-in from my own browser")!.click());
       // The dialog's code loads on its first open.
       await vi.waitFor(async () => { await act(async () => { await new Promise((done) => setTimeout(done, 0)); }); expect(container.querySelector("dialog form")).not.toBeNull(); });
       await act(async () => { container.querySelector<HTMLFormElement>('dialog form')!.requestSubmit(); await new Promise((done) => setTimeout(done, 0)); });
-      expect(importIt).toHaveBeenCalledWith({ botId: "scout", threadId: null, site: "github.com", source: "chrome", profile: "Default" });
+      expect(importIt).toHaveBeenCalledWith({ botId: "scout", threadId: "t1", site: "github.com", source: "chrome", profile: "Default" });
       expect(calls.find((call) => call.url.endsWith("/sign-in-cards/m1/done"))?.body).toEqual({ threadId: "t1", note: "imported the person's sign-in for github.com from their own Chrome" });
       offer.mockClear();
       await show([row("m2", handoff({ need: "captcha", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
       expect(offer).not.toHaveBeenCalled();
       expect(button("Use my sign-in from my own browser")).toBeUndefined();
     } finally {
-      delete (window as unknown as { ogb?: unknown }).ogb;
-    }
-  });
-
-  it("in server mode imports that sign-in into the conversation's own browser", async () => {
-    const offer = vi.fn(async () => ({ offered: true }));
-    (window as unknown as { ogb: unknown }).ogb = { browserCookies: { offer } };
-    identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: [] } };
-    try {
-      await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
-      expect(offer).toHaveBeenCalledWith({ botId: "scout", threadId: "t1", site: "github.com" });
-    } finally {
-      identity.state = { status: "local" };
       delete (window as unknown as { ogb?: unknown }).ogb;
     }
   });

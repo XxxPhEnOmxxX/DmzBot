@@ -4,7 +4,6 @@ import { offTheGrid, settleAnalyticsChoice, usageDataForcedBy, usageDataOn } fro
 import { saveUsageData } from "@/lib/privacy-switches";
 import { firstReplyPending } from "@/lib/corner-popup";
 import { chiefFor, createChiefPatch, meetsDmzBot, myDefaultBot, stageIntro, useViewerEmail } from "@/lib/default-bot";
-import { skipWhatsNew } from "@/lib/notices";
 import { firstRunPatch, markWelcomeFinished, showWelcome } from "@/lib/onboarding";
 import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
@@ -91,9 +90,7 @@ export function WelcomeFlow({ onDone, embedded = false, hosted = false }: {
       stageIntro(dmzbot.id);
     }
     onDone(dmzbot && meets ? dmzbot.id : null);
-    // Someone new (no welcome finished before, no reply yet) has no What's new to catch up on.
-    const newcomer = !state.config?.onboarding?.completedAt && state.firstReply !== false;
-    const patch = firstRunPatch(state.config?.onboarding, new Date(), newcomer ? skipWhatsNew() : []);
+    const patch = firstRunPatch(state.config?.onboarding, new Date());
     void api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify(patch), signal: AbortSignal.timeout(10_000) })
       .then((config) => dispatch({ type: "configStatus", config }), () => {});
   }, [settled, screen, usageData, embedded, hosted, state.bots, state.config, state.firstReply, viewer, dispatch, onDone]);

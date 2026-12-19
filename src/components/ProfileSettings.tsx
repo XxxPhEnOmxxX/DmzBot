@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type ConfigStatus } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { avatarMarks } from "@/lib/avatar-marks";
 import { saveTeamProfile } from "@/lib/own-profile";
@@ -9,11 +8,8 @@ import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { AboutMeSettings } from "./AboutMeSettings";
 import { EveryBotRules } from "./EveryBotRules";
 import { useIdentity } from "@/identity/use-identity";
-import { usePerPerson } from "@/state/per-person";
-import { SETTINGS_INPUT, SettingsField } from "./SettingsPrimitives";
 import { profileInitials } from "@/lib/profile-name";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { serverFetch } from "@/lib/relay-server";
 
 const PHOTO_MIN_SIDE = 64;
 const PHOTO_MAX_SIDE = 8192;
@@ -70,7 +66,6 @@ function croppedPhoto(file: File, zoom: number): Promise<File> {
 function ProfilePhoto({ initials }: { initials: string }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const avatarUrl = state.config?.profile?.avatarUrl ?? "";
-  const perPerson = usePerPerson();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<PhotoDraft | null>(null);
@@ -84,12 +79,9 @@ function ProfilePhoto({ initials }: { initials: string }) {
   useEffect(() => () => {
     if (draftRef.current) URL.revokeObjectURL(draftRef.current.previewUrl);
   }, []);
-  const own = Boolean(state.config?.team) || perPerson;
   const store = async (next: string) => {
-    const profile = own
-      ? await saveTeamProfile({ avatarUrl: next })
-      : (await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ profile: { avatarUrl: next } }) })).profile;
-    dispatch({ type: "profileSaved", profile: { avatarUrl: profile?.avatarUrl } });
+    const profile = await saveTeamProfile({ avatarUrl: next });
+    dispatch({ type: "profileSaved", profile: { avatarUrl: profile.avatarUrl } });
   };
   const pick = (file: File | undefined) => {
     if (!file) return;
@@ -157,12 +149,8 @@ function ProfilePhoto({ initials }: { initials: string }) {
   );
 }
 
-/** Settings → You and your bots → About you. In server mode the name and address are the account's, and only shown. */
+/** Settings → You and your bots → About you. The name and address are the account's, and only shown. */
 export function ProfileFields() {
-  return usePerPerson() ? <AccountProfileFields /> : <SavedProfileFields />;
-}
-
-function AccountProfileFields() {
   const identity = useIdentity();
   if (identity.status !== "server") return null;
   const { name, email } = identity.me.person;
@@ -177,59 +165,6 @@ function AccountProfileFields() {
         ))}
       </dl>
       <ProfilePhoto initials={profileInitials({ name, email })} />
-      <AboutMeSettings />
-      <EveryBotRules />
-    </div>
-  );
-}
-
-function SavedProfileFields() {
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
-  const [name, setName] = useState(state.config?.profile?.name ?? "");
-  const [email, setEmail] = useState(state.config?.profile?.email ?? "");
-  useEffect(() => {
-    setName(state.config?.profile?.name ?? "");
-    setEmail(state.config?.profile?.email ?? "");
-  }, [state.config?.profile?.name, state.config?.profile?.email]);
-
-  const team = Boolean(state.config?.team);
-  const save = () => {
-    if (team) {
-      void saveTeamProfile({ name: name.trim() })
-        .then((profile) => dispatch({ type: "profileSaved", profile: { name: profile.name, email: profile.email } }))
-        .catch(() => {});
-      return;
-    }
-    void serverFetch("/api/config", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ profile: { name: name.trim(), email: email.trim().toLowerCase() } }),
-    })
-      .then((r) => { if (!r.ok) throw new Error("Profile save failed"); return r.json(); })
-      .then((config: ConfigStatus) => {
-        if (config.profile) dispatch({ type: "profileSaved", profile: { name: config.profile.name, email: config.profile.email } });
-      })
-      .catch(() => {});
-  };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <ProfilePhoto initials={profileInitials({ name, email })} />
-      <SettingsField label={t("settings.profile.name")}>
-        <input id="profile-name" aria-label={t("settings.profile.name")} value={name} onChange={(e) => setName(e.target.value)} onBlur={save} placeholder={t("settings.profile.name")} className={SETTINGS_INPUT} />
-      </SettingsField>
-      <SettingsField label={t("phone.signIn.email")}>
-        <input
-          type="email"
-          aria-label={t("phone.signIn.email")}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onBlur={team ? undefined : save}
-          readOnly={team}
-          placeholder={t("common.emailPlaceholder")}
-          className={SETTINGS_INPUT}
-        />
-      </SettingsField>
       <AboutMeSettings />
       <EveryBotRules />
     </div>

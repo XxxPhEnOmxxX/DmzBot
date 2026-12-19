@@ -11,7 +11,6 @@ import { sameDrawnBots } from "@/lib/drawn-bots";
 import type { Bot, Group } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { usePerPerson } from "@/state/per-person";
 import { ChatErrorBanner, ChatNotice } from "../ChatErrorBanner";
 import { ChatBackdrop, GlassBar, GlassScrollFrame } from "../GlassScrollFrame";
 import { ManageMembersPanel } from "../ManageMembersPanel";
@@ -88,7 +87,6 @@ export function RoomFeedView({ group }: { group: Group }) {
   const deletable = (group.tasks?.length ?? 1) > 1;
   const [showArchived, setShowArchived] = useState(false);
   const { threads, failed, retry } = useRoomThreads(group, showArchived && hasArchived);
-  const perPerson = usePerPerson(), onTeam = useStoreSelector((state) => Boolean(state.config?.team)), team = perPerson || onTeam;
   const actions = useMemo<FeedRowActions>(() => {
     const room = roomThreadRowActions(group.id, dispatch);
     const leave = (threadId: string) => { if (store.state().forkPanel?.threadId === threadId) dispatch({ type: "closeForkPanel" }); };
@@ -186,7 +184,7 @@ export function RoomFeedView({ group }: { group: Group }) {
             ) : rows.length === 0 ? (
               <div className="mt-auto py-6 text-center text-[13px] leading-[18px]">
                 <p className="text-ink-secondary">{t("room.feed.empty")}</p>
-                {team && <p data-feed-split-hint="" className="mt-1 text-ink-tertiary">{t("room.feed.splitHint")}</p>}
+                <p data-feed-split-hint="" className="mt-1 text-ink-tertiary">{t("room.feed.splitHint")}</p>
               </div>
             ) : (
               <ol aria-label={t("room.feed.aria", { name: groupDisplayName(group) })} className="flex flex-col gap-0.5 py-2">

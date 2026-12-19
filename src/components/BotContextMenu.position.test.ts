@@ -6,6 +6,7 @@ import type { Bot } from "@/state/store";
 const fixture = vi.hoisted(() => ({
   advanced: false,
   selectedId: null as string | null,
+  permissions: null as string[] | null,
   effects: [] as Array<() => void | (() => void)>,
   portal: null as { node: ReactElement<{ ref: RefObject<HTMLDivElement | null> }>; target: unknown } | null,
 }));
@@ -19,6 +20,10 @@ vi.mock("react-dom", async (importOriginal) => {
     fixture.portal = { node: node as NonNullable<typeof fixture.portal>["node"], target };
     return node;
   } };
+});
+vi.mock("@/identity/use-identity", () => {
+  const state = () => fixture.permissions ? { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.permissions } } : { status: "loading" };
+  return { useIdentity: state, currentIdentity: state };
 });
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
@@ -39,6 +44,7 @@ const listeners = new Map<string, () => void>();
 beforeEach(() => {
   fixture.advanced = false;
   fixture.selectedId = null;
+  fixture.permissions = null;
   fixture.effects = [];
   fixture.portal = null;
   listeners.clear();
@@ -122,6 +128,7 @@ describe("bot actions menu viewport placement", () => {
 
   it("keeps Advanced's flat list of bot actions, drawn on the shared menu sheet", () => {
     fixture.advanced = true;
+    fixture.permissions = ["bots.manage", "bots.create"];
     const html = render();
     for (const key of ["task.newShort", "folder.new", "task.deleteAll", "sidebar.bot.pin", "sidebar.bot.makeChief", "sidebar.bot.moveToSection", "sidebar.bot.markUnread", "sidebar.bot.editProfile", "sidebar.bot.duplicate", "sidebar.copyConversationId", "sidebar.bot.archive", "common.delete"] as const) {
       expect(html, key).toContain(t(key));

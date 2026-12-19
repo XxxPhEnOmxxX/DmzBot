@@ -4,10 +4,8 @@ import { setLocale } from "@/lib/i18n";
 import ptBr from "@/locales/pt-br.json";
 import { api, ApiError } from "@/state/api";
 import { saveLoginFromCard } from "./logins";
-import { pairWithCode, startEmailSignIn } from "./session";
 import { serverErrorText } from "./server-error";
 
-const WRONG = "pairing code is wrong or has expired; create a new one on the server";
 const respond = (status: number, body: unknown) =>
   (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
 
@@ -71,18 +69,5 @@ describe("a refusal the server names by key", () => {
     expect(serverErrorText({ errorKey: "serverError.inventedLater" }, "boom")).toBe("boom");
     expect(serverErrorText({ errorKey: "serverError.chat.busyInRoom" }, "boom")).toBe("boom");
     expect(serverErrorText({ errorKey: "serverError.chat.busyInRoom", errorParams: { room: { name: "x" } } }, "boom")).toBe("boom");
-  });
-
-  it("reaches the pairing page, which does not go through api()", async () => {
-    setLocale("pt-br");
-    expect(await pairWithCode({ code: "AAAA-BBBB-CCCC", label: "Phone" }, respond(401, { error: WRONG, errorKey: "serverError.pair.codeWrong" })))
-      .toEqual({ ok: false, error: ptBr["serverError.pair.codeWrong"] });
-    expect(await startEmailSignIn("x", respond(400, { error: "enter a valid email address", errorKey: "serverError.email.invalid" })))
-      .toEqual({ ok: false, error: ptBr["serverError.email.invalid"] });
-    setLocale("en");
-    expect(await pairWithCode({ code: "AAAA-BBBB-CCCC", label: "Phone" }, respond(401, { error: WRONG, errorKey: "serverError.pair.codeWrong" })))
-      .toEqual({ ok: false, error: WRONG });
-    expect(await pairWithCode({ code: "AAAA-BBBB-CCCC", label: "Phone" }, respond(401, { error: WRONG })))
-      .toEqual({ ok: false, error: WRONG });
   });
 });
