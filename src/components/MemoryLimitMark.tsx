@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 
-import { isPlaceId } from "@/lib/place-chat";
+import { isPlaceId } from "../../shared/place-ids";
 import { fetchMemoryCapacity, memoryLimitLabel, readMemoryCapacityLoad, subscribeMemoryCapacity, type MemoryCapacityLoad } from "@/lib/memory";
 import { useActiveLocale } from "@/lib/use-active-locale";
 

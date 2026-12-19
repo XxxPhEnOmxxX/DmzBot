@@ -2767,3 +2767,35 @@ Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai 
 **Falha de base.** `src/components/SettingsModal.keys.dom.test.ts` ("lands on its row, focused", Advanced false e true) falha também na `origin/main` `9c59928987` pura (conferido em worktree temporário, 2 casos); não é desta mudança.
 **Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
 **Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.
+
+### 7-C1b, leva A (19/12): tela inicial, cloud-work, lugares (só o que dependia de `window.ogb`)
+Critério: a web não muda; sai só o que lia a ponte do desktop. `window.ogb` em `src` (fora `.d.ts` e testes): antes 114 leituras em 57 arquivos, depois 101 em 49.
+**Passo 0 (vermelho).** `use-now.test.ts` e `cloud-look.place-initials.test.ts` falharam por import/export inexistente; `LiveConnectionStrip.test.ts` (reconnecting, offline) passou sem ponte, é a prova web da faixa.
+**Movidos.** `useNow` de cloud-work.ts para `src/lib/use-now.ts`; `placeInitials` de places.ts para `src/lib/cloud-look.ts`.
+**Apagados (um por linha).**
+- src/lib/cloud-work.ts: lia `window.ogb.home.operation`; só havia valor no desktop.
+- src/lib/cloud-work.test.ts: testava o módulo apagado.
+- src/components/ChatErrorBanner.cloud-work.test.ts: caso do aviso calmo "operação da nuvem", só-desktop.
+- src/components/LiveConnectionStrip.cloud-work.test.ts: ramo "working" da faixa, só-desktop.
+- src/components/HomeScreen.tsx, HomeScreen.test.ts, HomeScreen.dom.test.ts: tela inicial da janela do desktop (`ogb.home`).
+- src/cloud-work-preview.tsx e cloud-work-preview.html: prévia só da HomeScreen e do aviso.
+- src/lib/places-together.ts, src/lib/place-chat.ts: lugares juntos (`ogb.placesTogether`); `isPlaceId` segue em shared/place-ids.ts e os componentes importam de lá; `placedWords("files")` no Composer virou `t("together.inPlace.files")` (na web `ownServerName` era sempre null, mesma frase).
+- src/lib/place-chat.dom.test.ts, place-chat-live.test.ts: testes do módulo apagado.
+- src/components/PlaceChatKeeper.tsx (+ uso no App.tsx): só fechava bot aberto no lugar.
+- src/lib/places.ts: `usePlaces`/`windowPlaceName` liam `ogb.workspaces`.
+- src/components/WindowPlaceTitle.tsx e .test.ts: título do lugar na barra; na web era `<span aria-hidden>`, que WindowFrameBar agora escreve direto.
+- src/components/PlaceMark.tsx: só restava no ramo colorido de PlaceBadge (na web `place.color` é sempre null).
+- PlaceSwitch (SettingsNav) e src/components/settings/place-switch.dom.test.ts: menu de lugares do desktop; a div que o envolvia ficou (DOM igual).
+**Convertidos.** `useWindowPlace` consumidores com place=null: FrameBarPinnedPages, SignInPlace (`useRemoteSignInPlace` devolve null), settings-place.ts (nome/kind/color null/named false iguais ao que a web recebia). settings-context.ts: `desktop=false`, `home=here`, `places/organization/environments=false` (campos mantidos para o 7-C2b); `useOtherPlaces` devolve lista vazia constante. store.tsx: `keptPlaceBots` e `placeFrames` saíram (sem uso); live-events.ts: `placeFrames/placeFrame` saíram. main.tsx: "/home" sai de PAGES_WITHOUT_THE_APP (comentários em lazy-screens.test.ts e bench-desktop.ts ajustados). ChatErrorBanner perdeu cloudWork/calm/gone e `data-chat-cloud-work`; LiveConnectionStrip perdeu `useCloudWork` e o ramo "working".
+**Tipos.** desktop-bridge.d.ts: saíram CloudSetupStep, HomeView, HomeBridge, RailPlace, RailAddChoices, RailState, CommandsBetween, BotHome, OwnPlace*, PlaceLink, PlaceBotRow, PlacesTogether*, ArrangedBot, NewBotChoice. ogb.d.ts: saíram `placesTogether`, `home`, `rail`, `cloudAdd` e de `workspaces` tudo menos `tailscalePeers` (RemoteAccessCheck). Ficaram PlaceReach, CloudSwatch/Color, ServerStatus/Install, DesktopNotices*.
+**Mantido.** shared/cloud-operation.{mjs,d.mts,node-test.mjs}: electron/cloud-home.mjs ainda importa (some com o electron/).
+**Testes removidos (nome, porquê).**
+- WindowFrameBar.test.ts: "names the place on screen in its middle..." e as 6 linhas de "names %o as it should": título de lugar via `ogb.workspaces`; "names nothing where main says nothing" virou o caso web ("names nothing in its middle"); "spans the window..." ajustado (a coluna do meio não tem mais `data-window-place`).
+- FrameBarPinnedPages.test.ts: "decides again once main names the place, which arrives after the bar draws": o nome do lugar só chegava pela ponte.
+- DeviceSignIn.server-place.test.ts: "on a server's page, ... offers Copy link" e "on this computer's own page, it shows no Copy link": lugar vinha de `ogb.workspaces`; o caso web fica.
+- EngineSetup.server-place.test.ts: "never offers this computer's terminal on a server's page..." e "tells a server's page, before Google's sign-in starts...": idem.
+- settings/SettingsWindow.test.ts: 3 pessoas do it.each ("a person with only this computer", "This computer's rail, with My Cloud", "My Cloud's rail in the desktop window"); "on My Cloud's page in the window: Devices keeps its name..." e "decides This app's rows and the account's place from one home..." (ramos desktop de `home`/`rail`/`workspaces`); asserções desktop em "keeps the rows a Simple person needs" ("Updates, language, notifications and help.") e em Features ("not Saved in").
+- settings/SettingsWindow.peek.dom.test.ts: "opens an old link to Activity at the top of Data in the desktop app": `ogb.platform` ligava o ramo desktop.
+- settings/pages/DevicesPage.dom.test.ts: expectativa do bloco "other-places" saiu do caso "splits Your devices...".
+- pairing-shortcuts.server.dom.test.ts: describe "the way to another place's phones" (2 casos): OtherPlacesSection só tem lista com a ponte `environments`.
+**Falha prévia (também na base 9dcc1ce49b):** SettingsModal.keys.dom.test.ts "lands on its row, focused" (Advanced false e true).

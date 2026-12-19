@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UpdaterState } from "@/types/ogb";
 
-type Place = { local: boolean; name: string; origin?: string; color?: string; home?: boolean; role?: string; localPath?: string };
 const fixture = vi.hoisted(() => ({
   windowChrome: "mac-inset" as "mac-inset" | "win-caption" | "native",
   windowFrame: undefined as boolean | undefined,
@@ -31,7 +30,6 @@ import { WindowFrameBar } from "./WindowFrameBar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root | null = null;
-let place: Place | null;
 beforeEach(() => {
   setLocale("en");
   setAdvancedMode(true);
@@ -44,8 +42,6 @@ beforeEach(() => {
   fixture.dispatch.mockClear();
   fixture.notifications = [];
   fixture.notificationsOpen = false;
-  place = { local: false, name: "My Cloud", origin: "https://cloud.example", color: "blue" };
-  Object.assign(window, { ogb: { workspaces: { state: async () => place, onChanged: () => () => {}, menu: async () => {} } } });
 });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); delete (window as { ogb?: unknown }).ogb; });
 
@@ -55,7 +51,6 @@ async function mount(element: ReturnType<typeof createElement>) {
   await act(async () => { await Promise.resolve(); });
 }
 const bar = () => host.querySelector<HTMLElement>("[data-window-frame-bar]");
-const middle = () => host.querySelector<HTMLElement>("[data-window-place]");
 
 describe("the window frame's top bar", () => {
   it("is drawn on macOS, as thin as the traffic lights allow, and drags the window; its first button starts after the lights", async () => {
@@ -68,44 +63,19 @@ describe("the window frame's top bar", () => {
     expect(buttons, "the app's settings; no update while there is none").toEqual(["Settings"]);
   });
 
-  it("spans the window under its rail, so the place it names sits in the window's middle with equal sides", async () => {
+  it("spans the window under its rail, with a middle of its own and equal sides", async () => {
     await mount(createElement(WindowFrameBar));
     const classes = bar()!.className.split(" ");
     expect(classes, "out under the rail, as far as the page moved").toContain("ml-[calc(-1*var(--rail-beside,0px))]");
     expect(classes, "three columns: the two sides share what is left equally and never shrink below their buttons; the middle gives way first")
       .toContain("grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]");
-    expect([...bar()!.children].map((child) => child.getAttribute("data-frame-bar-start") !== null ? "start" : child.hasAttribute("data-window-place") ? "place" : "end"))
-      .toEqual(["start", "place", "end"]);
+    expect([...bar()!.children].map((child) => child.getAttribute("data-frame-bar-start") !== null ? "start" : child.hasAttribute("data-frame-bar-end") ? "end" : "middle"))
+      .toEqual(["start", "middle", "end"]);
   });
 
-  it("names the place on screen in its middle, with its mark, quiet and in one line, and keeps it part of the drag region", async () => {
+  it("names nothing in its middle: a page in a browser has no place of the window's own", async () => {
     await mount(createElement(WindowFrameBar));
-    expect(middle()!.textContent).toBe("MCMy Cloud");
-    expect(middle()!.className.split(" ")).toEqual(expect.arrayContaining(["text-ink-secondary", "min-w-0"]));
-    expect(middle()!.querySelector("span:last-child")!.className).toContain("truncate");
-    expect(middle()!.querySelector("[aria-hidden='true']")!.getAttribute("style"), "the rail's tile, small, in the place's colour").toContain("width: 16px; height: 16px");
-    expect(middle()!.closest("button, a, [role='button']"), "no control: it drags the window like the rest of the bar").toBeNull();
-  });
-
-  it.each([
-    [{ local: true, name: "Mac mini" }, {}, "This computer"],
-    [{ local: true, name: "Lab", localPath: "/Users/me/lab" }, {}, "Lab"],
-    [{ local: false, name: "Saved name", home: true }, {}, "Saved name"],
-    [{ local: false, name: "My Cloud", home: true }, {}, "My Cloud"],
-    [{ local: false, name: "Acme", role: "Admin" }, { team: { name: "Acme" } }, "Acme"],
-    [{ local: false, name: "Office", origin: "https://office.example" }, {}, "Office"],
-  ] as const)("names %o as it should", async (shown, config, name) => {
-    place = { ...shown };
-    fixture.config = config;
-    await mount(createElement(WindowFrameBar));
-    expect(middle()!.querySelector("span:last-child")!.textContent).toBe(name);
-    expect(Boolean(middle()!.querySelector("svg.lucide-laptop")), "This computer's laptop").toBe(shown.local);
-  });
-
-  it("names nothing where main says nothing (a browser, a remote client, an older app)", async () => {
-    delete (window as { ogb?: unknown }).ogb;
-    await mount(createElement(WindowFrameBar));
-    expect(middle()).toBeNull();
+    expect(host.querySelector("[data-window-place]")).toBeNull();
     expect(bar()!.children).toHaveLength(3);
   });
 

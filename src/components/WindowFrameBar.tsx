@@ -8,7 +8,6 @@ import { captionChrome, useDesktopCapabilities, windowFramed } from "./DesktopCa
 import { FrameBarPinnedPages } from "./FrameBarPinnedPages";
 import { NotificationBell } from "./NotificationsPanel";
 import { UpdateIndicator } from "./UpdateIndicator";
-import { WindowPlaceTitle } from "./WindowPlaceTitle";
 
 /** A button in the frame's top bar: small, quiet, the bar's height and no more. */
 export const FRAME_BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
@@ -38,7 +37,7 @@ export function WindowFrameBar({ notifications = false, sidebarUpdate = false }:
       <div data-frame-bar-start className={cn("flex items-center gap-0.5", mac ? "pl-20" : "pl-[calc(var(--rail-beside,0px)+8px)]")}>
         <FrameBarPinnedPages />
       </div>
-      <WindowPlaceTitle />
+      <span aria-hidden="true" />
       <div data-frame-bar-end className={cn("flex items-center justify-end gap-0.5", mac ? "pr-2" : "pr-[140px]")}>
         {!sidebarUpdate && <UpdateIndicator bar={FRAME_BAR_BUTTON} />}
         {notifications && <NotificationBell bar={FRAME_BAR_BUTTON} />}

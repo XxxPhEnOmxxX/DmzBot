@@ -1,4 +1,4 @@
-import { boatCapableEngine } from "@/lib/remote-desktop"; import { isPlaceId } from "@/lib/place-chat";
+import { boatCapableEngine } from "@/lib/remote-desktop"; import { isPlaceId } from "../../shared/place-ids";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   CheckCircle2,

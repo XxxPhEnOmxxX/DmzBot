@@ -60,9 +60,6 @@ const navPages = (html: string) => [...html.matchAll(/data-settings-page="([a-z]
 describe("the Settings window", () => {
   const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "app", "appearance", "privacy"];
   const SIMPLE_PEOPLE: Array<[string, () => void]> = [
-    ["a person with only this computer", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} } }))],
-    ["This computer's rail, with My Cloud", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} }, workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } }))],
-    ["My Cloud's rail in the desktop window", () => { vi.stubGlobal("window", { ogb: { platform: "darwin", cloudPlan: { state: () => new Promise(() => {}) }, workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } } }); fixture.config = { cloudHome: true }; }],
     ["My Cloud in a browser", () => { vi.stubGlobal("window", {}); fixture.config = { cloudHome: true }; }],
   ];
   it.each(SIMPLE_PEOPLE)("shows Simple's eleven entries for %s", (_who, set) => {
@@ -78,7 +75,6 @@ describe("the Settings window", () => {
     fixture.advanced = false;
     const app = render("app");
     expect(app).toContain('data-settings-block="typing"');
-    expect(app).toContain("Updates, language, notifications and help.");
     fixture.advanced = true;
     expect(render("app")).not.toContain('data-settings-block="typing"');
   });
@@ -146,36 +142,6 @@ describe("the Settings window", () => {
     expect(fixture.setAdvancedMode).toHaveBeenCalledWith(true);
   });
 
-  it("on My Cloud's page in the window: Devices keeps its name and lists the Cloud's phones, and This app rows it can't reach say so", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin", workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } } });
-    fixture.config = { cloudHome: true };
-    const phone = render("phone");
-    expect(phone).toMatch(/<h2[^>]*>Devices<\/h2>/);
-    expect(phone).not.toContain("This server");
-    expect(phone).toContain("My Cloud");
-    expect(phone).toContain('data-settings-block="phones"');
-    expect(phone).not.toContain('data-settings-block="reach"');
-    expect(render("overview")).toContain("Always on");
-    fixture.advanced = true;
-    const app = render("general");
-    expect(app).toContain("Open at login");
-    expect(app).toContain('data-settings-inert=""');
-  });
-
-  it("decides This app's rows and the account's place from one home: a Cloud page that is the app's home has them live", () => {
-    fixture.advanced = true;
-    fixture.config = { cloudHome: true };
-    const cloudPage = (home: boolean) => vi.stubGlobal("window", { ogb: { platform: "darwin", workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) },
-      rail: { openComputer: () => Promise.resolve() },
-      ...(home ? { home: {}, openAtLogin: { state: () => new Promise(() => {}), set: () => new Promise(() => {}) }, exportDiagnostics: () => Promise.resolve() } : {}) } });
-    cloudPage(false);
-    expect(render("general")).toContain('data-settings-inert=""');
-    expect(render("app")).toMatch(/Logs and diagnostics[\s\S]*data-settings-reason/);
-    cloudPage(true);
-    expect(render("general")).not.toContain('data-settings-inert=""');
-    expect(render("account")).not.toContain("On This computer");
-  });
-
   it("in a browser: This browser, saved in this browser, with no startup or window rows", () => {
     vi.stubGlobal("window", {});
     fixture.advanced = true;
@@ -222,7 +188,6 @@ describe("Settings → Features", () => {
     expect(navPages(html)).toContain("features");
     expect(html).toContain("Skill Burger");
     expect(html).toContain("Save a bot&#x27;s run as steps you can run again");
-    expect(html).not.toContain("Saved in");
     expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false });
     expect(html).not.toContain("Room feed");
   });

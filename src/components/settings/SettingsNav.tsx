@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { ArrowUpRight, ChevronRight, ChevronsUpDown, Laptop, Search, UserRound, X } from "lucide-react";
-import { cloudColor } from "@/lib/cloud-look";
+import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { ArrowUpRight, ChevronRight, Laptop, Search, UserRound, X } from "lucide-react";
 import { placeInitials } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -9,7 +8,6 @@ import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { useStoreSelector } from "@/state/store-select";
 import { InitialsAvatar } from "../Avatar";
-import { PlaceMark } from "../PlaceMark";
 import { profileInitials } from "@/lib/profile-name";
 import { Switch, SettingsTag } from "../SettingsPrimitives";
 import { accountLine, useYou } from "./account-summary";
@@ -24,12 +22,8 @@ import { preloadSettingsPage } from "./pages/SettingsPageBody";
 
 export const NAV_ITEM = "relative flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-[9px] py-[7px] text-left text-[13px] leading-5 text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 
-/** A place's badge as its rail circle draws it; with no colour of its own (This computer, or a Cloud in a browser) it is a
- * quiet filled tile with an edge, so it never vanishes on the sheet. */
+/** A place's badge: a quiet filled tile with an edge, so it never vanishes on the sheet. */
 export function PlaceBadge({ place, size }: { place: Pick<SettingsPlace, "kind" | "name" | "color"> & { named?: boolean }; size: number }) {
-  if (cloudColor(place.color)) {
-    return <PlaceMark place={{ kind: place.kind === "server" ? "cloud" : place.kind, name: place.name, color: place.color, ...(place.named ? { named: true as const } : {}) }} size={size} />;
-  }
   const glyph = size <= 14 ? 10 : size <= 20 ? 12 : 14;
   return (
     <span aria-hidden="true" data-place-badge={place.kind}
@@ -228,7 +222,6 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
                   <div className="min-w-0 flex-1">
                     <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} line={identity.line} narrow={narrow} onOpen={() => onOpen(identity.page)} />
                   </div>
-                  <PlaceSwitch page={current} />
                 </div>
               ) : <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} line={identity.line} narrow={narrow} onOpen={() => onOpen(identity.page)} />}
               <div className="mt-0.5 flex flex-col gap-0.5">
@@ -250,29 +243,6 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
       </div>
       {!SIMPLE_ONLY && <AdvancedModeFooter narrow={narrow} onChange={onAdvanced} />}
     </nav>
-  );
-}
-
-/** Which place Settings shows: main's menu of the person's places, where there is more than one, and Settings opens on
- * the same page at the place chosen. The page learns only how many places there are. */
-export function PlaceSwitch({ page }: { page: SettingsPageId | null }) {
-  const workspaces = window.ogb?.workspaces;
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!workspaces?.settingsPlaces) return;
-    let alive = true;
-    const read = () => void workspaces.settingsPlaces!().then((next) => { if (alive) setCount(typeof next === "number" ? next : 0); }).catch(() => {});
-    read();
-    const off = workspaces.onChanged?.(read);
-    return () => { alive = false; off?.(); };
-  }, [workspaces]);
-  if (count < 2 || !workspaces?.settingsMenu) return null;
-  return (
-    <button type="button" data-settings-place-switch="" aria-haspopup="menu" aria-label={t("settings.place.switch")} title={t("settings.place.switch")}
-      onClick={() => void workspaces.settingsMenu!(page ?? "").catch(() => {})}
-      className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-secondary hover:bg-menu-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">
-      <ChevronsUpDown size={15} aria-hidden="true" />
-    </button>
   );
 }
 
