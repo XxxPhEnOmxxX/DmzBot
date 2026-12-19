@@ -2518,3 +2518,26 @@ Receitas de `docs/verification/` que citavam `electron/` (apagado). `git grep -n
 - `apps/docs/content/docs/features/{automation,themes,voice-and-memory}.mdx` e `computers/byo-vps.mdx`: sem desktop; saiu o parágrafo de Live via Codex em "This computer".
 - `.oss-scanner/threat_model.md`: sem o bullet do app desktop, o item de capability do desktop, `electron/` e o gateway `:8812`; `.oss-scanner/Dockerfile`: comentário sem Electron; `Dockerfile.dockerignore` (`*.dmg`) ficou, fora da lista.
 - Ficou: `features/index.mdx` ("A Windows installer (x64)", exigido por `analytics-docs.test.ts`) e o teste, fora do grupo B.
+
+## 6.11, grupo A
+
+- `docs/linux-desktop.md` (apagado): guia do app Electron no Ubuntu (pacotes, AppImage, controle local); só tratava do desktop. Sobram links em `README.md`, `CONTRIBUTING.md` e `src/components/LinuxLocalControl.tsx`, fora do grupo.
+- `docs/desktop-library.md` (apagado): metade da biblioteca da organização que rodava no Electron main.
+- `docs/organization-branding.md` (apagado): marca da organização nos apps desktop conectados; sem código de marca em `src/` nem `server/`.
+- `docs/files.md` (apagado): página Files do app desktop com cópia em My Cloud (`electron/lent-*`); `server/lent-*.ts` não existe mais. Saiu também da tabela de `skills/dmzbot-docs/SKILL.md`.
+- `docs/computer-use-integration.md` (apagado): decisão de CUA e navegador embutido do Electron; saiu da tabela de `skills/dmzbot-docs/SKILL.md`.
+- `docs/plans/local-environments.md` (apagado): ambientes locais do app desktop (`electron/environments.cjs`); o spec e o plano datados em `docs/superpowers` ficam como história.
+- `docs/org-library.md`: o "Electron main" virou "processo pai" que entrega o catálogo; diz que o repositório não tem mais esse pai (só a rota de teste alimenta o catálogo); ficam rotas, atualizações e arquivos.
+- `docs/browser-packaging.md`: reescrito como motor do navegador no servidor (busca do motor, Chrome, sites logados, egress, higiene); saíram instaladores, `package:prepare`, AppImage/.deb, sandbox do Ubuntu desktop, verificação nativa e o Chrome emprestado por My Cloud; coluna "Desktop" da tabela de egress removida.
+- `docs/composio.md`: seção "Packaged desktop app" virou "Connect from the web interface"; a chave fica no `config.json` do servidor (sem `safeStorage`).
+- `docs/grok-build.md`: sem `ELECTRON_RUN_AS_NODE` na descrição do processo.
+- `docs/mcp-server.md`: servidor MCP é do servidor, não do app; saiu a seção "From the installed desktop app" (macOS, Windows, .deb) e o `ELECTRON_RUN_AS_NODE` do exemplo; descoberta de portas descrita sem "desktop".
+- `docs/sentinel.md`: agendamento usa o Node e o script que rodaram o comando; saiu a tabela do app instalado (`.app`, `.deb`).
+- `docs/custom-mcp-servers.md`: o import vem do "setup import", não do tour do app; saiu a seção `dmzbot/caller` (computador emprestado, sem código) e menções a My Cloud/desktop; `ELECTRON_RUN_AS_NODE` continua aceito como `1` (código ainda trata).
+- `docs/localization-pt-br.md`: saíram o escopo da shell Electron (menu, bandeja), `companion/`, as linhas "desktop app", "Quit (app menu, tray)" e a nota do menu Electron em My Cloud; o catálogo `pt-br.json` ainda usa "app para computador" (fora do grupo).
+- `docs/announcements.md`: sem desktop/janela/Restart to update/registro do app; `surfaces` explica que `desktop` ainda é valor válido mas nenhuma página é do desktop; `electron/desktop-prefs.mjs` saiu da lista.
+- `docs/releasing.md`: já dizia a verdade (sem app desktop, sem instalador); não mudou.
+- `docs/ci.md`: sem `companion/`, `electron/`, `build/`, `electron-builder.yml`, o job control-plane e o deploy do broker; o servidor de empacotamento ("packaged server") sai do parágrafo de Windows (roda só no Linux); `bot-box` entra nas verificações de uma mudança de servidor; `.github/` e `ci-scope.mjs` conferidos, não tocados.
+- `docs/plans/browser-engine.md`: história mantida, com notas de que o Electron saiu; "Where it applies" do My Chrome sem o Chrome emprestado (`lent-chrome.ts` e `device-chrome.mjs` não existem).
+- `docs/plans/agent-harness-upgrades-v2.md`: sem "Electron" na stack e sem "(Electron dialog)".
+- `docs/bootstrap/grilling.md`: Electron saiu da lista de tecnologias.
