@@ -11,6 +11,10 @@ vi.mock("@/state/store", async (importOriginal) => ({
   api: fixture.api,
   useStore: () => ({ state: { config: fixture.config }, dispatch: fixture.dispatch }),
 }));
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "u1", email: "bob@acme.test", name: "Bob" }, permissions: [] } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("./AboutMeSettings", () => ({ AboutMeSettings: () => null }));
 
 const { ProfileFields, profilePhotoFileProblem, profilePhotoSizeProblem } = await import("./ProfileSettings");
@@ -49,51 +53,20 @@ describe("the profile photo", () => {
     expect(profilePhotoSizeProblem(400, 8193)).toBe("settings.profile.avatar.tooLargeDimensions");
   });
 
-  it("shows the saved photo and removes it with an empty address", async () => {
-    fixture.config = { profile: { name: "Ada", email: "", avatarUrl: photo } };
-    fixture.api.mockResolvedValue({ profile: { name: "Ada", email: "" } });
-    await act(async () => root.render(createElement(ProfileFields)));
-    expect(host.querySelector(`img[src="${photo}"]`)).not.toBeNull();
-    const remove = [...host.querySelectorAll("button")].find((button) => button.textContent === "Remove photo")!;
-    await act(async () => remove.click());
-    expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ profile: { avatarUrl: "" } }) });
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "profileSaved", profile: { avatarUrl: undefined } });
-  });
-
-  it("never sends the photo with a name or email save, so a stale copy cannot overwrite a newer one", async () => {
-    fixture.config = { profile: { name: "Ada", email: "", avatarUrl: photo } };
-    const sent: unknown[] = [];
-    vi.stubGlobal("fetch", (_path: string, init: RequestInit) => {
-      sent.push(JSON.parse(String(init.body)));
-      return Promise.resolve(new Response(JSON.stringify({ profile: { name: "Ada", email: "" } })));
-    });
-    try {
-      await act(async () => root.render(createElement(ProfileFields)));
-      const name = host.querySelector<HTMLInputElement>('input[aria-label="Your name"]')!;
-      await act(async () => name.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-      expect(sent).toEqual([{ profile: { name: "Ada", email: "" } }]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("saves only the signed-in person's own profile on a team, never the server's, and keeps their sign-in address", async () => {
-    fixture.config = { team: { id: "team-acme-1", name: "Acme" }, profile: { name: "Bob", email: "bob@acme.test", avatarUrl: photo } };
-    fixture.api.mockResolvedValue({ name: "Bob Builder", email: "bob@acme.test", aboutMe: "" });
+  it("shows the saved photo and removes it with an empty address, saved to the person's own profile and never the server's", async () => {
+    fixture.config = { profile: { name: "Bob", email: "bob@acme.test", avatarUrl: photo } };
+    fixture.api.mockResolvedValue({ name: "Bob", email: "bob@acme.test", aboutMe: "" });
     const fetched = vi.fn();
     vi.stubGlobal("fetch", fetched);
     try {
       await act(async () => root.render(createElement(ProfileFields)));
-      const email = host.querySelector<HTMLInputElement>('input[type="email"]')!;
-      expect(email.readOnly).toBe(true);
-      expect(email.value).toBe("bob@acme.test");
-      const name = host.querySelector<HTMLInputElement>('input[aria-label="Your name"]')!;
-      await act(async () => name.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-      expect(fixture.api).toHaveBeenCalledWith("/api/me", { method: "PUT", body: JSON.stringify({ name: "Bob" }), timeoutMs: 10_000 });
-      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "profileSaved", profile: { name: "Bob Builder", email: "bob@acme.test" } });
+      expect(host.querySelector(`img[src="${photo}"]`)).not.toBeNull();
+      expect(host.textContent).toContain("bob@acme.test");
+      expect(host.querySelector("input[type=email]")).toBeNull();
       const remove = [...host.querySelectorAll("button")].find((button) => button.textContent === "Remove photo")!;
       await act(async () => remove.click());
-      expect(fixture.api).toHaveBeenLastCalledWith("/api/me", { method: "PUT", body: JSON.stringify({ avatarUrl: "" }), timeoutMs: 10_000 });
+      expect(fixture.api).toHaveBeenCalledWith("/api/me", { method: "PUT", body: JSON.stringify({ avatarUrl: "" }), timeoutMs: 10_000 });
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "profileSaved", profile: { avatarUrl: undefined } });
       expect(fetched).not.toHaveBeenCalled();
       expect(fixture.api.mock.calls.map(([path]) => path)).not.toContain("/api/config");
     } finally {

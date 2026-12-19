@@ -10800,7 +10800,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               expiresAt: auth.session.expiresAt,
               via: auth.via,
               environmentId: ENVIRONMENT_ID,
-              ...(auth.session.email ? { email: auth.session.email } : {}),
+              ...(auth.session.email ? { email: auth.session.email } : {}), ...(auth.kind === "session" && auth.principal ? { person: { profile: auth.principal.profile } } : {}),
               ...(auth.session.owner ? { owner: auth.session.owner } : {}),
               ...(ownHome.owner(auth) ? { own: true, lendingOff: true } : {}),
               ...(reactorFor(auth).by !== "user" ? { reactor: reactorFor(auth).by } : {}), ...(speakerFor(auth) ? { speaker: speakerFor(auth)! } : {}),

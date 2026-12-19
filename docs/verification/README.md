@@ -240,16 +240,6 @@ The [Connected Apps OAuth fixture](connected-apps-oauth.md) checks blocked-popup
 recovery, safe authorization links and abandoned-account retries through real
 renderer components and isolated HTTP routes.
 
-The [desktop server connection smoke](desktop-server-connection.md) mounts the
-real Settings connection component in disposable Electron windows.
-
-The [loading screen and tray smoke](startup-tray.md) checks the startup close
-button, hidden handoff, tray restore, and Quit in a disposable Electron profile.
-
-The [SSH server setup runs](ssh-install.md) set up a server from the real
-desktop app over SSH on a throwaway Docker machine: install, pairing, a
-relaunch through the reopened tunnel, Update and Uninstall.
-
 The [external runtimes recipe](external-runtime.md) proves a bot's standing
 comms capability from `external-runtimes.json` against a disposable server and
 the fake engine: scope, on-demand token reads, `coordinate_bots` roots polled

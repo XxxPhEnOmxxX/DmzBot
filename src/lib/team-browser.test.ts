@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import { browserScope, withBrowserScope } from "./team-browser";
 
 describe("which browser a view of a bot names", () => {
-  it("names the conversation shown on a Team Cloud, and nothing elsewhere", () => {
-    expect(browserScope({ id: "team-acme-1", name: "Acme" }, "ada-chat")).toEqual({ threadId: "ada-chat" });
-    expect(browserScope(undefined, "ada-chat")).toEqual({});
-    expect(browserScope({ id: "team-acme-1", name: "Acme" }, undefined)).toEqual({});
+  it("names the conversation shown, and nothing when none is", () => {
+    expect(browserScope("ada-chat")).toEqual({ threadId: "ada-chat" });
+    expect(browserScope(undefined)).toEqual({});
   });
 
   it("adds it to a view's address, leaving an address unchanged when there is nothing to add", () => {

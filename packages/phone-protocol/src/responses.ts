@@ -188,6 +188,8 @@ export interface SignedInSessionResponse {
   via: "bearer" | "cookie" | "ticket";
   environmentId: string;
   email?: string;
+  /** The profile the person holds, in server mode, a script token's sign-in included. */
+  person?: { profile: { id: string; kind: string; name?: string } };
   owner?: string;
   hosted?: true;
   cloudHome?: true;

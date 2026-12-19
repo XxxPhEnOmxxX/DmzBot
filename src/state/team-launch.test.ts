@@ -39,7 +39,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function Probe() {
   ({ state } = useStore());
-  useTeamChats(state.config);
+  useTeamChats();
   return null;
 }
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { USAGE } from "../cli-usage.ts";
-import { HEADLESS_VERBS } from "./args.ts";
+import { HEADLESS_VERBS, RETIRED_VERBS } from "./args.ts";
 import type { HeadlessIo } from "./output.ts";
 import { runHeadless, VERB_HELP } from "./main.ts";
 
@@ -45,7 +45,7 @@ describe("the headless command line", () => {
   });
 
   it("has plain help for every verb, and the main usage names them", async () => {
-    for (const verb of HEADLESS_VERBS) expect(VERB_HELP[verb], verb).toBeTruthy();
+    for (const verb of [...HEADLESS_VERBS].filter((name) => !RETIRED_VERBS.has(name))) expect(VERB_HELP[verb], verb).toBeTruthy();
     const { io, out } = capture();
     expect(await runHeadless(["help", "run"], { io })).toBe(0);
     expect(out[0]).toContain("Give a bot or room one job and wait until it, and every teammate it asked, is done.");

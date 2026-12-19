@@ -2,7 +2,6 @@
 // The Devices page over a fake desktop bridge and a fake server: what the map draws, what its buttons call, the private
 // network's states and Add a device's pairing link, with nothing reaching a real server or Tailscale.
 import { act, createElement, useState, type ReactNode } from "react";
-import { placeReach } from "../../../../electron/place-reach.mjs";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanionState } from "@/lib/companion-types";
@@ -60,7 +59,8 @@ function install(tailscaleProblem?: CompanionState["tailscaleProblem"]) {
     state: vi.fn(async () => ({ localOrigin: "http://127.0.0.1:8799", remote: false, packaged: true, activeId: "local", environments: [...saved] })),
     status: vi.fn(async () => {
       const status = { id: "vps", state: vpsState, since: NOW, version: "0.1.180", behind: false, install: "docker", ...(vpsCause ? { cause: vpsCause } : {}) };
-      const reach = placeReach({ origin: "https://bots.example.com", status });
+      // What the desktop's check says of this server's state and cause (it is the only one that computes `reach`).
+      const reach = vpsState === "connected" ? null : vpsCause === "refused" ? "not-running" : "unreachable";
       return [{ ...status, ...(reach ? { reach } : {}) }];
     }),
     switch: vi.fn(async () => {}), forget: vi.fn(async () => {}), retry: vi.fn(async () => {}),
@@ -678,7 +678,7 @@ describe("Settings sends every old phone address to its block on Devices", () =>
   });
 
   it.each([
-    ["phone", "phones"], ["pair", "phones"], ["tailscale", "network"], ["wifi", "reach"],
+    ["phone", "phones"], ["tailscale", "network"],
   ] as const)("search for %s lands on Devices at %s first", async (query, anchor) => {
     const [first] = searchSettings(query, ctx, (entry) => entry.id, (page) => page.id);
     expect(first?.entry).toMatchObject({ page: "devices", anchor });

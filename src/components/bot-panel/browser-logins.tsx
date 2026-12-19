@@ -7,7 +7,6 @@ import { type Bot } from "@/state/store";
 import { SignedInSites } from "../SignedInSites";
 import { CookieImportDialog, cookieImportAvailable } from "../browser/cookie-import";
 import { browserScope } from "@/lib/team-browser";
-import { usePerPerson } from "@/state/per-person";
 import { Card, ColRow, LinkRow, NoteRow } from "./rows";
 import { sameFields, sameItems, useStoreSelector } from "@/state/store-select";
 
@@ -18,7 +17,7 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
 }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const [importing, setImporting] = useState(false);
-  const ownerOrAdmin = useCan("connectors.manage"), perPerson = usePerPerson();
+  const ownerOrAdmin = useCan("connectors.manage");
   const profileId = bot.browserProfile ?? "";
   const profile = (state.config?.browserProfiles ?? []).find((candidate) => candidate.id === profileId);
   const temporary = profileId === "guest";
@@ -48,7 +47,7 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
           {cookieImportAvailable(state.config) && ownerOrAdmin !== false ? (
             <>
               <LinkRow data-panel-action="import-login" icon={LogIn} onClick={() => setImporting(true)}>{t("botSettings.simple.importLogin")}</LinkRow>
-              <CookieImportDialog open={importing} botId={bot.id} botName={bot.name} threadId={browserScope(perPerson || state.config?.team, bot.threadId).threadId ?? null} site="" onClose={() => setImporting(false)} />
+              <CookieImportDialog open={importing} botId={bot.id} botName={bot.name} threadId={browserScope(bot.threadId).threadId ?? null} site="" onClose={() => setImporting(false)} />
             </>
           ) : null}
         </>

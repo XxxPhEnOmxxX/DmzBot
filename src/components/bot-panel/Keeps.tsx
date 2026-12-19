@@ -17,7 +17,7 @@ export function BotKeeps({ bot, onOpen }: { bot: Bot; onOpen: (page: "memory" | 
   const skills = useManagedSkills(bot), skillBurger = useFeature("skillBurger");
   const memory = useMemoryDoc(bot);
   const skillsOn = skills.skills.filter((skill) => skillSwitchOn(skill) && (skillBurger || !isBurgerSource(skill.source))).length;
-  const remembers = memory.docs ? panelMemoryNotes(memory.docs).length > 0 || Boolean(memory.thread?.text.trim()) : null;
+  const remembers = memory.docs ? panelMemoryNotes(memory.docs).length > 0 : null;
   const memoryValue = bot.memoryEnabled === false ? t("botPanel.memory.off")
     : remembers === false || (remembers === null && memory.error) ? t("botPanel.memory.nothingYet") : undefined;
   return (

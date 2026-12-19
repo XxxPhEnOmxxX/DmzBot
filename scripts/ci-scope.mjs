@@ -60,6 +60,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/automation-chat.e2e.test.ts",
   "server/identity/admin-activity-who.e2e.test.ts",
   "server/identity/event-socket.e2e.test.ts",
+  "server/identity/model-switch-approval.e2e.test.ts",
   "server/identity/thread-targets.e2e.test.ts",
   "server/identity/visibility-rooms.e2e.test.ts",
   "server/identity/deleted-bot-audit.e2e.test.ts",
@@ -287,6 +288,9 @@ export const JOB_TESTS = {
     "scripts/testing/usage-details-ui.e2e.test.ts", "scripts/testing/web-app-ui.e2e.test.ts", 
     "server/browser/saved-login.e2e.test.ts", "server/browser/sign-in-code.e2e.test.ts",
     "scripts/testing/app-frame-sealed-ui.e2e.test.ts",
+    "scripts/testing/sidebar-attention-ui.e2e.test.ts",
+    "scripts/testing/model-switch-ui.e2e.test.ts",
+    "scripts/testing/delete-pending-approval-ui.e2e.test.ts",
   ],
   "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [

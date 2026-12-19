@@ -7,11 +7,6 @@ import { describe, expect, it } from "vitest";
 
 const SERVER = join(import.meta.dirname, "..", "..", "server");
 const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
-  ["server/headless/client.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
-  ["server/headless/commands.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
-  ["server/headless/connect.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
-  ["server/headless/login.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
-  ["server/headless/token.ts", 1, "reads the session's scopes off the wire; the file is rewritten in step 5 (CLI)"],
 ];
 
 function sources(dir: string): string[] {

@@ -11,6 +11,11 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, api: async (path: string, init?: RequestInit) => { fixture.calls.push([path, init?.body ? JSON.parse(String(init.body)) : null]); return { sections: ["Marketing", "Engineering"], bots: [] }; },
     useStore: () => ({ state: fixture.state ?? original.initialState, dispatch: fixture.dispatch }) };
 });
+// Server mode, for a person who may create and manage bots: the new-bot menus follow what the server grants.
+vi.mock("@/identity/use-identity", () => {
+  const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: ["bots.create", "bots.manage"] } });
+  return { useIdentity: state, currentIdentity: state };
+});
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("@/lib/new-bot", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/new-bot")>(),

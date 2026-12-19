@@ -280,11 +280,6 @@ const appConfigSchema = z.object({
   newBotDefaults: newBotDefaultsSchema.optional(),
   newBots: newBotsConfigSchema.optional(),
   /** CLI launch preferences; never enables remote access implicitly. */
-  cliStartup: z.object({
-    access: z.enum(["local", "tunnel", "tailscale", "public-url"]), // "tunnel" is only read from older files: it asks for setup again
-    publicUrl: z.string().url().optional(),
-    phone: z.enum(["ios", "android"]).optional(),
-  }).optional(),
   mistral: z.object({ key: secretText }).optional(), minimax: z.object({ key: secretText }).optional(),
   cerebras: z.object({ key: secretText }).optional(), treg: z.object({ key: secretText }).optional(), postiz: z.object({ key: secretText, url: optionalText }).optional(),
   groq: z.object({ key: secretText, url: optionalText }).optional(),
@@ -385,7 +380,7 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .optional(),
   }).optional(),
 }).transform(readDefaultAvatar);
-const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true, agentNetwork: true, internalAddresses: true })
+const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, customDomain: true, smtp: true, agentNetwork: true, internalAddresses: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
@@ -400,11 +395,6 @@ export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigS
   /** UI creation template. Saving it never mutates a bot or grants access. */
   newBotDefaults?: NewBotDefaults;
   newBots?: { effort?: EffortLevel };
-  cliStartup?: {
-    access: "local" | "tunnel" | "tailscale" | "public-url";
-    publicUrl?: string;
-    phone?: "ios" | "android";
-  };
   mcpServers?: Record<string, unknown>; agentNetwork?: AgentNetwork; internalAddresses?: InternalAddress[];
   language?: string; computerName?: string;
   xai?: { key?: string; url?: string };
@@ -879,7 +869,7 @@ export function saveConfig(
     }
   }
   if (checkedPatch.newBotDefaults !== undefined) writeNewBotDefaults(disk, checkedPatch.newBotDefaults);
-  if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup; if (checkedPatch.agentNetwork !== undefined) disk.agentNetwork = checkedPatch.agentNetwork; if (checkedPatch.internalAddresses !== undefined) disk.internalAddresses = checkedPatch.internalAddresses; // whole, so a dropped one goes
+  if (checkedPatch.agentNetwork !== undefined) disk.agentNetwork = checkedPatch.agentNetwork; if (checkedPatch.internalAddresses !== undefined) disk.internalAddresses = checkedPatch.internalAddresses; // whole, so a dropped one goes
   if (checkedPatch.mcpServers !== undefined) {
     disk.mcpServers = jsonObjectSchema.parse(checkedPatch.mcpServers);
   }
