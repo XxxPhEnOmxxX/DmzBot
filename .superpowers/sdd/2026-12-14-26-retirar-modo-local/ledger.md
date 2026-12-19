@@ -1824,3 +1824,43 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 ### 6c3: prova de tela do membro (19/12)
 
 Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
+
+## Passo 5, PR A (deploy e npm)
+
+Branch `dev/2026-12-14-26-p5a-deploy`, saída da `origin/main` (`3727867383`), 19/12. Commits: `a5aad9e080` (Podman), `ead3eef03c` (`deploy/local` e compose da raiz), `afb8b8f7c0` (pacote npm), `53b92d2160` (comentário do `Dockerfile`), `a40761b34e` (Tailscale do doctor). Sem push e sem PR.
+
+### O que saiu (conferido: `git ls-files` dos caminhos abaixo devolve zero)
+
+- Podman: `deploy/podman/`, `deploy/e2e/podman.sh`, `podman-service.yml`, `docs/verification/podman-self-hosting.md` e o parágrafo dela no índice, o ramo Podman do `update.sh` (`podman.unit`, `UNIT`, `STORE`, `unit_image`, `podman_compose`), os testes `deploy-update-podman`, `podman-installer` e `podman-containerfile`, o caso do `Containerfile` em `packaged-native-modules`, as linhas de `.gitattributes`, `.gitignore` e dos pesos de shard. A verificação de assinatura da imagem passa a valer sem exceção.
+- Local: `deploy/local/`, `compose.yaml` da raiz, os casos deles em `docker-image.test` e a alternativa `compose.yaml` em `ci-scope.mjs`.
+- npm: `npm-package.yml`, `build-npm-package.mjs`, `update-npm.sh`, `e2e/update-npm.sh`, `update-npm.test` e o caso do manifesto npm.
+- Instalador: não restava texto de pareamento, lista de e-mails nem `access add` (`server-installer.test` já afirma a ausência). `ALLOWED_IPS` é filtro de IP do Caddy e fica. No `Dockerfile`, só o comentário (`pair` virou `doctor`).
+- `scripts/doctor.mjs`: a seção do Tailscale e os imports de `electron/`; a catraca `electron-import-ratchet` desceu (`tailnet.mjs`, `tailscale-check.mjs`).
+- Piso de ações fixadas por SHA em `ci-workflow.test` de 80 para 70 (77 hoje, sem os dois workflows).
+
+### Provas de que a instalação por contêiner continua de pé
+
+- Podman: `deploy-update.test` (67 verdes, 1 pulado; o caminho Docker do `update.sh`), `server-update-e2e.test`, `update-runner.test`; `bash -n` dos `.sh` alterados.
+- Local e compose da raiz: `docker-image.test` (init, shm, sockets do Caddy e volume `edge` em `deploy/docker-compose.yml` e no template), `deploy-caddyfile`, `server-installer`, `ci-scope`.
+- npm: `ci-workflow`, `packaged-native-modules` (módulos nativos que o servidor carrega), `prepare-duckdb.test` e `docker-image.test` (a árvore nativa que vai para a imagem).
+- Instalador e `Dockerfile`: `server-installer`, `deploy-package`, `deploy-backup`, `deploy-e2e`, `deploy-verify`, `docker-image`.
+- Doctor: `node scripts/doctor.mjs` e `--json` saem 0; `electron-import-ratchet` verde.
+- Verde final: 19 arquivos pedidos e vizinhos, 705 testes, 5 pulados, lint e typecheck.
+
+### Vermelhos pré-existentes
+
+`update-runner.test`: "runs nothing when the install's folder, or one above it, can be changed by others" e "--install makes root's folder with the right owners and modes" (falham igual antes de qualquer mudança, nesta VM).
+
+### O que não rodou
+
+`deploy/e2e/{run,update,signing}.sh` (usam `sudo`, `/opt`, portas 80/443 e o Docker do host, que é compartilhado) e `docker build`: ficam para o CI.
+
+### Sobras vistas e não tocadas
+
+- `dmzbot.ps1` e `.env.example` da raiz só serviam ao `compose.yaml` da raiz e ficaram órfãos; não estavam na lista aprovada (`ci-scope.test` cita o `dmzbot.ps1` como exemplo de caminho).
+- `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts`, `src/lib/update-command.ts` e `electron/server-status.*` ainda conhecem os tipos de instalação `podman`, `podman-service` e `npm`, com comandos que apontam para o que saiu.
+- Charter de Distribuição (lista de workflows), `README.md`, `apps/docs` e `docs/self-hosting.md` ainda falam do que saiu (passo 7).
+
+Perda aceita pelo Chefe: `service` e `service --sentinel` saem no PR B, porque com o servidor só em contêiner e sem pacote npm não há systemd onde instalar; `dmzbot sentinel` manual fica.
+
+PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-existentes; falta o executor decidir sobre `dmzbot.ps1` e `.env.example` da raiz, revisar, publicar a branch e abrir o PR — próximo passo: decisão sobre os dois órfãos e PR em rascunho com `full-ci`.
