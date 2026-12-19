@@ -198,9 +198,6 @@ export interface SignedInSessionResponse {
   /** What the owner's desktop lends this server by default; only with `own`. */
   lending?: Readonly<Record<string, boolean>>;
   team?: { id: string; name: string; role: "owner" | "admin" | "member" } | null;
-  /** Conversations this person opened, on a team or as a guest on a personal Cloud. */
-  openedThreads?: string[];
-  cloudGuest?: true;
   /** Whose reactions are this person's, where several people share the workspace. */
   reactor?: string;
   /** The id on this viewer's own lines, sent only where several people use the server, so the chat names the others'. */

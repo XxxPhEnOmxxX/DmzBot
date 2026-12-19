@@ -3,16 +3,15 @@
 // and makes it the first time through the server's own new-conversation route (POST /api/bots/<id>/tasks), which records
 // the person who opened it. Group chats and every other place open as before.
 //
-// The server sends each person only their own private chats, an Admin's included. It also says which conversations they
-// opened (`openedThreads` on /api/auth/session), and an Admin's own chat is still picked from those: a server from before
-// private chats were theirs alone sent an Admin every member's.
+// The server sends each person only their own private chats, an Admin's included. An Admin's own chat is picked only from
+// the ones this page knows they opened.
 import { useEffect } from "react";
 import { api } from "./api";
 import { usePerPerson } from "./per-person";
 import type { Action, Bot } from "./store";
 import { readSessionState } from "@/lib/session";
 
-/** The team on screen, whether this person is a Member (no admin scope), the conversations the server says they opened
+/** The team on screen, whether this person is a Member (no admin scope), the conversations known to be theirs
  * and the address they signed in with: null anywhere but a team's Cloud. */
 export type TeamChats = { teamId: string; member: boolean; opened?: readonly string[]; person?: string; perPerson?: true };
 
@@ -43,7 +42,7 @@ const ownKind = (task: TaskLike) => task.private === true && !task.routineRunId 
 const newest = (tasks: TaskLike[]) => [...tasks].sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))[0];
 
 /** The conversation clicking this team bot opens: the person's inbox when this bot is where it lives (the server marks it
- * for its person alone), else their newest own (for an Admin, of those the server says they opened); null when there is
+ * for its person alone), else their newest own (for an Admin, of those known to be theirs); null when there is
  * none yet (one is made). Never the main chat, and for an Admin never a chat only marked private. */
 export function ownChatOf(bot: BotLike, team: TeamChats): string | null {
   const own = (bot.tasks ?? []).filter(ownKind);
@@ -92,8 +91,8 @@ export function teamOfConfig(config: unknown): { id: string } | null {
   return typeof team?.id === "string" && team.id ? { id: team.id } : null;
 }
 
-const chatsOf = (teamId: string, session: { scopes: string[]; openedThreads?: string[]; email?: string }): TeamChats =>
-  ({ teamId, member: !session.scopes.includes("admin"), opened: session.openedThreads ?? [], ...(session.email?.trim() ? { person: session.email.trim().toLowerCase() } : {}) });
+const chatsOf = (teamId: string, session: { scopes: string[]; email?: string }): TeamChats =>
+  ({ teamId, member: !session.scopes.includes("admin"), opened: [], ...(session.email?.trim() ? { person: session.email.trim().toLowerCase() } : {}) });
 
 /** The person's role may have changed: read the session again. */
 export function rereadTeamChats(): void {

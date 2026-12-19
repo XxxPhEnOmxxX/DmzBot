@@ -54,7 +54,7 @@ beforeAll(() => {
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
     if (path.startsWith("/api/bots?")) return Promise.resolve(json({ bots: [{ ...server, messages: [] }], groups: [] }));
     if (path === "/api/config") return later({ team: { id: "team-acme", name: "Acme" } }, configAfter);
-    if (path === "/api/auth/session") return Promise.resolve(json({ kind: "session", id: "s1", scopes: ["client"], email: "ada@acme.test", team: { id: "team-acme", name: "Acme", role: "member" }, openedThreads: ["ada-own"] }));
+    if (path === "/api/auth/session") return Promise.resolve(json({ kind: "session", id: "s1", scopes: ["client"], email: "ada@acme.test", team: { id: "team-acme", name: "Acme", role: "member" } }));
     const switched = path.match(/^\/api\/bots\/scout\/tasks\/([\w-]+)/);
     if (switched && init?.method === "POST") {
       switches.push(switched[1]!);
