@@ -1,7 +1,7 @@
 // This computer and My Cloud together (electron/places-together.mjs), as a page sees it: the other place's bots, listed
 // beside its own. Every row carries its `home`, and ids are unique only within a place, so rows are keyed by home and id.
 import { useEffect, useSyncExternalStore } from "react";
-import type { CommandsBetween, PlacesTogetherState } from "../../electron/places-together.mjs";
+import type { CommandsBetween, PlacesTogetherState } from "../types/desktop-bridge";
 
 export type { CommandsBetween, PlacesTogetherState };
 
