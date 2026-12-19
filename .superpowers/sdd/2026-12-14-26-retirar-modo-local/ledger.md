@@ -1534,3 +1534,14 @@ Um por PR da onda 1, cada um só nas pastas da sua linha: A1 (JSON), A2 (skills,
 ### O que este desenho não verificou
 
 Não rodei teste, build nem `docs:build`; a classificação das receitas (7-A4) e de cada página de `apps/docs` é por título e contagem de termos, a leitura de cada uma é da etapa 2; a zona do 6 é estimativa pelo plano, não pela branch dele (sem commits ainda).
+
+### Passo 7, desenho aceito pelo Chefe com ajustes (19/12)
+
+- Achados 1 a 3 confirmados: `SidebarPhone*`, `PhonePlus`, `phone-back` e `team-sharing.md` ficam; nenhuma página de `docs/` sai sem acertar a tabela da `dmzbot-docs`.
+- **7-A6 vira C** (conflito, não uso): 6c1 e 6c2 (exec-passo-6) mexem em `App`, `Sidebar`, `AppPages`, `DevicesPage`, `PeopleSection`, `SignInAccessCard`, `devices/*`, e a 18-08 (ditado) em `desktop.ts`, `speech.ts`, `call-capability.ts`, `CallView`, `ComposerPlusMenu`, `Composer`, `bot-panel/SettingsPage`. O 7-A6 entra depois do 6c2, junto com o 7-C1.
+- O buraco do achado 4 (telas `cloud-send*`, `lib/cloud-*` e as 14 receitas que citam `electron/`) é do 6; sai do 7-A4.
+- Mapa do 6: #150 = 6-cedo (publicado); 6c1 = 6.3; 6c2 = 6.4 + 6.5; 6.6 depois do PR 4 do 4b; 6.8 a 6.10 depois do 4b.2; 6.11 docs restantes.
+- Vários PRs no passo 7: detalhe técnico dentro do aprovado; vale ledger e relatório, não `decisions.md`.
+- Catraca permanente de chave sem uso: sim, se rodar em ~1 min, com lista fechada e revisada das chaves dinâmicas; senão varredura pontual (A1 e C4).
+- 7-A5 não toca `PeopleSection` (do 6c2); só `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard` e as ligações em `App`/`main`.
+- 7-A1 primeiro e rápido (cruza com as chaves que o 6c2 apaga). Subagentes aprovados, um por PR. Ordem de início: A1 e A2.
