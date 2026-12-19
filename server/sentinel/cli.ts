@@ -1,9 +1,8 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { defaultDataDir, type DataHomes } from "../data-dir.ts";
-import { checkSentinelInstall, type SentinelInstallCheck } from "../service-unit.ts";
 import { defaultSentinelOut, outRefusal } from "./paths.ts";
 import { runScan, type ScanSummary } from "./scan.ts";
 
@@ -14,12 +13,10 @@ export interface SentinelArgs {
   queueWaitMs?: number;
   costUsd?: number;
   help?: boolean;
-  checkInstall?: boolean;
 }
 
 export const SENTINEL_USAGE = `dmzbot sentinel [--data-dir DIR] [--out DIR] [--once] [--json]
                      [--queue-wait SECONDS] [--cost USD]
-dmzbot sentinel --check-install [--json]
 
 Scans a DmzBot data dir, read-only, for failed tool calls, stopped or
 timed-out turns, long queue waits, expensive turns and retry loops, and keeps
@@ -33,9 +30,7 @@ copy tool output or message text.
 --once        run one scan and exit (what every run does; for schedulers)
 --json        print the summary as JSON
 --queue-wait  flag delegated work queued longer than this (default 300)
---cost        flag a single turn costing more than this many dollars (default 5)
---check-install  check that the installed schedule (service install --sentinel)
-              still points at a node and a script that exist`;
+--cost        flag a single turn costing more than this many dollars (default 5)`;
 
 export function parseSentinelArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, homes: DataHomes = {}): SentinelArgs | { error: string; json: boolean } {
   const json = argv.includes("--json");
@@ -55,7 +50,6 @@ export function parseSentinelArgs(argv: string[], env: NodeJS.ProcessEnv = proce
       else if (arg === "--out") out = resolve(value());
       else if (arg === "--once" || arg === "--json") continue;
       else if (arg === "--help" || arg === "-h") args.help = true;
-      else if (arg === "--check-install") args.checkInstall = true;
       else if (arg === "--queue-wait" || arg === "--cost") {
         // an unset shell variable is "", which Number() would read as 0
         const operand = value();
@@ -72,26 +66,7 @@ export function parseSentinelArgs(argv: string[], env: NodeJS.ProcessEnv = proce
   return { ...args, dataDir, out: out ?? defaultSentinelOut(dataDir, process.platform, homedir(), env) };
 }
 
-export interface SentinelHost {
-  platform: NodeJS.Platform;
-  home: string;
-  exists(path: string): boolean;
-  read(path: string): string;
-}
-
-const HOST: SentinelHost = { platform: process.platform, home: homedir(), exists: existsSync, read: (path) => readFileSync(path, "utf8") };
-
-export function describeInstallCheck(check: SentinelInstallCheck): string {
-  switch (check.status) {
-    case "ok": return `sentinel schedule ok: ${check.unit} runs ${check.script} with ${check.node}`;
-    case "stale": return `stale install: ${check.unit} needs ${check.missing.join(" and ")}, which no longer exists; rerun dmzbot service install --sentinel`;
-    case "not_installed": return `no Sentinel schedule at ${check.unit}; install one with dmzbot service install --sentinel`;
-    case "unreadable": return `could not read the command in ${check.unit}; rerun dmzbot service install --sentinel`;
-    default: return "no Sentinel schedule to check on this platform; dmzbot service install --sentinel prints the Task Scheduler command for Windows";
-  }
-}
-
-export function runSentinelCli(argv: string[], io: { log(line: string): void; error(line: string): void } = console, env: NodeJS.ProcessEnv = process.env, host: SentinelHost = HOST): number {
+export function runSentinelCli(argv: string[], io: { log(line: string): void; error(line: string): void } = console, env: NodeJS.ProcessEnv = process.env): number {
   const args = parseSentinelArgs(argv, env);
   const fail = (message: string, json: boolean, code = 1) => {
     if (json) io.log(JSON.stringify({ ok: false, error: message }));
@@ -102,14 +77,6 @@ export function runSentinelCli(argv: string[], io: { log(line: string): void; er
   if (args.help) {
     io.log(SENTINEL_USAGE);
     return 0;
-  }
-  if (args.checkInstall) {
-    const check = checkSentinelInstall(host.platform, host.home, host);
-    const ok = check.status === "ok";
-    if (args.json) io.log(JSON.stringify({ ok, ...check }));
-    else if (ok) io.log(describeInstallCheck(check));
-    else io.error(`sentinel: ${describeInstallCheck(check)}`);
-    return ok ? 0 : 1;
   }
   let isDir = false;
   try {

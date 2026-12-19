@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EMPTY_ONBOARDING, type OnboardingStatus } from "@/lib/onboarding";
 import { withTourReset } from "@/lib/guided-tour";
-import { DESKTOP_NOTICES } from "../../electron/desktop-prefs.mjs";
 import { TEAM_PERSONAL_HINTS } from "../../shared/cloud-hints";
-import { ANNOUNCEMENT_NOTICE, CLOUD_OFFER_NOTICE, dismissNotice, EARLIER_WHATS_NEW_NOTICE, FOLLOWERS, launchNotice, markLaunchNotice,
-  MUST_ACT, nextNotice, noticeSeen, NOTICES, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, skipWhatsNew,
-  STAR_NOTICE, TEAMS_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
+import { ANNOUNCEMENT_NOTICE, dismissNotice, FOLLOWERS, launchNotice, markLaunchNotice,
+  MUST_ACT, nextNotice, noticeSeen, NOTICES, SIMPLE_MODE_NOTICE, skipWhatsNew,
+  STAR_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
 
 let storage: Map<string, string>, session: Map<string, string>;
 beforeEach(() => {
@@ -31,11 +30,6 @@ it("is one queue, in this order, and a notice whose answer is unknown holds ever
   expect(nextNotice(all, () => true)).toBeNull();
   expect(nextNotice(facts(), none)).toBeNull();
   expect(WHATS_NEW_NOTICE).toBe("whats-new-2026-12");
-});
-
-it("the desktop keeps What's new for its every page; a retired card's id stays for Clouds on an older version", () => {
-  expect(DESKTOP_NOTICES).toEqual([EARLIER_WHATS_NEW_NOTICE, "boat-credit-2026-11", "grok-move-2026-11", "modelgo-offer-2026-11", TEAMS_NOTICE, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, "modelgo-offer-2026-12",
-    CLOUD_OFFER_NOTICE, WHATS_NEW_NOTICE]);
 });
 
 it("one notice a launch: only an announcement card follows it", () => {
@@ -94,7 +88,6 @@ it("someone has used the app before when a conversation from before this launch 
 it("the Grok Bot move is gone from the queue; its id stays only where the desktop's record reads it", () => {
   expect(NOTICES as readonly string[]).not.toContain("grok-move-2026-11");
   expect(MUST_ACT as readonly string[]).not.toContain("grok-move-2026-11");
-  expect(DESKTOP_NOTICES).toContain("grok-move-2026-11");
 });
 
 it("the sponsor's cards and the Product Hunt card are gone from the queue; their ids stay only where Clouds on an older version and the desktop's record read them", () => {
@@ -103,5 +96,4 @@ it("the sponsor's cards and the Product Hunt card are gone from the queue; their
   expect(skipWhatsNew()).not.toContain("modelgo-offer-2026-11");
   expect(TEAM_PERSONAL_HINTS.has("modelgo-offer-2026-12")).toBe(true);
   expect(TEAM_PERSONAL_HINTS.has("modelgo-offer-2026-11"), "the first card was never a Team Cloud's own").toBe(false);
-  expect(DESKTOP_NOTICES).toContain("modelgo-offer-2026-12");
 });

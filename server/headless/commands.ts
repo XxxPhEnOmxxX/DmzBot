@@ -3,6 +3,7 @@ import { EXIT, flag, parseCount, parseDuration, requiredFlag, usageError } from 
 import { conversationFor, conversationTitle, newSendId, readMessage, resolveTarget, type Target, type VerbContext, type VerbOutcome } from "./context.ts";
 import { serverWords } from "./client.ts";
 import { oneLine, shortId } from "./output.ts";
+import { describeSession, sessionPerson } from "./whoami.ts";
 import { stopConversation } from "./run.ts";
 
 type Rec = Record<string, any>;
@@ -44,17 +45,18 @@ async function doctorOnce(ctx: VerbContext): Promise<VerbOutcome> {
   if (isDmz && !availableCount) problems.push("no engine is available: set one up with `dmzbot engine set KIND --key-env VAR`");
   if (session?.kind === "session" && typeof session.expiresAt === "number" && session.expiresAt - Date.now() < 14 * DAY) {
     const days = Math.max(0, Math.floor((session.expiresAt - Date.now()) / DAY));
-    warnings.push(`this session expires in ${days} day${days === 1 ? "" : "s"}: sign in again with dmzbot login (a script: dmzbot token create)`);
+    warnings.push(`this token expires in ${days} day${days === 1 ? "" : "s"}: create another on the screen Your account (Sua conta), under Script tokens (Tokens de script)`);
   }
   const browser = config?.browserEngine ?? null;
   if (browser && browser.kind !== "engine") warnings.push(`bots have no built-in browser here: ${browser.reason ?? "not installed"}${browser.installable ? " (install it with `dmzbot browser install`)" : ""}`);
   const ok = isDmz && !tooOld && availableCount > 0;
-  const who = !session ? "unknown" : `session "${session.label || "unnamed"}" with ${Array.isArray(session.scopes) && session.scopes.includes("admin") ? "full access" : "chat access"}${typeof session.expiresAt === "number" ? `, until ${new Date(session.expiresAt).toISOString().slice(0, 10)}` : ""}`;
+  const described = session?.kind === "session" ? describeSession(session) : null;
+  const who = described ? `${described.who}, ${described.token}` : "unknown";
   return {
     result: {
       ok, health, availableEngines, availableEngineCount: availableCount, instances,
       server: server ? { version: server.version, label: server.label, environmentId: server.environmentId, capabilities: server.capabilities } : null,
-      session: session ? { kind: session.kind, ...(session.label !== undefined ? { label: session.label } : {}), scopes: session.scopes,
+      session: session ? { kind: session.kind, ...(session.label !== undefined ? { label: session.label } : {}), ...sessionPerson(session),
         ...(session.expiresAt !== undefined ? { expiresAt: session.expiresAt } : {}), ...(session.trust ? { trust: session.trust } : {}) } : null,
       browser, problems, warnings,
     },
@@ -62,7 +64,7 @@ async function doctorOnce(ctx: VerbContext): Promise<VerbOutcome> {
     human: [
       `${server ? `DmzBot ${server.version} ("${server.label}")` : "DmzBot"} at ${client.baseUrl}: ${ok ? "ready" : "not ready"}`,
       `You are: ${who}`,
-      `Engines available: ${availableEngines.length ? availableEngines.join(", ") : availableCount ? `${availableCount} (which ones needs a session)` : "none"}`,
+      `Engines available: ${availableEngines.length ? availableEngines.join(", ") : availableCount ? `${availableCount} (which ones needs a token)` : "none"}`,
       ...(browser ? [`Bots' browser: ${browser.kind === "engine" ? `installed${browser.version ? ` (${browser.version})` : ""}` : "not available"}`] : []),
       ...problems.map((line) => `problem: ${line}`),
       ...warnings.map((line) => `warning: ${line}`),

@@ -77,11 +77,7 @@ const CAREFUL = {
 const MANY = 200;
 
 const VERBS: Record<string, { options: ParseArgsOptionsConfig; positionals: number }> = {
-  login: { options: { scope: { type: "string" }, name: { type: "string" } }, positionals: 1 },
-  logout: { options: {}, positionals: 1 },
   whoami: { options: {}, positionals: 0 },
-  use: { options: {}, positionals: 1 },
-  servers: { options: {}, positionals: 0 },
   status: { options: {}, positionals: 0 },
   "bots list": { options: {}, positionals: 0 },
   "bots get": { options: {}, positionals: 1 },
@@ -144,21 +140,17 @@ const VERBS: Record<string, { options: ParseArgsOptionsConfig; positionals: numb
     positionals: 1,
   },
   "engine list": { options: {}, positionals: 0 },
-  connect: {
-    options: { code: { type: "string" }, out: { type: "string" }, label: { type: "string" }, client: { type: "boolean" }, force: { type: "boolean" } },
-    positionals: 1,
-  },
   mcp: { options: {}, positionals: 0 },
-  "token create": { options: { out: { type: "string" }, scope: { type: "string" }, expires: { type: "string" }, force: { type: "boolean" } }, positionals: 1 },
-  "token list": { options: {}, positionals: 0 },
-  "token revoke": { options: {}, positionals: 1 },
 };
 
-export const HEADLESS_VERBS: ReadonlySet<string> = new Set(Object.keys(VERBS).map((verb) => verb.split(" ")[0]!));
+/** The commands of the sign-ins this CLI no longer makes; each still answers, saying where a token comes from. */
+export const RETIRED_VERBS: ReadonlySet<string> = new Set(["login", "logout", "use", "servers", "connect", "token"]);
+
+export const HEADLESS_VERBS: ReadonlySet<string> = new Set([...Object.keys(VERBS).map((verb) => verb.split(" ")[0]!), ...RETIRED_VERBS]);
 
 /** Verbs that change something; control-dmz refuses them on a discovered server. */
 export const MUTATING_VERBS: ReadonlySet<string> = new Set([
-  "send", "send-channel", "run", "interrupt", "new-bot", "new-channel", "set-model", "edit", "team apply", "engine set", "token create", "token revoke",
+  "send", "send-channel", "run", "interrupt", "new-bot", "new-channel", "set-model", "edit", "team apply", "engine set",
   "bots delete", "bots pause", "bots resume", "bots stop", "stop", "threads clear", "threads delete", "threads archive", "threads unarchive", "computers start", "computers sleep",
 ]);
 
@@ -170,7 +162,7 @@ export interface ParsedCommand {
   positionals: string[];
 }
 
-const SUBCOMMANDS = new Map([["team", ["apply", "export"]], ["engine", ["set", "list"]], ["token", ["create", "list", "revoke"]],
+const SUBCOMMANDS = new Map([["team", ["apply", "export"]], ["engine", ["set", "list"]],
   ["threads", ["list", "clear", "delete", "archive", "unarchive"]], ["computers", ["list", "start", "sleep"]]]);
 /** `bots` alone still lists them, as it always has. */
 const OPTIONAL_SUBCOMMANDS = new Map([["bots", ["list", "get", "delete", "pause", "resume", "stop"]]]);
