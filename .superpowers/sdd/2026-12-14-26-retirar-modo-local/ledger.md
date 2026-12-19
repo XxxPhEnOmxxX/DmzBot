@@ -1793,3 +1793,50 @@ Ficam, a apagar no passo 6 com o resto do empacotamento (scripts, electron-build
 ### "Identidade lenta" do browser-identity.e2e (perda aceita com uma exceção do Chefe)
 O caso "gives the first page the same complete client hints when the identity is slow to land" atrasava a resposta do `Emulation.setUserAgentOverride` na conexão do agent-browser (`startIdentitySidecar`, `server/browser/chrome/sidecar.ts`): ali o sidecar espera a resposta (`await cdp.send(... setUserAgentOverride ...)`, sidecar.ts:72) e só então solta a página (`runIfWaitingForDebugger`, :79); a espera é do próprio sidecar, que o motor Chrome não usa (o launcher do servidor é `wrapper:false`, sem sidecar).
 No motor Chrome (`server/browser/cdp/targets.ts`), `setUpDocumentSession` manda o override e o `Runtime.runIfWaitingForDebugger` na mesma sessão, sem esperar entre os dois (targets.ts:75 e :85); quem garante que a página não corre antes é o CDP, que executa os comandos de uma sessão na ordem em que chegam, e o Chrome mantém o alvo parado (`waitForDebuggerOnStart`, targets.ts:61) até o release. Não há um "atraso do lado de cá" a testar: a lentidão está no Chrome, atrás da ordem. A prova que cabe, sem Chrome: `server/browser/cdp/targets-identity-order.test.ts` (override antes do release em página, iframe de outro processo e worker, com a resposta do override atrasada; e o setup só termina quando ela chegou). Verificado vermelho com a asserção invertida (3 falhas) e verde com a certa. Fica sem teste em Chrome real, nesta VM sem Chrome: a prova ponta a ponta do mesmo comportamento (página, worker, service worker e frame com a mesma identidade) continua em `s4-identity.e2e.test.ts`.
+
+## 4b.9: o convidado da Cloud sai — etapa 1, desenho (19/12, exec-4b-par; base `dev/2026-12-14-26-p4b4`, e84c0f8863). Aguarda aceite do Chefe.
+
+### Por que é inalcançável
+`server/index.ts:2308-2313` monta a única instância com `home: false`, `team: false`, `solo: () => false`, `guestOpened/ownerPerson: () => false`, `writer: () => undefined`. Em `server/host/outside-lineage.ts`: `cloudGuestDriven` devolve `false` na 1ª linha (:87); `cloudGuestDrivenHandoff` é `deps.home && …` (:102); `outsideWorkStaysHere` = `cloudGuestDriven && …` (:106); `mayReach` = `!false || …` = sempre `true` (:109); `routineFromOutside` = `deps.home && …` (:121); `confinedWork` = `false || !eventsConfined()` = `false` (:126); `handsNoLevel` = `false || (false && …)` = `false` (:136); `routineRunsConfined` = sempre `true`, e seu único chamador (`index.ts:11251`) já está atrás de um `false`. Ficam vivos: `eventRun`, `eventTurn`, `outsideEvent` (origem do pedido, `index.ts:5689-5709, 9480, 11217, 11248, 11362`).
+
+`botApiThread` **não** é parte disto: é a segunda metade de quase todas as condições e continua igual, com `guestDrivenTurns`, `guestConfined`, `guestTurns !== "confined"`, `server.botApi.*`.
+
+### Pontos (index.ts, linhas da p4b4)
+- Só `cloudGuestDriven`/`mayReach`/`handsNoLevel`/`confinedWork` (saem, a expressão fica com o resto): 781, 872, 892, 2314, 2322, 2551, 2571, 2576, 2580, 2639, 2839, 2969, 2970, 2983, 4064 (fica `guestDrivenTurns.has`), 4134, 4138, 4323, 4391, 5292, 5701-5708 (bloco inteiro), 5721, 6236, 6352, 6959, 7723, 9480, 10267, 10500 (2), 10543 (2), 10875-10876 (fence), 10994, 11006-11012, 11148, 11217, 11238, 11251-11261, 11362, 11585, 11637, 11726, 11818, 11859, 11915, 11942, 12158-12162.
+- `confinedWhy`/`guestEngineRefusal`: 5396 (ver decisão 1), 6354 (ternário vira só `server.botApi.engineRefusal`), 6965 (só `server.botApi.confinedWhy`), 8097-8099 e 8131 e 8695 (salas: `roomGuestConfined` é `false`; `botApiThread` não existe em sala).
+- Import e módulos: 600 (`OUTSIDE_STAYS_HERE`, `OUTSIDE_REFUSAL`, `outsideRouteRefused`), 7654 (`createOutsideWrites`), 7659 (`outsideWrites` no trust-answers).
+
+### Fora do index.ts
+- `server/host/outside-lineage.ts`: fica só `outsideEvent`, `eventRun`, `eventTurn` (e `OutsideLineageDeps` com `activeRun` e `requestOrigin`); saem 11 funções e as 6 chaves que ele usa.
+- Saem inteiros (excluir arquivo pede aprovação): `server/host/outside-writes.ts` (+test), `server/host/outside-fence.ts` (+test) — só alcançáveis sob `cloudGuestDriven` (`index.ts:10875, 11006, 12158`). Com eles: `packages/phone-protocol/src/outside-write.ts`, o ramo `outsideWrite` de `server/host/person-cards.ts:27-35`, `server/host/trust-answers.ts:17-27`. Sem instalações antigas: não há cartão pendente a resolver.
+- Parâmetros que só recebem `false`/`true` constante: `question-routing.ts:42,104,106` (`mayReach`), `work-thread.ts:3,21` (o `throw OUTSIDE_STAYS_HERE`), `delegated-level.ts:21,23,51,81` (`guestDriven`, `handsNoLevel`), `teammate-prompts.ts:25,83` (só `guestDriven`; `confined` fica), `mcp-chat.ts:39,49,92`, `app-settings/host.ts:80,112,189,191,249` (a razão `"guest"` some), `app-trigger-host.ts:54,191,209,220`, `request-card.ts:7,11,29` (**atenção**: `guestDriven` aqui recebe também `botApiThread`, fica), `bot-usage.ts:25,45,69,78`, `engine-limits.ts:24,39`, `internal-mcp.ts:53,116` (via `mcp-chat.ts:92`), `webhook-address.ts:13,25`. Os que o index alimenta só com `cloudGuestDriven` perdem o parâmetro e a mensagem `GUEST_REFUSAL`; `request-card` mantém.
+- Catálogos: as 11 chaves `server.outside.*` de `src/locales/{en,pt-br,source-hashes}.json`.
+
+### Quem continua recusando
+| Recusa que some | Por que não dispara | O que continua recusando e o teste |
+|---|---|---|
+| `guest_engine` por `outside.engineRefusal*` | `guestConfined` só vem de `botApiThread` | `server.botApi.engineRefusal`, `bot-api.e2e.test.ts`, `agents-turn.test.ts` |
+| cerca de rotas (`OUTSIDE_REFUSAL`) e `GUEST_REFUSAL`/403 de gatilho, uso, limites, MCP | `cloudGuestDriven` falso | cerca do Bot API (`bot-api-host.test.ts`), permissões da rota (`route-permissions`) |
+| `mayReach` (`OUTSIDE_STAYS_HERE`) | sempre `true` | visibilidade `teamHost.readableFrom` (mesma linha 872/892), `question-routing.test.ts`, `cloud-team-host` |
+| cartão de escrita de fora (memória, aviso de sala) | `submit*` só sob `cloudGuestDriven` | escrita de memória segue pelos gates atuais (`memory` routes), inalterados |
+| DmzBot proativo / leitura-e-rascunho / computador em trabalho de fora | **não mudam** | `proactive-fence.test.ts`, `read-and-draft-fence.e2e.test.ts`, `bot-attachment.test.ts`, `startedOutside` (`index.ts:4558`) |
+
+Prova de que nada muda: os valores já são constantes, então a troca é substituição; prova-se com (a) catraca nova `scripts/testing/cloud-guest-removed-ratchet.test.ts` (sem `cloudGuestDriven`, `server.outside.`, `outsideWrite` em server/, shared/, src/, packages/), vermelha antes; (b) `tsc` e a suíte do CI; (c) nenhum caso perdido fora dos que só montam `home: true` (cada um listado no ledger com a linha do server que o substitui).
+
+### Prompt e ferramentas dos bots
+Nada muda. O único texto que chega ao motor por este caminho é `turn.confinedWhy`, e para `botApiThread` ele já é `server.botApi.confinedWhy`; `guestConfined` continua vindo do mesmo booleano. `guestDriven` das ferramentas internas é `false` hoje, então nenhuma ferramenta é escondida ou mostrada de outro modo. `server/drivers/{claude,codex}.ts` e `contracts.ts:152` (`confinedWhy`) ficam.
+
+### Testes que saem ou mudam (bem mais que ~150 linhas)
+`outside-lineage.test.ts` (232; ficam os do wait e de `eventTurn`, ~60), `outside-writes.test.ts` (98), `outside-fence.test.ts` (31), e linhas soltas em `request-card`, `question-routing`, `delegated-level`, `teammate-prompts`, `team-routines`, `conversation-person`, `person-cards`, `automation-person`, `bot-usage`, `engine-limits`, `app-settings/{host,cards,self-help}`, `webhook-address`, `internal-mcp`, `app-hosting`, `themes/tool`, `claude-turns`, `cloud-lending`, `email/host`, `approval-request-contract`, `server-company-mcp-sign-in`, `server-own-card-key`, `server-personal-mcp-chat`, `mcp-sign-in-card` (cada uma conferida pelo executor; várias são só o parâmetro na fixture).
+
+### Divisão (depois de o PR 4 sair)
+1. **A, um agente só:** `index.ts`, `outside-lineage.ts`, os três catálogos, a catraca. Entra por último.
+2. **B:** `host/{question-routing,work-thread,delegated-level,teammate-prompts,mcp-chat,person-cards,trust-answers}`, `outside-writes`, `outside-fence`, `phone-protocol`, e testes.
+3. **C:** `app-settings/`, `app-trigger-host`, `webhook-address`, `bot-usage`, `engine-limits`, `internal-mcp`, e testes.
+B e C mudam assinaturas sem tocar o index e entregam a lista de chamadas; A aplica no index num commit só.
+
+### Decisões para o Chefe
+1. **`index.ts:5396`:** numa conversa do Bot API que retoma uma espera (`routineRun` na própria thread), o motivo do cartão segurado é hoje `server.outside.routineFromBefore` ("feita antes desta atualização…"), texto errado para o caso. Recomendo `server.botApi.confinedWhy`. Só muda a frase do cartão, nada no motor. (Alternativa: nenhum motivo.)
+2. **Excluir** `outside-writes.ts`, `outside-fence.ts`, `phone-protocol/src/outside-write.ts` e os testes: pede aprovação (AGENTS.md).
+3. **Cliente:** `cloudGuest` (`src/lib/{cloud-guest,session}.ts`, `ApprovalCard.tsx:460`, `NewConversationInstead.tsx`, `responses.ts:203`, chaves `chat.cloudGuest.*`) também está morto: nenhum servidor envia o campo. Recomendo entrar no 4b.9 como fatia D ou no passo 6.
+4. **Fora do 4b.9:** `CLOUD_OUTSIDE_KEY`/`CLOUD_NOBODY_KEY` (`cloud-lending`, `team-routines`, `person-cards`, `automation-person`) são autoria de rotina, ainda lida; não mexer aqui.
