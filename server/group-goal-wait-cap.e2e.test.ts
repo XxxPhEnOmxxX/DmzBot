@@ -83,8 +83,7 @@ beforeAll(async () => {
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home,
       USERPROFILE: home,
-      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      DMZ_PORT: String(port),
+      ...serverModeEnvironment(process.env), DMZ_PORT: String(port),
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_STATIC_DIR: staticDir,
       // seconds, not minutes: the point of this file is the cap firing

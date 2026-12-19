@@ -29,7 +29,7 @@ describe.skipIf(process.platform === "win32")("BotBox refuses a process that wou
   const minted = randomBytes(24).toString("hex");
 
   it("server mode: the phone's token, a raw key and a bearer the turn did not mint are refused, and the minted one passes", async () => {
-    const box = await started({ DMZ_MODE: "server", DMZ_BOT_BOX: "required" });
+    const box = await started({ DMZ_BOT_BOX: "required" });
     expect(() => box.wrap({ command: "engine", args: [], env: { DMZ_PHONE_TOKEN: minted } })).toThrow(CredentialRefusedError);
     expect(() => box.wrap({ command: "engine", args: [], env: { XAI_API_KEY: "xai-test" }, allowEnv: ["XAI_API_KEY"] })).toThrow(CredentialRefusedError);
     expect(box.wrap({ command: "engine", args: [], env: { DMZ_COMMS_TOKEN: randomBytes(24).toString("hex") } })).not.toBeNull();
@@ -44,7 +44,7 @@ describe.skipIf(process.platform === "win32")("BotBox refuses a process that wou
     const box = new BotBox();
     boxes.push(box);
     box.trustTurnBearers((value) => value === minted);
-    await box.start({ dataDir: temp(), home: temp(), port: 8799, denyEnv: new Set(), env: { DMZ_MODE: "server" }, log: () => {}, detect });
+    await box.start({ dataDir: temp(), home: temp(), port: 8799, denyEnv: new Set(), env: {}, log: () => {}, detect });
     expect(() => box.wrap({ command: "engine", args: [], env: { DMZ_COMMS_TOKEN: randomBytes(24).toString("hex") } })).toThrow(CredentialRefusedError);
   });
 });

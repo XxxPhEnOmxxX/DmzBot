@@ -9512,7 +9512,7 @@
   "serverError.connections.noPublicAddress": "Signing in needs this server's public https address (DMZ_PUBLIC_URL), and it has none. Ask whoever runs this server to set it.",
   "serverError.connections.unavailable": "Personal connections need the bot sandbox on this server, and it isn't on and passing its check. Ask an administrator.",
   "serverError.team.ownAppsNeedKey": "Your own apps can't be connected on {team} yet. Ask an admin to add the team's Composio key.",
-  "serverError.chat.ownerOrAdmin": "Only the owner or an admin can do that.",
+  "serverError.chat.notAllowed": "Only the owner or an admin can do that.",
   "serverError.chat.someoneElsesCard": "This card is someone else's; only they can answer it.",
   "serverError.routine.checks": "Choose checks from calendar, mail and runs",
   "serverError.routine.checksRepeat": "Checks need a bot routine that repeats",

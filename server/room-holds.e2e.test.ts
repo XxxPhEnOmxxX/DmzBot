@@ -86,8 +86,7 @@ beforeAll(async () => {
       DMZ_PORT: String(port),
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_STATIC_DIR: staticDir,
-      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-    },
+      ...serverModeEnvironment(process.env) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr!.on("data", (chunk) => (stderr += chunk));

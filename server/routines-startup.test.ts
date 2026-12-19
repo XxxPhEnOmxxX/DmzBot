@@ -120,8 +120,7 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
       DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1),
       PATH: dirname(process.execPath), FAKE_CLAUDE_MODE: "happy",
       DMZ_DESKTOP_LAUNCH_ID: "previous-desktop-launch",
-      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-    });
+      ...serverModeEnvironment(process.env) });
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],

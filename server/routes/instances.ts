@@ -83,7 +83,7 @@ export interface InstanceRouteDeps {
 }
 
 /** GET /api/health/engines: how many engines could start a bot now, never which. The check an update makes that the new
- * version still can (deploy/update.sh), from a local caller without a session: SERVICE_ALLOW in local mode, anyone in server
+ * version still can (deploy/update.sh), from a local caller without a session: anyone, in server
  * mode. Where the bots' sandbox is required and did not start, none can: an update that leads there is rolled back. */
 export async function countEngines(describe: () => Promise<unknown>, refusing: () => boolean = () => botBox.refusing()): Promise<{ app: "dmzbot"; engines: number; sandbox?: "refusing" }> {
   if (refusing()) return { app: "dmzbot", engines: 0, sandbox: "refusing" };

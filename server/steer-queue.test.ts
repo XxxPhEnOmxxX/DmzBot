@@ -952,8 +952,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       HOME: home,
       USERPROFILE: home,
-      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      DMZ_PORT: String(port),
+      ...serverModeEnvironment(process.env), DMZ_PORT: String(port),
     };
     if (process.env.PATH) env.PATH = process.env.PATH;
     // Without SystemRoot, winsock fails to initialize in the child.
