@@ -54,14 +54,10 @@ describe("self-hosted update row", () => {
     expect(serverCheckPhase(check({ current: "0.1.114" }), "0.1.114")).toBe("up-to-date");
     expect(serverCheckPhase(check({ current: "0.1.114" }), "dev")).toBe("up-to-date");
     expect(serverCheckPhase(check({ current: "0.1.114", available: true, latest: "0.1.115" }), "0.1.113")).toBe("available");
-    expect(serverCheckPhase(check({ current: "0.1.114", install: "desktop" }), "0.1.113")).toBe("up-to-date");
     expect(serverCheckPhase(check({ current: "0.1.114", install: "managed" }), "0.1.113")).toBe("up-to-date");
   });
 
   it("explains servers that are updated elsewhere", () => {
-    expect(serverUpdateRow("up-to-date", check({ install: "desktop" })).label).toBe(
-      "Updates come from the DmzBot app on the computer these bots run on",
-    );
     expect(serverUpdateRow("up-to-date", check({ install: "managed" })).label).toBe("Kept up to date for you");
   });
 
@@ -74,9 +70,6 @@ describe("the update row of the server the page is on", () => {
   const npm = check({ current: "0.1.116", install: "npm", available: true, latest: "0.1.127", command: "npm install -g dmzbot@latest", restart: true });
 
   it("keeps the rows of servers updated for their owner, and says a release is available", () => {
-    expect(serverUpdateRow("up-to-date", check({ install: "desktop" }), "0.1.116").label).toBe(
-      "Updates come from the DmzBot app on the computer these bots run on",
-    );
     expect(serverUpdateRow("up-to-date", check({ install: "managed" }), "0.1.116").label).toBe("Kept up to date for you");
     expect(serverUpdateRow("available", npm, "0.1.116").label).toBe("Version 0.1.127 available (release notes)");
   });
@@ -118,9 +111,8 @@ describe("the Update server row", () => {
     expect(JSON.stringify(view({ status: button({ mode: "command", why: "unreleased", command: "x" }) }))).not.toContain("--allow-older");
   });
 
-  it("shows nothing to press for this computer's app or a Cloud we run", () => {
+  it("shows nothing to press for a Cloud we run", () => {
     expect(view({ check: check({ install: "managed", available: false }), status: button({ mode: "none" }) })).toEqual({ label: "Kept up to date for you", action: null, busy: false });
-    expect(view({ check: check({ install: "desktop", available: false }) }).action).toBeNull();
   });
 
   it("says the server is updating while it is asked, runs, or the page has lost it", () => {

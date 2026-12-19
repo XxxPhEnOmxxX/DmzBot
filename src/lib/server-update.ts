@@ -8,7 +8,7 @@ export type { ServerUpdateStatus };
 /** GET /api/updates/check (server/update-check.ts). */
 export interface ServerUpdateCheck {
   current: string;
-  install: "desktop" | "managed" | "docker" | "podman" | "podman-service" | "desktop-ssh" | "npm" | "git" | "unknown";
+  install: "managed" | "docker" | "podman" | "podman-service" | "desktop-ssh" | "npm" | "git" | "unknown";
   channel?: "stable" | "newest";
   latest?: string;
   available: boolean;
@@ -27,7 +27,7 @@ export type ServerUpdatePhase = "idle" | "checking" | "up-to-date" | "available"
  */
 export function serverCheckPhase(check: ServerUpdateCheck, bundle = appVersion()): ServerUpdatePhase {
   if (check.available) return "available";
-  if (check.install === "desktop" || check.install === "managed") return "up-to-date";
+  if (check.install === "managed") return "up-to-date";
   return bundle !== "dev" && check.current !== bundle ? "reload" : "up-to-date";
 }
 
@@ -38,7 +38,6 @@ export function serverUpdateRow(
 ): { label: string; subtitle?: string } {
   if (phase === "checking") return { label: t("sidebar.update.checking") };
   if (phase === "error") return { label: t("sidebar.update.checkFailed") };
-  if (check?.install === "desktop") return { label: t("sidebar.update.howDesktop") };
   if (check?.install === "managed") return { label: t("sidebar.update.managed") };
   if (check?.manual) return { label: t("sidebar.update.manual") };
   if (phase === "available" && check?.latest) {
@@ -144,8 +143,8 @@ export function serverUpdateView(input: {
   if (input.checking) return { label: t("sidebar.update.checking"), action: null, busy: true, ...extra };
   if (input.failed) return { label: t("sidebar.update.checkFailed"), action: "check", busy: false, ...extra };
   if (!check) return { label: t("sidebar.update.check"), action: "check", busy: false, ...extra };
-  if (check.install === "desktop" || check.install === "managed") {
-    return { label: t(check.install === "desktop" ? "sidebar.update.howDesktop" : "sidebar.update.managed"), action: null, busy: false };
+  if (check.install === "managed") {
+    return { label: t("sidebar.update.managed"), action: null, busy: false };
   }
   if (bundle !== "dev" && check.current !== bundle && !check.available) {
     return { label: t("sidebar.update.reloadPage", { version: check.current }), subtitle: t("sidebar.update.pageVersion", { version: bundle }), action: "reload", busy: false, ...extra };

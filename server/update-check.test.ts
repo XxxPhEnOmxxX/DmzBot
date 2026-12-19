@@ -17,8 +17,8 @@ const github = (newest: string, stable: string | null) => vi.fn(async (url: stri
   String(url) === STABLE_CHANNEL_URL ? (stable ? promoted(stable) : missing) : release(newest));
 
 describe("server update check", () => {
-  it("with no update source, a desktop or managed install is still that, not manual", async () => {
-    for (const install of ["desktop", "managed"] as const) {
+  it("with no update source, a managed install is still that, not manual", async () => {
+    for (const install of ["managed"] as const) {
       expect(await createUpdateChecker({ source: { kind: "none" }, current: "0.1.92", install, fetch: vi.fn() })()).toEqual({ current: "0.1.92", install, available: false });
     }
   });
@@ -215,9 +215,9 @@ describe("server update check", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  it("does not look anything up for a desktop or hosted server", async () => {
+  it("does not look anything up for a hosted server", async () => {
     const fetch = vi.fn();
-    for (const install of ["desktop", "managed"] as const) {
+    for (const install of ["managed"] as const) {
       expect(await createUpdateChecker({ source: SOURCE, current: "0.1.92", install, fetch })()).toEqual({ current: "0.1.92", install, available: false });
     }
     expect(fetch).not.toHaveBeenCalled();

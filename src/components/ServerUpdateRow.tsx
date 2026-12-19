@@ -41,7 +41,7 @@ export function useServerUpdate() {
     try {
       const next = await api<ServerUpdateCheck>(fresh ? "/api/updates/check?fresh=1" : "/api/updates/check", { timeoutMs: 20_000 });
       setCheck(next);
-      if (next.install !== "desktop" && next.install !== "managed") await readStatus().catch(() => null);
+      if (next.install !== "managed") await readStatus().catch(() => null);
     } catch {
       setFailed(true);
     } finally {
