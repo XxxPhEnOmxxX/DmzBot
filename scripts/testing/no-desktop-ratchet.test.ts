@@ -15,7 +15,7 @@ const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js)$/;
 const SELF = "scripts/testing/no-desktop-ratchet.test.ts";
 
 /** The readers of the bridge that passo 7 still has to retire; the number only goes down. */
-const BRIDGE_READERS = { occurrences: 91, files: 41 };
+const BRIDGE_READERS = { occurrences: 90, files: 40 };
 
 describe("the desktop app stays removed", () => {
   it("(a) leaves no electron/ folder, build/ folder or packaging file", () => {
@@ -52,7 +52,9 @@ describe("the desktop app stays removed", () => {
     const files = tracked("src").filter((file) => /\.(?:ts|tsx)$/.test(file) && !/\.d\.ts$|\.test\.|\.e2e\./.test(file));
     // Counts every `\bogb\b` outside previews and outside line comments and /** */ blocks (not only the literal `window.ogb`).
     const code = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-    const per = files.filter((file) => !file.endsWith("-preview.tsx"))
+    // src/lib/friendly-activity.ts names an MCP server "ogb": a tool name the bots see, not the bridge, and renaming it could change that name.
+    const NOT_THE_BRIDGE = new Set(["src/lib/friendly-activity.ts"]);
+    const per = files.filter((file) => !file.endsWith("-preview.tsx") && !NOT_THE_BRIDGE.has(file))
       .map((file) => [file, (code(file).match(/\bogb\b/g) ?? []).length] as const).filter(([, n]) => n > 0);
     const occurrences = per.reduce((sum, [, n]) => sum + n, 0);
     expect({ occurrences: Math.min(occurrences, BRIDGE_READERS.occurrences), files: Math.min(per.length, BRIDGE_READERS.files) })
