@@ -87,24 +87,12 @@ const STILL_LOCAL: readonly string[] = [
 /** "file: n" of each file that runs in server mode and still launches n local servers. */
 // prettier-ignore
 const MIXED_LOCAL: readonly string[] = [
-  "scripts/control-dmz.test.ts: 1",
-  "server/control-dmz.test.ts: 2",
-  "server/delta-context.e2e.test.ts: 1",
   "server/direct-coordination.e2e.test.ts: 1",
-  "server/doctor/doctor.e2e.test.ts: 1",
   "server/full-access-workflows.e2e.test.ts: 1",
-  "server/helper-model.e2e.test.ts: 1",
-  "server/identity/authorization.e2e.test.ts: 1",
-  "server/identity/routes.e2e.test.ts: 2",
-  "server/identity/server-mode.e2e.test.ts: 1",
-  "server/index-14.test.ts: 1",
   "server/index-9.test.ts: 1",
   "server/live-call.e2e.test.ts: 1",
   "server/main-thread.e2e.test.ts: 1",
   "server/onboarding-model-default.e2e.test.ts: 1",
-  "server/registry-c2-start.e2e.test.ts: 1",
-  "server/routes/bot-memory.test.ts: 1",
-  "server/testing/fixture-default.test.ts: 2",
 ];
 
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
