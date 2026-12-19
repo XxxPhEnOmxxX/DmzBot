@@ -54,13 +54,13 @@ function boot(engaged = true, options: {
     innerWidth: 760,
     innerHeight: options.start ?? 520,
     removeEventListener(type: string, listener: Listener) {
-      if (type === "click") page.removeEventListener("click", listener as never);
+      if (type === "click" || type === "submit") page.removeEventListener(type, listener as never);
     },
     addEventListener(type: string, listener: Listener, capture?: boolean) {
       if (type === "message") listeners.add(listener);
       if (type === "load") loads.add(listener as unknown as () => void);
       // Clicks are the real page's own events, which bubble to its window.
-      if (type === "click") page.addEventListener("click", listener as never, capture);
+      if (type === "click" || type === "submit") page.addEventListener(type, listener as never, capture);
     },
     postMessage(data: unknown) {
       const copy = structuredClone(data);
@@ -459,5 +459,19 @@ describe("a link clicked in a bot page", () => {
     await click(page, '<a id="target" href="https://example.com/">x</a>');
     await page.quiet();
     expect(page.seen.links).toEqual([]);
+  });
+
+  it("keeps a form from navigating the frame, and still tells the page's own handler it was submitted", async () => {
+    const page = boot();
+    await expect.poll(() => page.bridge.initialized).toBe(true);
+    const document = page.root.ownerDocument;
+    document.body.innerHTML = '<form id="target" action="https://example.com/post" method="post"><input name="a"></form>';
+    let heard = false;
+    document.getElementById("target")!.addEventListener("submit", () => { heard = true; });
+    const event = new document.defaultView!.Event("submit", { bubbles: true, cancelable: true });
+    document.getElementById("target")!.dispatchEvent(event);
+    await page.quiet();
+    expect(heard).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
   });
 });

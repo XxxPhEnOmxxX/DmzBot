@@ -351,6 +351,9 @@ const helperSource = (room: boolean) => `(function () {
   // The page's frame cannot navigate, so a link that would is carried out here. Heard last: the listener is added as the
   // click is captured, after any the page put on window, so a page that handles its own click prevents it first. A link to another site goes to the host, which opens it
   // only for a person who has clicked in the page; a fragment, which in a srcdoc names the app's own address, scrolls.
+  // A form's post has nowhere to go (the page's policy allows no form-action), and trying it would navigate the frame: the
+  // page's own submit handlers still run, and the submission is the one thing taken from it.
+  window.addEventListener("submit", function (event) { event.preventDefault(); });
   var followLink = function (event) {
     if (event.defaultPrevented) return;
     var path = event.composedPath();
