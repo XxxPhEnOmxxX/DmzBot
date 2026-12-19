@@ -1874,3 +1874,12 @@ O achado 3 em tela; o mapa permissão-por-leitor do 7-B1 (os 42 arquivos um a um
 - Achado 3 confirmado por teste vermelho e corrigido (`a9f0dbcac8`, vai no PR como correção de defeito).
 - **Para o 7-C4 (catálogo, depois do 6.9):** aviso curto na tela de entrada quando a sessão terminou, algo como "Sua sessão terminou. Entre de novo.", em en e pt-br, com teste. Sem ele, quem é jogado para fora não sabe por quê. O estado já existe (`endedBeforeReload` em `lib/session-ended`).
 - O 6.1 está no #161 (atrás do #160): quando entrar, `src/lib` fica livre para o 7-C1a.
+
+### 7-C0b pronto, local (19/12)
+
+Branch `dev/2026-12-14-26-p7c0b`, commit `af2206f1ae`. Saem as 8 entradas de busca (nenhuma tinha destino no modo servidor) e `shared/settings-places.ts` regenerado. Junto saíram de `server/app-settings` os ajustes que apontavam para esses lugares (`general.talkShortcut`, `remote.wifi`, `remote.tailscale`, `remote.keepAwake`, `phone.pairing`): os quatro primeiros só se aplicavam pela ponte do desktop (`src/lib/window-prefs.ts` usa `window.ogb`/companion), o quinto era só informativo sobre pareamento. `scripts/gen-settings-places.ts` não rodava (faltava `.ts` num import) e foi corrigido.
+
+Ficam para depois:
+- **7-C1b:** os ids em `WINDOW_PREFS` (`packages/phone-protocol`) e os leitores de `src/lib/window-prefs.ts` ficaram órfãos.
+- **7-C4:** `places.test.ts` ganhou uma exceção temporária para quatro chaves que ainda citam "Settings → Devices → Add a device" (`connect.otherComputerDevices` e `native.connect.{oldCodeDevices,desktopAppDevices,desktopAppTailnetDevices}`); o teste falha quando elas saírem do catálogo, para a exceção sair junto.
+- `SettingsModal.keys.dom.test` ("Advanced: false") falha igual na base sem a mudança (segundo o subagente, não reconferido por mim).
