@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ownerTestSession } from "../testing/session.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
 import { BotLogins } from "../bot-logins.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -51,8 +51,7 @@ async function serve(onePasswordToken: string | null = null, team = false) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const [role, person] = String(req.headers["x-test-as"] ?? "").split(":");
-    const auth = (role ? { kind: "session", session: { id: person }, via: "bearer", scopes: role === "admin" ? ["admin", "client"] : ["client"] }
-      : ownerTestSession()) as unknown as RequestAuth;
+    const auth: RequestAuth = role ? testSession({ email: person, via: "bearer", permissions: role === "admin" ? ["connectors.manage"] : "everyday" }) : ownerTestSession();
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);

@@ -25,16 +25,11 @@ export type RequestAuth =
     principal?: Principal;
   };
 
-/** Whether a request may do what `permission` stands for. Server mode answers by the person's permissions; the local mode,
- * which has no profiles, answers by the two scopes it has: the owner and the admin may, a client may not (ADR 0010, 4 and 5). */
+/** Whether a request may do what `permission` stands for: the person's permissions, nobody else's (ADR 0010, 4 and 5). A bot's turn
+ * holds none. */
 export function may(auth: RequestAuth, permission: Permission): boolean {
   if (auth.kind === "session" && auth.principal) return auth.principal.permissions.has(permission);
-  return ownerOrAdmin(auth);
-}
-
-/** `may`, but in local mode exactly the scope check a surface has always made: a client-scoped loopback caller is no admin there. */
-export function mayOrAdminScope(auth: RequestAuth, permission: Permission): boolean {
-  return auth.kind === "session" && auth.principal ? auth.principal.permissions.has(permission) : auth.kind !== "turn" && auth.scopes.includes("admin");
+  return false;
 }
 
 export interface RequestAuthResult {
@@ -54,37 +49,6 @@ const SESSION_END_KEYS = {
   session_role_changed: "serverError.auth.roleChanged", session_revoked: "serverError.auth.sessionExpired",
   installation_removed: "serverError.auth.installationRemoved", team_left: "serverError.auth.teamLeft",
 } as const satisfies Record<SessionEndCode, UserErrorKey>;
-
-/** Local mode only. What a `service`-trust loopback caller may reach: health and identity, the routes the cloud's workers
- * used (they share the workspace's network namespace), and the turn-scoped capability routes, whose bearer the handler checks.
- *
- * Open risk: a bot's shell is a loopback caller too, so it reaches everything listed here without a session. */
-export const SERVICE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
-  { methods: ["GET"], path: /^\/api\/health$/ },
-  { methods: ["GET"], path: /^\/api\/health\/engines$/ }, // a count: deploy/update.sh checks the server can still start a bot
-  { methods: ["GET"], path: /^\/api\/auth\/session$/ },
-  { methods: ["GET"], path: /^\/api\/brand$/ },
-  { methods: ["GET"], path: /^\/api\/seats$/ }, // a number: the DmzBot connector on the same server reads it
-  { methods: ["GET"], path: /^\/api\/bots$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/messages$/ },
-  { methods: ["GET"], path: /^\/api\/attachments\/[\w.-]+$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/tasks$/ },
-  { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/queue\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/respond$/ }, // decline only: see the handler
-  { methods: ["GET", "POST", "PUT", "PATCH", "DELETE"], path: /^\/api\/internal\// }, // capability bearer checked in the handler
-  { methods: ["POST"], path: /^\/api\/testing\/internal-capability$/ }, // exists only with its private key
-];
-
-export function serviceAllowed(method: string, path: string): boolean {
-  const upper = method.toUpperCase();
-  return SERVICE_ALLOW.some((rule) => rule.methods.includes(upper) && rule.path.test(path));
-}
-
-/** Owner-trust loopback (the desktop app) or an admin-scoped session (a paired owner device, the owner's Cloud session);
- * never service-trust loopback (a shared server's bot shells) or a guest. */
-export function ownerOrAdmin(auth: RequestAuth): boolean {
-  return auth.kind === "session" && auth.scopes.includes("admin");
-}
 
 export function isLoopbackHost(host: string | undefined): boolean {
   if (!host) return false;
@@ -273,280 +237,21 @@ export function clearSessionCookie(name: string): string {
   return `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
-/** One Skill Burger's name segment, as `shared/skill-md.ts` defines it. */
-const SKILL_BURGER_NAME = "[a-z0-9]+(?:-[a-z0-9]+)*";
-const SKILL_BURGER_NAME_PATH = new RegExp(`^/api/skill-burgers/${SKILL_BURGER_NAME}$`);
-const SKILL_BURGER_PATHS_PATH = new RegExp(`^/api/skill-burgers/${SKILL_BURGER_NAME}/paths$`);
-
-/** What a `client` session may do. Default deny: a new route is admin-only until listed here. */
-export const CLIENT_ALLOW: ReadonlyArray<{
-  methods: readonly string[];
-  path: RegExp;
-  feature?: "sharedComputers" | "perBotLocalVm";
-  memberOnly?: boolean;
-}> = [
-  { methods: ["GET"], path: /^\/api\/auth\/session$/ },
-  // server mode: a person's own account
-  { methods: ["GET", "POST", "DELETE"], path: /^\/api\/identity\/(?:me|reauth)(?:\/|$)/ },
-  { methods: ["GET"], path: /^\/api\/notifications$/ },
-  { methods: ["POST"], path: /^\/api\/notifications\/read-all$/ },
-  { methods: ["POST"], path: /^\/api\/notifications\/clear$/ },
-  { methods: ["POST"], path: /^\/api\/notifications\/[\w-]+\/read$/ },
-  // the update check only reads a version
-  { methods: ["GET"], path: /^\/api\/updates\/check$/ },
-  { methods: ["POST"], path: /^\/api\/auth\/stream-ticket$/ },
-  { methods: ["POST"], path: /^\/api\/auth\/logout$/ },
-  // A Team Cloud member's own themes: the route answers each person with theirs alone, and a limited session elsewhere with none.
-  { methods: ["GET", "PUT", "PATCH", "POST", "DELETE"], path: /^\/api\/themes(?:\/[a-z0-9-]+(?:\/(?:duplicate|export))?)?$/ },
-  { methods: ["GET", "HEAD"], path: /^\/api\/theme-assets\/[a-z0-9-]+\/[\w.-]+$/ },
-  // A Team Cloud member's own Claude subscription sign-in, in their own engine home; anywhere else it is not found.
-  { methods: ["POST"], path: /^\/api\/instances\/[\w.-]+\/own-auth\/(?:start|complete|cancel|sign-out)$/ },
-  { methods: ["GET"], path: /^\/api\/instances\/[\w.-]+\/own-auth\/status$/ },
-  // A self-hosted member's own code for DmzBot: it carries their address and scopes, never more.
-  { methods: ["POST"], path: /^\/api\/auth\/member-code$/ },
-  // A Team Cloud member's own phone: the code carries their address and role, never more (routes/team-phone.ts).
-  { methods: ["POST"], path: /^\/api\/team\/phone-pairing$/ },
-  // The phones those codes opened: a member lists and removes their own only (routes/team-phone.ts visiblePhones).
-  { methods: ["GET"], path: /^\/api\/team\/phones$/ },
-  { methods: ["DELETE"], path: /^\/api\/team\/phones\/[\w-]+$/ },
-  { methods: ["GET"], path: /^\/api\/health$/ },
-  { methods: ["GET"], path: /^\/api\/brand$/ },
-  { methods: ["GET"], path: /^\/api\/events$/ },
-  // reads that carry no secrets
-  { methods: ["GET"], path: /^\/api\/bots$/ },
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+$/ },
-  { methods: ["GET"], path: /^\/api\/team-map$/ },
-  // Members need instance capabilities (queueing) to steer running turns; the route itself requires only a valid session.
-  { methods: ["GET"], path: /^\/api\/instances$/ },
-  // a link into the organisation's Admin: identifiers only, and Admin authorizes its own visitor
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/slack-management$/ },
-  // what a bot made in the conversations this viewer can read, the same rows those conversations' messages show (routes/bot-library.ts)
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/library$/ },
-  { methods: ["GET"], path: /^\/api\/search$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/goals$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/messages$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/image$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/tool$/ },
-  // an app row's document is transcript data, read under the transcript's rules
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/app(?:\/download)?$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/export$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/evidence(?:\.tar|\/[A-Za-z0-9-]{8,64}\/step-\d{6,12}\.jpg)?$/ },
-  { methods: ["GET", "POST"], path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/file$/ },
-  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/job$/ },
-  { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/job\/[\w-]+\/stop$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/messages$/ },
-  // Only says whether a line is a stop, so the Team map knows where an @everyone line goes (routes/stop-line.ts).
-  { methods: ["POST"], path: /^\/api\/stop-line$/ },
-  // One suggested next line for a conversation the caller reads and may write in (routes/suggested-reply.ts).
-  { methods: ["POST"], path: /^\/api\/suggested-reply$/ },
-  // A /btw side question on a conversation the caller reads and may write in, and its dismissal (routes/side-question.ts).
-  { methods: ["POST"], path: /^\/api\/side-question$/ },
-  { methods: ["DELETE"], path: /^\/api\/side-question\/[\w-]+$/ },
-  // Save or send a draft card in a conversation the caller reads and may write in (email-draft-card.ts).
-  { methods: ["POST"], path: /^\/api\/email-draft$/ },
-  // Save the person's version of a bot's draft block (draft-block.ts).
-  { methods: ["POST"], path: /^\/api\/draft-block$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/messages\/[\w-]+\/edit$/ },
-  { methods: ["POST", "DELETE"], path: /^\/api\/bots\/[\w-]+\/setup-request$/ }, // Set me up: what a typed /setup could do
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/active-branch$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/compact$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/start-fresh$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/skill-review$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/context$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/helper-followup$/ }, // DmzBot's own person only: see mayFollowUp
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/interrupt$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/read$/ },
-  { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/queue\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/queue\/[\w-]+\/steer$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/tasks$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/tasks\/[\w-]+\/forks$/ },
-  { methods: ["POST", "PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+\/tasks\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/tasks\/[\w-]+\/title$/ },
-  { methods: ["PATCH"], path: /^\/api\/bots\/[\w-]+\/profile$/ },
-  { methods: ["PATCH"], path: /^\/api\/bots\/[\w-]+$/ }, // display fields only: see clientBotPatchViolation
-  // A Team Cloud member makes a bot of their own and deletes it while nobody else can use it: the handlers refuse every
-  // other session without the admin scope, and a member's bot takes only what memberBotCreateViolation allows.
-  { methods: ["POST"], path: /^\/api\/bots$/ },
-  { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+$/ },
-  { methods: ["PUT"], path: /^\/api\/bots\/order$/ }, // the fleet's display order; the handler accepts only bots the caller sees
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/respond$/ },
-  { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/respond$/ },
-  { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/undo$/ }, // whoever may answer the card: see the handler
-  { methods: ["GET"], path: /^\/api\/bursts\/[\w-]+$/ }, // whoever sees the chat: see the handler
-  { methods: ["POST"], path: /^\/api\/bursts\/[\w-]+\/(?:run|cancel|retry|edit)$/ }, // whoever may answer the card: see the handler
-  { methods: ["PATCH"], path: /^\/api\/bots\/[\w-]+\/cards\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/secret-cards\/[\w-]+\/(?:resume|dismiss)$/ },
-  // A secret only the conversation's own person may type in: kept behind the card, never in Settings (routes/secret-cards.ts).
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/secret-cards\/[\w-]+\/save$/ },
-  // Save a login: the password goes to the encrypted store, and no client route reads one back.
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/sign-in-cards\/[\w-]+\/(?:done|cancel|save-login)$/ },
-  // Where a login saved from the card would fill: the host of the bot's open page, which its live view shows anyway.
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/sign-in-cards\/[\w-]+\/save-login$/ },
-  // A member reaches only the bots shown to them.
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/browser\/live$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/browser\/action$/ },
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/browser\/(?:stream|download\/[\w-]+)$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/browser\/upload$/ },
-  // A bot's Data, read-only as a phone shows it: the sheet and tables, a page of a table or card (a catalog lookup, never
-  // SQL), a chart card's picture. Running, changing and exporting stay an admin's (data/routes.ts).
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/data$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/data\/page$/ },
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/data\/cards\/c_\d+\/image$/ },
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/connector-cards\/[\w-]+\/status$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/connector-cards\/[\w-]+\/(?:resume|dismiss)$/ },
-  // A member signs in to their own MCP server from its card; the handler keeps an app's card and a shared server's an admin's.
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/connector-cards\/[\w-]+\/authorize$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/always-allow$/ }, // must match a pending card
-  // an app reaches only its own MCP server, under the bot's rules; its context is bounded text
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/apps\/[\w-]+\/(?:rpc|context)$/ },
-  { methods: ["POST"], path: /^\/api\/groups$/ },
-  { methods: ["POST"], path: /^\/api\/groups\/(?:default|cross-department)$/ },
-  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/messages$/ },
-  { methods: ["GET"], path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+\/owners$/ }, // names only, of people who see the thread
-  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/interrupt$/ },
-  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/members\/[\w-]+\/compact$/ },
-  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/read$/ },
-  { methods: ["DELETE"], path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+\/steer$/ },
-  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/tasks$/ },
-  { methods: ["GET"], path: /^\/api\/groups\/[\w-]+\/threads\/summary$/ },
-  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+\/forks$/ },
-  { methods: ["POST", "PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+$/ },
-  { methods: ["PATCH"], path: /^\/api\/groups\/[\w-]+$/ }, // display fields only: see clientGroupPatchViolation
-  { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/reactions$/ },
-  { methods: ["POST"], path: /^\/api\/attachments$/ },
-  { methods: ["GET"], path: /^\/api\/attachments\/[\w.-]+$/ },
-  { methods: ["DELETE"], path: /^\/api\/attachments\/[\w.-]+$/ }, // only the uploader's, only while nothing uses it
-  { methods: ["POST"], path: /^\/api\/files$/ },
-  // voice: labels and audio, never the key
-  { methods: ["GET"], path: /^\/api\/tts\/voices$/ },
-  { methods: ["POST"], path: /^\/api\/tts\/prepare$/ },
-  { methods: ["POST"], path: /^\/api\/tts\/speak$/ },
-  // routines: the input carries no cwd or permission field
-  { methods: ["GET"], path: /^\/api\/routines$/ },
-  { methods: ["POST"], path: /^\/api\/routines$/ },
-  { methods: ["PATCH", "DELETE"], path: /^\/api\/routines\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/routines\/[\w-]+\/run$/ },
-  { methods: ["POST"], path: /^\/api\/routine-runs\/[\w-]+\/(?:cancel|seen)$/ },
-  { methods: ["POST"], path: /^\/api\/routine-runs\/seen-all$/ },
-  // webhook list is secret-free; creating or rotating one is not
-  { methods: ["GET"], path: /^\/api\/webhooks$/ },
-  // app-event automations: the list carries no credential; creating or changing one is the owner's
-  { methods: ["GET"], path: /^\/api\/app-triggers$/ },
-  // counts and lines from the threads this viewer can see; engine and app fixes only for an admin
-  { methods: ["GET"], path: /^\/api\/today$/ },
-  // configured-or-not booleans; the handler strips the few identifying fields for clients
-  { methods: ["GET"], path: /^\/api\/config$/ },
-  // a person's own "About you" on a Team Cloud
-  { methods: ["GET", "PUT"], path: /^\/api\/me$/ },
-  // their own "Email me when I'm away" switch on a Team Cloud
-  { methods: ["GET", "PUT"], path: /^\/api\/me\/away-emails$/ },
-  // what a bot remembers about the signed-in person on a Team Cloud: their own layer only (routes/bot-memory.ts ownLayer)
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/memory\/mine$/ },
-  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/mine\/file$/ },
-  // a Team Cloud member saving a line to a bot's team memory: only its author or an admin removes a line
-  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/memory\/team$/ },
-  { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/team\/[\w-]+$/ },
-  // a Team Cloud member's own connections: only the session's own person, never a value back
-  { methods: ["GET"], path: /^\/api\/team\/my-connections$/ },
-  { methods: ["POST"], path: /^\/api\/team\/my-connections\/(?:apps\/[\w-]{1,64}\/connect|mcp\/[a-z][a-z0-9_-]{0,31}\/sign-in)$/ },
-  { methods: ["PUT"], path: /^\/api\/team\/my-connections\/mcp\/[a-z][a-z0-9_-]{0,31}\/key$/ },
-  { methods: ["DELETE"], path: /^\/api\/team\/my-connections\/(?:apps\/[\w-]{1,64}|mcp\/[a-z][a-z0-9_-]{0,31})$/ },
-  // a Team Cloud member's own saved secrets, by name only: the handler lists and deletes the session's own alone (routes/vault.ts)
-  { methods: ["GET"], path: /^\/api\/vault$/ },
-  { methods: ["DELETE"], path: /^\/api\/vault\/secrets\/[\w-]{1,128}$/ },
-  // the person opened the app: their own brief on a Team Cloud, nothing recorded for anyone else
-  { methods: ["POST"], path: /^\/api\/presence\/active$/ },
-  // which shared conversation a team member's window shows: the handler keeps only one they and others may read
-  { methods: ["POST"], path: /^\/api\/presence\/here$/ },
-  // what a bot asks of this person: their own questions and approvals only
-  { methods: ["GET"], path: /^\/api\/needs-you$/ },
-  // a person's own inbox: its lines, how many wait, and one of them read, unread again or done; the handler serves the session's own alone
-  { methods: ["GET"], path: /^\/api\/inbox(?:\/count)?$/ },
-  { methods: ["POST"], path: /^\/api\/inbox\/read-all$/ },
-  { methods: ["POST"], path: /^\/api\/inbox\/[\w-]+\/(?:read|unread|done)$/ },
-  // who a Team Cloud bot can report to, and handing over a bot the member owns: the handler checks who may
-  { methods: ["GET"], path: /^\/api\/team\/people$/ },
-  { methods: ["GET"], path: /^\/api\/sidebar-sections\/meta$/ },
-  // a department's people, its bots (those the Lead can edit) and its brief: the handlers take the owner, an admin, or a Lead of that very department
-  // (department-access.ts mayManageDepartment) and answer anyone else as they answer a missing department
-  { methods: ["PUT"], path: /^\/api\/sidebar-sections\/(?:members|bots|defaults)$/ },
-  { methods: ["GET", "PUT"], path: /^\/api\/section-context$/ },
-  // the workspace's banner picture: everyone signed in here sees it; changing it (PUT, DELETE) is an admin's
-  { methods: ["GET"], path: /^\/api\/workspace\/banner$/ },
-  // the project's announcement cards, the same public file for everyone (routes/announcements.ts)
-  { methods: ["GET"], path: /^\/api\/announcements$/ },
-  // a teammate's picture: the handler serves it to the team's own members only
-  { methods: ["GET"], path: /^\/api\/team\/people\/p_[\w-]{22}\/picture$/ },
-  { methods: ["PUT"], path: /^\/api\/bots\/[\w-]+\/reports-to$/ },
-  // a Team Cloud bot's sharing: the handler lets only someone who can edit the bot change it
-  { methods: ["PUT"], path: /^\/api\/bots\/[\w-]+\/access$/ },
-  // a bot's API: anyone who sees the bot reads whether it is on; the handler lets only someone who can edit the bot change it
-  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/bot-api$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/bot-api\/new-key$/ },
-  // what the viewer's own bots put online, from conversations they can read; the handler deletes only what is theirs
-  { methods: ["GET"], path: /^\/api\/published-apps(?:\/framing)?$/ },
-  { methods: ["POST"], path: /^\/api\/published-apps\/delete$/ },
-  // the apps a person saved from bots' pages: the handler shows and changes only their own, from conversations they read;
-  // everyone sees the sample apps, which only an admin removes or renames
-  { methods: ["GET", "POST"], path: /^\/api\/local-apps$/ },
-  { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/local-apps\/la_[A-Za-z0-9_-]{16}$/ },
-  { methods: ["GET"], path: /^\/api\/local-apps\/la_[A-Za-z0-9_-]{16}\/app$/ },
-  // a Team Cloud's shared folder: every member reads and adds; the handler lets a member delete or rename only what they
-  // uploaded (routes/team-files.ts); off a Team Cloud they answer 404
-  { methods: ["GET"], path: /^\/api\/team-files(?:\/file)?$/ },
-  { methods: ["PUT"], path: /^\/api\/team-files\/file$/ },
-  { methods: ["POST"], path: /^\/api\/team-files\/(?:folder|rename|delete)$/ },
-  // Skill Burgers: the routes check who may change which (a bot's own: its editors; every chat: an admin).
-  { methods: ["GET", "POST"], path: /^\/api\/skill-burgers$/ },
-  // A name is lowercase letters, digits and single hyphens (shared/skill-md.ts). This path is still percent-encoded while
-  // the handler decodes it, so a rule spelled [^/]+ would let %2F stand for the separator that opens /paths, /fix and
-  // /runs to a client session.
-  { methods: ["GET", "PATCH", "DELETE"], path: SKILL_BURGER_NAME_PATH },
-  { methods: ["POST"], path: SKILL_BURGER_PATHS_PATH },
-  { methods: ["POST"], path: /^\/api\/skill-burger-summary$/ },
-  // GitHub sign-in: a Team Cloud member's own only; anywhere else the handler takes the owner or an admin alone and never
-  // answers with a token (routes/github-sign-in.ts)
-  { methods: ["GET"], path: /^\/api\/github\/sign-in$/ },
-  { methods: ["POST"], path: /^\/api\/github\/sign-in\/(?:start|cancel|token|sign-out)$/ },
-];
-
-export function requiredScope(
-  method: string,
-  path: string,
-  features: { sharedComputers?: boolean; perBotLocalVm?: boolean } = {},
-  member = false,
-): Scope {
-  const upper = method.toUpperCase();
-  for (const rule of CLIENT_ALLOW) {
-    if (rule.feature && features[rule.feature] !== true) continue;
-    if (rule.memberOnly && !member) continue;
-    if (rule.path.test(path) && rule.methods.includes(upper)) return "client";
-  }
-  return "admin";
-}
-
-// Security: a session of DmzBot, the Chrome extension (one bound to a copy's installation), is never admin anywhere,
-// whatever role it records. It reaches what a paired chat device reaches and its own routes below, never a route that makes
-// a code, a key, a sign-in or a lent computer, so nothing it opens outlives "remove DmzBot". Handlers see `["client"]`
-// everywhere; the role its session records only says whose it is (a personal Cloud's owner's lines, cards and Chrome).
-/** DmzBot's own routes beyond a chat device's: its browser link in the person's Chrome (whose handlers decide who may
- * link). */
-export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
+// Security: a session of DmzBot, the Chrome extension (one bound to a copy's installation), never reaches more than what
+// any signed-in person reaches (the table's `base` lines) and its own routes below, whatever role its session records, and
+// never a route that makes a key or a sign-in, so nothing it opens outlives "remove DmzBot".
+/** DmzBot's own routes beyond a signed-in person's base: its browser link in the person's Chrome (whose handlers decide who
+ * may link). */
+const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
   { methods: ["POST"], path: /^\/api\/browser\/extension-link\/ticket$/ },
   { methods: ["GET"], path: /^\/api\/browser\/extension-link$/ },
 ];
-/** A chat device's routes DmzBot never reaches: each makes a code, a sign-in or a link of its own (its member code is only
- * ever for its own copy: routes/member-code.ts). */
-export const DMZBOT_NEVER: readonly RegExp[] = [
-  /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/,
-  // A bot's API key: a credential of its own that would outlive removing DmzBot.
-  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/,
-];
+/** A bot's API key: a credential of its own that would outlive removing DmzBot. */
+const DMZBOT_NEVER: readonly RegExp[] = [/^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/];
 
-export function dmzbotMayReach(method: string, path: string, features: { sharedComputers?: boolean; perBotLocalVm?: boolean } = {}, member = false): boolean {
+export function dmzbotMayReach(method: string, path: string): boolean {
   if (DMZBOT_ROUTES.some((rule) => rule.methods.includes(method.toUpperCase()) && rule.path.test(path))) return true;
-  return !DMZBOT_NEVER.some((never) => never.test(path)) && requiredScope(method, path, features, member) === "client";
+  return !DMZBOT_NEVER.some((never) => never.test(path)) && findRoute(method, path)?.rule === "base";
 }
 
 /** A client may change how a bot looks, never what it may do. */
@@ -790,8 +495,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     }
     const narrowed = options.restricted?.(session, method, path, options.url) ?? null;
     if (narrowed) return deny(403, narrowed);
-    const member = Boolean(session.email?.trim());
-    if (session.installation && !dmzbotMayReach(method, path, options.features ?? {}, member)) {
+    if (session.installation && !dmzbotMayReach(method, path)) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: "admin" }));
     }
     {

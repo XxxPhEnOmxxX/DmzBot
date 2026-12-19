@@ -12,6 +12,7 @@ import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { asPerson, type OwnProfile, type PersonOrder } from "./owner-scope.ts";
 import { callRoute, type RouteReply } from "../routes/call-route.ts";
 import type { RouteHandler } from "../routes/table.ts";
@@ -389,6 +390,8 @@ export function routeBackedRegistry(deps: {
   const auth: RequestAuth = {
     kind: "session", via: "bearer", scopes: ["admin", "client"],
     session: { id: "app-settings", tokenHash: "", label: "app settings", scopes: ["admin", "client"], createdAt: now, lastSeenAt: now, expiresAt: now + 24 * 60 * 60 * 1000 },
+    // Every permission, as the admin scope it stands in for gave them all: may() reads only the principal.
+    principal: { personId: "app-settings", profile: { id: "app-settings", kind: "owner" }, permissions: new Set(PERMISSIONS), credential: "token" },
   };
   const refusal = async (reply: Promise<RouteReply>) => {
     try {

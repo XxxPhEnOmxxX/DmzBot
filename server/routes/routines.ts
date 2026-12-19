@@ -1,7 +1,7 @@
 import { editorOf } from "../host/automation-authority.ts";
 import type { IncomingMessage } from "node:http";
 import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { routineModelRefusal, type RoutineModelChecks } from "../routine-input.ts";
 import { routineRunLimits } from "../routine-run-limits.ts";
 import { routineHistoryFor, routineRunsFor } from "../routine-run-window.ts";
@@ -27,7 +27,6 @@ export interface RoutineRouteDeps {
   actorKey(auth: Extract<RequestAuth, { kind: "session" }>): string;
   cloudNobodyKey: string;
   cloudOwnerSession(auth: RequestAuth): boolean;
-  ownerOrAdmin(auth: RequestAuth): boolean;
   phonesRoutineAuthors: RoutineAuthors | null;
   phonesRoutineEdited(auth: RequestAuth, routine: Routine, ownerPrompt: boolean): void;
   recordOwnerStartedRun(runId: string): void;
@@ -56,7 +55,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       if (refused) return json(res, refused.status, { error: refused.error });
       const writer = auth.kind === "session" ? deps.actorKey(auth) : deps.cloudNobodyKey;
       const routine = deps.withRoutineWriter(writer, () => routines.create(deps.teamRoutines.justMe(auth, body) as never, undefined, editorOf(auth)));
-      if (deps.ownerOrAdmin(auth)) deps.phonesRoutineAuthors?.record(routine.id, routine);
+      if (may(auth, "server.manage")) deps.phonesRoutineAuthors?.record(routine.id, routine);
       return json(res, 201, { routine });
     }
     if (path === "/api/routines/wake" && method === "GET") {
@@ -69,7 +68,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
       const run = routines.runNow(routineMatch[1]!, undefined, editorOf(auth));
-      if (run && deps.ownerOrAdmin(auth)) deps.recordOwnerStartedRun(run.id);
+      if (run && may(auth, "server.manage")) deps.recordOwnerStartedRun(run.id);
       return run ? json(res, 201, { run }) : json(res, 404, { error: "no such routine" });
     }
     routineMatch = path.match(/^\/api\/routines\/([\w-]+)$/);

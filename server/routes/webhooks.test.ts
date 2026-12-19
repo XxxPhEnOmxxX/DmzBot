@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { WebhookManager } from "../webhooks.ts";
 import { dispatchRoutes } from "./table.ts";
 import { createWebhookRoutes } from "./webhooks.ts";
@@ -49,7 +49,7 @@ async function serve(seen: (botId: string) => boolean = () => true, file = join(
 
 describe("a webhook's address for the person", () => {
   it("is an admin route that reads the kept address without replacing it, so a setup the bot made keeps working", async () => {
-    expect(requiredScope("GET", "/api/webhooks/hook-1/address")).toBe("admin");
+    expect(routeRule("GET", "/api/webhooks/hook-1/address")).toBe("webhooks.create");
     const { webhooks, call } = await serve();
     const created = webhooks.create({ name: "Watcher", prompt: "Summarize it", botId: "bot-a" });
     const read = await call("GET", `/api/webhooks/${created.webhook.id}/address`);

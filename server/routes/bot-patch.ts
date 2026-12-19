@@ -36,7 +36,7 @@ import { mainThreadChoicePatch } from "../main-thread.ts";
 import type { MemoryUpkeep } from "../memory-upkeep.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
-import { may, memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolation, type RequestAuth } from "../request-auth.ts";
+import { may, memberBotPatchViolation, pairedDeviceBotPatchViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
@@ -128,7 +128,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (!may(auth, "bots.manage") || pairedDevice) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
-        const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
+        const field = pairedDevice && may(auth, "bots.manage") ? pairedDeviceBotPatchViolation(body)
           : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
         if (field) {
           return json(res, 403, {

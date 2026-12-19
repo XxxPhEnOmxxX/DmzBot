@@ -16,7 +16,7 @@ import { localAppDocRefs, localAppsFile } from "../local-apps/store.ts";
 import { appDocRefs } from "../message-db.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
-import { ownerTestSession } from "../testing/session.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 import { createLocalAppsRoutes } from "./local-apps.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -51,9 +51,11 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
     try {
       if (localApps.serveFile(req, res, url.pathname, req.method ?? "GET")) return;
       const person = req.headers["x-session"];
-      const auth = (typeof person === "string"
-        ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: person.startsWith("admin") ? ["admin", "client"] : ["client"] }
-        : ownerTestSession()) as RequestAuth;
+      // A person is a member holding bots.manage when their name starts with "admin"; the session id stays the name.
+      const auth: RequestAuth = typeof person === "string"
+        ? { ...testSession({ email: `${person}@example.com`, via: "bearer", permissions: person.startsWith("admin") ? ["bots.manage"] : "everyday" }),
+          session: { id: person, email: `${person}@example.com` } as never } as RequestAuth
+        : ownerTestSession();
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {
       json(res, (error as { status?: number }).status ?? 500, { error: error instanceof Error ? error.message : String(error) });

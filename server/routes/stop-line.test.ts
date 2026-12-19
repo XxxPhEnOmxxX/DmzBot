@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createStopLineRoutes } from "./stop-line.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -42,7 +42,7 @@ describe("POST /api/stop-line", () => {
 
   it("refuses a body without text, and is open to a paired device like a send", async () => {
     expect((await ask({})).status).toBe(400);
-    expect(requiredScope("POST", "/api/stop-line")).toBe("client");
-    expect(requiredScope("GET", "/api/stop-line")).toBe("admin");
+    expect(routeRule("POST", "/api/stop-line")).toBe("base");
+    expect(routeRule("GET", "/api/stop-line")).toBe(null);
   });
 });

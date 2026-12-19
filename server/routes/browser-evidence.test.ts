@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BrowserEvidence } from "../browser-evidence.ts";
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createBrowserEvidenceRoutes } from "./browser-evidence.ts";
 import { dispatchRoutes } from "./table.ts";
 import { ownerTestSession } from "../testing/session.ts";
@@ -91,10 +91,10 @@ describe("recorded browser step routes", () => {
   });
 
   it("is read like the transcript: open to a client session, every other method admin-only", () => {
-    expect(requiredScope("GET", "/api/threads/t1/evidence")).toBe("client");
-    expect(requiredScope("GET", "/api/threads/t1/evidence.tar")).toBe("client");
-    expect(requiredScope("GET", `/api/threads/t1/evidence/${GEN}/step-000042.jpg`)).toBe("client");
-    expect(requiredScope("DELETE", "/api/threads/t1/evidence")).toBe("admin");
-    expect(requiredScope("GET", `/api/threads/t1/evidence/${GEN}/steps.jsonl`)).toBe("admin");
+    expect(routeRule("GET", "/api/threads/t1/evidence")).toBe("base");
+    expect(routeRule("GET", "/api/threads/t1/evidence.tar")).toBe("base");
+    expect(routeRule("GET", `/api/threads/t1/evidence/${GEN}/step-000042.jpg`)).toBe("server.manage");
+    expect(routeRule("DELETE", "/api/threads/t1/evidence")).toBe("server.manage");
+    expect(routeRule("GET", `/api/threads/t1/evidence/${GEN}/steps.jsonl`)).toBe("server.manage");
   });
 });

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createSavedStepsRoutes } from "./saved-steps.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -65,8 +65,7 @@ describe("DELETE /api/bots/:botId/saved-steps/:recipeId", () => {
   });
 
   it("is an owner and admin action, never a client's", () => {
-    expect(requiredScope("DELETE", "/api/bots/b1/saved-steps/r1")).toBe("admin");
-    expect(requiredScope("DELETE", "/api/bots/b1/saved-steps/r1", { sharedComputers: true })).toBe("admin");
+    expect(routeRule("DELETE", "/api/bots/b1/saved-steps/r1")).toBe("bots.manage");
   });
 
   it("passes other methods and paths", async () => {

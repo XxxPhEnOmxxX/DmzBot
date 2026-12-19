@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BotLogins } from "../bot-logins.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { OnePasswordLogins } from "../onepassword.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createLoginRoutes, LOGIN_ERRORS, parseBitwardenSecretsCredentials } from "../routes/logins.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { createVaultRoutes } from "../routes/vault.ts";
@@ -355,9 +355,9 @@ describe("Settings → Vault → Bitwarden Secrets Manager", () => {
     return { store, fake, logins, call };
   }
 
-  it("is for admins only", () => {
-    for (const method of ["POST", "DELETE"]) expect(requiredScope(method, "/api/logins/bitwarden-secrets")).toBe("admin");
-    expect(requiredScope("POST", "/api/logins/bitwarden-secrets/refresh")).toBe("admin");
+  it("asks for connectors.manage", () => {
+    for (const method of ["POST", "DELETE"]) expect(routeRule(method, "/api/logins/bitwarden-secrets")).toBe("connectors.manage");
+    expect(routeRule("POST", "/api/logins/bitwarden-secrets/refresh")).toBe("connectors.manage");
   });
 
   it("checks the server address and the token before trying them", () => {

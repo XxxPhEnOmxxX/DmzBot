@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { BUSY_LEFTOVER_ERROR, createAntigravityLeftoverRoutes, type AntigravityLeftoverRouteDeps } from "./antigravity-leftovers.ts";
 import { dispatchRoutes } from "./table.ts";
 import { ownerTestSession } from "../testing/session.ts";
@@ -39,9 +39,9 @@ const post = (url: string, contentType = "application/json") =>
   fetch(url, { method: "POST", headers: { "content-type": contentType }, body: "{}" });
 
 describe("Free up space routes", () => {
-  it("are for admins only", () => {
-    expect(requiredScope("GET", "/api/instances/antigravity/leftover-files")).toBe("admin");
-    expect(requiredScope("POST", "/api/instances/antigravity/leftover-files/remove")).toBe("admin");
+  it("ask for providers.manage", () => {
+    expect(routeRule("GET", "/api/instances/antigravity/leftover-files")).toBe("providers.manage");
+    expect(routeRule("POST", "/api/instances/antigravity/leftover-files/remove")).toBe("providers.manage");
   });
 
   it("says how much was found without naming any path", async () => {

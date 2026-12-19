@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ownerTestSession } from "../testing/session.ts";
 
 import { json, readBody } from "../harness/http.ts";
-import { requiredScope, serviceAllowed } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { createSeatsRoutes, seatCount } from "./seats.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -54,8 +54,6 @@ describe("seat count", () => {
     expect(JSON.parse(text)).toEqual({ seats: 2 });
     expect(text).not.toContain("@");
     expect((await fetch(`${base}/api/seats`, { method: "POST" })).status).toBe(404);
-    expect(requiredScope("GET", "/api/seats")).toBe("admin");
-    expect(serviceAllowed("GET", "/api/seats")).toBe(true);
-    expect(serviceAllowed("POST", "/api/seats")).toBe(false);
+    expect(routeRule("GET", "/api/seats")).toBe("usage.manage");
   });
 });

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { AppConfig } from "../config.ts";
 import type { RemoteComputerProvider } from "./config.ts";
 import type { RouteContext } from "./table.ts";
+import { routeRule } from "../testing/route-rule.ts";
 
 const legacyNameFor = (botId: string) =>
   `ogb-${botId.slice(0, 8).toLowerCase().replace(/[^a-z0-9]/g, "")}-${createHash("sha256").update(botId).digest("hex").slice(0, 6)}`;
@@ -18,7 +19,6 @@ let boat: typeof import("../boat.ts");
 let journal: typeof import("../boat-create-idempotency.ts");
 let deletions: typeof import("../boat-delete-journal.ts");
 let routes: typeof import("./computer-usage.ts");
-let requiredScope: typeof import("../request-auth.ts").requiredScope;
 let PASS: typeof import("./table.ts").PASS;
 
 beforeAll(async () => {
@@ -40,7 +40,6 @@ beforeAll(async () => {
   journal = await import("../boat-create-idempotency.ts");
   deletions = await import("../boat-delete-journal.ts");
   routes = await import("./computer-usage.ts");
-  ({ requiredScope } = await import("../request-auth.ts"));
   ({ PASS } = await import("./table.ts"));
 });
 
@@ -76,7 +75,7 @@ async function usage(cfg: AppConfig, options: { owners?: Array<{ botId: string; 
 
 describe("GET /api/computers/usage", () => {
   it("is an owner route, never a paired device's", () => {
-    expect(requiredScope("GET", "/api/computers/usage")).toBe("admin");
+    expect(routeRule("GET", "/api/computers/usage")).toBe("bots.trust");
   });
 
   it("answers only its own path", async () => {

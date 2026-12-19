@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PagePublisher } from "../pages/publisher.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { testSession } from "../testing/session.ts";
 import { createPagesInternalRoutes, createPublishedPageRoutes, type OwnerPages, type PagesInternalContext } from "./published-pages.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
@@ -94,10 +96,12 @@ describe("the card's Unpublish", () => {
 
 describe("an owner-only page's stable link", () => {
   const PAGE = "abcdefghijklmnopqrstuvwxyz";
-  // The route reads only the kind and scopes through ownerOrAdmin; a real session record is the gate's business.
-  const OWNER = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s1" } } as unknown as RequestAuth;
-  const OWNER_TWO = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s3" } } as unknown as RequestAuth;
-  const MEMBER = { kind: "session", scopes: ["client"], via: "bearer", session: { id: "s2" } } as unknown as RequestAuth;
+  // The route asks the session for publish.create through may(); a real session record is the gate's business.
+  const signedIn = (id: string, permissions: Permission[]): RequestAuth =>
+    ({ ...testSession({ via: "bearer", permissions }), session: { id } as never }) as RequestAuth;
+  const OWNER = signedIn("s1", ["publish.create"]);
+  const OWNER_TWO = signedIn("s3", ["publish.create"]);
+  const MEMBER = signedIn("s2", []);
 
   function ownerPage(only = true, sessionLive?: (id: string) => boolean) {
     const served: unknown[][] = [];

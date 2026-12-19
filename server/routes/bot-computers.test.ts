@@ -6,7 +6,8 @@ import type { BotComputersPayload } from "../../shared/bot-computers.ts";
 import * as boat from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
 import { createComputerFrames } from "../computer-frames.ts";
-import { requiredScope, resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
+import { resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
 import { ownerTestSession } from "../testing/session.ts";
 import { createSessionShell } from "../identity/session-record.ts";
 import { createIdentityGate, createSession } from "../identity/sessions.ts";
@@ -192,9 +193,8 @@ describe("GET /api/computers/bots", () => {
 });
 
 describe("who may read it", () => {
-  it("is an admin's, like every computer route: a member is refused at the gate", () => {
-    expect(requiredScope("GET", BOT_COMPUTERS_PATH)).toBe("admin");
-    expect(requiredScope("GET", BOT_COMPUTERS_PATH, { sharedComputers: true })).toBe("admin");
+  it("asks for bots.trust, like every computer route: a member is refused at the gate", () => {
+    expect(routeRule("GET", BOT_COMPUTERS_PATH)).toBe("bots.trust");
     const { db, close } = temporaryIdentity();
     try {
       const ask = (role: "admin" | "member") => {
