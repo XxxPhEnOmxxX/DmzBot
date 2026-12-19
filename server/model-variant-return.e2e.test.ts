@@ -8,7 +8,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 it("blocks direct and group turns when an offline engine returns without support for its saved variant", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { dataDir, url, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   const evidence: unknown[] = [{ fixture: fixture.info }];

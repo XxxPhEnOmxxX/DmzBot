@@ -114,7 +114,7 @@ describe("input to a page on the default browser engine", () => {
     await new Promise<void>((resolve) => pages.listen(0, "127.0.0.1", resolve));
     site = await openPublicSite((pages.address() as { port: number }).port);
     base = site.url;
-    fixture = await launchVerificationServer(process.env.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true });
     url = fixture.info.url;
     // A server-mode bot's browser never reaches this machine: the page answers at a public address, through the upstream proxy.
     expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { proxy: site.proxy } } })).status).toBe(200);

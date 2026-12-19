@@ -41,7 +41,7 @@ async function withFixture(run: (helpers: {
   // hang: the engine keeps its turn open until it is interrupted
 }) => Promise<void>, engine: Record<string, string> = { FAKE_CLAUDE_MODE: "hang" }, toolSearch = "false") {
   // Claude Code's tool search defers the agents tools instead of bridging them, so a bridged Claude turn has it off.
-  const fixture = await launchVerificationServer({ ...process.env, ENABLE_TOOL_SEARCH: toolSearch, ...engine }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, ENABLE_TOOL_SEARCH: toolSearch, ...engine }, undefined, undefined, undefined, undefined, []);
   try {
     await run({
       api: (method, path, body) => fixture.api!(method, path, body),

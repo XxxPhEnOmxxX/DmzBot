@@ -124,7 +124,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
       { FAKE_CODEX_MODE: "resume", FAKE_CODEX_ROOM_PLAN: planPath, FAKE_CODEX_DUMP: codexDumpPath, ...options.codex });
     if (options.acp) config.instances.myAgent.config.cli = wrap("acp", "fake-acp-cli.ts", { FAKE_ACP_RPC_APPEND_FILE: acpRpcPath });
   };
-  const session = await takeServer(JSON.stringify(options), () => launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, [...(options.codex ? ["codex" as const] : []), ...(options.acp ? ["customAcp" as const] : [])], undefined, undefined, configure, { serverMode: true }));
+  const session = await takeServer(JSON.stringify(options), () => launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, [...(options.codex ? ["codex" as const] : []), ...(options.acp ? ["customAcp" as const] : [])], undefined, undefined, configure));
   const cli = (...args: string[]) => verbs(session, args) as Promise<any>;
   const api = async (path: string, body?: unknown, method = "POST"): Promise<any> => {
     const answer = await session.api!(body === undefined ? "GET" : method, path, body);
@@ -200,7 +200,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
       const bots = readRegistry(dataDir).bots;
       edit(bots);
       writeRegistry(dataDir, { bots });
-      const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(session.info.url).port), { serverMode: true }), ...extraEnv };
+      const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(session.info.url).port)), ...extraEnv };
       const log = openSync(session.info.logPath, "a", 0o600);
       restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))],
         { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });

@@ -13,7 +13,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
 /** The whole journey, on a server. */
 async function journey() {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
   const { url, dataDir, logPath } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const plans: Record<string, { turns: any[] }> = {};

@@ -35,7 +35,7 @@ interface VideoFixture {
 }
 
 async function withVideoFixture(test: (f: VideoFixture) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, []);
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env });
   const planPath = join(session.info.dataDir, "room-plan.json");
   try {

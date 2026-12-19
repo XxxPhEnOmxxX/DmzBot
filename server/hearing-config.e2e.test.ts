@@ -8,7 +8,7 @@ const FISH_KEY = "fixture-fish-hearing-key-7731";
 /** A server-mode server with an admin (providers.manage) and a member (without it), reading GET /api/config as each. */
 async function withPeople(fishKey: string | null, run: (read: (who: "admin" | "member") => Promise<Record<string, unknown>>) => Promise<void>) {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-    (config) => { if (fishKey) config.tts = { ...config.tts, fishKey }; }, { serverMode: true });
+    (config) => { if (fishKey) config.tts = { ...config.tts, fishKey }; });
   const remote = { "x-forwarded-for": "198.51.100.19", "x-forwarded-proto": "https" };
   const cookies = {
     admin: seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "admin" }).cookie,

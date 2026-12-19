@@ -13,7 +13,7 @@ const engineId = "custom-model-fixture";
 const selection = (model: string, variant?: string): Selection => ({ instanceId: engineId, model, ...(variant ? { variant } : {}) });
 
 it("discovers custom ACP models and preserves independent bot and thread choices through native RPC and restart", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   const nativeDir = join(dataDir, "custom-acp-models");
   mkdirSync(nativeDir);
@@ -42,7 +42,7 @@ it("discovers custom ACP models and preserves independent bot and thread choices
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

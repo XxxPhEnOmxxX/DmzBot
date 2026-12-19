@@ -13,7 +13,7 @@ it("posts one rescue notice into a silent first reply, readable as plain text, a
   const release = join(scratch, "release");
   const fixture = await launchVerificationServer({
     ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, DMZ_FIRST_REPLY_NOTICE_MS: "1500",
-  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
   const { url } = fixture.info;
   const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string) => {

@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 it("stops a silent turn but spares one whose tool is still running", async () => {
-  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_STALL_CLOCK: "1", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, ["cline"], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_STALL_CLOCK: "1", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, ["cline"]);
   const { url, dataDir } = fixture.info;
   const cli = (...args: string[]) => runControlDmz([...args], { env: fixture!.auth!.env }) as Promise<any>;
   const gate = join(dataDir, "tool.gate");

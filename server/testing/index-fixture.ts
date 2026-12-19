@@ -129,7 +129,7 @@ export let fakeDockerLog: string;
 export let fakeSshLog: string;
 export let fakeSshUnavailable: string;
 export let stderr = "";
-/** Server mode only (`useIndexServer()`): the seeded owner, whom `api()` then goes as. */
+/** With `useIndexServer()`: the seeded owner, whom `api()` then goes as. */
 export let owner: FixtureOwner | undefined;
 export const connectorLinkRequests: Array<{ toolkit: string; alias?: string }> = [];
 export const connectorSessionAuthConfigs: Array<Record<string, string> | undefined> = [];
@@ -167,7 +167,6 @@ export const waitForIsolatedServer = async (
   serverChild: ChildProcess,
   port: number,
   capturedStderr: () => string,
-  { serverMode = true }: { serverMode?: boolean } = {},
 ): Promise<void> => {
   const deadline = Date.now() + 20_000;
   let lastObservedHealth = "none";
@@ -181,10 +180,10 @@ export const waitForIsolatedServer = async (
     try {
       const response = await fetch(`http://127.0.0.1:${port}/api/health`);
       if (response.status === 200) {
-        const health = await response.json() as { app?: unknown; pid?: unknown; static?: unknown };
+        const health = await response.json() as { app?: unknown; pid?: unknown };
         lastObservedHealth = JSON.stringify(health);
-        // Server mode tells this machine its app and pid only (server/identity/service.ts), never the static flag.
-        if (health.app === "dmzbot" && health.pid === serverChild.pid && (serverMode || health.static === true)) return;
+        // The server tells this machine its app and pid only (server/identity/service.ts).
+        if (health.app === "dmzbot" && health.pid === serverChild.pid) return;
       }
     } catch {
     }
@@ -197,9 +196,9 @@ export const waitForIsolatedServer = async (
   }
 };
 
-/** `fetch` of this file's server at `path`: in server mode through the reverse proxy, as the owner unless `as` names
- * someone else (`null` for nobody); in local mode straight, as before. A request that carries its own `authorization`
- * (a bot's capability) goes straight in both, with no one's session beside it, unless `as` is given. */
+/** `fetch` of this file's server at `path`, through the reverse proxy, as the owner unless `as` names someone else
+ * (`null` for nobody). A request that carries its own `authorization` (a bot's capability) goes straight, with no one's
+ * session beside it, unless `as` is given. */
 export const serverFetch = (path: string, init: RequestInit = {}, as?: FixtureCaller): Promise<Response> =>
   owner && (as !== undefined || !new Headers(init.headers).has("authorization"))
     ? fixtureFetch(`${BASE}${path}`, init, as === undefined ? owner.auth : as)
@@ -442,8 +441,7 @@ function seededThreads(dataDir: string): string[] {
  * adopts every new section. When this suite was one file, an early test (a team-goal lead in index.test.ts) moved the
  * Chief role to a bot it then deleted, and every later test ran with no Chief. Each file starts that way too, unless it
  * asks for the starter as it comes (`starterChief`), as index.test.ts does since that test is its own. */
-export function useIndexServer(options: { starterChief?: boolean; serverMode?: boolean; env?: Readonly<Record<string, string>> } = {}): void {
-  const serverMode = options.serverMode !== false;
+export function useIndexServer(options: { starterChief?: boolean; env?: Readonly<Record<string, string>> } = {}): void {
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "dmz-api-test-"));
     writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -1346,16 +1344,16 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
         // the real CLI runs Manual for these even when asked for auto
         FAKE_CLAUDE_AUTO_UNAVAILABLE_MODELS: "claude-haiku-4-5",
         DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
-        ...(serverMode ? serverModeEnvironment(process.env) : {}),
+        ...serverModeEnvironment(process.env),
         ...options.env,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
-    // Server mode: the owner is seeded before the start, and every conversation this fixture wrote is theirs, as if they
+    // The owner is seeded before the start, and every conversation this fixture wrote is theirs, as if they
     // had started it. Otherwise a conversation with no person is nobody's, and nobody may read it (ADR 0011).
-    const seededOwner = serverMode ? seedIdentity({ dataDir: join(home, ".dmzbot"), people: [{ profile: "owner" }] })[0]! : null;
-    if (seededOwner) writeFileSync(join(home, ".dmzbot", "thread-starters.json"), JSON.stringify(Object.fromEntries(
+    const seededOwner = seedIdentity({ dataDir: join(home, ".dmzbot"), people: [{ profile: "owner" }] })[0]!;
+    writeFileSync(join(home, ".dmzbot", "thread-starters.json"), JSON.stringify(Object.fromEntries(
       seededThreads(join(home, ".dmzbot")).map((threadId) => [threadId, personKeyOf(seededOwner.person.id)]),
     )));
 
@@ -1392,7 +1390,7 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
       }
       throw new Error(`server exited ${child.exitCode ?? child.signalCode}. stderr:\n${stderr}`);
     }
-    if (seededOwner) owner = ownerAt(seededOwner, BASE);
+    owner = ownerAt(seededOwner, BASE);
     if (!options.starterChief) {
       for (const bot of (await api("GET", "/api/bots?messages=0")).body.bots as Array<{ id: string; chiefOfStaff?: boolean }>) {
         if (bot.chiefOfStaff) expect((await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: false })).status).toBe(200);

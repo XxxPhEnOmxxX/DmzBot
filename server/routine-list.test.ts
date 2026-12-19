@@ -416,7 +416,7 @@ describe("the server's own code", () => {
     "index.ts": 5,
     "routine-requests.ts": 1,
     "host/proactive.ts": 1,
-    "host/cloud-lending-turns.ts": 1,
+    "host/room-turns.ts": 0,
     "org-library-releases.ts": 0,
     "host/team-routines.ts": 0,
     "host/visibility-host.ts": 0,

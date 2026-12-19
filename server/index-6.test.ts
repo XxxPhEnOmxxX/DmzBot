@@ -12,7 +12,7 @@ import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { personKeyOf } from "./person-key.ts";
 import { ownerAt, seedIdentity } from "./testing/server-fixture.ts";
 import type { SseRecorder } from "./testing/sse.ts";
-useIndexServer({ serverMode: true });
+useIndexServer();
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -130,7 +130,7 @@ describe("harness HTTP API", () => {
     const isolatedApi = ownerAt(owner, `http://127.0.0.1:${isolatedPort}`).api;
 
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
       const instances = (await isolatedApi("GET", "/api/instances")).body.instances;
       const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
       const targetSelection = { instanceId: claude.instanceId, model: claude.models.default };

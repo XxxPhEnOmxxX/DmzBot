@@ -179,7 +179,7 @@ async function main(): Promise<void> {
     // parent env into measurement, even though nothing reads it here.
     delete serverEnv.DMZ_TTS_KEY;
     fixture = await launchVerificationServer(serverEnv, stop.signal, undefined,
-      { binaryPath: binary, executablePath: chrome ?? "" }, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+      { binaryPath: binary, executablePath: chrome ?? "" });
 
     const api = async (method: string, path: string, body?: unknown): Promise<Record<string, unknown>> => {
       const res = await fetch(`${fixture!.info.url}${path}`, {

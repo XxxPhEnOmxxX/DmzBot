@@ -1803,6 +1803,22 @@ Conferido contra `origin/main` (com o PR 1 já aplicado, onde o modo servidor é
 **Linhas da tabela sem rota achada pela leitura do código** (a leitura achava pelos regex do `CLIENT_ALLOW`): oito rotas reais, com o caminho montado de constante, entraram em `OUTSIDE_API` do ratchet.
 **Perdas por decisão:** `route-permission-ratchet` "never gives a person more than the scope gate does" e "leaves to a stranger, of what SERVICE_ALLOW opens" saem: (a) não há mais gate de escopo nem `service`, (b) as linhas da tabela, o "has a line for every path" e `authorization.e2e`/`per-person.e2e`. Os testes de `requiredScope` viraram `routeRule` (server/testing/route-rule.ts) com a regra exata da tabela; onde a tabela dá menos ou mais que o `CLIENT_ALLOW` dava, a tabela já era o único portão no modo servidor (nada mudou para a pessoa).
 **4b.5:** o atalho do dono do CLI saiu no 4b.3. Aqui `bots pause`, `bots resume` e `stop --all`/`bots stop --all` rodam só dentro do contêiner, com `--as EMAIL` obrigatório, na credencial de operador de 10 minutos do `team apply` (`operatorFleetVerb`), que exige `server.manage` da pessoa; a atividade (`agents.work-paused`, `agents.work-resumed`) é gravada pela rota em nome dela. `stop BOT` sem `--all` segue pelo token. Teste: `server/headless/fleet-operator.test.ts` (12 casos). Docs: `headless-cli.md`, `pausing-bots.md`, `self-hosting.md`.
+
+## 4b.6: descritor público
+O descritor perde `remoteSessions`, `install`, `extension` e `jobs` (o do proxy fica `identity: true`); o `doctor` perde a checagem "too old" (lia `jobs`); `EXTENSION_ORIGINS`/`DMZ_EXTENSION_IDS` no `index.ts` só alimentava `extension` e saiu (a extensão já tinha saído em `d9f041f0a8`). `serverInstall()` fica: a telemetria e a conta do Codex o usam. Vermelhos `a4390c3771` reaplicados e verdes. Leitores que restam são do desktop (`electron/server-status.mjs`, `extension-grants.mjs`, passo 6).
+
+## 4b.7, sobras da catraca de escopos
+- `own-home.ts` não é só do empréstimo (chave que age como o dono, leitura entre conversas, `own` da sessão, nome nas linhas): migrado para `may(auth, "server.manage")`. O ramo "aparelho sem endereço" de `selfHostedPersonName` sai: (a) `people.email` é `NOT NULL` e `record()` sempre o põe; (b) os casos por endereço em `own-home.test.ts`.
+- `seedFromPairing` (`person-names.ts`) saiu: (a) nenhum chamador (o pareamento saiu); o nome escolhido segue por `createPersonNames` (`me.test.ts`).
+- `cloudOwnerDevice` sai: (a) `createSessionShell().list()` devolve `[]`, então já respondia sempre `false`; `noProvenOwnerDevice` mantém o mesmo.
+- A catraca de escopos fica só com `headless/*` (passo 5). **Achado para decidir:** por (a), nenhuma fala é hoje reconhecida como "de dono provado" por aparelho (o que ia ao computador emprestado, memória e recall); já era assim antes deste PR.
+
+## 4b.7, código morto do empréstimo
+- `cloud-lending.ts`: saem o teste de turno "provado do dono" (`cloudHomeLendingRefusal`, `handedOnForOwner`, `ownerOnlyConversation`, `CloudLendingTurn`). (a) `git grep` só os achava no próprio módulo, nos testes e em `cloudLendingTurn`, que o `index.ts` não pegava; memória e recall não os leem (o comentário que dizia o contrário saiu). Ficam `createCloudRoutineAuthors`, `routineFingerprint` e `answeredByPerson`.
+- `host/cloud-lending-turns.ts` vira `host/room-turns.ts`, só o registro do turno de cada membro da sala. Saem do `index.ts` `cloudRoutineRunIsOwners`, `cloudCardAnswerer` e `noProvenOwnerDevice`.
+- (b) Verdes: `cloud-lending.test`, `room-turns.test`, `memory-dream.test` (o filtro de dono dos dois casos é do próprio teste), `routine-list.test`, `index-10.test`.
+- **Achado registrado, sem mudança:** "dono provado" pelo perfil `owner` da pessoa não existe no modo servidor.
+- **Falta:** os ramos `home` de `outside-lineage.ts` (ver a passagem ao Chefe).
 ## CI do #156: o que saiu do pacote desktop (decisão do Chefe; adianta parte do 6.6 do plano)
 O 4b.2 faz o servidor recusar `DMZ_DESKTOP_PARENT`, que é como o app Electron o sobe; o app empacotado não sobe mais. Saíram do job `package-linux` (ci.yml) só os dois passos que dependiam disso:
 - `node scripts/smoke-browser-bundle.mjs --resources /opt/DmzBot/resources`: provava que o .deb instalado descobre o agent-browser empacotado sob as restrições de sandbox do Ubuntu. No servidor o agent-browser está desligado (`agentBrowserOff()`), o Chrome roda na caixa do bot; a prova do motor Chrome continua em `browser-driver` e `browser-identity`. Saída por decisão (só do desktop).
@@ -1882,6 +1898,7 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 
 Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
 
+**PAUSA 19/12** (troca de conta): falta publicar o PR mínimo do SSRF (dev/2026-12-14-26-p4b-ssrf; rodar o conjunto amplo dos testes que usam serverFetch, interrompido, e ligar usePlainFetchInTests nos que caírem) e, depois do #160 e dele, juntar a main na p4b4 e publicar o PR 4. O 4b.9 é da exec-4b-par (dev/2026-12-14-26-p4b9).
 ## Passo 6d: desenho do 6.8 a 6.10 (19/12, só leitura, branch `dev/2026-12-14-26-passo-6d`, saída da 6c3)
 
 Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6; reconferir depois dos dois.

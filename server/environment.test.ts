@@ -1,4 +1,3 @@
-import { MIN_EXTENSION_VERSION } from "../shared/dmzbot-protocol.ts";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -118,23 +117,16 @@ describe("environment identity", () => {
   it("describes the server for clients without leaking anything secret", () => {
     process.env.DMZ_APP_VERSION = "0.1.99";
     process.env.DMZ_ENVIRONMENT_LABEL = "cab mini";
-    const d = environmentDescriptor({ environmentId: "abc", extensionTrusted: true });
+    const d = environmentDescriptor({ environmentId: "abc" });
     expect(d).toEqual({
       environmentId: "abc",
       label: "cab mini",
       platform: process.platform,
       version: "0.1.99",
-      capabilities: {
-        remoteSessions: true, selfUpdate: "operator", install: serverInstall(), emailSignIn: false, jobs: true,
-        extension: { protocol: { min: 1, max: 1 }, minExtensionVersion: MIN_EXTENSION_VERSION, login: false, link: false, emailApp: false, hostedApp: false, bind: true },
-      },
+      capabilities: { selfUpdate: "operator", emailSignIn: false },
     });
-    expect(environmentDescriptor({ environmentId: "abc" }).capabilities, "nothing trusted: nothing about DmzBot is advertised").not.toHaveProperty("extension");
-    expect(environmentDescriptor({ environmentId: "abc" }).capabilities, "no trusted extension ID: nothing about DmzBot is advertised").not.toHaveProperty("extension");
-    expect(environmentDescriptor({ environmentId: "abc", extensionTrusted: true }).capabilities.extension, "a server that trusts it binds DmzBot's codes")
-      .toMatchObject({ bind: true, login: false });
-    expect(environmentDescriptor({ environmentId: "abc", link: true }).capabilities.extension?.login, "a link alone never says DmzBot can sign in here").toBe(false);
-    expect(environmentDescriptor({ environmentId: "abc" }).capabilities.selfUpdate).toBe("operator");
+    // What the desktop app, the extension and the job check once read here is not advertised: nothing reads it (2026-12-14-26, 4b.6).
+    for (const key of ["remoteSessions", "install", "extension", "jobs"]) expect(d.capabilities, key).not.toHaveProperty(key);
     const none = () => false;
     expect(serverInstall({}, "/home/me/.npm/_npx/1a2b/node_modules/dmzbot/dist-server/index.js", none)).toBe("npx");
     expect(serverInstall({ DMZ_CLI_PREFIX: "docker compose exec dmz dmzbot" }, "/app/dist-server/index.js", none)).toBe("docker");

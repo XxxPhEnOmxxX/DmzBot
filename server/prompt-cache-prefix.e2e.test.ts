@@ -7,7 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("launches two threads of one bot with the same system prompt, each with its own folder in its first message", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body: unknown) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, fixture.auth!);

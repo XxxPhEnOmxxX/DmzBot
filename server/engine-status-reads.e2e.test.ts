@@ -41,7 +41,7 @@ async function boot(home: string, knobs: Record<string, string> = {}) {
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
     cwd: ROOT,
-    env: verificationServerEnvironment({ ...process.env, ...knobs }, home, port, { serverMode: true }),
+    env: verificationServerEnvironment({ ...process.env, ...knobs }, home, port),
     stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);

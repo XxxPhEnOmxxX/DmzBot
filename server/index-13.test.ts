@@ -8,7 +8,7 @@ import { api, asPerson, BASE, connectorAuthConfigEdits, connectorLinkRequests, c
 import { COMPANY_APPS } from "./testing/company-apps.ts";
 import { personKeyOf } from "./person-key.ts";
 // The company's Gmail: these are about connect cards and per-bot grants, not whose mail it is.
-useIndexServer({ serverMode: true, env: COMPANY_APPS });
+useIndexServer({ env: COMPANY_APPS });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);

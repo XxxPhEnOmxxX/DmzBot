@@ -50,7 +50,7 @@ const decided = async (requestId: string, level: "full" | "auto") => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const port = Number(new URL(fixture.info.url).port);
   for (const name of ["Full Chief", "Auto Chief", "Full Mate", "Auto Mate"]) {
     // Open to everyone, as every bot was in local mode: a private bot's team shares no memory.
@@ -62,7 +62,7 @@ beforeAll(async () => {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, port, { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: key },
+    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, port), DMZ_TEST_INTERNAL_CAPABILITY_KEY: key },
     stdio: ["ignore", log, log],
   });
   closeSync(log);

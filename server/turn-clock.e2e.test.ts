@@ -19,7 +19,7 @@ const minute = (at: number) => /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.exec(turnClockLin
 it("stamps every direct and room turn with the time it was sent", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-turn-clock-"));
   const prompts = join(scratch, "prompts.jsonl");
-  const fixture = await launchVerificationServer({ ...process.env, TZ: ZONE, FAKE_CLAUDE_PROMPTS: prompts }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, TZ: ZONE, FAKE_CLAUDE_PROMPTS: prompts }, undefined, undefined, undefined, undefined, []);
   const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
     const response = await fixtureFetch(fixture.info.url + path, {

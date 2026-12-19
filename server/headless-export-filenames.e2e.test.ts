@@ -10,7 +10,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 
 it("exports long linked document names with their file types, including folder entries and collisions", async () => {
   const parentEnv = { ...process.env };
-  const fixture = await launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(parentEnv);
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   try {
@@ -41,7 +41,7 @@ it("exports long linked document names with their file types, including folder e
     } finally {
       db.close();
     }
-    const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
+    const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(env), {
       cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],

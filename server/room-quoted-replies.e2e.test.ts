@@ -56,7 +56,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture provider address missing");
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer(process.env);
   const endpoint = `http://127.0.0.1:${address.port}`;
   // The key check uses the saved base URL, so the fixture's URL is saved first and the key never reaches the real service.
   await api("PATCH", "/api/config", {

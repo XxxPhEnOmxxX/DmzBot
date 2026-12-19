@@ -8,7 +8,7 @@ import { FAKE_POSTIZ_KEY, startFakePostiz } from "../server/testing/fake-postiz.
 
 const cloud = await startFakePostiz();
 const own = await startFakePostiz();
-const fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url });
 let ui: MountedPreview | undefined;
 let browser: { close(): Promise<void> } | undefined;
 try {

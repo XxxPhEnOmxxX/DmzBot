@@ -35,7 +35,7 @@ const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer
  * admins takes it from the person the work is for. The owner reaches everything they see, so their own asking never
  * would. */
 async function withRooms(test: (f: any) => Promise<void>, { asMember = false } = {}) {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const member = asMember ? seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member" }) : undefined;
   const cli = (...args: string[]): Promise<any> => {
     if (member && args[0] === "send-channel") return runControlDmz(args, { env: { DMZBOT_URL: session.info.url, DMZBOT_TOKEN: member.token } }) as Promise<any>;
@@ -50,7 +50,7 @@ async function withRooms(test: (f: any) => Promise<void>, { asMember = false } =
     const log = openSync(session.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: ["ignore", log, log],
-      env: verificationServerEnvironment(process.env, session.info.dataDir, Number(new URL(session.info.url).port), { serverMode: true }) });
+      env: verificationServerEnvironment(process.env, session.info.dataDir, Number(new URL(session.info.url).port)) });
     closeSync(log);
     await expect.poll(() => fetch(`${session.info.url}/api/health`, { signal: AbortSignal.timeout(1_000) }).then(r => r.ok, () => false), { timeout: 20_000 }).toBe(true);
   };

@@ -5,7 +5,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("reads, edits and verifies long automation instructions through the real MCP tools without losing the tail or hidden credentials", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, []);
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   const evidencePath = `${planPath}.evidence.jsonl`;
   const api = async (method: string, path: string, body?: unknown) => {

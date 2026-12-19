@@ -4,7 +4,7 @@ import { openSse } from "./testing/sse.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("opening a conversation reads its notifications in the feed and tells every open app, leaving other conversations' alone", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   const stream = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {

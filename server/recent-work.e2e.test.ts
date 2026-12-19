@@ -12,7 +12,7 @@ const dailyLogs = (root: string): Array<{ path: string; text: string }> => scanF
 // case asserted the opposite, both ways (the 1:1 in the room's prompt, the room in the 1:1's); the logging of the private
 // turn, which it also proved, is asserted here too.
 it("on a server, keeps a private chat's work out of a room turn", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const env = fixture.auth!.env;
   const post = async (path: string, body: unknown) => {
     const response = await fixtureFetch(fixture.info.url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, fixture.auth!);

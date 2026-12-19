@@ -8,7 +8,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("runs every thread of a bot with the bot's settings, and moves its threads to the working folder it is given", async () => {
   // FAKE_CLAUDE_HOOKS: the fake engine runs the Stop hooks of its --settings file, as Claude Code does.
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_HOOKS: "1" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_HOOKS: "1" }, undefined, undefined, undefined, undefined, []);
   const project = realpathSync(mkdtempSync(join(tmpdir(), "dmz-thread-settings-project-")));
   const chosen = realpathSync(mkdtempSync(join(tmpdir(), "dmz-thread-settings-chosen-")));
   const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;

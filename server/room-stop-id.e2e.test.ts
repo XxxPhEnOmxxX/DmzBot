@@ -10,7 +10,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { openSse } from "./testing/sse.ts";
 
 it("stops a room's turn once per stopId: a resent Stop leaves the turn that started since running", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { dataDir, url, logPath } = fixture.info;
   const held = join(dataDir, "first-prompt-held");
   const gate = join(dataDir, "second-prompt-gate");
@@ -43,7 +43,7 @@ it("stops a room's turn once per stopId: a resent Stop leaves the turn that star
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

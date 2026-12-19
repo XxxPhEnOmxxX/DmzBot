@@ -14,7 +14,7 @@ it("replays received teammate requests as historical input after an instance swi
   try {
     writeFileSync(planPath, "{}");
     session = await launchVerificationServer({ ...process.env, FAKE_CODEX_MODE: "resume", FAKE_CODEX_ROOM_PLAN: planPath,
-    }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+    }, undefined, undefined, undefined, undefined, ["codex"]);
     const { info } = session;
     const cli = (...args: string[]) => runControlDmz(args, { env: session!.auth!.env }) as Promise<any>;
     const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {

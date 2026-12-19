@@ -25,7 +25,7 @@ async function withSignedOutClaude(check: (fixture: {
 }) => Promise<void>) {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-sign-in-resume-e2e-"));
   const promptsFile = join(scratch, "prompts.jsonl");
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_AUTH: "file", FAKE_CLAUDE_PROMPTS: promptsFile }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_HOME_FILES: "1", FAKE_CLAUDE_AUTH: "file", FAKE_CLAUDE_PROMPTS: promptsFile }, undefined, undefined, undefined, undefined, []);
   const { url, dataDir } = fixture.info;
   const evidence: unknown[] = [];
   try {

@@ -36,7 +36,7 @@ async function setup(extra: NodeJS.ProcessEnv) {
     FAKE_CLAUDE_COMPACT_MS: String(COMPACT_MS), FAKE_CLAUDE_COMPACT_DUMP: join(scratch, "compact.json"), DMZ_WARM_SUMMARY_TIME_SCALE: "0.01",
     ...extra,
   };
-  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, []);
   try {
     const url = session.info.url;
     const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
