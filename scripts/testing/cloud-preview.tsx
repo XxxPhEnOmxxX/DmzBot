@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { LocalComputerSection } from "../../src/components/LocalComputerSection";
 import { ComputerPanel } from "../../src/components/ComputerPanel";
 import { BotSettingsDialog } from "../../src/components/BotSettingsDialog";
-import { RemoteDesktopPanel } from "../../src/components/remote-desktop-panel";
 import { StoreProvider, useStore, type Bot } from "../../src/state/store";
 import { rememberComputerPanelOpen } from "../../src/lib/computer-panel-focus";
 import { applySkin, readSkin } from "../../src/lib/skins";
@@ -42,25 +41,12 @@ const vmResumeStatus = () => ({
 // until explicitly released, so reconnects exercise real lifecycle contention.
 const transport = {
   resetVm: () => { vmRunning = false; vmDesktopReady = false; }, vmStarts: 0, vmReadinessReads: 0, requests: 0, aborted: 0, conflicts: 0, capturing: false,
-  joining: false, duringJoin: 0, controlCalls: 0, opened: 0, abortedJoins: 0,
+  joining: false, duringJoin: 0, controlCalls: 0, abortedJoins: 0,
   releaseCapture: () => {}, releaseJoin: () => {},
   screenshot: `data:image/png;base64,${screenshot}`,
   vmScreenshot, paths: [] as string[], vmRequests: 0, vmPending: false, releaseVm: () => {},
 };
 Object.assign(window, { cloudPreviewFixture: transport });
-const viewerListeners = new Set<(state: { open: boolean; contextId: string }) => void>();
-Object.assign(window, { ogb: { desktopViewer: {
-  currentState: async () => ({ open: false, contextId: "" }),
-  onState: (listener: (state: { open: boolean; contextId: string }) => void) => {
-    viewerListeners.add(listener);
-    return () => viewerListeners.delete(listener);
-  },
-  open: async (_url: string, _title: string, contextId: string) => {
-    transport.opened++;
-    for (const listener of viewerListeners) listener({ open: true, contextId });
-    return true;
-  },
-} } });
 let turnActive = false;
 const originalFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -190,7 +176,7 @@ function Fixture() {
         {["connected", "slow", "held", "contended", "failed", "unconfigured", "corrupt", "timeout"].map((value) => <option key={value}>{value}</option>)}
       </select></label>
       <label>Panel<select aria-label="Panel" value={panel} onChange={(event) => setPanel(event.target.value)}>
-        <option value="computer">Computer</option><option value="remote">Remote desktop</option><option value="settings">VM settings</option>
+        <option value="computer">Computer</option><option value="settings">VM settings</option>
       </select></label>
       {/* Stays mounted while the panel is up, like the chat header's own button. */}
       <button onClick={(event) => {
@@ -221,7 +207,7 @@ function Fixture() {
     {state.computerOpen && fixtureBot && (panel === "computer"
       ? <ComputerPanel key={generation} bot={fixtureBot} />
       : panel === "settings" ? <div className="w-[720px] overflow-y-auto"><LocalComputerSection /></div>
-      : <RemoteDesktopPanel key={generation} bot={fixtureBot} />)}
+      : null)}
   </div>;
 }
 applySkin(readSkin());
