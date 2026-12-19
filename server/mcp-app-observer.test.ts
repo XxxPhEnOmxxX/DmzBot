@@ -18,6 +18,11 @@ import { gateServer, mcpStdioServer, type StdioServer } from "./mcp-gate-config.
 import { RemoteMcpClient } from "./mcp-http.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startFakeHttpMcp, type FakeHttpMcp, type FakeHttpMcpTool } from "./testing/fake-http-mcp-server.ts";
+import { usePlainFetchInTests } from "./safe-fetch.ts";
+import { loopbackFakes } from "./testing/loopback-fakes.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 const FAKE_APP = fileURLToPath(new URL("./testing/fake-stdio-app-server.ts", import.meta.url));
 const TOKEN = "dmz-comms-token-fixture";
@@ -122,7 +127,8 @@ describe("the observer in a process", () => {
   });
 
   const start = (descriptor: StdioServer | { command: string; args: string[]; env: Record<string, string> }) => {
-    child = spawn(descriptor.command, ["--experimental-strip-types", "--no-warnings", ...(descriptor.args ?? [])], { stdio: "pipe", env: { ...process.env, ...descriptor.env } });
+    const loopback = fake ? loopbackFakes(fake.url) : { flags: [], env: {} };
+    child = spawn(descriptor.command, ["--experimental-strip-types", "--no-warnings", ...(descriptor.args ?? [])], { stdio: "pipe", env: { ...process.env, ...descriptor.env, ...loopback.env, ...(fake ? { NODE_OPTIONS: loopback.flags.join(" ") } : {}) } });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     const ask = async (id: number, method: string, params?: unknown): Promise<Reply> => {
       child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) })}\n`);

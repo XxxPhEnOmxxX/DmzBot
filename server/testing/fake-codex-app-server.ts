@@ -352,7 +352,7 @@ const mcpMounts = (): Record<string, Record<string, unknown>> => {
 const mcpError = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 500);
 const startStdioMcp = (mount: Record<string, unknown>, handshake: unknown): Promise<McpStartup> => new Promise((resolve) => {
   const env: Record<string, string> = {};
-  for (const name of ["PATH", "HOME"]) if (process.env[name]) env[name] = process.env[name]!;
+  for (const name of ["PATH", "HOME", "NODE_OPTIONS", "DMZ_TEST_FAKE_PORTS"]) if (process.env[name]) env[name] = process.env[name]!;
   for (const name of (mount.env_vars ?? []) as string[]) if (process.env[name] !== undefined) env[name] = process.env[name]!;
   Object.assign(env, mount.env ?? {});
   const child = spawn(mount.command as string, (mount.args ?? []) as string[], { env, stdio: ["pipe", "pipe", "ignore"] });
