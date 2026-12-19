@@ -1936,3 +1936,15 @@ Tudo commitado, árvores limpas, sem stash, nada publicado.
 **7-B3 (recado do Chefe):** o PR 4 do 4b (`p4b4`) tira a opção de modo dos lançadores e a catraca `fixture-mode`; o parágrafo de `--local-mode` em `.claude/skills/verify-dmz/SKILL.md` e o README de `docs/verification` são do 7-B3. Desenho contra a `p4b4` local; código depois de o PR 4 entrar.
 
 **Próximo passo:** terminar o 7-B2a e montar **um PR único com 7-B2a, 7-C0a e 7-C0b**. Depois, o 7-C1a por grupo de pasta (`src/lib` livre quando o #161 entrar). Avisar a exec-passo-6 com o hash do `AppNotices.test` quando entrar na main.
+
+## PR único 7-B2a + 7-C0a + 7-C0b pronto, local (19/12)
+
+Branch `dev/2026-12-14-26-p7b2a` (pasta `p7b2a`), com a `main` (inclui #161) e as branches `p7c0a` e `p7c0b` juntadas; sem conflito. Verde: `pnpm typecheck`, `i18n:check`, 40 arquivos / 815 testes (todos os testes tocados mais as catracas `file-size`, `layer-import`, `store-read` e `analytics-docs`).
+
+**7-B2a.** Correção de defeito (sessão encerrada cai na entrada por e-mail e senha, não numa tela de pareamento desligada); saem `src/pair/` e o pareamento de `lib/session.ts`; `usePerPerson` sai e todo leitor perde o ramo local. Enquanto `/api/identity/me` não responde: menu de novo bot, biblioteca de modelos, "Sobre você" e lista de pessoas esperam a resposta; Memória, dica do feed e Cofre já aparecem no carregamento. Resíduo: `useCan` ainda tem o fallback `useOwnerOrAdmin` (sai no 7-B1).
+
+**Testes, convertidos ou apagados (só se a afirmação existia apenas no modo local):**
+- `BotSettingsDialog.simple`, `HandoffCard.dom`, `NewBotDialog`, `Sidebar.simple-layout`, `SidebarBotRead`, `TeamDialog.dom`, `bot-panel/MemoryPage.dom`, `per-person-browser.dom`, `SettingsWindow`: convertidos para a identidade de servidor.
+- Apagados, com o motivo: notas "This thread" da memória (só no modo local); revisão de memória de computador emprestado (`MemoryReviewNotice` saiu); seletor "Who can see it" e a visibilidade da casa web local (`VisibilitySection` saiu); linha `local` das opções de criação e dos escopos do navegador; "Vault is for admins only" (cartão só do modo local); marcas de backup e alias `backups` em Import & export (backup é feito fora do app); metade local de "speaks of no photo" e de "says they are loading"; "does not ask for a second name" (`DisplayNameSetting` saiu); `usePerPerson` "is true in server mode alone"; `useTeamChats` no modo local; linhas locais de `useNewBotMenus`.
+
+**Sobras para depois:** `ImportSettings` e `WorkspaceBackupSettings` sem uso no produto; `useCloudTeamPeople` sempre nulo (`WhoCanUse`, "Reports to"); `legacyId` de `useComposerDraft`; chaves `whatsNew.*`, `pair.*`, `aboutYouHome`, `vault.adminOnly` (7-C4); a ponta do `7-B1` nasce da `main` com o PR B da exec-passo-5 (`person.profile`).
