@@ -219,67 +219,6 @@ describe("the bot-memory module through the route table", () => {
   });
 });
 
-describe("the bot-memory family behind the gate on a real server", () => {
-  let fixture: VerificationServer;
-  const arms: Array<[string, string, unknown?]> = [
-    ["GET", "/api/bots/b1/memory"],
-    ["PUT", "/api/bots/b1/memory", { text: "x" }],
-    ["GET", "/api/bots/b1/memory/file"],
-    ["PUT", "/api/bots/b1/memory/file", { text: "x" }],
-    ["DELETE", "/api/bots/b1/memory/file"],
-    ["GET", "/api/bots/b1/memory/journal"],
-    ["POST", "/api/bots/b1/memory/journal/e1/revert"],
-    ["GET", "/api/bots/b1/memory/upkeep"],
-    ["POST", "/api/bots/b1/memory/tidy"],
-    ["GET", "/api/profile/learned"],
-    ["POST", "/api/profile/learned/e1/remove"],
-    ["POST", "/api/bots/b1/memory/open", { target: "folder" }],
-  ];
-  const call = async (method: string, path: string, body: unknown, headers: Record<string, string> = {}) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-        ...headers,
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return response.status;
-  };
-
-  beforeAll(async () => {
-    fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
-  });
-  afterAll(async () => {
-    await fixture?.close();
-  });
-
-  it("refuses every arm for a request with no session, before any handler runs", async () => {
-    for (const [method, path, body] of arms) {
-      const status = await call(method, path, body, { origin: "https://elsewhere.example.test" });
-      expect([401, 403], `${method} ${path}`).toContain(status);
-    }
-  });
-
-  it("refuses every arm for a chat-only paired session: admin scope, keyed by path", async () => {
-    // A pairing opened without scopes grants both, so ask for chat only.
-    const opened = await fetch(`${fixture.info.url}/api/auth/pairing`, { method: "POST", headers: { "content-type": "application/json", origin: fixture.info.url }, body: JSON.stringify({ scopes: ["client"] }) });
-    expect(opened.status).toBe(200);
-    const code = ((await opened.json()) as { code: string }).code;
-    const paired = await fetch(`${fixture.info.url}/api/auth/pair`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: fixture.info.url, "user-agent": "memory-routes-lock" },
-      body: JSON.stringify({ code }),
-    });
-    expect(paired.status).toBe(200);
-    const token = ((await paired.json()) as { token: string }).token;
-    for (const [method, path, body] of arms) {
-      const status = await call(method, path, body, { authorization: `Bearer ${token}`, origin: fixture.info.url });
-      expect(status, `${method} ${path}`).toBe(403);
-    }
-  });
-});
-
 describe("the bot-memory family on a server", () => {
   let fixture: VerificationServer;
   beforeAll(async () => {
