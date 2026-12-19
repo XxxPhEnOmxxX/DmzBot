@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440">
-<rect width="720" height="440" fill="#F8F8F3"/>
-<g transform="translate(452 300) scale(3.4)"><path fill="#C5E5F3" fill-rule="evenodd" d="M23.378 0L55.273 0C73.14 0 87 14.027 87 31.895C87 49.762 73.14 63.789 55.273 63.789L22.209 63.789L22.209 49.762L55.106 49.762C64.958 49.762 71.804 42.081 71.804 31.895C71.804 21.708 64.958 14.194 55.106 14.194L23.378 14.194L23.378 0Z"/></g>
-<path d="M266 206H434" stroke="#102533" stroke-width="4" stroke-linecap="round"/>
-<path d="M418 190L436 206L418 222" fill="none" stroke="#102533" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

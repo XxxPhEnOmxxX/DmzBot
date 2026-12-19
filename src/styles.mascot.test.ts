@@ -21,7 +21,7 @@ function sources(dir: string): Array<{ path: string; text: string }> {
   });
 }
 
-const others = ["src", "electron", "shared", "server"].flatMap((dir) => sources(join(root, dir)));
+const others = ["src", "shared", "server"].flatMap((dir) => sources(join(root, dir)));
 const escape = (name: string) => name.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
 // A name inside a path ("./mascot-motion", "components/mascot-clock") is a module, not a class.
 const usedBySource = (name: string) => new RegExp(`(?<![\\w./-])${escape(name)}(?![\\w-])`);

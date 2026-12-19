@@ -48,7 +48,7 @@ describe("fixed runtime notices", () => {
     expect(stopFailure(" ")).toBeUndefined();
     setLocale("pt-br");
     expect(noticeText("chat.notice.future", "Future English")).toBe("Future English");
-    expect(noticeText("native.update.installing", "Wrong namespace")).toBe("Wrong namespace");
+    expect(noticeText("update.error.network", "Wrong namespace")).toBe("Wrong namespace");
     expect(noticeText("chat.notice.cutOffByRestart", "Missing params")).toBe("Missing params");
     expect(runtimeNoticeTool({ message: "Old engine" })).toEqual({ name: "notice: Old engine", ok: true });
   });

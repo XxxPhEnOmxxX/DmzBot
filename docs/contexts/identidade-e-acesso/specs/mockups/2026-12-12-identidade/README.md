@@ -2,7 +2,7 @@
 
 Mockups estáticos das telas-chave da [spec](../../2026-12-12-identidade.md) (Q37, Q43). São só para a aprovação da spec. A implementação usa os tokens, as classes e os componentes reais do app, e a galeria `identity-preview.html` substitui estes arquivos nos screenshots do PR.
 
-Cada página aceita `?skin=midnight` (Marinho) ou `?skin=daylight` (Marfim). Entrar e Código aceitam também `&state=error`. As cores vêm dos tokens de `src/styles.css`, copiados em `mockup.css`. A assinatura vem de `build/brand/`.
+Cada página aceita `?skin=midnight` (Marinho) ou `?skin=daylight` (Marfim). Entrar e Código aceitam também `&state=error`. As cores vêm dos tokens de `src/styles.css`, copiados em `mockup.css`. A assinatura vem de `src/assets/brand/`.
 
 Capturas em [`capturas/`](capturas/). A largura larga tem 1280 px, e a estreita tem 390 px, montada por `frame.html`, porque o navegador headless não abre janelas mais estreitas que 500 px.
 

@@ -23,7 +23,7 @@ function childProcessFiles(): string[] {
       else if (!isTestFile(entry) && /\.(ts|mts|mjs)$/.test(entry) && readFileSync(path, "utf8").includes("node:child_process")) found.push(path);
     }
   };
-  for (const dir of ["server", "electron", "shared"]) visit(join(ROOT, dir));
+  for (const dir of ["server", "shared"]) visit(join(ROOT, dir));
   return found;
 }
 
@@ -84,16 +84,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   // macOS-only.
   { file: "server/browser/chrome/resolve.ts", match: 'spawnSync("osascript"', why: "macOS AppleScript probe" },
   { file: "server/engine-standalone.ts", match: 'execFile("/usr/bin/codesign"', why: "macOS code signing" },
-  { file: "electron/build-speech-helper.mjs", match: '"swiftc"', why: "macOS build tool, not shipped runtime" },
-  { file: "electron/build-speech-helper.mjs", match: '"lipo"', why: "macOS build tool, not shipped runtime" },
-  { file: "electron/build-speech-helper.mjs", match: '"codesign"', why: "macOS build tool, not shipped runtime" },
-  { file: "electron/cua.mjs", match: 'execFileAsync("/usr/bin/open"', why: "darwin-gated standalone driver attach (returns null off darwin)" },
-  { file: "electron/shell-path.mjs", match: 'execFile(shell, ["-l", "-i", "-c"', why: "POSIX login-shell PATH probe; commandPath returns env.PATH on win32" },
-  { file: "electron/speech.mjs", match: "/usr/bin/mkfifo", why: "macOS speech lifeline fifo" },
-  { file: "electron/speech.mjs", match: "/usr/bin/open", why: "macOS helper launch; the Windows path sets windowsHide" },
-  { file: "electron/system-name.mjs", match: "/usr/bin/id", why: "goes through run(), which sets windowsHide" },
-  { file: "electron/system-name.mjs", match: 'exec("getent"', why: "goes through run(), which sets windowsHide" },
-  { file: "electron/system-proxy.mjs", match: 'execFile("/usr/sbin/scutil"', why: "macOS proxy settings" },
 
   // Options come prebuilt, deliberately detached, or through an approved hiding helper.
   { file: "server/drivers/antigravity-runtime.ts", match: 'execFile(executablePath, ["--version"], options', why: "options are built just above with windowsHide" },
@@ -107,11 +97,7 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "server/mcp-gate.ts", match: '...(process.platform === "win32" ? { windowsHide: true } : {})', why: "windowsHide is true on win32" },
   { file: "server/procs.ts", match: '...(process.platform === "win32" ? { windowsHide: true } : { detached: true })', why: "windowsHide is true on win32" },
   { file: "server/memory-store.ts", match: 'stdio: "ignore", windowsHide: false, detached: true', why: "GUI openers must remain visible on Windows" },
-  { file: "electron/elevated-install.mjs", match: "pkexec", why: "Linux package install (pkexec + .deb)" },
-  { file: "electron/terminal-launch.mjs", match: "run(executable, args, options", why: "options come from the callers; the win32 caller passes windowsHide: true" },
 
-  // Scanner artifacts.
-  { file: "electron/launch-probes.mjs", match: "STARTERS", why: "instrumentation: matches a child_process name regex, not a spawn call" },
 ];
 
 interface Site { line: number; api: string; text: string }
