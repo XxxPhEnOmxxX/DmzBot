@@ -1755,3 +1755,23 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 ### 6c3: prova de tela do membro (19/12)
 
 Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
+
+## Passo 6d: desenho do 6.8 a 6.10 (19/12, só leitura, branch `dev/2026-12-14-26-passo-6d`, saída da 6c3)
+
+Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6; reconferir depois dos dois.
+
+**Correções ao plano.**
+- `git rm electron/` quebra a web: `src/` ainda importa 11 módulos (runtime: `app-link`, `server-address`→`tailnet`, `cloud-operation`, `onboarding-record`; tipos: `home-window`, `desktop-prefs`, `desktop-notifications`, `cloud-list`, `cloud-rail`, `places-together`, `server-status`). Antes do 6.9, um commit 6.1 move os de runtime para `shared/` e torna os tipos inline em `src/`.
+- `git rm build/` quebra a web: `components/BrandSignature.tsx:1-2` importa `build/brand/*.svg`. Mover para `src/assets/brand/` no mesmo commit.
+- `scripts/desktop-server-entry.mjs` FICA: é o bootstrap do contêiner (`server/server-launcher.ts:15`, `bundle-server.mjs:154`); a pré-condição 3 do plano está errada.
+- `native.*` tem uso fora de `electron/`: `shared/data-dir-lease.mjs:292` e `src/lib/updater.ts:30-34`; tratar no mesmo commit do catálogo (461 chaves).
+- `test:cua-container` FICA (prova o computador em contêiner do servidor); `data-dir-lease.node-test.mjs` continua na catraca de tamanho.
+- `scripts/testing/dictation-preview.tsx` FICA (`control-dmz-ui.ts:44`).
+
+**6.8, sai.** `deploy/e2e/ssh-install*`; `after-pack*`, `check-electron`, `bundle-updater`, `patch-*-updater`, `regenerate-{blockmaps,mac-feed}`, `cua-*`, `prepare-cua*`, `generate-cua-sbom` (+ `third_party/cua-driver`), `smoke-{cua*,deb-command,deb-upgrade,linux-package,linux-update,app-permissions,approval-modes}`, `run-linux-package-smoke`, `verify-{linux-package,organization-settings,server-connection,startup-tray,place-inbox-rail}`, `linux-after-install.test`, `talk-box-evidence`, `bench-launch` e auxiliares, `bench-server-start` (ou `--node` por padrão). **Muda:** `doctor.mjs` (tirar Tailscale), `prepare-duckdb` (fica; tirar o caso de `electron-builder.yml`). **Espera:** `smoke-app-frames.mjs` (até `app-frame-sealed-ui.e2e` na main). **A decidir (só alimentam `package:*`):** `prepare-browser`, `smoke-browser-bundle`, `build-windows-browser-vendor`.
+
+**6.9.** `electron/` (572 arquivos), `build/` (menos a marca), `electron-builder.yml`, scripts e dependências `electron`, `electron-builder`, `electron-updater`, `@trycua/cua-driver`; `pnpm-workspace`, `.gitignore`, `.dockerignore`, `.oxlintrc`, `vite.config`, `ELECTRON_SKIP_BINARY_DOWNLOAD` (Dockerfile e afins), ISSUE_TEMPLATE, `.oss-scanner`, receitas de `docs/verification`. `test:node` é do Chefe 2.
+
+**Invariantes a mover antes do `git rm`.** (1) `electron/server-child-launch.node-test.mjs` é a única prova do compile cache do bootstrap do contêiner: mover para `server/`. (2) Popover de atenção: `.ui.e2e` largo e 390 px. (3) Conferir, caso a caso, as afirmações de web de `skill-approval`/`approval`/`model-switch` UI smoke contra os testes existentes. (4) `server/device-links.ts` segue vivo e o teste usa o cliente `electron/device-link.mjs`: criar cliente falso em `server/testing` sobre `shared/device-link-protocol.mjs`. (5) `computer-tool-list` e `computer-step`: copiar lista e fixture para `server/testing`. (6) Save com `secretStorage=external` nunca grava segredo (`workspace-credentials-save.node-test`): migrar se os testes do servidor não afirmarem. (7) Testes dos módulos movidos vão junto.
+
+**6.10.** `no-desktop-ratchet` substitui `electron-import-ratchet` (sem duplicar o `desktop-removed-ratchet` do #156); ajustar `check-layer-imports`, `file-size-ratchet`, `upstream-ref-ratchet`, `comment-history`, `analytics-docs`, `grok-bot-retired`, `pre-push-check`, `windows-hide`, `places.test`, `bot-box/env.test`, testes de `src/locales` e de mascote, `vitest-shard-weights.json`.
