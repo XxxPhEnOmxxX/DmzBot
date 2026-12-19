@@ -43,9 +43,7 @@ export function WorkersAiKeyCard({ failureText }: { failureText: (result: { reas
         applied(await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { workersAiAccountId: accountId } }) }));
       }
       if (draft || clearing) {
-        applied(window.ogb?.setCredential
-          ? await window.ogb.setCredential("workersAiToken", draft)
-          : await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { workersAiToken: draft } }) }));
+        applied(await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { workersAiToken: draft } }) }));
       }
       setToken("");
       setAccount(null);
