@@ -43,11 +43,6 @@ across its processes, `FAKE_CUA_LOG` logs each call, the next `set_value` on a
 live element while `FAKE_CUA_FAIL` exists fails and removes it, and actions
 wait while `FAKE_CUA_HOLD` exists.
 
-The server reads this computer's driver record only from the desktop app,
-over its parent port. `DMZ_TEST_DESKTOP_CUA_CONNECTION` makes the launcher
-start the server with `server/testing/desktop-parent.mjs`, which hands it the
-record the way the app does.
-
 ```sh
 # --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
 SCRATCH=$(mktemp -d)

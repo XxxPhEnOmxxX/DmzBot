@@ -246,10 +246,6 @@ The [rail of Clouds](cloud-rail.md) checks the session's list of Clouds, which
 pages may read the rail, opening a place by its id, hiding the rail, and buying
 another Cloud, with a loopback Admin and the real app in a disposable preview.
 
-The [embedded server recovery smoke](desktop-server-recovery.md) crashes real
-Electron-owned fixture servers, verifies bounded recovery and private access,
-and proves quit cancels recovery without replaying an interrupted fixture turn.
-
 The [SSH server setup runs](ssh-install.md) set up a server from the real
 desktop app over SSH on a throwaway Docker machine: install, pairing, a
 relaunch through the reopened tunnel, Update and Uninstall.
