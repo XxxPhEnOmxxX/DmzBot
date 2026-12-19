@@ -6,7 +6,7 @@ Branch: `dev/2026-12-19-01-guarda-da-pagina-do-bot` · PR: nenhum · CI: nenhum
 
 ## Estado
 
-Desenho aceito em 2026-12-19. Tarefas 1 a 4 feitas, com a `origin/main` (até o #158) juntada em `d3a8bc8ae8`. A 5 espera o 6.6 na `main`. [Relatório](report.md).
+Desenho aceito em 2026-12-19. Tarefas 1 a 4 feitas, com a `origin/main` (até o #159) juntada em `5401fd5016`. A 5 espera o 6.6 na `main`. [Relatório](report.md).
 
 ## Contexto e ADR
 
@@ -47,8 +47,19 @@ Repasse de mensagens nos dois sentidos, `innerHeight` = altura do quadro de fora
 - **F-5 (defeito atual, anterior a esta mudança):** página de pasta está quebrada no modo servidor. A página do app sai com `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, o `srcdoc` herda e ignora o `<base>`. Provado no Chrome 153 com `applyIdentityHeaders`, `createPageFiles` e `botHtmlDocument` reais (servidor de teste, não o servidor lançado): só a página e o `favicon` são pedidos; o link vai a `/page2.html` e o quadro mostra erro. Sem esses cabeçalhos (controle), os arquivos carregam e o link abre a `page2.html` por `/api/page-files/<token>/`, que responde com `sandbox allow-scripts; default-src 'none'`: só texto, sem CSS, imagem, script nem ajudante. Com a casca, os arquivos voltam a carregar e o link é barrado sem pedido. A prova da Tarefa 4 ganha um caso de página de pasta.
 
 - **F-6, veredito: defeito real**, anterior a esta mudança. Chrome 153 sobre Xvfb, entrada pelo X (XTest): na passagem A→B a página hospedeira recebe `pointerleave` em A, `pointerenter` e `pointermove` em B, e nenhum `focus` nem `blur` (janela ou iframe); `activeElement` é B, `hasFocus()` verdadeiro e `engaged()` de B falso, com o host de `origin/main` (srcdoc) e com o da casca. O `check()` só roda em `focus` do iframe e `blur` da janela. No CDP, passos atravessando o intervalo dão o mesmo resultado, mas sem `pointerenter`; um salto direto não engaja nem o primeiro quadro (artefato do CDP).
-- **Correção proposta, testada em cópia no scratch, aguardando aceite:** `observe()` avalia a transição quando o host olha (movimento do ponteiro, saída do quadro, `engaged()`): só engaja se o foco foi visto em outro lugar, agora está no quadro e o ponteiro está sobre ele ou a 40 px. Nos três modos com movimento (CDP em passos e X), A→B e B→A engajam, e o quadro que recebe foco com o ponteiro longe não engaja nem depois de o ponteiro passar por cima.
+- **Correção, aceita pela Chefe (repassado pela Chefe 2) e aplicada:** `observe()` avalia a transição quando o host olha (movimento do ponteiro, saída do quadro, `engaged()`): só engaja se o foco foi visto em outro lugar, agora está no quadro e o ponteiro está sobre ele ou a 40 px. Nos três modos com movimento (CDP em passos e X), A→B e B→A engajam, e o quadro que recebe foco com o ponteiro longe não engaja nem depois de o ponteiro passar por cima.
 - **F-7:** o ajudante ouve o clique em `window` com o ouvinte acrescentado na captura, para vir depois dos da própria página (o relatório do subagente B apontou a ordem; teste vermelho e correção em `d895695655`).
+
+## F-6, correção de defeito anterior
+
+O que a pessoa via: **a segunda página do bot não respondia ao clique até clicar fora** (links e envios recusados).
+
+| Passo | Commit | Vermelho |
+| --- | --- | --- |
+| unitários | `3a73ea5942` | `counts focus that came straight from another frame`: `AssertionError: pointerenter true: expected false to be true`; 1 falha, 25 passam. O segundo (`does not count focus that was there before the pointer`) já passava; contra uma versão ingênua (`entered = over \|\| near()` sem a transição) ele falha: `seen elsewhere true: expected true to be false` |
+| correção e prova no Chrome | `483cecfb4b` | e2e com o host anterior: `expect(await engaged()).toEqual([false, true])` recebeu `[false, false]`; com a correção, 23/23 |
+
+Foco por Tab da própria pessoa continua engajando (regra anterior, sem mudança). Foco posto por script sem ponteiro não engaja, nem quando o ponteiro passa por cima depois.
 
 ## Ordem
 
