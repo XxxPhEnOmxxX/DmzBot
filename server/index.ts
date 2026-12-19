@@ -803,20 +803,8 @@ function cloudOwnerSession(auth: RequestAuth): boolean {
   return auth.kind === "session" && may(auth, "server.manage");
 }
 
-function cloudOwnerPerson(person: string | undefined): boolean {
-  if (!person) return false;
-  return cloudOwnerDevice(person);
-}
-
-/** Only a proven owner's words reach the lent Mac, memory and recall; an earlier key needs proof, not just no revocation. */
-function cloudProvenOwnerPerson(person: string | undefined): boolean {
-  if (!person) return false;
-  return cloudOwnerDevice(person);
-}
-
-function cloudOwnerDevice(person: string): boolean {
-  return sessions.list().some((session) => session.scopes.includes("admin") && personKey(session) === person);
-}
+/** No device is proven the owner's: the server keeps no device sessions of its own (identity/session-record.ts). */
+const noProvenOwnerDevice = (_person: string | undefined): boolean => false;
 
 const skillCardOwner = (threadId: string, requestId: string) => { const id = store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.card?.skillRequest?.botId, bot = id ? store.bot(id) : undefined; return bot ? botOwner(bot) : null; }; const cardAskedPerson = (threadId: string, requestId: string) => teamOwners.routing.askedPerson(store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.from?.botId ?? store.botByThread(threadId)?.id, threadId); /** Decides only whose answer to an existing card counts; it adds no card, gate or prompt. */
 function cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null {
@@ -2336,7 +2324,7 @@ setHeldSecretMates((botId) => browserMatesOf(store.bots, baseBotId(botId))); con
 const outsideLineage = createOutsideLineage({
   home: false, team: false, solo: () => false, store,
   confinedNow: (threadId) => guestDrivenTurns.has(threadId), activeRun: activeRoutineRunForThread, lastRun: (threadId) => routines?.runForThread(threadId) ?? null, requestOrigin: (threadId) => directRequestOwners.get(threadId)?.origin,
-  writer: () => undefined, keyWrote: (routineId) => { const source = routines?.listRoutines().find((routine) => routine.id === routineId)?.sourceThreadId, owner = source ? store.botByThread(source) : undefined; return Boolean(owner && store.taskByThread(owner.id, source!)?.botApi); }, guestOpened: () => false, ownerPerson: cloudOwnerPerson,
+  writer: () => undefined, keyWrote: (routineId) => { const source = routines?.listRoutines().find((routine) => routine.id === routineId)?.sourceThreadId, owner = source ? store.botByThread(source) : undefined; return Boolean(owner && store.taskByThread(owner.id, source!)?.botApi); }, guestOpened: () => false, ownerPerson: noProvenOwnerDevice,
   node: (id) => coordinator.node(id), inThread: (threadId) => coordinator.inThread(threadId), language: (threadId) => threadLanguage(threadId),
 });
 const { eventTurn, cloudGuestDriven, cloudGuestDrivenHandoff, outsideWorkStaysHere, confinedWhy, guestEngineRefusal } = outsideLineage; const botApiManager = new BotApiManager(), /** One person's server (own-home.ts: no members, at most one admin and by address), read live; a personal Cloud is its owner's. */ botApiAsOwnerAvailable = () => (oneOwner({ managed: false, shared: sharedMembership(), admins: signInAllowList().admins })); /** Fenced unless its key acts as the owner now (bot-api-host.ts). */ function botApiThread(id: string): boolean { const owner = store.botByThread(id), task = owner && store.taskByThread(owner.id, id); return Boolean(owner && task?.botApi && !(task.botApiAsOwner && botApiManager.actsAsOwner(owner.id) && botApiAsOwnerAvailable())); }
@@ -2344,7 +2332,7 @@ const { messagePage, messagePageBefore, messageWindow } = messagePages(store); c
 const replyVoiceNotes = createReplyVoiceNotes({ store, config: () => cfg, voiceReady: tts.voiceReady, speak: tts.speak, save: saveAudio, remove: deleteAttachment, redact: redactSecretsInText, language: threadLanguage });
 const { roomTurnStarted, roomTurnEnded, roomRun } = createCloudLendingTurns({
   store, directRequest: (threadId) => directRequestOwners.get(threadId), threadStarter: (threadId) => threadStarters.get(threadId),
-  ownerPerson: cloudProvenOwnerPerson, cardAnswerer: cloudCardAnswerer, activeRoutineRun: activeRoutineRunForThread, ownerStartedRun: (runId) => ownerStartedRoutineRuns.has(runId),
+  ownerPerson: noProvenOwnerDevice, cardAnswerer: cloudCardAnswerer, activeRoutineRun: activeRoutineRunForThread, ownerStartedRun: (runId) => ownerStartedRoutineRuns.has(runId),
   routineRunIsOwners: cloudRoutineRunIsOwners });
 const ownRoutine = createOwnRoutine({ run: (id) => routines?.runById(id), routine: (id) => routines?.routineById(id), blocked: (routine) => (automationAuthority ? automationAuthority.blocked("routine", routine) : "no-author"), privateTo: (threadId) => teamHost.privateTo(threadId) }); const actingPeople = createActingPeople({ store, ownRoutine, direct: (threadId) => directRequestOwners.get(threadId), roomRun, handed: new HandedPeople(join(DATA_DIR, HANDED_PEOPLE_FILE)) }); const serverTurn = identity ? createServerTurn({ actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), ownerOf: (id) => { const bot = store.bot(id); return bot ? botOwner(bot) : null; }, active: (person) => identity.people.isActive(person), holds: internalTurnGate.holds, privateTo: (threadId) => teamHost.privateTo(threadId), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), requester: (threadId, generation) => actingPeople.requester(threadId, generation), direct: (threadId) => directRequestOwners.get(threadId), lines: (threadId) => store.messagesFor(threadId), nameOf: (person) => identity.people.nameOf(person) }) : null;
 const { stopThreadForPerson, stopOnTypedCommand, restartForPerson } = createPersonStop({
