@@ -197,7 +197,7 @@ async function inTeam<T>(team: string | undefined, create: () => Promise<T>): Pr
   try {
     return await create();
   } catch (error) {
-    if (team && sectionRefused(error)) throw usageError("a token cannot place a bot or a room in a team", TEAM_HINT);
+    if (team && sectionRefused(error)) throw usageError("a token cannot place a bot in a team", TEAM_HINT);
     throw error;
   }
 }
@@ -226,7 +226,7 @@ export async function newChannel(ctx: VerbContext): Promise<VerbOutcome> {
     return byName[0]!.id as string;
   });
   const team = (flag(ctx.flags, "team") ?? flag(ctx.flags, "section"))?.trim();
-  const result = await inTeam(team, () => client.tool("create_channel", { name, member_ids: memberIds, ...(team ? { section: team } : {}) }));
+  const result = await client.tool("create_channel", { name, member_ids: memberIds, ...(team ? { section: team } : {}) });
   return { result, exitCode: EXIT.done, human: [`Created room ${result.channel.name} with ${memberIds.length} members (id ${result.channel.id}).`] };
 }
 

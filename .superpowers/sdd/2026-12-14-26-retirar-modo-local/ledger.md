@@ -1498,6 +1498,6 @@ Desenho de 18/12 (etapa 1, só leitura), aceito pelo Chefe no mesmo dia. Um PR s
 ### Passo 5, PR pequeno antecipado (19/12)
 
 - **`new-bot --section|--team` com token:** o servidor responde 403 (`"section" is an admin's to set`, texto, sem chave de erro). O CLI deixa a requisição ir e traduz a recusa: código 2, mensagem que aponta a barra lateral e `team apply --as`. Teste vermelho antes em `server/headless/commands.test.ts` (resposta simulada) e prova com servidor real em `identity/headless-cli-send.e2e` (nenhum bot criado).
-- **`new-channel --team` com token:** o servidor **não recusa** (conferido com servidor real: sai 0 e a sala é criada). Não há o que traduzir; a tradução em `new-channel` fica inerte, pronta se a regra mudar, e sem teste e2e. Diverge do pedido do Chefe, que previa a recusa também para salas.
+- **`new-channel --team` com token:** o servidor **não recusa** (conferido com servidor real: sai 0 e a sala é criada). Não há o que traduzir; a tradução em `new-channel` foi tirada (código que não dispara), a pedido do Chefe. Diverge do pedido inicial, que previa a recusa também para salas.
 - **`send` + `wait`:** caso novo em `identity/headless-cli-send.e2e` com motor falso roteirizado: `send --send-id`, `wait --for turn` sai 0, a resposta do bot é lida. Sem mudança de produto.
-- **Verde:** `commands.test`, `args.test`, `main.test`, o e2e, lint e typecheck.
+- **Verde:** `commands.test`, `args.test`, `main.test`, o e2e, `ci-scope.test` e `duration-sequencer.test`, lint e typecheck. `vitest-shard-weights.json` só lista arquivos pesados (um teste de unidade novo não entra); nenhuma entrada nova.

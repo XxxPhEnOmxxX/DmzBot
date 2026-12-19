@@ -4,7 +4,7 @@ import { DmzBotApiError } from "../../scripts/mcp-base-url.ts";
 import type { HeadlessIo } from "./output.ts";
 import { runHeadless } from "./main.ts";
 
-// A token cannot place a bot or a room in a team: the server refuses with 403 and the CLI says where to do it instead.
+// A token cannot place a bot in a team: the server refuses with 403 and the CLI says where to do it instead.
 function run(argv: string[], refusal: Error) {
   const callTool = vi.fn(async () => { throw refusal; });
   const out: string[] = [];
@@ -21,7 +21,6 @@ describe("a team given with a token", () => {
   it.each([
     ["new-bot", ["new-bot", "Mira", "--section", "Work"]],
     ["new-bot", ["new-bot", "Mira", "--team", "Work"]],
-    ["new-channel", ["new-channel", "Room", "--members", "a,b", "--team", "Work"]],
   ])("%s exits 2 and names the sidebar and team apply", async (_verb, argv) => {
     const { code, err, callTool } = await run(argv, sectionRefusal());
     expect(callTool).toHaveBeenCalledTimes(1);
