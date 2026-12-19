@@ -2499,3 +2499,22 @@ Receitas de `docs/verification/` que citavam `electron/` (apagado). `git grep -n
 - `docs/contexts/distribuicao-e-operacao/context.md`: sem instalador, `electron-builder.yml`, `build/`, pacotes Linux/npm/Podman, `check:electron`, jobs `electron-smokes`/`package-linux`, workflows `package-*`/`npm-package`, `.well-known/`, `server/fleet-*`; jobs e workflows listados conforme `ci.yml` e `.github/workflows/` de hoje; origem de atualização só do servidor.
 - `docs/contexts/identidade-e-acesso/context.md`: `server/sessions.ts`, `server/session-ends.ts`, `server/account-signin.ts`, `server/cli-pairing.ts`, `src/pair/`, `resolveLoopbackTrust`, `requiredScope`/`CLIENT_ALLOW` como portão e `PER_PERSON` não existem mais e foram reescritos como "saiu"; ficam (existem no código) `shared/pairing-*.ts`, as rotas de pareamento `off` na tabela, os escopos `admin`/`client` derivados do perfil e a lista `signIn` de `config.json`.
 - `docs/contexts/servidor-e-conversas/context.md`: "um modo só" reescrito sem o futuro de 4a/4b já feito; `PER_PERSON` e `DMZ_MODE` como interruptor não existem; contagens de linhas de `server/index.ts` (12.965) e dos 3 arquivos grandes atualizadas; `server/bot-link/` tirado.
+
+### 6.11, grupo B
+
+- `CONTRIBUTING.md`: saíram a linha `electron/` do mapa, o checklist de lançamento Ubuntu, o link para `docs/linux-desktop.md`, as regras de plataforma de CUA/Linux/AppImage, os itens de CI de Electron e o item de pacote Ubuntu do checklist de PR; a regra de plataforma agora só pede `process.platform` para código específico.
+- `ROADMAP.md`: a fronteira de "Interface e desktop" não cita mais a shell Electron (nome e slug do contexto ficam).
+- `apps/docs/README.md`: o deploy não menciona o app Electron nem "release do desktop".
+- `apps/docs/content/docs/contributing/index.mdx`: sem `pnpm check:electron`.
+- `apps/docs/content/docs/getting-started/installation.mdx`: sem seção de download/instalador do Windows e sem `dev:desktop`; dados sem perfis do modo local nem pasta do Electron; link para a página de organização saiu.
+- `apps/docs/content/docs/getting-started/organisation.mdx` (apagado) e `meta.json`: a página só tratava do login do app desktop na organização.
+- `docs/analytics.md` e `apps/docs/content/docs/security/analytics.mdx`: iguais entre si; saíram `electron/analytics-target.mjs`, `electron/update-source.mjs`, check-in do desktop, seção "launch" do desktop, ids e ambiente do app; ficam as linhas de `sign_in_gate`, `phones_paired`, `remote_client` marcadas como do app retirado porque o código de `src/` ainda as tem.
+- `apps/docs/content/docs/troubleshooting/startup-and-ports.mdx`: reescrita para o servidor (sem tela de carregamento, bandeja, logs do desktop, helper de CUA).
+- `apps/docs/content/docs/troubleshooting/updates.mdx` e `index.mdx`: "Server updates"; atualização manual do servidor (o teste exige a frase "checks for no updates").
+- `apps/docs/content/docs/troubleshooting/google-sign-in-cloud-browser.mdx`: caminho 3 (navegador do próprio PC pelo app desktop) removido.
+- `apps/docs/content/docs/providers/{custom-acp,index,model-providers,troubleshooting}.mdx`, `getting-started/configuration.mdx`: sem "app desktop", Terminal do desktop, cofre do sistema; ficam os trechos sobre o app Codex da OpenAI (terceiro).
+- `apps/docs/content/docs/security/permissions-and-secrets.mdx`: saiu a seção de permissões do SO para o CUA local e as menções ao desktop.
+- `apps/docs/content/docs/self-hosting/{index,data-and-backups,networking}.mdx`: saíram a instalação por SSH pelo app, "mover do app desktop" e o pareamento colado no app.
+- `apps/docs/content/docs/features/{automation,themes,voice-and-memory}.mdx` e `computers/byo-vps.mdx`: sem desktop; saiu o parágrafo de Live via Codex em "This computer".
+- `.oss-scanner/threat_model.md`: sem o bullet do app desktop, o item de capability do desktop, `electron/` e o gateway `:8812`; `.oss-scanner/Dockerfile`: comentário sem Electron; `Dockerfile.dockerignore` (`*.dmg`) ficou, fora da lista.
+- Ficou: `features/index.mdx` ("A Windows installer (x64)", exigido por `analytics-docs.test.ts`) e o teste, fora do grupo B.
