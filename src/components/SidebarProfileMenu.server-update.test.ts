@@ -15,7 +15,7 @@ import { useServerUpdateItem } from "./SidebarProfileMenu";
 
 // The server the window shows, on 0.1.116 from npm, while 0.1.127 is out.
 const npmServer: ServerUpdateCheck = {
-  current: "0.1.116", install: "npm", latest: "0.1.127", available: true, command: "npm install -g dmzbot@latest", restart: true,
+  current: "0.1.116", install: "git", latest: "0.1.127", available: true, command: "npm install -g dmzbot@latest", restart: true,
 };
 let entry: ReturnType<typeof useServerUpdateItem>;
 function render() {

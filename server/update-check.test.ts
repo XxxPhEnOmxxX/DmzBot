@@ -35,11 +35,11 @@ describe("server update check", () => {
     const root = ["", "srv", "DmzBot", "server"].join(sep);
     expect(installKind({ managed: true, serverRoot: root, exists: () => true })).toBe("managed");
     expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/.dockerenv" })).toBe("docker");
-    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv" })).toBe("podman");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv" })).toBe("unknown");
     expect(installKind({
       managed: false, exists: none,
       serverRoot: ["", "usr", "lib", "node_modules", "dmzbot", "dist-server"].join(sep),
-    })).toBe("npm");
+    })).toBe("unknown");
     expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === join(root, "..", ".git") })).toBe("git");
     expect(installKind({ managed: false, serverRoot: root, exists: none })).toBe("unknown");
   });
@@ -47,23 +47,16 @@ describe("server update check", () => {
   it("knows a server the desktop app set up over ssh by its unit's mark, and names no command: that app updates it", () => {
     const npm = ["", "home", "maus", ".dmzbot-server", "current", "node_modules", "dmzbot", "dist-server"].join(sep);
     expect(installKind({ managed: false, serverRoot: npm, exists: () => false, env: { DMZ_INSTALLED_BY: "desktop-ssh" } })).toBe("desktop-ssh");
-    expect(installKind({ managed: false, serverRoot: npm, exists: () => false, env: {} })).toBe("npm");
+    expect(installKind({ managed: false, serverRoot: npm, exists: () => false, env: {} })).toBe("unknown");
     expect(updateCommand("desktop-ssh", { version: "0.1.194", stable: true })).toBeUndefined();
   });
 
-  it("knows the rootless Podman service by its unit's mark, and gives its own update.sh, not the Compose recipe", () => {
+  it("no longer knows the rootless Podman service or a Podman Compose install: the project ships neither", () => {
     const root = ["", "app", "dist-server"].join(sep);
     const env = { DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot" };
-    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env })).toBe("podman-service");
-    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env: {} })).toBe("podman");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env })).toBe("unknown");
+    expect(installKind({ managed: false, serverRoot: root, exists: (path) => path === "/.dockerenv", env })).toBe("docker");
     expect(installKind({ managed: true, serverRoot: root, exists: () => false, env })).toBe("managed");
-    expect(updateCommand("podman-service", undefined, env)).toEqual({ command: "~/.local/share/dmzbot/update.sh", restart: false });
-    expect(updateCommand("podman-service", { version: "0.1.170", stable: false }, env)?.command).toBe("~/.local/share/dmzbot/update.sh --version 0.1.170");
-    expect(updateCommand("podman-service", { version: "0.1.170", stable: true }, { DMZ_PODMAN_SERVICE: "/srv/dmz@corp/" })?.command).toBe("/srv/dmz@corp/update.sh");
-    // Anything but a plain path stands for nothing: the installer's own folder.
-    for (const bad of ["1", "~/x; rm -rf /", "/srv/../etc", "relative/dir", "$(id)"]) {
-      expect(updateCommand("podman-service", undefined, { DMZ_PODMAN_SERVICE: bad })?.command, bad).toBe("~/.local/share/dmzbot/update.sh");
-    }
     expect(updateCommand("docker", { version: "0.1.170", stable: false })?.command).toBe("git pull && ./update.sh --version 0.1.170");
     expect(updateCommand("docker", { version: "0.1.170", stable: true })?.command).toBe("git pull && ./update.sh");
   });
@@ -99,17 +92,11 @@ describe("server update check", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(STABLE_CHANNEL_URL, expect.anything());
-    // An npm install is told the version and no command: the project publishes no package to install it from.
-    const npm = await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "npm", fetch })();
+    // An install it cannot place is told the version and no command: the project publishes no package to install it from.
+    const npm = await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "unknown", fetch })();
     expect(npm).toMatchObject({ latest: "0.1.93", available: true });
     expect(npm).not.toHaveProperty("command");
     expect(npm).not.toHaveProperty("restart");
-  });
-
-  it("suggests no command for an npm install, the same as for one it can't place", () => {
-    expect(updateCommand("npm")).toBeUndefined();
-    expect(updateCommand("npm", { version: "0.1.93", stable: false })).toBeUndefined();
-    expect(updateCommand("npm")).toEqual(updateCommand("unknown"));
   });
 
   it("offers nothing to a server that is already on the stable version or past it", async () => {
@@ -158,7 +145,7 @@ describe("server update check", () => {
   it("says up to date, and asks at most once an hour", async () => {
     let now = 0;
     const fetch = github("v0.1.92", "0.1.92");
-    const check = createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "npm", fetch, now: () => now });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "unknown", fetch, now: () => now });
     const answer = await check();
     expect(answer).toMatchObject({ available: false, latest: "0.1.92" });
     expect(answer).not.toHaveProperty("command");
