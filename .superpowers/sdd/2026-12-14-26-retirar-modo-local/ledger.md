@@ -2541,3 +2541,7 @@ Receitas de `docs/verification/` que citavam `electron/` (apagado). `git grep -n
 - `docs/plans/browser-engine.md`: história mantida, com notas de que o Electron saiu; "Where it applies" do My Chrome sem o Chrome emprestado (`lent-chrome.ts` e `device-chrome.mjs` não existem).
 - `docs/plans/agent-harness-upgrades-v2.md`: sem "Electron" na stack e sem "(Electron dialog)".
 - `docs/bootstrap/grilling.md`: Electron saiu da lista de tecnologias.
+
+### 6.11, entregue (20/12, exec-passo-6)
+
+Grupos A (docs de recurso e `docs/ci.md`), B (CONTRIBUTING, ROADMAP, `apps/docs`, analytics, `.oss-scanner`) e C (charters de Interface, Distribuição, Identidade e Servidor, com os pontos do 4b) em commits próprios, uma linha por arquivo nas seções "6.11, grupo A/B/C". `server/model-providers-docs.test` passou a ler "which a service or container doesn't see". Fica para os outros: README (linhas 284 e 289 citam docs apagados), `docs/self-hosting` e `cli-onboarding` (exec-passo-5); `src/components/LinuxLocalControl.tsx:19,21` aponta para `docs/linux-desktop.md`, apagado (o componente é do modo local, sai no 7); `apps/docs/.../features/index.mdx` "A Windows installer (x64)" que o `analytics-docs.test` exige (sair junto com o teste); `*.dmg` em `.oss-scanner/Dockerfile.dockerignore`; "Telemetria:" do charter de Interface ainda cita `electron/analytics-target.mjs` porque `privacy-words.test:33` a lê; conferir "Take turns" em `voice-and-memory.mdx` (Fish Audio e ElevenLabs). `skill-library.test` (6 casos de chmod) falha como root nesta VM, sem relação.
