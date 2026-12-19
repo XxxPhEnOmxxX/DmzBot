@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { HomeView, HomeBridge } from "../types/desktop-bridge";
-import { cloudWorkText, useNow } from "@/lib/cloud-work";
+import { cloudWorkText } from "@/lib/cloud-work";
+import { useNow } from "@/lib/use-now";
 
 const MACHINE: Record<string, LocaleKey> = {
   stopped: "cloudHome.stopped",

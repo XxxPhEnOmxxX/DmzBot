@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CloudOff, Loader2 } from "lucide-react";
-import { cloudWorkLine, useCloudWork, useNow } from "@/lib/cloud-work";
+import { cloudWorkLine, useCloudWork } from "@/lib/cloud-work";
+import { useNow } from "@/lib/use-now";
 import { t } from "@/lib/i18n";
 import { retryLiveEvents } from "@/lib/live-events";
 import { noteRefusedRequest } from "@/lib/session-ended";
