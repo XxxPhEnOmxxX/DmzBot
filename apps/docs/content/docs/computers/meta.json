@@ -3,9 +3,6 @@
   "icon": "Monitor",
   "pages": [
     "index",
-    "local-computer",
-    "lend-to-your-server",
-    "local-vm",
     "cloud-and-vps",
     "byo-vps"
   ]
