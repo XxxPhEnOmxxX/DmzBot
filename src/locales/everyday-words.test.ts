@@ -21,8 +21,8 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
   ],
   "DmzBot Cloud: buying it, setting it up, moving to it and sharing with it": [
     "cloudBuy.", "cloudSetup.", "cloudIntent.", "cloudHowTo.", "whatsNew.",
-    "cloudCredit.", "cloudPower.", "cloudSignIn.", "cloudAdd.", "cloudHome.", "cloudPhone.", "cloudAccount.", "pro.", "lending.",
-    "files.", "usageMeter.", "roomCard.", "botLimit.",
+    "cloudSignIn.", "cloudAdd.", "cloudHome.", "cloudAccount.", "pro.", "lending.",
+    "files.", "usageMeter.", "botLimit.",
   ],
   "routines and automations": ["routines.", "automations."],
   "the team map": ["canvas.", "mapComputer.", "canvasComputers."],

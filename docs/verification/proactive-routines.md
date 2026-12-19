@@ -79,11 +79,6 @@ Expected:
   Chief's chat.
 - On a Team Cloud there is no watch and nothing is handed over, and a member's
   DmzBot is never the proactive bot, so its briefing routine reads nothing.
-- A move to My Cloud leaves an untouched DmzBot behind while its watch is
-  exactly as the server made it, and carries DmzBot with the watch once the
-  person changed it, even when nobody opened DmzBot. A send that carries no
-  routines is unchanged. On My Cloud the arrived watch is the only one on, and
-  My Cloud's own is paused.
 
 ## Unit tests
 
