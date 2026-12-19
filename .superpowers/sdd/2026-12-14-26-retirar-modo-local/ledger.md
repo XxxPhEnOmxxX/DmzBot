@@ -1456,3 +1456,34 @@ Achado: 27 dos 43 testes que citam `DMZ_UI_E2E` (ou se chamam `*.ui.e2e.test.ts`
 - Verificado na VM: catraca e `ci-scope.test` verdes (221 testes), `pnpm lint` limpo. Os 27 nunca rodaram no CI; os que nascerem vermelhos se corrigem no PR (só teste) ou voltam ao Chefe com o log (produto).
 - #109 (3d) entrou na main (18/12): junção feita, `ci.yml` e `JOB_TESTS` já sem `org-library-ui`, que a main apagou; a catraca e o `ci-scope.test` seguem verdes. #143 (4b.0) entrou na main: `workspace-backup-ui` e `included-hosting-ui` saíram das listas junto com os arquivos apagados. A catraca apanhou dois testes novos da main com o mesmo gate (`server/browser/saved-login.e2e.test.ts`, `server/browser/sign-in-code.e2e.test.ts`); entram no 2º passo e em `JOB_TESTS["ui-smoke"]`.
 - Primeira rodada do 2º passo no #149 (19/12): 24 de 27 verdes. Os 3 vermelhos eram testes velhos, sem mudar produto: `team-computers-ui` e `team-map-computers-ui` pediam a API da fixture sem a sessão do dono (agora `fixtureApi(previewOf(fixture))`; o lançador `team-computers-preview.ts --map` semeava o mapa com `info.cookie`, que o handle não imprime, e agora usa `previewOf(info)`); `web-app-ui` precisa de `dist/`, então o job ganhou um passo `vite build` (heap de 4 GB) entre os dois passos. Na VM, com Chrome e `DMZ_UI_E2E=1`, os três passam. Aí juntar a `main` e ajustar as listas: o #143 apaga `org-library-ui` e `workspace-backup-ui` e tira o primeiro da lista; o #109 liga os testes de tela por dois commits temporários e corrige vários dos 27.
+
+## Passo 6c1 e 6c2: `src/` (19/12, exec-passo-6, branch `dev/2026-12-14-26-passo-6c1`, base `0176c0995f`)
+
+### Provas verdes de hoje, antes de qualquer retirada
+
+`src/components/Sidebar*`, `HomeScreen*`, `settings/pages`, `onboarding` e `scripts/testing/electron-import-ratchet.test.ts`: 87 arquivos, 1059 testes verdes (`--maxWorkers=2`).
+
+### Por que cada tela sai sem perda no modo servidor (critério "retirada não perde funcionalidade")
+
+No navegador `window.ogb` é indefinido: `settings-context.ts:26-30` dá `desktop=false`, `organization=false`; `pageIsThisComputer()` (`companion-bridge.ts:9-12`) exige `ogb.companion`. Item do plano: passo 6, 6.3 e 6.4.
+
+| Tela | Guarda que a esconde | Item |
+| --- | --- | --- |
+| `CompanyBackupSettings` | `ImportExportPage.tsx:20-24` devolve só `ServerAppsImport` com `usePerPerson()` antes de chegar a ele (`:32`) | 6.4 |
+| `OrganizationSettings` | `AccountPages.tsx:25` sob `ctx.desktop`; `:74` sob `ctx.organization` (= `ogb.organization`) | 6.4 |
+| `ComputerSharingSettings`, `ServerList`, `LendingActivity` | só por `ConnectedWorkspacesSettings`, `AppPages.tsx:74-76` sob `ctx.desktop && ogb.environments`; em `DeviceDetails` o `LendComputerSwitch` exige `ogb.lendComputer.wish` (`:47`) | 6.3 e 6.4 |
+| `RemoteComputerSection` | `AppPages.tsx:77` sob `ctx.desktop` | 6.4 |
+| `UpdateAll` | `AppPages.tsx:59` exige `ogb.updateAll`; `DevicesPage.tsx:231` usa `enabled: ctx.here` | 6.4 |
+| `ServerSetup` | só instala com `ogb.serverInstall` (`:178,208`); sem a ponte devolve o slot `manual` | 6.4 (ver decisão 2) |
+| `TalkShortcutRow` | `AppPages.tsx:141` exige `ogb.talkShortcut` | 6.4 |
+| `TailnetComputers`/`OtherComputersSetting` | `SettingsCard.tsx:16` sob `pageIsThisComputer` | 6.4 |
+
+### Decisões do Chefe (19/12), dentro do já aprovado
+
+1. A marca da empresa sai (`OrganizationIdentity`, `use-organization-branding`, `OrganisationRow`): em `src/` ela só vem de `window.ogb.organization` ("Native enrollment only"), e na web devolve `null`; ninguém a vê hoje. Marca pelo servidor seria mudança nova (spec e ADR), não uma perda.
+2. "Adicionar dispositivo" no `DevicesPage` (celular, computador, servidor) leva a coisas já retiradas (app de celular, pareamento de computador, frota por Tailscale e cliente). O fluxo inteiro sai no 6c2 (`AddDevicePanel`, `PairCodePanel`, `ServerSetup`, passos manuais, chaves do catálogo), depois de conferir se sobra tipo de adição que funcione no servidor (computadores do time ou dos bots); se sobrar, fica. Prova: teste de tela no modo servidor com admin, antes (o beco) e depois.
+3. `canPairDevices` (`ServerPairingCard.tsx:51`): ver o que esconde em `PeopleSection` e `SignInAccessCard`; UI de pareamento sai junto; o que continua vivo vai para um módulo próprio (`src/lib/server-access.ts`) com teste. `TailnetComputers` e `ServerPairingCard` saem.
+
+### Buraco entre o 6 e o 7 (exec-passo-7)
+
+`AccountMove`, `CloudSendStrip`, `CloudKeepHere`, `MoveToMyCloud`, `MoveBack`, `MoveToPlace`, `PlaceGroups`, `TwoPlacesCard`, `LivesOn`, `DeviceMoveBots` e `src/lib/cloud-*` importam `electron/cloud-send*` e o plano não os nomeava; entram no 6c1 ou no 6c2 com a mesma prova de "não aparece no modo servidor". As 14 receitas de `docs/verification` que citam `electron/` saem no PR do 6.9. O 7-A5 apaga `src/pair/*`, `CliLoginCard`, `ExtensionLoginCard`; `PeopleSection` fica para o 6c2. O 7-A1 apaga cerca de mil chaves do catálogo: quem entrar depois junta os JSON.
