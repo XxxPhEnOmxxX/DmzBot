@@ -21,8 +21,8 @@ const callers: Array<{ label: string; auth: RequestAuth; admin: boolean }> = [
     membershipAuthority: "team", teamRole: "member" } }, admin: false },
   { label: "guest", auth: { ...client, via: "cookie" }, admin: false },
   { label: "paired client", auth: client, admin: false },
-  { label: "service loopback", auth: { kind: "loopback", trust: "service", scopes: ["client"] }, admin: false },
-  { label: "owner loopback", auth: ownerTestSession(), admin: true },
+  { label: "caller with no session", auth: { kind: "turn" }, admin: false },
+  { label: "owner session", auth: ownerTestSession(), admin: true },
   { label: "admin session", auth: { ...client, session: { ...session, scopes: ["admin", "client"] },
     scopes: ["admin", "client"] }, admin: true },
 ];

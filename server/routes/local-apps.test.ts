@@ -16,6 +16,7 @@ import { localAppDocRefs, localAppsFile } from "../local-apps/store.ts";
 import { appDocRefs } from "../message-db.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createLocalAppsRoutes } from "./local-apps.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -39,10 +40,10 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
   closers.push(chatApps, localApps);
   const routes = [createLocalAppsRoutes({
     apps: localApps, store,
-    visibleFor: (auth) => auth.kind === "session"
+    visibleFor: (auth) => auth.kind === "session" && auth.session.id !== ownerTestSession().session.id
       ? { everything: options.everything === true, thread: (threadId) => seen(auth.session.id, threadId) }
       : { everything: true, thread: () => true },
-    live: (auth) => auth.kind !== "session" || (options.live?.(auth.session.id) ?? true),
+    live: (auth) => auth.kind !== "session" || auth.session.id === ownerTestSession().session.id || (options.live?.(auth.session.id) ?? true),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -51,7 +52,7 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
       const person = req.headers["x-session"];
       const auth = (typeof person === "string"
         ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: person.startsWith("admin") ? ["admin", "client"] : ["client"] }
-        : { kind: "loopback", scopes: ["admin", "client"] }) as RequestAuth;
+        : ownerTestSession()) as RequestAuth;
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {
       json(res, (error as { status?: number }).status ?? 500, { error: error instanceof Error ? error.message : String(error) });

@@ -19,10 +19,10 @@ import { dispatchRoutes } from "./table.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const servers: Server[] = [];
-const OWNER: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-const BOT_SHELL: RequestAuth = { kind: "loopback", scopes: ["client"], trust: "service" };
 const session = (email: string, admin = false) =>
   ({ kind: "session", via: "cookie", scopes: admin ? ["admin", "client"] : ["client"], session: { email } }) as unknown as RequestAuth;
+const OWNER: RequestAuth = session("owner@example.com", true);
+const NO_SESSION: RequestAuth = { kind: "turn" };
 
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 afterEach(async () => {
@@ -77,9 +77,9 @@ describe("DmzBot's follow-up", () => {
     expect(store.messagesFor(maus.threadId)).toHaveLength(2);
   });
 
-  it("is DmzBot's own person's only: never a bot's shell, nor another member on a Team Cloud", async () => {
+  it("is DmzBot's own person's only: never a caller without a session, nor another member on a Team Cloud", async () => {
     const place = await fixture();
-    expect((await place.post({ ai: "own" }, BOT_SHELL)).status).toBe(403);
+    expect((await place.post({ ai: "own" }, NO_SESSION)).status).toBe(403);
     expect((await place.post({ ai: "own" }, session("someone@example.com"))).status).toBe(403);
     expect(place.store.messagesFor(place.maus.threadId)).toHaveLength(1);
 
@@ -96,7 +96,7 @@ describe("DmzBot's follow-up", () => {
     own.store.createBot({ name: "His", visibility: { people: [diego] } });
     own.store.createBot({ name: "Everyone's", visibility: "everyone" });
     expect((await own.post({ ai: "own" }, person("diego", ["admin", "client"]))).status, "not even an admin").toBe(403);
-    expect((await own.post({ ai: "own" }, OWNER)).status, "no session, no person").toBe(403);
+    expect((await own.post({ ai: "own" }, NO_SESSION)).status, "no session, no person").toBe(403);
     expect((await own.post({ ai: "own" }, session("ana@acme.test"))).status, "an address is not a key").toBe(403);
     const written = await own.post({ ai: "own" }, person("ana", ["client"]));
     expect([written.status, (written.body.message?.helperFollowup as { bots: number } | undefined)?.bots]).toEqual([201, 2]);

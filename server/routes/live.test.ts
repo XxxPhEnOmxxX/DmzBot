@@ -7,10 +7,12 @@ import { json, readBody } from "../harness/http.ts";
 import { LiveCallBusyError, LiveCallSignedOutError } from "../live-call-controller.ts";
 import { LIVE_NEEDS_KEY, LiveSessionError } from "../live-call.ts";
 import { requiredScope } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { RELAY_POLL_MS } from "../live-fish.ts";
 import { createLiveRoutes, type LiveRouteDeps } from "./live.ts";
 import { dispatchRoutes } from "./table.ts";
 
+const PERSON = ownerTestSession();
 type SettingsPatch = Parameters<LiveRouteDeps["saveSettings"]>[0];
 
 const servers: Server[] = [];
@@ -24,7 +26,7 @@ async function serve(deps: LiveRouteDeps): Promise<string> {
     const url = new URL(req.url ?? "/", "http://localhost");
     const handled = await dispatchRoutes(routes, {
       req, res, url, path: url.pathname, method: req.method ?? "GET",
-      auth: { kind: "loopback", scopes: ["admin", "client"] }, json, readBody,
+      auth: PERSON, json, readBody,
     });
     if (!handled) json(res, 404, { from: "inline routes" });
   });
@@ -78,7 +80,7 @@ describe("live routes", () => {
   it("starts the call as the person who asked", async () => {
     const d = deps();
     await request(d, "POST", "/api/live/session", { botId: "bot1", threadId: "t1", sdp: "v=0\r\n", client: "android" });
-    expect(d.calls.start).toHaveBeenCalledWith(expect.objectContaining({ auth: { kind: "loopback", scopes: ["admin", "client"] }, threadId: "t1", client: "android" }));
+    expect(d.calls.start).toHaveBeenCalledWith(expect.objectContaining({ auth: PERSON, threadId: "t1", client: "android" }));
   });
   it("starts a call from a web browser", async () => {
     const d = deps();

@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../request-auth.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createBotLifecycleRoutes, type BotLifecycleRouteDeps } from "./bot-lifecycle.ts";
 
 const sender = vi.hoisted(() => ({ check: (auth: unknown) => auth }));
@@ -24,7 +25,7 @@ describe("DELETE /api/bots/:id", () => {
       },
     } as Partial<BotLifecycleRouteDeps> as BotLifecycleRouteDeps);
 
-    const run = routes({ method: "DELETE", path: "/api/bots/abc", auth: { kind: "loopback" }, json: () => {} } as never);
+    const run = routes({ method: "DELETE", path: "/api/bots/abc", auth: ownerTestSession(), json: () => {} } as never);
 
     await expect(run).rejects.toMatchObject({ status: 403, errorKey: "serverError.bot.usedByOthers", message: "Other people use this bot." });
   });
@@ -41,7 +42,7 @@ describe("DELETE /api/bots/:id", () => {
       deleteBotWithLifecycle: async (_botId, revalidate) => { revalidate(); deleted = true; return { status: 200, body: { ok: true } }; },
     } as Partial<BotLifecycleRouteDeps> as BotLifecycleRouteDeps);
 
-    const run = routes({ method: "DELETE", path: "/api/bots/abc", auth: { kind: "loopback" }, json: () => {} } as never);
+    const run = routes({ method: "DELETE", path: "/api/bots/abc", auth: ownerTestSession(), json: () => {} } as never);
 
     await expect(run).rejects.toBe(gone);
     expect(deleted).toBe(false);

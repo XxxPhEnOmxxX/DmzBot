@@ -245,7 +245,7 @@ describe("whose GitHub sign-in a bot import uses", () => {
   }
 
   it("sends the owner sign-in on API requests for an owner or admin", async () => {
-    const { status, body, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"] } as RequestAuth);
+    const { status, body, calls, asked } = await importAs(ownerTestSession());
     expect(status).toBe(201);
     const api = calls.filter((call) => call.url.startsWith("https://api.github.com/"));
     const raw = calls.filter((call) => call.url.startsWith("https://raw.githubusercontent.com/"));
@@ -259,7 +259,7 @@ describe("whose GitHub sign-in a bot import uses", () => {
   });
 
   it("stays anonymous when this request may not use the server sign-in, even if that sign-in exists", async () => {
-    const { status, body, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"], trust: "service" } as RequestAuth);
+    const { status, body, calls, asked } = await importAs({ kind: "turn" });
     expect(status).toBe(201);
     expect(calls.some((call) => call.url.startsWith("https://api.github.com/"))).toBe(true);
     expect(calls.every((call) => call.headers.get("authorization") === null)).toBe(true);
@@ -293,7 +293,7 @@ describe("whose GitHub sign-in a bot import uses", () => {
   });
 
   it("does not look up a token on a Team Cloud when this session has no member sign-in", async () => {
-    const { status, calls, asked } = await importAs({ kind: "loopback", scopes: ["admin"] } as RequestAuth, true);
+    const { status, calls, asked } = await importAs({ kind: "turn" }, true);
     expect(status).toBe(201);
     expect(calls.some((call) => call.url.startsWith("https://api.github.com/"))).toBe(true);
     expect(asked).toEqual([]);

@@ -5,6 +5,7 @@ import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
 import { personKey } from "../person-key.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createGithubSignInRoutes, githubAudience } from "./github-sign-in.ts";
 import { PASS } from "./table.ts";
 
@@ -12,8 +13,8 @@ const PASTED = ["github", "pat", "11FIXTURE0", "y".repeat(40)].join("_");
 const session = (fields: Partial<SessionRecord>, scopes: Array<"admin" | "client">): RequestAuth => ({
   kind: "session", via: "cookie", scopes, session: { id: "s-1", tokenHash: "0".repeat(64), label: "Desktop", scopes, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, ...fields } as SessionRecord,
 });
-const OWNER_WINDOW: RequestAuth = { kind: "loopback", scopes: ["admin"] };
-const BOT_SHELL: RequestAuth = { kind: "loopback", scopes: ["admin"], trust: "service" };
+const OWNER_WINDOW: RequestAuth = ownerTestSession();
+const NO_SESSION: RequestAuth = { kind: "turn" };
 const ADMIN_DEVICE = session({}, ["admin"]);
 const PHONE = session({}, ["client"]);
 const ADA = session({ email: "ada@example.com", teamRole: "member", membershipAuthority: "team" }, ["client"]);
@@ -55,20 +56,20 @@ describe("GitHub sign-in routes", () => {
       expect(answer?.status).toBe(200);
       expect(seen).toEqual([{ action: "start", audience: "owner" }]);
     }
-    for (const auth of [BOT_SHELL, PHONE, ADA]) {
+    for (const auth of [NO_SESSION, PHONE, ADA]) {
       const { answer, seen } = await call(false, auth, "GET", "/api/github/sign-in");
       expect(answer?.status).toBe(403);
       expect(seen).toEqual([]);
     }
   });
 
-  it("on a Team Cloud: each member reaches only their own, and the loopback or a session without membership none", async () => {
+  it("on a Team Cloud: each member reaches only their own, and a caller with no session or a session without membership none", async () => {
     const ada = await call(true, ADA, "GET", "/api/github/sign-in?check=1");
     expect(ada.answer?.status).toBe(200);
     expect(ada.seen).toEqual([{ action: "status", audience: personKey({ id: "", email: "ada@example.com" }) }]);
     const bo = await call(true, TEAM_ADMIN, "POST", "/api/github/sign-in/cancel");
     expect(bo.seen).toEqual([{ action: "cancel", audience: personKey({ id: "", email: "bo@example.com" }) }]);
-    for (const auth of [OWNER_WINDOW, BOT_SHELL, ADMIN_DEVICE, PHONE]) {
+    for (const auth of [NO_SESSION, ADMIN_DEVICE, PHONE]) {
       const { answer, seen } = await call(true, auth, "POST", "/api/github/sign-in/start");
       expect(answer?.status).toBe(403);
       expect(seen).toEqual([]);

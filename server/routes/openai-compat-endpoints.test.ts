@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpenAICompatDriver } from "../drivers/openai-compat.ts";
-import { ownerTestSession } from "../testing/session.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
 import type { AppConfig } from "../config.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
@@ -20,7 +20,7 @@ afterEach(async () => {
 const SECRET = "sk-test-0123456789";
 
 async function serve(options: {
-  botInstance?: string; botBusy?: boolean; auth?: RequestAuth;
+  botInstance?: string; botBusy?: boolean; auth?: RequestAuth; phone?: boolean;
   readable?: (config: { url: string; key: string }) => Promise<boolean>;
   models?: (instanceId: string, config: unknown, refresh: boolean) => Promise<unknown>;
 } = {}) {
@@ -64,7 +64,7 @@ async function serve(options: {
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const call = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${base}${path}`, {
-      method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
+      method, headers: { "content-type": "application/json", ...(options.phone ? { "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "phone-1" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();
     return { status: response.status, text, body: JSON.parse(text) as any };
@@ -330,9 +330,11 @@ describe("changing an added server's base URL", () => {
     seed(cfg);
     expect((await call("PATCH", "/api/instances/openaiCompat", { url: "https://x.example/v1", apiKey: "k" })).status).toBe(400);
     expect((await call("PATCH", "/api/instances/claude", { url: "https://x.example/v1", apiKey: "k" })).status).toBe(400);
-    const service = await serve({ auth: { kind: "loopback", scopes: ["client"], trust: "service" } });
-    seed(service.cfg);
-    expect((await service.call("PATCH", `/api/instances/${ID}`, { url: "https://old.example.com/v2" })).status).toBe(403);
+    for (const auth of [testSession(), { kind: "turn" } as RequestAuth]) {
+      const refused = await serve({ auth });
+      seed(refused.cfg);
+      expect((await refused.call("PATCH", `/api/instances/${ID}`, { url: "https://old.example.com/v2" })).status).toBe(403);
+    }
   });
 });
 
@@ -362,7 +364,6 @@ describe("base URL handling", () => {
 });
 
 describe("engine settings from a paired phone", () => {
-  const phone: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" };
   const onComputer = /^Set on the computer: /;
   const updateSignal = /^(?:no route: |forbidden: a paired device may )/;
   const refusedOnComputer = (reply: { status: number; body: { error: string } }) => {
@@ -372,7 +373,7 @@ describe("engine settings from a paired phone", () => {
   };
 
   it("adds Ollama and LM Studio on this computer over http, and other servers only over https", async () => {
-    const { cfg, call } = await serve({ auth: phone });
+    const { cfg, call } = await serve({ phone: true });
     expect((await call("POST", "/api/instances/openai-compat", { displayName: "Ollama", url: "http://127.0.0.1:11434/v1", key: "ollama", catalog: "ollama" })).status).toBe(201);
     expect((await call("POST", "/api/instances/openai-compat", { displayName: "LM Studio", url: "http://127.0.0.1:1234/v1", key: "my-token", catalog: "lmstudio" })).status).toBe(201);
     expect((await call("POST", "/api/instances/openai-compat", { displayName: "LM Studio", url: "http://localhost:4321/v1", key: "lm-studio", catalog: "lmstudio" })).status).toBe(201);
@@ -385,14 +386,14 @@ describe("engine settings from a paired phone", () => {
   });
 
   it("looks for Ollama only on this computer", async () => {
-    const { call } = await serve({ auth: phone });
+    const { call } = await serve({ phone: true });
     expect((await call("GET", "/api/instances/ollama?url=http%3A%2F%2F127.0.0.1%3A1")).status).toBe(200);
     refusedOnComputer(await call("GET", "/api/instances/ollama?url=http%3A%2F%2F192.168.1.20%3A11434"));
     refusedOnComputer(await call("GET", "/api/instances/ollama?url=https%3A%2F%2Follama.example.com"));
   });
 
   it("renames, hides, shows and removes an engine, and leaves its command, address, key and headers to the computer", async () => {
-    const { cfg, call } = await serve({ auth: phone });
+    const { cfg, call } = await serve({ phone: true });
     expect((await call("PATCH", "/api/instances/claude", { displayName: "Work" })).status).toBe(200);
     expect((await call("PATCH", "/api/instances/claude", { hidden: true })).status).toBe(200);
     expect(cfg.instances?.claude).toMatchObject({ displayName: "Work", hidden: true });
@@ -409,14 +410,14 @@ describe("engine settings from a paired phone", () => {
   });
 
   it("adds Claude and ChatGPT accounts without a folder", async () => {
-    const { call } = await serve({ auth: phone });
+    const { call } = await serve({ phone: true });
     expect((await call("POST", "/api/instances/claude-accounts", { displayName: "Work" })).status).toBe(201);
     expect((await call("POST", "/api/instances/chatgpt-accounts", { displayName: "Work" })).status).toBe(201);
     refusedOnComputer(await call("POST", "/api/instances/claude-accounts", { displayName: "Home", configDir: "/tmp/claude-home" }));
   });
 
   it("adds Claude and Codex endpoints at https or on this computer, with its own token", async () => {
-    const { call } = await serve({ auth: phone });
+    const { call } = await serve({ phone: true });
     expect((await call("POST", "/api/instances/claude-endpoint", { displayName: "Gateway", baseUrl: "https://gw.example.com", token: SECRET, model: "claude-sonnet-4-5" })).status).toBe(201);
     expect((await call("POST", "/api/instances/claude-endpoint", { displayName: "LiteLLM", baseUrl: "http://localhost:4000", token: SECRET, model: "claude-sonnet-4-5" })).status).toBe(201);
     expect((await call("POST", "/api/instances/codex-endpoint", { displayName: "Responses", baseUrl: "https://api.example.com/v1", token: SECRET, model: "gpt-5" })).status).toBe(201);
@@ -428,7 +429,7 @@ describe("engine settings from a paired phone", () => {
     const created = await desktop.call("POST", "/api/instances/claude-endpoint", { displayName: "Gateway", baseUrl: "http://10.0.0.5:4000", token: SECRET, model: "claude-sonnet-4-5" });
     expect(created.status, created.text).toBe(201);
     const id = created.body.instanceId as string;
-    const { cfg, call } = await serve({ auth: phone });
+    const { cfg, call } = await serve({ phone: true });
     cfg.instances = desktop.cfg.instances;
     const path = `/api/instances/${id}/claude-endpoint`;
     // The same address keeps its token, even a plain http one the computer chose.
@@ -444,7 +445,7 @@ describe("engine settings from a paired phone", () => {
   });
 
   it("adds and edits an Amazon Bedrock engine, which reaches only AWS", async () => {
-    const { cfg, call } = await serve({ auth: phone });
+    const { cfg, call } = await serve({ phone: true });
     const body = { displayName: "Bedrock", awsProfile: "work", awsRegion: "us-east-1", model: "us.anthropic.claude-sonnet-4-5-20250929-v1:0" };
     const created = await call("POST", "/api/instances/claude-bedrock", body);
     expect(created.status, created.text).toBe(201);

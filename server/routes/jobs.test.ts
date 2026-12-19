@@ -12,6 +12,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { requiredScope } from "../request-auth.ts";
 import type { Assignment } from "../runtime/types.ts";
 import { Store } from "../store.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { createJobRoutes } from "./jobs.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -59,7 +60,7 @@ async function serve(f: Fixture, recheckMs = 60_000): Promise<string> {
     groupThreadIsWorking: () => false,
     viewerFor: () => ({ kind: "all" }),
     visibleTo: () => ({ thread: (threadId: string) => !f.hidden.has(threadId) }) as VisibleSet,
-    sessions: { isLive: (id: string) => id === "phone" && f.session?.live === true },
+    sessions: { isLive: (id: string) => (id === "phone" ? f.session?.live === true : true) },
     now: () => 5_000,
     recheckMs,
   })];
@@ -68,7 +69,7 @@ async function serve(f: Fixture, recheckMs = 60_000): Promise<string> {
     try {
       const auth: RequestAuth = f.session
         ? { kind: "session", session: { id: "phone" }, via: "bearer", scopes: ["client"] } as unknown as RequestAuth
-        : { kind: "loopback", scopes: ["admin", "client"] } as RequestAuth;
+        : ownerTestSession();
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
