@@ -146,7 +146,7 @@ COPY --from=build --chown=dmzbot:dmzbot /src/dist-native/duckdb/target ./duckdb
 COPY --from=build --chown=dmzbot:dmzbot /src/dist-server ./dist-server
 COPY --from=build --chown=dmzbot:dmzbot /src/dist ./dist
 COPY --from=build --chown=dmzbot:dmzbot /src/skills ./skills
-# `docker compose exec dmz dmzbot pair`: the commands the CLI prints start the same way.
+# `docker compose exec dmz dmzbot doctor`: the commands the CLI prints start the same way.
 RUN printf '#!/bin/sh\nexec node /app/dist-server/dmzbot.js "$@"\n' > /usr/local/bin/dmzbot && chmod 0755 /usr/local/bin/dmzbot
 # DMZ_SERVER_IMAGE=1: this container is a server, never someone's own computer,
 # so the server tries the bots' sandbox at start (server/bot-box/detect.ts).
