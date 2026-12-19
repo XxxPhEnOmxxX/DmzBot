@@ -157,11 +157,11 @@ that use it.
 
 ## The rules the app keeps, whatever the file says
 
-- **Once per person per `id`.** The app remembers a card someone closed or used the way it remembers What's new (`WHATS_NEW_NOTICE`):
+- **Once per person per `id`.** The app remembers a card someone closed or used
   in the browser, in the desktop app's own record for every page its window shows (My Cloud's included), and in the
   workspace's record. On a Team Cloud the workspace record is the whole team's, so there it uses only the first two.
 - **One card on screen, through the notice queue.** A remote card comes after everything else in
-  `src/lib/notices.ts`'s queue that is due: the What's new popup, the product-updates question, bots
+  `src/lib/notices.ts`'s queue that is due: the product-updates question, bots
   in two places, the Cloud trial and account notices, and the built-in partner offers; only the GitHub star comes
   after it. It may also follow the launch's first notice in the same launch, once that notice is closed, after the
   product-updates question, so it reaches people on their next launch rather than some later one. It never replaces a card still on screen, and never goes ahead of a notice someone
@@ -171,7 +171,7 @@ that use it.
   one was shown).
 - **Never** in the launch whose welcome just finished, over DmzBot's first-launch card, during a live call, or while a
   move to My Cloud is under way.
-- **Never on a branded build** (`brandStatus().source === "file"`), any kind, as the What's new popup.
+- **Never on a branded build** (`brandStatus().source === "file"`), any kind.
 - **Sponsor cards** also skip a desktop whose organization's policy limits the AI providers (company models only, or a
   list of allowed engines), and a Team Cloud's members who are not its owner or an admin
   (`SPONSOR_CARDS_FOR_TEAM_MEMBERS` in `src/lib/announcements.ts`, off).

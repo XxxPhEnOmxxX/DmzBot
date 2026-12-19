@@ -1,17 +1,5 @@
 import { hintSeen, hintSeenPatch, type OnboardingStatus } from "@/lib/onboarding";
 
-/** "DmzBot is better with your team": once per person whom What's new has nothing for (a Team Cloud's members), on every
- * surface but a branded build or an organization's desktop. On a Team Cloud its record is each person's (TEAM_PERSONAL_HINTS). */
-export const TEAMS_NOTICE = "teams-2026-11b";
-/** What's new (src/lib/whats-new.ts whatsNewCarousel): each person sees it once, as the launch's notice. A new id shows it
- * once more. Seeing it counts as seeing the earlier ones and the Teams popup. On a Team Cloud its record is each person's. */
-export const WHATS_NEW_NOTICE = "whats-new-2026-12";
-/** The What's new before it, with Apps, Publish, the Cloud and Team. */
-export const PREVIOUS_WHATS_NEW_NOTICE = "whats-new-2026-11c";
-/** The one before that, with the new Cloud, Team and the sponsor's slides. */
-export const OLDER_WHATS_NEW_NOTICE = "whats-new-2026-11b";
-/** The first What's new, with the new Cloud and Team only. */
-export const EARLIER_WHATS_NEW_NOTICE = "whats-new-2026-11";
 export const UPDATES_CONSENT_NOTICE = "updates-consent";
 /** The Simple mode popup, once per browser (simple-mode-prompt.ts keeps whether it was closed). */
 export const SIMPLE_MODE_NOTICE = "simple-mode-prompt";
@@ -19,10 +7,8 @@ export const CLOUD_INTRO = "cloud-trial-intro-v1";
 export const CLOUD_TRIAL_NOTICE = "cloud-trial-notice";
 export const CLOUD_NOTICE = "cloud-notice";
 export const STAR_NOTICE = "github-star-dismissed";
-/** What seeing What's new counts as seen with it: the ones before it and the Teams popup. */
-export const WHATS_NEW_COVERS = [PREVIOUS_WHATS_NEW_NOTICE, OLDER_WHATS_NEW_NOTICE, EARLIER_WHATS_NEW_NOTICE, TEAMS_NOTICE] as const;
 /** The DmzBot Cloud popup (src/lib/cloud-offer-popup.ts): once per desktop, to someone on this computer's page with no Cloud
- * plan, the first time the window is quiet after this update, ahead of What's new and every other offer. Get DmzBot Cloud,
+ * plan, the first time the window is quiet after this update, ahead of every other offer. Get DmzBot Cloud,
  * Not now, the X and Escape count it seen; a new id shows it once more. */
 export const CLOUD_OFFER_NOTICE = "cloud-offer-2026-12";
 /** A card from the project's announcements file (src/lib/announcements.ts keeps which ones each person saw, and allows one a
@@ -35,7 +21,6 @@ export const ANNOUNCEMENT_NOTICE = "announcement";
  * come after it there. The rest wait for later launches, in this order.
  */
 export const NOTICES = [
-  WHATS_NEW_NOTICE,
   SIMPLE_MODE_NOTICE,
   ANNOUNCEMENT_NOTICE,
   STAR_NOTICE,
@@ -107,25 +92,6 @@ export function noticeSeen(record: OnboardingStatus | undefined, id: string): bo
 export function dismissNotice(record: OnboardingStatus | undefined, id: string): { onboarding: { hintsSeen: string[] } } | null {
   store(id, "1");
   return hintSeenPatch(record, id);
-}
-
-/** Someone new to this place (a first run, a teammate's first welcome) has no news to catch up on: What's new and all it
- * covers count as seen in this browser and on this desktop. Returns the ids, for the caller's own save of the record. */
-export function skipWhatsNew(): string[] {
-  const ids = [WHATS_NEW_NOTICE, ...WHATS_NEW_COVERS];
-  const desktop = typeof window === "undefined" || window.ogb?.remoteClient?.active ? undefined : window.ogb?.desktopNotices;
-  for (const id of ids) {
-    store(id, "1");
-    void desktop?.seen(id).catch(() => {});
-  }
-  return ids;
-}
-
-export function dismissNotices(record: OnboardingStatus | undefined, ids: readonly string[]): { onboarding: { hintsSeen: string[] } } | null {
-  const before = record?.hintsSeen ?? [];
-  for (const id of ids) store(id, "1");
-  const added = [...new Set(ids)].filter(id => !before.includes(id));
-  return added.length ? { onboarding: { hintsSeen: [...before, ...added] } } : null;
 }
 
 export function localDay(now: number): string {
