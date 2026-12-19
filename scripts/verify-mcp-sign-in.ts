@@ -10,7 +10,7 @@ import { fixtureApi, mountPreview, type MountedPreview } from "./testing/preview
 import { startFakeOAuth } from "../server/testing/fake-oauth-server.ts";
 import { startFakeHttpMcp } from "../server/testing/fake-http-mcp-server.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer();
 let oauth: Awaited<ReturnType<typeof startFakeOAuth>> | undefined;
 let mcp: Awaited<ReturnType<typeof startFakeHttpMcp>> | undefined;
 let ui: MountedPreview | undefined;

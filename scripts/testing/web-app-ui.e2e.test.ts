@@ -59,7 +59,7 @@ async function connect(url: string) {
   try {
     const tools = await ensureUiBrowser();
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
-    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], undefined, build);
     const { url, dataDir, logPath } = fixture.info;
     const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", url], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
     const profile = join(dataDir, "chrome");

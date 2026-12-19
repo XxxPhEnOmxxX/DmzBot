@@ -6,7 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("a room whose folder was deleted names that folder when work handed there fails, not the bot's settings", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, ["codex"]);
   const { url, dataDir } = session.info;
   const cli = (...args: string[]) => runControlDmz([...args], { env: session.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {

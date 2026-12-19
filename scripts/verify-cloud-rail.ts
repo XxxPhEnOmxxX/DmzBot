@@ -92,7 +92,7 @@ async function openChrome(profile: string) {
   };
 }
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer();
 let ui: MountedPreview | undefined;
 try {
   for (const name of ["Chief of Staff", "Research", "Inbox"]) await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]);

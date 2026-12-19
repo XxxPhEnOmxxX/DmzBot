@@ -8,7 +8,7 @@ import { CHILD_REPORT, LATE_CHILD_REPORT, claudeSubagentReports } from "./testin
 it("publishes only the parent reply when native workers return long and late reports", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-child-chat-")), path = join(scratch, "frames.json");
   writeFileSync(path, JSON.stringify(claudeSubagentReports()));
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_EXTRA_FRAMES: path }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_EXTRA_FRAMES: path }, undefined, undefined, undefined, undefined, []);
   const { url, dataDir } = fixture.info;
   const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const get = async (route: string) => (await fixture.api!("GET", route, undefined, { signal: AbortSignal.timeout(10_000) })).body;

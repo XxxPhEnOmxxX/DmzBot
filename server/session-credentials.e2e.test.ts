@@ -47,7 +47,7 @@ async function fixture(test: (f: any) => Promise<void>) {
     server = spawn(process.execPath, ["--experimental-strip-types",
       fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port), { serverMode: true }),
+      env: verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port)),
       stdio: ["ignore", log, log],
     });
     closeSync(log);

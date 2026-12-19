@@ -30,7 +30,7 @@ describe("skills library routes through an isolated HTTP fixture", () => {
   };
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     botId = (await api("POST", "/api/bots", { name: "Skills fixture" })).body.bot.id;
   });
 

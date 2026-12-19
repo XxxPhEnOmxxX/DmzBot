@@ -28,7 +28,7 @@ afterEach(async () => {
 async function launch(env: NodeJS.ProcessEnv) {
   scratch = mkdtempSync(join(tmpdir(), "dmz-unattended-"));
   const script = join(scratch, "calls.json");
-  fixture = await launchVerificationServer({ ...env, FAKE_CLAUDE_TOOL_CALLS_FILE: script, FAKE_CLAUDE_RELEASE: join(scratch, "release") }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...env, FAKE_CLAUDE_TOOL_CALLS_FILE: script, FAKE_CLAUDE_RELEASE: join(scratch, "release") }, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);

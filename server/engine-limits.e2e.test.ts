@@ -10,7 +10,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 it("a bot's turn reads its accounts' usage limits through its own capability, and nothing else may", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-engine-limits-"));
   const gate = join(folder, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   try {
     const request = (path: string, init: RequestInit = {}) => fixtureFetch(fixture.info.url + path, { ...init, headers: { "content-type": "application/json", ...init.headers } }, fixture.auth!);
     const { bot } = await (await request("/api/bots", { method: "POST", body: JSON.stringify({ name: "Scout" }) })).json() as { bot: { id: string; threadId: string } };

@@ -22,7 +22,7 @@ describe("thread link through an isolated HTTP fixture", () => {
     .find((bot: any) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId);
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_REPLIES: JSON.stringify(["Opened https://github.com/o/r/pull/12 for review."]) }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_REPLIES: JSON.stringify(["Opened https://github.com/o/r/pull/12 for review."]) }, undefined, undefined, undefined, undefined, []);
   });
   afterAll(async () => {
     if (!fixture) return;

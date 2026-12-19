@@ -63,7 +63,7 @@ it("on a server, keeps the selected API model for direct, group and scheduled Bo
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture failed to bind");
   const origin = `http://127.0.0.1:${address.port}`;
-  const fixture = await launchVerificationServer({ ...process.env, DMZ_AGENTS_TOOL_BRIDGE: "0" }, undefined, undefined, undefined, undefined, [], origin, undefined, undefined, { serverMode: true }).catch(async error => {
+  const fixture = await launchVerificationServer({ ...process.env, DMZ_AGENTS_TOOL_BRIDGE: "0" }, undefined, undefined, undefined, undefined, [], origin).catch(async error => {
     upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve())); throw error;
   });
   const api = async (method: string, path: string, body?: unknown) => {

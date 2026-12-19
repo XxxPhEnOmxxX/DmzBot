@@ -205,7 +205,7 @@ beforeAll(async () => {
   child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
     cwd: ROOT,
     env: {
-      ...verificationServerEnvironment(process.env, data, port, { serverMode: true }),
+      ...verificationServerEnvironment(process.env, data, port),
       DMZ_STATIC_DIR: staticDir,
     },
     stdio: ["ignore", "pipe", "pipe"],

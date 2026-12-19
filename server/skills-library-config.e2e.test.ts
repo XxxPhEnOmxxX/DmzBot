@@ -4,7 +4,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 describe("skills library config visibility", () => {
   it("returns the saved opt-in flag to the actual settings client", async () => {
-    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     const api = async (method: string, body?: unknown) => {
       const response = await fixtureFetch(`${fixture.info.url}/api/config`, {
         method,

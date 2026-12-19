@@ -14,7 +14,7 @@ it("names a successful fixture conversation from the request and first visible r
     { say: "I found a mismatch in the payroll schema." },
     { say: "The export is ready." },
   ] }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_FILE: title, FAKE_CLAUDE_TEXT_DUMP: dump, FAKE_STREAM_SCRIPT: script, FAKE_STREAM_CADENCE: "100:1" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_FILE: title, FAKE_CLAUDE_TEXT_DUMP: dump, FAKE_STREAM_SCRIPT: script, FAKE_STREAM_CADENCE: "100:1" }, undefined, undefined, undefined, undefined, []);
   const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   try {
     const { bot } = await control("new-bot", "--name", "Title fixture");
@@ -42,7 +42,7 @@ it("titles a failed turn from the request without its interim progress", async (
   const title = join(dir, "title.txt"), dump = join(dir, "title-dump.json"), script = join(dir, "stream.json");
   writeFileSync(title, "Payroll export");
   writeFileSync(script, JSON.stringify({ "Fix payroll export": [{ say: "Inspecting the ledger." }, { fail: "Fixture terminal failure" }] }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_FILE: title, FAKE_CLAUDE_TEXT_DUMP: dump, FAKE_STREAM_SCRIPT: script, FAKE_STREAM_CADENCE: "100:1" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_FILE: title, FAKE_CLAUDE_TEXT_DUMP: dump, FAKE_STREAM_SCRIPT: script, FAKE_STREAM_CADENCE: "100:1" }, undefined, undefined, undefined, undefined, []);
   const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   try {
     const { bot } = await control("new-bot", "--name", "Title fixture");

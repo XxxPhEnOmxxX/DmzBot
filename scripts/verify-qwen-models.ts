@@ -7,7 +7,7 @@ import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { readQwenModelCatalog } from "../server/drivers/acp/qwen.ts";
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer();
 const { url, dataDir } = fixture.info;
 const control = (args: string[]) => runControlDmz([...args, "--url", url], { env: fixture.auth!.env });
 const evidence: unknown[] = [];

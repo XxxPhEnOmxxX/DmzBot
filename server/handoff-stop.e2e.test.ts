@@ -11,7 +11,7 @@ const SETTLED = "Your downstream room requests have settled.";
 const LINE = "JOB: find out where my mail lives";
 
 it("stops one hand-off and leaves the next request in that teammate's thread going", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const send = async (path: string, options: RequestInit = {}): Promise<any> => {
     const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
     if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });

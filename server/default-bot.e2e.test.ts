@@ -32,7 +32,7 @@ async function callTool(server: McpServer, name: string, args: unknown): Promise
 }
 
 it("makes DmzBot a new install's first bot, never deleted, hidden by its switch, with a Chief's tools after the Chief moves on", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) }, fixture.auth!);
@@ -101,7 +101,7 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
 // Server mode: the feed is each person's own, so there is no "workspace shared by sign-in members" refusal to prove (the
 // local mode's, ADR 0011 §2); whose notifications the tools read and mark is in identity/own-dmzbot-notifications.e2e.test.ts.
 it("lets DmzBot read the unread notifications and mark finished work read, and gives no other bot the tools", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
   const api = async (path: string) => (await (await fixtureFetch(`${fixture.info.url}${path}`, {}, fixture.auth!)).json()) as any;
   const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const launch = async (botId: string) => {

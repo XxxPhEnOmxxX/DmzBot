@@ -26,7 +26,7 @@ function client(fixture: Awaited<ReturnType<typeof launchVerificationServer>>) {
 }
 
 it("in the bot's own chat, a line typed while its ask_user card waits answers the card with exactly those words, and a retry changes nothing", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const { dataDir } = fixture.info;
   const { api, messages, openCard, control } = client(fixture);
   try {
@@ -70,7 +70,7 @@ it("in the bot's own chat, a line typed while its ask_user card waits answers th
 it("in the bot's own chat, a line typed while Claude's own question of several parts waits leaves the card open, and is steered into the turn", async () => {
   const logs = mkdtempSync(join(tmpdir(), "typed-line-"));
   const steerLog = join(logs, "steered.jsonl");
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_STEER_LOG: steerLog }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_STEER_LOG: steerLog });
   const { api, messages, openCard, control } = client(fixture);
   let socket: Socket | undefined;
   try {

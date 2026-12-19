@@ -15,7 +15,7 @@ describe("creating a chat without selecting it", () => {
   };
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   }, 90_000);
 
   afterAll(async () => {

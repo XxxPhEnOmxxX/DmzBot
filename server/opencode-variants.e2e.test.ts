@@ -50,7 +50,7 @@ test("persists per-conversation OpenCode efforts and sends them through ACP afte
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("Fixture provider address missing");
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env).catch(async (error) => {
     upstream.closeAllConnections();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
     throw error;

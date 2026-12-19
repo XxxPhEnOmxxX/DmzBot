@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 
-const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["kimi"], undefined, undefined, undefined, { serverMode: true });
+const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["kimi"]);
 const { url, dataDir } = fixture.info;
 const control = (args: string[]) => runControlDmz([...args, "--url", url], { env: fixture.auth!.env }) as Promise<any>;
 const subscription = "kimi-code/kimi-for-coding";

@@ -24,7 +24,7 @@ const clickByText = (selector: string, text: string) =>
   const { chrome } = await ensureUiBrowser();
   if (chrome && !process.env.DMZ_CDP_CHROME) process.env.DMZ_CDP_CHROME = chrome;
   const { openHeadlessChrome } = await import("./headless-chrome.ts");
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const profile = mkdtempSync(join(tmpdir(), "dmz-new-group-chrome-"));
   let preview: MountedPreview | undefined, page: HeadlessPage | undefined;
   try {

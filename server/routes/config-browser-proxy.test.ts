@@ -33,7 +33,7 @@ describe("Team Cloud browser proxy configuration", () => {
 
 describe("local desktop browser proxy configuration", () => {
   it("saves a socks5 address, reports that it is saved, and does not echo the address", async () => {
-    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+    const fixture = await launchVerificationServer(process.env);
     const api = async (method: "GET" | "PATCH", body?: unknown) => {
       const response = await fixtureFetch(`${fixture.info.url}/api/config`, {
         method,

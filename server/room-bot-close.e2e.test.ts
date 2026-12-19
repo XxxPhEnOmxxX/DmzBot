@@ -26,7 +26,7 @@ const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer
 };
 
 it("closes its room thread with its final reply, and a person's next line opens it again", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => cliAs(session, args);
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${session.info.url}${path}`, {

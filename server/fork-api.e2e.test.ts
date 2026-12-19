@@ -7,7 +7,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 it("forks bot and room conversations through the public API and keeps a fork after source deletion", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer(process.env);
   const dump = join(fixture.info.dataDir, "fake-claude-dump.json");
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {

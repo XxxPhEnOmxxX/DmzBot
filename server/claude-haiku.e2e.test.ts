@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 
 it("offers Haiku 5.5 and sends a saved selection to the Claude CLI", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.296" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.296" }, undefined, undefined, undefined, undefined, []);
   const selection = { instanceId: "claude", model: "claude-haiku-5-5" };
   const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   try {

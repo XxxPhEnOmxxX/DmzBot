@@ -22,7 +22,7 @@ async function api(method: string, path: string, body?: unknown, headers: Record
 }
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key });
   expect(await runControlDmz(["doctor"], { env: fixture.auth!.env })).toMatchObject({ ok: true });
   const { bot } = await api("POST", "/api/bots", { name: "Histogram grouping" });
   botId = bot.id;

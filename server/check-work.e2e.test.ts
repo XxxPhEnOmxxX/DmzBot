@@ -7,7 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 // fix in the same conversation, and the conversation ends on the fixed answer and one line saying it was checked.
 
 it("checks a finished answer with the named bot, has the issues fixed, and ends on the fixed answer with one checked line; off, nothing changes", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, []);
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = async (path: string, body?: unknown, method = "POST") => {
     const answer = await session.api!(body === undefined ? "GET" : method, path, body);

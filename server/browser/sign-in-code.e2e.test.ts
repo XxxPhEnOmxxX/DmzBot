@@ -60,7 +60,7 @@ suite("a sign-in with an emailed code, on real Chrome in server mode", () => {
       sent.push(Object.fromEntries(url.searchParams));
       return { status: 303, body: "", headers: { location: `${origin()}/${url.searchParams.get("code") === CODE ? "account" : "verify"}` } };
     });
-    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true });
     expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
     expect((await api("POST", "/api/agent-addresses", { use: "browser", address: origin() })).status).toBe(200);
   }, 600_000);

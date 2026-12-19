@@ -51,7 +51,7 @@ const chipText = (message: any): string => [message.tool?.name, message.tool?.ou
 
 async function scenario(test: (f: any) => Promise<void>) {
   const parentEnv: NodeJS.ProcessEnv = { ...process.env };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, []);
   const url = session.info.url;
   const dataDir = session.info.dataDir;
   let server: ChildProcess = session.child;
@@ -111,7 +111,7 @@ async function scenario(test: (f: any) => Promise<void>) {
     const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const restart = async (signal: NodeJS.Signals) => {
       await waitForExit(server, { signal });
-      const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
+      const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
       const log = openSync(session.info.logPath, "a", 0o600);
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
       restarted = true;

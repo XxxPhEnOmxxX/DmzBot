@@ -23,7 +23,7 @@ it("reviews a conversation in the background once its tool steps reach the thres
       { name: "Read", input: { file_path: "notes/status.md" }, ok: true, output: "notes" },
       { name: "Grep", input: { pattern: "done" }, ok: true, output: "3 matches" },
     ]),
-  }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  }, undefined, undefined, undefined, undefined, []);
   const { url } = fixture.info;
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
     const response = await fixtureFetch(url + path, {
@@ -75,7 +75,7 @@ it("reviews a Codex bot's conversation through Codex's own background call", asy
   writeFileSync(routes, JSON.stringify({
     [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }], note: "one lesson" }),
   }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes, FAKE_CODEX_TEXT_LOG: textLog }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes, FAKE_CODEX_TEXT_LOG: textLog }, undefined, undefined, undefined, undefined, ["codex"]);
   const { url } = fixture.info;
   const api = async <T = any>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
     const response = await fixtureFetch(url + path, {

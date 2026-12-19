@@ -149,7 +149,7 @@ const cardCorners = (card: Box): Array<[string, Box]> => [
 ];
 const FRAME_COLOURS: Array<[string, string]> = [["today's frame grey", "&framecolor=today"], ["derived from the app's colour", ""], ["the app's own colour", "&framecolor=app"]];
 
-const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+const fixture = await launchVerificationServer();
 let ui: MountedPreview | undefined;
 try {
   for (const name of ["Chief of Staff", "Research", "Inbox"]) await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]);

@@ -21,7 +21,7 @@ async function withFixture(mode: string, run: (helpers: {
   dataDir: string;
   evidence: unknown[];
 }) => Promise<void>) {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   try {
     await run({

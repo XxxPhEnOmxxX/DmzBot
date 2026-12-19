@@ -7,7 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../../scripts/control-d
 const PARTS = ["Acme", "Globex", "Initech"];
 
 it("previews, runs only on Run, and writes one merged result", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   /** As the fixture's owner through the proxy: the server takes nobody's request. */
   const api = async (path: string, body?: unknown, method = "POST"): Promise<any> => {

@@ -51,7 +51,7 @@ type Responder = { kind: "member"; botId: string } | { kind: "mentions" } | { ki
 
 async function scenario(test: (f: any) => Promise<void>, options: { fake?: Record<string, string>; scripted?: boolean } = {}) {
   const parentEnv: NodeJS.ProcessEnv = { ...process.env, ...options.fake };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: options.scripted !== false }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: options.scripted !== false });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
   let server: ChildProcess = session.child;
@@ -60,7 +60,7 @@ async function scenario(test: (f: any) => Promise<void>, options: { fake?: Recor
   const restart = async (signal: NodeJS.Signals, extraEnv: Record<string, string> = {}, before?: () => void) => {
     await waitForExit(server, { signal });
     before?.();
-    const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true }), ...extraEnv };
+    const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port)), ...extraEnv };
     const log = openSync(session.info.logPath, "a", 0o600);
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     restarted = true;
@@ -286,7 +286,7 @@ it("R4 Stop in the room cancels the parked root and stops the card; providing af
   expect((await f.bots()).find((candidate: any) => candidate.id === f.clive.id).busy).toBe(false);
 }), hostTimeout(60_000));
 
-// serverMode: false. R5 is the computer's own seat, under a desktop parent: step 4 of the removal plan takes it.
+// o modo local. R5 is the computer's own seat, under a desktop parent: step 4 of the removal plan takes it.
 // The host desktop fallback exists on macOS and Windows only.
 it("R6 reruns a member's cut turn once after a restart, in place, with the restart note and the member's resuming chip", () => scenario(async (f) => {
   const room = await f.room("Engineering", [f.clive.id], { kind: "member", botId: f.clive.id });

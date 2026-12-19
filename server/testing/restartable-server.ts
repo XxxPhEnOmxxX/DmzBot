@@ -22,17 +22,17 @@ export interface RestartableServer {
   planPath: string;
   /** The webhook receiver's base URL. */
   hooksUrl: string;
-  /** Server mode only: the owner, seeded at the first start; identity.db keeps them across restarts. */
-  auth?: FixtureOwner["auth"];
-  /** Server mode only: a request through the reverse proxy, as the owner unless `as` names someone else. */
-  api?: FixtureOwner["api"];
+  /** The owner, seeded at the first start; identity.db keeps them across restarts. */
+  auth: FixtureOwner["auth"];
+  /** A request through the reverse proxy, as the owner unless `as` names someone else. */
+  api: FixtureOwner["api"];
   stop(): Promise<void>;
   start(): Promise<void>;
   /** Stop and delete the temporary home. */
   close(): Promise<void>;
 }
 
-export async function launchRestartableServer(options: { scripted?: boolean; dataDirRoot?: string; serverMode?: boolean } = {}): Promise<RestartableServer> {
+export async function launchRestartableServer(options: { scripted?: boolean; dataDirRoot?: string } = {}): Promise<RestartableServer> {
   const port = await freePortBlock([0, 1]);
   // Native browser daemons use UNIX sockets, and a macOS temp home can exceed their path limit.
   const dataDir = mkdtempSync(join(options.dataDirRoot ?? tmpdir(), "dmz-restartable-"));
@@ -51,7 +51,7 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
   let child: ChildProcess | undefined;
 
   const start = async () => {
-    const env = verificationServerEnvironment(process.env, dataDir, port, { serverMode: options.serverMode !== false });
+    const env = verificationServerEnvironment(process.env, dataDir, port);
     const log = openSync(logPath, "a", 0o600);
     child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     closeSync(log);
@@ -71,9 +71,9 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
     child = undefined;
   };
   await start();
-  let owner: FixtureOwner | undefined;
+  let owner: FixtureOwner;
   try {
-    if (options.serverMode !== false) owner = seedOwner(dataDir, url);
+    owner = seedOwner(dataDir, url);
   } catch (error) {
     await stop();
     await removeTempDir(dataDir);

@@ -9,7 +9,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 const SETTLED = "Your downstream room requests have settled.";
 
 it("opens threads on a bot only for a person's own request, never from a hand-off or a job it opened itself", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, []);
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = async (path: string): Promise<any> => (await session.api!("GET", path)).body;
   try {

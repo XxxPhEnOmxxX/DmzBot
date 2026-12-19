@@ -12,7 +12,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 // deleted bot's automations go with it and never run; automations whose bot is already gone are removed at the next
 // start.
 it("turns schedules and webhooks back on, removes a deleted bot's automations, and clears orphans at start", async () => {
-  const server = await launchRestartableServer({ serverMode: true });
+  const server = await launchRestartableServer();
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fixtureFetch(`${server.url}${path}`, {
       method, headers: { "content-type": "application/json" },

@@ -35,7 +35,7 @@ const dueSoon = async (bot: FixtureBot, name: string, inMs: number) =>
 const runsOf = async (routineIds: string[]) => ((await ok("GET", "/api/routines")).runs as Array<{ routineId: string; status: string; error?: string }>)
   .filter((run) => routineIds.includes(run.routineId));
 
-beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_PROMPTS: promptLog }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }); }, 120_000);
+beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_PROMPTS: promptLog }, undefined, undefined, undefined, undefined, []); }, 120_000);
 afterAll(async () => { await fixture?.close(); await removeTempDir(logDir); });
 
 it("pausing every bot stops what the routines spend, each due run leaving its row, and resuming brings them back", async () => {
