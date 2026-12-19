@@ -2,6 +2,8 @@
 // both ways of connecting end to end, the bot's turn gets the postiz tools and calls one, the token and the key reach
 // Postiz and nothing else (no answer, transcript, prompt, log or data file), a refused key or address is said plainly,
 // a revoked credential shows as such, and disconnecting takes the tools away.
+// In server mode, as the seeded owner: the two stand-ins sit on loopback, which server mode never reaches unless an
+// administrator released the exact address for the Apps card, so the fixture's config releases exactly those two (ADR 0012).
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -10,6 +12,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { CONFIG_BACKUP_PREFIX } from "./config-backup.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
+import { FIXTURE_PUBLIC_URL, fixtureFetch } from "./testing/fixture-fetch.ts";
 import { filesHolding as filesUnderHolding } from "./testing/file-scan.ts";
 
 type Dump = { prompt?: string; systemPrompt: string | null; mcpConfig: { mcpServers: Record<string, { url?: string; alwaysLoad?: boolean }> } };
@@ -21,15 +24,11 @@ let scratch: string;
 const answers: string[] = [];
 
 const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { "content-type": "application/json" }, redirect: "manual",
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(40_000),
-  });
-  const text = await response.text();
-  answers.push(text);
-  return { status: response.status, body: text ? JSON.parse(text) : null };
+  const answer = await fixture.api!(method, path, body, { signal: AbortSignal.timeout(40_000) });
+  answers.push(typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body));
+  return { status: answer.status, body: answer.body as any };
 };
-const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
 const toolCalls = () => join(scratch, "tool-calls.json");
 const newBot = async (name: string): Promise<{ id: string; threadId: string }> => {
   const created = await api("POST", "/api/bots", { name });
@@ -64,7 +63,10 @@ beforeAll(async () => {
   own = await startFakePostiz();
   scratch = mkdtempSync(join(tmpdir(), "dmz-postiz-e2e-"));
   writeFileSync(join(scratch, "tool-calls.json"), "[]");
-  fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url, FAKE_CLAUDE_TOOL_CALLS_FILE: join(scratch, "tool-calls.json") });
+  const released = (url: string) => ({ use: "apps", scheme: "http", host: "127.0.0.1", port: Number(new URL(url).port), addresses: ["127.0.0.1"] });
+  fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url, FAKE_CLAUDE_TOOL_CALLS_FILE: join(scratch, "tool-calls.json") },
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    (config) => { config.internalAddresses = [released(cloud.url), released(own.url)]; });
 }, 60_000);
 
 afterAll(async () => {
@@ -75,7 +77,7 @@ afterAll(async () => {
 });
 
 it("signs in with Postiz Cloud, gives the bot the postiz tools behind a hidden token, and Disconnect takes them away", async () => {
-  expect((await api("GET", "/api/postiz")).body).toMatchObject({ state: "not-connected", how: null, host: new URL(cloud.url).host, selfHosted: false, keySaved: false, team: false });
+  expect((await api("GET", "/api/postiz")).body).toMatchObject({ state: "not-connected", how: null, host: new URL(cloud.url).host, selfHosted: false, keySaved: false, team: true });
   expect((await api("POST", "/api/postiz/sign-in")).body).toMatchObject({ state: "not-connected", how: "sign-in" });
   const signInUrl = `${cloud.url}/mcp-oauth-dynamic`;
   expect((await api("GET", "/api/mcp/servers")).body.servers).toEqual([expect.objectContaining({ name: "postiz", url: signInUrl, enabled: false, headerKeys: [] })]);
@@ -87,8 +89,10 @@ it("signs in with Postiz Cloud, gives the bot the postiz tools behind a hidden t
   expect(cloud.counts.register).toBe(1);
   // The person approves on Postiz's page; Postiz sends the browser back to this computer's sign-in listener.
   const back = (await fetch(authorize, { redirect: "manual" })).headers.get("location")!;
-  expect(new URL(back).hostname).toBe("127.0.0.1");
-  expect(await (await fetch(back)).text()).toContain("Signed in");
+  // In server mode the browser comes back to the server's public address, through the reverse proxy, as the person.
+  const returned = new URL(back);
+  expect(returned.origin).toBe(FIXTURE_PUBLIC_URL);
+  expect(await (await fixtureFetch(fixture.info.url + returned.pathname + returned.search, {}, { cookie: fixture.auth!.cookie })).text()).toContain("Signed in");
   await expect.poll(async () => (await api("GET", `/api/mcp/servers/postiz/sign-in/${started.flowId}`)).body.auth?.phase).toBe("succeeded");
   const tested = (await api("POST", "/api/mcp/servers/postiz/test")).body;
   expect(tested).toMatchObject({ ok: true });

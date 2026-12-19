@@ -3,6 +3,7 @@
 import { copyFileSync, mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { fixtureApi } from "./testing/preview-fixture.ts";
 
 const cli = process.env.DMZ_VERIFY_CODEX_CLI;
@@ -14,8 +15,8 @@ const models = (process.env.DMZ_VERIFY_MODELS ?? "gpt-5.6-luna").split(",").map(
 if (!models.length) throw new Error("Choose at least one acceptance model.");
 if (!cli || !auth || !binaryPath || !executablePath || !output) throw new Error("Set explicit CLI, sign-in, browser binaries and output directory. Uses real model quota.");
 mkdirSync(output, { recursive: true });
-const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath, executablePath }, undefined, ["codex"]);
-const api = fixtureApi(fixture.info.url);
+const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath, executablePath }, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+const api = fixtureApi(fixture);
 const report: any = { fixture: fixture.info, cases: [] };
 const save = () => writeFileSync(join(output, "acceptance.json"), JSON.stringify(report, null, 2));
 console.log(JSON.stringify({ fixture: fixture.info, output: resolve(output) }));
@@ -29,7 +30,7 @@ async function observe(botId: string, prefix: string) {
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 15_000);
   try {
-    const response = await fetch(`${fixture.info.url}/api/bots/${botId}/browser/live`, { signal: abort.signal });
+    const response = await fixtureFetch(`${fixture.info.url}/api/bots/${botId}/browser/live`, { signal: abort.signal }, fixture.auth!);
     if (!response.ok || !response.body) throw new Error(`Browser observation HTTP ${response.status}`);
     const reader = response.body.getReader();
     let buffer = "";
@@ -81,10 +82,10 @@ try {
       const entry: any = { model, botId: bot.id, prompt };
       report.cases.push(entry); save();
       console.log(JSON.stringify({ model, prompt }));
-      entry.sent = await runControlDmz(["send", "--bot", bot.id, "--text", prompt, "--url", fixture.info.url]);
+      entry.sent = await runControlDmz(["send", "--bot", bot.id, "--text", prompt, "--url", fixture.info.url], { env: fixture.auth!.env });
       const deadline = Date.now() + 300_000;
       do {
-        entry.wait = await runControlDmz(["wait", "--bot", bot.id, "--timeout", "30", "--url", fixture.info.url]);
+        entry.wait = await runControlDmz(["wait", "--bot", bot.id, "--timeout", "30", "--url", fixture.info.url], { env: fixture.auth!.env });
         save();
         if (entry.wait?.status === "needs-user") {
           const threadId = entry.wait.taskId;
@@ -103,7 +104,7 @@ try {
         }
         if (["settled", "failed", "needs-user", "stalled"].includes(entry.wait?.status)) break;
       } while (Date.now() < deadline);
-      entry.messages = await runControlDmz(["messages", "--bot", bot.id, "--limit", "15", "--url", fixture.info.url]);
+      entry.messages = await runControlDmz(["messages", "--bot", bot.id, "--limit", "15", "--url", fixture.info.url], { env: fixture.auth!.env });
       entry.browser = await observe(bot.id, `${model}-${index}`);
       const tabs = entry.browser.observations.filter((item: any) => item.kind === "tabs").at(-1)?.tabs ?? [];
       entry.verified = entry.wait?.status === "settled" && tabs.some((tab: any) => tab.active && (index === 0

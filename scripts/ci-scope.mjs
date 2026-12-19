@@ -49,6 +49,8 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/places.test.ts",
+  "server/app-settings/server-profile.e2e.test.ts",
+  "server/app-settings/server-secret.e2e.test.ts",
   "server/bot-box/test-box-hook.test.ts",
   "server/browser/chrome/host-setup.test.ts",
   "server/built-in-instances.test.ts",
@@ -64,6 +66,11 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/forgotten-per-person.e2e.test.ts",
   "server/memory-history.e2e.test.ts",
   "server/identity/automation-chat.e2e.test.ts",
+  "server/identity/admin-activity-who.e2e.test.ts",
+  "server/identity/event-socket.e2e.test.ts",
+  "server/identity/thread-targets.e2e.test.ts",
+  "server/identity/visibility-rooms.e2e.test.ts",
+  "server/identity/deleted-bot-audit.e2e.test.ts",
   "server/identity/boot-schedules.e2e.test.ts",
   "server/identity/automation-others-list.e2e.test.ts",
   "server/identity/automation-others-notices.e2e.test.ts",
@@ -127,6 +134,10 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/task-timeline.test.ts",
   "server/thread-notes-person.e2e.test.ts",
   "server/thread-page-frames.e2e.test.ts",
+  "server/email-card.e2e.test.ts",
+  "server/identity/chief-other-persons-bot.e2e.test.ts",
+  "server/identity/server-mode.e2e.test.ts",
+  "server/mcp-sign-in-card.e2e.test.ts",
 ];
 
 /** The vitest files a pull request runs on Linux when it runs no full Linux
@@ -280,10 +291,20 @@ export const QUEUED_SCOPE = { areas: ["tested in the merge queue"], checks: [] }
 export const JOB_TESTS = {
   "ui-smoke": [
     "scripts/testing/control-dmz-ui.e2e.test.ts", "scripts/testing/bot-tools-ui.e2e.test.ts", "scripts/testing/thinking-timer-ui.e2e.test.ts",
-    "scripts/testing/team-share-ui.e2e.test.ts", "scripts/testing/org-library-ui.e2e.test.ts", "scripts/testing/browser-evidence.e2e.test.ts",
+    "scripts/testing/team-share-ui.e2e.test.ts", "scripts/testing/browser-evidence.e2e.test.ts",
     "scripts/testing/browser-fill.e2e.test.ts", "scripts/testing/browser-input.e2e.test.ts", "scripts/testing/rich-table-composer-ui.e2e.test.ts",
     "scripts/testing/computer-panel-focus-ui.e2e.test.ts", "scripts/testing/mobile-code-blocks-ui.e2e.test.ts",
     "scripts/testing/inline-page-height-ui.e2e.test.ts", "scripts/testing/room-pages-ui.e2e.test.ts", "scripts/testing/room-feed-ui.e2e.test.ts",
+    "scripts/testing/automations-journey.ui.e2e.test.ts", "scripts/testing/bot-draft-visibility-ui.e2e.test.ts", "scripts/testing/browser-script.e2e.test.ts",
+    "scripts/testing/cline-ui.e2e.test.ts", "scripts/testing/cloud-preview.e2e.test.ts", "scripts/testing/cron-routines-ui.e2e.test.ts",
+    "scripts/testing/dictation.e2e.test.ts", "scripts/testing/direct-coordination-ui.e2e.test.ts", 
+    "scripts/testing/new-group-chat-ui.e2e.test.ts", "scripts/testing/page-point-highlight-ui.e2e.test.ts", "scripts/testing/published-apps-ui.e2e.test.ts",
+    "scripts/testing/reply-focus-ui.e2e.test.ts", "scripts/testing/routine-run-feedback-ui.e2e.test.ts", "scripts/testing/slack-management-ui.e2e.test.ts",
+    "scripts/testing/team-access-ui.e2e.test.ts", "scripts/testing/team-canvas-ui.e2e.test.ts", "scripts/testing/team-computers-ui.e2e.test.ts",
+    "scripts/testing/team-lifecycle-ui.e2e.test.ts", "scripts/testing/team-map-computers-ui.e2e.test.ts", "scripts/testing/team-map-everyone-ui.e2e.test.ts",
+    "scripts/testing/team-template-ui.e2e.test.ts", "scripts/testing/tool-selection-ui.e2e.test.ts", "scripts/testing/trust-controls-ui.e2e.test.ts",
+    "scripts/testing/usage-details-ui.e2e.test.ts", "scripts/testing/web-app-ui.e2e.test.ts", 
+    "server/browser/saved-login.e2e.test.ts", "server/browser/sign-in-code.e2e.test.ts",
   ],
   "browser-identity": ["scripts/testing/browser-identity.e2e.test.ts", "scripts/testing/browser-passkey.e2e.test.ts"],
   "browser-driver": [

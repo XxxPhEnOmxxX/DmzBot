@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launchVerificationServer, type VerificationServer } from "./control-dmz.ts";
-import { fixtureApi, mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
+import { mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 
 const OWN_KEY = "treg_verify_fixture_key";
 
@@ -31,7 +31,7 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 const opened: Array<{ fixture: VerificationServer; ui: MountedPreview }> = [];
 
 async function open() {
-  const fixture = await launchVerificationServer({ ...process.env, DMZ_TREG_URL: stub.url });
+  const fixture = await launchVerificationServer({ ...process.env, DMZ_TREG_URL: stub.url }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const ui = await mountPreview(fixture, {
     entry: "/scripts/testing/whop-preview.tsx", route: "/__x.html", title: "Isolated X card",
     extraRoutes: [
@@ -45,15 +45,11 @@ async function open() {
     ],
   });
   opened.push({ fixture, ui });
-  const pairing = await fixtureApi(fixture.info.url)("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
   const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error: Error) => errors.push(error.message));
   await page.goto(ui.previewUrl);
-  assert.equal(await page.evaluate(async (code: string) => (await fetch("/api/auth/pair", { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code, cookie: true, label: "X card fixture" }) })).status, pairing.code), 200);
-  await page.reload();
   const card = page.locator('[data-app-tile="x"]');
   await card.waitFor();
   return { page, card, errors };

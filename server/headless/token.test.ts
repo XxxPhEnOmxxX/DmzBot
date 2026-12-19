@@ -7,19 +7,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { SessionRegistry } from "../sessions.ts";
-import { pairingRequest } from "../pairing-request.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import type { HeadlessIo } from "./output.ts";
 import { runHeadless } from "./main.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-token-"));
+const DAY = 24 * 3_600_000;
+const MAX_TERM = 365 * DAY;
+
+/** What the stand-in server keeps for each session it opened. */
+interface Opened { id: string; label: string; scopes: string[]; token?: true; secret: string; createdAt: number; lastSeenAt: number; expiresAt: number }
+
 let server: Server;
 let origin: string;
-let registry: SessionRegistry;
+/** The sessions the stand-in has open. No DmzBot server serves this protocol any more (`/api/auth/pairing` and `/api/auth/pair`
+ * are off in server mode); this stands in for the server the CLI still speaks to until its own rewrite. */
+let opened: Opened[];
+let codes: Map<string, { label: string; scopes: string[]; tokenTtlMs?: number }>;
 /** A server from before access tokens: it ignores tokenTtlMs. */
 let oldServer = false;
-const DAY = 24 * 3_600_000;
+let counter = 0;
+const publicOf = ({ secret: _secret, ...session }: Opened) => session;
 
 beforeAll(async () => {
   server = createServer(async (req, res) => {
@@ -28,18 +36,32 @@ beforeAll(async () => {
     const body = raw ? JSON.parse(raw) : undefined;
     const send = (status: number, payload: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
     if (req.method === "POST" && req.url === "/api/auth/pairing") {
-      const request = pairingRequest(body);
-      if ("error" in request) return send(400, request);
-      const { tokenTtlMs: _ignored, ...plain } = request;
-      return send(200, registry.openPairing(oldServer ? plain : request));
+      const ttl = oldServer ? undefined : body.tokenTtlMs;
+      if (ttl !== undefined && (!Number.isInteger(ttl) || ttl < 60_000 || ttl > MAX_TERM)) {
+        return send(400, { error: `a token lasts from one minute to ${MAX_TERM / DAY} days on this server (DMZ_SESSION_MAX_DAYS)` });
+      }
+      const code = `code-${++counter}`;
+      codes.set(code, { label: body.label, scopes: body.scopes, ...(ttl !== undefined ? { tokenTtlMs: ttl } : {}) });
+      return send(200, { code });
     }
     if (req.method === "POST" && req.url === "/api/auth/pair") {
-      const paired = registry.exchange({ code: body.code, label: body.label ?? "", source: "test" });
-      return paired.ok ? send(200, paired) : send(paired.status, { error: paired.error });
+      const pending = codes.get(body.code);
+      if (!pending) return send(401, { error: "unknown code" });
+      codes.delete(body.code);
+      const now = Date.now();
+      const session: Opened = { id: `s-${++counter}`, label: body.label ?? pending.label, scopes: pending.scopes, secret: `dmz_sess_${counter}`, createdAt: now, lastSeenAt: now,
+        expiresAt: now + (pending.tokenTtlMs ?? 30 * DAY), ...(pending.tokenTtlMs !== undefined ? { token: true as const } : {}) };
+      opened.push(session);
+      return send(200, { ok: true, token: session.secret, session: publicOf(session) });
     }
-    if (req.method === "GET" && req.url === "/api/auth/sessions") return send(200, { sessions: registry.list() });
+    if (req.method === "GET" && req.url === "/api/auth/sessions") return send(200, { sessions: opened.map(publicOf) });
     const revoking = /^\/api\/auth\/sessions\/([\w-]+)$/.exec(req.url ?? "");
-    if (req.method === "DELETE" && revoking) return registry.revoke(revoking[1]!) ? send(200, { ok: true }) : send(404, { error: "no such session" });
+    if (req.method === "DELETE" && revoking) {
+      const at = opened.findIndex((session) => session.id === revoking[1]);
+      if (at < 0) return send(404, { error: "no such session" });
+      opened.splice(at, 1);
+      return send(200, { ok: true });
+    }
     send(404, { error: "no route" });
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
@@ -47,7 +69,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   oldServer = false;
-  registry = new SessionRegistry({ file: join(mkdtempSync(join(dir, "data-")), "sessions.json") });
+  opened = [];
+  codes = new Map();
 });
 afterAll(async () => {
   await new Promise((done) => server.close(done));
@@ -74,12 +97,12 @@ describe("token", () => {
     const result = JSON.parse(made.out[0]!);
     expect(result).toMatchObject({ ok: true, tokenFile: file, token: { name: "Nightly CI", scope: "client" } });
     expect(result.token.expiresAt - Date.now()).toBeGreaterThan(90 * DAY - 60_000);
-    expect(registry.authenticate(token)).toMatchObject({ scopes: ["client"], token: true });
+    expect(opened.find((session) => session.secret === token)).toMatchObject({ scopes: ["client"], token: true });
   });
 
   it("lists tokens only, and revokes one by id but never a device's session", async () => {
-    const device = registry.exchange({ code: registry.openPairing({ label: "Phone" }).code, label: "", source: "x" });
-    if (!device.ok) throw new Error(device.error);
+    const device = { session: { id: "device-1" } };
+    opened.push({ id: device.session.id, label: "Phone", scopes: ["admin", "client"], secret: "device-secret", createdAt: Date.now(), lastSeenAt: Date.now(), expiresAt: Date.now() + DAY });
     expect((await run(["token", "create", "Deploys", "--scope", "admin", "--out", join(dir, "deploy-token")])).code).toBe(0);
     const listed = await run(["token", "list", "--json"]);
     const tokens = JSON.parse(listed.out[0]!).tokens;
@@ -87,9 +110,9 @@ describe("token", () => {
     const refused = await run(["token", "revoke", device.session.id]);
     expect(refused.code).toBe(1);
     expect(refused.err[1]).toContain("dmzbot sessions revoke");
-    expect(registry.list()).toHaveLength(2);
+    expect(opened).toHaveLength(2);
     expect((await run(["token", "revoke", tokens[0].id])).code).toBe(0);
-    expect(registry.list().map((session) => session.label)).toEqual(["Phone"]);
+    expect(opened.map((session) => session.label)).toEqual(["Phone"]);
   });
 
   it("refuses before minting anything: an existing file, a bad scope or term, and no name", async () => {
@@ -100,7 +123,7 @@ describe("token", () => {
       expect((await run(["token", "create", ...argv])).code, argv.join(" ")).toBe(2);
     }
     expect(readFileSync(file, "utf8")).toBe("old\n");
-    expect(registry.list()).toEqual([]);
+    expect(opened).toEqual([]);
   });
 
   it("ends the session an older server opened instead, and says the server cannot make tokens (5)", async () => {
@@ -109,7 +132,7 @@ describe("token", () => {
     const made = await run(["token", "create", "CI", "--out", file]);
     expect(made.code).toBe(5);
     expect(made.err[0]).toBe("error: this DmzBot server cannot make access tokens");
-    expect(registry.list()).toEqual([]);
+    expect(opened).toEqual([]);
     expect(() => readFileSync(file)).toThrow();
   });
 

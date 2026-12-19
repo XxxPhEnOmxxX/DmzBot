@@ -337,6 +337,7 @@ it("applies requested Full Access workflows through MCP without duplicate approv
   await journey(true);
 }, 150_000);
 
+// rota guarded off no servidor; sem prova (b) fora dela; mudança 2026-12-18-07.
 // Local mode only, leaves with step 4: guarded sends and their receipts, and the capabilities /api/health names (server
 // mode's says only that the server is up: A9, 2026-12-14-26).
 it("applies requested Full Access workflows through MCP without duplicate approvals, and the same changes apply in an Ask task with Undo, in local mode", async () => {

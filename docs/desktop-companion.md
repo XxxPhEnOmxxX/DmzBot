@@ -64,7 +64,6 @@ holds it awake while a way in is on, and that includes **Let my other computers 
 - Being on the Tailscale network is not enough: every client pairs with a one-time code and gets its own session,
   which the host lists and can sign out.
 
-[docs/verification/tailscale.md](verification/tailscale.md) has the script that proves this on two real computers.
 
 ## Without Tailscale
 

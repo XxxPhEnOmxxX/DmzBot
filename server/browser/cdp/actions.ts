@@ -263,6 +263,18 @@ const SET_VALUE = `function (value) {
 
 const notEditable = () => new DriverError("not-editable", "The target is not an enabled text field, so no text was typed.");
 
+/** DOM.focus on a node the page has since replaced says "not focusable": the bot is told the ref is stale instead. */
+async function focusNode(context: ActionContext, handle: NodeHandle & { ref?: string }): Promise<void> {
+  try {
+    await handle.session.send("DOM.focus", { backendNodeId: handle.backendNodeId });
+  } catch (error) {
+    const connected = await callOnNode<boolean>(context.frames, handle, "function () { return this.isConnected; }", [], { readOnly: true })
+      .catch((inner: unknown) => (isGone(inner) || (inner instanceof DriverError && inner.code === "not-found") ? false : true));
+    if (!connected) throw gone(handle);
+    throw error;
+  }
+}
+
 async function focusEditable(context: ActionContext, handle: NodeHandle & { ref?: string }): Promise<"text" | "value" | "contenteditable"> {
   let editable: { kind: "text" | "value" | "contenteditable" } | null;
   try {
@@ -272,7 +284,7 @@ async function focusEditable(context: ActionContext, handle: NodeHandle & { ref?
     throw error;
   }
   if (!editable) throw notEditable();
-  await handle.session.send("DOM.focus", { backendNodeId: handle.backendNodeId });
+  await focusNode(context, handle);
   if (!(await callOnNode<boolean>(context.frames, handle, FOCUSED, [], { readOnly: true }))) throw notEditable();
   return editable.kind;
 }
@@ -361,7 +373,7 @@ export async function select(context: ActionContext, target: Exclude<Target, Poi
     const label = option.label.toLowerCase();
     const typeable = label.length > 0 && info.options.filter((candidate) => candidate.label.toLowerCase().startsWith(label)).length === 1;
     if (typeable) {
-      await handle.session.send("DOM.focus", { backendNodeId: handle.backendNodeId });
+      await focusNode(context, handle);
       await context.keyboard.type(option.label);
       const after = await callOnNode<SelectInfo | null>(context.frames, handle, SELECT_INFO, [], { readOnly: true });
       if (after?.value === option.value) return { selected: [option.value] };

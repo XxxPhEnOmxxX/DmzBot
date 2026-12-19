@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 
-const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["kimi"]);
+const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["kimi"], undefined, undefined, undefined, { serverMode: true });
 const { url, dataDir } = fixture.info;
-const control = (args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+const control = (args: string[]) => runControlDmz([...args, "--url", url], { env: fixture.auth!.env }) as Promise<any>;
 const subscription = "kimi-code/kimi-for-coding";
 const platform = "moonshot-cn/kimi-k2.6";
 const evidence: unknown[] = [];
@@ -28,9 +29,9 @@ process.env.FAKE_ACP_RPC_DUMP = ${JSON.stringify(methods)};
 if (existsSync(${JSON.stringify(reject)})) process.env.FAKE_ACP_MODEL_STICKS = "1";
 await import(${JSON.stringify(fake)});
 `, { mode: 0o755 });
-  const configured = await fetch(`${url}/api/instances/kimi`, {
+  const configured = await fixtureFetch(`${url}/api/instances/kimi`, {
     method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ cli }),
-  });
+  }, fixture.auth!);
   assert.equal(configured.status, 200, await configured.text());
   for (const blocked of [false, true]) {
     if (blocked) writeFileSync(reject, "1");

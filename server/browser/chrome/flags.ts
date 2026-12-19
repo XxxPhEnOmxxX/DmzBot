@@ -122,7 +122,8 @@ export function chromeArgs(input: ChromeFlagsInput): string[] {
   }
   // Chrome for Testing 155 keeps a --top-chrome-webui renderer for the omnibox popups and the WebUI reload button, which
   // headless never shows: about 50 MB per browser.
-  if (headless) args.push("--mute-audio", "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIReloadButton");
+  // HttpsFirstBalancedModeAutoEnable: Chrome 159 turns HTTPS-First on by itself, and a page that only speaks http then gave ERR_BLOCKED_BY_CLIENT.
+  if (headless) args.push("--mute-audio", "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIReloadButton,HttpsFirstBalancedModeAutoEnable");
   if (input.host !== "desktop") args.push("--disk-cache-size=52428800");
   if (input.host === "container" || input.smallShm) args.push("--disable-dev-shm-usage");
   if (input.sandbox === false) args.push("--no-sandbox");

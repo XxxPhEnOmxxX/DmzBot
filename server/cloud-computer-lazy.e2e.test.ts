@@ -134,9 +134,9 @@ describe("a cloud computer starts only when the bot uses it", () => {
     return bot as { id: string; name: string; threadId: string };
   };
 
-  async function boot({ serverMode }: { serverMode: boolean }) {
+  async function boot() {
     home ||= mkdtempSync(join(tmpdir(), "dmz-cloud-lazy-"));
-    data = join(home, serverMode ? "data" : "data-local");
+    data = join(home, "data");
     dumpFile = join(home, "dump.json");
     finishFile = join(home, "finish");
     mkdirSync(data, { recursive: true });
@@ -165,7 +165,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
-        ...(serverMode ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}),
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         // An own key would go here; nothing may use it.
         DMZ_BOAT_API: relayUrl,
@@ -186,7 +186,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
       if (child!.exitCode !== null) throw new Error(`the server exited:\n${output}`);
       try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
     }, Boolean, 30_000);
-    owner = serverMode ? seedOwner(data, base) : null;
+    owner = seedOwner(data, base);
     // Chief first makes the seeded bot its team's Chief, which answers a teammate's failed run with a Problems to look at
     // turn of its own on Claude: its dump would stand in for the turn under test. Stepped down, each dump is the test's own.
     const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.chiefOfStaff);
@@ -274,7 +274,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
     const relayBase = `http://127.0.0.1:${(relay.address() as { port: number }).port}`;
 
     relayUrl = `${relayBase}/relay/api/box/v1`;
-    await boot({ serverMode: true });
+    await boot();
   }, 60_000);
 
   afterAll(async () => {
@@ -620,11 +620,9 @@ describe("a cloud computer starts only when the bot uses it", () => {
     await apiOk("DELETE", `/api/bots/${bot.id}`);
   }, 60_000);
 
-  // Server mode: a routine's turn acts for nobody, so its computer calls are refused (A8, 2026-12-14-26). Last: it replaces the server.
-  it("a cloud routine whose computer can't start records that cause on its run, in local mode", async () => {
-    events.close();
-    await waitForExit(child!, { signal: "SIGTERM" });
-    await boot({ serverMode: false });
+  // The routine's author is the person of the fixture (the owner), so its turn acts for them and reaches the computer
+  // call (ADR 0011 §2, 2026-12-17 amendment); a routine of nobody's would have its computer calls refused (A8).
+  it("a cloud routine whose computer can't start records that cause on its run", async () => {
     refuse.creates = true;
     try {
       const { bot } = await apiOk("POST", "/api/bots", { name: "Runner" });

@@ -10,7 +10,8 @@ shared control tool; do not improvise raw API calls or drive the user's live
 DmzBot instance. The canonical feature map currently covers only the
 server flows that tool can prove.
 
-A new check runs its fixture in server mode, as that file's "Server mode"
-section says: `serverMode: true` on the launcher, and requests through the
-fixture's `api()` as a seeded person. Plain requests from this machine are no
-longer trusted.
+The fixture starts in server mode, as that file's "Server mode" section says:
+requests go through the fixture's `api()` as a seeded person, and the headless
+verbs take its `env`. Plain requests from this machine are not trusted.
+`serverMode: false` (`--local-mode`) is the exception, for what only exists in
+local mode.

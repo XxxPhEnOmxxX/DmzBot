@@ -1,16 +1,15 @@
-// Real server, fake Claude CLI and a loopback Boat whose answers each journey sets; a restartable home lets a test seed an automatic pin.
+// Real server in server mode (as the seeded owner), fake Claude CLI and a loopback Boat whose answers each journey sets; a
+// restartable home lets a test seed an automatic pin. The Boat is a provider call the server makes itself, not content
+// fetched from outside, so server mode's fixed blocks do not stand between it and the stand-in.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { freePortBlock } from "./testing/ports.ts";
-import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
+import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const ROOT = new URL("..", import.meta.url).pathname;
 
 /** The Admin relay's refusal envelope (boatError in dmzbot-cloud). */
 const refusal = (status: number, code: string, message: string) =>
@@ -21,12 +20,9 @@ const TRIAL_HOURS = refusal(429, "limit_reached", "Your Pro free trial's 20 clou
 const DOWN = refusal(503, "service_unavailable", "Cloud computers are temporarily unavailable. Try again later.");
 
 describe("a cloud computer that can't start, against the real server", () => {
-  let home = "";
+  let fixture: VerificationServer;
   let data = "";
-  let ui = "";
-  let output = "";
   let child: ChildProcess | null = null;
-  let base = "";
   let boatServer: Server;
   let boatApi = "";
   let createAnswer: { status: number; body: unknown } | null = null;
@@ -34,11 +30,8 @@ describe("a cloud computer that can't start, against the real server", () => {
   const boxes: Array<{ id: string; name: string; state: string }> = [];
 
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
-      method, headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: response.status, body: await response.json() as any };
+    const answer = await fixture.api!(method, path, body);
+    return { status: answer.status, body: answer.body as any };
   };
   const apiOk = async (method: string, path: string, body?: unknown) => {
     const result = await api(method, path, body);
@@ -50,7 +43,7 @@ describe("a cloud computer that can't start, against the real server", () => {
     for (;;) {
       const value = await read();
       if (accept(value)) return value;
-      if (Date.now() >= end) throw new Error(`${what} wait expired: ${JSON.stringify(value)}\n${output.slice(-2_000)}`);
+      if (Date.now() >= end) throw new Error(`${what} wait expired: ${JSON.stringify(value)}\n${output().slice(-2_000)}`);
       await new Promise(resolve => setTimeout(resolve, 50));
     }
   }
@@ -72,27 +65,17 @@ describe("a cloud computer that can't start, against the real server", () => {
   const send = (botId: string, threadId: string, text: string) =>
     apiOk("POST", `/api/bots/${botId}/messages`, { text, threadId });
 
+  const output = () => { try { return readFileSync(fixture.info.logPath, "utf8"); } catch { return ""; } };
+  // The server the fixture launched is the first start; every later one is the same home and port again.
   async function start() {
-    const port = await freePortBlock([0, 1]);
-    base = `http://127.0.0.1:${port}`;
-    output = "";
-    const proc = spawn(process.execPath, [join(ROOT, "server/index.ts")], {
-      cwd: ROOT, env: {
-        ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
-        PATH: dirname(process.execPath), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data,
-        APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
-        TEMP: home, TMP: home, TMPDIR: home, DMZ_TEST_SEALED_PATH: "1",
-        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_STATIC_DIR: ui,
-        DMZ_BOAT_API: boatApi, DMZ_USER_DATA: join(home, "user-data"),
-      }, stdio: ["ignore", "pipe", "pipe"],
-    });
-    child = proc;
-    proc.stdout!.on("data", chunk => { output += chunk; });
-    proc.stderr!.on("data", chunk => { output += chunk; });
+    if (child) return;
+    const port = Number(new URL(fixture.info.url).port);
+    const env = { ...verificationServerEnvironment({ ...process.env }, data, port, { serverMode: true }), DMZ_BOAT_API: boatApi };
+    child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: "ignore" });
+    const proc = child;
     await until(async () => {
-      if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
-      try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
+      if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output().slice(-2_000)}`);
+      try { return (await fixture.api!("GET", "/api/health")).status === 200; } catch { return false; }
     }, Boolean, "boot");
   }
   async function stop() {
@@ -103,13 +86,6 @@ describe("a cloud computer that can't start, against the real server", () => {
   }
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "dmz-place-view-"));
-    data = join(home, "data");
-    ui = join(home, "static");
-    mkdirSync(data);
-    mkdirSync(join(ui, "assets"), { recursive: true });
-    writeFileSync(join(ui, "index.html"), "<title>Place view</title>");
-    writeFileSync(join(ui, "assets", "test.css"), "body{}");
     boatServer = createServer(async (req, res) => {
       res.setHeader("content-type", "application/json");
       const path = new URL(req.url ?? "/", "http://box.fixture").pathname;
@@ -134,20 +110,17 @@ describe("a cloud computer that can't start, against the real server", () => {
     });
     await new Promise<void>(resolve => boatServer.listen(0, "127.0.0.1", resolve));
     boatApi = `http://127.0.0.1:${(boatServer.address() as { port: number }).port}`;
-    writeConfig(true);
-  });
-  const writeConfig = (ownKey: boolean) => writeFileSync(join(data, "config.json"), JSON.stringify({
-    ...(ownKey ? { box: { token: "box_place_view_fixture" } } : {}),
-    // Every turn first takes one screenshot through the cloud computer's tools: that call, not the message, starts the cloud computer.
-    instances: { claude: {
-      driver: "claudeAgent", config: { cli: join(ROOT, "server/testing/fake-claude-cli.ts") },
-      environment: { FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" },
-    } },
-  }));
+    // The launcher's config holds the box key when it is given a Boat address. Every turn first takes one screenshot
+    // through the cloud computer's tools: that call, not the message, starts the cloud computer.
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], boatApi, undefined,
+      (config) => { config.instances.claude.environment = { FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" }; }, { serverMode: true });
+    data = fixture.info.dataDir;
+    child = fixture.child;
+  }, 120_000);
   afterAll(async () => {
     await stop();
     if (boatServer) await new Promise<void>(resolve => boatServer.close(() => resolve()));
-    if (home) await removeTempDir(home);
+    await fixture?.close();
   });
   afterEach(async () => {
     await stop();

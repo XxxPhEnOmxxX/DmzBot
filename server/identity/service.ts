@@ -14,14 +14,13 @@ import { createAdminIdentityRoutes } from "../routes/identity-admin.ts";
 import { createMyIdentityRoutes } from "../routes/identity-me.ts";
 import { createPublicIdentityRoutes } from "../routes/identity-public.ts";
 import type { RouteHandler } from "../routes/pass.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "./session-record.ts";
 import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
-import { importExistingPeople } from "./import.ts";
 import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
@@ -74,7 +73,6 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const { dataDir, env, environmentId, notify } = options;
   const publicUrl = env.DMZ_PUBLIC_URL!.trim();
   const db = openIdentityDb(dataDir);
-  importExistingPeople(db, { dataDir, signIn: loadConfig().signIn, env });
   const serverName = () => loadConfig().computerName?.trim() || env.DMZ_SERVER_NAME?.trim() || hostname();
   const context: IdentityContext = { db, publicUrl, serverName, mail: createMailQueue({ mailer: createMailer(env) }) };
   const services = createServices(context, env);
@@ -143,13 +141,20 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     /** Who has an account here, for the other contexts. */
     people: createPeopleDirectory(db),
 
+    /** A person's own name, as their own screen changes it (account.rename, audited as person.renamed), asked through a bot
+     * by that person in their own private conversation (2026-12-18-07). */
+    rename(personId: string, name: string): void {
+      services.account.rename(personId, name, { origin: "unknown" });
+      changed("people");
+    },
+
     /** Told with the people of a profile whenever its permissions or code rule change. */
     onPermissionsChanged: services.administration.onPermissionsChanged,
     onPersonChanged: services.administration.onPersonChanged,
     recordAudit: services.administration.recordAudit,
 
     /** The registry of local mode answers the server's questions about sessions; here they are identity.db's. */
-    takeOverSessions(registry: SessionRegistry): void {
+    takeOverSessions(registry: SessionDirectory): void {
       registry.isLive = (id) => {
         const found = live(id);
         return watch(found ? id : undefined, found);

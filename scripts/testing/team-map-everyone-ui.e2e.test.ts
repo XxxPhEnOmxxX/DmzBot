@@ -8,6 +8,8 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -21,7 +23,7 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
   try {
     let stdout = "", stderr = "";
     let info: { ui: string; url: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", chunk => { stdout += String(chunk); });
@@ -34,13 +36,18 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
     await ui("eval", "--js", ENABLE_ADVANCED_UI);
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const call = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${info.url}${path}`, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+      const response = await fixtureFetch(`${info.url}${path}`, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) }, asOwner(info));
       expect(response.ok, `${method} ${path}`).toBe(true);
       return await response.json() as any;
     };
     const bots = async () => ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => !bot.hidden);
-    const linesTo = async (bot: Bot) => ((await call("GET", `/api/threads/${bot.threadId}/messages`)).messages as Array<{ role: string; text?: string }>)
-      .filter((message) => message.role === "user").map((message) => message.text ?? "");
+    // A bot this person has not talked to has no conversation in their copy until the first line reaches it.
+    const linesTo = async (bot: Bot) => {
+      const threadId = (await bots()).find((one) => one.id === bot.id)?.threadId;
+      if (!threadId) return [];
+      return ((await call("GET", `/api/threads/${threadId}/messages`)).messages as Array<{ role: string; text?: string }>)
+        .filter((message) => message.role === "user").map((message) => message.text ?? "");
+    };
     const shot = async (name: string) => { if (process.env.DMZ_EVERYONE_SHOTS) await ui("screenshot", "--out", join(process.env.DMZ_EVERYONE_SHOTS, `${name}.png`)); };
     const press = (label: string) => evaluate(`(() => { const target = [...document.querySelectorAll('button, a, [role=menuitem]')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)}); target?.click(); return Boolean(target); })()`);
     const pageText = () => evaluate("document.body.innerText") as Promise<string>;
@@ -80,6 +87,8 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
 
     // No Chief: everyone gets the line, as before.
     await call("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
+    // The starter Chief a server-mode fixture lists is nobody's and stays a Chief of the team map: "no Chief" is both gone.
+    for (const starter of ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => bot.chiefOfStaff)) await call("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     await say("@everyone hello all");
     await expect.poll(pageText).not.toContain("who passes it on");
     await send();

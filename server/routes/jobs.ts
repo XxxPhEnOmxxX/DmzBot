@@ -1,6 +1,6 @@
 // With `wait` and the `version` a previous read returned, the request is held until the job changes or the wait runs out.
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRegistry } from "../sessions.ts";
+import type { SessionDirectory } from "../identity/session-record.ts";
 import type { Viewer, VisibleSet } from "../bot-visibility.ts";
 import { queuedChannelSends } from "../channel-queue.ts";
 import type { Coordinator } from "../coordinator.ts";
@@ -24,7 +24,7 @@ export interface JobRouteDeps {
   viewerFor(auth: RequestAuth): Viewer;
   visibleTo(viewer: Viewer): VisibleSet;
   /** A held read outlives its start: the session is asked again before it answers. */
-  sessions: Pick<SessionRegistry, "isLive">;
+  sessions: Pick<SessionDirectory, "isLive">;
   now?: () => number;
   recheckMs?: number;
 }

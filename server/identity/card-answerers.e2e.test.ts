@@ -2,6 +2,7 @@
 // the conversation, and the bot's owner. No other member, and not whoever merely manages bots.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:http";
 import { connect } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -285,4 +286,33 @@ describe("a card several people read", () => {
     for (const behavior of ["allow", "deny"] as const) expect((await respond(bia, at, card, behavior)).status).toBe(403);
     expect((await respond(ana, at, card)).status).not.toBe(403);
   }, 120_000);
+
+  /** A request as a program on the server's own machine sends it: straight to the port, with no proxy and no cookie. */
+  const fromThisMachine = (path: string, sent: unknown) => new Promise<number>((resolve, reject) => {
+    const port = /dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/u.exec(server.output())![1]!;
+    const text = JSON.stringify(sent);
+    const req = request({ host: "127.0.0.1", port: Number(port), method: "POST", path, headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)), origin: `http://127.0.0.1:${port}` } },
+      (res) => { res.resume(); res.on("end", () => resolve(res.statusCode ?? 0)); });
+    req.on("error", reject);
+    req.end(text);
+  });
+
+  it("is answered by no request without a session, from outside or from the machine itself, and stays open", async () => {
+    const botOfRoom = await freshBot("Unsigned");
+    const hall = await roomOf("Unsigned", owner, [botOfRoom]);
+    const card = (await cardFrom(await launchedBy(() => post(ana, hall, "run it")), hall.threadId)).card!.requestId!;
+    const attempts: Array<[string, unknown]> = [
+      [`/api/threads/${hall.threadId}/respond`, { requestId: card, behavior: "allow" }],
+      [`/api/threads/${hall.threadId}/respond`, { requestId: card, behavior: "deny" }],
+      [`/api/bots/${botOfRoom}/respond`, { requestId: card, behavior: "allow", threadId: hall.threadId }],
+      [`/api/bots/${botOfRoom}/always-allow`, { allowKey: "shell:echo" }],
+      [`/api/threads/${hall.threadId}/undo`, { requestId: card }],
+    ];
+    for (const [path, sent] of attempts) {
+      expect([path, (await server.answer("POST", path, undefined, {}, sent)).status]).toEqual([path, 401]);
+      expect([path, await fromThisMachine(path, sent)]).toEqual([path, 401]);
+    }
+    expect((await lines(hall.threadId)).find((line) => line.card?.requestId === card)?.card?.answered, "the card is still open").toBeFalsy();
+    expect((await respond(ana, hall.threadId, card)).status).toBe(200);
+  }, 90_000);
 });

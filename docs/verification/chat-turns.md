@@ -17,6 +17,8 @@ Starting or selecting another bot task does not stop the previous one.
 ## Driving it
 
 ```sh
+# from the launcher's printed `env` (README, "Launch")
+export DMZBOT_URL=http://127.0.0.1:PORT DMZBOT_TOKEN=PRINTED_TOKEN
 pnpm control:dmz new-bot --name Probe --url http://127.0.0.1:PORT
 # Copy bot.id from the JSON above as BOT_ID.
 pnpm control:dmz send --bot BOT_ID --text "hello" --url http://127.0.0.1:PORT
@@ -82,7 +84,8 @@ Auto pins the conversation to whatever its first turn reached. A conversation
 pinned from the composer chip wins over the bot's Works on, except Off.
 
 ```sh
-node --experimental-strip-types scripts/control-dmz.ts launch
+# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
 pnpm control:dmz new-bot --name Orbit --url http://127.0.0.1:PORT
 curl -s -X PATCH "http://127.0.0.1:PORT/api/bots/BOT_ID" \
   -H 'content-type: application/json' -d '{"computer":"cloud"}'
@@ -114,7 +117,8 @@ browser, and the turn must tell the model it has no screen rather than leave
 it to narrate a browser it cannot call.
 
 ```sh
-node --experimental-strip-types scripts/control-dmz.ts launch
+# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
 # second terminal, using the printed URL
 pnpm control:dmz new-bot --name Orbit --url http://127.0.0.1:PORT
 pnpm control:dmz send --bot BOT_ID --text "list my calendar events" --url http://127.0.0.1:PORT

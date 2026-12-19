@@ -1,17 +1,15 @@
 // Every export of the provider and VPS modules, and every way to start a process, is a counting stand-in here:
 // the only calls this route may make are the reads of what the server already holds.
-import { mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BotComputersPayload } from "../../shared/bot-computers.ts";
 import * as boat from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
-import type { TeamRole } from "../cloud-team.ts";
 import { createComputerFrames } from "../computer-frames.ts";
 import { requiredScope, resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
-import { SessionRegistry, type Scope } from "../sessions.ts";
+import { createSessionShell } from "../identity/session-record.ts";
+import { createIdentityGate, createSession } from "../identity/sessions.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { resolveSurface } from "../surface.ts";
 import type { BotRecord, TaskRecord } from "../store.ts";
 import { teamComputerOwner } from "../team-computers.ts";
@@ -19,9 +17,6 @@ import * as vps from "../vps-computer.ts";
 import { BOT_COMPUTERS_PATH, botComputerRows, createBotComputersRoute, type BotComputersHost, type BotComputersRouteDeps } from "./bot-computers.ts";
 import { createComputerRoutes, type ComputerRouteDeps } from "./computers.ts";
 import { PASS, type RouteContext } from "./table.ts";
-
-/** A team session's scopes: owners and admins get the admin scope, a member only the client scope. */
-const teamRoleScopes = (role: TeamRole): Scope[] => (role === "member" ? ["client"] : ["admin", "client"]);
 
 const seams = vi.hoisted(() => {
   const calls: string[] = [];
@@ -196,27 +191,22 @@ describe("GET /api/computers/bots", () => {
 });
 
 describe("who may read it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "dmz-bot-computers-"));
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-  it("is an admin's, like every computer route: a member's or a chat-only session is refused at the gate", () => {
+  it("is an admin's, like every computer route: a member is refused at the gate", () => {
     expect(requiredScope("GET", BOT_COMPUTERS_PATH)).toBe("admin");
     expect(requiredScope("GET", BOT_COMPUTERS_PATH, { sharedComputers: true })).toBe("admin");
-    const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
-    const ask = (token: string) => resolveRequestAuth({ method: "GET", headers: { host: "127.0.0.1:1", authorization: `Bearer ${token}` }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage,
-      { sessions, cookieName: "c", streamPath: "/api/events", url: new URL(`http://127.0.0.1:1${BOT_COMPUTERS_PATH}`) });
-    const teamSession = (role: TeamRole) => {
-      const opened = sessions.openPairing({ scopes: teamRoleScopes(role), member: { email: `${role}@acme.test`, role }, memberCheckedAt: Date.now() });
-      const paired = sessions.exchange({ code: opened.code, label: "Device", source: "203.0.113.9" });
-      if (!paired.ok) throw new Error(paired.error);
-      return paired.token;
-    };
-    const chatOnly = sessions.issue({ label: "Phone", scopes: ["client"] }).token;
-    expect(sessions.hasChatOnlyAccess()).toBe(true);
-    expect(ask(teamSession("member"))).toMatchObject({ auth: null, status: 403 });
-    expect(ask(chatOnly)).toMatchObject({ auth: null, status: 403 });
-    expect(ask(teamSession("admin")).auth).toMatchObject({ kind: "session" });
-    expect(ask(sessions.issue({ label: "Mac", scopes: ["admin", "client"] }).token).auth).toMatchObject({ kind: "session" });
+    const { db, close } = temporaryIdentity();
+    try {
+      const ask = (role: "admin" | "member") => {
+        const token = createSession(db, { person: activePerson(db, `${role}@acme.test`, role), deviceId: null, verified: true }).token;
+        const headers = { host: "dmz.example.test", "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", cookie: `__Host-dmz_session=${token}`, origin: "https://dmz.example.test", "sec-fetch-site": "same-origin" };
+        return resolveRequestAuth({ method: "GET", headers, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage,
+          { sessions: createSessionShell(), identity: createIdentityGate(db), cookieName: "c", streamPath: "/api/events", url: new URL(`https://dmz.example.test${BOT_COMPUTERS_PATH}`), loopbackTrust: "service" });
+      };
+      expect(ask("member")).toMatchObject({ auth: null, status: 403 });
+      expect(ask("admin").auth).toMatchObject({ kind: "session" });
+    } finally {
+      close();
+    }
   });
 });
 

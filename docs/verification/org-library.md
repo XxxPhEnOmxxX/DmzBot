@@ -75,33 +75,19 @@ checks the following:
 
 ## HTTP through a fixture server
 
-```sh
-pnpm exec vitest run server/org-library.e2e.test.ts --silent=false
-```
-
-This launches and cleans its own fake-engine fixture with
-`launchVerificationServer`, passing a random `DMZ_TEST_ORG_LIBRARY_KEY`. It
-checks the following:
-
-- With no relay, `GET /api/org-library` is `{organization: null, packages: []}`.
-- The relay route answers `404` with the wrong key.
-- After the relay, both packages are listed as ready, and
-  `GET /api/org-library/packages/:packageId` returns the checked document.
-- `POST /api/org-library/add` gives `201` and then `200 {alreadyAdded}`.
-- `GET /api/bots`, `GET /api/routines` and the Add response contain no
-  `packageBase` or `memberKeys`, so the stamps stay on the server.
-- Skills are on, routines are paused, and `state.json` holds the install.
-- `POST /api/org-library/skills` puts an offered skill on a bot, switched on.
-- A `null` relay hides the shelf and keeps the bots.
+The server-mode fixture has no source for the shelf: the organization's catalog reached a server only through the
+desktop's relay, and the fixture's test-only routes are off on a server (2026-12-14-26, decisions.md#navegador-e-biblioteca). The
+local-mode test of this route, left with the local mode; `GET /api/org-library` still
+answers `{organization: null, packages: []}` on a server, and the importer of a library file is verified in
+[presets.md](presets.md).
 
 ## Renderer
 
 ```sh
 pnpm exec vitest run src/lib/org-library.test.ts
-DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/org-library-ui.e2e.test.ts --silent=false
 ```
 
-The first command renders the shelf cards and the preview to markup. It
+The command renders the shelf cards and the preview to markup. It
 checks:
 
 - Add appears only for a checked file, and there is no confirm step;
@@ -111,22 +97,7 @@ checks:
 - a skills-only preview with no team;
 - the provenance line, which a bot imported from a file does not get.
 
-The second command runs a disposable `control-dmz ui` app, with the key
-passed through `scripts/control-dmz.ts`. It checks, in order:
-
-- Templates has no organization tab before any relay.
-- After the relay, **From Customer Co** is the first tab and opens first.
-- **Details of Sales desk** shows the skills switched on.
-- **Add Sales desk** adds the team in one click. Its skills are on and its
-  routines are paused.
-- The card then reads Added.
-- **Add Sales skills** adds in place.
-- The first bot's **Identity** shows "From Sales desk 1.3.0 · Acme
-  Partners".
-- **Skills → From Customer Co → Add follow-up to this bot** puts the skill
-  on, switched on.
-
-Screenshots go to `.dmz-scratch/verify-evidence/org-library-*.png`.
+The screen test that ran a disposable `control-dmz ui` app left with local mode (`docs/changes/decisions.md#navegador-e-biblioteca`).
 
 ## 2026-09-24: what was actually run
 
@@ -228,7 +199,7 @@ them, and a team deleted whole notes all of its parts as well as becoming
 
 These passed: `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, and
 `pnpm exec vitest run` on `server/org-library.test.ts`,
-`server/org-library.e2e.test.ts`, `src/lib/org-library.test.ts`,
+`src/lib/org-library.test.ts`,
 `server/package-import.test.ts` and
 `scripts/testing/verification-docs.test.ts`.
 
