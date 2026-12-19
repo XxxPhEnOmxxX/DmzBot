@@ -20,6 +20,10 @@ import { whopLikeCatalog } from "./testing/whop-like-catalog.ts";
 import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
 import { TOOL_LIMIT_ENV } from "./tool-count-limit.ts";
 import { TEXT_ONLY_TOOLS_ENV } from "./mcp-text-only.ts";
+import { allowLoopbackFakes, plainFetchBundle } from "./testing/loopback-fakes.ts";
+
+// The fakes this test starts listen on loopback, which the server never reaches.
+allowLoopbackFakes();
 
 const TOKEN = "disposable-remote-fixture-token";
 type Frame = { id?: string | number; method?: string; params?: Record<string, unknown> };
@@ -301,7 +305,7 @@ describe("scoped remote MCP subprocess", () => {
   it("runs the shipped helpers without a TypeScript source tree", async () => {
     fixture = await remoteFixture("http");
     scratch = mkdtempSync(join(tmpdir(), "dmz-remote-bundle-"));
-    await build({ entryPoints: ["mcp-gate.ts", "mcp-remote-proxy.ts"].map((name) => join(SERVER_ROOT, name)), outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+    await build({ entryPoints: ["mcp-gate.ts", "mcp-remote-proxy.ts"].map((name) => join(SERVER_ROOT, name)), outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent", plugins: [plainFetchBundle] });
     const gated = gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!;
     gated.args = [join(scratch, "mcp-gate.js")];
     const upstream = JSON.parse(gated.env.DMZ_GATE_UPSTREAM);
@@ -737,7 +741,7 @@ describe("remote MCP tool directory", () => {
     fake = await startFakeHttpMcp({ tools: catalog });
     const scratch = mkdtempSync(join(tmpdir(), "dmz-directory-bundle-"));
     try {
-      await build({ entryPoints: [join(SERVER_ROOT, "mcp-remote-proxy.ts")], outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+      await build({ entryPoints: [join(SERVER_ROOT, "mcp-remote-proxy.ts")], outdir: scratch, bundle: true, platform: "node", format: "esm", logLevel: "silent", plugins: [plainFetchBundle] });
       const descriptor = mcpStdioServer(spec(fake.url), { directory: { name: "whop" } })!;
       start({ ...descriptor, args: [join(scratch, "mcp-remote-proxy.js")] });
       await initialize();

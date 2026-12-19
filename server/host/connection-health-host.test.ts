@@ -9,6 +9,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { TeamAdminSummary } from "../cloud-team-admin.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { createConnectionHealthHost, type ConnectionHealthHostDeps } from "./connection-health-host.ts";
+import { usePlainFetchInTests } from "../safe-fetch.ts";
+
+// The fake services this test starts listen on loopback, which the server never reaches.
+usePlainFetchInTests();
 
 let root = "", tokenUrl = "", answer: { status: number; body: Record<string, unknown> } = { status: 200, body: {} };
 let tokenServer: Server;
