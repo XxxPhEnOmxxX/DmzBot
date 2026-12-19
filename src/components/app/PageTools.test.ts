@@ -29,7 +29,7 @@ const row = (app: AppPayload, publishedPage?: PublishedPageCard): Message => ({ 
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
-const openExternal = vi.fn(async () => true);
+const openExternal = vi.fn((..._args: unknown[]) => null);
 const store = { state: {}, dispatch: vi.fn(), flushBotPatches: vi.fn(async () => null) } as unknown as ReturnType<typeof useStore>;
 const LINK = "https://pages.example.test/page000000000000000000001/";
 const LIVE: PublishedPageCard = { state: "live", title: "Pricing", pageId: "page000000000000000000001", url: LINK, usage: { pages: 1, limit: 5 } };
@@ -86,7 +86,7 @@ beforeEach(() => {
     return json(200, botHtmlDocument({ messageId: "a1", rev: rev === null ? newestRev : Number(rev), html: `<p>${rev === null ? "newest" : `version ${Number(rev) + 1}`}</p>` }));
   });
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("ogb", { openExternal });
+  vi.stubGlobal("open", openExternal);
   vi.stubGlobal("IntersectionObserver", undefined);
   pool = createAppPool({ limit: 3 });
   forgetAppRows();
@@ -231,7 +231,7 @@ describe("a bot's page in the chat", () => {
     expect(button("Copy link", card())).toBeDefined();
     expect(button("Open in new tab", card()).disabled).toBe(false);
     await click("Open in new tab", card());
-    expect(openExternal).toHaveBeenCalledWith(OWNER.url);
+    expect(openExternal).toHaveBeenCalledWith(OWNER.url, "_blank", "noopener,noreferrer");
     await click("Update link", card());
     await settle();
     expect(card().querySelector("[data-page-link]")?.textContent).toContain("Updated at the same link");

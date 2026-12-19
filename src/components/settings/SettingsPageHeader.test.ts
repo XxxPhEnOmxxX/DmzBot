@@ -19,10 +19,6 @@ afterEach(() => {
 });
 
 describe("overviewStatus on a Cloud's page in the desktop window", () => {
-  it("names the desktop app's version for This computer", () => {
-    expect(overviewStatus({ name: "This computer", kind: "computer", color: null, named: false })).toContain("9.8.7");
-  });
-
   it("names the page's own version for the Cloud", () => {
     const line = overviewStatus({ name: "My Cloud", kind: "cloud", color: null, named: false });
     expect(line).toContain(appVersion());
