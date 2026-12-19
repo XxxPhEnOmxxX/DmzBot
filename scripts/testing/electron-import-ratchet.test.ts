@@ -11,15 +11,12 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const ALLOWED = {
   server: [
     "boat-sign-in-store.mjs",
-    "browser-pane-wire.mjs",
     "cloud-sync-rules.mjs",
     "device-link.mjs",
-    "launch-probes.mjs",
     "lent-screen-tools.mjs",
     "onboarding-record.mjs",
     "secure-credential-state.mjs",
     "server-address.mjs",
-    "talk-server.mjs",
   ],
   shared: [
     "app-link.mjs",
@@ -65,8 +62,6 @@ const ALLOWED = {
     "place-look.mjs",
     "screen-preview.cjs",
     "server-address.mjs",
-    "server-boot-probe.mjs",
-    "server-supervisor.mjs",
     "speech-transcript.mjs",
     "startup-screen.mjs",
     "system-tray.mjs",

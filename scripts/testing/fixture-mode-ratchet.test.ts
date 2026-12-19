@@ -67,12 +67,6 @@ function mixedLocalNow(): string[] {
 
 // prettier-ignore
 const STILL_LOCAL: readonly string[] = [
-  "server/cli.test.ts",
-  "server/headless/connect-existing-file.e2e.test.ts",
-  "server/independent-threads-api.test.ts",
-  "server/parent-port.e2e.test.ts",
-  "server/self-hosted-speaker-labels.e2e.test.ts",
-  "server/talk-server.e2e.test.ts",
 ];
 
 /** "file: n" of each file that runs in server mode and still launches n local servers. */

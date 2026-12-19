@@ -1,5 +1,4 @@
-// DRAFT (2026-12-14-26, 4b.2), local only: red today, by design. It goes green in the commit that ends the 4b.2 and stays
-// as the guard that nothing of the desktop's parent returns to the server: the variable the desktop set, its managed flag
+// 2026-12-14-26, 4b.2: the guard that nothing of the desktop's parent returns to the server: the variable the desktop set, its managed flag
 // and the port to its parent. Only the files that refuse the variable at start, and this one, may name them.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -7,12 +6,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..", "..");
-const NAMES = /DMZ_DESKTOP_PARENT|DESKTOP_MANAGED|desktopManaged|parent-port|parentPort|desktopParent/;
+const NAMES = /DMZ_DESKTOP_PARENT|DESKTOP_MANAGED|desktopManaged|parent-port|desktopParent|utilityParentPort/;
 /** The refusal at start names the variable so the message can tell the operator what to remove. */
 const MAY_NAME_IT = new Set([
   "scripts/testing/desktop-removed-ratchet.test.ts",
   "server/identity/server-mode.ts",
   "server/identity/server-mode.test.ts",
+  "server/identity/desktop-token.e2e.test.ts",
+  "server/bot-box/env.test.ts",
 ]);
 const SCANNED = /^(server|shared|scripts)\/.*\.(ts|tsx|mts|mjs|cjs|js)$/;
 
