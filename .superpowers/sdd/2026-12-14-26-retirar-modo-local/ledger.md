@@ -1854,3 +1854,17 @@ Conferido por `git ls-files`/`git grep` na 6c3, sem o #156 (aberto) e sem o 6.6;
 **Verificação:** typecheck, lint, i18n:check, check:layers, build, build:server; vitest focado 510 arquivos / 6246 testes (1 arquivo pulado) e mais 22 arquivos / 296 testes (`src/locales`, `brand`, `analytics-docs`, `ci-scope`).
 
 **Ficam para o 6.8:** `AppNotices.test`, `DevicesPage.dom.test`, `notices.test` e `share-access.test` ainda importam `electron/desktop-prefs` e `place-reach` (os dois primeiros montam a janela do desktop com o preload real). Para o 6.9: os testes do próprio desktop que leem `electron/`.
+
+## 6.8 (19/12, branch `dev/2026-12-14-26-passo-6e`, sem o 6.6): parcial, pausado a pedido do Chefe
+
+**Feito.** `8850a3493d` (scripts e receitas), `377995a912` (catraca de imports de `electron/`), `bf21990207` (teste de tela do popover de atenção).
+
+Saíram: `deploy/e2e/ssh-install*.mjs` e `ssh-box.mjs`, `regenerate-blockmaps`, `regenerate-mac-feed`, `smoke-deb-command`, `smoke-linux-package`, `run-linux-package-smoke`, `smoke-linux-update`, `verify-{organization-settings,server-connection,startup-tray,place-inbox-rail}`, `talk-box-evidence`, `bench-launch` e `bench-launch-entry`; receitas `ssh-install.md`, `startup-tray.md`, `desktop-server-connection.md` e o trecho do app empacotado em `inbox.md`. `bench-server-start` ficou, só com o Node (usa `bench-launch-block.cjs`); `bench-server-tally` é do `bench-desktop`.
+
+**Ficam, esperando o 6.6 ou o 6.9.** O `ci.yml` chama direta ou indiretamente (`check:electron`, `package:linux:offline`, `smoke:cua-*`, `electron-smokes`, `test:electron`): `check-electron`, `bundle-updater`, `patch-*-updater`, `after-pack` (e teste), `cua-*` (e testes), `prepare-cua*`, `smoke-cua*`, `mac-thin`, `prepare-browser`, `smoke-app-{frames,permissions}`, `smoke-approval-modes`, `smoke-deb-upgrade`, `verify-linux-package`. Por acompanharem o que ainda se empacota: `linux-after-install.test.mjs` (prova `build/linux-after-install.sh`) e `generate-cua-sbom` (regenera `third_party/cua-driver`). `smoke-browser-bundle` e `build-windows-browser-vendor` seguem "a decidir".
+
+**Teste de tela.** `scripts/testing/sidebar-attention-ui.e2e.test.ts` passa com `DMZ_UI_E2E=1` (1280 px aberta e coluna de avatares, e 390 px). A largura aberta hoje é 280 (o smoke antigo esperava 320) e o popover termina com os botões do cabeçalho (9 px da borda, não 17): o teste afirma `min(288, barra - 32)` e o alinhamento com os botões. Está isento na `ui-e2e-ratchet` até o 6.6 o pôr no `ui-smoke`. O smoke antigo fica.
+
+**Falta.** (2) Tailscale do `doctor.mjs` e a catraca (`tailnet.mjs`, `tailscale-check.mjs`). (3) `DevicesPage.dom.test`, `notices.test`, `share-access.test`; `AppNotices.test` fica para depois do commit da exec-passo-7 (pedido do coordenador). (5) tabela dos smokes `skill-approval`, `approval` e `model-switch`.
+
+**Verificação.** typecheck e lint verdes; 10 arquivos de catracas, `verification-docs`, `analytics-docs`, `ci-scope` e `ci-workflow` (325 de 326; o que caiu foi a isenção do teste ainda não rastreado, verde depois do commit). `i18n:check` e `check:layers` não rodados. A rodada de todo `scripts/testing/` foi interrompida na pausa; antes disso caíram casos de instalação/atualização do `deploy/` (`update-runner`, 2; `deploy-update-podman`, 6), em arquivos que esta parte não toca e que não conferi na base.
