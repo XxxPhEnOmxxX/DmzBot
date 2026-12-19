@@ -1,7 +1,9 @@
-// The desktop bundle served from DMZ_STATIC_DIR: content types, cache rules and the SPA fallback.
+// The desktop bundle served from DMZ_STATIC_DIR (content types, cache rules and the SPA fallback), and the app frame's shell.
 import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
+
+import { APP_FRAME_SHELL_CSP, APP_FRAME_SHELL_HTML, APP_FRAME_SHELL_PATH } from "../shared/app-frame/shell.ts";
 
 const MIME: Record<string, string> = {
   ".html": "text/html",
@@ -117,6 +119,21 @@ function sendStatic(
   return true;
 }
 
+/** The one document the app may frame from its own origin. It is a constant: nothing of the request goes into it. */
+function sendShell(res: ServerResponse): true {
+  res.writeHead(200, {
+    "content-type": "text/html; charset=utf-8",
+    "content-security-policy": APP_FRAME_SHELL_CSP,
+    "x-frame-options": "SAMEORIGIN",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-cache",
+    "x-content-type-options": "nosniff",
+    "content-length": Buffer.byteLength(APP_FRAME_SHELL_HTML),
+  });
+  res.end(APP_FRAME_SHELL_HTML);
+  return true;
+}
+
 /** Public by design: the same bundle anyone can download, with no secrets, and /pair must load before a session exists. */
 export function serveStatic(
   res: ServerResponse,
@@ -124,6 +141,8 @@ export function serveStatic(
   staticDir: string | null,
   req?: Pick<IncomingMessage, "headers">,
 ): boolean {
+  // Before the bundle: under `pnpm dev` the server has none, and Vite's proxy asks it for the shell.
+  if (path === APP_FRAME_SHELL_PATH) return sendShell(res);
   if (!staticDir) return false;
   const safe = PAGES[path] ?? path.replace(/\.\./g, "");
   const file = resolveInside(staticDir, safe);
