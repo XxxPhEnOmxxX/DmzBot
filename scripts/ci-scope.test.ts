@@ -68,12 +68,13 @@ function outputs(text: string) {
   }));
 }
 
-const packaged = (oses: string[]) => oses.filter((os) => os !== "macos-latest");
+/** The packaged server smoke runs on Linux alone: the server mode and its bot box only come up there. */
+const packaged = (_oses: string[]) => ["ubuntu-latest"];
 const everything = (oses: string[]) => ({ jobs: SELECTABLE_JOBS, vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: build ? ["build"] : [], vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 /** What a push to main and a merge group run: Linux's and Windows' shards, the macOS smokes and the short Linux checks. */
 const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity"];
-const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: MAIN, vitest_matrix: vitestMatrix(MAIN) });
+const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(MAIN) });
 
 describe("vitest matrix", () => {
   it("gives Linux twelve shards, Windows eight and macOS five, and only Linux every e2e file", () => {
@@ -236,7 +237,7 @@ describe("CI path scope", () => {
 describe("CI outputs", () => {
   it("runs a renderer change's tests on two Linux shards, with the Electron node tests", () => {
     const out = ciOutputs(selectCiScope(["src/App.tsx"]), PR);
-    expect(out).toMatchObject({ jobs: ["build", "vitest", "ui-smoke"], vitest_os: PR, packaged_server_os: PR });
+    expect(out).toMatchObject({ jobs: ["build", "vitest", "ui-smoke"], vitest_os: PR, packaged_server_os: LINUX });
     expect(out.vitest_matrix.include).toEqual([1, 2].map((shard) => ({
       os: "ubuntu-latest", part: `renderer tests ${shard}/2`, shard, shards: 2,
       files: VITEST_SUBSETS["web-tests"].files.join(" "), skip: "", e2e: "all", node_tests: shard === 1, workers: 4,
@@ -245,7 +246,7 @@ describe("CI outputs", () => {
   });
 
   it("runs a server change's tests on Linux and Windows, and its other checks", () => {
-    expect(ciOutputs(selectCiScope(["server/index.ts"]), PR)).toEqual({ jobs: SERVER_JOBS, vitest_os: PR, packaged_server_os: PR, vitest_matrix: vitestMatrix(PR) });
+    expect(ciOutputs(selectCiScope(["server/index.ts"]), PR)).toEqual({ jobs: SERVER_JOBS, vitest_os: PR, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(PR) });
   });
 
   it("runs the locale tests in their own shards, with the Electron node tests, when no full Linux run covers them", () => {
@@ -335,7 +336,7 @@ describe("CI outputs", () => {
     const out = ciOutputs(MAIN_SCOPE, MAIN);
     expect(out).toEqual(mainLane());
     expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual([...Array(12).fill("ubuntu-latest"), ...Array(8).fill("windows-latest")]);
-    expect(out.packaged_server_os).toEqual(MAIN);
+    expect(out.packaged_server_os).toEqual(LINUX);
     for (const job of ["windows-cua", "package-linux", "browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
     expect(MAIN_SCOPE.checks.every((check) => FULL_SCOPE.checks.includes(check))).toBe(true);
   });
@@ -376,13 +377,13 @@ describe("the Linux work in the static job, on a Boat VM", () => {
     expect(out.vitest_os).toEqual(LINUX);
   });
 
-  it("keeps the Windows shards and packaged server as jobs", () => {
+  it("keeps the Windows shards as a job, and the packaged server only on Linux", () => {
     const out = moveLinuxIntoStatic(ciOutputs(FULL_SCOPE, PR));
-    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "behavior-evals"));
+    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "behavior-evals" && job !== "packaged-server"));
     expect(out.vitest_matrix).toEqual(vitestMatrix(["windows-latest"]));
-    expect(out.packaged_server_os).toEqual(["windows-latest"]);
+    expect(out.packaged_server_os).toEqual(LINUX);
     expect(out.linux_lanes).toEqual({ vitest: linuxShards, evals: true, packaged_server: true });
-    expect(moveLinuxIntoStatic(ciOutputs(MAIN_SCOPE, MAIN)).jobs).toEqual(MAIN_JOBS.filter((job) => job !== "behavior-evals"));
+    expect(moveLinuxIntoStatic(ciOutputs(MAIN_SCOPE, MAIN)).jobs).toEqual(MAIN_JOBS.filter((job) => job !== "behavior-evals" && job !== "packaged-server"));
   });
 
   it("runs a docs or translation change's subset there, and nothing when nothing is selected", () => {
@@ -1046,7 +1047,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     return { output: outputs(readFileSync(outputPath, "utf8")), stdout, stderr };
   }
 
-  const serverJobs = (oses: string[]) => ({ jobs: SERVER_JOBS, vitest_os: oses, packaged_server_os: oses, vitest_matrix: vitestMatrix(oses, { lane: "pr" }) });
+  const serverJobs = (oses: string[]) => ({ jobs: SERVER_JOBS, vitest_os: oses, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(oses, { lane: "pr" }) });
   const desktopJobs = (oses: string[]) => ({ ...serverJobs(oses), jobs: DESKTOP_JOBS });
 
   it("runs the Windows jobs for a changed line that names Windows, and says why", async () => {

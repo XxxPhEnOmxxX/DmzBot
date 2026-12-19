@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
-import { JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
+import { ciOutputs, JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
 import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
@@ -122,13 +122,19 @@ describe("CI concurrency", () => {
     expect(workflow.jobs["packaged-server"].strategy.matrix.os).toBe("${{ fromJSON(needs.static.outputs.packaged_server_os) }}");
   });
 
+  it("runs the packaged server smoke on Linux alone, and the macOS job no longer starts a server", () => {
+    // The server mode with its bot box only comes up on Linux (14-28), so no Windows or macOS copy of the smoke remains.
+    expect(ciOutputs({ checks: [] }, ["macos-latest", "ubuntu-latest", "windows-latest"]).packaged_server_os).toEqual(["ubuntu-latest"]);
+    const smokes = workflow.jobs["electron-smokes"].steps.map((step: { run?: string }) => step.run ?? "");
+    expect(smokes.filter((run: string) => /test:packaged-server|smoke-approval-modes/.test(run))).toEqual([]);
+    expect(workflow.jobs["electron-smokes"].name).not.toContain("packaged server");
+  });
+
   it("keeps each PR to one macOS job", () => {
     const macosJobs = Object.entries(workflow.jobs as Record<string, { "runs-on": string; strategy?: { matrix?: { os?: unknown } } }>)
       .filter(([, job]) => job["runs-on"] === "macos-latest" || JSON.stringify(job.strategy?.matrix?.os ?? "").includes("macos"))
       .map(([name]) => name);
     expect(macosJobs.sort()).toEqual(["electron-smokes"]);
-    const smokes = workflow.jobs["electron-smokes"].steps.map((step: { run?: string }) => step.run);
-    expect(smokes).toContain("pnpm test:packaged-server");
   });
 
   it("checks delegated approval modes on the receipt's work thread, not the selected sibling", () => {
