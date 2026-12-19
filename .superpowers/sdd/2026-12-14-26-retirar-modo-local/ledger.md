@@ -1767,3 +1767,10 @@ O descritor perde `remoteSessions`, `install`, `extension` e `jobs` (o do proxy 
 - `seedFromPairing` (`person-names.ts`) saiu: (a) nenhum chamador (o pareamento saiu); o nome escolhido segue por `createPersonNames` (`me.test.ts`).
 - `cloudOwnerDevice` sai: (a) `createSessionShell().list()` devolve `[]`, então já respondia sempre `false`; `noProvenOwnerDevice` mantém o mesmo.
 - A catraca de escopos fica só com `headless/*` (passo 5). **Achado para decidir:** por (a), nenhuma fala é hoje reconhecida como "de dono provado" por aparelho (o que ia ao computador emprestado, memória e recall); já era assim antes deste PR.
+
+## 4b.7, código morto do empréstimo
+- `cloud-lending.ts`: saem o teste de turno "provado do dono" (`cloudHomeLendingRefusal`, `handedOnForOwner`, `ownerOnlyConversation`, `CloudLendingTurn`). (a) `git grep` só os achava no próprio módulo, nos testes e em `cloudLendingTurn`, que o `index.ts` não pegava; memória e recall não os leem (o comentário que dizia o contrário saiu). Ficam `createCloudRoutineAuthors`, `routineFingerprint` e `answeredByPerson`.
+- `host/cloud-lending-turns.ts` vira `host/room-turns.ts`, só o registro do turno de cada membro da sala. Saem do `index.ts` `cloudRoutineRunIsOwners`, `cloudCardAnswerer` e `noProvenOwnerDevice`.
+- (b) Verdes: `cloud-lending.test`, `room-turns.test`, `memory-dream.test` (o filtro de dono dos dois casos é do próprio teste), `routine-list.test`, `index-10.test`.
+- **Achado registrado, sem mudança:** "dono provado" pelo perfil `owner` da pessoa não existe no modo servidor.
+- **Falta:** os ramos `home` de `outside-lineage.ts` (ver a passagem ao Chefe).
