@@ -1,4 +1,6 @@
-const browserCapabilities: DesktopCapabilities = {
+import { browserCanRecord } from "./listening";
+
+const browserBase: DesktopCapabilities = {
   host: {
     platform: "other",
     label: "Browser",
@@ -26,12 +28,23 @@ const browserCapabilities: DesktopCapabilities = {
   },
 };
 
+/** What a plain browser can do, judged now: dictation needs a page that may record (secure context, microphone API). */
+function browserCapabilities(): DesktopCapabilities {
+  const available = browserCanRecord();
+  return {
+    ...browserBase,
+    dictation: available
+      ? { available, engine: "fish-audio", onDevice: false }
+      : { available, engine: "fish-audio", onDevice: false, reasonCode: "microphone-unavailable" },
+  };
+}
+
 let cached: DesktopCapabilities | null = null;
 let cacheRevision = 0;
 
 export function initialDesktopCapabilities(): DesktopCapabilities {
   const platform = typeof window === "undefined" ? undefined : window.ogb?.platform;
-  if (!platform) return browserCapabilities;
+  if (!platform) return browserCapabilities();
   const isMac = platform === "darwin";
   const isWindows = platform === "win32";
   const fishListening = platform === "linux";
@@ -42,9 +55,9 @@ export function initialDesktopCapabilities(): DesktopCapabilities {
   };
   if (!dictation.available) dictation.reasonCode = "unsupported-platform";
   return {
-    ...browserCapabilities,
+    ...browserBase,
     host: {
-      ...browserCapabilities.host,
+      ...browserBase.host,
       platform: platform === "darwin" || platform === "linux" || platform === "win32" ? platform : "other",
       label: platform === "darwin" ? "macOS" : platform === "linux" ? "Linux" : platform === "win32" ? "Windows" : "Desktop",
     },
@@ -55,13 +68,13 @@ export function initialDesktopCapabilities(): DesktopCapabilities {
 
 export async function loadDesktopCapabilities(): Promise<DesktopCapabilities> {
   if (cached) return cached;
-  if (!window.ogb?.getCapabilities) return browserCapabilities;
+  if (!window.ogb?.getCapabilities) return browserCapabilities();
   const revisionAtStart = cacheRevision;
   let loaded: DesktopCapabilities;
   try {
     loaded = await window.ogb.getCapabilities();
   } catch {
-    loaded = browserCapabilities;
+    loaded = browserCapabilities();
   }
   // An IPC push may have delivered newer readiness meanwhile; never let this older response replace it.
   if (cacheRevision !== revisionAtStart && cached) return cached;

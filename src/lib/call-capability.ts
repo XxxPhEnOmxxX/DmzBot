@@ -10,6 +10,11 @@ const turnsNeedDesktop = (): CallCapabilityHelp => ({
   reason: t("call.capability.turnsNeedDesktopReason"),
 });
 
+const turnsNeedSecureMic = (): CallCapabilityHelp => ({
+  label: t("call.capability.turnsNeedSecureMic"),
+  reason: t("call.capability.turnsNeedSecureMicReason"),
+});
+
 const turnsNeedFishKey = (): CallCapabilityHelp => ({
   label: t("call.capability.turnsNeedFishKey"),
   reason: t("call.capability.turnsNeedFishKeyReason"),
@@ -39,6 +44,8 @@ export function callCapabilityHelp(
     switch (capabilities.dictation.reasonCode) {
       case "remote-server":
         return capabilities.host.platform === "darwin" ? turnsOnThisComputer() : turnsOnThisComputerAnyOs();
+      case "microphone-unavailable":
+        return turnsNeedSecureMic();
       case "desktop-app-required":
       case "unsupported-platform":
         return turnsNeedDesktop();
