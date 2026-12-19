@@ -1,10 +1,9 @@
 // Server: --url, --port, DMZBOT_URL or DMZ_PORT, else the desktop ports. A credential never travels while a server
-// is being looked for; it comes from DMZBOT_TOKEN or --token-file only (a command line leaks).
+// is being looked for; it is a script token, from DMZBOT_TOKEN or --token-file only (a command line leaks).
 import { readFileSync } from "node:fs";
 
 import { EXIT, flag, HeadlessError, usageError, type Flags } from "./args.ts";
 import { BOT_SHELL_HINT } from "./bot-shell.ts";
-import type { SavedServers } from "./saved-servers.ts";
 
 type McpModule = typeof import("../../scripts/mcp-server.ts");
 export type ToolCaller = McpModule["handleToolCall"];
@@ -17,8 +16,6 @@ export interface ClientDeps {
   requireExplicitForMutations?: boolean;
   callTool?: ToolCaller;
   request?: Requester;
-  /** What `dmzbot login` saved; absent in a bot's shell, which never uses the person's sign-in. */
-  saved?: SavedServers;
   /** `team apply|export --as`: the operator credential, held in memory by this process and sent only to this container's own
    * port. It never comes from argv, the environment or a file, and it is taken out of every error message. */
   operatorCredential?: string;
@@ -38,8 +35,11 @@ export async function loadMcp(): Promise<McpModule> {
   }
 }
 
-/** Who the requests go as: a token given for this command, a saved sign-in, or none (this computer, unsigned). */
-export type ClientIdentity = { kind: "token" } | { kind: "operator" } | { kind: "saved"; name: string; label: string; scopes: string[]; expiresAt: number } | { kind: "none" };
+/** Who the requests go as: a token given for this command, the operator credential, or none. */
+export type ClientIdentity = { kind: "token" } | { kind: "operator" } | { kind: "none" };
+
+/** Where a person gets what this command line signs in with. */
+export const GET_A_TOKEN = "create a script token in the web app (Settings, Your account (Sua conta), under Script tokens (Tokens de script), shown with Advanced mode on), then set DMZBOT_TOKEN or pass --token-file FILE";
 
 export interface HeadlessClient {
   baseUrl: string;
@@ -114,14 +114,11 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
       tool: (name, args, hooks, signal) => Promise.resolve(callTool(name, args, fetcher, signal, hooks)).catch(scrubbed(credential)),
     };
   }
-  let token = readToken(flags, deps.env);
-  let identity: ClientIdentity = token ? { kind: "token" } : { kind: "none" };
+  const token = readToken(flags, deps.env);
+  const identity: ClientIdentity = token ? { kind: "token" } : { kind: "none" };
   const named = namedServer(flags, deps.env);
-  const current = !named && !token ? deps.saved?.current() ?? null : null;
   let baseUrl: string;
-  if (current) {
-    baseUrl = current.url;
-  } else if (named && "url" in named) {
+  if (named && "url" in named) {
     try {
       baseUrl = mcp.validateBaseUrl(named.url);
     } catch (error) {
@@ -146,20 +143,7 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
         "start one with `dmzbot serve`, or name one with --url or DMZBOT_URL");
     }
   }
-  // A saved sign-in goes only to the exact address it was made at: the current server, or a named one that is the same.
-  const signedIn = !token ? current ?? (named ? deps.saved?.at(baseUrl) ?? null : null) : null;
-  const savedToken = signedIn ? deps.saved!.token(signedIn.name) : null;
   const request = deps.request ?? mcp.request;
-  if (signedIn && savedToken) {
-    // Another server can take the same port later (the app closed, `serve` started): the sign-in is not for it.
-    const live = await request("/.well-known/dmzbot/environment", {}, baseUrl).catch(() => null) as { environmentId?: unknown } | null;
-    if (typeof live?.environmentId === "string" && live.environmentId !== signedIn.environmentId) {
-      throw new HeadlessError(`the server at ${baseUrl} is not "${signedIn.label}", the one you signed in to`, EXIT.needsLogin,
-        "sign in to it with dmzbot login, or name another server with --url");
-    }
-    token = savedToken;
-    identity = { kind: "saved", name: signedIn.name, label: signedIn.label, scopes: signedIn.scopes, expiresAt: signedIn.expiresAt };
-  }
   const callTool = deps.callTool ?? mcp.handleToolCall;
   const withAuth = (init: RequestInit = {}): RequestInit => {
     if (!token) return init;
@@ -170,7 +154,7 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
   const fetcher = (path: string, init: RequestInit = {}) => request(path, withAuth(init), baseUrl);
   return {
     baseUrl,
-    explicit: named !== undefined || current !== null,
+    explicit: named !== undefined,
     identity,
     json: (path, init) => fetcher(path, init),
     async raw(path, init = {}) {
@@ -200,13 +184,10 @@ export interface RefusalContext {
   identity?: ClientIdentity;
 }
 
-function signInHint(context: RefusalContext): string {
+function tokenHint(context: RefusalContext): string {
   if (context.botShell) return BOT_SHELL_HINT;
-  if (context.identity?.kind === "token") return "the token given was not accepted, or lacks the scope";
-  if (context.identity?.kind === "saved" && !context.identity.scopes.includes("admin")) {
-    return "this sign-in is chat only: run dmzbot login again without --scope chat";
-  }
-  return "sign in once with `dmzbot login` (the app shows a card to allow it)";
+  if (context.identity?.kind === "token") return `the token may have ended or lack the permission: ${GET_A_TOKEN}`;
+  return GET_A_TOKEN;
 }
 
 export async function explain(error: unknown, baseUrl?: string, context: RefusalContext = {}): Promise<HeadlessError> {
@@ -223,14 +204,13 @@ export async function explain(error: unknown, baseUrl?: string, context: Refusal
     return new HeadlessError(`the server refused this person's request: ${message.replace(/^forbidden: /, "")}`, EXIT.notAllowed);
   }
   if (status === 401) {
-    const said = context.identity?.kind === "saved" ? "your sign-in to this server ended" : context.identity?.kind === "token" ? "this server did not accept the token given" : "this server needs you signed in";
-    return new HeadlessError(said, EXIT.needsLogin,
-      context.botShell ? BOT_SHELL_HINT : context.identity?.kind === "token" ? signInHint(context) : "run `dmzbot login`");
+    const said = context.identity?.kind === "token" ? "this server did not accept the token given" : "this server needs a token";
+    return new HeadlessError(said, EXIT.needsLogin, tokenHint(context));
   }
   if (status === 403) {
-    const said = message === raw && /paired session token/.test(raw) ? "a change from a program on this computer needs you signed in" : message;
+    const said = message === raw && /paired session token/.test(raw) ? "a change from a program on this computer needs a token" : message;
     const unsigned = !context.botShell && (context.identity === undefined || context.identity.kind === "none");
-    return new HeadlessError(`not allowed: ${said.replace(/^forbidden: /, "")}`, unsigned ? EXIT.needsLogin : EXIT.notAllowed, signInHint(context));
+    return new HeadlessError(`not allowed: ${said.replace(/^forbidden: /, "")}`, unsigned ? EXIT.needsLogin : EXIT.notAllowed, tokenHint(context));
   }
   if (status === 404 && /^no such (bot|channel|conversation|task|message)\b/i.test(message)) {
     return new HeadlessError(message, EXIT.notFound, "dmzbot bots and dmzbot channels list the ids");

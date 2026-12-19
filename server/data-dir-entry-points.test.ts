@@ -20,7 +20,7 @@ const dataDirOf = (result: { dataDir: string } | { error: string }): string => {
 };
 
 const ENTRY_POINTS: Array<[string, (env: Env, home: string) => string, ((env: Env, home: string, given: string) => string) | null]> = [
-  ["dmzbot", (env, home) => dataDirOf(parseArgs(["status"], env, homes(home))), (env, home, given) => dataDirOf(parseArgs(["status", "--data-dir", given], env, homes(home)))],
+  ["dmzbot", (env, home) => dataDirOf(parseArgs(["serve"], env, homes(home))), (env, home, given) => dataDirOf(parseArgs(["serve", "--data-dir", given], env, homes(home)))],
   ["dmzbot config", (env, home) => dataDirOf(parseConfigArgs(["backups"], env, homes(home))), (env, home, given) => dataDirOf(parseConfigArgs(["backups", "--data-dir", given], env, homes(home)))],
   ["dmzbot sentinel", (env, home) => dataDirOf(parseSentinelArgs(["--out", ELSEWHERE], env, homes(home))),
     (env, home, given) => dataDirOf(parseSentinelArgs(["--out", ELSEWHERE, "--data-dir", given], env, homes(home)))],

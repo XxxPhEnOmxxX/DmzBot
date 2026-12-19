@@ -93,7 +93,7 @@ describe("reloadConfig", () => {
   });
 
   it("lists sections the app reads only at start or changes with side effects", () => {
-    for (const section of ["instances", "signIn", "browserEngine", "browserProfiles", "box", "customDomain", "cliStartup"]) expect(RESTART_SECTIONS.has(section), section).toBe(true);
+    for (const section of ["instances", "signIn", "browserEngine", "browserProfiles", "box", "customDomain"]) expect(RESTART_SECTIONS.has(section), section).toBe(true);
     for (const section of ["rooms", "everyBotRules", "memory", "threadTitles", "mcpServers"]) expect(RESTART_SECTIONS.has(section), section).toBe(false);
   });
 });
