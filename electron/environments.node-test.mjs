@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRequire } from "node:module";
 
-import { parseServerInput } from "./server-address.mjs";
+import { parseServerInput } from "../shared/server-address.mjs";
 
 const require = createRequire(import.meta.url);
 const env = require("./environments.cjs");

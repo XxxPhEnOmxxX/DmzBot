@@ -1,6 +1,6 @@
 import { groupDisplayName } from "@/lib/group-name";
 import { MentionText } from "./MentionText";
-import { parseAppLink } from "../../electron/app-link.mjs";
+import { parseAppLink } from "../../shared/app-link.mjs";
 import { openLocalApp } from "@/lib/local-apps";
 import type { MentionPeer } from "@/lib/mentions";
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from "react";
