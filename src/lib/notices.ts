@@ -19,10 +19,6 @@ export const CLOUD_INTRO = "cloud-trial-intro-v1";
 export const CLOUD_TRIAL_NOTICE = "cloud-trial-notice";
 export const CLOUD_NOTICE = "cloud-notice";
 export const STAR_NOTICE = "github-star-dismissed";
-/** Bots on this computer and on another place of the person's (two-places.ts): dismissed per place, by main. */
-export const TWO_PLACES_NOTICE = "two-places";
-/** "This computer and My Cloud together" is on by default now: once per person on this computer (main keeps that). */
-export const TOGETHER_NOTICE = "together-default";
 /** What seeing What's new counts as seen with it: the ones before it and the Teams popup. */
 export const WHATS_NEW_COVERS = [PREVIOUS_WHATS_NEW_NOTICE, OLDER_WHATS_NEW_NOTICE, EARLIER_WHATS_NEW_NOTICE, TEAMS_NOTICE] as const;
 /** The DmzBot Cloud popup (src/lib/cloud-offer-popup.ts): once per desktop, to someone on this computer's page with no Cloud
@@ -41,8 +37,6 @@ export const ANNOUNCEMENT_NOTICE = "announcement";
 export const NOTICES = [
   WHATS_NEW_NOTICE,
   SIMPLE_MODE_NOTICE,
-  TWO_PLACES_NOTICE,
-  TOGETHER_NOTICE,
   ANNOUNCEMENT_NOTICE,
   STAR_NOTICE,
 ] as const;

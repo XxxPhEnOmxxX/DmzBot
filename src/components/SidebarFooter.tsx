@@ -1,13 +1,10 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useRef } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 
-import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
-import { useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
@@ -15,30 +12,11 @@ import { StorageNotice } from "./StorageNotice";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
 import { UpdateIndicator } from "./UpdateIndicator";
 
-export function useSimplePlace(): WorkspacePlace {
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
-  return useWorkspacePlace({ cloudHome });
-}
-
-export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace; className?: string }) {
-  if (place.error) return <p role="alert" className={cn("text-[12px] text-danger", className)}>{place.error}</p>;
-  if (place.waking) return <p role="status" data-cloud-waking className={cn("text-[12px] text-ink-secondary", className)}>{place.waking}</p>;
-  return null;
-}
-
 function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
-  const place = useSimplePlace();
-  const account = useSimpleAccount(place, owner, archived);
-  const move = useAccountMoveLine(cloudHome);
-  const footer = useRef<HTMLDivElement>(null);
-  // The move's words open the account menu just below them, where the move's row is.
-  const openAccount = () => footer.current?.querySelector("[data-sidebar-account]")?.closest("button")?.click();
+  const account = useSimpleAccount(owner, archived);
   return (
-    <div ref={footer} data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
-      <SidebarPlaceStatus place={place} className="mb-2 px-1" />
+    <div data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
       <StorageNotice className="mb-2 px-1" />
-      <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarProfileMenu simple={account} />
         <SidebarConnectApps />

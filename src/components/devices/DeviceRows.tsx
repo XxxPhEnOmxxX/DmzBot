@@ -18,15 +18,11 @@ export interface NetworkAction {
 /** What the open row's details need from the page. */
 export interface Opened {
   id: string | null;
-  pairing: boolean;
   toggle: (id: string) => void;
   close: () => void;
-  onPairing: (device: Device, open: boolean, connected?: boolean) => void;
   onRemoved: (notice: string | null, device: Device) => void;
   /** More of an open device's details, from what only the page reads (a phone's own controls). */
   extra?: (device: Device) => DeviceExtra | undefined;
-  /** Its Update all state, under the row, while and after a run. */
-  progress?: (device: Device) => ReactNode;
 }
 
 const SLOT = "flex size-8 shrink-0 items-center justify-center text-ink-secondary";
@@ -63,10 +59,9 @@ function DeviceRow({ device, mark, opened, onAction, now }: {
         )}
         <ChevronRight size={14} aria-hidden="true" className={cn("-me-1 shrink-0 text-ink-tertiary transition-transform duration-150 motion-reduce:transition-none rtl:-scale-x-100", open && "rotate-90")} />
       </div>
-      {opened.progress?.(device)}
       <div id={detailsId} hidden={!open} data-device-details={open ? device.id : undefined} className="ps-[60px] pe-4 pb-4 motion-safe:animate-fade-in">
-        {open && <DeviceDetails device={device} onAction={onAction} now={now} pairing={opened.pairing} extra={opened.extra?.(device)}
-          onPairing={(on, connected) => opened.onPairing(device, on, connected)} onRemoved={(text) => opened.onRemoved(text, device)} />}
+        {open && <DeviceDetails device={device} onAction={onAction} now={now} extra={opened.extra?.(device)}
+          onRemoved={(text) => opened.onRemoved(text, device)} />}
       </div>
     </div>
   );
@@ -207,15 +202,14 @@ export function DevicesNotice({ text, onDismiss }: { text: string; onDismiss: ()
   );
 }
 
-/** One group of devices by what a person calls them, with its own Add and a line while it has none. `notes` sit under its
+/** One group of devices by what a person calls them, with a line while it has none. `notes` sit under its
  * title; `lead` rows come before its devices in the same card. */
-export function GroupSection({ group, devices, addLabel, onAdd, opened, onAction, now, block = `group-${group}`, notes, lead, notice }: {
-  group: DeviceGroup; devices: readonly Device[]; addLabel: string | null; onAdd: () => void; opened: Opened;
+export function GroupSection({ group, devices, opened, onAction, now, block = `group-${group}`, notes, lead, notice }: {
+  group: DeviceGroup; devices: readonly Device[]; opened: Opened;
   onAction: (device: Device, action: DeviceAction) => void; now: number; block?: string; notes?: ReactNode; lead?: ReactNode; notice?: ReactNode;
 }) {
   return (
-    <SettingsGroup label={groupLabel(group)} block={block}
-      actions={addLabel && devices.length > 0 && <button type="button" data-add-group={group} data-phone-pairing-action={group === "phones" ? "" : undefined} onClick={onAdd} className="settings-quiet cursor-pointer">{addLabel}</button>}>
+    <SettingsGroup label={groupLabel(group)} block={block}>
       {notes}
       {notice}
       <SettingsRows icons>
@@ -225,7 +219,6 @@ export function GroupSection({ group, devices, addLabel, onAdd, opened, onAction
           : <SettingsEmptyRow>
             <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <span data-devices-empty={group}>{t(EMPTY[group])}</span>
-              {addLabel && <button type="button" data-add-empty={group} data-add-group={group} data-phone-pairing-action={group === "phones" ? "" : undefined} onClick={onAdd} className="settings-quiet -me-1.5 shrink-0 cursor-pointer">{addLabel}</button>}
             </span>
           </SettingsEmptyRow>}
       </SettingsRows>

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { appVersion } from "@/lib/app-links";
 import { setLocale } from "@/lib/i18n";
-import { AboutDialog, aboutVersionLines } from "./AboutDialog";
+import { AboutDialog } from "./AboutDialog";
 
 function about(page: object): string {
   vi.stubGlobal("window", page);
@@ -29,12 +29,6 @@ describe("About", () => {
     expect(html).not.toContain("Connected to");
   });
 
-  it("in the app on another server, shows the app's own version and names that server with the version it runs", () => {
-    const html = about({ ogb: { platform: "darwin", app: { version: "0.1.127", ownPage: false } }, location: { host: "bots.example.test" } });
-    expect(html).toContain(">Version 0.1.127 · macOS</p>");
-    expect(html).toContain(`>Connected to bots.example.test · version ${appVersion()}</p>`);
-  });
-
   it("in a browser, keeps the page's version on one line", () => {
     const html = about({ location: { host: "bots.example.test" } });
     expect(html).toContain(`>Version ${appVersion()}</p>`);
@@ -57,18 +51,5 @@ describe("About", () => {
     expect(html).toContain(docsLink);
     expect(html).not.toContain("Apache");
     expect(html).not.toContain(licenseLink);
-  });
-
-  it("names the server as it was saved, in the person's language", () => {
-    const app = { version: "0.1.127", ownPage: false };
-    expect(aboutVersionLines({ app, bundle: "0.1.116", platform: "macOS", server: "Office Mac" })).toEqual([
-      "Version 0.1.127 · macOS",
-      "Connected to Office Mac · version 0.1.116",
-    ]);
-    setLocale("pt-br");
-    expect(aboutVersionLines({ app, bundle: "0.1.116", platform: "macOS", server: "Office Mac" })).toEqual([
-      "Versão 0.1.127 · macOS",
-      "Conectado a Office Mac · versão 0.1.116",
-    ]);
   });
 });

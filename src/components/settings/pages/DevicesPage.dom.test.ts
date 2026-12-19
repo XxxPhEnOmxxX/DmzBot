@@ -7,7 +7,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanionState } from "@/lib/companion-types";
 import { setLocale } from "@/lib/i18n";
-import { takePhonePairingRequest } from "@/lib/phone-pairing";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
 import { fullContext, resolveSettingsTarget, searchSettings } from "../settings-index";
@@ -32,7 +31,6 @@ let config: Record<string, unknown>;
 let bridge: Record<string, ReturnType<typeof vi.fn>>;
 let environments: Record<string, ReturnType<typeof vi.fn>>;
 let go: ReturnType<typeof vi.fn<SettingsShell["go"]>>;
-let setSub: ReturnType<typeof vi.fn<NonNullable<SettingsShell["setSub"]>>>;
 let workspaces: Record<string, ReturnType<typeof vi.fn>>;
 let lendWish: ReturnType<typeof vi.fn>;
 let phoneApps: unknown[];
@@ -123,7 +121,6 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   go = vi.fn<SettingsShell["go"]>();
-  setSub = vi.fn<NonNullable<SettingsShell["setSub"]>>();
 });
 
 afterEach(() => {
@@ -142,7 +139,6 @@ const click = async (selector: string) => { await act(async () => $(selector)!.c
 const openThisComputer = () => click("[data-devices-tab=this-computer]");
 const openDevicesTab = () => click("[data-devices-tab=devices]");
 const openMapView = () => click("[data-devices-view=map]");
-const openShareComputerStep = () => click("[data-add-computer-mode=share]");
 /** A key pressed on an element; true when it reached the window unhandled, where Settings would close. */
 const press = async (selector: string | HTMLElement, key: string) => {
   let unhandled = false;
@@ -360,32 +356,6 @@ describe("the Devices page", () => {
     expect(environments.forget).not.toHaveBeenCalled();
   });
 
-  it("closes the open details on an Escape pressed with focus nowhere, as after Pair again's Cancel", async () => {
-    vpsState = "signedOut";
-    await render();
-    await click("[data-device-node='place:vps']");
-    await click("[data-device-details='place:vps'] [data-device-action=pair-again]");
-    await click("[data-pair-again-cancel]");
-    (document.activeElement as HTMLElement | null)?.blur();
-    expect(await press(document.body, "Escape")).toBe(false);
-    expect($("[data-device-details]")).toBeNull();
-  });
-
-  it("pairs a saved server again inside its details, with nothing over the page", async () => {
-    vpsState = "signedOut";
-    await render();
-    await click("[data-device-node='place:vps']");
-    await click("[data-device-details='place:vps'] [data-device-action=pair-again]");
-    expect($("[data-device-details='place:vps'] [data-device-pair-again] [data-own-server-link]")).not.toBeNull();
-    expect($<HTMLInputElement>("[data-own-server-link]")?.readOnly).toBe(true);
-    await wait(450);
-    expect($("[data-connect-other-server]")?.textContent).toBe("This link reaches Garage NUC, not Hetzner box.");
-    expect(layers()).toBe(0);
-    await click("[data-pair-again-cancel]");
-    expect($("[data-device-pair-again]")).toBeNull();
-    expect($("[data-device-details='place:vps'] [data-device-action=pair-again]")).not.toBeNull();
-  });
-
   it("is reachable from the keyboard: every row is a button with a full label, in page order", async () => {
     await render();
     const nodes = [...document.querySelectorAll<HTMLElement>("[data-device-node]")];
@@ -430,27 +400,6 @@ describe("the Devices page", () => {
     expect(state.textContent).toBe("Checked when a bot uses it · Secure login (SSH)");
     const edges = [...document.querySelectorAll("[data-device-state]")].map((one) => one.firstElementChild?.className);
     expect(new Set(edges).size).toBe(1);
-  });
-
-  it("offers each empty group's own Add once, in its card, in the same quiet look as a section's Add", async () => {
-    saved = [{ id: "local", kind: "local", name: "This computer" }];
-    companion = { ...companion, devices: [], connectedDeviceIds: [] };
-    await render();
-    expect([...document.querySelectorAll("[data-add-empty]")].map((one) => [one.getAttribute("data-add-empty"), one.textContent]))
-      .toEqual([["phones", "Add a phone"], ["computers", "Add a computer"], ["servers", "Add your own server"]]);
-    expect($("[data-add-empty=computers]")?.closest("[data-settings-empty]")?.querySelector("[data-devices-empty=computers]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-add-group=computers]")).toHaveLength(1);
-    expect($("[data-add-empty=computers]")?.className).toContain("settings-quiet");
-    expect($("[data-add-empty=computers]")?.className).not.toContain("ui-button");
-    expect($("[data-settings-actions] [data-add-group]")).toBeNull();
-    await click("[data-add-empty=computers]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("computer");
-  });
-
-  it("puts a group's quiet Add beside its title while it has devices, on the title's line however long the title", async () => {
-    await render();
-    expect($("[data-add-group=phones]")?.className).toContain("settings-quiet");
-    expect($("[data-add-group=phones]")?.closest("[data-settings-actions]")?.parentElement?.className).not.toContain("flex-wrap");
   });
 
   it("gives a phone's own switches the page's switch-row type", async () => {
@@ -534,270 +483,6 @@ describe("the private network", () => {
   });
 });
 
-describe("Add a device, in the page", () => {
-  it("opens from Add a device, from each group and from search's anchor, and never puts a layer over Settings", async () => {
-    await render();
-    expect($("[data-settings-block=add] [data-add-device]")).not.toBeNull();
-    expect($("[data-settings-block=here] [data-add-device]"), "You're here has no Add of its own").toBeNull();
-    for (const [opener, step] of [["[data-add-device]", "choose"], ["[data-add-group=phones]", "phone"], ["[data-add-group=computers]", "computer"], ["[data-add-group=servers]", "choose"]] as const) {
-      await click(opener);
-      expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe(step);
-      expect(layers()).toBe(0);
-      await click("[data-add-back]");
-      expect($("[data-add-panel]")).toBeNull();
-    }
-    for (const kind of ["phone", "computer", "server"]) {
-      await click("[data-add-device]");
-      await click(`[data-add-kind=${kind}]`);
-      expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe(kind);
-      expect(layers()).toBe(0);
-      await click("[data-add-back]");
-      await click("[data-add-back]");
-    }
-  });
-
-  it("steps back one level on Escape, to the choice just left and then to the list, never closing Settings", async () => {
-    await render();
-    await click("[data-add-device]");
-    await click("[data-add-kind=server]");
-    expect(await press("[data-add-panel]", "Escape")).toBe(false);
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("choose");
-    expect(document.activeElement?.getAttribute("data-add-kind")).toBe("server");
-    expect(await press("[data-add-panel]", "Escape")).toBe(false);
-    expect($("[data-add-panel]")).toBeNull();
-    await new Promise((resolve) => window.requestAnimationFrame(() => resolve(null)));
-    expect(document.activeElement?.hasAttribute("data-add-device")).toBe(true);
-  });
-
-  it("steps back on an Escape pressed with focus nowhere or on the header's Back, as after a step swaps its controls", async () => {
-    await render({}, { setSub });
-    await click("[data-add-device]");
-    await click("[data-add-kind=computer]");
-    (document.activeElement as HTMLElement | null)?.blur();
-    expect(await press(document.body, "Escape")).toBe(false);
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("choose");
-    const header = document.createElement("header");
-    header.setAttribute("data-settings-header", "");
-    const back = document.createElement("button");
-    header.append(back);
-    document.body.append(header);
-    back.focus();
-    expect(await press(back, "Escape")).toBe(false);
-    expect($("[data-add-panel]")).toBeNull();
-    // A field elsewhere in Settings (its search) keeps its own Escape.
-    await click("[data-add-device]");
-    const search = document.createElement("input");
-    document.body.append(search);
-    search.focus();
-    expect(await press(search, "Escape")).toBe(true);
-    expect($("[data-add-panel]")).not.toBeNull();
-  });
-
-  it("shows no device as just joined that was already there when Add opened before the lists answered", async () => {
-    const shell: SettingsShell = { ctx: fullContext({ advanced: false }), place: { name: "This computer", kind: "computer", color: null, named: false }, page: "devices", anchor: null, go };
-    act(() => root.render(createElement(StoreContext.Provider, { value: { state: { ...initialState, config: config as never, bots: BOTS as never }, dispatch: vi.fn() } as never },
-      createElement(SettingsShellContext.Provider, { value: shell }, createElement(DevicesPage)))));
-    act(() => $("[data-add-device]")!.click());
-    act(() => $("[data-add-kind=phone]")!.click());
-    await settle();
-    expect($("[data-add-connected]")).toBeNull();
-  });
-
-  it("names each step in a narrow window's own header, with its way back, and leaves out the page's copy of it", async () => {
-    await render({}, { narrow: true, setSub });
-    await click("[data-add-device]");
-    expect(setSub).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Add a device", back: "Devices" }));
-    await click("[data-add-kind=server]");
-    expect(setSub).toHaveBeenLastCalledWith({ title: "Add your own server", back: "Add a device", onBack: expect.any(Function) });
-    expect($("[data-add-back]")).toBeNull();
-    act(() => setSub.mock.lastCall![0]!.onBack());
-    await settle();
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("choose");
-    await click("[data-add-kind=phone]");
-    act(() => setSub.mock.lastCall![0]!.onBack());
-    await settle();
-    act(() => setSub.mock.lastCall![0]!.onBack());
-    await settle();
-    expect($("[data-add-panel]")).toBeNull();
-    expect(setSub).toHaveBeenLastCalledWith(null);
-  });
-
-  it("pairs a phone on This computer with Pair a phone's own steps, in the page, never a server code", async () => {
-    companion = { ...companion, routes: { wifi: off, tailscale: off } };
-    await render();
-    await click("[data-add-group=phones]");
-    expect($("[data-add-panel] [data-pair-turn-on]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-add-panel] [role=group] input[type=checkbox]")).toHaveLength(1);
-    expect($("[data-pair-dialog]")).toBeNull();
-    expect(layers()).toBe(0);
-    expect(requests).not.toContain("POST /api/auth/pairing");
-  });
-
-  it("goes straight to the phone's code when a way in is already on, asking the phone link for it once", async () => {
-    companion = { ...companion, lan: "192.168.1.5", hosts: ["192.168.1.5"] };
-    bridge.pairing.mockImplementation(async (open: boolean) => {
-      companion = { ...companion, pairing: open ? { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
-      return companion;
-    });
-    await render();
-    await click("[data-add-group=phones]");
-    expect($("[data-pair-turn-on]")).toBeNull();
-    expect(bridge.pairing).toHaveBeenCalledOnce();
-    expect($("[data-add-panel] [data-pair-panel=phone] [data-pair-qr]")).not.toBeNull();
-    expect($("[data-pairing-code]")?.textContent).toBe("482913");
-    expect($("[data-add-panel] [data-copy-link]")).not.toBeNull();
-    expect(layers()).toBe(0);
-    expect(requests).not.toContain("POST /api/auth/pairing");
-  });
-
-  it("offers Copy link and until when the encrypted QR works, which has no code to type", async () => {
-    companion = { ...companion, lan: "192.168.1.5", hosts: ["192.168.1.5"], e2e: { enabled: true, descriptor: null } };
-    bridge.pairing.mockImplementation(async (open: boolean) => {
-      companion = { ...companion, pairing: open ? { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
-      return companion;
-    });
-    await render();
-    await click("[data-add-group=phones]");
-    expect($("[data-pair-qr]")).not.toBeNull();
-    expect($("[data-pairing-code]")).toBeNull();
-    expect($("[data-pair-encrypted]")?.textContent).toBe("This code is encrypted for your phone, so there’s nothing to type. Scan it in the app, or copy the link.");
-    expect($("[data-add-panel] [data-copy-link]")?.textContent).toBe("Copy link");
-    expect($("[data-pair-until]")?.textContent).toBeTruthy();
-    const foot = $("[data-pair-reach]")!;
-    expect(foot.className).toContain("text-ink-secondary");
-    expect($("[data-add-panel] [data-copy-link]")?.nextElementSibling).toBe(foot);
-    expect($("[data-host-firewall]")).toBeNull();
-  });
-
-  it("says when ufw likely drops the phone on Wi-Fi and gives the command, only for a Wi-Fi-only code", async () => {
-    const hosted = [{ url: "https://c-ada.example.com", kind: "hosted" as const, priority: 0 }];
-    const cases = [
-      { name: "Wi-Fi only", shows: true, over: { e2e: { enabled: true, descriptor: { v: 1 as const, k: "k" } } } },
-      { name: "HTTPS address in the code", shows: false, over: { e2e: { enabled: false, descriptor: null }, endpoints: hosted } },
-    ];
-    const base = companion;
-    for (const { name, shows, over } of cases) {
-      // Windows' Public-network note stays out of this card, as before.
-      companion = { ...base, port: 8810, lan: "192.168.1.5", hosts: ["192.168.1.5"], hostFirewall: "ufw", publicNetwork: "Wi-Fi", ...over };
-      bridge.pairing.mockImplementation(async (open: boolean) => {
-        companion = { ...companion, pairing: open ? { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
-        return companion;
-      });
-      // oxlint-disable-next-line eslint/no-await-in-loop -- one page per case.
-      await render();
-      // oxlint-disable-next-line eslint/no-await-in-loop -- one page per case.
-      await click("[data-add-group=phones]");
-      expect($("[data-pair-qr]"), name).not.toBeNull();
-      const note = $("[data-add-panel] [data-host-firewall]");
-      if (shows) {
-        expect(note?.textContent, name).toContain("This computer's firewall (ufw) may block your phone on Wi-Fi.");
-        expect(note?.querySelector("code")?.textContent, name).toBe("sudo ufw allow 8810/tcp");
-        expect($("[data-pair-reach]")?.nextElementSibling, name).toBe(note);
-      } else {
-        expect(note, name).toBeNull();
-      }
-      expect(document.body.textContent, name).not.toContain("set to Public");
-      // oxlint-disable-next-line eslint/no-await-in-loop -- one page per case.
-      await act(async () => root.unmount());
-      root = createRoot(host);
-    }
-  });
-
-  it("asks for the private network first when sharing this computer comes before it, with the later steps shown but quiet", async () => {
-    install("signed-out");
-    await render();
-    await click("[data-add-group=computers]");
-    await openShareComputerStep();
-    expect($("[data-add-network]")?.getAttribute("data-add-network")).toBe("unknown");
-    expect([...document.querySelectorAll("[data-step]")].map((step) => step.getAttribute("data-step-state"))).toEqual(["now", "later", "later"]);
-    expect(requests).not.toContain("POST /api/auth/pairing");
-  });
-
-  it("gives another computer a link over the private network, says when it connected, and confirms it in the page", async () => {
-    await render();
-    await openThisComputer();
-    await click("[data-network-action]");
-    await openDevicesTab();
-    await click("[data-add-group=computers]");
-    await openShareComputerStep();
-    expect(requests).toContain("POST /api/auth/pairing");
-    expect($("[data-pair-link]")?.getAttribute("data-pair-link")).toBe("http://ada.tail1.ts.net:8799/pair#code=7KQ2-M9XD-H4TP");
-    expect($("[data-pairing-code]")?.textContent).toBe("7KQ2-M9XD-H4TP");
-    expect($("[data-pair-state]")?.getAttribute("data-pair-state")).toBe("waiting");
-    sessions = [{ id: "s-other", label: "Chrome on Windows", scopes: ["admin", "client"], lastSeenAt: NOW }];
-    await wait(2_300);
-    expect($("[data-pair-state]")?.getAttribute("data-pair-state")).toBe("waiting");
-    sessions = [...sessions, { id: "s-new", label: "Studio Mac mini", scopes: ["admin", "client"], lastSeenAt: NOW }];
-    openCodes = [];
-    await wait(2_300);
-    await wait(5_200);
-    expect($("[data-add-connected]")?.textContent).toContain("is connected");
-    expect(requests).not.toContain("DELETE /api/auth/pairing/p1");
-    await click("[data-add-done]");
-    expect($("[data-add-panel]")).toBeNull();
-    expect($("[data-device-details]")).not.toBeNull();
-  }, 20_000);
-
-  it("cancels a code nobody used when the person goes back", async () => {
-    await render();
-    await openThisComputer();
-    await click("[data-network-action]");
-    await openDevicesTab();
-    await click("[data-add-group=computers]");
-    await openShareComputerStep();
-    await click("[data-add-back]");
-    expect(requests).toContain("DELETE /api/auth/pairing/p1");
-  });
-
-  it("says the private network is still starting, with Check again, when it is on but nothing answers yet", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } }, tailnetShare: { on: true, origin: null, https: false, problem: "not-listening" } };
-    await render();
-    await click("[data-add-group=computers]");
-    await openShareComputerStep();
-    expect($("[data-add-network]")?.getAttribute("data-add-network")).toBe("waiting");
-    expect($("[data-add-network] [data-network-action]")?.textContent).toBe("Check again");
-    expect(requests).not.toContain("POST /api/auth/pairing");
-  });
-
-  it("adds your own server in two steps: the line to run, then Connect to another computer's own form with its lend switch, and confirms it", async () => {
-    await render();
-    await click("[data-add-device]");
-    await click("[data-add-kind=server]");
-    expect([...document.querySelectorAll("[data-server-command]")].map((line) => line.textContent)).toEqual([
-      "npx dmzbot serve --tailscale",
-    ]);
-    const why = $("[data-add-server-why]")!;
-    expect(why.textContent).toBe("These start DmzBot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");
-    expect(why.compareDocumentPosition($("[data-server-command]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect($("[data-add-panel] [data-place-add=own-server]")).not.toBeNull();
-    expect(layers()).toBe(0);
-    await type("[data-own-server-link]", "https://bots.example.org/pair#code=7KQ2-M9XD-H4TP");
-    await wait(500);
-    expect($("[data-connect-found]")?.textContent).toContain("Garage NUC");
-    expect($("[data-lend-add]")?.getAttribute("data-lend-add")).toBe("off");
-    await click("[data-lend-add] [role=switch]");
-    expect(lendWish).toHaveBeenLastCalledWith("https://bots.example.org/pair#code=7KQ2-M9XD-H4TP", true);
-    await click("[data-own-server-connect]");
-    expect(workspaces.add).toHaveBeenCalledWith("link", "https://bots.example.org/pair#code=7KQ2-M9XD-H4TP", "");
-    expect($("[data-add-connected='place:nuc']")?.textContent).toContain("Garage NUC is connected");
-  });
-
-  it("offers a chat-only session no code at all", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
-    session = { kind: "session", id: "s1", label: "Chrome on Mac", scopes: ["client"], expiresAt: 0 };
-    await render({ here: false, desktop: false, home: false });
-    await click("[data-add-device]");
-    expect($("[data-add-kind=cloud]")).toBeNull();
-    await click("[data-add-kind=phone]");
-    expect($("[data-pair-blocked]")).not.toBeNull();
-    expect(requests.filter((request) => request.startsWith("POST"))).toEqual([]);
-    expect(requests).not.toContain("GET /api/auth/sessions");
-    expect(requests).not.toContain("GET /api/phones");
-    expect(document.querySelector("[data-device-action=remove]")).toBeNull();
-    expect(requests).not.toContain("GET /api/computers/bots");
-  });
-});
-
 describe("the private network's next step", () => {
   const run = { check: vi.fn() };
   it("is one button per state, none once everything is on, and none where an organization turned remote access off", () => {
@@ -820,11 +505,9 @@ describe("phones and how they reach this computer, on Devices", () => {
     await render();
     const deviceBlocks = [...document.querySelectorAll("section[data-settings-block]")].map((section) => section.getAttribute("data-settings-block"));
     expect(deviceBlocks).toEqual(["attention", "phones", "group-computers", "group-servers", "other-places"]);
-    expect($("[data-settings-header] [data-settings-block=add]")?.compareDocumentPosition($("[data-settings-block=attention]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect($("[data-settings-block=phones] [data-add-group=phones]")?.hasAttribute("data-phone-pairing-action")).toBe(true);
     await openThisComputer();
     const localBlocks = [...document.querySelectorAll("section[data-settings-block]")].map((section) => section.getAttribute("data-settings-block"));
-    expect(localBlocks).toEqual(["attention", "here", "reach", "always-on", "access"]);
+    expect(localBlocks).toEqual(["attention", "here", "reach", "access"]);
   });
 
   it("keeps each phone's own controls in its details, and each one calls the phone link with nothing over the page", async () => {
@@ -966,65 +649,6 @@ describe("Your other computers, on the private network row", () => {
   });
 });
 
-describe("Always-on home, on Devices", () => {
-  const home = { available: true, platform: "darwin", openAtLogin: true, awake: "holding", updates: "by-itself" };
-  it("adds an always-on computer with Add your own server's steps in the page", async () => {
-    alwaysOn = { ...home, on: false };
-    install();
-    await render();
-    await openThisComputer();
-    await click("[data-settings-disclosure=add-always-on] button");
-    await click("[data-always-on-connect]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("server");
-    expect(layers()).toBe(0);
-  });
-
-  it("adds a phone or another computer to this home with the page's own steps", async () => {
-    alwaysOn = { ...home, on: true };
-    install();
-    await render();
-    await openThisComputer();
-    await click("[data-always-on-add-phone]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    await click("[data-add-back]");
-    await click("[data-always-on-add-computer]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("computer");
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
-    expect(layers()).toBe(0);
-  });
-});
-
-describe("pairing asked for from elsewhere", () => {
-  it("opens Add a phone in the page once, and keeps it when the window then names the phones section", async () => {
-    takePhonePairingRequest("http://127.0.0.1/?desktop-settings=phone&pair=open", true);
-    await render({}, {}, 1);
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    expect(layers()).toBe(0);
-    await render({}, { anchor: "phones" }, 1);
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    await render({}, { anchor: "reach" }, 1);
-    expect($("[data-add-panel]")).toBeNull();
-    expect($("[data-settings-block=reach]")).not.toBeNull();
-  });
-
-  it("brings Phones and tablets' Add a phone forward without opening it when no link asked for the code", async () => {
-    await render({}, { anchor: "phones" }, 1);
-    expect($("[data-add-panel]")).toBeNull();
-    await new Promise((resolve) => window.requestAnimationFrame(() => resolve(null)));
-    expect(document.activeElement?.getAttribute("data-add-group")).toBe("phones");
-  });
-
-  it("makes a code in the page on a Cloud's page", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
-    takePhonePairingRequest("http://127.0.0.1/?desktop-settings=phone&pair=open", true);
-    await render({ here: false, cloud: true }, {}, 1);
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    expect(requests).toContain("POST /api/auth/pairing");
-    expect($("[data-pairing-code]")?.textContent).toBe("7KQ2-M9XD-H4TP");
-    expect(layers()).toBe(0);
-  });
-});
-
 describe("what a Cloud's or server's page says about pairing", () => {
   it("says pairing codes are off where an organization's Admin signs people in", async () => {
     delete (window as unknown as { ogb?: unknown }).ogb;
@@ -1039,28 +663,6 @@ describe("what a Cloud's or server's page says about pairing", () => {
     expect($("[data-add-group=phones]")).toBeNull();
   });
 
-  it("offers a chat-only code in Advanced, and says what a phone can't do there", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
-      const path = new URL(String(input), "http://127.0.0.1").pathname;
-      requests.push(`${init?.method ?? "GET"} ${path} ${init?.body ?? ""}`);
-      if (path === "/api/auth/session") return Response.json(session);
-      if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true }, computerName: "garage" });
-      if (path === "/api/auth/pairing" && init?.method === "POST") return Response.json({ id: "p2", code: "7KQ2-M9XD-H4TP", expiresAt: NOW + 600_000, url: "http://192.168.1.9:8799/pair#code=7KQ2", hint: null, phoneSecrets: false });
-      return Response.json({ sessions: [], current: null, pairings: [] });
-    });
-    await render({ here: false, advanced: true });
-    expect($<HTMLInputElement>("[data-computer-name] input")?.value).toBe("garage");
-    await click("[data-add-group=phones]");
-    expect($("[data-pair-no-phone-secrets]")).not.toBeNull();
-    expect($("[data-pair-same-wifi]")).not.toBeNull();
-    expect($("[data-copy-link]")).not.toBeNull();
-    const scope = $<HTMLSelectElement>("[data-pair-scope]")!;
-    await act(async () => { scope.value = "client"; scope.dispatchEvent(new Event("change", { bubbles: true })); });
-    await settle();
-    expect(requests).toContain('POST /api/auth/pairing {"scopes":["client"]}');
-    expect(requests.some((request) => request.startsWith("DELETE /api/auth/pairing/p2"))).toBe(true);
-  });
 });
 
 describe("Settings sends every old phone address to its block on Devices", () => {
@@ -1071,14 +673,12 @@ describe("Settings sends every old phone address to its block on Devices", () =>
     expect(resolveSettingsTarget(section, ctx)).toMatchObject({ page: "devices", anchor });
     companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, tailscale: off } };
     await render();
-    await click("[data-add-device]");
     await render({}, { anchor });
-    expect($("[data-add-panel]")).toBeNull();
     expect($(`[data-settings-block=${anchor}]`)).not.toBeNull();
   });
 
   it.each([
-    ["phone", "phones"], ["pair", "phones"], ["tailscale", "network"], ["wifi", "reach"], ["always on", "always-on"],
+    ["phone", "phones"], ["pair", "phones"], ["tailscale", "network"], ["wifi", "reach"],
   ] as const)("search for %s lands on Devices at %s first", async (query, anchor) => {
     const [first] = searchSettings(query, ctx, (entry) => entry.id, (page) => page.id);
     expect(first?.entry).toMatchObject({ page: "devices", anchor });
@@ -1111,105 +711,12 @@ describe("one way back for each kind of trouble", () => {
     expect($("[data-device-details='place:vps'] [data-place-check=not-running] [data-step=app]")?.getAttribute("data-result")).toBe("failed");
   });
 
-  it("offers only Pair again once its sign-in is gone", async () => {
-    vpsState = "signedOut";
-    await render();
-    expect($("[data-device-row='place:vps'] [data-row-action]")?.getAttribute("data-row-action")).toBe("pair-again");
-    await click("[data-device-node='place:vps']");
-    expect(actionsOf("place:vps")).toContain("pair-again");
-    expect(actionsOf("place:vps")).not.toContain("retry");
-  });
-
   it("offers neither while it is online", async () => {
     vpsState = "connected";
     await render();
     expect($("[data-device-row='place:vps'] [data-row-action]")).toBeNull();
     await click("[data-device-node='place:vps']");
     expect(actionsOf("place:vps").filter((type) => type === "retry" || type === "pair-again")).toEqual([]);
-  });
-});
-
-describe("Add a computer's words", () => {
-  it("says why the private network is needed before it is on", async () => {
-    install("signed-out");
-    await render();
-    await click("[data-add-group=computers]");
-    await openShareComputerStep();
-    expect($("[data-add-network-why]")?.textContent).toContain("only through Tailscale");
-  });
-
-  it("gives one way, the link, says where it goes and how to send it, and folds the address and code under Type it in instead", async () => {
-    await render();
-    await openThisComputer();
-    await click("[data-network-action]");
-    await openDevicesTab();
-    await click("[data-add-group=computers]");
-    await openShareComputerStep();
-    const panel = $("[data-pair-panel=computer]")!;
-    expect(panel.textContent).toContain("choose ＋ then Connect to another computer, and paste this link.");
-    expect(panel.textContent).not.toContain("connects computers too");
-    expect($("[data-pair-send-link]")?.textContent).toBe("The link opens this computer, ada, on your private network. Send it to the other computer, for example by email or chat.");
-    const fold = $<HTMLButtonElement>("[data-pair-type-instead] button[aria-expanded]")!;
-    expect(fold.textContent).toBe("Type it in instead");
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
-    expect(fold.querySelector("svg")?.getAttribute("width")).toBe("12");
-    const typed = document.getElementById(fold.getAttribute("aria-controls")!)!;
-    expect(typed.hidden).toBe(true);
-    expect(panel.querySelector("details, summary")).toBeNull();
-    await click("[data-pair-type-instead] button[aria-expanded]");
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
-    expect(typed.hidden).toBe(false);
-    expect(typed.querySelector("[data-pairing-address]")?.textContent).toBe("http://ada.tail1.ts.net:8799");
-    expect(typed.querySelector("[data-pairing-code]")?.textContent).toBe("7KQ2-M9XD-H4TP");
-  });
-
-  it("reads step 2 as getting the other computer ready and step 3 as the action, and says once why Tailscale", async () => {
-    await render();
-    await openThisComputer();
-    await click("[data-network-action]");
-    await openDevicesTab();
-    await click("[data-add-group=computers]");
-    await openShareComputerStep();
-    expect([...document.querySelectorAll("[data-step]")].map((step) => step.getAttribute("data-step-state"))).toEqual(["done", "now", "now"]);
-    expect($("[data-step='2']")?.textContent).toContain("On the other computer, install DmzBot and Tailscale");
-    expect($("[data-add-install-why]")?.textContent).toContain("another computer reaches this one only through Tailscale");
-    expect($("[data-add-network-why]")).toBeNull();
-    expect($("[data-step='3'] [data-copy-link]")?.className).toContain("ui-button-primary");
-    expect($("[data-step='2'] .ui-button-primary")).toBeNull();
-  });
-});
-
-describe("the inline server form's one error", () => {
-  const openForm = async () => { await render(); await click("[data-add-device]"); await click("[data-add-kind=server]"); };
-  it("puts an address problem under the address, with no code field until the server is found", async () => {
-    await openForm();
-    workspaces.probe.mockImplementation(async () => ({ outcome: "problem", problem: "unreachable", host: "bots.example.org" }));
-    await type("[data-own-server-link]", "https://bots.example.org");
-    await wait(500);
-    const problem = $("[data-connect-problem]")!;
-    expect(problem.getAttribute("data-connect-problem")).toBe("address");
-    expect(document.querySelectorAll("[data-connect-problem]")).toHaveLength(1);
-    const field = $<HTMLInputElement>("[data-own-server-link]")!;
-    expect(field.getAttribute("aria-invalid")).toBe("true");
-    expect(field.getAttribute("aria-describedby")).toBe(problem.id);
-    expect(field.className).not.toContain("shadow-[inset_0_0_0_1px_var(--color-danger)]");
-    expect($("[data-own-server-code]")).toBeNull();
-    expect($("[data-lend-add]"), "no lend switch for a server not found").toBeNull();
-  });
-
-  it("asks for the code once the server is found, and puts a code problem under the code", async () => {
-    await openForm();
-    workspaces.probe.mockImplementation(async (_address: string, code: string) => (code
-      ? { outcome: "problem", problem: "oldCode", host: "bots.example.org" }
-      : { outcome: "found", label: "Garage NUC", version: "0.1.180", transport: "https" }));
-    await type("[data-own-server-link]", "https://bots.example.org");
-    await wait(500);
-    expect($("[data-own-server-code]")).not.toBeNull();
-    await type("[data-own-server-code]", "123456");
-    await wait(500);
-    expect($("[data-connect-problem]")?.getAttribute("data-connect-problem")).toBe("code");
-    expect($("[data-own-server-code]")?.getAttribute("aria-invalid")).toBe("true");
-    expect($("[data-own-server-link]")?.hasAttribute("aria-invalid")).toBe(false);
   });
 });
 
@@ -1247,28 +754,6 @@ describe("the top of the page", () => {
     expect($("[data-device-details='place:vps']")).not.toBeNull();
     expect(document.activeElement).toBe($("[data-device-node='place:vps']"));
     expect(layers()).toBe(0);
-  });
-
-  it("puts Add a device in the page's header, as its one primary button, and leaves no band when nothing needs the person", async () => {
-    vpsState = "connected";
-    await render();
-    expect($("[data-devices-attention]")).toBeNull();
-    expect($("[data-settings-block=attention]")).toBeNull();
-    const add = $("[data-settings-header] [data-settings-block=add] [data-add-device]")!;
-    expect(add.textContent).toBe("Add a device");
-    expect(add.className).toContain("ui-button-primary");
-    expect($("[data-settings-page-body] [data-add-device], [data-devices-page] [data-add-device]")).toBeNull();
-    expect(document.querySelectorAll("[data-add-device]")).toHaveLength(1);
-    await click("[data-add-device]");
-    expect($("[data-add-panel]")).not.toBeNull();
-    expect($("[data-settings-header] [data-add-device]"), "gone while adding").toBeNull();
-    expect(await press("[data-add-back]", "Escape")).toBe(false);
-    expect($("[data-settings-header] [data-add-device]")).not.toBeNull();
-  });
-
-  it("keeps Add a device in the page where the window has no header for it", async () => {
-    await render({}, {}, 0, false);
-    expect($("[data-settings-block=add] [data-add-device]")).not.toBeNull();
   });
 
   it("names a private network problem first, as the private network, and its name goes to the network row", async () => {
@@ -1332,33 +817,6 @@ describe("the top of the page", () => {
     await render();
     expect([...document.querySelectorAll("[data-settings-block=group-servers] [data-device-node]")].map((node) => node.getAttribute("data-device-node")))
       .toEqual(["place:vps", "place:home", "place:nas"]);
-  });
-});
-
-describe("Add a phone's way in", () => {
-  it("turns Same Wi-Fi on, then shows the code", async () => {
-    companion = { ...companion, routes: { wifi: off, tailscale: off } };
-    await render();
-    await click("[data-add-group=phones]");
-    const box = () => $<HTMLInputElement>("[data-route-card=wifi] input[type=checkbox]")!;
-    expect(box().checked).toBe(true);
-    await act(async () => box().click());
-    expect($<HTMLButtonElement>("[data-pair-turn-on]")?.disabled, "nothing picked").toBe(true);
-    await act(async () => box().click());
-    await click("[data-pair-turn-on]");
-    expect(bridge.setRoute.mock.calls).toEqual([["wifi", true]]);
-    expect($("[data-pair-turn-on]")).toBeNull();
-  });
-
-  it("draws the way as a plain row in the step's card, not a card of its own", async () => {
-    companion = { ...companion, routes: { wifi: off, tailscale: off } };
-    await render();
-    await click("[data-add-group=phones]");
-    for (const row of document.querySelectorAll("[data-route-card]")) {
-      expect(row.closest("[data-add-card]")).not.toBeNull();
-      expect(row.className).not.toMatch(/rounded|bg-menu/);
-    }
-    expect(document.querySelectorAll("[data-route-card]")).toHaveLength(1);
   });
 });
 
