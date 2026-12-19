@@ -484,6 +484,52 @@ describe("engagement", () => {
     engagement.dispose();
   });
 
+  /** Two frames, one above the other, and a focus that moves between them with no focus or blur event on this page, as
+   * a browser moves it from one child frame straight into another. */
+  function pair() {
+    const { iframe: above, engagement: first } = setup();
+    const { iframe: below, engagement: second } = setup();
+    vi.spyOn(below, "getBoundingClientRect").mockReturnValue({ left: 100, top: 200, right: 700, bottom: 400, width: 600, height: 200, x: 100, y: 200, toJSON() {} } as DOMRect);
+    let focused: Element = document.body;
+    vi.spyOn(document, "activeElement", "get").mockImplementation(() => focused);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const move = (x: number, y: number) => document.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { clientX: x, clientY: y }));
+    return { above, below, first, second, move, focus: (element: Element) => { focused = element; } };
+  }
+
+  it("counts focus that came straight from another frame, which sends no focus event here", () => {
+    for (const enters of [true, false]) {
+      const { above, below, first, second, move, focus } = pair();
+      focus(above);
+      // across the gap to the lower frame; a browser may or may not say the pointer entered it
+      move(300, 190);
+      if (enters) below.dispatchEvent(new Event("pointerenter"));
+      focus(below);
+      expect(second.engaged(), `pointerenter ${enters}`).toBe(true);
+      expect(first.engaged()).toBe(false);
+      first.dispose();
+      second.dispose();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("does not count focus that was there before the pointer came to the frame", () => {
+    for (const seenElsewhere of [true, false]) {
+      const { below, first, second, move, focus } = pair();
+      // far from the frame, which then takes focus by itself
+      if (seenElsewhere) move(300, 20);
+      focus(below);
+      below.dispatchEvent(new Event("pointerenter"));
+      move(300, 199);
+      expect(second.engaged(), `seen elsewhere ${seenElsewhere}`).toBe(false);
+      below.dispatchEvent(new Event("pointerleave"));
+      expect(second.engaged()).toBe(false);
+      first.dispose();
+      second.dispose();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("a frame that takes focus by itself while the pointer is away is not engaged", async () => {
     const { iframe, engagement } = setup();
     iframe.dispatchEvent(new Event("pointerenter"));
