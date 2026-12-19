@@ -167,15 +167,6 @@ export interface InstancesResponse {
   instances: WireInstance[];
 }
 
-/** GET /api/auth/session for a caller on this computer with no session. */
-export interface LoopbackSessionResponse {
-  kind: "loopback";
-  environmentId: string;
-  trust?: "service";
-  /** The id on this viewer's own lines, sent only where several people use the server, so the chat names the others'. */
-  speaker?: string;
-}
-
 /** GET /api/auth/session for a signed-in session, a paired phone's included. Optional fields are absent, never false. */
 export interface SignedInSessionResponse {
   kind: "session";
@@ -204,7 +195,7 @@ export interface SignedInSessionResponse {
 }
 
 /** GET /api/auth/session. */
-export type AuthSessionResponse = LoopbackSessionResponse | SignedInSessionResponse;
+export type AuthSessionResponse = SignedInSessionResponse;
 
 /** POST /api/bots (201): the new bot with its first conversation. */
 export interface BotCreateResponse<Message = WireMessage> {
