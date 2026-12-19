@@ -3,14 +3,13 @@
 // and makes it the first time through the server's own new-conversation route (POST /api/bots/<id>/tasks), which records
 // the person who opened it. Group chats and every other place open as before.
 //
-// The server sends each person only their own private chats, an Admin's included. It also says which conversations they
-// opened (`openedThreads` on /api/auth/session), and an Admin's own chat is still picked from those: a server from before
-// private chats were theirs alone sent an Admin every member's.
+// The server sends each person only their own private chats, an Admin's included. An Admin's own chat is picked only from
+// the ones this page knows they opened.
 import { useEffect } from "react";
 import { api } from "./api";
 import type { Action, Bot } from "./store";
 
-/** The team on screen, whether this person is a Member (no admin scope), the conversations the server says they opened
+/** The team on screen, whether this person is a Member (no admin scope), the conversations known to be theirs
  * and the address they signed in with: null anywhere but a team's Cloud. */
 export type TeamChats = { teamId: string; member: boolean; opened?: readonly string[]; person?: string; perPerson?: true };
 

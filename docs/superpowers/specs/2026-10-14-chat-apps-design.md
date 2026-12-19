@@ -551,6 +551,7 @@ Frame isolation, all platforms:
    - Desktop: `will-frame-navigate` cancels any navigation of a frame whose origin is `"null"` to anything but `about:srcdoc` or `about:blank`.
    - iOS: the navigation delegate cancels every navigation but the host page's first load and `about:srcdoc` / `about:blank`.
    - Android: `shouldOverrideUrlLoading` returns true for every URL.
+   - Browser (2026-12-19-01): the frame sits inside a shell page of the server's own (`/app-frame-shell`) whose `frame-src 'none'` stops the navigation before a request leaves. The desktop and the phones left the product.
    - In each case the sink sees no request.
 6. No host bridge is reachable from the frame: the Electron preload global, `window.webkit.messageHandlers.appHost` and Android's `appHost` are all `undefined` there. iOS also rejects a script message whose `frameInfo.isMainFrame` is false.
 7. Phones enforce the network set below the CSP: a request from the frame to a host outside `network` is blocked by the iOS content rule list or answered 403 by Android `shouldInterceptRequest`.

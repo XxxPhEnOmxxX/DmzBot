@@ -44,18 +44,6 @@ describe("@department people notifications", () => {
     expect(f.notified).toEqual([]);
   });
 
-  it("never delivers @person or @department excerpts out of a confined thread", () => {
-    const f = fixture({
-      confined: ["room-thread"],
-      departmentMembers: {
-        Sales: [{ email: BEN.email }, { email: ADA.email }],
-      },
-    });
-    f.said("room-thread", "@Ben @Sales confidential board notes", CLEO);
-    expect(f.notified).toEqual([]);
-    expect(f.lines(f.inboxOf(BEN).threadId)).toEqual([]);
-  });
-
   it("lets multi-word department names beat a shorter teammate first-name tag", () => {
     const f = fixture({
       departmentMembers: {

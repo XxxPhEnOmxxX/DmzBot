@@ -53,9 +53,14 @@ function boot(engaged = true, options: {
     parent,
     innerWidth: 760,
     innerHeight: options.start ?? 520,
-    addEventListener(type: string, listener: Listener) {
+    removeEventListener(type: string, listener: Listener) {
+      if (type === "click" || type === "submit") page.removeEventListener(type, listener as never);
+    },
+    addEventListener(type: string, listener: Listener, capture?: boolean) {
       if (type === "message") listeners.add(listener);
       if (type === "load") loads.add(listener as unknown as () => void);
+      // Clicks are the real page's own events, which bubble to its window.
+      if (type === "click" || type === "submit") page.addEventListener(type, listener as never, capture);
     },
     postMessage(data: unknown) {
       const copy = structuredClone(data);
@@ -372,5 +377,101 @@ describe("the height a bot page reports", () => {
     expect(page.seen.heights).toEqual([]);
     page.load();
     expect(await settled(page)).toEqual([520]);
+  });
+});
+
+describe("a link clicked in a bot page", () => {
+  /** Puts `html` in the page and clicks `#target` there; what the click was left as. */
+  async function click(page: ReturnType<typeof boot>, html: string) {
+    await expect.poll(() => page.bridge.initialized).toBe(true);
+    const document = page.root.ownerDocument;
+    document.body.innerHTML = html;
+    const event = new document.defaultView!.MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+    document.getElementById("target")!.dispatchEvent(event);
+    await page.quiet();
+    return event.defaultPrevented;
+  }
+  /** Which elements were scrolled into view. */
+  function scrolls(page: ReturnType<typeof boot>) {
+    const seen: Element[] = [];
+    const window = page.root.ownerDocument.defaultView as unknown as { Element: { prototype: { scrollIntoView(this: Element): void } } };
+    window.Element.prototype.scrollIntoView = function (this: Element) { seen.push(this); };
+    return seen;
+  }
+
+  it("goes to the host's browser for another site, as an absolute address, whatever its target", async () => {
+    for (const [html, url] of [
+      ['<a id="target" href="https://example.com/a?q=1">x</a>', "https://example.com/a?q=1"],
+      ['<a href="http://example.com/b" target="_blank"><span id="target">x</span></a>', "http://example.com/b"],
+      ['<a id="target" href="//example.com/c" target="_top">x</a>', "https://example.com/c"],
+      ['<map><area id="target" href="HTTPS://example.com/d"></map>', "https://example.com/d"],
+      ['<svg xmlns="http://www.w3.org/2000/svg"><a href="https://example.com/e"><text id="target">x</text></a></svg>', "https://example.com/e"],
+    ] as const) {
+      const page = boot();
+      Object.defineProperty(page.root.ownerDocument, "baseURI", { configurable: true, get: () => "https://dmz.example.test/" });
+      expect(await click(page, html), html).toBe(true);
+      await expect.poll(() => page.seen.links, html).toEqual([url]);
+    }
+  });
+
+  it("is still taken from the page when the host refuses it, with nothing thrown", async () => {
+    const page = boot(false);
+    expect(await click(page, '<a id="target" href="https://example.com/">x</a>')).toBe(true);
+    await page.quiet();
+    expect(page.seen.links).toEqual([]);
+  });
+
+  it("scrolls to the place a fragment names, by id or name, and to the top for none", async () => {
+    for (const [html, found] of [
+      ['<a id="target" href="#part">x</a><h2 id="part">p</h2>', "H2"],
+      ['<a id="target" href="#old">x</a><a name="old">p</a>', "A"],
+      ['<a id="target" href="#a%20b">x</a><p id="a b">p</p>', "P"],
+      ['<a id="target" href="#">x</a>', "HTML"],
+    ] as const) {
+      const page = boot();
+      const seen = scrolls(page);
+      expect(await click(page, html), html).toBe(true);
+      expect(seen.map((element) => element.tagName), html).toEqual([found]);
+      expect(page.seen.links).toEqual([]);
+    }
+  });
+
+  it("leaves any other link, and a click the page handled, as they were", async () => {
+    for (const html of ['<a id="target" href="other.html">x</a>', '<a id="target" href="/path">x</a>', '<a id="target" href="mailto:a@example.com">x</a>',
+      '<a id="target" href="javascript:void 0">x</a>', '<a id="target">x</a>', '<button id="target">x</button>']) {
+      const page = boot();
+      expect(await click(page, html), html).toBe(false);
+      expect(page.seen.links, html).toEqual([]);
+    }
+    const page = boot();
+    await expect.poll(() => page.bridge.initialized).toBe(true);
+    const document = page.root.ownerDocument;
+    document.body.innerHTML = '<a id="target" href="https://example.com/">x</a>';
+    document.getElementById("target")!.addEventListener("click", (event) => event.preventDefault());
+    document.getElementById("target")!.dispatchEvent(new document.defaultView!.MouseEvent("click", { bubbles: true, cancelable: true }));
+    await page.quiet();
+    expect(page.seen.links).toEqual([]);
+  });
+
+  it("leaves a click to a page that handles it on its own window, registered after the helper", async () => {
+    const page = boot();
+    (page.frame.addEventListener as (type: string, listener: (event: Event) => void) => void)("click", (event) => event.preventDefault());
+    await click(page, '<a id="target" href="https://example.com/">x</a>');
+    await page.quiet();
+    expect(page.seen.links).toEqual([]);
+  });
+
+  it("keeps a form from navigating the frame, and still tells the page's own handler it was submitted", async () => {
+    const page = boot();
+    await expect.poll(() => page.bridge.initialized).toBe(true);
+    const document = page.root.ownerDocument;
+    document.body.innerHTML = '<form id="target" action="https://example.com/post" method="post"><input name="a"></form>';
+    let heard = false;
+    document.getElementById("target")!.addEventListener("submit", () => { heard = true; });
+    const event = new document.defaultView!.Event("submit", { bubbles: true, cancelable: true });
+    document.getElementById("target")!.dispatchEvent(event);
+    await page.quiet();
+    expect(heard).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
   });
 });

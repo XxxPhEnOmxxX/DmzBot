@@ -50,8 +50,6 @@ export interface InternalTriggerContext {
   from: Bot;
   threadId: string;
   ownsThread: (botId: string, threadId: string) => boolean;
-  /** A turn on a Cloud its owner did not drive. */
-  guestDriven: boolean;
   /** A run a webhook or app event started, or work one handed on. */
   outsideDriven: () => boolean;
   canCommit: () => boolean;
@@ -61,8 +59,6 @@ export interface InternalTriggerContext {
   /** Server mode: whoever asked for this turn. */
   by?: Editor;
 }
-
-const GUEST_REFUSAL = "Only the Cloud's owner can make a bot watch their connected apps. Tell the person to ask from their own conversation.";
 
 function status(error: unknown): number {
   return error instanceof AppTriggerError ? error.status : typeof (error as { status?: unknown }).status === "number" ? (error as { status: number }).status : 400;
@@ -188,7 +184,6 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if (method !== "GET" || (path !== "/api/internal/triggers" && path !== "/api/internal/trigger-events")) return PASS;
     if (!context.ownsThread(context.from.id, context.threadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
     if (path === "/api/internal/trigger-events") {
-      if (context.guestDriven) return json(res, 403, { error: GUEST_REFUSAL });
       try {
         return json(res, 200, await catalog(context.from, url.searchParams.get("app") ?? undefined, url.searchParams.get("search") ?? undefined));
       } catch (error) {
@@ -206,7 +201,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
     if (shown.kind !== "webhook") return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
     const owner = deps.store.bot(ownerId);
-    const address = owner ? addressFor({ from: context.from, owner, guestDriven: context.guestDriven, outsideDriven: context.outsideDriven(), by: context.by }, deps.webhooks, shown.id, deps.webhookBase()) : {};
+    const address = owner ? addressFor({ from: context.from, owner, outsideDriven: context.outsideDriven(), by: context.by }, deps.webhooks, shown.id, deps.webhookBase()) : {};
     return json(res, 200, { ...listing, trigger: { ...shown, ...address } });
   };
 
@@ -216,8 +211,6 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     forBot?: { botId: string; name: string };
     sender?: { botId: string; name: string; color: string };
   }): Promise<void> {
-    // Its events would stream the owner's app data into a conversation someone else drives.
-    if (input.guestDriven) return json(res, 403, { error: GUEST_REFUSAL });
     const owner = deps.store.bot(input.forBot?.botId ?? input.from.id);
     const app = input.operation.action === "create" && input.operation.trigger && typeof input.operation.trigger === "object"
       ? String((input.operation.trigger as { app?: unknown }).app ?? "").toLowerCase() : "";

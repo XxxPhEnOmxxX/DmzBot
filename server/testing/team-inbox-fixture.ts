@@ -28,7 +28,7 @@ type Bot = Partial<Omit<BotRecord, "tasks">> & { id: string; name: string; threa
 
 /** A session of a person of identity.db whose id is their address, as the server-mode fixture keys them. */
 export const serverSession = (email: string) => ({ kind: "session", scopes: ["client"], session: { id: email, userId: email, identityPerson: true, email } }) as unknown as RequestAuth;
-export function teamInbox(options: { server?: boolean; team?: boolean; place?: boolean; named?: TeamMessagesDeps["named"]; representative?: TeamMessagesDeps["inbox"]["representative"]; noChiefFor?: string[]; handed?: Record<string, string>; confined?: string[]; departmentMembers?: Record<string, ReadonlyArray<{ email: string }>>; viewOnly?: string[]; roomPeople?: string[] } = {}) {
+export function teamInbox(options: { server?: boolean; team?: boolean; place?: boolean; named?: TeamMessagesDeps["named"]; representative?: TeamMessagesDeps["inbox"]["representative"]; noChiefFor?: string[]; handed?: Record<string, string>; departmentMembers?: Record<string, ReadonlyArray<{ email: string }>>; viewOnly?: string[]; roomPeople?: string[] } = {}) {
   /** `server`: server mode, with no Cloud team: people are the directory's, by the key of their account, and a bot's owner is that key. */
   const k = (email: string) => (options.server ? personKeyOf(email) : key(email));
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-team-inbox-"));
@@ -108,7 +108,6 @@ export function teamInbox(options: { server?: boolean; team?: boolean; place?: b
     dataDir,
     now: tick,
     store: store as never,
-    confined: (threadId) => (options.confined ?? []).includes(threadId),
     ...(options.departmentMembers ? { departmentMembers: () => options.departmentMembers! } : {}),
     audienceOf,
     starters: { get: (threadId) => starters.get(threadId), set: (threadId, person) => { starters.set(threadId, person); } },

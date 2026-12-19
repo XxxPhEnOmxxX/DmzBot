@@ -122,7 +122,7 @@ async function setup(options: { team?: boolean; origins?: string[]; lifetimeMs?:
     const deps = {
       readBody: async () => ({ action: "sign_in", name }),
       sender: { id: "kiwi" }, threadId,
-      fullAccess: () => true, guestDriven: () => false,
+      fullAccess: () => true,
       teamAdmin: () => team.actsForAdmin(threadId),
       canUse: () => true, cfg: () => cfg,
       personal: () => team.personMcp(),
