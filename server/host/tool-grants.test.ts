@@ -11,6 +11,7 @@ import { providerResolvedToolAllowKey } from "../provider-tool-allow.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
 import { createToolGrants, type ToolGrantAsk } from "./tool-grants.ts";
+import { ownerTestSession } from "../testing/session.ts";
 
 const ADA = personKey({ id: "", email: "ada@acme.test" });
 const BEN = personKey({ id: "", email: "ben@acme.test" });
@@ -79,7 +80,7 @@ describe("always allow for a server each person connects", () => {
     const { grants } = setup();
     const { key } = grants.ask(ask("ada-chat"));
     expect(grants.save(session("ben@acme.test"), "shared", key!)).toEqual({ status: 403 });
-    expect(grants.save({ kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth, "shared", key!)).toEqual({ status: 403 });
+    expect(grants.save(ownerTestSession(), "shared", key!)).toEqual({ status: 403 });
     expect(grants.ask(ask("ada-chat")).allowed).toBe(false);
   });
 
