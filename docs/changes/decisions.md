@@ -2896,3 +2896,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a pessoa de `--as` precisa ter `server.manage`; sem ela, o comando recusa e diz o que falta;
   - o token de script continua sem `server.manage`; nenhuma permissão administrativa passa a tokens;
   - a troca entra junto com a saída do atalho de dono (4b.5), sem janela em que os comandos fiquem sem função.
+
+<a id="electron-fora-do-stack"></a>
+
+## 2026-12-18 — Electron fora do stack oficial
+
+- **Pergunta:** "Aprova tirar 'Electron' da linha 'Stack oficial' do AGENTS.md (linha 60) no PR 6a?"
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-14-26, passo 6 (6a, PR 6-cedo).
+- **Validade:** permanente; decorre de [sem desktop e celular](#sem-desktop-e-celular).
+- **Efeito:**
+  - a linha passa a ser "Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind.";
+  - só a linha 60 foi aprovada; outra mudança no AGENTS.md (por exemplo a linha 78) precisa de aprovação própria;
+  - o release passa a publicar só a imagem do servidor e o pacote de provisionamento, sem instalador do Windows.

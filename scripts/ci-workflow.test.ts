@@ -190,12 +190,12 @@ describe("CI concurrency", () => {
       expect(read("release.yml")).not.toMatch(/--draft=false|--latest|gh workflow run/);
     });
 
-    it("drafts only after the CI gate, the Windows installer and the server image passed", () => {
-      expect(Object.keys(release.jobs).sort()).toEqual(["assemble", "ci", "deploy", "image", "prepare", "windows"]);
-      expect([...release.jobs.assemble.needs].sort()).toEqual(["ci", "deploy", "image", "prepare", "windows"]);
+    it("drafts only after the CI gate, the server image and the provisioning package passed", () => {
+      expect(Object.keys(release.jobs).sort()).toEqual(["assemble", "ci", "deploy", "image", "prepare"]);
+      expect([...release.jobs.assemble.needs].sort()).toEqual(["ci", "deploy", "image", "prepare"]);
       // A condition here could let a draft through a failed need.
       expect(release.jobs.assemble.if).toBeUndefined();
-      for (const job of ["ci", "deploy", "image", "windows"]) expect(release.jobs[job].needs, job).toBe("prepare");
+      for (const job of ["ci", "deploy", "image"]) expect(release.jobs[job].needs, job).toBe("prepare");
     });
 
     it("builds and proves the pinned commit's image through docker.yml", () => {
@@ -245,12 +245,13 @@ describe("CI concurrency", () => {
         };
         const installers = ["DmzBot-0.2.0-setup.exe", "DmzBot-setup.exe"];
         const signed = ["dmzbot-deploy-0.2.0.tar.gz", "dmzbot-deploy-0.2.0.tar.gz.sigstore.json"];
-        const done = run([...installers, ...signed]);
+        const done = run(signed);
         expect(done.status, done.stdout + done.stderr).toBe(0);
         const sums = readFileSync(join(assets, "SHA256SUMS.txt"), "utf8");
         for (const file of signed) expect(sums).toMatch(new RegExp(`^[0-9a-f]{64}  ${file.replaceAll(".", "\\.")}$`, "m"));
-        expect(run([...installers, signed[0]!]).status).not.toBe(0);
-        expect(run(installers).status).not.toBe(0);
+        expect(run([signed[0]!]).status).not.toBe(0);
+        // The desktop installer is gone: a draft that carries one is refused.
+        expect(run([...installers, ...signed]).status).not.toBe(0);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -269,14 +270,6 @@ describe("CI concurrency", () => {
         expect(read(name), name).not.toMatch(/dmzbot-releases|RELEASES_PAT|MAC_CERT|APPLE_API/);
       }
       expect(read("release.yml")).not.toContain("secrets.");
-    });
-
-    it("ships an installer with no update source, and keeps its artifact one day", () => {
-      const upload = (all: Step[]) => all.find((step) => step.uses?.startsWith("actions/upload-artifact@"))!.with!;
-      for (const all of [steps("windows"), parse(read("package-win.yml")).jobs.package.steps as Step[]]) {
-        expect(all.map((step) => step.run ?? "").join("\n")).toContain('[ ! -e "$res/app-update.yml" ]');
-        expect(upload(all)).toMatchObject({ path: "release/*.exe", "if-no-files-found": "error", "retention-days": 1 });
-      }
     });
 
     it.skipIf(process.platform === "win32")("refuses a version that is already published, or that has no notes", () => {
@@ -304,17 +297,6 @@ describe("CI concurrency", () => {
         rmSync(root, { recursive: true, force: true });
       }
     });
-  });
-
-  it("builds the Windows Defender check's installer exactly as the release's Windows job does", () => {
-    const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
-    const check = parse(readFileSync(new URL("../.github/workflows/windows-defender-check.yml", import.meta.url), "utf8"));
-    type Step = { uses?: string; with?: unknown; run?: string; shell?: string };
-    const toolchainToInstaller = (steps: Step[]) => steps.slice(1, steps.findIndex((step) => step.run === "pnpm package:win") + 1)
-      .map(({ uses, with: inputs, run, shell }) => ({ uses, with: inputs, run, shell }));
-    expect(toolchainToInstaller(check.jobs.check.steps).at(-1)?.run).toBe("pnpm package:win");
-    expect(toolchainToInstaller(check.jobs.check.steps)).toEqual(toolchainToInstaller(release.jobs.windows.steps));
-    expect(check.jobs.check["runs-on"]).toBe(release.jobs.windows["runs-on"]);
   });
 
   it("lets the scope read the previous commit's CI and a pull request's labels, and nothing more", () => {
@@ -454,20 +436,13 @@ describe("CI concurrency", () => {
         pinned += 1;
       }
     }
-    expect(pinned).toBeGreaterThan(90);
+    expect(pinned).toBeGreaterThan(80);
   });
 
   it("gives the build and the Linux package the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
     for (const id of ["build", "package-linux"]) {
       expect(workflow.jobs[id].env?.NODE_OPTIONS, id).toBe("--max-old-space-size=4096");
     }
-  });
-
-  it("keeps the redundant Windows workflow available only for manual debugging", () => {
-    const smoke = parse(readFileSync(new URL("../.github/workflows/shared-terminal-smoke.yml", import.meta.url), "utf8"));
-    expect(smoke.on).toEqual({ workflow_dispatch: null });
-    const commands = smoke.jobs.windows.steps.map((step: { run?: string }) => step.run);
-    expect(commands).toContain("node --test electron/shared-computer-access.node-test.mjs");
   });
 });
 
