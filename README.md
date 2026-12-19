@@ -137,8 +137,6 @@ get one card: the bots, their instructions, skills and pictures, group chats, ro
 the apps they use, by name. Chats, memory, keys and connection addresses never go in. **Publish** sends it to the
 community repository on GitHub and gives you a link; **Save folder…** keeps it on your computer. Anyone adds it with
 **+ → Import…** and a link or a folder. See [docs/team-sharing.md](docs/team-sharing.md).
-Desktops connected to an organization also get the packages its Admin shares in **Templates**, added with one click,
-skills switched on. See [docs/org-library.md](docs/org-library.md).
 
 ### 🎧 Bots that talk back
 
