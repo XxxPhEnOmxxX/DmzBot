@@ -2,7 +2,7 @@
 
 A custom endpoint is a Claude bot engine of its own: it points Claude Code at
 DeepSeek, GLM or another host that speaks Claude Code's API, with its own
-directory, while the Claude Code on this computer keeps its sign-in. This
+directory, while the Claude Code on this server keeps its sign-in. This
 recipe uses only the disposable fixture and the fake Claude CLI; it never
 calls a real provider and never reads or writes a real `~/.claude`.
 
@@ -27,7 +27,7 @@ Claude card.
    (placeholder `https://api.anthropic.com`), API key and an optional model.
    There is no provider selector. Save stays disabled until name, URL and
    (for a new endpoint) token are filled. A rejected save shows an alert and
-   leaves the fields editable. A plain-HTTP host off this computer with no
+   leaves the fields editable. A plain-HTTP host that is not loopback, with no
    model is refused without sending the key; typing the model saves it.
 2. Enter a synthetic gateway URL with an authenticated `/v1/models` catalog
    offering `deepseek-chat` and `deepseek-reasoner`. Save its name, base URL

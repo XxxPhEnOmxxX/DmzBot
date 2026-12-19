@@ -3,7 +3,7 @@
 Settings → Vault can connect a Bitwarden account (Password Manager) beside 1Password, and a Bitwarden Secrets Manager
 machine account under it ([below](#bitwarden-secrets-manager)). Its logins fill
 on their sites like any saved login, and its items serve bots as secrets, read from Bitwarden at the moment a bot uses
-one. On a desktop, a personal Cloud and a Team Cloud alike (`server/host/bitwarden-vault.ts`).
+one. On a self-hosted server, a personal Cloud and a Team Cloud alike (`server/host/bitwarden-vault.ts`).
 
 ## Connecting
 

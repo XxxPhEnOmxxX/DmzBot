@@ -15,7 +15,7 @@ owners/admins manage bot-wide rules. Rules stay on this installation; templates,
 copies do not carry them to another bot or machine.
 
 Use the disposable server and browser from `control-dmz ui`; this recipe never
-opens the user's desktop app or writes to the user's workspace data.
+opens the user's running server or writes to the user's workspace data.
 
 ## Launch and drive
 
@@ -89,6 +89,6 @@ questions/MCP exclusion and actual allow/deny outcomes (including ACP requests
 with no allow option). Storage tests exercise bot/provider scope, disk failures
 and malformed files. Backup policy tests exclude these installation-local rules.
 
-These checks do not prove live-account model behavior or the Electron privileged
-Full access bridge. See [Full Access verification](full-access.md) for its
+These checks do not prove live-account model behavior or a real server's
+Full access approval bridge. See [Full Access verification](full-access.md) for its
 independent regression coverage.
