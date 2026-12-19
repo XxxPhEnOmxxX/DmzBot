@@ -2,10 +2,7 @@
 import type { CaptureResult, PostHog } from "posthog-js";
 import { appVersion } from "@/lib/app-links";
 import { ANALYTICS_TARGET, type AnalyticsTarget } from "./analytics-target";
-import { desktopSwitch, onUsageDataChange, OPT_OUT_KEY, setLocalUsageChoice, usageDataOn, usageEventsMayStart } from "./usage-data";
-
-/** A page the desktop app shows: the app's bridge says so, in its own window and on a server's page alike. */
-const desktopPage = () => Boolean(globalThis.window?.ogb);
+import { onUsageDataChange, setLocalUsageChoice, usageDataOn, usageEventsMayStart } from "./usage-data";
 
 let client: PostHog | undefined;
 let loading: Promise<void> | undefined;
@@ -47,22 +44,10 @@ onUsageDataChange(followSwitch);
 
 export function setAnalyticsEnabled(enabled: boolean) {
   wanted ||= enabled;
-  void setLocalUsageChoice(enabled).then(() => { if (enabled && client) useDesktopId(client); });
-}
-
-function keepStoredOptOut() {
-  const desktop = desktopSwitch();
-  if (!desktop?.set || desktop.enabled() !== null) return;
-  try {
-    if (localStorage.getItem(OPT_OUT_KEY) !== "1") return;
-  } catch {
-    return;
-  }
-  void desktop.set(false).catch(() => {});
+  void setLocalUsageChoice(enabled);
 }
 
 export function initAnalytics(): Promise<void> {
-  keepStoredOptOut();
   wanted = true;
   if (!analyticsEnabled() || !ANALYTICS_TARGET) pending = [];
   const target = ANALYTICS_TARGET;
@@ -95,9 +80,6 @@ function start(posthog: PostHog, target: NonNullable<AnalyticsTarget>) {
     save_campaign_params: false,
     disable_capture_url_hashes: true,
     before_send: beforeSend,
-    // posthog-js 1.415 sends nothing from a browser whose user agent has a crawler's mark, "bot/" among them, and the
-    // desktop app's user agent names the app: every event from every page the app showed was dropped unsent.
-    opt_out_useragent_filter: desktopPage(),
     // Security: posthog-js 1.415 posts /flags on load and every 5 minutes, even after opt_out_capturing(), with the stored
     // person properties (the first page's URL and referrer), and before_send never sees it. The app reads no flags.
     advanced_disable_flags: true,
@@ -107,9 +89,8 @@ function start(posthog: PostHog, target: NonNullable<AnalyticsTarget>) {
   for (const key of ["$initial_person_info", "$initial_referrer_info", "$initial_campaign_params"]) posthog.unregister(key);
   // opt_out_capturing() persists in PostHog's own storage, so a later opt-in would boot opted out.
   if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing({ captureEventName: false });
-  useDesktopId(posthog);
   client = posthog;
-  const platform = pagePlatform();
+  const platform = "browser";
   posthog.register({ app_version: appVersion(), surface: analyticsSurface(), platform });
   if (!localStorage.getItem("dmz-installed")) {
     localStorage.setItem("dmz-installed", new Date().toISOString());
@@ -117,20 +98,6 @@ function start(posthog: PostHog, target: NonNullable<AnalyticsTarget>) {
   }
   posthog.capture("app_opened", { platform });
   for (const call of pending.splice(0)) call(posthog);
-}
-
-/**
- * This computer's own page in the desktop app sends under the app's analytics id, not one kept in the page's storage:
- * the app serves that page on whichever of its ports is free, each with its own storage, and the app's own events
- * (electron/desktop-active.mjs) are the same install's. A server's page is given no id and keeps its own.
- */
-function useDesktopId(posthog: PostHog) {
-  const id = desktopSwitch()?.id?.();
-  if (id && posthog.get_distinct_id() !== id) posthog.register({ distinct_id: id, $device_id: id });
-}
-
-function pagePlatform() {
-  return desktopPage() ? "desktop" : "browser";
 }
 
 // Security: posthog-js 1.415 adds the page's address to every event and person update: URL, host, path, referrer and
@@ -165,7 +132,7 @@ function beforeSend(event: CaptureResult | null): CaptureResult | null {
 }
 
 export function analyticsSurface(): "local" | "server" {
-  return globalThis.window?.ogb?.environments ? "local" : "server";
+  return "server";
 }
 
 function whenReady(call: (ph: PostHog) => void) {

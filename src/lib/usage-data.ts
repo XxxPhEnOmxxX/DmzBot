@@ -1,12 +1,9 @@
-// "Share usage data and fetch website icons" as it stands on this page: this page's own choice (the desktop app's for
-// its own page, else this page's storage), under the server's say (GET /api/config `privacy`). analytics.ts sends by
+// "Share usage data and fetch website icons" as it stands on this page: this page's own choice (its storage), under the server's say (GET /api/config `privacy`). analytics.ts sends by
 // it; website icons and Settings read it.
 import type { PrivacyStatus, UsageDataForcedBy } from "../../shared/privacy";
 
 // Read before init(): an opted-out install must never call posthog.init(), so no request leaves the machine.
 export const OPT_OUT_KEY = "dmz-analytics-opt-out";
-// The desktop app's own page is served on whichever of its ports was free, and each port has its own storage.
-export const desktopSwitch = () => globalThis.window?.ogb?.desktopAnalytics;
 
 // Outranks storage, so a rejected write cannot lose an opt-out.
 let choice: boolean | undefined;
@@ -20,8 +17,6 @@ const changed = () => { for (const listener of listeners) listener(); };
 /** This page's own choice; on until turned off. */
 export function localUsageChoice(): boolean {
   if (choice !== undefined) return choice;
-  const desktop = desktopSwitch()?.enabled();
-  if (typeof desktop === "boolean") return desktop;
   try {
     return localStorage.getItem(OPT_OUT_KEY) !== "1";
   } catch {
@@ -48,10 +43,9 @@ export function onUsageDataChange(listener: () => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-/** A choice this page, or this desktop, already made and kept (a silenced desktop run reads as one kept off). */
+/** A choice this page already made and kept. */
 export function choiceSaved(): boolean {
   if (choice !== undefined) return true;
-  if (typeof desktopSwitch()?.enabled() === "boolean") return true;
   try {
     return localStorage.getItem(OPT_OUT_KEY) !== null;
   } catch {
@@ -62,17 +56,15 @@ export function choiceSaved(): boolean {
 /** Nothing is sent before the server's settings arrive, nor, on a first run, before the welcome's question is answered. */
 export const usageEventsMayStart = (): boolean => server !== undefined && (onboarded || choiceSaved());
 
-/** Keeps this page's choice, and the desktop app's for its own page; resolves once the desktop app has it. The desktop
- * app deletes its analytics id with the switch off and makes a new one once it is on again. */
+/** Keeps this page's choice. */
 export function setLocalUsageChoice(enabled: boolean): Promise<void> {
   choice = enabled;
-  const desktop = desktopSwitch()?.set?.(enabled).catch(() => {}) ?? Promise.resolve();
   try {
     localStorage.setItem(OPT_OUT_KEY, enabled ? "0" : "1");
   } catch {
   }
   changed();
-  return desktop;
+  return Promise.resolve();
 }
 
 /** The server's settings arrived (GET /api/config `privacy`; absent from an older server). */
