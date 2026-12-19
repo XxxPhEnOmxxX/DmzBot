@@ -1881,3 +1881,18 @@ Commits: `c3cf4c9921` (teste de tela do passo 0, admin e membro, e a seção aci
 ### 6c3: prova de tela do membro (19/12)
 
 Barra lateral do membro (fixture do modo servidor, mesmo método do 6c1) em 1280 px, 390 px e na gaveta de 390 px depois do 6c3 (`036ecf20c2`): iguais às do 6c1 e do 6c2. Achado fora do escopo: `src/lib/theme/hooks.test.ts` ('[data-look="rail"] is still in the app') falha desde o 6c1, pois o seletor segue em `shared/theme.ts:132`; correção (tirar a linha) é do 6c1/#157 ou do passo 7.
+
+## Passo 5, PR B (CLI)
+
+Branch `dev/2026-12-14-26-p5b-cli`, saída de `dev/2026-12-14-26-p4b45` (PR #160).
+
+**Saiu (commits `refactor(servidor)`, três):** `service` e `service --sentinel` (`service-cli`, `service-unit`, `sentinel --check-install`); `dmzbot` sem verbo, `setup`, `start`, `account status`, `serve --lan/--domain/--no-pair`, `--public-url` sem https; `cli-setup`, `cli-api-setup`, `cli-phone-setup`, `cli-prompts`, `cli-reach`, `caddy` e a seção `cliStartup` do config; `headless/login`, `saved-servers`, `token`, `connect` e os testes. `whoami` virou `headless/whoami.ts`.
+**Perda aceita:** `service` (o servidor só roda em contêiner, sem pacote npm; não há systemd onde instalar; `dmzbot sentinel` manual fica). `login` e `token create` já não funcionavam no modo servidor (pareamento e `cli-login` desligados em `route-permissions.ts`).
+**Perdas pequenas fora do desenho:** a linha `Reach` do `serve` (conferia o endereço público; estava em `cli-reach`) vira `Address URL`; o caso "a service unit does not start a stop that needs a choice again in a loop" de `registry-c2-recovery.test.ts` saiu com a unidade systemd.
+**Fora do desenho:** sessão de token não devolvia `person.profile`; `server/index.ts` passa a devolvê-lo em `/api/auth/session` (e o tipo em `packages/phone-protocol`). O passo que tira `scopes` do fio mexe no mesmo bloco.
+**passo-6d:** muda o import de `headless/connect.ts`; o arquivo foi apagado aqui, nada a fazer.
+**Para outros passos:** `.github/workflows/npm-package.yml:51` ainda roda `account status` (sai com o pacote npm, PR do `deploy/`); `docs/sentinel.md` ainda descreve `service install --sentinel` e `--check-install` (passo 7); mensagens com `dmzbot pair` em `user-errors.ts` e catálogos, e a rota/cartão `cli-login` (passo 7).
+**Vermelhos vistos:** 9 de `serve`/CLI clássico; `--check-install`; 19 de comandos retirados, `whoami`, `status`, `doctor` e dicas; e2e do `whoami` sem `profile`.
+**Verdes:** 47 arquivos, 627 testes (CLI, config, perf, catracas) no corte do CLI clássico; 47 arquivos, 399 testes (headless, CLI, sentinel, catracas) no corte do headless; `pnpm typecheck`.
+
+PAUSA 19/12: falta `docs/headless-cli.md`, tirar o script `pair` do `package.json`, e o gate final (testes de `server/identity/cli*`, `server/headless-cli*.e2e`, `config-cli`, `ci-scope`, `verification-docs`, demais catracas; `pnpm lint`, `build:server`, `test:packaged-server`; conferir `scripts/bundle-server.mjs`) — próximo passo: `docs/headless-cli.md` e `package.json`, depois o gate.
