@@ -9,7 +9,7 @@ import { VpsServerEditor } from "../keys/VpsServerEditor";
 import { LendComputerSwitch } from "../LendComputerSwitch";
 import { OwnServerLink } from "../PlaceAddSheet";
 import { PlaceConnectionCheck } from "../RemoteAccessCheck";
-import { updateCommand } from "../ServerList";
+import { updateCommand } from "@/lib/update-command";
 import { needOf, useBotsOn } from "./device-parts";
 import { DeviceMoveControls } from "./DeviceMoveBots";
 import { CommandRow } from "./CommandRow";
