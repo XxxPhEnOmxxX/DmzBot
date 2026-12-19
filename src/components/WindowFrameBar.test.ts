@@ -12,12 +12,10 @@ const fixture = vi.hoisted(() => ({
   update: null as UpdaterState | null,
   dispatch: vi.fn(),
   config: {} as { team?: { name: string } },
-  look: null as { color: string | null } | null,
   notifications: [] as Array<{ read: boolean }>,
   notificationsOpen: false,
 }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.update }));
-vi.mock("@/lib/place-look", () => ({ usePlaceLook: () => fixture.look }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: fixture.config, notifications: fixture.notifications, notificationsOpen: fixture.notificationsOpen }, dispatch: fixture.dispatch }) }));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -43,7 +41,6 @@ beforeEach(() => {
   fixture.windowFrame = undefined;
   fixture.update = null;
   fixture.config = {};
-  fixture.look = null;
   fixture.dispatch.mockClear();
   fixture.notifications = [];
   fixture.notificationsOpen = false;

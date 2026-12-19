@@ -41,7 +41,6 @@ const FILES = [
   "src/components/PairedPhones.tsx",
   "src/components/PhoneDevicesSection.tsx",
   "src/components/PinnedPanelsSettings.tsx",
-  "src/components/PlaceLookCard.tsx",
   "src/components/PlanUsage.tsx",
   "src/components/ProfileSettings.tsx",
   "src/components/RoomTurnTimeoutSettings.tsx",
