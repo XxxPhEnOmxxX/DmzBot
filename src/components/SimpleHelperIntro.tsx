@@ -172,7 +172,7 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
     aiReady: ai === "own",
     ownBots: state.bots.filter((candidate) => !candidate.hidden && !candidate.defaultBot).length,
     onCloud: state.config?.cloudHome === true,
-    remote: typeof window !== "undefined" && window.ogb?.remoteClient?.active === true,
+    remote: false,
     appsConnected: Boolean(look.apps?.length),
     phonePaired: look.phonePaired,
     importFound: look.importFound,
