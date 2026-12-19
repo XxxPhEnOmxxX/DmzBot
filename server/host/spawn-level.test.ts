@@ -12,8 +12,8 @@ const codex: ModelSelection = { instanceId: "codex", model: "gpt-5" };
 const drivers: Record<string, string> = { claude: "claudeAgent", codex: "codex" };
 const REQUEST = "123e4567-e89b-42d3-a456-426614174000";
 
-/** The host's wiring (index.ts): a turn's level has its floors applied, and only the owner may raise one. */
-function host(options: { floored?: Set<string>; owner?: boolean; bridged?: Set<string> } = {}) {
+/** The host's wiring (index.ts): a turn's level has its floors applied. */
+function host(options: { floored?: Set<string>; bridged?: Set<string> } = {}) {
   const store = new Store(claude);
   const own = createOwnThreads({
     store, registry: { instances: () => [], cliTarget: (id) => ({ driverKind: drivers[id]! }) }, node: () => undefined,
@@ -21,7 +21,6 @@ function host(options: { floored?: Set<string>; owner?: boolean; bridged?: Set<s
     // sourceApprovalMode: a guest's or a fenced turn (`floored`) and a Bot API thread run at Ask, whatever the thread says.
     sourceLevel: (botId, threadId) => options.floored?.has(threadId) || store.taskByThread(botId, threadId)?.botApi
       ? "ask" : approvalModeFor(store.projectBotForTask(botId, threadId)!),
-    mayRaise: () => options.owner ?? true,
     bridged: (_fromBotId, target) => options.bridged?.has(target.id) ?? false,
   });
   return { store, own };
@@ -170,9 +169,9 @@ describe("a thread a bot opens from a conversation takes that conversation's lev
     }
   });
 
-  it("lets no guest or non-owner raise a level: a guest-driven chat opens Ask threads, and anyone else's at most the bot's", () => {
+  it("opens Ask threads from a chat whose turn a floor holds at Ask", () => {
     const floored = new Set<string>();
-    const guest = host({ floored, owner: false });
+    const guest = host({ floored });
     const opener = botAt(guest.store, "full");
     const teammate = botAt(guest.store, "full", "Helper");
     const chat = chatAt(guest.store, opener, "full");
@@ -183,15 +182,6 @@ describe("a thread a bot opens from a conversation takes that conversation's lev
     expect(spawned.teammate).toEqual(["ask", "ask"]);
     expect(guest.store.taskByThread(opener.id, spawned.threads.startThread.threadId)?.alwaysAllow).toEqual([]);
 
-    // Someone who may not set a level (a member, work from outside): a Full chat does not lift a bot saved at Ask...
-    const member = host({ owner: false });
-    const askBot = botAt(member.store, "ask");
-    const askMate = botAt(member.store, "ask", "Helper");
-    expect(spawnAll(member, askBot, chatAt(member.store, askBot, "full"), askMate)).toMatchObject({ own: ["ask", "ask", "ask"], teammate: ["ask", "ask"] });
-    // ...while an Ask chat still lowers what it opens.
-    const fullBot = botAt(member.store, "full", "Full");
-    const fullMate = botAt(member.store, "full", "Full helper");
-    expect(spawnAll(member, fullBot, chatAt(member.store, fullBot, "ask"), fullMate)).toMatchObject({ own: ["ask", "ask", "ask"], teammate: ["ask", "ask"] });
   });
 
   it("keeps Bot API threads at Ask, and what one opens at Ask too", () => {

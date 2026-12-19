@@ -38,8 +38,6 @@ export interface QuestionRoutingDeps {
   /** Hands `text` to the turn running in `threadId`, read at its next step as a person's line sent mid-turn is; false when
    * its engine cannot take it now. */
   steer(threadId: string, text: string): Promise<boolean>;
-  /** Work the sender's conversation carries may reach this thread: confined work reaches only what is confined already. */
-  mayReach(fromThreadId: string, toThreadId: string): boolean;
   /** Words from a turn that could not use the lent computer are about to reach work in this thread: it stops keeping it. */
 }
 
@@ -101,9 +99,9 @@ export function createQuestionRouting(deps: QuestionRoutingDeps) {
   async function relay(input: { sender: BotRecord; senderThreadId: string; senderNode?: HandoffView; target: BotRecord; message: string; answers?: string;
     threadId?: string; selected?: boolean; sentThisTurn?: ReadonlySet<string> }): Promise<PeerDeliveryReceipt | undefined> {
     const { sender, target, message } = input;
-    const waiting = waitingOn(target).filter((one) => deps.mayReach(input.senderThreadId, one.threadId));
+    const waiting = waitingOn(target);
     const ownWork = (node: HandoffView | undefined): node is HandoffView => node !== undefined && node.threadId === input.threadId
-      && !input.sentThisTurn?.has(node.id) && handedOnBy(node, sender.id) && deps.mayReach(input.senderThreadId, node.threadId);
+      && !input.sentThisTurn?.has(node.id) && handedOnBy(node, sender.id);
     const pick = input.answers !== undefined ? waiting.find((one) => one.node?.id === input.answers)
       : waiting.find((one) => one.node !== undefined && input.senderNode?.carrying?.includes(one.node.id) === true && (!input.selected || one.threadId === input.threadId))
         ?? waiting.find((one) => ownWork(one.node) && (one.card !== undefined || !one.node.cards?.length));

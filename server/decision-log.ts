@@ -39,7 +39,6 @@ export type DecisionSource =
   | "connector-scope"
   | "outbound"
   | "team-memory"
-  | "outside-write"
   | "app-settings"
   | "auto-review"
   | "auto-review-shadow";
