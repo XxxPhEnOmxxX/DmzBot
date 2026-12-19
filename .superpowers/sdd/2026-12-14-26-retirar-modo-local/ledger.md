@@ -1894,3 +1894,10 @@ Branch `dev/2026-12-14-26-p5a-deploy`, saída da `origin/main` (`3727867383`), 1
 Perda aceita pelo Chefe: `service` e `service --sentinel` saem no PR B, porque com o servidor só em contêiner e sem pacote npm não há systemd onde instalar; `dmzbot sentinel` manual fica.
 
 PAUSA 19/12: nada do PR A falta implementar nem está vermelho além dos 2 pré-existentes; falta o executor decidir sobre `dmzbot.ps1` e `.env.example` da raiz, revisar, publicar a branch e abrir o PR — próximo passo: decisão sobre os dois órfãos e PR em rascunho com `full-ci`.
+
+### Passo 5, PR A: decisões do Chefe depois da pausa (19/12)
+
+- **Órfãos:** `dmzbot.ps1` e `.env.example` da raiz saem (só serviam ao `compose.yaml` da raiz, que saiu). Decidido pelo Chefe dentro do aprovado. O exemplo `dmzbot.ps1` de `scripts/ci-scope.test.ts` sai da lista.
+- **Piso de ações fixadas por SHA** (`scripts/ci-workflow.test.ts`): piso = contagem de hoje, 77 (conferido: 78 falha com "expected 77"), no lugar de 70.
+- **Sobras que ficam fora do PR A:** `server/update-check.ts`, `server/environment.ts`, `server/bot-box/detect.ts` e `src/lib/update-command.ts` ainda conhecem as instalações `podman`, `podman-service` e `npm`; vão para o PR B, se não cruzarem com outra executora. `electron/server-status.*` é do 6.9.
+- **Verde:** `ci-scope.test` e `ci-workflow.test` (293 testes) e `pnpm typecheck`.
