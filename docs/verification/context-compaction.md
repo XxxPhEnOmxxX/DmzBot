@@ -461,6 +461,5 @@ switched to never use the helper (`helperModel: false`) keeps the fallback.
 the fake Claude, Codex and Pi engines, once with the setting and once without.
 
 This slice covers direct threads. It does not add channel compaction, change
-provider-native compaction, prove live-model summary quality, or ship native
-iOS/Android compaction controls. The renderer test checks note markup and escaping,
-not a real browser click. Native mobile indicators remain separate PR work.
+provider-native compaction, or prove live-model summary quality. The renderer test checks note markup and escaping,
+not a real browser click.

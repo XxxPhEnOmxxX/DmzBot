@@ -38,10 +38,18 @@ const activate = () => withDb((db) => db.prepare("UPDATE people SET state = 'act
 
 describe("owner and audit commands", () => {
   it.each([["owner", "create", "--email", "o@example.test"], ["owner", "recover"], ["identity", "audit", "verify"], ["identity", "sessions", "revoke", "--all"]])(
-    "%s %s refuses outside server mode, and creates no database", (...argv) => {
+    "%s %s refuses without the server's https address, and creates no database", (...argv) => {
       const result = run(argv, {});
       expect(result.code).toBe(1);
-      expect(result.err).toContain("DMZ_MODE=server");
+      expect(result.err).toContain("DMZ_PUBLIC_URL");
+      expect(existsSync(join(dir, "identity.db"))).toBe(false);
+    });
+
+  it.each([{ DMZ_MODE: "local" }, { DMZ_DESKTOP_PARENT: "1" }, { DMZ_LOOPBACK_TRUST: "service" }])(
+    "refuses the retired variables %j by name, and creates no database", (retired) => {
+      const result = run(["owner", "recover"], { DMZ_PUBLIC_URL: URL_BASE, ...retired });
+      expect(result.code).toBe(1);
+      expect(result.err).toContain(Object.keys(retired)[0]);
       expect(existsSync(join(dir, "identity.db"))).toBe(false);
     });
 

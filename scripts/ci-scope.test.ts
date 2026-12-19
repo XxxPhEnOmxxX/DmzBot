@@ -163,7 +163,6 @@ describe("CI path scope", () => {
     expect(selectCiScope(["scripts/generate-locale.test.mjs"])).toEqual({ areas: ["script-tests"], checks: ["host-tests", "linux-tests"] });
     expect(selectCiScope(["scripts/generate-locale.test.mjs", "scripts/testing/control-dmz-ui.e2e.test.ts"]))
       .toEqual({ areas: ["script-tests"], checks: ["host-tests", "linux-tests", "ui-smoke"] });
-    expect(selectCiScope(["scripts/testing/browser-passkey.e2e.test.ts"]).checks).toEqual(["browser-identity", "host-tests", "linux-tests"]);
     expect(selectCiScope(["server/browser/cdp/s4-dialogs.e2e.test.ts"], { reach: reachNothing }).checks).toContain("browser-driver");
   });
 
@@ -608,12 +607,12 @@ describe("jobs that load only part of the server", () => {
     // The bundled skills, which the server reads from skills/ when it starts.
     expect(reached("skills/pdf/SKILL.md")).toEqual(["behavior-evals"]);
     expect(reached("server/testing/setup.ts")).toEqual(["browser-driver", "browser-identity", "behavior-evals"]);
-    // Browser identity's fixture and the evals start the server by its path (join(ROOT, "server", "index.ts")); the
+    // The evals start the server by its path (join(ROOT, "server", "index.ts")); the
     // browser driver does not.
-    expect(reached("server/index.ts")).toEqual(["browser-identity", "behavior-evals"]);
+    expect(reached("server/index.ts")).toEqual(["behavior-evals"]);
     const scope = selectCiScope(["server/index.ts"], { reach });
     expect(scope.checks).not.toContain("browser-driver");
-    for (const job of ["build", "linux-tests", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "behavior-evals"]) {
+    for (const job of ["build", "linux-tests", "packaged-server", "electron-smokes", "ui-smoke", "behavior-evals"]) {
       expect(scope.checks, job).toContain(job);
     }
   });

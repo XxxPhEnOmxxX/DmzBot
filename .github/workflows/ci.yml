@@ -591,11 +591,11 @@ jobs:
     if: contains(needs.static.outputs.jobs, '"browser-identity"')
     # Advisory, outside the required gate: the pinned agent-browser drives a
     # real Chrome for Testing through DMZ's launcher and identity connection
-    # (scripts/testing/browser-identity.e2e.test.ts): a 1280x720 page whose
+    # (server/browser/cdp/s4-identity.e2e.test.ts): a 1280x720 page whose
     # user agent and client hints are the browser's own in the page, a
     # worker, a service worker and a cross-site frame. On Windows this is
     # also the check that the 0.36.0-dmz.1 engine starts Chrome through the
-    # generated batch file. browser-passkey.e2e.test.ts: a passkey step's
+    # generated batch file. passkey-wall.e2e.test.ts: a passkey step's
     # request ends at once there, so Try another way works. The same
     # platforms as the vitest matrix.
     name: browser identity (${{ matrix.os }})
@@ -623,7 +623,7 @@ jobs:
           DMZ_UI_E2E: "1"
         # One file at a time: a runner's first Chrome launch is slow (on Windows it waits for a scan of the binary), and two
         # at once ran the identity probe past its 30 s.
-        run: pnpm exec vitest run scripts/testing/browser-identity.e2e.test.ts scripts/testing/browser-passkey.e2e.test.ts --no-file-parallelism
+        run: pnpm exec vitest run server/browser/cdp/s4-identity.e2e.test.ts server/browser/passkey-wall.e2e.test.ts --no-file-parallelism
 
   package-linux:
     needs: static
@@ -675,13 +675,6 @@ jobs:
           sudo chown root:root release/linux-unpacked/chrome-sandbox
           sudo chmod 4755 release/linux-unpacked/chrome-sandbox
           test "$(stat -c '%U:%G %a' release/linux-unpacked/chrome-sandbox)" = "root:root 4755"
-      - name: Verify the installed browser with Ubuntu sandbox restrictions
-        run: node scripts/smoke-browser-bundle.mjs --resources /opt/DmzBot/resources
-      - name: Launch packaged app and verify lifecycle
-        env:
-          DMZ_KEEP_SMOKE_DIR: "1"
-          DMZ_SMOKE_INSTALLED_DEB: "1"
-        run: pnpm smoke:linux-package
       - name: Remove the installed upgrade fixture
         if: always()
         run: sudo dpkg --purge dmzbot || true

@@ -70,14 +70,12 @@ describe("what a forget reaches", () => {
     expect(isForgotten("o topázio azul", "forgetter--room-g2")).toBe(false);
   });
 
-  it("of the bot's own folder neither reads nor writes the single list in server mode", () => {
+  it("of the bot's own folder neither reads nor writes the single list", () => {
     rememberForgotten("ônix verde", passageMatcher("ônix verde")!, "forgetter");
     expect(isForgotten("ônix verde", "forgetter")).toBe(true);
-    vi.stubEnv("DMZ_MODE", "server");
-    expect(isForgotten("ônix verde", "forgetter")).toBe(false);
-    rememberForgotten("jade rosa", passageMatcher("jade rosa")!, "forgetter");
-    expect(isForgotten("jade rosa", "forgetter")).toBe(true);
-    vi.unstubAllEnvs();
+    expect(isForgotten("ônix verde")).toBe(false);
+    rememberForgotten("jade rosa", passageMatcher("jade rosa")!);
+    expect(isForgotten("jade rosa")).toBe(true);
     expect(isForgotten("jade rosa", "forgetter")).toBe(false);
   });
 

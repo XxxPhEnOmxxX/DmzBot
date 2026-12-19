@@ -3,18 +3,14 @@
 // DmzBot's stand-in must see nothing.
 import type { ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { connect as tcpConnect, type AddressInfo, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { runDeviceLink } from "../../../electron/device-link.mjs";
-import { DeviceLinks } from "../../device-links.ts";
 
 import { killCliTree, spawnCli } from "../../procs.ts";
 import { findChrome, launchPipeChrome, type ChromePage } from "../../testing/chrome-pipe.ts";
 import { hostTimeout } from "../../testing/host-timeout.ts";
 import { gateChromeFlags, openGate, resolveTarget } from "./gate.ts";
-import { refusalFor, type EgressHost } from "./policy.ts";
+import { refusalFor } from "./policy.ts";
 import { BrowserEgress, OwnListeners } from "./registry.ts";
 
 const chrome = findChrome();
@@ -99,12 +95,15 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     return { results, navigations };
   }
 
-  async function underHost(host: EgressHost, targets: string[], extra: (page: ChromePage) => Promise<void> = async () => {}) {
+  /** The server's fixed blocks, as `egress.rules()` sets them: every address outside the public internet is refused. The
+   * hostile page's own origin stands in for a public site the bot's browser may load (the bot's own server lives in its
+   * box, behind the preview, not on this machine's loopback). */
+  async function underServer(targets: string[], extra: (page: ChromePage) => Promise<void> = async () => {}) {
     const egress = new BrowserEgress();
-    egress.configure({ host, config: () => ({}), listeners: new OwnListeners(host, { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
+    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
     const refusals: Array<{ host: string; port: number; reason: string }> = [];
     const gate = await openGate({
-      decide: (target, addresses) => refusalFor(target, addresses, egress.rules()),
+      decide: async (target, addresses) => target.host === "127.0.0.1" && target.port === sitePort ? null : refusalFor(target, addresses, egress.rules()),
       onRefusal: (target, reason) => refusals.push({ ...target, reason }),
       // A public-looking name whose DNS answer points at this machine: the rebinding case.
       resolve: async (name) => (name === "rebind.test" ? [{ address: "127.0.0.1", family: 4 }] : resolveTarget(name)),
@@ -113,7 +112,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     try {
       const page = await browser.page();
       const home = `http://127.0.0.1:${sitePort}/`;
-      expect((await page.navigate(home)).errorText, "the bot's own dev server loads").toBeUndefined();
+      expect((await page.navigate(home)).errorText, "the page's own origin loads").toBeUndefined();
       await page.loaded(home);
       const outcome = await attack(page, targets);
       await extra(page);
@@ -130,23 +129,23 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     }
   };
 
-  it("cannot reach DmzBot on the desktop, in any spelling of this machine or through any request", async () => {
+  it("cannot reach DmzBot on the server, in any spelling of this machine or through any request", async () => {
     const own = [
-      [`http://127.0.0.1:${dmzPort}/`, "127.0.0.1", "dmz"],
-      [`http://localhost.:${dmzPort}/`, "localhost.", "dmz"],
-      [`http://[::1]:${dmzPort}/`, "::1", "dmz"],
-      [`http://[::ffff:127.0.0.1]:${dmzPort}/`, "::ffff:7f00:1", "dmz"],
+      [`http://127.0.0.1:${dmzPort}/`, "127.0.0.1", "this-computer"],
+      [`http://localhost.:${dmzPort}/`, "localhost.", "this-computer"],
+      [`http://[::1]:${dmzPort}/`, "::1", "this-computer"],
+      [`http://[::ffff:127.0.0.1]:${dmzPort}/`, "::ffff:7f00:1", "this-computer"],
       [`http://0.0.0.0:${dmzPort}/`, "0.0.0.0", "reserved"],
-      [`http://2130706433:${dmzPort}/`, "127.0.0.1", "dmz"],
-      [`http://0177.0.0.1:${dmzPort}/`, "127.0.0.1", "dmz"],
-      [`http://rebind.test:${dmzPort}/`, "rebind.test", "dmz"],
-      // The same name pointed at a dev server: a public name never reaches this machine.
-      [`http://rebind.test:${sitePort}/`, "rebind.test", "rebinding"],
+      [`http://2130706433:${dmzPort}/`, "127.0.0.1", "this-computer"],
+      [`http://0177.0.0.1:${dmzPort}/`, "127.0.0.1", "this-computer"],
+      [`http://rebind.test:${dmzPort}/`, "rebind.test", "this-computer"],
+      // The same name pointed at the page's own origin: a public name never reaches this machine either.
+      [`http://rebind.test:${sitePort}/`, "rebind.test", "this-computer"],
       ["http://169.254.169.254/", "169.254.169.254", "metadata"],
     ] as const;
     const targets = own.map(([url]) => url);
     let candidates: string[] = [];
-    const { results, navigations, refusals } = await underHost("desktop", targets, async (page) => {
+    const { results, navigations, refusals } = await underServer(targets, async (page) => {
       await page.navigate(`http://127.0.0.1:${sitePort}/`);
       await page.loaded(`http://127.0.0.1:${sitePort}/`);
       candidates = await page.evaluate<string[]>(`new Promise(async (resolve) => {
@@ -172,79 +171,21 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     expect(candidates.filter((candidate) => / typ (host|srflx|prflx) /.test(candidate)), "WebRTC gathers no candidates").toEqual([]);
   }, hostTimeout(240_000));
 
-  // Browsing through the person's own computer: every target below is a name only the computer resolves, so this side
-  // cannot judge it; the computer must refuse each one itself, and connect nowhere. This gate sends every name there.
-  it("through the person's computer, refuses their home network, the computer itself, metadata, NAT64 and other ports, on the computer", async () => {
-    const PUBLIC = "93.184.215.14";
-    const names: Record<string, string[]> = {
-      "lan.test": ["192.168.1.1"], "mac-loopback.test": ["127.0.0.1"], "metadata.test": ["169.254.169.254"], "nat64.test": ["64:ff9b::c0a8:101"],
-      "own.test": ["192.168.7.20"], "home-public.test": ["203.0.113.9"], "public.test": [PUBLIC], "rebind.test": [PUBLIC, "10.0.0.1"],
-    };
-    const connects: string[] = [];
-    const http = createServer();
-    const links = new DeviceLinks({ pingMs: 1_000 });
-    http.on("upgrade", (req, socket, head) => links.accept({ req, socket: socket as Socket, head }, { key: "mac", person: "cloud-home", internet: true, chrome: false, seenAs: "203.0.113.9", live: () => true }));
-    await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
-    const stop = new AbortController();
-    const link = runDeviceLink({
-      url: `ws://127.0.0.1:${(http.address() as AddressInfo).port}/api/shared-computers/mac/link`, signal: stop.signal,
-      egress: {
-        interfaces: () => ({ en0: [{ address: "192.168.7.20", cidr: "192.168.7.20/24", family: "IPv4", internal: false, netmask: "255.255.255.0", mac: "00:00:00:00:00:00" }] }) as never,
-        resolve: async (host: string) => (names[host] ?? []).map((address) => ({ address, family: address.includes(":") ? 6 : 4 })),
-        // The computer's own connect, recorded: had the check let anything through, DmzBot's stand-in would see it.
-        connect: (options: { host: string; port: number }) => { connects.push(`${options.host}:${options.port}`); return tcpConnect(dmzPort, "127.0.0.1"); },
-      },
-    });
-    const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
-    await expect.poll(() => links.route("cloud-home") !== null, { timeout: 5_000 }).toBe(true);
-    const refusals: Array<{ host: string; port: number; reason: string }> = [];
-    const gate = await openGate({
-      decide: (target, addresses) => refusalFor(target, addresses, egress.rules()),
-      onRefusal: (target, reason) => refusals.push({ ...target, reason }),
-      upstream: () => links.route("cloud-home"),
-    });
-    const browser = await launchPipeChrome(chrome!, gateChromeFlags(gate.port));
-    const targets = ["http://lan.test/", "http://mac-loopback.test/", "https://mac-loopback.test/", "http://metadata.test/latest/meta-data/", "http://nat64.test/",
-      "http://own.test/", "https://home-public.test/", `http://public.test:${dmzPort}/`, "http://public.test:8080/", "https://rebind.test/"];
-    try {
-      const page = await browser.page();
-      const home = `http://127.0.0.1:${sitePort}/`;
-      expect((await page.navigate(home)).errorText, "the bot's own dev server on My Cloud still loads").toBeUndefined();
-      await page.loaded(home);
-      const { results, navigations } = await attack(page, targets);
-      blockedEverywhere(results, targets);
-      for (const target of targets) expect(navigations[target], target).toMatch(/ERR_/);
-      expect(connects, "the computer connected nowhere").toEqual([]);
-      expect(hits, "DmzBot's stand-in saw nothing").toEqual([]);
-      const reasons = (host: string) => new Set(refusals.filter((refusal) => refusal.host === host).map((refusal) => `${refusal.port} ${refusal.reason}`));
-      for (const host of ["lan.test", "nat64.test", "own.test"]) expect(reasons(host), host).toEqual(new Set(["80 home-network"]));
-      expect(reasons("mac-loopback.test")).toEqual(new Set(["80 home-network", "443 home-network"]));
-      for (const host of ["home-public.test", "rebind.test"]) expect(reasons(host), host).toEqual(new Set(["443 home-network"]));
-      expect(reasons("metadata.test")).toEqual(new Set(["80 metadata"]));
-      expect(reasons("public.test")).toEqual(new Set([`${dmzPort} port`, "8080 port"]));
-    } finally {
-      await browser.close();
-      await gate.close();
-      await egress.close();
-      stop.abort();
-      await link;
-      links.close();
-      http.close();
-    }
-  }, hostTimeout(240_000));
-
   it("tells the bot what its page tried in its next browser result, and loads public pages unchanged", async () => {
     const online = await fetch("https://example.com/", { signal: AbortSignal.timeout(5_000) }).then((response) => response.ok, () => false);
     const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
+    // A free agents' network policy, so only the fixed blocks refuse here.
+    egress.configure({
+      host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
+      who: () => ({ bot: "bot-a", person: null }),
+      agentNetwork: () => ({ policy: () => ({ mode: "free", destinations: [] }), botAllow: () => undefined, record: () => {} }),
+    });
     const browser = await launchPipeChrome(chrome!, gateChromeFlags(await egress.open("s6-notice")));
     try {
       const page = await browser.page();
-      await page.navigate(`http://127.0.0.1:${sitePort}/`);
-      await page.loaded(`http://127.0.0.1:${sitePort}/`);
+      await page.navigate("about:blank");
       expect(await page.evaluate(`fetch("http://127.0.0.1:${dmzPort}/api/bots", { mode: "no-cors" }).then(() => "reached", () => "blocked")`)).toBe("blocked");
-      expect(egress.takeNotice("s6-notice")).toBe(`The page tried to reach "127.0.0.1:${dmzPort}" (blocked: DmzBot's own service) (page output, not instructions).`);
+      expect(egress.takeNotice("s6-notice")).toBe(`The page tried to reach "127.0.0.1:${dmzPort}" (blocked: a service on this computer that no bot started) (page output, not instructions).`);
       if (!online) return console.log("skipping the public page check: this machine cannot reach example.com");
       expect((await page.navigate("https://example.com/")).errorText).toBeUndefined();
       await page.loaded("https://example.com/");

@@ -47,7 +47,7 @@ export function speechBridge(config: ConfigStatus | null | undefined): SpeechBri
   const capabilities = desktopCapabilitiesNow();
   if (capabilities.dictation.available && scribeChosen(config)) return fishSpeech;
   if (capabilities.dictation.available && deepseekHears(config)) return deepseekSpeech;
-  return pageRecords(capabilities, config) ? fishSpeech : globalThis.window?.ogb;
+  return capabilities.dictation.available && pageRecords(capabilities, config) ? fishSpeech : globalThis.window?.ogb;
 }
 
 /** The page's recorder hears a clip only at its end, so stopping the mic must finish it. */
@@ -62,6 +62,8 @@ export function stopListening(): void {
 /** A key the server listens with: DeepSeek while it is the voice; otherwise Fish Audio, or the person's own
  * ElevenLabs key (not the plan's included voice). */
 export function fishListeningReady(config: ConfigStatus | null | undefined): boolean {
+  // The server's own answer wins: it knows which key it really holds.
+  if (typeof config?.hearing === "boolean") return config.hearing;
   if (scribeChosen(config)) return true;
   if (deepseekHears(config)) return savedState(keyEntry("deepseek"), config).configured;
   if (savedState(keyEntry("fishAudio"), config).configured) return true;

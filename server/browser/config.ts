@@ -121,8 +121,15 @@ export class AgentBrowserOffError extends Error {
   constructor() { super(AGENT_BROWSER_OFF); }
 }
 
+/** Only the screen-test driver (scripts/testing/control-dmz-ui.ts) turns this on, in its own process: it drives the
+ * renderer with agent-browser, a tool of the tests, never a bot's browser. The server never calls it. */
+let testDriver = false;
+export function useAgentBrowserAsTestDriver(): void {
+  testDriver = true;
+}
+
 export function agentBrowserOff(): boolean {
-  return true;
+  return !testDriver;
 }
 
 /** Server mode: the Chrome engine's Chrome runs in the bot box (BotBox.browserBox), and is refused without it. */
@@ -144,7 +151,7 @@ export function agentBrowserRefusedField(cfg: Parameters<typeof agentBrowserServ
 
 /** Throws AgentBrowserOffError in server mode, before an agent-browser process would start. */
 export function assertAgentBrowserAllowed(): void {
-  throw new AgentBrowserOffError();
+  if (agentBrowserOff()) throw new AgentBrowserOffError();
 }
 
 /** The desktop pane needs the Chrome engine too: it is that engine's browser, shown natively. */
