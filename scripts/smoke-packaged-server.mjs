@@ -231,11 +231,14 @@ if (listening) {
   }
 }
 
-// The published command runs from the bundle too; what it asks the server needs a session.
+// The published command runs from the bundle too. `--version` needs no server; `doctor` asks this one without a
+// session and must read its descriptor: the server's version, and no "too old" for a server that says nothing of jobs.
 let headlessReport = null;
 if (listening) {
-  headlessReport = await new Promise((resolve) => {
-    const cli = spawn(process.execPath, [join(staging, "server", "dmzbot.js"), "--version"], { cwd: staging, env: fixtureEnv, stdio: ["ignore", "pipe", "pipe"] });
+  const runCli = (args) => new Promise((resolve) => {
+    const cli = spawn(process.execPath, [join(staging, "server", "dmzbot.js"), ...args], {
+      cwd: staging, env: { ...fixtureEnv, DMZBOT_URL: `http://127.0.0.1:${port}` }, stdio: ["ignore", "pipe", "pipe"],
+    });
     let stdout = "";
     let stderr = "";
     cli.stdout.on("data", (chunk) => (stdout += chunk));
@@ -243,6 +246,13 @@ if (listening) {
     const timer = setTimeout(() => cli.kill("SIGKILL"), 20_000);
     cli.on("close", (code) => { clearTimeout(timer); resolve({ code, stdout: stdout.trim(), stderr }); });
   });
+  try {
+    const version = await runCli(["--version"]);
+    const doctor = await runCli(["doctor", "--json"]);
+    headlessReport = { version, doctor: { code: doctor.code, body: JSON.parse(doctor.stdout), stderr: doctor.stderr } };
+  } catch (error) {
+    headlessReport = { error: String((error && error.message) || error) };
+  }
 }
 
 // The server refuses to start where it would not be a server's: each refusal exits at once, serves nothing and names
@@ -375,8 +385,12 @@ if (
   process.exit(1);
 }
 
-if (!headlessReport || headlessReport.code !== 0 || !headlessReport.stdout) {
-  console.error("the packaged dmzbot command did not answer --version:", headlessReport);
+const doctorBody = headlessReport?.doctor?.body;
+if (!headlessReport || headlessReport.error || headlessReport.version.code !== 0 || !headlessReport.version.stdout ||
+  doctorBody?.health?.app !== "dmzbot" || doctorBody?.server?.version !== versionReport ||
+  (doctorBody?.problems ?? []).some((problem) => /too old/.test(problem))) {
+  console.error("the packaged dmzbot command failed --version or doctor without a session:");
+  console.error(JSON.stringify(headlessReport, null, 2));
   process.exit(1);
 }
 
@@ -396,7 +410,7 @@ if (!strangerReport || strangerReport.error || !closed(strangerReport.list) || !
 console.log(`packaged server started with no node_modules in reach (port ${port}) ✓`);
 console.log(`all ${count} spawned proxy paths resolve inside the packaged server dir ✓`);
 console.log("packaged MCP stdio server answered its handshake and flushed its final frames ✓");
-console.log("packaged dmzbot command ran from the bundle ✓");
+console.log("packaged dmzbot command ran from the bundle: --version, and doctor read the server without a session ✓");
 console.log(`packaged server's starter app pages sit beside the bundle (${STARTER_APPS.length}) ✓`);
 console.log(`packaged server refuses to start for ${REFUSALS.map((refusal) => refusal.name).join(", ")} ✓`);
 console.log("packaged server gives a stranger on this machine 401/403, and only ok through a proxy ✓");
