@@ -25,8 +25,6 @@ import {
 } from "lucide-react";
 
 import { accountLine } from "./settings/account-summary";
-import { useIdentity } from "@/identity/use-identity";
-import { effectivePermissions } from "../../shared/identity/permissions";
 import { useSettingsPlace } from "./settings/settings-place";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
@@ -130,10 +128,9 @@ export function devicesMenuItem(onSelect: () => void): SidebarMenuItem {
   return { key: "phone-devices", label: t("settings.page.devices"), icon: <Network size={16} />, onSelect };
 }
 
-/** Local mode always has the Devices page; a server's is only for who manages the server. */
+/** The Devices page is only for who manages the server. */
 function useHasDevicesPage(): boolean {
-  const state = useIdentity();
-  return state.status !== "server" || effectivePermissions(new Set(state.me.permissions)).has("server.manage");
+  return useCan("server.manage") === true;
 }
 
 export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {

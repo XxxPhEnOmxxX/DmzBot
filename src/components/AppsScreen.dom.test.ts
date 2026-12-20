@@ -114,8 +114,15 @@ describe("the Apps page in server mode", () => {
     rects.mockRestore();
   });
 
-  it.each([["who manages connectors", ["connectors.manage", "connections.own"] as Permission[]], ["the local mode", null]])("is the whole panel, as before, for %s", async (_who, permissions) => {
-    await open(permissions);
+  it("is the whole panel for who manages connectors", async () => {
+    await open(["connectors.manage", "connections.own"]);
     expect(host.querySelector("[data-whole-panel]")).not.toBeNull();
+  });
+
+  it("keeps the person's own connections, and no more, when /me cannot be read", async () => {
+    await open(null);
+    expect(host.querySelector("[data-whole-panel]")).toBeNull();
+    expect(host.querySelector("[data-my-connections]")).not.toBeNull();
+    expect(host.textContent).not.toContain("Only an admin");
   });
 });

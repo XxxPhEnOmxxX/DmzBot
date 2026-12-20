@@ -137,9 +137,8 @@ async function loadPeople(): Promise<Omit<TeamPeople, "admin" | "needsYou">> {
   const listed = Array.isArray(answer?.people) ? answer.people : [];
   const identity = currentIdentity();
   const presence = listed.some((person) => typeof person.here === "boolean");
-  if (identity.status !== "server") return { people: listed, me: listed.find((person) => person.you) ?? null, presence };
-  // Server mode does not say who is signed in: that comes from /api/identity/me.
-  const address = identity.me.person.email.trim().toLowerCase();
+  // The list does not say who is signed in: that comes from /api/identity/me.
+  const address = identity.status === "server" ? identity.me.person.email.trim().toLowerCase() : null;
   const people = listed.map((person): TeamPerson => ({ ...person, role: "member", ...(person.email.toLowerCase() === address ? { you: true as const } : {}) }));
   return { people, me: people.find((person) => person.you) ?? null, presence, perPerson: true as const };
 }

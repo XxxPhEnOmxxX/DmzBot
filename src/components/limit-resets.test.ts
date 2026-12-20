@@ -22,6 +22,12 @@ vi.mock("@/state/store", async (importOriginal) => ({
   api: (...args: unknown[]) => fixture.api(...args),
 }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => null }));
+// Signed in as whoever holds every permission.
+vi.mock("@/identity/use-identity", async (original) => {
+  const { PERMISSIONS } = await import("../../shared/identity/permissions");
+  const state = { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: [...PERMISSIONS] } };
+  return { ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => state, currentIdentity: () => state };
+});
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { setLocale } = await import("@/lib/i18n");

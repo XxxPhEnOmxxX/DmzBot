@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
 import { retryTeamPeople, setTeamPeople, type TeamPeople } from "@/state/team-people";
 
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 const api = vi.hoisted(() => vi.fn(() => new Promise<unknown>(() => {})));
 vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api }));
@@ -143,7 +143,7 @@ describe("screens outside this change, with the people loaded", () => {
 
   // The rest need a whole page to render: the ratchet is that they ask for a team's Cloud people alone.
   it.each([
-    "AdminOnly", "InvitePeople", "SidebarProfileMenu", "SimpleHelperIntro",
+    "InvitePeople", "SidebarProfileMenu", "SimpleHelperIntro",
     "routines/ResultsDestination", "TriggersPage", "automations/AutomationsCalendar",
     "bot-settings/PermissionsSection", "ChatErrorBanner", "bot-access/AccessOverview", "NewBotDialog",
   ])("%s reads the team's Cloud people, never the server mode's", (name) => {

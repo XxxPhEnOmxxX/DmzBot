@@ -20,7 +20,9 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsCloudLink: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: fixture.setAdvancedMode }));
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
+const admin = { status: "server", me: { person: { id: "u1", email: "bia@acme.test", name: "Bia" }, permissions: ["server.manage", "providers.manage", "bots.trust", "bots.manage", "usage.manage"] } };
+identity.state = admin;
 const server = { status: "server", me: { person: { id: "u1", email: "bia@acme.test", name: "Bia" }, permissions: [] } };
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
@@ -81,7 +83,7 @@ describe("the Settings window", () => {
     expect(general).toMatch(/data-settings-page-open="general"/);
     expect(general).toMatch(/data-settings-header[\s\S]*?Advanced setting/);
     expect(general).not.toContain("data-settings-advanced=");
-    expect(render("activity")).toMatch(/data-settings-page-open="data"/);
+    expect(render("data")).toMatch(/data-settings-page-open="data"/);
     expect(render("appearance")).not.toContain("Advanced setting");
     expect(fixture.setAdvancedMode).not.toHaveBeenCalled();
   });
@@ -90,7 +92,7 @@ describe("the Settings window", () => {
   const ascending = (places: number[]) => places.every((at, index) => at >= 0 && (index === 0 || at > places[index - 1]!));
   describe.each([["Simple", false], ["Advanced", true]] as const)("Import & export in %s", (_mode, advanced) => {
     beforeEach(() => { fixture.advanced = advanced; identity.state = server; });
-    afterEach(() => { identity.state = { status: "local" }; });
+    afterEach(() => { identity.state = admin; });
 
     it("is in the menu and holds Bring things in", () => {
       const html = render("transfer");
@@ -244,7 +246,7 @@ describe("Settings → Features", () => {
     try {
       expect(render("bots")).not.toContain("Your name and photo here");
     } finally {
-      identity.state = { status: "local" };
+      identity.state = admin;
     }
   });
 

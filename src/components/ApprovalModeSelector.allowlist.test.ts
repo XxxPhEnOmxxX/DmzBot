@@ -51,12 +51,12 @@ describe("command allowlist menu access", () => {
     expect(manage).not.toHaveBeenCalled();
   });
 
-  it("offers Full access without the desktop bridge and sends only Custom to the desktop app", () => {
+  it("offers Full access without the desktop bridge and keeps Custom for an administrator", () => {
     const select = vi.fn();
     fixture.open = true;
     const open = render(select, undefined, false);
     expect(open.html).not.toContain("Custom (config.toml)");
-    expect(open.html).toContain("Custom approval must be changed in the local packaged desktop app.");
+    expect(open.html).toContain("An administrator needs to allow you to change Custom approval.");
     expect(open.html).not.toContain("Full and Custom are available in the packaged desktop app.");
     open.nodes.filter((node) => node.props.role === "menuitemradio")
       .find((node) => renderToStaticMarkup(node).includes("Full access"))!.props.onClick!();

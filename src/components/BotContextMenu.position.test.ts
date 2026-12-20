@@ -78,6 +78,7 @@ function measuredMenu(width: number, height: number) {
 
 describe("bot actions menu viewport placement", () => {
   it("measures the complete menu so bottom-row Archive stays inside the viewport", () => {
+    fixture.permissions = ["bots.manage"];
     const html = render();
     const element = measuredMenu(228, 468);
     const cleanup = layoutEffects();

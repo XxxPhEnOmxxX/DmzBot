@@ -68,7 +68,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
     if (!result.ok) {
       setError(result.refusal.message);
       // A refusal for a permission means ours changed: the page follows what /me now says.
-      if (result.refusal.status === 403) void reloadIdentity({ keepServer: true });
+      if (result.refusal.status === 403) void reloadIdentity();
       return;
     }
     setDone(said);

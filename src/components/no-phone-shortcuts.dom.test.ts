@@ -17,7 +17,7 @@ import { fullContext, type SettingsContext } from "./settings/settings-index";
 import { SettingsShellContext, type SettingsShell } from "./settings/settings-shell";
 import { SidebarFooter } from "./SidebarFooter";
 
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "loopback" }) }));
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
@@ -27,7 +27,7 @@ vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof 
 type Case = { name: string; state: unknown; manage: boolean };
 const CASES: Case[] = [
   { name: "loading", state: { status: "loading" }, manage: false },
-  { name: "local", state: { status: "local" }, manage: false },
+  { name: "unread", state: { status: "loading" }, manage: false },
   { name: "server with server.manage", state: { status: "server", me: { permissions: ["server.manage"] } }, manage: true },
   { name: "server without it", state: { status: "server", me: { permissions: [] } }, manage: false },
 ];

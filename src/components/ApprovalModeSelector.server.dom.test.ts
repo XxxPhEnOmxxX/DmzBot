@@ -4,11 +4,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-let server = true;
-vi.mock("@/identity/use-identity", async (original) => ({
-  ...await original<object>(),
-  currentIdentity: () => (server ? { status: "server", me: { permissions: [] } } : { status: "local" }),
-}));
 const { ApprovalModeSelector } = await import("./ApprovalModeSelector");
 
 let host: HTMLDivElement;
@@ -32,15 +27,9 @@ async function menuText(): Promise<string> {
 }
 
 describe("a locked Custom level", () => {
-  it("in server mode asks for an administrator, without naming the desktop app", async () => {
-    server = true;
+  it("asks for an administrator, without naming the desktop app", async () => {
     const text = await menuText();
     expect(text).toContain("An administrator needs to allow you to change Custom approval.");
     expect(text).not.toContain("desktop app");
-  });
-
-  it("in the local mode still points to the desktop app", async () => {
-    server = false;
-    expect(await menuText()).toContain("Custom approval must be changed in the local packaged desktop app.");
   });
 });

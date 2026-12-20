@@ -11,14 +11,14 @@ import { GithubAppCard } from "./github/GithubAppCard";
 import { MyConnections } from "./MyConnections";
 import { PluginsPanel } from "./PluginsPanel";
 
-/** The Apps page: in server mode, who doesn't manage connectors gets only what is theirs to use, and asks the server
- * nothing it would refuse. Everyone else gets the whole panel. */
+/** The Apps page: who manages connectors gets the whole panel. Anyone else, or whoever /me has not named, gets only what
+ * is theirs to use, and asks the server nothing it would refuse. */
 export function AppsScreen() {
   const identity = useIdentity();
   const manages = useCan("connectors.manage");
   // Waited for, so the whole panel doesn't start its reads for someone the answer then turns away.
-  if (identity.status === "loading") return null;
-  return identity.status === "server" && !manages ? <OwnAppsPanel /> : <PluginsPanel />;
+  if (identity.status === "loading" && !identity.failed) return null;
+  return manages === true ? <PluginsPanel /> : <OwnAppsPanel />;
 }
 
 function OwnAppsPanel() {
@@ -60,8 +60,8 @@ function OwnAppsPanel() {
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 sm:px-7">
-          {connects ? <MyConnections standalone /> : <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.adminOnly")}</p>}
-          {connects && <div className="mt-4 flex flex-col gap-2"><EmailCard /><GithubAppCard /></div>}
+          {connects !== false ? <MyConnections standalone /> : <p className="text-[13px] leading-5 text-ink-secondary">{t("connectors.adminOnly")}</p>}
+          {connects !== false && <div className="mt-4 flex flex-col gap-2"><EmailCard /><GithubAppCard /></div>}
         </div>
       </div>
     </div>

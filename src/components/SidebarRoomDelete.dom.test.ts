@@ -8,7 +8,7 @@ import { initialState, type Group } from "@/state/store";
 let permissions: string[] | null = null;
 vi.mock("@/identity/use-identity", async (original) => ({
   ...await original<object>(),
-  useIdentity: () => (permissions ? { status: "server", me: { permissions } } : { status: "local" }),
+  useIdentity: () => (permissions ? { status: "server", me: { permissions } } : { status: "loading" }),
 }));
 let state = initialState;
 vi.mock("@/state/store-select", async (original) => ({
@@ -46,8 +46,8 @@ describe("delete in a room's menu", () => {
     ["the creator", ["rooms.create"], true, true],
     ["someone else", ["rooms.create"], false, false],
     ["who holds server.manage", ["server.manage"], false, true],
-    ["anyone in the local mode", null, false, true],
-  ] as const)("in server mode goes to %s", async (_, held, own, offered) => {
+    ["nobody else while /me has not answered", null, false, false],
+  ] as const)("goes to %s", async (_, held, own, offered) => {
     permissions = held ? [...held] : null;
     expect(await offersDelete(own)).toBe(offered);
   });

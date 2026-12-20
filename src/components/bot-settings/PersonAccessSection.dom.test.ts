@@ -11,7 +11,7 @@ import type { TeamPerson } from "@/state/team-people";
 import { pickOption, selectBehind } from "@/testing/select";
 
 const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, fail: false, hold: null as null | (() => void) }));
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => { useState(null); return identity.state; }, currentIdentity: () => identity.state }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -52,7 +52,7 @@ const levelControl = (name: string) => [...host.querySelectorAll<HTMLButtonEleme
 const levelOf = (name: string) => selectBehind(levelControl(name));
 
 beforeEach(() => { host = document.body.appendChild(document.createElement("div")); root = createRoot(host); server.calls = []; server.fail = false; server.hold = null; grant(["bots.manage"]); setTeamPeople(team()); });
-afterEach(() => { act(() => root.unmount()); host.remove(); setTeamPeople(null); identity.state = { status: "local" }; });
+afterEach(() => { act(() => root.unmount()); host.remove(); setTeamPeople(null); identity.state = { status: "loading" }; });
 
 it("shows only to who manages bots in server mode", async () => {
   const Probe = () => createElement("p", null, String(useShowsPersonAccess()));
@@ -64,7 +64,7 @@ it("shows only to who manages bots in server mode", async () => {
     await draw(createElement(Probe));
     expect(host.textContent).toBe(shown);
   }
-  identity.state = { status: "local" };
+  identity.state = { status: "loading" };
   await draw(createElement(Probe));
   expect(host.textContent).toBe("false");
 });

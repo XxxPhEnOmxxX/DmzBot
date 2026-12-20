@@ -6,7 +6,6 @@ import { InternalAddresses } from "@/components/settings/InternalAddresses";
 import { SettingsGroup } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
-import { useIdentity } from "@/identity/use-identity";
 import { useCan, useServerGrants } from "@/lib/use-permission";
 import type { PolicyResponse, SmtpResponse, SmtpSettingsInput } from "../../../../shared/identity/types";
 import { identityGet, identityPatch, identityPost, identityPut } from "@/identity/identity-api";
@@ -88,10 +87,7 @@ function MailServer({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
 
 export function SecurityPage() {
   const { ask, dialog } = useReauth();
-  // Hidden only where server mode says this person lacks it; the page itself only exists in server mode.
-  const identity = useIdentity();
-  const holdsSecurity = useCan("security.manage");
-  const security = identity.status !== "server" || holdsSecurity === true;
+  const security = useCan("security.manage") === true;
   const network = useServerGrants("agents.network");
   return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <InternalAddresses />}{dialog}</>;
 }

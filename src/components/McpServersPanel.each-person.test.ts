@@ -65,10 +65,4 @@ describe("each person connects their own", () => {
     await press();
     expect(host.textContent).toContain("Remove the company's key first.");
   });
-
-  it("is not offered outside server mode", async () => {
-    f.identity.status = "local";
-    await show();
-    expect(choice()).toBeNull();
-  });
 });

@@ -477,7 +477,7 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
       <Switch
         checked={available && on}
         aria-label={t("research.switch")}
-        disabled={!available || admin === false}
+        disabled={!available || admin !== true}
         onClick={() => patch({ xResearch: !on })}
         className="disabled:cursor-not-allowed"
       />

@@ -12,7 +12,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useCan, useCanCustomizeNewBot } from "@/lib/use-permission";
-import { useIdentity } from "@/identity/use-identity";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -381,10 +380,8 @@ function DraftRoutines({ draft }: { draft: BotCreationDraft }) {
 
 export function DefaultBotSettings({ simple = false }: { simple?: boolean }) {
   const [open, setOpen] = useState(false);
-  // Server mode keeps the New bot defaults behind server.manage.
-  const server = useIdentity().status === "server";
-  const manages = useCan("server.manage");
-  if (server && manages !== true) return null;
+  // The New bot defaults are behind server.manage.
+  if (useCan("server.manage") !== true) return null;
   const dialogs = open && <NewBotDialog defaultsMode onClose={() => setOpen(false)} />;
   if (simple) return <>
     <SettingsLinkRow title={t("newBot.defaults")} subtitle={t("settings.newBot.defaultsLine")} onClick={() => setOpen(true)} data={{ "data-new-bot-defaults": "" }} />

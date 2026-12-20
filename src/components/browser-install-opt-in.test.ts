@@ -35,6 +35,13 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 
+// Signed in as whoever holds every permission.
+vi.mock("@/identity/use-identity", async (original) => {
+  const { PERMISSIONS } = await import("../../shared/identity/permissions");
+  const state = { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: [...PERMISSIONS] } };
+  return { ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => state, currentIdentity: () => state };
+});
+
 import { SettingsModal } from "./SettingsModal";
 import { preloadSettingsPage } from "./settings/pages/SettingsPageBody";
 import { ComputerPanel } from "./ComputerPanel";

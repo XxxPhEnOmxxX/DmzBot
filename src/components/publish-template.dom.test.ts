@@ -26,6 +26,12 @@ vi.mock("@/lib/session", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/session")>(),
   readSessionState: async () => ({ kind: "session", id: "s", label: "", expiresAt: 0 }),
 }));
+// Signed in as whoever holds every permission.
+vi.mock("@/identity/use-identity", async (original) => {
+  const { PERMISSIONS } = await import("../../shared/identity/permissions");
+  const state = { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: [...PERMISSIONS] } };
+  return { ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => state, currentIdentity: () => state };
+});
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, readAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.advanced }));

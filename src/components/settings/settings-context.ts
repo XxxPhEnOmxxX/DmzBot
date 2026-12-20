@@ -26,7 +26,8 @@ export function useSettingsContext(): SettingsContext {
   const installations = workspacesAvailable(config);
   const skills = skillsLibraryEnabled(config), savedSteps = savedStepsHere(config);
   const state = useIdentity();
-  const identity = state.status === "server";
+  // Pages and rows always go by permission: until /me answers, `can` refuses every one.
+  const identity = true;
   const permissions = state.status === "server" ? state.me.permissions : null;
   const can = useMemo(() => {
     const held = permissions ? effectivePermissions(new Set(permissions)) : null;

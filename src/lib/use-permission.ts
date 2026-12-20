@@ -27,11 +27,11 @@ export function useNewBotMenus() {
 const granted = (identity: ReturnType<typeof currentIdentity>, permission: Permission) =>
   identity.status === "server" && holds(identity.me.permissions, [permission]);
 
-/** Whether this is server mode and the person holds `permission` there: what only server mode opens (never the local). */
+/** Whether the person is known to hold `permission`: false until /api/identity/me has said so. */
 export const useServerGrants = (permission: Permission): boolean => granted(useIdentity(), permission);
 export const serverGrants = (permission: Permission): boolean => granted(currentIdentity(), permission);
 
-/** For code outside React: whether server mode is known to refuse this person. The local mode never does here. */
+/** For code outside React: whether the server is known to refuse this person. Unknown is not a refusal: the route decides. */
 export function serverDenies(permission: Permission): boolean {
   const identity = currentIdentity();
   return identity.status === "server" && !holds(identity.me.permissions, [permission]);

@@ -108,3 +108,20 @@ describe("Your account on the desktop, in server mode", () => {
     expect(buttonText(host, t("identity.account.changeName"))).not.toBeNull();
   });
 });
+
+describe("Your account while /me has not answered", () => {
+  it("still ends this browser's session, and offers nothing that asks who this is", async () => {
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      const path = new URL(input, "http://127.0.0.1").pathname;
+      if (path === "/api/identity/me") return Response.json({}, { status: 500 });
+      if (path === "/api/auth/session") return Response.json({ kind: "session", id: "s1", label: "", email: "ada@example.test", permissions: [] });
+      return answered(input, init);
+    }));
+    await render([], { desktop: false });
+    expect(buttonText(host, t("settings.account.signOutShort"))).not.toBeNull();
+    expect(buttonText(host, t("identity.account.changePassword"))).toBeNull();
+    expect(host.querySelector("[data-account-name-row]")).toBeNull();
+    expect(host.querySelector("[data-plan-spent]")).toBeNull();
+  });
+});

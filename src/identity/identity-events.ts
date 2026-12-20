@@ -12,10 +12,11 @@ export function onIdentityFrame(frame: { kind?: string; reason?: string }): void
 /** The stream came back without resuming: the server ends the stream of whoever's profile changed before it can send
  * them the frame, so what they may do is read again here. */
 export function onIdentityStreamRestart(): void {
-  if (currentIdentity().status === "server") readAgain();
+  const identity = currentIdentity();
+  if (identity.status === "server" || identity.failed) readAgain();
 }
 
 function readAgain(): void {
   if (pending) return;
-  pending = setTimeout(() => { pending = null; void reloadIdentity({ keepServer: true }); }, BURST_MS);
+  pending = setTimeout(() => { pending = null; void reloadIdentity(); }, BURST_MS);
 }

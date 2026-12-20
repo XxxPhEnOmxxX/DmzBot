@@ -18,7 +18,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((s) => ({ departmentMeta: s.departmentMeta, sections: s.sections, bots: s.bots }), sameFields);
-  const isAdmin = useCan("bots.manage") !== false;
+  const isAdmin = useCan("bots.manage") === true;
   const current = state.departmentMeta.coordination;
   const floor = state.departmentMeta.ruleFloor;
   const reach = stricterReach(current.reach, floor);

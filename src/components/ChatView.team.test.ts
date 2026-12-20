@@ -9,7 +9,7 @@ const viewer = vi.hoisted(() => ({ reactor: "p_ada" }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/cloud-guest", () => ({ useReactor: () => viewer.reactor, useSpeakerViewer: () => (viewer.reactor !== "user" ? viewer.reactor : null) }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 
 const { ChatView } = await import("./ChatView");
@@ -89,7 +89,7 @@ it("shows who else has a bot's chat open in server mode, with no sharing headers
     draw(luna([], { defaultBot: { person: "p_Ada" } } as Partial<Bot>), {});
     expect(faces()).toBeNull();
   } finally {
-    identity.state = { status: "local" };
+    identity.state = { status: "loading" };
     setTeamPeople(null);
   }
 });

@@ -211,7 +211,7 @@ describe("the editor", () => {
     await click(toggle("Create rooms"));
     script.unshift({ match: "/api/identity/me", body: me(["audit.view"]) });
     const before = sent.filter((call) => call.path.startsWith("/api/identity/profiles")).length;
-    await act(async () => { await reloadIdentity({ keepServer: true }); });
+    await act(async () => { await reloadIdentity(); });
     await wait();
     expect(host.textContent).toContain("You don't have access to this page.");
     expect(host.querySelector("[role=switch]")).toBeNull();

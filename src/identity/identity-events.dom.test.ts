@@ -45,13 +45,13 @@ describe("the identity frame", () => {
     expect(sent.filter((call) => call.path.endsWith("identity/me"))).toHaveLength(2);
   });
 
-  it("ignores other frames and the local mode", async () => {
+  it("ignores other frames", async () => {
     const sent = await open([me([])]);
     await act(async () => { onIdentityFrame({ kind: "config" }); await new Promise((r) => setTimeout(r, 120)); });
     expect(sent.filter((call) => call.path.endsWith("identity/me"))).toHaveLength(1);
   });
 
-  it("keeps the person as they were when the new read fails, instead of falling back to the local mode", async () => {
+  it("keeps the person as they were when the new read fails", async () => {
     const sent = await open([me(["audit.view"])]);
     scriptFetch([{ match: /identity\/me$/, status: 500, body: {} }]);
     await act(async () => { onIdentityFrame({ kind: "identity", reason: "profiles" }); await new Promise((r) => setTimeout(r, 120)); await settle(); });

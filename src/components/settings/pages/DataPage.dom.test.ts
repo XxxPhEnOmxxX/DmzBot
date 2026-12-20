@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fullContext } from "../settings-index";
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 
-const identity = vi.hoisted(() => ({ status: "local" }));
+const identity = vi.hoisted(() => ({ status: "loading" }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity }));
 vi.mock("../../ActivitySection", () => ({ ActivitySection: () => createElement("div", { "data-probe-activity": "" }) }));
 vi.mock("@/identity/IdentityAudit", () => ({ IdentityAudit: () => createElement("div", { "data-probe-audit": "" }) }));
@@ -18,7 +18,7 @@ vi.mock("../../ThreadCleanupSettings", () => ({ ThreadCleanupSettings: () => nul
 let root: Root | null = null;
 afterEach(() => { act(() => root?.unmount()); root = null; });
 
-async function draw(status: "local" | "server"): Promise<HTMLDivElement> {
+async function draw(status: "loading" | "server"): Promise<HTMLDivElement> {
   identity.status = status;
   const { DataPage } = await import("./DataPages");
   const host = document.createElement("div");
