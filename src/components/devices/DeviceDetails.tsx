@@ -18,7 +18,6 @@ export function actionLabel(action: DeviceAction): string {
     case "copy-address": return t("servers.copyAddress");
     case "copy-update": return t("devicesPage.action.howToUpdate");
     case "manage": return t("devicesPage.action.manage");
-    case "turn-on-way": return t("devicesPage.action.turnOnWay");
     case "reconnect": return t("serverSetup.reconnect");
     case "uninstall": return t("serverSetup.uninstall");
   }

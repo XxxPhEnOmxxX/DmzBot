@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
-import { fullContext, resolveSettingsTarget, searchSettings } from "../settings-index";
+import { fullContext, resolveSettingsTarget } from "../settings-index";
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 import { DevicesPage } from "./DevicesPage";
 import { overrideDeviceMap, SHOW_DEVICE_MAP } from "../../devices/DeviceMap";
@@ -134,17 +134,11 @@ describe("the Devices page", () => {
 });
 
 
-describe("Settings sends the old phone address to its block on Devices", () => {
-  const ctx = fullContext({ advanced: false });
-  it("the old section phone opens Devices at phones, and that block is on the page", async () => {
-    expect(resolveSettingsTarget("phone", ctx)).toMatchObject({ page: "devices", anchor: "phones" });
-    await render({}, { anchor: "phones" });
-    expect($("[data-settings-block=phones]")).not.toBeNull();
-  });
-
-  it("search for phone lands on Devices at phones first", () => {
-    const [first] = searchSettings("phone", ctx, (entry) => entry.id, (page) => page.id);
-    expect(first?.entry).toMatchObject({ page: "devices", anchor: "phones" });
+describe("Settings sends the old phone address to Devices", () => {
+  it("opens the page, which has no phones block", async () => {
+    expect(resolveSettingsTarget("phone", fullContext({ advanced: false }))).toEqual({ page: "devices" });
+    await render();
+    expect($("[data-settings-block=phones], [data-settings-block=group-phones]")).toBeNull();
   });
 });
 

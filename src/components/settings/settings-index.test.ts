@@ -49,7 +49,7 @@ describe("the pages", () => {
     expect(resolveSettingsTarget("backups", simple)).toEqual({ page: "transfer", anchor: "take-out" });
     expect(resolveSettingsTarget("import", simple)).toEqual({ page: "transfer", anchor: "bring-in" });
     expect(resolveSettingsTarget("decisionModel", simple)).toEqual({ page: "ai", anchor: "routing", advanced: true });
-    expect(resolveSettingsTarget("phone", simple)).toEqual({ page: "devices", anchor: "phones" });
+    expect(resolveSettingsTarget("phone", simple)).toEqual({ page: "devices" });
     expect(resolveSettingsTarget("notifications", simple), "the notifications status, where each mode shows it").toEqual({ page: "app", anchor: "notification-status" });
     expect(resolveSettingsTarget("notifications", fullContext())).toEqual({ page: "general", anchor: "notification-status" });
     expect(needsAdvanced({ page: "general" }, fullContext())).toBe(false);
@@ -116,10 +116,10 @@ describe("old links", () => {
   it("lands each old page where the design says", () => {
     const ctx = fullContext();
     const where = (id: AppSettingsSection) => resolveSettingsTarget(id, ctx);
-    expect(where("phone")).toEqual({ page: "devices", anchor: "phones" });
-    expect(where("companion")).toEqual({ page: "devices", anchor: "phones" });
-    expect(where("remote")).toEqual({ page: "devices", anchor: "phones" });
-    expect(resolveSettingsTarget("remote", fullContext({ here: false, cloud: true }))).toEqual({ page: "devices", anchor: "phones" });
+    expect(where("phone")).toEqual({ page: "devices" });
+    expect(where("companion")).toEqual({ page: "devices" });
+    expect(where("remote")).toEqual({ page: "devices" });
+    expect(resolveSettingsTarget("remote", fullContext({ here: false, cloud: true }))).toEqual({ page: "devices" });
     expect(resolveSettingsTarget("remote", fullContext({ client: true }))).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("engines")).toEqual({ page: "ai", anchor: "providers" });
     expect(where("connections")).toEqual({ page: "ai", anchor: "ai-keys" });
@@ -146,8 +146,10 @@ describe("old links", () => {
 });
 
 describe("search", () => {
-  it.each(["phone", "phones", "mobile"])("puts Devices' phones first for “%s”", (query) => {
-    expect(first(query)).toMatchObject({ page: "devices", anchor: "phones" });
+  it.each(["phone", "phones", "mobile"])("puts Devices first for “%s”, with no phones section to open at", (query) => {
+    expect(first(query)).toMatchObject({ id: "page:devices", page: "devices" });
+    expect(first(query)?.anchor).toBeUndefined();
+    expect(find(query).map((hit) => hit.entry.id)).not.toContain("paired");
   });
 
   it.each(["name", "my name", "photo", "avatar", "profile", "profile picture"])("puts About you first for “%s”", (query) => {
@@ -165,10 +167,6 @@ describe("search", () => {
     expect(SETTINGS_INDEX.map((entry) => entry.id).filter((id) => gone.includes(id))).toEqual([]);
     const words = new Set(SETTINGS_PAGES.flatMap((page) => page.synonyms));
     for (const word of ["add a device", "pair", "pairing", "qr", "wifi", "tailscale", "private network", "talk"]) expect(words.has(word), word).toBe(false);
-  });
-  it("keeps the phone search words but not the pairing ones", () => {
-    const paired = SETTINGS_INDEX.find((entry) => entry.id === "paired");
-    expect(paired?.synonyms).toEqual(["phones"]);
   });
   it("puts All bots on You and your bots", () => expect(first("all bots")?.page).toBe("bots"));
   it.each(["kimi", "hidden providers", "unhide"])("puts AI › Providers first for “%s”", (query) => expect(first(query)?.id).toBe("providers"));

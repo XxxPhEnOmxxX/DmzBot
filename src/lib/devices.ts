@@ -2,14 +2,14 @@ import { vpsServerId, type BotComputerState } from "../../shared/bot-computers";
 import type { ServerInstall } from "../types/desktop-bridge";
 
 /** What a device is, for its icon and its group on the map. `vm` is a bot's cloud desktop. */
-export type DeviceKind = "laptop" | "desktop" | "server" | "cloud" | "phone" | "vm";
+export type DeviceKind = "laptop" | "desktop" | "server" | "cloud" | "vm";
 /** `unknown`: nothing says how it is right now (a Cloud the Admin runs, a server bots reach over SSH). */
 export type DeviceStatus = "online" | "offline" | "attention" | "unknown";
 /** How a device reaches the place on screen: `here` is the place itself. */
 export type DeviceRoute = "here" | "tailscale" | "cloud" | "ssh";
-/** What needs the person, when `status` is `attention` (or `offline` with a way to try again). `no-way-in`: a phone with
- * none of its ways to this computer turned on. `connecting`: its ssh tunnel is opening, which needs nothing from them. */
-export type DeviceNote = "update" | "signed-out" | "insecure" | "unreachable" | "reconnecting" | "connecting" | "no-way-in";
+/** What needs the person, when `status` is `attention` (or `offline` with a way to try again). `connecting`: its ssh
+ * tunnel is opening, which needs nothing from them. */
+export type DeviceNote = "update" | "signed-out" | "insecure" | "unreachable" | "reconnecting" | "connecting";
 
 /** Where a device was read from, and its id there: what every action acts on. */
 export type DeviceSource =
@@ -22,7 +22,6 @@ export type DeviceAction =
   | { type: "retry"; placeId: string }
   | { type: "copy-update"; install: ServerInstall | null }
   | { type: "manage"; page: "ai" | "desktops" | "app"; anchor?: string }
-  | { type: "turn-on-way" }
   /** A server this app set up over ssh: open its tunnel again now, or stop and remove it there (its data stays). */
   | { type: "reconnect"; placeId: string }
   | { type: "uninstall"; placeId: string };
@@ -86,10 +85,10 @@ export function buildDevices(sources: DeviceSources): Device[] {
 }
 
 /** The map's groups, by what a person calls each device. */
-export type DeviceGroup = "computers" | "servers" | "phones";
-export const GROUP_ORDER: readonly DeviceGroup[] = ["phones", "computers", "servers"];
+export type DeviceGroup = "computers" | "servers";
+export const GROUP_ORDER: readonly DeviceGroup[] = ["computers", "servers"];
 export const deviceGroup = (device: Device): DeviceGroup =>
-  device.kind === "phone" ? "phones" : device.kind === "laptop" || device.kind === "desktop" ? "computers" : "servers";
+  device.kind === "laptop" || device.kind === "desktop" ? "computers" : "servers";
 
 /** The groups around this place, in a fixed order; empty groups are left out unless `all` asks for them. */
 export function groupByKind(devices: readonly Device[], { all = false }: { all?: boolean } = {}): Array<{ group: DeviceGroup; devices: Device[] }> {

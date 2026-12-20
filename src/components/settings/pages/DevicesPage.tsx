@@ -39,7 +39,7 @@ export function DevicesPage() {
     lastAnchor.current = anchor;
     if (!anchor) return;
     if (anchor === "map") setView("map");
-    else if (anchor === "phones" || anchor === "office-network" || sshAliasOfAnchor(anchor)) setView("list");
+    else if (anchor === "office-network" || sshAliasOfAnchor(anchor)) setView("list");
   }, [anchor]);
 
   const openRow = (id: string) => {
@@ -70,8 +70,7 @@ export function DevicesPage() {
   const needing = groups.flatMap((entry) => entry.devices.filter(needsPerson));
   const signalPlace = devicesPlaceKey(place);
   const needsYou = needing.length > 0;
-  const phoneConnected = devices.some((device) => device.kind === "phone" && device.status === "online");
-  useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou, phoneConnected }); }, [loaded, signalPlace, needsYou, phoneConnected]);
+  useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou }); }, [loaded, signalPlace, needsYou]);
 
   const act = async (device: Device, action: DeviceAction) => {
     setFailure(null);
@@ -151,8 +150,7 @@ export function DevicesPage() {
       <>
         <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled />
         {groups.filter((entry) => !server || entry.devices.length > 0 || notice?.group === entry.group).map((entry) => (
-          <GroupSection key={entry.group} group={entry.group} devices={entry.devices} opened={opened} onAction={onAction} now={now}
-            block={entry.group === "phones" ? "phones" : undefined} notice={notice?.group === entry.group ? noticeLine : undefined} />
+          <GroupSection key={entry.group} group={entry.group} devices={entry.devices} opened={opened} onAction={onAction} now={now} notice={notice?.group === entry.group ? noticeLine : undefined} />
         ))}
         <OfficeNetworkSection team={Boolean(config?.team)} />
       </>
