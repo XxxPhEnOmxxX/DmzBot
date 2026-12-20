@@ -474,7 +474,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
 /** A Settings page (`SettingsPageId`) or an older page name that `settings-index.ts` sends to its new page and section. */
 export type AppSettingsSection = SettingsPageId
   | "desktopWorkspaces" | "organization" | "cloudAccount" | "experimental" | "connections" | "decisionModel" | "imageGeneration"
-  | "engines" | "computer" | "logins" | "botAccess" | "activity" | "backups" | "workspaces"
+  | "engines" | "companion" | "remote" | "computer" | "logins" | "botAccess" | "activity" | "backups" | "workspaces"
   | "skills" | "import" | "updates" | "phone" | "notifications";
 export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "desktops" | "vault" | "usage" | "transfer" | "storage" | "data" | "people"
   | "installations" | "account" | "app" | "general" | "appearance" | "privacy" | "features" | "security" | "profiles" | "audit";

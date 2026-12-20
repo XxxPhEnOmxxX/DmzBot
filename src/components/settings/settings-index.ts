@@ -155,6 +155,8 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   imageGeneration: () => ({ page: "ai", anchor: "images" }),
   engines: () => ({ page: "ai", anchor: "providers" }),
   phone: () => ({ page: "devices", anchor: "phones" }),
+  companion: () => ({ page: "devices", anchor: "phones" }),
+  remote: (ctx) => (ctx.client ? { page: "app", anchor: "your-computers" } : { page: "devices", anchor: "phones" }),
   computer: () => ({ page: "desktops" }),
   logins: () => ({ page: "vault" }),
   botAccess: () => ({ page: "people", anchor: "bot-access" }),
@@ -210,7 +212,7 @@ export interface SettingsIndexEntry {
   advanced?: boolean;
   when?: (ctx: SettingsContext) => boolean;
   /** opens something outside Settings instead of a row */
-  jump?: "apps" | "automations" | "shortcuts" | "bot";
+  jump?: "apps" | "shortcuts" | "bot";
   /** where Simple mode shows this row, when that is another page than Advanced's (General's language on This app) */
   simple?: { page: SettingsPageId; anchor?: string };
   /** for bots only, in English: what the row is and the state it depends on, when its path alone would mislead */

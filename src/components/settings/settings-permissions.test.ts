@@ -125,7 +125,7 @@ describe("the Devices page, in server mode", () => {
   it("is not there for connectors.manage alone: a server never has the office network", () => {
     expect(ids(person(["connectors.manage"]))).not.toContain("devices");
   });
-  it.each(["devices", "phone"] as const)("answers the %s link with no access", (link) => {
+  it.each(["devices", "phone", "companion", "remote"] as const)("answers the %s link with no access", (link) => {
     expect(resolveSettingsTarget(link, person([]))).toEqual({ page: "overview", missing: "devices" });
   });
   it("stays on every place of the local mode, admin or not", () => {

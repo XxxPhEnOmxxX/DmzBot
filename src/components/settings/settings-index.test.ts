@@ -115,8 +115,10 @@ describe("old links", () => {
     const ctx = fullContext();
     const where = (id: AppSettingsSection) => resolveSettingsTarget(id, ctx);
     expect(where("phone")).toEqual({ page: "devices", anchor: "phones" });
-    expect(Object.keys(LEGACY_SETTINGS)).not.toEqual(expect.arrayContaining(["companion"]));
-    expect(Object.keys(LEGACY_SETTINGS)).not.toEqual(expect.arrayContaining(["remote"]));
+    expect(where("companion")).toEqual({ page: "devices", anchor: "phones" });
+    expect(where("remote")).toEqual({ page: "devices", anchor: "phones" });
+    expect(resolveSettingsTarget("remote", fullContext({ here: false, cloud: true }))).toEqual({ page: "devices", anchor: "phones" });
+    expect(resolveSettingsTarget("remote", fullContext({ client: true }))).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("engines")).toEqual({ page: "ai", anchor: "providers" });
     expect(where("connections")).toEqual({ page: "ai", anchor: "ai-keys" });
     expect(where("imageGeneration")).toEqual({ page: "ai", anchor: "images" });
