@@ -460,7 +460,7 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
       if (bot.modelSelection.effort) entry.effort = bot.modelSelection.effort;
     }
     const approval = approvalModeFor(bot);
-    if (approval === "custom") skipped.push(`${bot.name}: its Custom approval level is set in the desktop app, not in a team file`);
+    if (approval === "custom") skipped.push(`${bot.name}: its Custom approval level is set in the web app, not in a team file`);
     else entry.approval = approval;
     if (bot.computer) entry.computer = bot.computer;
     if (bot.cwd) entry.cwd = bot.cwd;
