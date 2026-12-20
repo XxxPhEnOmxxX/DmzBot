@@ -118,11 +118,11 @@ describe("Full access in bot settings", () => {
     });
   });
 
-  it("still warns before Auto on this computer", () => {
+  it("sets Auto with no warning on a bot saved on This computer, which no server has", () => {
     render({ ...base, computer: "local" });
     choose("Approve for me");
-    expect(dispatch).not.toHaveBeenCalled();
-    expect(dialogs()).toBe(1);
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "updateBot", botId: "pepper", patch: { approvalMode: "auto" } });
+    expect(dialogs()).toBe(0);
   });
 });
 

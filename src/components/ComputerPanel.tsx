@@ -31,7 +31,6 @@ import { parseComputerHelp, transitionComputerControlLease, type ComputerControl
 import { openProviderDesktop, useComputerTakeover } from "./computer-takeover";
 import { SignInBanner } from "./SignInRequestCard";
 import { FullScreenButton } from "./FullScreenButton";
-import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { busyBoatView, persistedComputerSelectionMatches, isReadyBoatState, resolveBoatPanelAction, shouldPollCloudPreview } from "@/lib/local-computer";
 import { moveBetweenTabs, PANEL_TABS, panelTabProps, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps } from "./computer-panel-tabs";
 import { PanelBotSettingsButton, SimplePanelHeading, SimplePanelLinks } from "./ComputerPanelHeading";
@@ -44,7 +43,6 @@ import {
   writeComputerPanelView,
   type ComputerPanelView,
 } from "@/lib/computer-panel-view";
-import { approvalModeFor } from "../../shared/approval-mode";
 import { openPlaceAction, panelCloudRefusal, placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
 import type { PlaceActionId, PlaceFacts, PlaceView } from "../../shared/place-view";
 import { t } from "@/lib/i18n";
@@ -114,7 +112,6 @@ export function ComputerPanel({
     `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
   [profileBot.id, profileBot.threadId]);
   const canManageCloud = profileBot.computer === "cloud" && livePlace === "cloud";
-  const [localAutoWarningTarget, setLocalAutoWarningTarget] = useState<string | null>(null);
   const placeSeat = usePlaceSeat(state.config);
   const [phase, setPhase] = useState<Phase>("checking");
   const [persistedComputerSelection, setPersistedComputerSelection] = useState<{
@@ -163,7 +160,6 @@ export function ComputerPanel({
     computer?: Bot["computer"] | null;
     cloudBackend?: CloudBackend;
     browser?: boolean;
-    acknowledgeLocalAuto?: boolean;
   }) => {
     // Clear in the same render as the optimistic profile change; the resolving effect waits for its PATCH.
     setResolvedComputerSelection(null);
@@ -858,10 +854,7 @@ export function ComputerPanel({
     ) : null;
   const selectPlace = (mode: (typeof placeOptions)[number]["mode"]) => {
     if ((mode === null && profileBot.computer === undefined) || mode === profileBot.computer) return;
-    if (mode === "local" && approvalModeFor(profileBot) === "auto") {
-      setLocalAutoWarningTarget(bot.id);
-    }
-    else if (mode === "browser") updateComputerSelection({ computer: mode, browser: true });
+    if (mode === "browser") updateComputerSelection({ computer: mode, browser: true });
     else updateComputerSelection({ computer: mode });
   };
   const unpinToWorksOn = () => {
@@ -1345,24 +1338,6 @@ export function ComputerPanel({
       )}
 
     </aside>
-    <LocalComputerAutoWarning
-      open={localAutoWarningTarget !== null}
-      onCancel={() => setLocalAutoWarningTarget(null)}
-      onConfirm={() => {
-        const targetBotId = localAutoWarningTarget;
-        setLocalAutoWarningTarget(null);
-        if (!targetBotId) return;
-        if (targetBotId === bot.id) {
-          setResolvedComputerSelection(null);
-          setPhase("checking");
-        }
-        dispatch({
-          type: "updateBot",
-          botId: targetBotId,
-          patch: { computer: "local", acknowledgeLocalAuto: true },
-        });
-      }}
-    />
     </>
   );
 }

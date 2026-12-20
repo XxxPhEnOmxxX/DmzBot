@@ -16,7 +16,6 @@ describe("DELETE /api/bots/:id", () => {
   it("is refused at the moment of deleting what was allowed when asked", async () => {
     let answer: { error: string; errorKey: string } | null = null;
     const routes = createBotLifecycleRoutes({
-      routines: () => null,
       deleteRefusal: () => answer,
       deleteBotWithLifecycle: async (_botId, revalidate) => {
         answer = { error: "Other people use this bot.", errorKey: "serverError.bot.usedByOthers" };
@@ -37,7 +36,6 @@ describe("DELETE /api/bots/:id", () => {
     let deleted = false;
     sender.check = () => { throw gone; };
     const routes = createBotLifecycleRoutes({
-      routines: () => null,
       deleteRefusal: () => null,
       deleteBotWithLifecycle: async (_botId, revalidate) => { revalidate(); deleted = true; return { status: 200, body: { ok: true } }; },
     } as Partial<BotLifecycleRouteDeps> as BotLifecycleRouteDeps);

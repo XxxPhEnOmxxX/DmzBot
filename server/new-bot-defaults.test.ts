@@ -25,7 +25,7 @@ describe("new-bot templates", () => {
     expect(defaults.profile).toEqual({ name: "", approvalMode: "full" });
     expect(resolveBotCreationDefaults(defaults, { name: "Ada" }).profile).toEqual({ name: "Ada", approvalMode: "full" });
     expect(resolveBotCreationDefaults(defaults, { settings: { approvalMode: "ask" } }).profile).toEqual({ approvalMode: "ask" });
-    for (const field of ["id", "threadId", "approvalGrant", "acknowledgeLocalAuto", "acknowledgePeerScope", "busy"]) {
+    for (const field of ["id", "threadId", "approvalGrant", "acknowledgePeerScope", "busy"]) {
       expect(newBotDefaultsSchema.safeParse({ profile: { [field]: true } }).success, field).toBe(false);
     }
   });

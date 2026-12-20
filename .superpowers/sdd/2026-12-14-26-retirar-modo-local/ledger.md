@@ -3732,6 +3732,8 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 **Chaves sem leitor (para o 7-C4):** `githubSignIn.source.cli`, `githubSignIn.cliReason`.
 
 **Não provado:** num servidor Windows, se o `gh auth login --insecure-storage` toca entradas do Credential Manager do host (a guarda antiga só valia fora de equipe, então já não rodava no servidor).
+- retiredPlace, servidor (20/12): `effectivePlace` (surface.ts) lê `vm`/`local` salvos como o navegador, ou como Off com ele desligado, sem regravar; saem a nota de lugar aposentado, o aviso do Auto neste computador (`acknowledgeLocalAuto`), o ramo que regravava `local` como Auto na troca de modelo, `POST /api/local-computer/interrupt`, `server/local-routing.ts` e a VM e este computador do enum de `bots.settings`. `server/retired-place.e2e.test.ts` prova o turno inteiro (falha na main, passa aqui). O cliente ainda manda `acknowledgeLocalAuto`: sai neste mesmo PR.
+- retiredPlace, cliente parte 1 (20/12): o aviso do Auto neste computador sai da criação, do time, das permissões e da conversa, com os envios de `acknowledgeLocalAuto` do store. Faltam `ComputerPanel`/`ComputerTab` (depois do #189), o trecho do `Sidebar` (vai no (d) da leva 4) e, por último, os campos de tipo e o componente `LocalComputerAutoWarning`. Saiu também o gancho `newBotComputer` da criação, que já não tinha quem o passasse.
 
 ## Correção do CI do #189 (20/12)
 
@@ -3753,3 +3755,10 @@ Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador
 ## Falhas da main na VM, para o relatório (20/12)
 
 `src/components/HtmlFilePreview.dom.test.ts` (prévia de PDF, 1 caso) e `src/components/SettingsModal.keys.dom.test.ts` (busca que leva à linha, 2 casos) falham 3 de 3 vezes na VM, também na ponta do #189 (`6fcfdbe399`). Não vêm da etapa (d).
+
+- retiredPlace, cliente parte 2 (20/12, main 58a6c8ed8d junta): `ComputerPanel` e `ComputerTab` perdem o ramo do aviso (o painel já não oferece VM nem este computador) e saem os campos de tipo de `acknowledgeLocalAuto`. Ficam para o (d) da leva 4: o trecho do `Sidebar`, o campo da ação `refreshTaskPermissions` que ele preenche e o componente `LocalComputerAutoWarning`.
+- retiredPlace (20/12, CI do #192): só o Off escolhido pela pessoa vence uma conversa fixada; um pin em `vm`/`local` é um pin no navegador e, com ele desligado, cai na nota que já existe de pin no navegador (ajusta a §9 do desenho).
+
+
+## Falha do Custom: corrigida (20/12; branch `dev/2026-12-14-26-custom-guarda`, sem push)
+`app_settings set bots.approvalModes` age com o principal sintético, que pode sair de Custom; a guarda olhava só o nível do bot, e o Desfazer levava as conversas ao nível antigo do bot. Agora recusa com conversa em Custom; o Desfazer devolve cada conversa (`restoreThreadMode` em `registry.ts`) e fica obsoleto se a pessoa mudou uma conversa depois. Decisão: `decisions.md#custom-nao-sai-por-pedido-ao-bot`. Prova: `server/identity/custom-thread-by-chat.e2e.test.ts` (3 casos).
