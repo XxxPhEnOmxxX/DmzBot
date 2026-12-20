@@ -3503,3 +3503,48 @@ Branch `dev/2026-12-14-26-p7c1b4` (de `p7c2a` 84f43ef52a, main do #183 juntada).
 Falta, na ordem combinada com o Chefe:
 - **(c)** `dictation`/`localComputer`/`host`/`screenPreview` nos consumidores (CallView, ChatView, ComposerPlusMenu, ComputerFilesPane, ComputerPanel, GroupCallView, PlaceChip, RoomWorkingFolder, VoiceSettings, bot-panel/{ComputerTab,Keeps,SettingsPage,pages}, bot-settings/MemorySection, use-composer-dictation) e nas libs com `capabilities` por parâmetro (call-capability, local-computer, place-view, speech `pageRecords/missingListenKey/listensHere`). Começa pelo teste vermelho: na web nenhum seletor lista "This computer" e nenhum texto manda abrir app. Decisões do Chefe: opção A (o cartão "This computer" sai do grid e do PlaceChip; dica `computer.worksOnHint`); um bot salvo com `"local"`/`"vm"` aparece como o cartão do navegador se o navegador embutido está ligado e como "sem computador" (off) se não, por UMA função testada nos dois estados, sem regravar o dado (o servidor passa a ler assim; a retirada de `retiredPlace*` e da cadeia `acknowledgeLocalAuto` é da exec-passo-7). Saem com as leitoras: `localNeedsApp`, `lendRemoteServer`, `worksOnHintServer`, `localMac*`/`localWindows*`/`localTurnOn*` (chaves ficam nos locales para o 7-C4). Também no (c): ramo `pageMic === "refused"` de `micBlocked` e `micSettings` do LiveCallBar (mortos na web); DiagnosticsRow, OpenAtLoginRow e as partes desktop de AppPages (grupo `desk` e grupo "startup"), a entrada "startup" de `settings-index.ts` (regenerar `shared/settings-places.ts`), `window-prefs` "general.openAtLogin", tipos no `ogb.d.ts`, `closed-scale.test`; chaves `settings.diagnostics.elsewhere` e `settings.openAtLogin.*` ficam nos locales, listadas aqui. **A web não tem exportação de diagnóstico** (a linha "Export diagnostics" só montava com `ctx.desktop`, que é const false): lacuna anterior à 14-26, não criada aqui (confirmado pelo Chefe).
 - **(d)** em commit próprio, DEPOIS do 7-C2b: `App.tsx`, `Sidebar.tsx`, `bot-settings/AccessSection.tsx`, `WindowFrameBar`, `WindowCaptionButtons`, `FrameBarPinnedPages`, `DesktopCapabilities.tsx`, `desktop.ts`, `styles.css` (regras `-webkit-app-region`), `window-drag-regions.test`, prévias (`onboarding-preview`, `testing/mentions`), `getCapabilities`/`onCapabilitiesChanged` e o tipo em `ogb.d.ts`.
+
+### 7-C1b, leva 4, etapa (c): capacidades do desktop nos consumidores (20/12)
+
+Commits: `bbcda288b8` e `9a408d085b` (vermelho: seletores sem este computador nem VM), `9d8f30dcb4` (seletores e painel), `2cd1892d77` (ditado, chamada, pastas), `fcf8d16f32` (ajustes).
+
+**Ramos removidos**
+- `WorksOnGrid`, `PlaceChip`/`usePlaceViews`, `bot-panel/ComputerTab`: cartões "This computer" e "VM local" (o segundo por decisão do orquestrador, que substitui o brief).
+- `lib/place.shownPlace`: `local`/`vm` salvos aparecem como navegador (`builtInBrowserEnabled` e `bot.browser !== false`) ou `off`; o dado não é regravado. Usam: grade, chip, ComputerPanel, ComputerTab, ChatView (`PlaceFailedRow`), RoomHeader, `placeFacts`.
+- `ComputerPanel`: captura da tela deste computador (fases `local`/`local-unavailable`) e toda a tela da VM local (status, captura, ações, fases `vm`/`vm-unavailable`); as rotas do servidor já não existem.
+- `lib/local-computer`: `pageOnRemoteServer`, `autoSelectsLocalComputer`, ação `local` do Boat. `localComputerSelectable` e `localComputerDisabledReason` ficam como tocos para o `AccessSection` (limpeza no (d)).
+- `lib/place-view`: ramos mac/windows/linux do nome do computador.
+- `lib/call-capability`: `remote-server`, `desktop-app-required`, `unsupported-platform` e o padrão. `lib/speech`: `windowsKeyHears`, `pageRecords`, `serverHears`. `CallView`: aviso próprio do Windows.
+- `use-composer-dictation`: `code === 2`, `speech-not-authorized`, `dictation-disabled`, `speech-language-missing`.
+- `live-call-media`/`LiveCallBar`: `pageMic === "refused"`, `open-in-browser`, `micSettings`, deps `pageMicrophone`/`openInBrowser`.
+- `VoiceSettings`: vozes do sistema (o botão "Mac built-in" continua desabilitado, como já aparecia na web).
+- `ComputerFilesPane`, `RoomWorkingFolder`, `Keeps`, `pages`, `MemorySection`: encurtar caminho por `homeDir` (a web não tem; o caminho já saía inteiro).
+- `AppPages`: linha de diagnóstico e grupo "Startup"; `ogb.d.ts`: `exportDiagnostics`, `openLogsFolder`, `openAtLogin`; `devices-preview` sem os dois mocks.
+
+**Arquivos apagados**
+- `DiagnosticsRow.tsx` e `.test.ts`.
+- `OpenAtLoginRow.tsx`.
+- `OpenSystemSettings.tsx` e `.test.ts` (sem leitor depois do ditado e da barra da chamada).
+
+**Casos de teste removidos (só desktop)**
+- `local-computer.test`: macOS antes do CUA; nunca em página de outro servidor; Windows antes do driver; Linux Auto; Wayland; Fedora; macOS anterior ao 15; recuo local pronto; recuo local com Boat inútil; "plain words" (trocado por caso web).
+- `BotSettingsDialog.simple`: aviso antes de usar este computador. `ComputerPanel.simple`: This PC fora do Mac; página de outro servidor (2); This Mac como Auto; aviso de auto-aprovação; link de ajustes da VM; apagar VM. `ComputerPanel.takeover`: linha "Local VM" do `it.each`; "another viewer has paused the bots" (só VM).
+- `CallView.availability`: 4 casos de app/servidor remoto. `CallView.journeys`: My Cloud no app (Mac; win32/linux), This computer no Mac, botão de sala só neste computador. `CallView.mode-menu`: microfone recusado pelo app.
+- `Composer.dictation`: idioma sem reconhecedor do Windows. `speech.test`: 3 casos do Windows; reconhecedor do Mac sem chave. `VoiceSettings`: vozes do Windows.
+- `live-call-media`: recusado pela página; "Open in browser"; desligar durante a pergunta ao app. `LiveCallBar.click`: "Open in browser". `OpenSystemSettings.test`: 2. `DiagnosticsRow.test`: 3.
+- `PlaceChip`/`WorksOnGrid`: os casos "no desktop ainda lista" deram lugar aos casos web.
+
+**Fixtures corrigidas**: testes que fingiam `apple-speech` passam a `fish-audio` com `hearing: true`. `use-composer-dictation.fish.test` já falhava antes da etapa (desde `4e79e73706`, `speechBridge` olha a página, e o happy-dom não grava): agora simula `browserCanRecord`.
+
+**Fica, e por quê**
+- `window-prefs` "general.openAtLogin" e a entrada `startup` de `settings-index.ts`/`settings-places.ts`: `server/app-settings/registry-window.ts:46` cita as duas (o typecheck recusa o lugar sem a entrada).
+- `AccessSection.tsx` (não editado): a grade do rascunho (`DraftWorksOn`) passa `bot.computer` cru a `worksOnSelected`, então um rascunho salvo em `local`/`vm` fica sem cartão marcado. Os cartões e o título "Works on" herdam. Correção no (d): passar `shownPlace(bot.computer, bot, state.config)`.
+- `RoutineComputerChoice` ainda oferece `local`/`vm` (`ROUTINE_COMPUTERS` em `packages/phone-protocol`), com `routines.runsOn.local*`.
+- `KeepDesktopRunning` (`bot.computer === "vm"`) e a linha "this computer" do resumo do servidor.
+- `speech.callSpeechEndNote`/`callSpeechEndFix`: motivos do auxiliar de desktop.
+- Cadeia `acknowledgeLocalAuto`/`LocalComputerAutoWarning`: da exec-passo-7.
+- **A web não tem exportação de diagnóstico** (lacuna anterior, não criada aqui).
+
+**Chaves sem leitor (para o 7-C4)**: `call.capability.{turnsNeedDesktop,turnsNeedDesktopReason,turnsOnThisComputer*,unavailable,unavailableReason}`, `call.live.{micAppRefused,openInBrowser}`, `call.turns.setUpVoiceReasonWindows`, `composer.dictation.{languageMissing,macOnly,permission}`, `computer.{badge.local,capturingLocal,capturingVm,confirm.deleteVm,confirm.replaceVm,createVm,deleteVm,deleteVmBlocked,deleteVmTitle,dest.localDesc,dest.vmDesc,err.localEngine,err.vmEngine,err.vmNotReady,err.vmOpenSettings,linuxReady,needsScreenPerm,openSettings,openVmSetup,phase.localUnavailable,phase.vmStopped,phase.vmUnavailable,simple.dest.thisMac,simple.dest.thisPc,watchOnly,worksOnHintServer}`, `computer.problem.{lendRemoteServer,localHyprlandPlugin,localMac,localMacTooOld,localNeedsApp,localNotReady,localTurnOn,localWaylandBlocked,localWaylandBlockedOther,localWaylandDesktop,localWindows}`, `permissions.openSystemSettings`, `settings.app.diagnostics`, `settings.diagnostics.*`, `settings.openAtLogin.{failed,subtitle,title}`, `settings.simple.{diagnostics,openAtLogin}`, `vm.setup.starting`, `voice.{macInstalled,windowsBuiltIn,windowsInstalled}`.
+
+**Provas**: typecheck 0, oxlint limpo, `check-previews` 43/0, `i18n:check`, 22 arquivos de catracas e auditorias (273 casos; `BRIDGE_READERS` baixou de 68/32 para 55/27), testes tocados e citantes verdes por grupo. A suíte ampla fica ao CI.
