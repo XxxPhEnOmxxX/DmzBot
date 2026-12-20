@@ -3545,3 +3545,21 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 **Provas:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, testes de prévia, anexos e ChatMarkdown verdes, catracas `no-desktop`, `file-size`, `layer-import` e `comment-history` verdes (8).
 
 **Chaves sem leitor (não apagadas; para a exec-p7c4):** `attach.showInFolder`, `attach.revealMissing`, `attach.revealFailed`. `attach.outsideWorkspacePath` segue lida.
+
+## 4b.11b, segunda passada, e a cadeia do launch (20/12; branch `dev/2026-12-14-26-p4b11c`, com a main `93ddff7d7b` junta)
+
+**Cadeia do launch.** Saíram `POST /api/diagnostics/launch`, `launch-timings.ts`, `launch-report.ts`, a chave `launches` do health e as linhas "App launches" (na web já nasciam vazias), `launchSettled`/`launchServerPart`, a entrada de disco e a linha da rota na catraca `late-body`.
+
+**Sessão presa a uma instalação.** Saíram `dmzbotMayReach`, o ramo do portão, `session.installation`, a opção `scopeRefusal`, `liveScopeRefusal` (só alcançado por esse ramo; a recusa de Live continua nas funções `*LiveCallRefusal` do manipulador) e a linha `off` de `/api/browser/extension-link/*`. O leitor `session.installation` em `src/lib/devices.ts` (tipo próprio do cliente) **sai no 7-C2c**.
+
+**Recusas que mandavam ao app desktop** (antes → depois, aceitos pelo Chefe em 20/12): `bot-patch.ts` "Only a person allowed to change bots' trust can make this approval change" e "… can take a thread off Custom"; `routes/tasks.ts` (4) e `index.ts` (troca de modelo) "Needs a person allowed to change bots' trust."; aprovação de equipe: "Only a person allowed to manage bots and change bots' trust can approve team setup or deletion." A recusa irmã do cartão de MCP era ramo morto (`mcpReview` = qualquer sessão, e `cardAnswerRefusal` barra quem não é sessão): saiu com o parâmetro `ownerReview`. Teste "allow without ownerReview is refused" apagado; o caminho vivo está em `bot-messages-mcp.test`.
+
+**Opções que o servidor sempre passava iguais.** `perPerson`, `team`, `enabled`, `profileAddress`/`service` do e-mail, `identity?.`/ternários do `index.ts` e `serverPeople | null` (donos, acesso, criar e editar bot, canais, hoje). Ramos e testes do modo local saíram junto; cada teste apagado tinha a linha que o desligava e um par no caminho do servidor.
+
+**Provas sobre a junção:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, 66 arquivos / 617 testes (todos os tocados e as catracas).
+
+**Falta:**
+- Cartões (`cardElsewhere`, `deps.cards.here`, ramo não-`action`, `cards.test`): o #184 não tinha entrado.
+- Alcançáveis só por teste, não tocados: `threadAudienceFrom`, o caminho sem `directory` de `team-messages`/`place-inbox`, `routing?` de `chief-notices`, `asks?` de `person-briefs`/`TodayViewer`, `personKeyOf`/`gone?` de `ask-routing`.
+- Mortos no servidor, ligados ao GitHub CLI pessoal, não apagados (pedem decisão): `github/personal-hosts.ts` (sem importador), `personal()`/`windowsGhCredentials`/`personalGhEnv`/`GH_SIGN_IN_FLOOR`/`personalAllowed` em `gh-cli.ts`, a origem `"cli"` em `shared/` e na tela, `VaultStore.githubToken`/`setGithubToken`.
+- `late-visibility.test`: a rechecagem depois do corpo em `routes/github-sign-in.ts` já não dispara por mudança de permissão; o teste passou a tirar a pessoa da sessão no meio do corpo (caso artificial).
