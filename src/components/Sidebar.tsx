@@ -2,7 +2,7 @@ import { groupDisplayName } from "@/lib/group-name";
 import { useIdentity } from "@/identity/use-identity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { useNewBotMenus, useServerGrants } from "@/lib/use-permission";
+import { useCan, useNewBotMenus, useServerGrants } from "@/lib/use-permission";
 import { Archive, Check, ChevronRight, ClipboardCopy, Crown, FolderInput, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, Network, Pencil, Phone, Pin, Plus, Search, SquarePen, TextQuote, Trash2, Users, X } from "lucide-react";
 import { botPendingQueued, botRoutineRuns, sameBotRowProps, sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { api, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
@@ -38,7 +38,7 @@ import { RenameTitle } from "./RenameTitle";
 import { BotProjectDialog, FolderActions, FolderIcon, navigateThreadMenu } from "./BotProjects";
 import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
 import { GroupThreadList } from "./SidebarGroupThreadList";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+
 import { draggedFolder, FOLDER_DRAG_TYPE, moveFolder, placeFolder } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead } from "@/lib/folder-read";
 import { archivedAside, ArchivedThreadGroup, HelperThreadGroup, isArchived, orderedThreadList, partitionHelperThreads, stampClock, threadRecency, threadRowActions, UngroupedThreadList, useRelativeNow, useRevealedThreadRow, useSnoozeExpiry, visibleSidebarThreads } from "./SidebarThreadRow"; import { SidebarConversationRow } from "./SidebarConversationRow";
@@ -914,7 +914,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [newTeam, setNewTeam] = useState(false);
   const [teamMenu, setTeamMenu] = useState<{ name: string; x: number; y: number } | null>(null);
   const [teamSettings, setTeamSettings] = useState<string | null>(null);
-  const teamSettingsAllowed = useOwnerOrAdmin(), canManageDepartment = useDepartmentManageCheck(), canOpenDepartment = useDepartmentOpenCheck();
+  const canManageBots = useCan("bots.manage") === true, canImportBots = useCan("bots.create") === true, canManageDepartment = useDepartmentManageCheck(), canOpenDepartment = useDepartmentOpenCheck();
   const { showNewBot, showTemplateLibrary, canCustomizeNewBot } = useNewBotMenus();
   const teamMotion = useHeldMenuMotion(teamMenu);
   const teamMenuReturn = useRef<HTMLElement | null>(null);
@@ -1144,7 +1144,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             <Users size={16} className="text-ink-secondary" />{t("sidebar.newChannel.title")}
           </button>
           <InvitePeopleMenuItem itemClass={plusItem} onClose={() => setPlusOpen(false)} />
-          {teamSettingsAllowed !== false && <button onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}><FolderPlus size={16} className="text-ink-secondary" />{t("sidebar.addDepartment")}</button>}
+          {canManageBots && <button onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}><FolderPlus size={16} className="text-ink-secondary" />{t("sidebar.addDepartment")}</button>}
           {((state.sections?.length ?? 0) >= 1 || state.departmentMeta.coordination.enabled) && <button onClick={() => { setPlusOpen(false); setInterDeptOpen(true); }} role="menuitem" className={plusItem}><Network size={16} className="text-ink-secondary" />{t("team.coordination.title")}</button>}
           <>
           {showTemplateLibrary && <button
@@ -1155,7 +1155,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             <LayoutTemplate size={16} className="text-ink-secondary" />
             {t("sidebar.teamLibrary")}
           </button>}
-          {teamSettingsAllowed !== false && canCustomizeNewBot && <button onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><FolderInput size={16} className="text-ink-secondary" />{t("sidebar.import")}</button>}
+          {canManageBots && canImportBots && canCustomizeNewBot && <button onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><FolderInput size={16} className="text-ink-secondary" />{t("sidebar.import")}</button>}
           {advanced && archivedBots.length > 0 && (
             <button
               onClick={() => {
@@ -1367,7 +1367,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     attention={attention}
                     onToggle={layoutInteractive ? () => toggleSection(id) : undefined}
                     {...layout.header(id)} {...(id === UNREAD_SECTION_ID && { ...(unreadCount > 0 && { count: unreadCount }), reorderable: false })} naming={drops.naming(sectionName)} dropInto={drops.into(sectionName)} department={sectionName !== null}
-                    onDelete={!simple && teamSettingsAllowed !== false && editable ? () => setDeletingTeam(editable) : undefined} onShare={!simple && teamSettingsAllowed !== false && editable ? () => setShareTeam(editable) : undefined}
+                    onDelete={!simple && canManageBots && editable ? () => setDeletingTeam(editable) : undefined} onShare={!simple && canManageBots && editable ? () => setShareTeam(editable) : undefined}
                   />
                 )}
                 {collapsed && queued.length > 0 && <button type="button" onClick={() => toggleSection(id)}
@@ -1464,10 +1464,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             onManagePeople={canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); setPeopleDepartment(teamMotion.value!.name); } : undefined}
             onMoveUp={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(-1); } : undefined}
             onMoveDown={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(1); } : undefined}
-            onRename={teamSettingsAllowed !== false ? () => { closeTeamMenu(); (advanced ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}
-            onShare={teamSettingsAllowed !== false ? () => { closeTeamMenu(); setShareTeam(teamMotion.value!.name); } : undefined}
-            onDelete={teamSettingsAllowed !== false ? () => { closeTeamMenu(); setDeletingTeam(teamMotion.value!.name); } : undefined}
-            onSetForAll={teamSettingsAllowed === true ? () => { closeTeamMenu(); setTeamSettings(teamMotion.value!.name); } : undefined}
+            onRename={canManageBots ? () => { closeTeamMenu(); (advanced ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}
+            onShare={canManageBots ? () => { closeTeamMenu(); setShareTeam(teamMotion.value!.name); } : undefined}
+            onDelete={canManageBots ? () => { closeTeamMenu(); setDeletingTeam(teamMotion.value!.name); } : undefined}
+            onSetForAll={canManageBots ? () => { closeTeamMenu(); setTeamSettings(teamMotion.value!.name); } : undefined}
           />
         </div>
       </div>, document.body)}

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Data keeps the server's activity in the local mode. In server mode it lives on Audit, with the sign-in events.
+// In server mode the activity lives on Audit, with the sign-in events, not on Data.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,12 +29,6 @@ async function draw(status: "local" | "server"): Promise<HTMLDivElement> {
 }
 
 describe("the Data page", () => {
-  it("keeps the server's activity in the local mode", async () => {
-    const host = await draw("local");
-    expect(host.querySelector("[data-probe-activity]")).not.toBeNull();
-    expect(host.querySelector("[data-probe-audit]")).toBeNull();
-  });
-
   it("leaves activity and sign-in events to the Audit page in server mode", async () => {
     const host = await draw("server");
     expect(host.querySelector("[data-probe-activity]")).toBeNull();

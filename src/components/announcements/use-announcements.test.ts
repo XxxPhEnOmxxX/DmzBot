@@ -4,6 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EMPTY_ONBOARDING } from "@/lib/onboarding";
 
+// Server mode, signed in as someone who holds every administrative permission.
+const identity = vi.hoisted(() => ({ state: { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["server.manage", "bots.manage", "bots.trust", "usage.manage", "people.manage", "connectors.manage", "bots.create", "providers.manage"] } } as unknown }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 const f = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), session: {} as Record<string, unknown>, cards: [] as unknown[] }));
 vi.mock("@/state/store", () => ({
   useStore: () => ({ state: f.state, dispatch: f.dispatch }),

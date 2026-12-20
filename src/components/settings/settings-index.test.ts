@@ -45,7 +45,7 @@ describe("the pages", () => {
   it("turns Advanced on for a link, a notice or a search hit that asks for an Advanced page or row from Simple", () => {
     const simple = fullContext({ advanced: false });
     expect(resolveSettingsTarget("general", simple)).toEqual({ page: "general", advanced: true });
-    expect(resolveSettingsTarget("activity", { ...simple, desktop: false })).toEqual({ page: "data", anchor: "activity", advanced: true });
+    expect(resolveSettingsTarget("activity", { ...simple, desktop: false })).toEqual({ page: "data", advanced: true });
     expect(resolveSettingsTarget("backups", simple)).toEqual({ page: "transfer", anchor: "take-out" });
     expect(resolveSettingsTarget("import", simple)).toEqual({ page: "transfer", anchor: "bring-in" });
     expect(resolveSettingsTarget("decisionModel", simple)).toEqual({ page: "ai", anchor: "routing", advanced: true });
@@ -98,8 +98,10 @@ describe("the pages", () => {
     expect(JSON.stringify(SETTINGS_PAGES)).not.toContain("thisServer");
   });
 
-  it("shows People to admins of a self-hosted server only", () => {
-    expect(ids(fullContext({ desktop: false, here: false, admin: true }))).toContain("people");
+  it("shows People only in server mode, to who holds people.manage", () => {
+    expect(ids(fullContext({ desktop: false, here: false, identity: true }))).toContain("people");
+    expect(ids(fullContext({ desktop: false, here: false, identity: true, can: () => false }))).not.toContain("people");
+    expect(ids(fullContext({ desktop: false, here: false }))).not.toContain("people");
     expect(ids(PEOPLE["My Cloud's page in the desktop window"])).not.toContain("people");
   });
 
@@ -136,7 +138,6 @@ describe("old links", () => {
     expect(where("backups")).toEqual({ page: "transfer", anchor: "take-out" });
     expect(where("import")).toEqual({ page: "transfer", anchor: "bring-in" });
     expect(where("activity")).toEqual({ page: "data" });
-    expect(resolveSettingsTarget("activity", fullContext({ desktop: false }))).toEqual({ page: "data", anchor: "activity" });
     expect(where("experimental")).toEqual({ page: "bots", anchor: "early" });
     expect(where("skills")).toEqual({ page: "bots" });
     expect(resolveSettingsTarget("skills", fullContext({ skills: true }))).toEqual({ page: "bots", anchor: "skills" });
@@ -177,7 +178,7 @@ describe("search", () => {
   it("opens an old link to Activity at the top of Data in the desktop app, where only a browser has it", () => {
     expect(resolveSettingsTarget("activity", fullContext({ advanced: false }))).toEqual({ page: "data", advanced: true });
     expect(resolveSettingsTarget("activity", fullContext())).toEqual({ page: "data" });
-    expect(resolveSettingsTarget("activity", fullContext({ desktop: false, admin: false, advanced: false }))).toEqual({ page: "data", advanced: true });
+    expect(resolveSettingsTarget("activity", fullContext({ desktop: false, can: () => false, advanced: false }))).toEqual({ page: "data", advanced: true });
   });
 
   it("finds Repeat computer tasks without AI only where the server can repeat saved steps", () => {
@@ -193,11 +194,6 @@ describe("search", () => {
     const server = fullContext({ desktop: false, here: false, identity: true });
     expect(resolveSettingsTarget("activity", server)).toEqual({ page: "audit" });
     expect(find("activity", server).some((hit) => hit.entry.page === "data" && hit.entry.anchor === "activity")).toBe(false);
-  });
-
-  it("finds Activity in Data where it exists: a browser, for an admin", () => {
-    expect(first("activity", fullContext({ desktop: false, here: false, admin: true }))?.anchor).toBe("activity");
-    expect(find("activity", fullContext()).some((hit) => hit.entry.anchor === "activity")).toBe(false);
   });
 
   describe.each([["Simple", false], ["Advanced", true]] as const)("Import & export in %s", (_mode, advanced) => {
@@ -226,7 +222,7 @@ describe("search", () => {
 
   it("lists no import, export or backup row under Data", () => {
     const data = SETTINGS_INDEX.filter((entry) => entry.page === "data").map((entry) => entry.id);
-    expect(data).toEqual(["storage", "activity"]);
+    expect(data).toEqual(["storage"]);
   });
 
   it("finds Advanced rows from Simple too, so they can be used in place", () => {

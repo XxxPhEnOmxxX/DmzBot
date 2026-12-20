@@ -28,7 +28,7 @@ vi.mock("@/state/store", () => ({
   }),
   useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }),
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/lib/connected-apps", () => ({
   preloadConnectedApps: vi.fn(async () => ({ services: fixture.services, authoritative: true })),
   connectorStatusMemory: () => null,

@@ -38,7 +38,7 @@ vi.mock("@/state/store", async (original) => ({
     return {};
   },
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useTeamPeople: () => null }));
 import { AiSignInSettings, EnginesSettings } from "./EnginesSettings";
 

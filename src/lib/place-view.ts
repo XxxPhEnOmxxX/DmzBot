@@ -4,7 +4,8 @@ import { browserAvailable, builtInBrowserEnabled, type FeatureFlagConfig } from 
 import { askComputerPanelView } from "@/lib/computer-panel-focus";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { pageOnRemoteServer } from "@/lib/local-computer";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
+import type { Permission } from "../../shared/identity/permissions";
 import { openBotSettings } from "@/components/bot-panel/panel-link";
 import { openKeySettings } from "@/components/keys/key-focus";
 import type { Action, Bot, ConfigStatus, InstanceInfo } from "@/state/store";
@@ -98,10 +99,14 @@ export function placeHasIssue(view: PlaceView): boolean {
     || view.state === "cc-unavailable";
 }
 
+/** What the actions a User is not offered open: a provider's sign-in, a bot's computer, a bot's setup, the server's browser
+ * and Boat key, and the plan. The seat is an Admin's only where all of them are held. */
+const PLACE_ACTION_PERMISSIONS: readonly Permission[] = ["providers.manage", "bots.trust", "bots.manage", "server.manage", "usage.manage"];
+
 export function usePlaceSeat(config: Pick<ConfigStatus, "cloudHome"> | null | undefined, capabilities: DesktopCapabilities): PlaceSeat {
-  const ownerOrAdmin = useOwnerOrAdmin();
+  const holdsAll = useCan(...PLACE_ACTION_PERMISSIONS);
   const advanced = useAdvancedMode();
-  return { server: serverKind(config, capabilities), plan: false, role: ownerOrAdmin === false ? "user" : "admin", mode: advanced ? "advanced" : "simple" };
+  return { server: serverKind(config, capabilities), plan: false, role: holdsAll === true ? "admin" : "user", mode: advanced ? "advanced" : "simple" };
 }
 
 export function openPlaceAction(

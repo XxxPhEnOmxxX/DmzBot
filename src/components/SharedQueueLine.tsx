@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { shownPersonName } from "../../shared/bot-owner";
 import type { ResolvedSender } from "../../shared/wire";
 import { useReactor } from "@/lib/cloud-guest";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
@@ -30,15 +30,15 @@ export function nextLine(waiting: readonly Waiting[], viewer: string): string | 
 }
 
 /** Where several people write, whether the viewer may stop or retry what `asker` asked: their own, a run no person
- * asked for, or any as an Owner or Admin (shown while that is still unknown; the server refuses the rest). */
-export function mayActOn(asker: ResolvedSender | undefined, viewer: string, admin: boolean | null): boolean {
-  return !asker?.id || asker.id === viewer || admin !== false;
+ * asked for, or any with `bots.manage` (server/host/run-owner.ts: the run owner's admin; the server refuses the rest). */
+export function mayActOn(asker: ResolvedSender | undefined, viewer: string, canManageBots: boolean | null): boolean {
+  return !asker?.id || asker.id === viewer || canManageBots === true;
 }
 
 export function useMayAct(): (asker: ResolvedSender | undefined) => boolean {
   const viewer = useReactor();
-  const admin = useOwnerOrAdmin();
-  return (asker) => mayActOn(asker, viewer, admin);
+  const canManageBots = useCan("bots.manage");
+  return (asker) => mayActOn(asker, viewer, canManageBots);
 }
 
 /** One quiet line under the working line: what runs next. The viewer's own waiting message shows to them alone, with
