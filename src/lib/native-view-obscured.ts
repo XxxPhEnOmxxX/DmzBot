@@ -1,5 +1,43 @@
 import { useEffect, useState } from "react";
-import { nativeViewOverlayIntersects } from "@/lib/local-vm-workspace";
+
+export interface NativeViewRect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface NativeViewOverlayCandidate {
+  rect: NativeViewRect;
+  explicit: boolean;
+  visible: boolean;
+  zIndex: number | null;
+  /** Whether the candidate paints above the host where they meet; undefined where the page cannot tell. */
+  above?: boolean;
+}
+
+/** Native views paint above renderer content, so hide them only under a visible overlay. */
+export function nativeViewOverlayIntersects(
+  hostRects: readonly NativeViewRect[],
+  candidates: readonly NativeViewOverlayCandidate[],
+): boolean {
+  const intersects = (left: NativeViewRect, right: NativeViewRect) =>
+    left.left < right.right &&
+    left.right > right.left &&
+    left.top < right.bottom &&
+    left.bottom > right.top;
+  return candidates.some(
+    (candidate) =>
+      candidate.visible &&
+      candidate.above !== false &&
+      candidate.rect.width > 0 &&
+      candidate.rect.height > 0 &&
+      (candidate.explicit || (candidate.zIndex !== null && candidate.zIndex >= 10)) &&
+      hostRects.some((host) => intersects(candidate.rect, host)),
+  );
+}
 
 const NATIVE_VIEW_OVERLAY_SELECTOR = [
   '[aria-modal="true"]',

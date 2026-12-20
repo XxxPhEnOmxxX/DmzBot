@@ -6,7 +6,7 @@ export const CRASH_AREAS = [
   "BrowserDesktop", "BrowserPanel", "BrowserProfilesManager", "CloudAddDialog", "CommandAllowlistDialog",
   "ComputerFilesPane", "ComputerPanel", "CookieImportDialog", "DataPanel", "DesktopViewer", "EnginesSettings",
   "ImportDialog", "InboxPanel", "InspectorPanel", "KeyboardShortcutsModal",
-  "LiveDesktop", "LocalVmWorkspace", "MacLocalControl", "MarkdownFilePreview", "MenuMotion", "NewBotDialog",
+  "LiveDesktop", "MarkdownFilePreview", "MenuMotion", "NewBotDialog",
   "PhoneAppDialog", "PluginsPanel", "ProIntroduction", "PublishedAppsPage",
   "RemoteAgentSettingsPanel", "RoomPanel", "RoutinesPage", "SavedWorkflowsCard",
   "SettingsModal", "ShareBotDialog", "ShareTemplateDialog", "SignedInSites", "SkillBurgersPage",

@@ -1,13 +1,10 @@
 // Dev-only gallery of what the person sees when their own Cloud can't use their PC, served at /computer-ask-preview.html;
-// not in the packaged app. It mounts the real chat over a fixed store with no server behind it, and this PC's own
-// screen-control status over fixed desktop capabilities.
-// ?view=asking|closed|failed|on|pc&skin=midnight|daylight
+// not in the packaged app. It mounts the real chat over a fixed store with no server behind it.
+// ?view=asking|closed|failed|on&skin=midnight|daylight
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { ComputerAskCard } from "../shared/computer-ask";
 import { ChatView } from "@/components/ChatView";
-import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
-import { WindowsLocalControl } from "@/components/WindowsLocalControl";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { applySkinChoice, SKIN_IDS, type SkinId } from "@/lib/skins";
 import { initialState, StoreContext, type AppState, type Bot, type Message } from "@/state/store";
@@ -57,13 +54,6 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function Gallery() {
-  if (view === "pc") {
-    return (
-      <DesktopCapabilitiesProvider>
-        <Frame><div className="mx-auto w-full max-w-[460px] p-6" data-preview="pc"><WindowsLocalControl /></div></Frame>
-      </DesktopCapabilitiesProvider>
-    );
-  }
   const state: AppState = { ...initialState, bots: [bot], selectedId: bot.id, connected: true };
   const value = { state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   return (
@@ -79,14 +69,4 @@ window.fetch = async (input, init) => {
   if (!new URL(url, location.href).pathname.startsWith("/api/")) return realFetch(input, init);
   return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
 };
-const blocked = "embedded host failed: Spawn: binaryPath C:\\Users\\you\\AppData\\Local\\Programs\\DmzBot\\resources\\cua-driver-background.exe; reason Operation did not complete successfully because the file contains a virus or potentially unwanted software. (os error 225)";
-const capabilities = {
-  remote: false, host: { platform: "win32", label: "Windows", session: "unknown", packaged: true, homeDir: "C:\\Users\\you" }, windowChrome: "win-caption",
-  screenPreview: { available: false, interaction: "none", reasonCode: "unsupported-platform" }, dictation: { available: false, engine: "none", onDevice: false },
-  localComputer: { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "cua-driver-blocked", message: blocked },
-};
-if (view === "pc") {
-  Object.assign(window, { ogb: { platform: "win32", getCapabilities: async () => capabilities, onCapabilitiesChanged: () => () => {}, localControl: { retry: async () => ({}) } } });
-}
-
 createRoot(document.getElementById("root")!).render(<StrictMode><Gallery /></StrictMode>);

@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { SettingsSkeletonRows } from "./settings/SettingsStates";
 import { Card, CommandLine, LearnMore, SETTINGS_INLINE_INPUT, Segmented, StatusDot } from "./SettingsPrimitives";
-import { MacLocalControl } from "./MacLocalControl";
 import { Select } from "./Select";
 import { cn } from "@/lib/cn";
 import { localizeComputerProblem } from "@/lib/computer-messages";
@@ -1214,7 +1213,7 @@ export function LocalComputerSection({ privateOnly = false }: { privateOnly?: bo
         onRefresh={() => setVpsRefreshKey((key) => key + 1)}
         onRemove={(instance) => void removeVpsComputer(instance)}
       />
-      <MacLocalControl /></>}
+      </>}
 
       {!cloudHome && <>
       <Card
