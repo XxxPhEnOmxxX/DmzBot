@@ -122,12 +122,12 @@ describe("a route built without the rule", () => {
 });
 
 describe("who counts as managing a run", () => {
-  const session = (permissions: readonly string[], scopes: readonly string[]) => ({ kind: "session", scopes, session: { id: "s" }, principal: { permissions: new Set(permissions) } }) as never;
+  const session = (permissions: readonly string[]) => ({ kind: "session", session: { id: "s" }, principal: { permissions: new Set(permissions) } }) as never;
 
-  it("is whoever holds bots.manage; the admin scope and the other permissions do not count", () => {
-    expect(runActorOf(session(["bots.manage"], ["client"]), () => PRIYA)).toEqual({ person: PRIYA, admin: true });
-    expect(runActorOf(session(["server.manage"], ["admin", "client"]), () => PRIYA)).toEqual({ person: PRIYA, admin: false });
-    expect(runActorOf({ kind: "session", scopes: ["admin"], session: { id: "s" } } as never, () => TOM)).toEqual({ person: TOM, admin: false });
+  it("is whoever holds bots.manage; the other permissions do not count", () => {
+    expect(runActorOf(session(["bots.manage"]), () => PRIYA)).toEqual({ person: PRIYA, admin: true });
+    expect(runActorOf(session(["server.manage"]), () => PRIYA)).toEqual({ person: PRIYA, admin: false });
+    expect(runActorOf({ kind: "session", session: { id: "s" } } as never, () => TOM)).toEqual({ person: TOM, admin: false });
     expect(runActorOf(ownerTestSession(), () => TOM)).toEqual({ person: TOM, admin: true });
     expect(runActorOf(testSession({ permissions: [] }), () => TOM)).toEqual({ person: TOM, admin: false });
   });

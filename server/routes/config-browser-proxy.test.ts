@@ -16,9 +16,9 @@ describe("Team Cloud browser proxy configuration", () => {
     const route = createConfigRoutes({ cloudTeam: true } as unknown as ConfigRouteDeps);
     const auth: RequestAuth = {
       kind: "session",
-      session: { id: "admin", scopes: ["admin", "client"], teamRole: "admin" } as never,
+      session: { id: "admin", teamRole: "admin" } as never,
       via: "bearer",
-      scopes: ["admin", "client"],
+
     };
 
     await route({

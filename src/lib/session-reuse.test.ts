@@ -4,8 +4,8 @@ import { forgetSharedSession, SESSION_REUSE_MS, sharedSessionRead } from "./sess
 import { noteRefusedRequest, sessionCheck } from "./session-ended";
 import { api } from "@/state/api";
 
-const admin: SessionState = { kind: "session", id: "s1", label: "", scopes: ["admin", "client"], expiresAt: 0 };
-const member: SessionState = { kind: "session", id: "s1", label: "", scopes: ["client"], expiresAt: 0 };
+const admin: SessionState = { kind: "session", id: "s1", label: "", expiresAt: 0 };
+const member: SessionState = { kind: "session", id: "s2", label: "", expiresAt: 0 };
 let answer: SessionState = admin;
 let reads = 0;
 const read = () => { reads += 1; return Promise.resolve(answer); };

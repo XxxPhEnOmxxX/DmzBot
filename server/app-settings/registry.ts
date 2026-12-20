@@ -386,9 +386,9 @@ export function routeBackedRegistry(deps: {
   // session of the server itself. (Passing the asking person's own session is a later step; 4b.3 keeps who may ask.)
   const now = Date.now();
   const auth: RequestAuth = {
-    kind: "session", via: "bearer", scopes: ["admin", "client"],
-    session: { id: "app-settings", tokenHash: "", label: "app settings", scopes: ["admin", "client"], createdAt: now, lastSeenAt: now, expiresAt: now + 24 * 60 * 60 * 1000 },
-    // Every permission, as the admin scope it stands in for gave them all: may() reads only the principal.
+    kind: "session", via: "bearer",
+    session: { id: "app-settings", tokenHash: "", label: "app settings", createdAt: now, lastSeenAt: now, expiresAt: now + 24 * 60 * 60 * 1000 },
+    // Every permission: may() reads only the principal.
     principal: { personId: "app-settings", profile: { id: "app-settings", kind: "owner" }, permissions: new Set(PERMISSIONS), credential: "token" },
   };
   const refusal = async (reply: Promise<RouteReply>) => {

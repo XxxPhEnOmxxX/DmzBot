@@ -40,7 +40,7 @@ function bot(name: string, owner: string | null): Bot {
 }
 const names = (botId: string) => skills.listSkills(botId).map((skill) => skill.name);
 const on = (botId: string) => skills.listSkills(botId).filter((skill) => skill.enabled).map((skill) => skill.name);
-const session = (person: string) => ({ kind: "session", scopes: ["admin"], session: { id: "s", userId: person, identityPerson: true } }) as never;
+const session = (person: string) => ({ kind: "session", session: { id: "s", userId: person, identityPerson: true } }) as never;
 /** The key a signed-in session of this id has. */
 const keyOf = (userId: string) => personKey({ id: "s", userId, identityPerson: true } as never);
 

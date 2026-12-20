@@ -15,7 +15,7 @@ vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, c
 const api = vi.hoisted(() => vi.fn(() => new Promise<unknown>(() => {})));
 vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => false }));
-vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "loopback" }) }));
+vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "session", id: "s", label: "", expiresAt: 0 }) }));
 // The full menu: the Simple one keeps the owner under More.
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));

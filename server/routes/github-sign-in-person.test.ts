@@ -13,12 +13,12 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
 import { createGithubSignInRoutes } from "./github-sign-in.ts";
 
-const person = (userId: string, scopes: Array<"admin" | "client">): RequestAuth => ({
-  kind: "session", via: "cookie", scopes,
-  session: { id: `s-${userId}`, tokenHash: "0".repeat(64), label: "Browser", scopes, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, identityPerson: true, userId, email: `${userId}@example.test` } as SessionRecord,
+const person = (userId: string): RequestAuth => ({
+  kind: "session", via: "cookie",
+  session: { id: `s-${userId}`, tokenHash: "0".repeat(64), label: "Browser", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, identityPerson: true, userId, email: `${userId}@example.test` } as SessionRecord,
 });
-const ANA = person("ana", ["client"]);
-const ADMIN = person("root", ["admin", "client"]);
+const ANA = person("ana");
+const ADMIN = person("root");
 const PASTED = ["github", "pat", "11FIXTURE0", "y".repeat(40)].join("_");
 
 async function call(auth: RequestAuth, method: string, path: string, available = true) {
@@ -45,7 +45,7 @@ describe("GitHub sign-in routes in server mode", () => {
   });
 
   it("refuse a caller with no session and a session that names no person", async () => {
-    const paired: RequestAuth = { kind: "session", via: "bearer", scopes: ["admin"], session: { id: "d", tokenHash: "0".repeat(64), label: "Phone", scopes: ["admin"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000 } as SessionRecord };
+    const paired: RequestAuth = { kind: "session", via: "bearer", session: { id: "d", tokenHash: "0".repeat(64), label: "Phone", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000 } as SessionRecord };
     for (const auth of [{ kind: "turn" } as RequestAuth, paired]) {
       const { answer, seen } = await call(auth, "GET", "/api/github/sign-in");
       expect(answer.status).toBe(403);

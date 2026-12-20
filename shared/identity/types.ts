@@ -11,7 +11,6 @@ export type Role = z.infer<typeof roleSchema>;
 export const assignableRoleSchema = z.enum(["admin", "member"]);
 export type AssignableRole = z.infer<typeof assignableRoleSchema>;
 
-export type { IdentityScope } from "./permissions.ts";
 
 export const personStateSchema = z.enum(["invited", "active", "disabled"]);
 export type PersonState = z.infer<typeof personStateSchema>;

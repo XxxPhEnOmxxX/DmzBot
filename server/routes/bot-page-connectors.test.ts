@@ -76,7 +76,7 @@ async function fixture(options: { threadVisible?: ChatAppRouteDeps["threadVisibl
     const url = new URL(req.url ?? "/", "http://localhost");
     const person = req.headers["x-session"];
     const auth = (typeof person === "string"
-      ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: ["client"] }
+      ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", }
       : ownerTestSession()) as RequestAuth;
     try {
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });

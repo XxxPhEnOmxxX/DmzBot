@@ -276,7 +276,7 @@ describe("the line after the press", () => {
 });
 
 describe("setupPresser", () => {
-  const session = (sender?: { name: string; id: string }) => ({ auth: { kind: "session", scopes: ["client"] } as unknown as RequestAuth, sender });
+  const session = (sender?: { name: string; id: string }) => ({ auth: { kind: "session", } as unknown as RequestAuth, sender });
   it("names a signed-in person where people share the place, and nobody otherwise", () => {
     const turn: RequestAuth = { kind: "turn" };
     const member = session({ name: "Ada", id: "member-a" });

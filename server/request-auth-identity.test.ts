@@ -45,7 +45,7 @@ const cookie = (token: string) => ({ cookie: `__Host-dmz_session=${token}`, orig
 describe("server mode: who the gate lets in", () => {
   it("opens a session from the __Host-dmz_session cookie, on the server's own pages only", () => {
     const token = signedIn();
-    expect(ask("/api/bots", cookie(token)).auth).toMatchObject({ kind: "session", via: "cookie", scopes: ["admin", "client"] });
+    expect(ask("/api/bots", cookie(token)).auth).toMatchObject({ kind: "session", via: "cookie", });
     expect(ask("/api/bots", { ...cookie(token), origin: "https://elsewhere.example.test", "sec-fetch-site": "cross-site" }).auth).toBeNull();
     expect(ask("/api/bots", { authorization: `Bearer ${token}` }).auth).toBeNull();
     expect(ask(`/api/bots?session=${token}`, {}).auth).toBeNull();
@@ -72,9 +72,9 @@ describe("server mode: who the gate lets in", () => {
   it("takes a script token as a bearer only, never as admin", async () => {
     const { createHash } = await import("node:crypto");
     const token = "dmzt_synthetic-token-for-the-test";
-    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?)")
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_sy', 0, ?)")
       .run(person().id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
-    expect(ask("/api/bots", { authorization: `Bearer ${token}` }).auth).toMatchObject({ kind: "session", via: "bearer", scopes: ["client"] });
+    expect(ask("/api/bots", { authorization: `Bearer ${token}` }).auth).toMatchObject({ kind: "session", via: "bearer", });
     expect(ask("/api/bots", cookie(token)).auth).toBeNull();
     expect(ask(`/api/events?token=${token}`, {}).auth).toBeNull();
   });
@@ -82,7 +82,7 @@ describe("server mode: who the gate lets in", () => {
   it("never lets a script token into an account route, and holds it to the permissions it carries", async () => {
     const { createHash } = await import("node:crypto");
     const token = "dmzt_synthetic-token-for-the-test";
-    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at, permissions) VALUES ('t2', ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?, 'routines.create')")
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at, permissions) VALUES ('t2', ?, 'ci', ?, 'dmzt_sy', 0, ?, 'routines.create')")
       .run(person().id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
     const bearer = { authorization: `Bearer ${token}` };
     expect(ask("/api/identity/me", bearer)).toMatchObject({ auth: null, status: 403, refusal: { code: "permission" } });
@@ -159,7 +159,7 @@ describe("server mode: this machine is a stranger like any other", () => {
     expect(ask("/api/seats", cookie(owner)).auth).toMatchObject({ kind: "session" });
     const { createHash } = await import("node:crypto");
     const token = "dmzt_synthetic-token-for-the-test";
-    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at, permissions) VALUES ('t4', ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?, 'usage.manage')")
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at, permissions) VALUES ('t4', ?, 'ci', ?, 'dmzt_sy', 0, ?, 'usage.manage')")
       .run(activePerson(db, "other@example.test", "admin").id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
     for (const from of [PROXIED, HERE]) {
       expect(ask("/api/seats", { authorization: `Bearer ${token}` }, { from })).toMatchObject({ auth: null, status: 403, refusal: { code: "permission", permission: "usage.manage" } });
@@ -190,7 +190,7 @@ describe("server mode: who reaches a bot's internal routes", () => {
     expect(ask(path, cookie(owner))).toMatchObject({ auth: null, status: 401 });
     const { createHash } = await import("node:crypto");
     const token = "dmzt_synthetic-token-for-the-test";
-    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t3', ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?)")
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t3', ?, 'ci', ?, 'dmzt_sy', 0, ?)")
       .run(person().id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
     expect(ask("/api/bots", { authorization: `Bearer ${token}` }).auth).toMatchObject({ kind: "session" });
     expect(ask(path, { authorization: `Bearer ${token}` })).toMatchObject({ auth: null, status: 401 });

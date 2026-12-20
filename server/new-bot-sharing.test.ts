@@ -38,14 +38,14 @@ describe("how a new bot is shared", () => {
   });
 
   it("only a Team Cloud member's request records who made a bot", () => {
-    const session = (membershipAuthority?: "team") => ({ kind: "session", scopes: ["admin"], session: { email: ADA, membershipAuthority } }) as unknown as RequestAuth;
+    const session = (membershipAuthority?: "team") => ({ kind: "session", session: { email: ADA, membershipAuthority } }) as unknown as RequestAuth;
     expect(teamCreator(session("team"))).toEqual({ createdBy: ADA });
     expect(teamCreator(session())).toEqual({});
     expect(teamCreator({ kind: "turn" } as RequestAuth)).toEqual({});
   });
 
   it("on a server whoever makes a bot is recorded by their key, never by their address", () => {
-    const ana = { kind: "session", scopes: ["client"], session: { email: ADA, userId: "ana", identityPerson: true } } as unknown as RequestAuth;
+    const ana = { kind: "session", session: { email: ADA, userId: "ana", identityPerson: true } } as unknown as RequestAuth;
     expect(teamCreator(ana)).toEqual({ createdBy: personKeyOf("ana") });
   });
 

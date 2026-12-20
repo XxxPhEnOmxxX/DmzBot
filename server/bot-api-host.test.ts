@@ -22,7 +22,7 @@ import { ownerTestSession, testSession } from "./testing/session.ts";
 import { BotApiManager } from "./bot-api.ts";
 import { deleteAttachment, saveImageUpload } from "./attachments.ts";
 import { BOT_API_DEFAULT_WAIT_MS, createBotApiHost, type BotApiHostDeps, type BotApiTurnOptions } from "./bot-api-host.ts";
-import type { RequestAuth } from "./request-auth.ts";
+import { may, type RequestAuth } from "./request-auth.ts";
 import type { Message } from "./store.ts";
 import { assertWithinBudget, resetSpendCacheForTests } from "./spend.ts";
 import { appendUsage } from "./usage-ledger.ts";
@@ -121,9 +121,9 @@ async function harness(script: Script, options: { waitMs?: number; full?: boolea
     discard: (botId, threadId) => { const bot = fake.bots.get(botId)!; bot.tasks = bot.tasks.filter((task) => task.threadId !== threadId); },
     ...(options.included ? { included: options.included } : {}),
     hooksBaseUrl: () => "https://bots.example.test",
-    manageRefusal: (auth) => ((auth.kind !== "turn" && auth.scopes.includes("admin")) ? null : "Only people who can edit Scout can change this."),
+    manageRefusal: (auth) => (may(auth, "bots.manage") ? null : "Only people who can edit Scout can change this."),
     record: (_auth, row) => recorded.push(row),
-    ...(options.owner ? { actsAsOwner: { available: () => options.owner!.available(), refusal: (auth: RequestAuth) => !options.owner!.available() ? "Not on this server." : (auth.kind !== "turn" && auth.scopes.includes("admin")) ? null : "Only the owner." } } : {}),
+    ...(options.owner ? { actsAsOwner: { available: () => options.owner!.available(), refusal: (auth: RequestAuth) => !options.owner!.available() ? "Not on this server." : may(auth, "bots.manage") ? null : "Only the owner." } } : {}),
   });
   const webhooks = { authorize: () => false, recordUnauthorized: () => null } as unknown as WebhookManager;
   const handle = createWebhookIngressHandler(webhooks, host.door);

@@ -104,7 +104,7 @@ describe("the gate's operatorCredential", () => {
   it("serves the session record with the permissions the person holds now, and scopes as a browser session", () => {
     const credential = credentialOf("admin@example.test");
     const found = gate().operatorCredential(credential)!;
-    expect(found).toMatchObject({ userId: admin.id, email: "admin@example.test", scopes: ["admin", "client"] });
+    expect(found).toMatchObject({ userId: admin.id, email: "admin@example.test", });
     expect(found.principal).toMatchObject({ personId: admin.id, credential: "operator" });
     expect(found.principal!.permissions.has("bots.manage")).toBe(true);
     // The profile changes after the issue: the next use sees it.
@@ -129,7 +129,7 @@ describe("the gate's operatorCredential", () => {
 
   it("keeps bots.manage out of an Owner's script token, whatever it carries", () => {
     const token = "dmzt_synthetic-owner-token";
-    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at, permissions) VALUES ('t', ?, 'ci', ?, 'dmzt_ab', 'client', 0, ?, 'bots.manage providers.manage')")
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at, permissions) VALUES ('t', ?, 'ci', ?, 'dmzt_ab', 0, ?, 'bots.manage providers.manage')")
       .run(owner.id, createHash("sha256").update(token).digest("hex"), clock.now() + 86_400_000);
     const principal = gate().scriptToken(token)!.principal!;
     expect(principal.credential).toBe("token");

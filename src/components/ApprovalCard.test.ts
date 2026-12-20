@@ -772,7 +772,7 @@ describe("ApprovalCard for a change that applied on its own", () => {
     expect(appliedDetails({ ...card, skillRequest: { ...skillRequest, teammates: undefined } } as never, "Scout")).toBe(card.subtitle);
   });
 
-  it("reads team setup and team memory as one line, with Undo except for a deletion", () => {
+  it("reads team setup and team memory as one line, with Undo on setup except for a deletion (memory's Undo follows bots.manage: ApprovalCard.team-memory.test)", () => {
     const setup = { version: 1 as const, requestId: "t", botId: "bot-1", threadId: "thread-1", reason: "asked", createdAt: 1, requesterRevision: "r", newTeams: [] };
     const team = render(applied({ tool: "set_up_team", teamSetupRequest: { ...setup, operations: [], resumed: true,
       result: { state: "applied", newTeams: [], bots: [{ id: "b2", name: "Mira", action: "created" }, { id: "b3", name: "Ada", action: "updated" }] },
@@ -786,7 +786,6 @@ describe("ApprovalCard for a change that applied on its own", () => {
     const memory = render(applied({ tool: "propose_team_memory", subtitle: "Person: Ada Lovelace — Runs the payroll review.",
       teamMemoryRequest: { section: "", entryId: "e", kind: "person", revision: "v1" } }));
     expect(memory).toContain("Scout saved to department memory: Person: Ada Lovelace");
-    expect(memory).toContain(">Undo<");
     expect(memory).not.toContain("Remember");
   });
 

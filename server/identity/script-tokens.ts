@@ -34,7 +34,7 @@ export function createScriptTokens(context: IdentityContext) {
       const at = now();
       const info = { id: randomUUID(), name: input.name, prefix: token.slice(0, PREFIX_LENGTH), createdAt: at, expiresAt: at + input.days * DAY, lastUsedAt: null, permissions: [...(input.permissions ?? [])] };
       withTransaction(db, () => {
-        db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at, permissions) VALUES (?, ?, ?, ?, ?, 'client', ?, ?, ?)")
+        db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at, permissions) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
           .run(info.id, person.id, info.name, createHash("sha256").update(token).digest("hex"), info.prefix, info.createdAt, info.expiresAt, info.permissions.join(" "));
         audit("token.created", person.id, client, person.id);
       });

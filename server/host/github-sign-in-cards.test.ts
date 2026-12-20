@@ -14,8 +14,8 @@ import { ownerTestSession } from "../testing/session.ts";
 
 const OWNER: RequestAuth = ownerTestSession();
 const member = (email: string): RequestAuth => ({
-  kind: "session", via: "cookie", scopes: ["client"],
-  session: { id: `s-${email}`, tokenHash: "0".repeat(64), label: "Desktop", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, email, teamRole: "member", membershipAuthority: "team" } as SessionRecord,
+  kind: "session", via: "cookie",
+  session: { id: `s-${email}`, tokenHash: "0".repeat(64), label: "Desktop", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, email, teamRole: "member", membershipAuthority: "team" } as SessionRecord,
 });
 const ADA = personKey({ id: "", email: "ada@example.com" });
 const SIGNED_OUT: GithubSignInStatus = { state: "signed-out", download: false };

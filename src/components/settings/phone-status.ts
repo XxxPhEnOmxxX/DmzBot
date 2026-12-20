@@ -3,7 +3,7 @@ import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { companionBridge } from "@/lib/companion-bridge";
 import { readMembership } from "@/lib/membership";
-import { isOwnerOrAdmin } from "@/lib/session";
+import { canPairDevices } from "@/lib/server-access";
 import { readSharedSessionState } from "@/lib/shared-session";
 import { useSidebarPhoneStatus } from "../SidebarPhoneButton";
 
@@ -24,7 +24,7 @@ function serverPhoneState(): Promise<PhonePlaceState> {
   const asked: Promise<PhonePlaceState> = readSharedSessionState().then(async (session): Promise<PhonePlaceState> => {
     const config: unknown = await api("/api/config").catch(() => null);
     const codes = readMembership(config).pairingCodes;
-    if (!isOwnerOrAdmin(session) && !(session.kind === "session" && session.team)) return { kind: codes ? "chat-only" : "portal" };
+    if (!canPairDevices(session) && !(session.kind === "session" && session.team)) return { kind: codes ? "chat-only" : "portal" };
     if (!codes) return { kind: "portal" };
     const body = await api("/api/auth/sessions").catch(() => null) as { sessions?: unknown[]; current?: string } | null;
     const count = Array.isArray(body?.sessions) ? body.sessions.length - (body?.current ? 1 : 0) : 0;

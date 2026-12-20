@@ -21,7 +21,7 @@ async function read(permissions: Permission[], deps: { plan?: ServiceCredential 
   const url = new URL(`http://127.0.0.1${X_STATUS_PATH}`);
   await handler({
     path: url.pathname, url, method: "GET", res: { setHeader: vi.fn() },
-    auth: { kind: "session", scopes: ["client"], principal: { permissions: new Set(permissions) } },
+    auth: { kind: "session", principal: { permissions: new Set(permissions) } },
     json: (_res: unknown, _status: number, sent: unknown) => { body = sent; },
   } as unknown as RouteContext);
   return { body, usage };
