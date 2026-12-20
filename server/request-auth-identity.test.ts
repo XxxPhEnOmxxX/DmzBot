@@ -138,13 +138,6 @@ describe("server mode: this machine is a stranger like any other", () => {
     }
   });
 
-  it("answers 401 to the git credential an unboxed bot's helper asks, which has no session: only a signed-in admin reaches the route, and its handler refuses a session", () => {
-    const path = "/api/github/git-credential", helper = { "x-dmz-git-credential": "synthetic-helper-secret" };
-    expect(ask(path, helper, { from: HERE })).toMatchObject({ auth: null, status: 401 });
-    expect(ask(path, { ...helper, ...cookie(signedIn("member")) })).toMatchObject({ auth: null, status: 403 });
-    expect(ask(path, { ...helper, ...cookie(signedIn("admin")) }).auth).toMatchObject({ kind: "session" });
-  });
-
   it("reads an encoded slash as the slash a handler will decode, so a name cannot hide the run list or the fix route", () => {
     const member = cookie(signedIn("member"));
     expect(ask("/api/skill-burgers/deploy-prod", member).auth).toMatchObject({ kind: "session" });

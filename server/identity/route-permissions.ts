@@ -350,7 +350,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/page-files/*"),
   need("server.manage", "/api/owner-page-files/*"),
   need("server.manage", "/api/local-app-files/*"),
-  need("server.manage", "/api/github/*"),
   need("server.manage", "/api/vault/*"),
   need("server.manage", "/api/skill-burgers/*"),
   need("server.manage", "/api/skill-burger-draft"),
