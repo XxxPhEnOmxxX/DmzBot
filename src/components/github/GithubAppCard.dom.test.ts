@@ -115,7 +115,6 @@ describe("the GitHub row in Apps", () => {
   });
 
   it("no navegador, os links do GitHub seguem sozinhos: nenhum clique é interceptado", async () => {
-    expect((window as { ogb?: unknown }).ogb).toBeUndefined();
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const followed = (link: Element | null) => {
       const click = new MouseEvent("click", { bubbles: true, cancelable: true });

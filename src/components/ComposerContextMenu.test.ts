@@ -89,17 +89,11 @@ describe("the composer's context button", () => {
   });
 
   it("names the Start fresh chord on its menu row", async () => {
-    const win = globalThis.window as unknown as { ogb?: { platform?: string } };
-    win.ogb = { platform: "win32" };
-    try {
-      await render({ bot: chat({ tokens: 136_000, window: 200_000 }) });
-      await press(trigger());
-      const row = panel()!.querySelector<HTMLButtonElement>("[data-context-fresh]")!;
-      expect(row.getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+K Control+Shift+K");
-      expect(row.querySelector("kbd")!.textContent).toBe("Ctrl Shift K");
-    } finally {
-      delete win.ogb;
-    }
+    await render({ bot: chat({ tokens: 136_000, window: 200_000 }) });
+    await press(trigger());
+    const row = panel()!.querySelector<HTMLButtonElement>("[data-context-fresh]")!;
+    expect(row.getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+K Control+Shift+K");
+    expect(row.querySelector("kbd")!.textContent).toBe("Ctrl Shift K");
   });
 
   it("compacts through the chat's own route and stays open; starting fresh closes it", async () => {

@@ -46,7 +46,7 @@ function render(card: TemplateCard) {
 }
 const button = (container: HTMLElement, label: string) => [...container.querySelectorAll("button")].find((each) => each.textContent?.trim() === label);
 
-afterEach(() => { vi.clearAllMocks(); delete (window as { ogb?: unknown }).ogb; place.state = {}; place.own = true; document.body.innerHTML = ""; });
+afterEach(() => { vi.clearAllMocks(); place.state = {}; place.own = true; document.body.innerHTML = ""; });
 
 describe("a template's chat card in server mode", () => {
   afterEach(() => { identity.permissions = null; });

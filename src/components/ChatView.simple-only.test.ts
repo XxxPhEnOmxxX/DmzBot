@@ -3,7 +3,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, InstanceInfo, Message } from "@/state/store";
 
 vi.mock("@/lib/simple-only", () => ({ SIMPLE_ONLY: true }));
@@ -48,7 +48,6 @@ beforeAll(() => {
   document.body.append(container);
   root = createRoot(container);
 });
-afterEach(() => { delete window.ogb; });
 afterAll(() => {
   root.unmount();
   vi.unstubAllGlobals();

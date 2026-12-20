@@ -31,7 +31,6 @@ const row = (root: WidgetRoot, more: Partial<WidgetPayload> = {}): Message => ({
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
-const openExternal = vi.fn(async (_url: string) => {});
 const flushBotPatches = vi.fn<(botId: string) => Promise<null>>();
 const store = { state: {}, dispatch: vi.fn(), flushBotPatches } as unknown as ReturnType<typeof useStore>;
 const inStore = (message: Message) => createElement(BotEditorStore, { value: store, children: createElement(WidgetMessage, { botId: "scout", threadId: "t1", message }) });
@@ -44,9 +43,7 @@ beforeEach(() => {
   fetchMock.mockImplementation(async () => reply(200, { ok: true }));
   flushBotPatches.mockReset();
   flushBotPatches.mockImplementation(async () => null);
-  openExternal.mockClear();
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("ogb", { openExternal });
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);

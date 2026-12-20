@@ -41,7 +41,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host);
   vi.stubGlobal("open", vi.fn());
 });
-afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); vi.unstubAllGlobals(); delete (window as { ogb?: unknown }).ogb; });
+afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); vi.unstubAllGlobals(); });
 
 describe("Announcements", () => {
   it("lists everything announced here, newest first, each with its date and words; the ModelGo offer, the Product Hunt launch and the Grok Bot move are not in it", async () => {
@@ -83,14 +83,10 @@ describe("Announcements", () => {
     const release = (version: string, date: string, items: string[] = ["**Faster start.** The app opens sooner.", "**Calmer sidebar,** with quieter rows.", "Third."]): ReleaseEntry =>
       ({ version, date, sections: [{ title: "Speed", items: items.slice(0, 2) }, { title: "Fixes", items: items.slice(2) }].filter(section => section.items.length) });
     const releases = [release("0.1.175", "2026-11-21T05:17:00Z"), release("0.1.173", "2026-11-19T23:52:37Z")];
-    const desktopApp = () => {
-      (window as { ogb?: unknown }).ogb = { app: { version: "0.1.173" } };
-    };
     const withReleases = (facts = browser, list = releases) => found(facts, { items: announcementHistory({ facts, cards: [card], feedUpdatedAt: null, now: NOW, releases: list }) });
     const row = (version: string) => document.querySelector<HTMLElement>(`[data-release="${version}"]`)!;
 
     it("one row per release in the same newest-first list: its date, What's new in its version, its first two leads; See all changes opens the rest", async () => {
-      desktopApp();
       f.found = withReleases();
       await open();
       expect(rows().map(each => each.dataset.announcementItem).slice(0, 3)).toEqual(["release-0.1.175", card.id, "release-0.1.173"]);
@@ -112,7 +108,6 @@ describe("Announcements", () => {
     });
 
     it("draws bold and code only: markup in a line stays words", async () => {
-      desktopApp();
       f.found = withReleases(browser, [release("0.1.175", "2026-11-21T05:17:00Z", ["**Bold** `<img src=x onerror=alert(1)>` text"])]);
       await open();
       await click([...row("0.1.175").querySelectorAll("button")].find(button => button.textContent === "See all changes"));
@@ -123,7 +118,6 @@ describe("Announcements", () => {
     });
 
     it("a branded build shows no releases", async () => {
-      desktopApp();
       f.found = { ...withReleases({ ...browser, branded: true }), branded: true };
       await open();
       expect(document.querySelector("[data-release]")).toBeNull();
