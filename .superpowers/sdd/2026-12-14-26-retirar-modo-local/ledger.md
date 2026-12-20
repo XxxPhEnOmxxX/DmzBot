@@ -3622,7 +3622,7 @@ Junção `ed04464627` (origin/main com #184, #187 e #188; locales juntados chave
 | `cards.ts` `cardNotInRoom` | "in DmzBot on the computer itself, or…" → "in DmzBot, or…" | trecho 36→13 |
 | `cards.ts` `cardElsewhere` | "is set in the DmzBot desktop app on the computer itself, in …" → "is set in DmzBot, in …" | 132→93 |
 | `registry-bots.ts` `allowed` | "Custom is chosen only in the desktop app" → "Custom is set in Settings by a person allowed to change bots' trust" | trecho 40→67 (**cresce**, redação da Chefe) |
-| `registry-bots.ts` recusa do Custom | "changed only in the desktop app, in Kiwi's Settings" → "changed only in Settings, by a person allowed to change bots' trust" | 110→125 (**cresce**, idem) |
+| `registry-bots.ts` recusa do Custom | "changed only in the desktop app, in Kiwi's Settings" → "changed only in Settings, by a person allowed to change bots' trust" | 110→126 (**cresce**, idem) |
 | `routes/app-settings.ts` janela fechada | → "Open DmzBot first; this setting applies in an open page." | 73→56 |
 | `routes/app-settings.ts` id não reportado | → "The open DmzBot page can't change this here." | 102→44 |
 | `appearance.universalPins` help e cartões | → "Pinned bots from every group stay at the top." / "Keep every group's pinned bots on top" / "Let the pinned list collapse" | 51→45, 38→37, 33→28 |
