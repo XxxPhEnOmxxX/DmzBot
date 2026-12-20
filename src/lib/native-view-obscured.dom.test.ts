@@ -4,8 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeViewOverlayIntersects } from "./local-vm-workspace";
-import { useNativeViewObscured } from "./native-view-obscured";
+import { nativeViewOverlayIntersects, useNativeViewObscured } from "./native-view-obscured";
 
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
@@ -109,5 +108,18 @@ describe("where the page cannot hit-test", () => {
     await act(async () => root.render(createElement(Probe)));
     await settle();
     expect(seen.at(-1)).toBe(true);
+  });
+});
+
+describe("the rectangle rule", () => {
+  it("hides panes only for visible intersecting overlays", () => {
+    const hosts = [rect(100, 100, 400, 300)];
+    expect(nativeViewOverlayIntersects(hosts, [{ rect: rect(150, 120, 100, 80), explicit: true, visible: true, zIndex: null }])).toBe(true);
+    expect(nativeViewOverlayIntersects(hosts, [
+      { rect: rect(10, 10, 40, 40), explicit: true, visible: true, zIndex: null },
+      { rect: rect(150, 120, 100, 80), explicit: false, visible: true, zIndex: 9 },
+      { rect: rect(150, 120, 100, 80), explicit: true, visible: false, zIndex: 50 },
+    ])).toBe(false);
+    expect(nativeViewOverlayIntersects(hosts, [{ rect: rect(450, 350, 100, 100), explicit: false, visible: true, zIndex: 20 }])).toBe(true);
   });
 });

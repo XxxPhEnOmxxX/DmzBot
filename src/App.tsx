@@ -26,7 +26,7 @@ import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, 
 import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
-  ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
   PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
@@ -36,7 +36,6 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { closeRoomPanel, useRoomPanelShown } from "@/lib/room-panel";
 import { closeAppPreview, useAppPreview } from "@/lib/app-preview";
 import { closeFilePreview, previewHoldsChatSide, useFilePreview } from "@/lib/file-preview";
-import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupRecovery";
 import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
@@ -147,7 +146,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useTeamPresence({ activeView, selectedId, bots, groups });
   usePageLanguage(effectiveLanguage(useLanguageChoice(), config?.language));
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [localVmWorkspaceBotId, setLocalVmWorkspaceBotId] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(activeView);
   const freshPending = useRef(new Set<string>());
@@ -289,26 +287,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     previousViewRef.current = activeView;
   }, [activeView]);
 
-  useEffect(() => {
-    if (
-      localVmWorkspaceBotId &&
-      (activeView !== "chat" || selectedId !== localVmWorkspaceBotId)
-    ) {
-      setLocalVmWorkspaceBotId(null);
-    }
-  }, [localVmWorkspaceBotId, activeView, selectedId]);
-
-  const openLocalVmWorkspace = (botId: string) => {
-    dispatch({ type: "toggleComputer", open: false });
-    setLocalVmWorkspaceBotId(botId);
-  };
-
-  const openComputerFromWorkspace = (botId: string) => {
-    setLocalVmWorkspaceBotId(null);
-    dispatch({ type: "select", id: botId });
-    dispatch({ type: "toggleComputer", open: true });
-  };
-
   const closeCalendar = useCallback(() => {
     if (calendarOriginRef.current === "team-map") {
       dispatch({ type: "showTeamMap" });
@@ -324,20 +302,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     dispatch({ type: "select", id });
   }, [dispatch]);
 
-  const nativeViewOverlayOpen =
-    drawerOpen ||
-    paletteOpen ||
-    settingsOpen ||
-    computerOpen ||
-    inspectorOpen ||
-    activityOpen ||
-    appSettingsOpen ||
-    pluginsOpen;
-
   const framed = windowFramed(capabilities);
   const strips = <>
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
-    <LazyAppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
+    <LazyAppNotices quiet={paletteOpen || drawerOpen} viewer={viewer} />
   </>;
   return (
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
@@ -390,13 +358,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <TeamFilesPage />
       ) : activeView === "routines" ? (
         <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : localVmWorkspaceBotId ? (
-        <LocalVmWorkspace
-          primaryBotId={localVmWorkspaceBotId}
-          overlayOpen={nativeViewOverlayOpen}
-          onClose={() => setLocalVmWorkspaceBotId(null)}
-          onOpenComputer={openComputerFromWorkspace}
-        />
       ) : group && roomFeed ? (
         feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />
       ) : group ? (
@@ -426,7 +387,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <ComputerPanel
           key={`computer:${bot.id}`}
           bot={bot}
-          onOpenVmWorkspace={openLocalVmWorkspace}
         />
       )}
       <AppPreviewPanel />
@@ -511,5 +471,5 @@ export default function App() {
   // Reloading lets main.tsx read the session again and open the server's sign-in.
   useEffect(() => { if (ended) location.reload(); }, [ended]);
   if (ended) return null;
-  return <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>;
+  return <Application />;
 }
