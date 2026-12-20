@@ -143,8 +143,6 @@ const ogb = {
   ...(place === "computer" ? {
     companion: companionBridge,
     serverInstall,
-    exportDiagnostics: async () => "/Users/ada/Desktop/DmzBot diagnostics.txt",
-    openLogsFolder: async () => ({ folder: "/Users/ada/Library/Logs/DmzBot", opened: true }),
     environments: { state: async () => ({ localOrigin: "http://127.0.0.1:8799", remote: false, packaged: true, activeId: "local", environments: [...environments] }), status: async () => statuses,
       onStatus: (cb: () => void) => { statusListeners.add(cb); return () => { statusListeners.delete(cb); }; },
       switch: async () => {}, forget: async () => {}, retry: async () => {}, addFromLink: async () => {}, create: async () => ({ ok: true, state: null }), pickDir: async () => ({ ok: false }) },
