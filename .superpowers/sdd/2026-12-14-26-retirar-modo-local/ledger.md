@@ -3473,3 +3473,17 @@ Os usos de `ogb` sem dono (`orquestracao/7c1d-etapa1.md`): `window.ogb` é sempr
 A main já tinha o #183 (7-C2a); a junção conflitou só em `no-desktop-ratchet.test.ts` (a main em 68/32, a minha em 68/29). Contagem real depois da junção: **`BRIDGE_READERS = { occurrences: 46, files: 21 }`** (era 90/40 antes da 7-C1d). Provas pós-junção: `tsc -b` 0, `i18n:check` ok, catracas `no-desktop`, `file-size`, `layer-import`, `store-read`, `route-permission` (12 testes) verdes, `oxlint` limpo, 67 arquivos de teste focados (1055 testes) verdes.
 
 **Parada limpa.** Os grupos C, D e A1 estão feitos e juntados com a main. Nada em andamento; árvore limpa; sem push. Falta da 7-C1d (para quem retomar): A2 (`ComputerPanel.tsx`, 3 usos; a 7-C2a já está na main, a leva 4 ainda não), B (navegador do bot: `BrowserPanel`, `viewer-pill-host`, `HandoffSuggestion`, `CookieImportDialog`, `cookie-import`, `browser-logins`, `HandoffCard`; depois do `p7b1` final), um grupo para `reveal-host-path.revealBridge` + `OutsideWorkspacePreview` + `FilePreviewContent.outside.dom.test`/`FilePreviewPanel.dom.test` (5+ testes "shows the file in its folder on the desktop"), `SkillsSection`/`bot-panel/pages.tsx` (`canPick`) com `BotSettingsDialog.simple.test` (da p7b1), `SettingsWindow:80` e seus testes (p7b1), `WindowCaptionButtons` (leva 4), e o PR do fim (~79 mocks `window.ogb`, `ogb.d.ts`, `desktop-bridge.d.ts`, a linha `BRIDGE_READERS`). A **segunda passada do 4b.11b** (branch `dev/2026-12-14-26-p4b11c`, em `89adafa047`) continua esperando o `p7b1-final` e tem prioridade; o desenho está em `orquestracao/4b11b-segunda-passada-etapa1-index.md` e `4b11b-cadeia-launch-etapa1.md`.
+
+## 7-C1d, grupo "pasta de skill pelo desktop" (20/12; branch `dev/2026-12-14-26-p7c1d3`, sobre a main `8949432d91`)
+
+Na web `window.ogb.pickSkillFolder` não existe, então o botão "escolher pasta" nunca aparecia. **Saiu:** o botão em `SkillsSection` e em `bot-panel/pages`, `canPick` e o envio `?from=folder` de `useSkillImport` (`submit()` sem argumento), e `SKILL_FOLDER_PROBLEM`.
+
+**Teste:** `BotSettingsDialog.simple.test` passou a afirmar que o botão `choose-skill-folder` não aparece (verde no código antigo, 145/145), e o envio por URL/`owner/repo` segue provado no mesmo caso. Apagado "passes the desktop picker's skill files…".
+
+**Provas:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, 56 arquivos / 510 testes (BotSettingsDialog, bot-settings, bot-panel, SkillBurger, catracas). `BRIDGE_READERS` 46/21 → **45/20**.
+
+**Chaves sem leitor (para a exec-p7c4, não apagadas):** `skills.import.folder.{missing,tooLarge,tooMany,unreadable}`. `templateImport.chooseFolder` segue lida por `ImportDialog`.
+
+**Fica para decidir:** a rota `POST /api/bots/:id/skills?from=folder` (`server/routes/bot-skills.ts:88`) ficou sem chamador na tela; tem testes próprios e um caso em `upload-session.e2e`. Não tocada.
+
+**Cruzamento:** a `p7c1b4` tem mudança não commitada em `BotSettingsDialog.simple.test.ts`, em trechos diferentes (linhas ~325 e ~1306-1370; aqui ~1545-1590).
