@@ -25,7 +25,7 @@ export function DevicesPage() {
   const config = useStoreSelector((state) => state.config);
   // A server in server mode has no lent computers or Cloud phones: the page offers none and asks none of them.
   const server = ctx.identity === true;
-  const { devices, loaded, refresh } = useDevices({ here: false, client: ctx.client, name: place.name, kind: place.kind,
+  const { devices, loaded, refresh } = useDevices({ client: ctx.client, name: place.name, kind: place.kind,
     serverSessions: server ? ctx.can("server.manage") : undefined });
   const [view, setView] = useState<DevicesView>(() => (anchor === "map" ? "map" : "list"));
   const [open, setOpen] = useState<string | null>(null);

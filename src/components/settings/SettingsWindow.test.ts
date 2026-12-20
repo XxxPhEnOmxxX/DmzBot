@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(() => new Promise(() => {})),
-  useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsPhonePairing: 0, appSettingsCloudLink: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
+  useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsCloudLink: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: fixture.setAdvancedMode }));
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
@@ -155,7 +155,7 @@ describe("the Settings window", () => {
 
   it("opens an old page's link on its new page", () => {
     expect(render("decisionModel")).toMatch(/data-settings-page-open="ai"/);
-    expect(render("companion")).toMatch(/data-settings-page-open="devices"/);
+    expect(render("phone")).toMatch(/data-settings-page-open="devices"/);
     expect(render("logins")).toMatch(/data-settings-page-open="vault"/);
   });
 

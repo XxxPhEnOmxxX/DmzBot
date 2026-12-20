@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { t } from "@/lib/i18n";
 import { appVersion } from "@/lib/app-links";
-import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { savedStepsHere, skillsLibraryEnabled } from "@/lib/feature-flags";
 export { useSettingsPlace, type PlaceKind, type SettingsPlace } from "./settings-place";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -21,8 +20,8 @@ export function useSettingsContext(): SettingsContext {
   const cloud = config?.cloudHome === true;
   // The page is a browser's: no desktop bridge, so none of its places, organization or environments.
   const desktop = false;
-  const here = pageIsThisComputer();
-  const home = here;
+  const here = false;
+  const home = false;
   const placesShown = false;
   const organization = false;
   const environments = false;

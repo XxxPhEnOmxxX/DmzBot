@@ -36,7 +36,6 @@ const LINES: Record<string, number> = {
   "scripts/mcp-server.ts": 1295,
   "server/boat.ts": 1242,
   "server/container-computer.ts": 1148,
-  "src/components/PhoneSetupFlow.tsx": 1085,
   "server/cli.ts": 1052,
   "packages/phone-protocol/src/wire.ts": 1002, // The driver wire contract: one shared file keeps every request and reply shape together.
   "src/components/ChatMarkdown.tsx": 1017,

@@ -10,8 +10,6 @@ const SKIPPED = /\.(test|dom\.test|e2e\.test)\.tsx?$|-preview\.tsx$|\.d\.ts$/;
 
 /** Files of src/ that still call a route gated `off`. The count only falls. */
 const STILL_CALLING = new Set<string>([
-  "src/lib/phones.ts",
-  "src/lib/use-devices.ts",
   "src/components/SimpleHelperIntro.tsx",
   "src/components/devices/AccessList.tsx",
   "src/components/devices/ShareComputer.tsx",
