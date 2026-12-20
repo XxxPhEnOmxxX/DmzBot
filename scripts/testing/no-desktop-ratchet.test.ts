@@ -1,7 +1,7 @@
 // 2026-12-14-26, passo 6: the desktop app is gone (decisions.md#sem-desktop-e-celular). This keeps it gone:
 // (a) its folders and files stay out of the tree, (b) no code or manifest imports it, (c) no workflow brings back its
-// packaging, (d) its message catalog (native.*) stays out of the language files, and (e) the readers of its bridge
-// (`window.ogb`) only go down until passo 7 removes the last one.
+// packaging, (d) its message catalog (native.*) stays out of the language files, and (e) nothing in the interface
+// reads its bridge (`window.ogb`) again.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,9 +13,6 @@ const tracked = (...roots: string[]): string[] =>
 const read = (file: string): string => readFileSync(join(ROOT, file), "utf8");
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js)$/;
 const SELF = "scripts/testing/no-desktop-ratchet.test.ts";
-
-/** The readers of the bridge that passo 7 still has to retire; the number only goes down. */
-const BRIDGE_READERS = { occurrences: 0, files: 0 };
 
 describe("the desktop app stays removed", () => {
   it("(a) leaves no electron/ folder, build/ folder or packaging file", () => {
@@ -48,19 +45,13 @@ describe("the desktop app stays removed", () => {
     expect(Object.keys(JSON.parse(read("src/locales/en.json")) as object).filter((key) => key.startsWith("native."))).toEqual([]);
   });
 
-  it("(e) reads the desktop bridge in no more places than passo 7 has left to retire", () => {
-    const files = tracked("src").filter((file) => /\.(?:ts|tsx)$/.test(file) && !/\.d\.ts$|\.test\.|\.e2e\./.test(file));
-    // Counts every `\bogb\b` outside previews and outside line comments and /** */ blocks (not only the literal `window.ogb`).
-    const code = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  it("(e) reads no desktop bridge in the interface", () => {
     // src/lib/friendly-activity.ts names an MCP server "ogb": a tool name the bots see, not the bridge, and renaming it could change that name.
     const NOT_THE_BRIDGE = new Set(["src/lib/friendly-activity.ts"]);
-    const per = files.filter((file) => !file.endsWith("-preview.tsx") && !NOT_THE_BRIDGE.has(file))
-      .map((file) => [file, (code(file).match(/\bogb\b/g) ?? []).length] as const).filter(([, n]) => n > 0);
-    const occurrences = per.reduce((sum, [, n]) => sum + n, 0);
-    expect({ occurrences: Math.min(occurrences, BRIDGE_READERS.occurrences), files: Math.min(per.length, BRIDGE_READERS.files) })
-      .toEqual({ occurrences, files: per.length });
-    if (occurrences < BRIDGE_READERS.occurrences || per.length < BRIDGE_READERS.files) {
-      throw new Error(`lower BRIDGE_READERS to ${JSON.stringify({ occurrences, files: per.length })}`);
-    }
+    // Every `\bogb\b` outside line comments and /** */ blocks (not only the literal `window.ogb`), declarations and previews included.
+    const code = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    expect(tracked("src")
+      .filter((file) => /\.(?:ts|tsx)$/.test(file) && !/\.test\.|\.e2e\./.test(file) && !NOT_THE_BRIDGE.has(file))
+      .filter((file) => /\bogb\b/.test(code(file)))).toEqual([]);
   });
 });

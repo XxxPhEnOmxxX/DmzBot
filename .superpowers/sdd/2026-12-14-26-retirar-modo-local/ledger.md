@@ -3770,3 +3770,14 @@ Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador
 - **Pin em `vm`/`local`:** `effectivePlace` e `personPin` (`src/lib/place.ts`) leem como `browser`, com o navegador ligado ou não, como `server/surface.ts`. Sem texto novo; o dado salvo fica.
 - **Comparação com o lugar do bot:** `PlaceMark` e a nota do pin no Simples comparam o pin com `pinnedPlace(bot.computer)`; sem isso, bot e conversa salvos em `vm` apareciam como lugares diferentes.
 - **Gates:** typecheck, lint, i18n e prévias 42/0; 3 174 testes dependentes de `place.ts` e as catracas passam; falham só os 3 casos já anotados da main na VM.
+
+## 7-C1d fim (20/12; branch `dev/2026-12-14-26-p7c1d-fim`, empilhada na `p7c1b5` `34c52c08ca`, sem push)
+
+- **Testes antes do código.** O dublê do ouvinte das chamadas deixa de morar em `window.ogb`. As asserções vazias de `ConnectorCard.refusal` e `GrokBuildSignIn.interaction` viraram espião de `window.open`; conferidas em vermelho com quebra temporária (abrir o link na recusa 409; abrir a página no Grok Build), depois revertida. Os mocks que só simulavam a ponte saíram (casos só de desktop apagados: `PublishedPageCard`, `use-presence`). 70 arquivos tocados verdes no código antigo, salvo os 2 casos de `SettingsModal.keys.dom` (falha conhecida na VM).
+- **Saiu:** `onOpenWindow` (`LocalAppCard`, `LocalAppView`), `SeenRecord.desktop`, `RememberOptions.desktop`, `IPC_KEY_REJECTED`, os tipos de pasta de skill em `shared/skill-import.ts`, `src/types/ogb.d.ts` e `src/types/desktop-bridge.d.ts` (exclusão aprovada). O botão "Save folder" fica.
+- **Tipos em uso** em `src/types/app.ts`: `__APP_VERSION__` e `DesktopCapabilities` (globais, sem mudar consumidor), `ServerInstall`, `CloudColor`, `CloudSwatch`, `PlaceReach` (este não constava do desenho). `LocalComputerAutoWarning` e quem o lê não foram tocados.
+- **Catraca (e):** proibição total em `src` sem testes, com `.d.ts` e prévias; exceção `friendly-activity.ts` (nome de servidor MCP). Conferida em vermelho com um `window.ogb` temporário num tipo.
+- **Receita** `docs/verification/onboarding.md`: o dublê `window.ogb.organization` deixa de ser receita.
+- **Chave sem leitor** (para o 7-C4): `localApps.card.openWindow`.
+- **Fora, visto:** `PersonRecord.desktopSeen` (`announcement-history.ts`) também é sempre vazio; `ctx.desktop` e `scripts/testing/{threads,call-bar}-preview` ficam como estavam.
+- **Provas:** `pnpm typecheck` 0 (web, servidor, phone-protocol), `oxlint src shared scripts/testing` limpo, `i18n:check` ok, catracas e testes dos arquivos tocados (37 arquivos, 215 casos) verdes.

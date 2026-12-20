@@ -84,14 +84,14 @@ paired session with the server's onboarding record reset got no welcome flow.
 That run also showed the member note, which review then limited to hosted
 workspaces (the fixture is not hosted). The hosted-only rule is covered by the
 tests above, not by a rerun. In that run, "Got it" made no `/api/config`
-write, and the note stayed away after a reload. Connect an AI was mounted from the Vite preview with a fake
-`window.ogb.organization` injected before mount; it showed the row signed out,
-then connecting with the code, then connected. `begin` ran once, with the
-default Admin. Screenshots are in `.dmz-scratch/verify-evidence/onboarding/`.
+write, and the note stayed away after a reload. In a run from before the desktop app
+was removed, Connect an AI was mounted from the Vite preview with a stand-in
+for the desktop's organization bridge; it showed the row signed out, then
+connecting with the code, then connected. `begin` ran once, with the default
+Admin. That bridge no longer exists, so that run is not a recipe to repeat.
+Screenshots are in `.dmz-scratch/verify-evidence/onboarding/`.
 
-Not covered here: the real Electron preload bridge and a real Admin enrolment
-(not rerun for this
-change), and a real hosted tenant's browser. The hosted beat set was rendered
+Not covered here: a real Admin enrolment (not rerun for this change), and a real hosted tenant's browser. The hosted beat set was rendered
 from a temporary preview entry, not reached through a hosted sign-in. The
 organization row now sits under Other ways on the first screen; its states are
 covered by the tests in the table.
