@@ -3745,3 +3745,11 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 `Sidebar.tsx` deixa de abrir o aviso do Auto neste computador ao atualizar as permissões de uma conversa: só despacha `refreshTaskPermissions`. Saem `permissionRefresh`, o import e o uso de `LocalComputerAutoWarning`; o componente e os campos de tipo ficam para a exec-passo-7. **Ordem:** `server/routes/tasks.ts:324` ainda exige `acknowledgeLocalAuto` quando o bot está salvo em `local` e a cópia é para Auto; até o `retiredPlace` do servidor entrar, esse caso responde 400.
 
 - 7-C2c, servidor (20/12): saem `GET/DELETE /api/auth/sessions`, `list`/`removeDevice`/`PublicSession` e o argumento de sessões dos assentos (que somava zero pessoas); o `scripts/verify-websocket-feed.ts`, quebrado em modo servidor, sai e a receita aponta para `event-socket.e2e.test.ts`. Sem a rota: quem não entrou segue com 401; quem entrou recebe 403 `route_undeclared`. `/api/seats` fica sem consumidor na interface (relatório final). **Só entra depois do #191**: até o cliente sair da main, `route-permission-ratchet` reprova.
+
+## (d): o interruptor "manter a área de trabalho ativa" não tinha efeito na web (20/12)
+
+Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador de ociosidade da VM local. O servidor perdeu a VM local no commit `7bf9e5ba97` (ancestral desta branch), que apagou o campo do esquema em `server/local-vm-settings.ts`. Prova: `git grep keepDesktopRunning -- server shared` não devolve nada; o único resto é o tipo em `packages/phone-protocol/src/wire.ts`.
+
+## Falhas da main na VM, para o relatório (20/12)
+
+`src/components/HtmlFilePreview.dom.test.ts` (prévia de PDF, 1 caso) e `src/components/SettingsModal.keys.dom.test.ts` (busca que leva à linha, 2 casos) falham 3 de 3 vezes na VM, também na ponta do #189 (`6fcfdbe399`). Não vêm da etapa (d).
