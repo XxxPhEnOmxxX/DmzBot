@@ -1556,31 +1556,21 @@ describe("the drill-in pages", () => {
     expect(ofType(settingsPage(makeBot()), PackageProvenance)?.props.bot).toMatchObject({ id: "scout" });
   });
 
-  it("keeps the bot's own private folder, or a folder chosen with the native picker, saved through the bot route", async () => {
-    const pickFolder = vi.fn(() => Promise.resolve("/Users/oscar/Projects/site"));
-    (window as unknown as { ogb: unknown }).ogb = { pickFolder };
+  it("keeps the bot's own private folder, or a typed one, saved through the bot route", () => {
     const rendered = body("folder");
     expect(find(rendered, "data-panel-choice", "private").props.checked).toBe(true);
     expect(find(rendered, "data-panel-choice", "pick").props.checked).toBe(false);
-    expect(has(rendered, "data-panel-action", "pick-folder")).toBe(false);
     expect(rendered.html).not.toContain("Changed in this chat");
-    click(find(rendered, "data-panel-choice", "pick"));
-    await Promise.resolve();
-    expect(pickFolder).toHaveBeenCalledWith(undefined);
-    await Promise.resolve();
-    expect(fixture.api).toHaveBeenCalledWith("/api/bots/scout", { method: "PATCH", body: JSON.stringify({ cwd: "/Users/oscar/Projects/site" }) });
 
     fresh();
     const chosen = body("folder", makeBot({ cwd: "/Users/oscar/Projects/site" }));
     expect(find(chosen, "data-panel-choice", "pick").props.checked).toBe(true);
     expect(chosen.html).toContain("/Users/oscar/Projects/site");
-    click(find(chosen, "data-panel-action", "pick-folder"));
-    expect(pickFolder).toHaveBeenLastCalledWith("/Users/oscar/Projects/site");
     click(find(chosen, "data-panel-choice", "private"));
     expect(fixture.api).toHaveBeenLastCalledWith("/api/bots/scout", { method: "PATCH", body: JSON.stringify({ cwd: null }) });
   });
 
-  it("takes a typed path where there is no native picker", () => {
+  it("takes a typed path", () => {
     const rendered = body("folder");
     click(find(rendered, "data-panel-choice", "pick"));
     const typed = body("folder");

@@ -13,7 +13,6 @@ const fixture = vi.hoisted(() => ({
   servers: null as null | Array<{ name: string; enabled: boolean }>,
   config: null as unknown,
   instances: [] as unknown[],
-  capabilities: { host: { homeDir: undefined } as { homeDir: undefined; platform?: string }, localComputer: { available: false, reasonCode: "unsupported" } },
   apps: { phase: "loading", apps: [], connectedSlugs: [] } as import("./useBotApps").BotApps,
 }));
 vi.mock("@/state/store-select", async (importOriginal) => (await import("@/testing/plain-store-select")).plainStoreSelect(await importOriginal()));
@@ -33,14 +32,8 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
 
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "local" }), currentIdentity: () => ({ status: "local" }) }));
 
-// DesktopCapabilities reads window.ogb at module scope, and this suite runs in the node environment.
-vi.mock("../DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: fixture.capabilities }),
-}));
-
 const { AccessSection } = await import("./AccessSection");
 
-// WorkingFolder reads window.ogb?.pickFolder at render time, so window is stubbed per test.
 beforeEach(() => {
   vi.stubGlobal("window", {});
   fixture.dispatch.mockReset();
@@ -49,8 +42,6 @@ beforeEach(() => {
   fixture.servers = null;
   fixture.config = null;
   fixture.instances = [];
-  fixture.capabilities.host = { homeDir: undefined };
-  fixture.capabilities.localComputer = { available: false, reasonCode: "unsupported" };
   fixture.apps = { phase: "loading", apps: [], connectedSlugs: [] };
 });
 afterEach(() => vi.unstubAllGlobals());

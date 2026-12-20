@@ -1,26 +1,4 @@
-import { t } from "@/lib/i18n";
-import type { Bot, InstanceInfo } from "@/state/store";
-
-export function instanceSupportsLocalComputer(
-  instances: InstanceInfo[],
-  bot: Pick<Bot, "modelSelection" | "approvalMode">,
-): boolean {
-  const capabilities = instances.find(
-    (instance) => instance.instanceId === bot.modelSelection.instanceId,
-  )?.capabilities;
-  const local = capabilities?.localComputerMcp;
-  if (local !== undefined) return local === true || (local === "full-access" && bot.approvalMode === "full");
-  return capabilities?.computerMcp === true;
-}
-
-// A server has no computer of the person's own to offer; AccessSection still asks, until its own cleanup.
-export function localComputerSelectable(_input: { capabilities: DesktopCapabilities; providerSupportsLocal: boolean }): boolean {
-  return false;
-}
-
-export function localComputerDisabledReason({ providerSupportsLocal }: { capabilities: DesktopCapabilities; providerSupportsLocal: boolean }): string | null {
-  return providerSupportsLocal ? null : t("computer.problem.localAiCannot");
-}
+import type { Bot } from "@/state/store";
 
 export type BoatPanelAction =
   | "cloud-new"

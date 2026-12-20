@@ -16,16 +16,15 @@ const WORKS_ON_CHOICES = [
   ["off", "vm.dest.off", "computer.dest.offDesc", Power],
 ] as const satisfies ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, LucideIcon]>;
 
-// AccessSection still hands these the window's capabilities, which change nothing on a page a server serves.
-export function worksOnChoices(_capabilities?: DesktopCapabilities): ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, LucideIcon]> {
+export function worksOnChoices(): ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, LucideIcon]> {
   return WORKS_ON_CHOICES;
 }
 
-export function worksOnHintKey(config: Pick<ConfigStatus, "cloudHome"> | null | undefined, _capabilities?: DesktopCapabilities): LocaleKey {
+export function worksOnHintKey(config: Pick<ConfigStatus, "cloudHome"> | null | undefined): LocaleKey {
   return config?.cloudHome ? "computer.worksOnHintCloudHome" : "computer.worksOnHint";
 }
 
-export function worksOnSelected(mode: WorksOnMode, computer: Bot["computer"], _capabilities?: DesktopCapabilities): boolean {
+export function worksOnSelected(mode: WorksOnMode, computer: Bot["computer"]): boolean {
   return mode === null ? !computer : computer === mode;
 }
 
