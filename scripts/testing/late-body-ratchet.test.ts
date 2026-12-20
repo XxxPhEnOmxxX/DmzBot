@@ -18,7 +18,6 @@ const EXEMPT: Record<string, string> = {
   "server/routes/caches.ts": "a swallowed refusal leaves dryRun, which removes nothing",
   "server/routes/github-sign-in.ts": "a swallowed refusal answers 400",
   "server/routes/network-connectors.ts": "the connector's own requests, answered before the gate",
-  "server/routes/perf-diagnostics.ts": "a swallowed refusal notes nothing",
   "server/routes/update-check.ts": "a swallowed refusal answers 400",
   "server/routes/usage-caps.ts": "a swallowed refusal answers 400",
   "server/webhook-ingress.ts": "a webhook's own secret, no session",
