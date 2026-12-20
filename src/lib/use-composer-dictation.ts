@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
-import { withOpenSettings } from "@/components/OpenSystemSettings";
 import { useStoreSelector } from "@/state/store-select";
 import { useOnCall } from "./call";
 import { t } from "./i18n";
@@ -68,8 +67,7 @@ export function useComposerDictation({ draftId, text, onText }: {
       if (code === 2) {
         setSpeechError(t("composer.dictation.macOnly"));
       } else if (code === 1) {
-        // A refused permission comes with a way to the pane that grants it.
-        setSpeechError(message ?? (reason === "speech-not-authorized" ? withOpenSettings(t("composer.dictation.permission"), "speech")
+        setSpeechError(message ?? (reason === "speech-not-authorized" ? t("composer.dictation.permission")
           : t(reason === "dictation-disabled" ? "composer.dictation.disabled"
             : reason === "speech-language-missing" ? "composer.dictation.languageMissing" : "composer.dictation.failed")));
       }

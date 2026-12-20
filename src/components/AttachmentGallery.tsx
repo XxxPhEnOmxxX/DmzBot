@@ -18,7 +18,6 @@ import {
   type MessageAttachmentContext,
   type PreviewImage,
 } from "./AttachmentPreview";
-import { useRevealOriginalMenu } from "./RevealOriginalMenu";
 import { WhatChangedButton } from "./WhatChangedButton";
 import { useEditSources } from "@/lib/use-edit-sources";
 import { claimVideo, ensureVideo, hostVideo, lastStill, openingVideo, requestPlay, shownIn, useVideoEntry, videoEntry } from "./media-pane/media-element";
@@ -87,7 +86,6 @@ export function isAudioAttachment(path: string): boolean {
 type MessageAttachmentEntry = { path: string; kind?: string; name?: string; source?: string };
 /** A bot's attach-file copy path -> the original it was copied from, for the desktop app's Show in Finder / folder. */
 export type AttachmentOriginals = Readonly<Record<string, string>>;
-const originalOf = (originals: AttachmentOriginals | undefined, path: string) => originals && Object.hasOwn(originals, path) ? originals[path] : undefined;
 const NO_GENERATED_ATTACHMENTS: readonly MessageAttachmentEntry[] = [];
 
 export function splitMessageAttachments(attachments: readonly MessageAttachmentEntry[] = NO_GENERATED_ATTACHMENTS): { images: string[]; files: GalleryFile[]; originals: AttachmentOriginals } {
@@ -531,14 +529,14 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
   );
 }
 
-type GalleryItem = { key: string; source?: string } & (
+type GalleryItem = { key: string } & (
   | { kind: "image"; image: PreviewImage }
   | { kind: "video" | "audio" | "file"; file: GalleryFile }
 );
 
 const BENEATH_LIMIT = 6;
 
-export function AttachmentGallery({ images = [], files = [], originals, message, wholePictures, eager = false, beneath = false, className }: {
+export function AttachmentGallery({ images = [], files = [], message, wholePictures, eager = false, beneath = false, className }: {
   images?: Array<string | TranscriptImageAttachment>;
   files?: GalleryFile[];
   originals?: AttachmentOriginals;
@@ -562,21 +560,18 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
       const image = typeof reference === "string" || reference.private
         ? previewImage(path, typeof reference === "string" ? undefined : reference.name)
         : null;
-      const source = originalOf(originals, path);
-      if (image) result.push({ key, source, kind: "image", image });
-      else result.push({ key, source, kind: "file", file: typeof reference === "string" ? { path, name: attachmentBasename(path) } : reference });
+      if (image) result.push({ key, kind: "image", image });
+      else result.push({ key, kind: "file", file: typeof reference === "string" ? { path, name: attachmentBasename(path) } : reference });
     }
     for (const file of files) {
       const key = fileIdentity(file.path);
       if (seen.has(key)) continue;
       seen.add(key);
       const trusted = Boolean(message && (file.private || file.linked));
-      const source = originalOf(originals, file.path) ?? (message && file.linked ? key : undefined);
-      result.push({ key, source, kind: trusted && isVideoAttachment(file.path) ? "video" : trusted && isAudioAttachment(file.path) ? "audio" : "file", file });
+      result.push({ key, kind: trusted && isVideoAttachment(file.path) ? "video" : trusted && isAudioAttachment(file.path) ? "audio" : "file", file });
     }
     return result;
-  }, [images, files, originals, message]);
-  const reveal = useRevealOriginalMenu();
+  }, [images, files, message]);
   const edits = useEditSources(message, files);
   const besideChat = useMediaBesideChat();
   const transcriptQueue = useTranscriptImageQueue();
@@ -619,7 +614,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
         {thumbs.length > 0 && (
           <div className="flex max-w-full flex-wrap gap-2">
             {thumbs.map((item) => item.kind === "image" && (
-              <div key={item.key} className="min-w-0" title={item.image.name} {...reveal.targetProps(item.source)}>
+              <div key={item.key} className="min-w-0" title={item.image.name}>
                 <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={(opener, full) => openImage(item.image, item.key, opener, full)} fullButton className="h-24 w-auto max-w-48 rounded-2xl border-0" />
               </div>
             ))}
@@ -628,15 +623,15 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
         {videos.length > 0 && message && (
           <div className={cn("grid w-[min(34rem,70vw)] max-w-full gap-2", videos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {videos.map((item) => item.kind === "video" && (
-              <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>
+              <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents"><VideoAttachment file={item.file} message={message} /></span>
             ))}
           </div>
         )}
         {(rest.length > 0 || items.length > limit) && (
           <div className="flex max-w-full flex-wrap items-start gap-1.5">
             {rest.map((item) => item.kind === "audio" && message
-              ? <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><AudioAttachment file={item.file} message={message} /></span>
-              : item.kind === "file" && <span key={item.key} className="contents" {...reveal.targetProps(item.source)}><AttachedFileChip file={item.file} linked={item.file.linked} message={message} compact />{message && edits.has(item.file.path) && <WhatChangedButton path={item.file.path} name={item.file.name} message={message} source={edits.get(item.file.path)!} compact />}</span>)}
+              ? <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents"><AudioAttachment file={item.file} message={message} /></span>
+              : item.kind === "file" && <span key={item.key} className="contents"><AttachedFileChip file={item.file} linked={item.file.linked} message={message} compact />{message && edits.has(item.file.path) && <WhatChangedButton path={item.file.path} name={item.file.name} message={message} source={edits.get(item.file.path)!} compact />}</span>)}
             {items.length > limit && (
               <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="inline-flex h-7 items-center rounded-full px-2.5 text-[13px] leading-none text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
                 {expanded ? t("attach.showLess") : t("attach.moreCount", { count: items.length - limit })}
@@ -644,7 +639,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
             )}
           </div>
         )}
-        {dialog}{reveal.menu}
+        {dialog}
       </section>
     );
   }
@@ -654,19 +649,19 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
       {media.length > 0 && (
         <div className={cn("grid gap-2", media.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
           {media.map((item) => item.kind === "image" ? (
-            <div key={item.key} className="min-w-0" title={item.image.name} {...reveal.targetProps(item.source)}>
+            <div key={item.key} className="min-w-0" title={item.image.name}>
               <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={(opener, full) => openImage(item.image, item.key, opener, full)} fullButton {...(item.image.name && wholePictures?.has(item.image.name) ? { whole: true, className: "max-h-[min(var(--image-h,18rem),18rem)] max-w-[var(--image-w,100%)] rounded-2xl border-0 bg-transparent" } : { className: "max-h-72 rounded-2xl border-0 bg-transparent" })} />
             </div>
           ) : item.kind === "video" && message ? (
-            <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>
+            <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents"><VideoAttachment file={item.file} message={message} /></span>
           ) : null)}
         </div>
       )}
       {documents.length > 0 && (
         <div className="flex flex-col items-start gap-1.5">
           {documents.map((item) => item.kind === "audio" && message
-            ? <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><AudioAttachment file={item.file} message={message} /></span>
-            : item.kind === "file" && <span key={item.key} className={message && edits.has(item.file.path) ? "flex max-w-full items-center gap-1" : "contents"} {...reveal.targetProps(item.source)}><AttachedFileChip file={item.file} linked={item.file.linked} message={message} className="max-w-none rounded-xl border-hairline/25 bg-transparent" />{message && edits.has(item.file.path) && <WhatChangedButton path={item.file.path} name={item.file.name} message={message} source={edits.get(item.file.path)!} />}</span>)}
+            ? <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents"><AudioAttachment file={item.file} message={message} /></span>
+            : item.kind === "file" && <span key={item.key} className={message && edits.has(item.file.path) ? "flex max-w-full items-center gap-1" : "contents"}><AttachedFileChip file={item.file} linked={item.file.linked} message={message} className="max-w-none rounded-xl border-hairline/25 bg-transparent" />{message && edits.has(item.file.path) && <WhatChangedButton path={item.file.path} name={item.file.name} message={message} source={edits.get(item.file.path)!} />}</span>)}
         </div>
       )}
       {items.length > limit && (
@@ -675,7 +670,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
           {expanded ? t("attach.showLess") : t("attach.showMore", { count: items.length - limit })}
         </button>
       )}
-      {dialog}{reveal.menu}
+      {dialog}
     </section>
   );
 }
