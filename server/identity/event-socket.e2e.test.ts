@@ -45,6 +45,21 @@ describe("the event socket", () => {
       await ended;
     } finally { ws.terminate(); }
   }, 30_000);
+
+  it("is closed by the server when the person's session ends, and a refused reconnect gets no frame", async () => {
+    const owner = server.ownerCookie();
+    const cookie = server.cookieFor([]);
+    const { id } = (await server.answer("GET", "/api/identity/me", cookie)).body.person as { id: string };
+    const feed = server.stream(cookie);
+    await feed.waitFor((event) => event.event === "hello");
+    const ended = await server.answer("POST", `/api/identity/people/${id}/sign-out`, owner);
+    expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+    await feed.closed();
+    expect(await refusedFeed({ cookie }, ORIGIN)).toBe(401);
+    const again = server.stream(cookie);
+    await again.closed();
+    expect(again.events).toEqual([]);
+  }, 60_000);
 });
 
 describe("the config a person is sent", () => {
