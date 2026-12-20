@@ -167,14 +167,6 @@ describe("saved apps on the apps page", () => {
     expect(menuItem("Remove")).toBeDefined();
   });
 
-  it("opens an app in its own window on the desktop", async () => {
-    const openWindow = vi.fn(async () => true);
-    vi.stubGlobal("ogb", { localApps: { openWindow, openChat: vi.fn() } });
-    await show();
-    act(() => button(card(BOARD.id), "Open in its own window").click());
-    expect(openWindow).toHaveBeenCalledWith(BOARD.id);
-  });
-
   it("renames in place, Esc keeping the old name", async () => {
     await show();
     act(() => button(card(BOARD.id), "More for Sales board").click());
