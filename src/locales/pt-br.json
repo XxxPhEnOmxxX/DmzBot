@@ -4365,7 +4365,6 @@
   "routines.runsOn.local": "{app}",
   "routines.runsOn.localHint": "Inicia enquanto o {app} estiver no ar.",
   "routines.runsOn.botCloud": "O desktop na nuvem do bot",
-  "routines.runsOn.botVm": "O desktop privado do bot",
   "routines.runsOn.browser": "O navegador integrado",
   "routines.runsOn.keptHint": "Definido para esta rotina: uma execução que inicia uma conversa nova o usa; uma que continua uma conversa mantém o computador dessa conversa. Mude em Editar.",
   "routines.computer.label": "Computador",

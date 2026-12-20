@@ -3784,6 +3784,7 @@ Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador
 - **`desktopSeen` e `RecordWriter.desktop` (aceitos à parte):** dois restos da ponte nos anúncios, sempre vazios na web (a fonte saiu em `889717064c`). Testes antes, pelo caminho vivo (`record.hintsSeen` não acende o ponto; abrir grava por `saved`). Saiu o dublê `desktop.seen` do caso "on a page of one's own" e a asserção dele: só provava a chamada à ponte, que não existe no navegador.
 - **Reempilhada sobre a `p7c1b5` `a35d5d270c` (20/12):** rebase local; o único conflito foi este ledger. Saem as órfãs `permissions.localAuto.title`, `permissions.localAuto.body` e `localApps.card.openWindow` (`en`, `pt-br` e hashes).
 
+
 ## 7-C4, catálogo (20/12, exec-p7c4) — PAUSADA a pedido do usuário
 
 Branch `dev/2026-12-14-26-p7c4`, base origin/main 89adafa047, depois juntada com a origin/main a59c2ea0a7 (#183 entrou). Sem push nem PR.
@@ -3884,3 +3885,10 @@ Provas finais (depois de `c9133bad89`): os sete guardas, `src/locales`, `src/com
 Antes da junção do #193: `src/components` em três partes (7177 casos; 1 falha no `DeviceSignIn`, corrigida; `pdf-viewer.dom.test.ts` não carrega neste worktree, "Denied ID" do Vite para o `pdfjs-dist` atrás do link `node_modules`), `src/state`, `src/identity` e os testes que citavam texto antigo: só o `store.test` falhou, corrigido.
 
 Junção `544a1fdf2f` (origin/main `c333786097`, #192 `retiredPlace`): na recusa do Custom ficou o texto curto; a recusa do "Approve for me" no desktop próprio saiu com a main. Depois dela: recontagem a 0, cT 0, b 0; os sete guardas, `src/locales`, `src/components/settings`, app-settings, rotas e e2e de preferências, `agents-catalog-wire`, `custom-thread-by-chat.e2e`, `src/state`, `src/lib` e `DeviceSignIn`: 5727 verdes e 2 falhas (os dois casos do `SettingsModal.keys.dom.test.ts`), 497 de 499 arquivos; locales válidos (10070); lint limpo; tc 0.
+
+
+## #195: junção com o #194 e CI (20/12)
+
+- **Merge com o #194:** conflito só em `routine-display.test.ts`; fica o texto de servidor do #194 (`DmzBot`) e o lugar mostrado do (d) para `vm`/`local`. `routines.runsOn.botVm` fica órfã (junto de `permissions.localAuto.title` e `.body`, para o fim do 7-C1d).
+- **CI, shard 12/12:** `theme/hooks.test` pedia `data-look="window"`, o cartão da janela emoldurada do desktop que o (d) tirou e que a web nunca aplicava. O gancho saiu de `THEME_HOOKS` e do exemplo do guia (`shared/theme.ts`).
+- **Sobre a `p7c1b5` `30715a1659` (#195, com o #194):** junções locais; conflitos no ledger, em `routine-display.test.ts` (um bot salvo em `vm` responde "DmzBot", como a fonte junta) e nas duas exclusões do #194 (`cloud-extra.ts`, `CompanyModels.test.ts`), com o `CloudSwatch` sem leitor saindo de `app.ts`. Sai também a órfã `routines.runsOn.botVm`.
