@@ -10436,7 +10436,6 @@
   "devices.computers.detail": "Abra os bots deste computador em outro computador conectado à mesma conta do Tailscale. Precisa do Tailscale nos dois.",
   "devices.computers.address": "Endereço",
   "devices.computers.pairLine": "Cria um link que seu outro computador abre. Funciona uma vez.",
-  "chat.settingsCard.elsewhereDevices": "Isso é definido no próprio computador: abra o DmzBot lá, depois Configurações → Dispositivos → Rede privada → Deixar meus outros computadores se conectarem.",
   "together.state.waking": "O My Cloud está sendo ativado…",
   "together.openThere": "Abrir na página do My Cloud",
   "together.inPlace.files": "Para enviar arquivos a um bot do My Cloud, abra-o na página do My Cloud: no menu ⋯ dele na lista.",
