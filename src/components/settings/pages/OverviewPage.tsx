@@ -58,9 +58,9 @@ export function OverviewPage() {
     {place.kind === "server" && !ctx.client && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} />{ctx.can("server.manage") && <BotSandboxRow />}</SettingsRows></SettingsGroup>}
     <SettingsGroup label={t("settings.overview.glance")} block="glance">
       <SettingsRows>
-        {!ctx.client && (ctx.identity !== true || ctx.can("server.manage")) && <SettingsLinkRow title={t("settings.page.devices")} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}
-        {!ctx.client && (ctx.identity !== true || ctx.can("providers.manage")) && <SettingsLinkRow title={t("settings.group.ai")} onClick={() => go("ai", "providers")} data={{ "data-glance": "ai" }}
-          value={ctx.identity === true ? engines > 0 ? t("settings.glance.aiReady", { count: engines }) : t("settings.glance.aiStart") : t("settings.glance.aiAdmin")} />}
+        {!ctx.client && ctx.can("server.manage") && <SettingsLinkRow title={t("settings.page.devices")} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}
+        {!ctx.client && ctx.can("providers.manage") && <SettingsLinkRow title={t("settings.group.ai")} onClick={() => go("ai", "providers")} data={{ "data-glance": "ai" }}
+          value={engines > 0 ? t("settings.glance.aiReady", { count: engines }) : t("settings.glance.aiStart")} />}
         {/* Simple's sidebar footer has Connect apps right beside the avatar, so Simple's Overview leaves the jump out and
             stays one window tall at 900 px even while the grouped note shows. */}
         {ctx.advanced && <SettingsLinkRow title={t("settings.glance.apps")} external value={apps === null ? undefined : apps > 0 ? t("settings.glance.appsConnected", { count: apps }) : t("settings.glance.appsNone")}

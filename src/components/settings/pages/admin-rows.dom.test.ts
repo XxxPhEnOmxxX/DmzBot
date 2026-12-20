@@ -34,7 +34,7 @@ vi.mock("../AdvancedSection", () => ({
 vi.mock("../../ServerUpdateRow", () => ({ ServerUpdateRow: () => null }));
 vi.mock("../../PlacePicture", () => ({ PlacePicture: () => null }));
 vi.mock("../settings-shell", () => ({
-  useSettingsShell: () => ({ ctx: { desktop: false, client: false, advanced: true, identity: true, can: (p: string) => held.permissions.includes(p) }, place: { name: "Acme", kind: "server" }, go: vi.fn() }),
+  useSettingsShell: () => ({ ctx: { desktop: false, client: false, advanced: true, can: (p: string) => held.permissions.includes(p) }, place: { name: "Acme", kind: "server" }, go: vi.fn() }),
 }));
 
 const { BotsPage } = await import("./BotsPage");

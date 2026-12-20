@@ -338,8 +338,6 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   const owner: SettingEntry[] = [
     ownerOnly("cloud.account", "DmzBot Cloud account", "The account this app is signed in with, and its plan.", "account", ["account", "sign in", "sign out", "plan", "billing", "subscription"], () => "managed in Settings"),
     ownerOnly("vault.logins", "Vault and logins", "Saved website logins and secrets bots may use.", "vault", ["vault", "password", "passwords", "login", "logins", "1password"], () => "managed in Settings"),
-    ownerOnly("data.backups", "Backups", "Making a backup (it takes a password), restoring or deleting one, and the daily company backup (it takes a typed confirmation).", "backup-export",
-      ["backup", "backups", "restore", "export", "import", "schedule"], () => "managed in Settings"),
     ownerOnly("appearance.sidebarPicture", "Sidebar picture", "The picture at the top of the sidebar; it is a file the person picks or removes.", "sidebar-picture",
       ["wallpaper", "background", "banner", "sidebar image", "picture"], () => "managed in Settings"),
     ownerOnly("account.organization", "Organization", "Joining or leaving a company's managed DmzBot; it signs in through the company's portal.", "organization",

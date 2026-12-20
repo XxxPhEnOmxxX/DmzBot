@@ -24,10 +24,6 @@ function forPlace(place: string): ReactNode {
   return <>{before && <span className="text-ink-secondary">{before}</span>}<span className="text-ink">{place}</span>{after && <span className="text-ink-secondary">{after}</span>}</>;
 }
 
-function everyPlace(ctx: SettingsContext): ReactNode {
-  return ctx.places && ctx.desktop ? <span className="text-ink-secondary"> · {t("settings.scope.everyPlace")}</span> : null;
-}
-
 export function overviewStatus(place: SettingsPlace): string {
   if (place.kind === "computer") return `${versionLine(desktopAppVersion())} · ${t("settings.overview.updatesWithApp")}`;
   return `${place.kind === "server" ? t("settings.place.running") : t("settings.place.alwaysOn")} · ${versionLine()}`;
@@ -45,9 +41,9 @@ export function ScopeLine({ page, ctx, place }: { page: SettingsPage; ctx: Setti
   const badge = page.owner === "place" ? <PlaceBadge place={place} size={14} /> : page.owner === "account" ? <YouAvatar size={14} /> : <AppIcon size={14} />;
   const text = page.owner === "place" ? forPlace(place.name)
     : page.owner === "account"
-      ? ctx.desktop && ctx.identity !== true ? <><span className="text-ink">{t("settings.scope.account", { app: productName() })}</span>{everyPlace(ctx)}</> : <span className="text-ink-secondary">{t("settings.scope.browserAccount", { place: place.name })}</span>
+      ? <span className="text-ink-secondary">{t("settings.scope.browserAccount", { place: place.name })}</span>
       // This app's settings are still kept per place's page until they follow the device (S1), so its line makes no
-      // "same on every place" promise yet; Your account's does, because the account is one.
+      // "same on every place" promise yet.
       : ctx.desktop ? <span className="text-ink">{t("settings.scope.app", { app: productName() })}</span> : <span className="text-ink-secondary">{t("settings.scope.browser")}</span>;
   return (
     <div data-settings-scope="" className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px]">

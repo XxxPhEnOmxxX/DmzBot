@@ -143,7 +143,7 @@ describe("Settings sends the old phone address to Devices", () => {
 
 describe("what is left of the page", () => {
   it("offers no private network, tabs, sharing or pairing, and asks no route that is off", async () => {
-    await render({ here: true, advanced: true, identity: true, can: () => true });
+    await render({ here: true, advanced: true, can: () => true });
     expect($("[data-private-network], [data-devices-tab], [data-share-open], [data-add-device], [data-phone-pairing-action], [data-computer-name], [data-settings-block=reach], [data-settings-block=access]")).toBeNull();
     expect($("[data-device-row='place:box']")).toBeNull();
     expect(requests.filter((request) => /\/api\/(phones|shared-computers|auth\/pairing|share)/.test(request))).toEqual([]);
@@ -151,7 +151,7 @@ describe("what is left of the page", () => {
 
   it("is the list with this place first, then the groups that have devices, and no tabs", async () => {
     config = { ...config, vps: gpu };
-    await render({ identity: true, can: () => true });
+    await render({ can: () => true });
     expect([...document.querySelectorAll("section[data-settings-block]")].map((section) => section.getAttribute("data-settings-block"))).toEqual(["here", "group-servers"]);
   });
 });

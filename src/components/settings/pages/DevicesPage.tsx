@@ -22,8 +22,6 @@ type DevicesView = "list" | "map";
 export function DevicesPage() {
   const { ctx, place, go, anchor } = useSettingsShell();
   const config = useStoreSelector((state) => state.config);
-  // A server in server mode has no lent computers or Cloud phones: the page offers none and asks none of them.
-  const server = ctx.identity === true;
   const { devices, loaded, refresh } = useDevices({ client: ctx.client, name: place.name, kind: place.kind });
   const [view, setView] = useState<DevicesView>(() => (anchor === "map" ? "map" : "list"));
   const [open, setOpen] = useState<string | null>(null);
@@ -149,7 +147,7 @@ export function DevicesPage() {
     ) : (
       <>
         <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled />
-        {groups.filter((entry) => !server || entry.devices.length > 0 || notice?.group === entry.group).map((entry) => (
+        {groups.filter((entry) => entry.devices.length > 0 || notice?.group === entry.group).map((entry) => (
           <GroupSection key={entry.group} group={entry.group} devices={entry.devices} opened={opened} onAction={onAction} now={now} notice={notice?.group === entry.group ? noticeLine : undefined} />
         ))}
         <OfficeNetworkSection team={Boolean(config?.team)} />
