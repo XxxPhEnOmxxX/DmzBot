@@ -39,11 +39,11 @@ describe("Codex device sign-in UI", () => {
     expect(unavailableFlow(new ApiError("This sign-in is no longer available in this browser. Start a new sign-in.", 404)))
       .toEqual({ phase: "failed", flowId: null, authorizationUrl: null, expiresAt: null, reason: "interrupted", message: "This sign-in was interrupted. Start again." });
     expect(unavailableFlow(new ApiError("gone", 410), true).message).toBe("This sign-in was interrupted. Start again.");
-    expect(unavailableFlow(new ApiError("Your session ended.", 401)).message).toContain("still paired with Full access");
+    expect(unavailableFlow(new ApiError("Your session ended.", 401)).message).toContain("still signed in to DmzBot");
     expect(render(unavailableFlow(new ApiError("gone", 404)))).toContain("This sign-in was interrupted. Start again.");
     expect(unavailableFlow(new ApiError("Cut short.", 404, { reason: "interrupted" })).reason).toBe("interrupted");
     // A reason other than interrupted is not read as one, whatever the status.
-    expect(unavailableFlow(new ApiError("Gone.", 404, { reason: "expired" })).message).toContain("still paired with Full access");
+    expect(unavailableFlow(new ApiError("Gone.", 404, { reason: "expired" })).message).toContain("still signed in to DmzBot");
   });
 
   it("words a status the server ended as interrupted (a code, no message) in the person's language", () => {
