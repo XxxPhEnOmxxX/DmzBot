@@ -1,0 +1,43 @@
+// A bot saved on the Local VM or This computer, places no server has, is given exactly the turn of a bot set to the
+// built-in browser when that is on, and of an Off bot when it is off: prompt, preview, tools and note.
+import { rmSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+
+import { api, fakeClaudeDump, readJsonFileWhenReady, useIndexServer } from "./testing/index-fixture.ts";
+
+useIndexServer();
+afterAll(async () => { await api("PATCH", "/api/config", { features: { browser: false } }).catch(() => undefined); });
+
+type Dump = { systemPrompt: unknown; mcpConfig: { mcpServers: Record<string, { env?: Record<string, string> }> } };
+
+/** What one turn was given, with the values every turn has its own of taken out. */
+async function turnOf(botId: string, computer: string) {
+  expect((await api("PATCH", `/api/bots/${botId}`, { computer })).status, `save ${computer}`).toBe(200);
+  const task = (await api("POST", `/api/bots/${botId}/tasks`)).body.task as { threadId: string };
+  rmSync(fakeClaudeDump, { force: true });
+  expect((await api("POST", `/api/bots/${botId}/messages`, { text: "Open the site and tell me its title.", threadId: task.threadId })).status).toBe(202);
+  const dump = await readJsonFileWhenReady<Dump>(fakeClaudeDump, 15_000);
+  const preview = (await api("GET", `/api/bots/${botId}/system-prompt`)).body.sections as { id: string; text: string }[];
+  await api("POST", `/api/bots/${botId}/interrupt`, { threadId: task.threadId });
+  await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((one: { id: string }) => one.id === botId)?.busy, { timeout: 10_000 }).toBeFalsy();
+  const servers = Object.fromEntries(Object.entries(dump.mcpConfig.mcpServers).map(([name, server]) => [name, Object.fromEntries(
+    Object.entries(server.env ?? {}).filter(([key]) => !/TOKEN|THREAD|SESSION|URL|PORT|DIR|PATH|HOME|GENERATION/.test(key)))]));
+  const own = (value: unknown) => JSON.stringify(value).replaceAll(task.threadId, "<thread>");
+  return { systemPrompt: own(dump.systemPrompt), preview: own(preview.map(({ id, text }) => ({ id, text }))), servers: own(servers) };
+}
+
+describe("a bot saved on a place no server has", () => {
+  it.each([true, false])("gets the turn of its effective place, built-in browser on: %s", async (browserOn) => {
+    expect((await api("PATCH", "/api/config", { features: { browser: browserOn } })).status).toBe(200);
+    const bot = (await api("POST", "/api/bots", { name: browserOn ? "Retired on" : "Retired off" })).body.bot as { id: string };
+    try {
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
+      const effective = await turnOf(bot.id, browserOn ? "browser" : "off");
+      const other = await turnOf(bot.id, browserOn ? "off" : "browser");
+      for (const saved of ["local", "vm"]) expect(await turnOf(bot.id, saved), saved).toEqual(effective);
+      expect(effective).not.toEqual(other);
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+    }
+  }, 120_000);
+});
