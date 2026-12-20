@@ -46,26 +46,14 @@ Start DmzBot, then configure the MCP client to run:
 }
 ```
 
-A server that requires sign-in (every real installation) requires a paired session for tools that create,
-change, send, switch, interrupt, or run anything. Read-only tools work on
-loopback without one. A hosted or shared server with service loopback trust
-([self-hosting](self-hosting.md#using-it-from-a-browser-or-a-script)) needs a
-session for almost every tool, reads included. To authorize an external MCP
-client:
+A server that requires sign-in (every real installation) needs a script token
+for every tool; without one a program can only check the server's health. To
+authorize an external MCP client:
 
-1. In DmzBot, open **Settings → Devices**, choose **Add a phone** and
-   reveal the one-time pairing code (keep the access at everything for tools
-   that change settings).
-2. Exchange it locally (remove spaces from the displayed code):
-
-   ```sh
-   curl -X POST http://127.0.0.1:8799/api/auth/pair \
-     -H 'content-type: application/json' \
-     --data '{"code":"YOUR-CODE","label":"Local MCP client"}'
-   ```
-
-   If the server listens on another port, replace `8799` with that port. Copy the returned `token`; the pairing code is single-use.
-3. Put the token in the MCP configuration. While the server runs it records the
+1. In the web app open **Settings → Your account → Script tokens** (Advanced
+   mode on) and make a token; you confirm your password or a code first. It is
+   shown once.
+2. Put it in the MCP configuration. While the server runs it records the
    port it bound in `listen-url.json` in its data folder, so `dmzbot mcp`
    follows a port that moves without probing. If the data folder is not the
    default, also set `DMZ_DATA_DIR` to it, or pin the port with
@@ -77,9 +65,8 @@ client:
    }
    ```
 
-The paired client appears under **Settings → Devices** and can be
-revoked there (or with `dmzbot devices revoke ID` once you signed the
-terminal in with `dmzbot login`). Do not share the token or commit it to a repository.
+The token appears on the same screen with its end date and last use, and you
+revoke it there. Do not share the token or commit it to a repository.
 
 ## Connection discovery
 

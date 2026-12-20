@@ -12,10 +12,11 @@ You'll get a response as soon as possible, normally within a few days.
 
 ## Scope notes for researchers
 
-- The harness server binds **127.0.0.1 only**. Packaged builds allow anonymous loopback reads, but
-  public mutations require a paired session (the desktop app was retired by change 2026-12-14-26, step 6);
-  built-in agent integrations use narrower per-turn capabilities. Anything that makes it reachable
-  from off-machine without a paired session, lets one bot reuse another turn's capability, or lets
+- The server binds **127.0.0.1 only**, behind the owner's HTTPS proxy. Anonymous callers get only
+  the public routes (health, brand, the sign-in pages); every other request needs a signed-in
+  person's session or a script token, and loopback gives no trust. Built-in agent integrations use
+  narrower per-turn capabilities. Anything that makes it reachable from off-machine without a
+  session, lets one bot reuse another turn's capability, or lets
   a local *unprivileged other user* drive it is a vulnerability. A session-less caller on
   loopback — which includes every bot's shell — is a stranger to every route that asks for a person
   (`server/identity/route-gate.ts`); reaching an admin route or approving a card that way is a
