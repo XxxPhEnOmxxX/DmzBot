@@ -23,7 +23,7 @@ import { t } from "@/lib/i18n";
 import { serverErrorText } from "@/lib/server-error";
 import { FilePreviewButton } from "./FilePreviewButton";
 import { chipNameAction, SaveIconButton, useHtmlPreview } from "./HtmlFilePreview";
-import { ImageLoading } from "./ImageLoading"; import { OutsideWorkspaceFile } from "./OutsideWorkspacePreview"; import { openLinkedFolder } from "./RevealOriginalMenu"; import { isPlaceId } from "../../shared/place-ids"; import { serverFetch } from "@/lib/relay-server";
+import { ImageLoading } from "./ImageLoading"; import { OutsideWorkspaceFile } from "./OutsideWorkspacePreview"; import { serverFetch } from "@/lib/relay-server";
 import { lazyScreen } from "./lazy-screens";
 import { useMediaBesideChat } from "./media-pane/open-media";
 import { resolvePreviewQueue, useTranscriptImageQueue } from "./image-preview-queue-context";
@@ -321,7 +321,7 @@ export function useLocalFileSave(filePath: string, name?: string, message?: Mess
         const listing = await response.json() as MessageFolderListing;
         if (!mounted.current || controller.signal.aborted) return;
         setState("idle");
-        if (!(!isPlaceId(message.threadId) && await openLinkedFolder(filePath)) && !controller.signal.aborted) setFolder(listing); // Security: only a path this message's route just authorized reaches the desktop bridge.
+        if (!controller.signal.aborted) setFolder(listing);
         return;
       }
       const blob = await response.blob();

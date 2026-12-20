@@ -17,7 +17,7 @@ import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { activeLocale } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
 import { NoticeToast } from "./NoticeCard";
-import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
+import { useOtherDialogOpen } from "./notice-dialogs";
 import { useDmzBotWelcomeDue } from "./DmzBotWelcome";
 import { NewLookNotice, reportNewLook } from "./NewLookNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
@@ -37,23 +37,11 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   }), sameFields);
   const dispatch = useStoreDispatch();
   const promotions = promotionsEnabled(config);
-  const desktop = window.ogb?.desktopNotices;
-  const desktopState = useDesktopNotices(desktop);
-  const [organization, setOrganization] = useState<boolean | null>(window.ogb?.organization ? null : false);
   const [closed, setClosed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [simpleShown, setSimpleShown] = useState(false);
   const [announcementShown, setAnnouncementShown] = useState<string | null>(null);
   const dmzBot = useDmzBotWelcomeDue(viewer);
-  useEffect(() => {
-    const org = window.ogb?.organization;
-    if (!org) return;
-    let active = true;
-    const read = (next: { status: string; organization?: unknown }) => { if (active) setOrganization(next.status !== "signed-out" && Boolean(next.organization)); };
-    const unsubscribe = org.onState(read);
-    void org.state().then(read, () => { if (active) setOrganization(false); });
-    return () => { active = false; unsubscribe(); };
-  }, []);
   const record = config?.onboarding;
   const branded = brandStatus().source === "file";
   // Every page with the app's chrome, desktop or Cloud, new install or not: once per browser, as the mode is. With Simple
@@ -75,7 +63,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
   const surface = announcementSurface(false, Boolean(config?.cloudHome || viewer?.cloudHome));
-  const seenRecord: SeenRecord = { record, desktop: desktopState?.seen ?? [] };
+  const seenRecord: SeenRecord = { record, desktop: [] };
   const picked = remoteCards.length === 0 ? null : pickAnnouncement(remoteCards, {
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface),
       people: existing ? "existing" : "new", locale: activeLocale(), conditions: { no_api_key, one_bot_only, no_routine } },
@@ -84,8 +72,8 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   });
   const announcement = picked && picked !== "wait" ? picked : null;
   const announcementNow = !picked || welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" ? false
-    : picked === "wait" || !viewer || organization === null || firstChat === null || dmzBotFirst || liveCall || (desktop && !desktopState) ? null : true;
-  const remembering = { desktop, liveIds: new Set(remoteCards.map(card => card.id)), save: (hintsSeen: string[]) => void api("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) })
+    : picked === "wait" || !viewer || firstChat === null || dmzBotFirst || liveCall ? null : true;
+  const remembering = { liveIds: new Set(remoteCards.map(card => card.id)), save: (hintsSeen: string[]) => void api("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) })
     .then(config => dispatch({ type: "configStatus", config })).catch(() => {}) };
   const launch = launchNotice();
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.

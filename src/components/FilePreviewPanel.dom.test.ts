@@ -226,21 +226,6 @@ describe("a text file a bot links in a reply", () => {
     expect(host.querySelector("main button[aria-label='Save a copy of notes.txt']")).not.toBeNull();
   });
 
-  it("still shows one outside the chat's folder in its folder on the desktop app", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "the linked file is outside this conversation's workspace", code: "outside_workspace" }), { status: 403, headers: { "content-type": "application/json" } })));
-    const revealInFolder = vi.fn(async () => "shown");
-    Object.assign(window, { ogb: { revealInFolder } });
-    await renderReply("Log: [run.log](/var/log/run.log)");
-    const show = await vi.waitFor(() => {
-      const button = host.querySelector<HTMLButtonElement>("main button[title='Show in folder']");
-      expect(button).not.toBeNull();
-      return button!;
-    });
-    await act(async () => show.click());
-    expect(revealInFolder).toHaveBeenCalledWith("/var/log/run.log");
-    expect(pane()).toBeNull();
-  });
-
   it("is still saved from its name when attached instead", async () => {
     await act(async () => root.render(createElement("main", { "data-look": "chat" }, createElement(AttachedFileChip, { file: { path: "/workspace/notes.txt", name: "notes.txt", private: true }, message }))));
     expect(host.querySelector("main button[aria-label='Save a copy of notes.txt']")).not.toBeNull();

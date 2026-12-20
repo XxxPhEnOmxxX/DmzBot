@@ -33,11 +33,6 @@ export function chatOfApp(app: LocalApp, state: Pick<AppState, "bots">): Action 
   return app.chat && holds ? { type: "switchTask", botId: bot.id, threadId: app.threadId } : { type: "select", id: bot.id };
 }
 
-export function openAppWindow(id: string): (() => void) | undefined {
-  const bridge = window.ogb?.localApps;
-  return bridge ? () => void bridge.openWindow(id).catch(() => undefined) : undefined;
-}
-
 type Line = { kind: "removed"; app: LocalApp; undo(): void } | { kind: "failed"; text: string };
 
 /** "On this computer" (or "In this Cloud"): the apps saved here, as tiles, each opening in its own view. */
@@ -123,7 +118,7 @@ export function LocalAppsSection({ place, alone = false }: { place: "computer" |
         <ul aria-label={title} className={`mt-3 ${APP_GRID}`}>
           {apps.map((app) => (
             <LocalAppCard key={app.id} app={app} bot={bots.find((bot) => bot.id === app.botId)}
-              onOpen={() => openLocalApp(app.id)} onOpenWindow={openAppWindow(app.id)} onRename={(name) => rename(app, name)}
+              onOpen={() => openLocalApp(app.id)} onRename={(name) => rename(app, name)}
               onGoToChat={goToChat(app)} onRemove={() => remove(app)} install={installOf(app)} />
           ))}
         </ul>

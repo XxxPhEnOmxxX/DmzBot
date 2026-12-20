@@ -265,33 +265,27 @@ describe("SecretRequestCard key analytics", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("reports a Boat key saved over the desktop bridge once, even when only the resume is retried", async () => {
-    const setCredential = vi.fn().mockResolvedValue({ box: { configured: true } });
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    fixture.api.mockRejectedValueOnce(new Error("resume failed")).mockResolvedValueOnce({ ok: true });
+  it("reports a Boat key saved once, even when only the resume is retried", async () => {
+    fixture.api.mockResolvedValueOnce({ box: { configured: true } }).mockRejectedValueOnce(new Error("resume failed")).mockResolvedValueOnce({ ok: true });
     await submit("boxToken");
     card("boxToken").find((node) => node.type === "form")!.props.onSubmit!({ preventDefault: () => {} });
     await flush();
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("boxToken", KEY);
-    expect(fixture.api).toHaveBeenCalledTimes(2);
+    expect(fixture.api.mock.calls.filter(([path]) => path === "/api/config")).toHaveLength(1);
+    expect(fixture.api).toHaveBeenCalledTimes(3);
     expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "boat", via: "chat_request", result: "ok" }]]);
     for (const fragment of [KEY, KEY.slice(0, 6), KEY.slice(-6), String(KEY.length)]) expect(JSON.stringify(fixture.track.mock.calls)).not.toContain(fragment);
   });
 
   it("reports a Boat key boat.dev refused as rejected", async () => {
-    vi.stubGlobal("window", { ogb: { setCredential: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'credential:set': KeyRejected: That doesn't look like a Boat API key")) } });
+    fixture.api.mockRejectedValueOnce(Object.assign(new Error("That doesn't look like a Boat API key"), { body: { code: "key_rejected" } }));
     await submit("boxToken");
     expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "boat", via: "chat_request", result: "rejected" }]]);
   });
 
-  // Even with the desktop bridge, the 1Password token goes to this server's Logins (which checks it with 1Password),
-  // never the bridge's settings-file store: on My Cloud no bridge exists, and the Cloud's Logins is where bots read it.
-  it("saves a 1Password token through Logins, never the settings bridge, then resumes the bot", async () => {
-    const setCredential = vi.fn();
-    vi.stubGlobal("window", { ogb: { setCredential } });
+  // The 1Password token goes to this server's Logins (which checks it with 1Password), where bots read it.
+  it("saves a 1Password token through Logins, then resumes the bot", async () => {
     fixture.api.mockResolvedValueOnce({ onePassword: { connected: true } }).mockResolvedValueOnce({ ok: true });
     await submit("onePasswordToken", "ops_ZZtestSECRET0123456789");
-    expect(setCredential).not.toHaveBeenCalled();
     expect(fixture.api.mock.calls[0]).toEqual(["/api/logins/1password", { method: "POST", body: JSON.stringify({ token: "ops_ZZtestSECRET0123456789" }) }]);
     expect(fixture.api.mock.calls[1]![0]).toBe("/api/bots/bot-1/secret-cards/secret-card/provided");
     expect(dispatch).not.toHaveBeenCalled();
@@ -305,38 +299,23 @@ describe("SecretRequestCard key analytics", () => {
     expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "xai", via: "chat_request", result: "unverified" }]]);
   });
 
-  it("saves an Anthropic key in the desktop store as Settings does, keeping Claude sign-ins", async () => {
-    const setCredential = vi.fn().mockResolvedValue({ anthropic: { configured: true } });
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    fixture.api.mockResolvedValueOnce({ ok: true });
-    await submit("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789");
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789", { everyClaudeBot: false });
-    expect(fixture.api.mock.calls.map(([path]) => path)).toEqual(["/api/bots/bot-1/secret-cards/secret-card/provided"]);
-    expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "anthropic", via: "chat_request", result: "unverified" }]]);
-  });
-
   it("sends a provider key typed in a browser to the server", async () => {
-    vi.stubGlobal("window", {});
     fixture.api.mockResolvedValueOnce({ anthropic: { configured: true } }).mockResolvedValueOnce({ ok: true });
     await submit("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789");
     expect(fixture.api.mock.calls[0]).toEqual(["/api/config", { method: "PUT", body: JSON.stringify({ anthropic: { key: "sk-ant-ZZtestSECRET0123456789", everyClaudeBot: false } }) }]);
   });
 
-  it("saves the Composio key in the desktop store's slot, as Settings does", async () => {
-    const setCredential = vi.fn().mockResolvedValue({ composio: { configured: true } });
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    fixture.api.mockResolvedValueOnce({ ok: true });
+  it("saves the Composio key in the server's config, as Settings does", async () => {
+    fixture.api.mockResolvedValueOnce({ composio: { configured: true } }).mockResolvedValueOnce({ ok: true });
     await submit("composioApiKey", "ak_ZZtestSECRET0123456789");
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("composioApiKey", "ak_ZZtestSECRET0123456789");
+    expect(fixture.api.mock.calls[0]![0]).toBe("/api/config");
+    expect(fixture.api.mock.calls[0]![1]).toMatchObject({ method: "PUT" });
   });
 
-  // A custom secret goes only to its own card's save, which resumes the bot: never Settings, the desktop store or an event.
+  // A custom secret goes only to its own card's save, which resumes the bot: never Settings or an event.
   it("keeps a custom secret behind its card, with no product event naming it", async () => {
-    const setCredential = vi.fn();
-    vi.stubGlobal("window", { ogb: { setCredential } });
     fixture.api.mockResolvedValueOnce({ provided: true, resumed: true });
     await submit("customSecret", "sk_live_ZZtestSECRET0123456789", { delivery: "ref", helpUrl: "" });
-    expect(setCredential).not.toHaveBeenCalled();
     expect(fixture.api.mock.calls).toEqual([["/api/bots/bot-1/secret-cards/secret-card/save", {
       method: "POST", body: JSON.stringify({ threadId: "thread-1", value: "sk_live_ZZtestSECRET0123456789" }),
     }]]);
