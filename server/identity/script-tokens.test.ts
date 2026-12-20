@@ -55,7 +55,6 @@ describe("script tokens", () => {
     expect(mail.sent.filter((sent) => sent.kind === "token-created").map((sent) => sent.text.includes(made.token))).toEqual([false]);
 
     const gate = createIdentityGate(db, clock.now);
-    expect(gate.scriptToken(made.token)!.scopes).toEqual(["client"]);
     expect(gate.session(made.token)).toBeNull();
     // A script token is no session: it cannot make another token or do anything sensitive.
     expect(requireSensitive(db, made.info.id, "token.create", clock.now())).toEqual({ status: "forbidden" });

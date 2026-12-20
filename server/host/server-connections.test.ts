@@ -92,8 +92,8 @@ describe("server mode's answers about personal connections", () => {
   });
 });
 
-const session = (userId: string): RequestAuth => ({ kind: "session", via: "cookie", scopes: ["client"], session: {
-  id: `s-${userId}`, tokenHash: "0".repeat(64), label: userId, scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
+const session = (userId: string): RequestAuth => ({ kind: "session", via: "cookie", session: {
+  id: `s-${userId}`, tokenHash: "0".repeat(64), label: userId, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
   email: `${userId}@acme.test`, userId, identityPerson: true,
 } });
 const noSession: RequestAuth = { kind: "turn" };

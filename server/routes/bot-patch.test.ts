@@ -116,7 +116,7 @@ it("Ipê rejects invalid changes atomically and restores the exact image after r
 
 describe("PATCH /api/bots/:id who sees the bot", () => {
   const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), GONE = personKeyOf("gone");
-  const person = (permissions: string[]) => ({ kind: "session", scopes: ["client"], session: { id: "s1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
+  const person = (permissions: string[]) => ({ kind: "session", session: { id: "s1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
 
   it("on a server takes people by key, keeps the owner in, and moves the levels with it", async () => {
     const { store, bot, patch } = fixture({ serverPeople: { isActive: (key) => key === ANA } });
@@ -298,7 +298,7 @@ describe("PATCH /api/bots/:id vpsAlias relocation guard", () => {
 
   it("never lets a member's session or a paired phone choose a bot's server", async () => {
     const { store, bot, patch } = fixture();
-    const member = { kind: "session", via: "bearer", scopes: ["client"], session: { id: "s", label: "Laptop", scopes: ["client"] } } as unknown as RequestAuth;
+    const member = { kind: "session", via: "bearer", session: { id: "s", label: "Laptop", } } as unknown as RequestAuth;
 
     const fromMember = await patch(bot.id, { vpsAlias: "gamma-vps" }, { auth: member });
     const fromPhone = await patch(bot.id, { vpsAlias: "gamma-vps" }, { headers: { "x-dmzbot-companion": "1" } });
@@ -622,7 +622,7 @@ describe("PATCH /api/bots/:id mainThreadChoice", () => {
 
   it("refuses a client session and a paired device", async () => {
     const { store, bot, patch } = fixture();
-    const client = await patch(bot.id, { mainThreadChoice: bot.threadId }, { auth: { kind: "session", via: "bearer", scopes: ["client"], session: { id: "s-member", email: "member@example.com", label: "Front desk" } } as unknown as RequestAuth });
+    const client = await patch(bot.id, { mainThreadChoice: bot.threadId }, { auth: { kind: "session", via: "bearer", session: { id: "s-member", email: "member@example.com", label: "Front desk" } } as unknown as RequestAuth });
     const paired = await patch(bot.id, { mainThreadChoice: bot.threadId }, { headers: { "x-dmzbot-companion": "1" } });
     expect(client.status).toBe(403);
     expect(paired.status).toBe(403);
@@ -866,7 +866,7 @@ describe("PATCH /api/bots/:id from the owner's paired phone", () => {
 
   it("does not widen a member's session that comes through a companion", async () => {
     const { store, bot, patch } = setup();
-    const member = { kind: "session", via: "bearer", scopes: ["client"], session: { id: "s", label: "Phone", scopes: ["client"] } } as unknown as RequestAuth;
+    const member = { kind: "session", via: "bearer", session: { id: "s", label: "Phone", } } as unknown as RequestAuth;
 
     expect((await patch(bot.id, { approvalMode: "full" }, { ...phone, auth: member })).status).toBe(403);
     expect(store.bot(bot.id)?.approvalMode).not.toBe("full");

@@ -76,8 +76,8 @@ describe("migration from schema 1", () => {
     person.run("o", "o@example.test", "owner", "invited");
     person.run("a", "a@example.test", "admin", "active");
     person.run("m", "m@example.test", "member", "active");
-    db.prepare("INSERT INTO sessions (id, person_id, token_hash, scopes, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES ('s', 'm', 'h', 'client', 0, 0, 0, 9, 9)").run();
-    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t', 'a', 'n', 'th', 'p', 'client', 0, 9)").run();
+    db.prepare("INSERT INTO sessions (id, person_id, token_hash, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES ('s', 'm', 'h', 0, 0, 0, 9, 9)").run();
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t', 'a', 'n', 'th', 'p', 0, 9)").run();
     if (membersAskForCode) db.prepare("INSERT INTO settings VALUES ('mfa_for_members', '1')").run();
   };
 

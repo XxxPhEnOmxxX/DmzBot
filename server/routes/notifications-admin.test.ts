@@ -13,9 +13,9 @@ import type { SessionRecord } from "../identity/session-record.ts";
 import { createNotificationRoutes, notificationListedFor, readThreadNotifications } from "./notifications.ts";
 import { dispatchRoutes } from "./table.ts";
 
-const session: SessionRecord = { id: "fixture", tokenHash: "0".repeat(64), label: "Fixture", scopes: ["client"],
+const session: SessionRecord = { id: "fixture", tokenHash: "0".repeat(64), label: "Fixture",
   createdAt: 1, lastSeenAt: 1, expiresAt: Number.MAX_SAFE_INTEGER };
-const client: RequestAuth = { kind: "session", session, via: "bearer", scopes: ["client"] };
+const client: RequestAuth = { kind: "session", session, via: "bearer", };
 const callers: Array<{ label: string; auth: RequestAuth; admin: boolean }> = [
   { label: "Team Cloud member", auth: { ...client, session: { ...session, email: "bob@notifications.test",
     membershipAuthority: "team", teamRole: "member" } }, admin: false },

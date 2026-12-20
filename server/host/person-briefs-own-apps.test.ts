@@ -18,10 +18,10 @@ import { ownerTestSession } from "../testing/session.ts";
 
 const ANA = personKeyOf("user-ana");
 const BIA = personKeyOf("user-bia");
-const session = (userId: string, scopes: string[] = ["client"]): RequestAuth =>
-  ({ kind: "session", scopes, session: { id: `s-${userId}`, userId, identityPerson: true } }) as never;
+const session = (userId: string): RequestAuth =>
+  ({ kind: "session", session: { id: `s-${userId}`, userId, identityPerson: true } }) as never;
 const ANAS = session("user-ana");
-const BIAS_ADMIN = session("user-bia", ["admin", "client"]);
+const BIAS_ADMIN = session("user-bia");
 const OPERATOR: RequestAuth = ownerTestSession();
 
 interface Server { connected: Set<string>; asked: Array<{ who: string; slug: string }>; permissions: Set<Permission>; shared: Set<string>; dreamt?: boolean }

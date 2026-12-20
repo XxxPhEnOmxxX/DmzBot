@@ -272,7 +272,7 @@ describe("the life of an installation", () => {
     expect(session).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/);
     expect(owner.setCookies.find((line) => line.startsWith("__Host-dmz_device="))).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=34560000$/);
     expect((await owner.get("/api/identity/me")).body).toMatchObject({ person: { email: OWNER, profile: { kind: "owner" } }, serverName: "Fixture office" });
-    expect((await owner.get("/api/auth/session")).body).toMatchObject({ kind: "session", scopes: ["admin", "client"], person: { email: OWNER, profile: { kind: "owner" } } });
+    expect((await owner.get("/api/auth/session")).body).toMatchObject({ kind: "session", person: { email: OWNER, profile: { kind: "owner" } } });
     expect((await owner.post("/api/identity/setup", { token, name: "Other", password: PASSWORD })).status).toBe(400);
     const id = await idOf(OWNER);
     expect(audited("code.sent", id)).toHaveLength(1);

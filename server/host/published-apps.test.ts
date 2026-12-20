@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VisibleSet, type Viewer } from "../bot-visibility.ts";
 import type { PublishedPageRecord } from "../pages/store.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { SITE_FILE } from "./netlify-sites.ts";
 import { createPublishedApps, linkPattern, type PublishedAppsDeps } from "./published-apps.ts";
 import { ownerTestSession } from "../testing/session.ts";
@@ -23,13 +23,13 @@ const rooms = [{ id: "launch", threadId: "room-thread", memberIds: ["mira"] }];
 const audienceOf = (threadId: string) => threadId.startsWith("ada-") ? `member:${KEYS[ADA]}` as const : threadId.startsWith("ben-") ? `member:${KEYS[BEN]}` as const
   : threadId === "room-thread" ? "room:launch" as const : "team" as const;
 
-const session = (email: string, admin = false) => ({ kind: "session", scopes: admin ? ["admin", "client"] : ["client"], session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
+const session = (email: string, admin = false) => ({ kind: "session", session: { id: `s-${email}`, email }, ...(admin ? { principal: { permissions: new Set(["server.manage"]) } } : {}) }) as unknown as RequestAuth;
 const OWNER = ownerTestSession();
 const emailOf = (auth: RequestAuth) => (auth.kind === "session" ? auth.session.email ?? "" : "");
 
 function visibleFor(auth: RequestAuth, team: boolean): VisibleSet {
   const email = emailOf(auth);
-  const viewer: Viewer = auth.kind !== "session" ? { kind: "all" } : auth.scopes.includes("admin") ? { kind: "all", email } : { kind: "member", email };
+  const viewer: Viewer = auth.kind !== "session" ? { kind: "all" } : may(auth, "server.manage") ? { kind: "all", email } : { kind: "member", email };
   return new VisibleSet(bots, rooms, viewer, undefined, team ? { of: audienceOf, person: KEYS[email] ?? null } : undefined);
 }
 

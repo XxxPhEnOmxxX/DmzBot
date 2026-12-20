@@ -28,7 +28,7 @@ let base = "";
 const route = (handler: RouteHandler, req: IncomingMessage, res: ServerResponse, url: URL) =>
   handler({
     req, res, url, path: url.pathname, method: req.method!, json,
-    auth: { kind: "session", scopes: ["admin", "client"], session: { id: "s" } },
+    auth: { kind: "session", session: { id: "s" } },
     readBody: async () => ({}),
   } as unknown as Parameters<RouteHandler>[0]);
 

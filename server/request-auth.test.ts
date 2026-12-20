@@ -94,7 +94,7 @@ describe("request source for the lockout", () => {
   });
 });
 
-describe("scopes", () => {
+describe("route rules", () => {
   it("lets signed-in people fork bot and room conversations without opening other task actions", () => {
     for (const path of ["/api/bots/bot-1/tasks/thread-1/forks", "/api/groups/room-1/tasks/thread-1/forks"]) expect(routeRule("POST", path), path).toBe("base");
     for (const method of ["GET", "PATCH", "DELETE"]) expect(routeRule(method, "/api/bots/bot-1/tasks/thread-1/forks"), method).toBe("bots.manage");
@@ -261,7 +261,7 @@ describe("resolveRequestAuth in server mode: sessions come from identity.db", ()
   const scriptToken = (role: "owner" | "admin" | "member" = "owner", permissions = "") => {
     const token = `dmzt_synthetic-${Math.random().toString(36).slice(2)}`;
     const person = personOf(role);
-    identity.db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at, permissions) VALUES (?, ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?, ?)")
+    identity.db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at, permissions) VALUES (?, ?, 'ci', ?, 'dmzt_sy', 0, ?, ?)")
       .run(token.slice(-8), person.id, createHash("sha256").update(token).digest("hex"), clock.now() + 60_000, permissions);
     return token;
   };
@@ -474,21 +474,21 @@ describe("a browser on this machine is not the owner", () => {
 
 describe("may: what a request may do", () => {
   const session = (permissions?: string[]) => ({
-    kind: "session", via: "cookie", scopes: ["client"], session: { id: "s", scopes: ["client"] },
+    kind: "session", via: "cookie", session: { id: "s" },
     ...(permissions ? { principal: { personId: "p", profile: { id: "x", kind: "custom" }, permissions: new Set(permissions), credential: "browser" } } : {}),
   }) as unknown as Parameters<typeof may>[0];
 
-  it("server mode: the person's permissions answer, whatever the scopes say", () => {
+  it("server mode: the person's permissions answer", () => {
     expect(may(session(["usage.manage"]), "usage.manage")).toBe(true);
     expect(may(session(["usage.manage"]), "providers.manage")).toBe(false);
     expect(may(session([]), "bots.create")).toBe(false);
   });
 
-  it("a session holding the permission may, one without it may not, whatever its scopes say", () => {
+  it("a session holding the permission may, one without it may not", () => {
     expect(may(session(), "providers.manage")).toBe(false);
     expect(may(holding("server.manage"), "server.manage")).toBe(true);
     expect(may(holding("server.manage"), "providers.manage")).toBe(false);
     expect(may(ownerTestSession(), "providers.manage")).toBe(true);
-    expect(may({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s" } } as unknown as Parameters<typeof may>[0], "server.manage")).toBe(false);
+    expect(may({ kind: "session", via: "cookie", session: { id: "s" } } as unknown as Parameters<typeof may>[0], "server.manage")).toBe(false);
   });
 });

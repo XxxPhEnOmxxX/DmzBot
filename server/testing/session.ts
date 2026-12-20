@@ -1,4 +1,4 @@
-import { EVERYDAY_PERMISSIONS, PERMISSIONS, scopesForPermissions, type Permission } from "../../shared/identity/permissions.ts";
+import { EVERYDAY_PERMISSIONS, PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
 import type { ProfileKind } from "../identity/profiles.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
@@ -23,7 +23,7 @@ export function testSession(options: TestSessionOptions = {}): RequestAuth {
   const permissions = held(options.permissions);
   const kind = options.profileKind ?? (options.permissions === "all" ? "owner" : "member");
   return {
-    kind: "session", via: options.via ?? "cookie", scopes: scopesForPermissions(permissions),
+    kind: "session", via: options.via ?? "cookie",
     session: { id: email, userId: email, identityPerson: true, email } as unknown as Extract<RequestAuth, { kind: "session" }>["session"],
     principal: { personId: email, profile: { id: kind, kind }, permissions, credential: options.credential ?? "browser" },
   };

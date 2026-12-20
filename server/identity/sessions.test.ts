@@ -34,12 +34,11 @@ const useUntil = (token: string, step: number, until: number) => {
 };
 
 describe("sessions", () => {
-  it("opens with the person's scopes and keeps only the token's hash", () => {
+  it("opens and keeps only the token's hash", () => {
     const { token, id } = open(admin, true);
     const found = gate().session(token)!;
-    expect(found.record).toMatchObject({ id, email: "admin@example.test", userId: admin.id, scopes: ["admin", "client"], cookieOnly: true });
+    expect(found.record).toMatchObject({ id, email: "admin@example.test", userId: admin.id, cookieOnly: true });
     expect(found.mustChangePassword).toBe(false);
-    expect(gate().session(open(member, false).token)!.record.scopes).toEqual(["client"]);
     expect(Object.values(db.prepare("SELECT * FROM sessions WHERE id = ?").get(id)!)).not.toContain(token);
     expect(gate().session("not-a-token")).toBeNull();
     expect(gate().sessionEnd("not-a-token")).toBe("session_unknown");
@@ -92,20 +91,21 @@ describe("sessions", () => {
     expect(gate().sessionEnd(fresh)).toBe("session_revoked");
   });
 
-  it("takes scopes from the person's role now, not the one the session was opened with", () => {
+  it("takes permissions from the person's role now, not the one the session was opened with", () => {
     const token = open(admin, true).token;
+    expect(gate().session(token)!.principal.permissions.has("server.manage")).toBe(true);
     db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(admin.id);
-    expect(gate().session(token)!.record.scopes).toEqual(["client"]);
+    expect(gate().session(token)!.principal.permissions.has("server.manage")).toBe(false);
   });
 
-  it("authenticates a live script token with client scope only", async () => {
+  it("authenticates a live script token", async () => {
     const { createHash } = await import("node:crypto");
     const token = "dmzt_synthetic-token-for-the-test";
     const add = (id: string, value: string, expiresAt: number) => db.prepare(
-      "INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES (?, ?, 'ci', ?, 'dmzt_ab', 'admin client', 0, ?)",
+      "INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES (?, ?, 'ci', ?, 'dmzt_ab', 0, ?)",
     ).run(id, admin.id, createHash("sha256").update(value).digest("hex"), expiresAt);
     add("t1", token, clock.now() + DAY);
-    expect(gate().scriptToken(token)).toMatchObject({ id: "t1", scopes: ["client"], token: true, userId: admin.id });
+    expect(gate().scriptToken(token)).toMatchObject({ id: "t1", token: true, userId: admin.id });
     expect(gate().session(token)).toBeNull();
     expect(db.prepare("SELECT last_used_at FROM script_tokens WHERE id = 't1'").get()!.last_used_at).toBe(clock.now());
     clock.advance(DAY);
@@ -137,7 +137,7 @@ describe("sessions", () => {
     const { createHash } = await import("node:crypto");
     const { token, id } = open(member, false);
     const script = "dmzt_synthetic-token-for-the-test";
-    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_ab', 'client', 0, ?)")
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_ab', 0, ?)")
       .run(member.id, createHash("sha256").update(script).digest("hex"), clock.now() + DAY);
     const same = gate();
     const { ticket } = same.issueTicket(id);
