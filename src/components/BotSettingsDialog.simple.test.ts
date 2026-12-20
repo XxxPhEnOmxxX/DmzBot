@@ -323,7 +323,7 @@ beforeEach(() => {
   fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
   fixture.mcp = { servers: [], error: false };
   fixture.places = {
-    cloud: [true, true, "Cloud desktop"], vm: [true, true, "Private desktop"], local: [true, true, "Your screen"], browser: [true, true, "Web pages only"],
+    cloud: [true, true, "Cloud desktop"], browser: [true, true, "Web pages only"],
   };
   (window as unknown as { ogb?: unknown }).ogb = undefined;
 });
@@ -1304,11 +1304,9 @@ describe("the Where it works page", () => {
     expect(where(makeBot()).html).not.toContain("Self-hosted VPS");
   });
 
-  it("offers Let it choose, this computer, the bot's browser, the Cloud desktop and the private desktop, with the chosen one checked", () => {
-    // The tests run on no platform in particular, so this computer is a PC; a Mac says This Mac.
+  it("offers Let it choose, the bot's browser and the Cloud desktop, with the chosen one checked", () => {
     expect(choices(where(makeBot()))).toEqual([
-      ["auto", "Let it choose", false, true], ["local", "This PC", false, false], ["browser", "Browser", false, false], ["cloud", "Cloud desktop", false, false],
-      ["vm", "Private desktop", false, false],
+      ["auto", "Let it choose", false, true], ["browser", "Browser", false, false], ["cloud", "Cloud desktop", false, false],
     ]);
     expect(where(makeBot()).html).toContain('role="radiogroup"');
   });
@@ -1317,12 +1315,8 @@ describe("the Where it works page", () => {
     const rendered = where(makeBot());
     choose(rendered, "cloud");
     expect(patch).toHaveBeenLastCalledWith({ computer: "cloud" });
-    choose(rendered, "local");
-    expect(patch).toHaveBeenLastCalledWith({ computer: "local" });
     choose(rendered, "browser");
     expect(patch).toHaveBeenLastCalledWith({ computer: "browser", browser: true });
-    choose(rendered, "vm");
-    expect(patch).toHaveBeenLastCalledWith({ computer: "vm" });
     choose(where(makeBot({ computer: "cloud" })), "auto");
     expect(patch).toHaveBeenLastCalledWith({ computer: null });
     patch.mockReset();
@@ -1343,11 +1337,7 @@ describe("the Where it works page", () => {
     fixture.places.cloud = [true, false, "Not ready"];
     expect(find(where(makeBot()), "data-panel-choice", "cloud").props).toMatchObject({ disabled: true, hint: "Not ready." });
     fixture.places.cloud = [false, false, "Not offered"];
-    fixture.places.vm = [false, false, "Not offered"];
-    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto", "local", "browser"]);
-    // A bot already kept on the private desktop still shows it, checked.
-    expect(choices(where(makeBot({ computer: "vm" }))).at(-1)).toEqual(["vm", "Private desktop", true, true]);
-    fixture.places.local = [false, false, "Not offered"];
+    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto", "browser"]);
     fixture.places.browser = [false, false, "Not offered"];
     expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto"]);
     expect(choices(where(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true]]);
@@ -1360,20 +1350,17 @@ describe("the Where it works page", () => {
   });
 
   it("says where the bot works right now when that is not the place chosen", () => {
-    const html = where(makeBot({ computer: "cloud", tasks: [{ threadId: "thread-scout", title: "Main", surface: "local" }] as Bot["tasks"] })).html;
-    expect(html).toContain("Right now: This PC");
+    const html = where(makeBot({ computer: "cloud", tasks: [{ threadId: "thread-scout", title: "Main", surface: "browser" }] as Bot["tasks"] })).html;
+    expect(html).toContain("Right now: Browser");
   });
 
-  it("warns before this computer for a bot that decides alone", () => {
-    fixture.derived.approvalMode = "auto";
-    const bot = makeBot();
-    choose(where(bot), "local");
-    expect(patch).not.toHaveBeenCalled();
-    const warning = ofType(where(bot), LocalComputerAutoWarning)!;
-    expect(warning.props.open).toBe(true);
-    (warning.props.onConfirm as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateBot", botId: "scout", patch: { computer: "local", acknowledgeLocalAuto: true } });
-  });
+  it.each([["local", true, "browser"], ["vm", true, "browser"], ["local", false, "off"], ["vm", false, "off"]] as const)(
+    "checks a bot saved on %s (browser on: %s) as %s, without saving it again", (computer, browser, checked) => {
+      fixture.storeState = { ...fixture.storeState, config: { features: { browser: true } } };
+      const rendered = where(makeBot({ computer, browser }));
+      expect(choices(rendered).filter(([, , , isChecked]) => isChecked).map(([value]) => value)).toEqual([checked]);
+      expect(patch).not.toHaveBeenCalled();
+    });
 });
 
 describe("the drill-in pages", () => {
