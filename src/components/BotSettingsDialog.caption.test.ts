@@ -14,11 +14,10 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...store, useStore: () => ({ state: store.initialState, dispatch: vi.fn(), flushBotPatches: vi.fn() }) };
 });
 import { BotSettingsDialog } from "./BotSettingsDialog";
-import { DesktopCapabilitiesProvider } from "./DesktopCapabilities";
 
 const bot = { id: "bot-1", name: "Maily" } as never as Bot;
 const headerTag = () => {
-  const html = renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
+  const html = renderToStaticMarkup(createElement(BotSettingsDialog, { bot }));
   return html.match(/<div[^>]*>(?=<span id="bot-settings-title")/)?.[0] ?? "";
 };
 const header = () => headerTag().match(/class="([^"]*)"/)?.[1] ?? "";

@@ -15,7 +15,6 @@ vi.mock("@/identity/use-identity", () => {
   const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.permissions ?? [] } });
   return { useIdentity: state, currentIdentity: state };
 });
-vi.mock("./DesktopCapabilities", async () => { const { initialDesktopCapabilities } = await import("@/lib/desktop"); return { useDesktopCapabilities: () => ({ capabilities: initialDesktopCapabilities() }) }; });
 vi.mock("react", async importOriginal => {
   const react = await importOriginal<typeof import("react")>();
   return { ...react, useEffect: (effect: EffectCallback) => { fixture.effects.push(effect); }, useState: (initial: unknown) => {

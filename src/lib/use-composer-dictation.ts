@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
+import { browserCapabilities } from "@/lib/browser-capabilities";
 import { useStoreSelector } from "@/state/store-select";
 import { useOnCall } from "./call";
 import { t } from "./i18n";
@@ -10,7 +10,7 @@ export function useComposerDictation({ draftId, text, onText }: {
   text: string;
   onText: (text: string) => void;
 }) {
-  const { capabilities } = useDesktopCapabilities();
+  const capabilities = browserCapabilities();
   const config = useStoreSelector((state) => state.config);
   const onCall = useOnCall();
   // A Take turns call shown beside the composer owns the speech helper while it runs.

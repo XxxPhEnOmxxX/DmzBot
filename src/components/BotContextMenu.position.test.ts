@@ -25,7 +25,6 @@ vi.mock("@/identity/use-identity", () => {
   const state = () => fixture.permissions ? { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.permissions } } : { status: "loading" };
   return { useIdentity: state, currentIdentity: state };
 });
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced }));
 vi.mock("@/state/store", async (importOriginal) => {

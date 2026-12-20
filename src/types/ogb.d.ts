@@ -7,16 +7,10 @@ const __APP_VERSION__: string;
   type DesktopCapabilities = {
     host: {
       platform: "darwin" | "linux" | "win32" | "other";
-      /** The user's home folder, for showing paths as ~/… */
-      homeDir?: string;
       label: string;
       session: "x11" | "wayland" | "headless" | "unknown";
       packaged: boolean;
     };
-    windowChrome: "mac-inset" | "win-caption" | "native";
-    /** The page draws the window's frame: false once the person turned it off. Absent on an older app, whose window
-     * draws it. */
-    windowFrame?: boolean;
     screenPreview: {
       available: boolean;
       interaction: "direct" | "portal-picker" | "none";
@@ -193,8 +187,6 @@ const __APP_VERSION__: string;
         wish?(address: string, on: boolean): Promise<boolean>;
       };
       confirm(message: string): Promise<boolean>;
-      getCapabilities(): Promise<DesktopCapabilities>;
-      onCapabilitiesChanged(cb: (capabilities: DesktopCapabilities) => void): () => void;
       remoteClient?: {
         active: boolean;
         state(): Promise<DesktopRemoteClientState>;
@@ -264,15 +256,6 @@ const __APP_VERSION__: string;
         /** From the person's click on another server's page. */
         set(on: boolean): Promise<import("./desktop-bridge").WindowFrameState>;
       };
-      /** The renderer-drawn Windows caption buttons; absent outside the
-       * frameless Windows shell (macOS/Linux/browser keep native chrome). */
-      windowControls?: {
-        minimize(): Promise<boolean>;
-        toggleMaximize(): Promise<boolean>;
-        close(): Promise<boolean>;
-        state(): Promise<{ maximized: boolean }>;
-        onMaximizedChanged(cb: (maximized: boolean) => void): () => void;
-      };
       /** Receives a chat link (dmzbot://thread/… or dmzbot://bot/…)
        * opened from outside the app. */
       onChatLink?(cb: (link: string) => void): () => void;
@@ -322,8 +305,6 @@ const __APP_VERSION__: string;
         offer(input: { botId: string; threadId: string | null; site: string }): Promise<{ offered: boolean; reason?: string }>;
         import(input: { botId: string; threadId: string | null; site: string; source: string; profile: string }): Promise<BrowserCookieImportResult>;
       };
-      /** Native folder picker; resolves null when the user cancels. */
-      pickFolder?(current?: string): Promise<string | null>;
       /** Picks one local skill folder and returns bounded file contents, or null on cancel. */
       pickSkillFolder?(): Promise<import("../../shared/skill-import").PickedSkillFolder | null>;
       /** Desktop only: opens HTML this page already showed in the default browser, from a temp copy main writes. */

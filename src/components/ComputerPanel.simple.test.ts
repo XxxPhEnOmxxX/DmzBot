@@ -17,8 +17,6 @@ const fixture = vi.hoisted(() => {
     advanced: false,
     view,
     ogb,
-    platform: "other" as const,
-    localComputer: {} as Record<string, unknown>,
     values: [] as unknown[],
     index: 0,
     own: 0,
@@ -59,19 +57,6 @@ vi.mock("@/lib/interface-mode", () => ({
   setAdvancedMode: (enabled: boolean) => fixture.setAdvancedMode(enabled),
 }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canUse }));
-vi.mock("./DesktopCapabilities", () => ({
-  useCaptionChrome: () => ({ padClass: undefined }),
-  useDesktopCapabilities: () => ({
-    ready: true,
-    capabilities: {
-      host: { platform: fixture.platform, label: "Host", session: "unknown", packaged: true, homeDir: "/Users/me" },
-      windowChrome: "native",
-      screenPreview: { available: false, interaction: "none" },
-      dictation: { available: false, engine: "none", onDevice: false },
-      localComputer: fixture.localComputer,
-    },
-  }),
-}));
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: () => createElement("div", null, "BROWSER-PANEL") }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
@@ -189,7 +174,6 @@ const grid = (rendered: ReturnType<typeof render>) => {
 beforeEach(() => {
   fixture.advanced = false;
   fixture.view.current = "computer";
-  fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "desktop-app-required" };
   fixture.values = [];
   fixture.index = 0;
   fixture.own = 0;
@@ -553,8 +537,18 @@ describe("A chat pinned to a place", () => {
 
   const pinnedOn = (computer: Bot["computer"], task: Partial<Task> = {}) =>
     makeBot({ computer, tasks: [{ threadId: "thread-scout", title: "", createdAt: 1, surface: "cloud", ...task }] } as Partial<Bot>);
-  const unpin = (rendered: ReturnType<typeof render>) => rendered.nodes.find((node) => node.props["data-testid"] === "place-unpin");
   const fresh = () => { fixture.values = []; phaseIndex = -1; };
+
+  it("calls an old pin on a VM or this computer the browser, even with the browser off", () => {
+    fixture.config = { features: { browser: false } };
+    fixture.advanced = true;
+    for (const surface of ["vm", "local"] as const) {
+      fresh();
+      expect(note(render(pinnedOn(undefined, { surface })))).toBe("This conversation is pinned to Browser. Change it from the composer.");
+    }
+  });
+
+  const unpin = (rendered: ReturnType<typeof render>) => rendered.nodes.find((node) => node.props["data-testid"] === "place-unpin");
 
   it("leads a person's pin back to the grid's choice, which Simple has no composer chip for", () => {
     const button = unpin(render(pinned()))!;
@@ -578,7 +572,7 @@ describe("A chat pinned to a place", () => {
   });
 
   it("says nothing of a pin Auto recorded, one matching Works on, or one Off overrides", () => {
-    for (const bot of [pinnedOn(undefined, { surface: "browser", surfaceAuto: true }), pinnedOn("cloud"), pinnedOn("off")]) {
+    for (const bot of [pinnedOn(undefined, { surface: "browser", surfaceAuto: true }), pinnedOn("cloud"), pinnedOn("off"), pinnedOn("vm", { surface: "vm" }), pinnedOn("local", { surface: "vm" })]) {
       fresh();
       const rendered = render(bot);
       expect(rendered.nodes.some((node) => node.props["data-testid"] === "place-pinned-note"), JSON.stringify([bot.computer, bot.tasks])).toBe(false);

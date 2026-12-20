@@ -5,10 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import { initialState, type Bot } from "@/state/store";
 
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({}),
-}));
-
 import { ConfirmDialogCard } from "./ConfirmDialog";
 import { BotListItem, BotThreadList, botConfirmCopy, botRowProps, roomDeleteCopy } from "./Sidebar";
 

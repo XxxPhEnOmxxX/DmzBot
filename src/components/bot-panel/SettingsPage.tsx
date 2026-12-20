@@ -3,6 +3,7 @@ import { AppWindow, Archive, AudioLines, Bell, CircleCheck, ExternalLink, FileTe
 
 import { cn } from "@/lib/cn";
 import { simpleApprovalName } from "@/lib/approval-mode-options";
+import { browserCapabilities } from "@/lib/browser-capabilities";
 import { t } from "@/lib/i18n";
 import { modelLabel } from "@/lib/model-label";
 import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
@@ -18,7 +19,6 @@ import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
 import { botConfirmProps } from "../ArchivedBotsPanel";
 import { ApprovalChip, simpleApprovalLabel } from "../ComposerPlusMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { DefaultBotHideNavRow } from "../DefaultBotControls";
 import { Layer } from "../Layer";
 import { offersReasoning } from "../model-picker-reasoning";
@@ -60,7 +60,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   onPopup?: (popup: SettingPopupId | null) => void;
 }) {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances, modelVariantSessions: s.modelVariantSessions }), sameFields), dispatch = useStoreDispatch(), { flushBotPatches } = useStoreActions();
-  const { capabilities, ready } = useDesktopCapabilities();
+  const capabilities = browserCapabilities();
   const apps = useBotApps(bot);
   const { servers: allServers } = useMcpServers();
   const approval = useThreadApproval(currentTaskBot(bot));
@@ -98,9 +98,9 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   };
   const accessValue = [...new Set([actsLabel(displayedMode), ...(approval.choice ? [simpleApprovalLabel(approval.choice)] : [])])].join(" · ");
 
-  const turnsCanRun = !ready || capabilities.dictation.available;
+  const turnsCanRun = capabilities.dictation.available;
   const callMode = effectiveCallMode(storedCallMode, { turnsCanRun, canLive: true });
-  const turnsHelp = !ready || listensHere(capabilities, state.config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(state.config)?.speechStart), missingListenKey(state.config));
+  const turnsHelp = listensHere(capabilities, state.config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(state.config)?.speechStart), missingListenKey(state.config));
   const callOptions: SegmentOption<CallMode>[] = CALL_MODES.map((entry) => ({
     value: entry.id,
     label: t(entry.label),

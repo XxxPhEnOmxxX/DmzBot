@@ -3,7 +3,6 @@
 // It answers the app's own requests from a fixture, so it needs no server and never touches one.
 import { Component, StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
 import { WelcomeFlow } from "@/components/onboarding/WelcomeFlow";
 import { Select } from "@/components/Select";
 import { EMPTY_ONBOARDING } from "@/lib/onboarding";
@@ -117,11 +116,9 @@ answerFromFixture(ai, bots);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Crash>
-      <DesktopCapabilitiesProvider>
-        <StoreProvider>
-          <Preview />
-        </StoreProvider>
-      </DesktopCapabilitiesProvider>
+      <StoreProvider>
+        <Preview />
+      </StoreProvider>
     </Crash>
   </StrictMode>,
 );

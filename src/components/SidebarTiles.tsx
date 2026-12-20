@@ -1,5 +1,5 @@
 import { Crown, Loader2, Phone } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -123,42 +123,6 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, dr
   );
 });
 
-/** How much of the grid's ends a framed window's corner takes (Sidebar's corner row): the rail's button at its left, Inbox,
- * Search and New at its right. */
-const CORNER_CLEAR = { left: 40, right: 112 } as const;
-
-type Edges = { left: number; right: number };
-
-/** Whether the tiles' first row, as laid out, fits between the corner's buttons: the sidebar's width and the number of
- * tiles decide it. */
-export function tilesClearCorner(tiles: (Edges & { top: number })[], grid: Edges): boolean {
-  if (!tiles.length) return false;
-  const top = tiles[0]!.top;
-  const first = tiles.filter((tile) => Math.abs(tile.top - top) < 1);
-  return Math.min(...first.map((tile) => tile.left)) >= grid.left + CORNER_CLEAR.left
-    && Math.max(...first.map((tile) => tile.right)) <= grid.right - CORNER_CLEAR.right;
-}
-
-/** While the tiles clear the corner they rise beside its buttons (styles.css); else they start under them. */
-function useBesideCorner(corner: boolean, count: number) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [beside, setBeside] = useState(false);
-  useLayoutEffect(() => {
-    const grid = ref.current;
-    if (!corner || !grid) { setBeside(false); return; }
-    const measure = () => {
-      const tiles = [...grid.querySelectorAll<HTMLElement>("[data-sidebar-tile]")].map((tile) => tile.getBoundingClientRect());
-      setBeside(tilesClearCorner(tiles, grid.getBoundingClientRect()));
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(grid);
-    return () => observer.disconnect();
-  }, [corner, count]);
-  return { ref, beside };
-}
-
 const carries = (event: DragEvent<HTMLElement>, type: string) => event.dataTransfer.types.includes(type);
 const leaves = (event: DragEvent<HTMLElement>) => !(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget);
 
@@ -246,15 +210,14 @@ export function useTileUnpinDrop(enabled: boolean, dispatch: BotRowProps["dispat
   };
 }
 
-export function SidebarTileGrid({ primary, pinned, row, dispatch, pinnable = true, corner = false }: {
-  primary: Bot | null; pinned: Bot[]; row: (bot: Bot) => BotRowProps; dispatch: BotRowProps["dispatch"]; pinnable?: boolean; corner?: boolean;
+export function SidebarTileGrid({ primary, pinned, row, dispatch, pinnable = true }: {
+  primary: Bot | null; pinned: Bot[]; row: (bot: Bot) => BotRowProps; dispatch: BotRowProps["dispatch"]; pinnable?: boolean;
 }) {
   const order = usePinnedCircleDrag(primary ? [primary, ...pinned] : pinned, primary?.id, 1);
   const pin = useRowPinDrop({ enabled: pinnable, saved: order.saved, shown: order.ranked, lead: primary?.id, dispatch });
-  const besideCorner = useBesideCorner(corner, order.ranked.length);
   if (order.ranked.length === 0) return null;
   return (
-    <div ref={besideCorner.ref} data-sidebar-tiles="" data-beside-corner={besideCorner.beside ? "" : undefined} data-pin-drop={pin.over ? "" : undefined}
+    <div data-sidebar-tiles="" data-pin-drop={pin.over ? "" : undefined}
       className={cn("flex max-h-[40vh] flex-wrap justify-center gap-x-1 gap-y-3 overflow-y-auto px-3 pb-4 pt-2.5", DROP_ZONE, pin.over && "bg-ink/[0.04]")}
       onDragOver={(event) => { order.frameProps.onDragOver(event); pin.props.onDragOver?.(event); }}
       onDragLeave={(event) => { order.frameProps.onDragLeave(event); pin.props.onDragLeave?.(event); }}

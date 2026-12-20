@@ -9,10 +9,6 @@ const spies = vi.hoisted(() => ({
   attentionCalls: 0,
 }));
 
-vi.mock("./DesktopCapabilities", async () => {
-  const { initialDesktopCapabilities } = await import("@/lib/desktop");
-  return { useDesktopCapabilities: () => ({ capabilities: initialDesktopCapabilities() }), windowFramed: () => false };
-});
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("./SidebarInboxRow", () => ({ SidebarInboxRow: () => null, SidebarInboxButton: () => null }));
 vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api: vi.fn(async () => ({})) }));

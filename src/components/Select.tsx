@@ -350,7 +350,7 @@ function MenuSelect({ look, props }: { look: Look; props: Omit<SelectProps, "var
       {motion.shown && menu && createPortal(
         <div ref={listRef} id={listId} role="listbox" tabIndex={-1} dir={menu.rtl ? "rtl" : "ltr"}
           aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : labelledBy}
-          aria-activedescendant={active >= 0 ? optionId(active) : undefined} data-select-menu="" data-native-view-overlay=""
+          aria-activedescendant={active >= 0 ? optionId(active) : undefined} data-select-menu=""
           style={placed ? undefined : HIDDEN}
           className={cn("fixed z-[100] overflow-y-auto overscroll-contain outline-none", MENU_SHEET, placed && motion.className)}
           onKeyDown={onListKey} onBlur={onListBlur} onPointerDown={stop} onMouseDown={stop} onClick={stop}>

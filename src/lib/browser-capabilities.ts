@@ -7,7 +7,6 @@ export const browserBase: DesktopCapabilities = {
     session: "unknown",
     packaged: false,
   },
-  windowChrome: "native",
   screenPreview: {
     available: false,
     interaction: "none",

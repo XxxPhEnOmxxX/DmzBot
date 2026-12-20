@@ -9,6 +9,8 @@ import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn() }));
+// Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
+vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => true }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
@@ -31,11 +33,6 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOrig
 vi.mock("./CallView", () => ({ CallButton: () => null }));
 // A whole capabilities object: Advanced mode (on whenever a saved draft exists) renders the place chip, which reads
 // host.platform.
-vi.mock("./DesktopCapabilities", async () => {
-  const { initialDesktopCapabilities } = await import("@/lib/desktop");
-  const capabilities = { ...initialDesktopCapabilities(), dictation: { available: true, engine: "fish-audio", onDevice: false } };
-  return { useDesktopCapabilities: () => ({ capabilities, ready: true }) };
-});
 
 import { Composer } from "./Composer";
 

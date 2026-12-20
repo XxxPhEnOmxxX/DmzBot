@@ -21,11 +21,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch, refreshInstances: vi.fn(), refreshModels: vi.fn() }),
   api: (...args: unknown[]) => fixture.api(...args),
 }));
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "darwin" }, localComputer: { available: true } }, ready: true }),
-  useCaptionChrome: () => ({}),
-}));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => null }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 

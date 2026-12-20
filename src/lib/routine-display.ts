@@ -1,3 +1,6 @@
+import type { FeatureFlagConfig } from "@/lib/feature-flags";
+import { placeLabelKey, shownPlace } from "@/lib/place";
+import type { Bot } from "@/state/store";
 import { isCountedSkip, type Routine, type RoutineComputer, type RoutineRun } from "./routines";
 import { activeLocale, t } from "./i18n";
 import { routineLineText } from "./activity-text";
@@ -58,23 +61,20 @@ export function routineNextLabel(routine: Routine): string {
 }
 
 /** The words for a computer a routine keeps for its runs. */
-export function routineComputerLabel(computer: RoutineComputer, cloudHome: boolean): string {
+export function routineComputerLabel(computer: "cloud" | "browser" | "off"): string {
   if (computer === "cloud") return t("routines.runsOn.botCloud");
-  if (computer === "vm") return t("routines.runsOn.botVm");
-  if (computer === "browser") return t("routines.runsOn.browser");
-  return t(cloudHome ? "routines.runsOn.cloudHome" : "routines.runsOn.local");
+  return computer === "browser" ? t("routines.runsOn.browser") : t(placeLabelKey("off"));
 }
 
 /** `computer`: the bot's Works on setting; `kept`: the routine's own computer, which its runs use instead. */
-export function routineRunsOn({ roomGoal, runOn, computer, kept, cloudHome }: {
-  roomGoal: boolean; runOn?: string; computer?: string | null; kept?: RoutineComputer; cloudHome: boolean;
+export function routineRunsOn({ roomGoal, runOn, computer, kept, bot, config, cloudHome }: {
+  roomGoal: boolean; runOn?: string; computer?: string | null; kept?: RoutineComputer; bot?: Pick<Bot, "browser">; config?: FeatureFlagConfig | null; cloudHome: boolean;
 }): { label: string; hint: string } {
   const hint = t(cloudHome ? "routines.runsOn.cloudHomeHint" : "routines.runsOn.localHint");
   if (roomGoal) return { label: t(cloudHome ? "routines.runsOn.teamCloudHome" : "routines.runsOn.team"), hint };
   if (runOn === "cloud") return { label: t("routines.runsOn.boat"), hint: t(cloudHome ? "routines.runsOn.boatHintCloudHome" : "routines.runsOn.boatHint") };
-  if (kept) return { label: routineComputerLabel(kept, cloudHome), hint: t("routines.runsOn.keptHint") };
+  if (kept) return { label: routineComputerLabel(shownPlace(kept, bot ?? {}, config)), hint: t("routines.runsOn.keptHint") };
   if (computer === "cloud") return { label: t("routines.runsOn.botCloud"), hint };
-  if (computer === "vm" && !cloudHome) return { label: t("routines.runsOn.botVm"), hint };
   return { label: t(cloudHome ? "routines.runsOn.cloudHome" : "routines.runsOn.local"), hint };
 }
 

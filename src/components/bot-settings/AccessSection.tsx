@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
-import { ChevronDown, ChevronRight, FolderOpen, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 
 import { api, type Bot } from "@/state/store";
 import { useBotEditor } from "./BotEditorContext";
@@ -9,16 +9,12 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
-import { instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable } from "@/lib/local-computer";
 import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, type PlaceSeat } from "@/lib/place-view";
-import { shortPath } from "@/lib/short-path";
 import { isOwnThreadFolder } from "../../../shared/thread-folder";
-import { useDesktopCapabilities } from "../DesktopCapabilities";
-import { shownPlace } from "@/lib/place";
 import { CloudBackendPicker } from "../CloudBackendPicker";
 import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
+import { shownPlace } from "@/lib/place";
 import { Switch } from "../SettingsPrimitives";
-import { KeepDesktopRunning } from "./KeepDesktopRunning";
 import { ProposalStatus } from "./ProposalStatus";
 import { ToolGroupsCard } from "./ToolGroupsCard";
 import { ToolSelectionCard } from "./ToolSelectionCard";
@@ -49,7 +45,6 @@ export function useWorkingFolder(bot: Pick<Bot, "id" | "cwd">) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const canPick = Boolean(window.ogb?.pickFolder);
 
   const save = async (cwd: string | null) => {
     setSaving(true);
@@ -63,17 +58,11 @@ export function useWorkingFolder(bot: Pick<Bot, "id" | "cwd">) {
       setSaving(false);
     }
   };
-  const pick = async () => {
-    const chosen = await window.ogb?.pickFolder?.(bot.cwd);
-    if (chosen) void save(chosen);
-  };
-  return { draft, setDraft, error, saving, canPick, save, pick };
+  return { draft, setDraft, error, saving, save };
 }
 
 export function WorkingFolder({ bot }: { bot: Bot }) {
-  const { capabilities } = useDesktopCapabilities();
-  const home = capabilities.host.homeDir;
-  const { draft, setDraft, error, saving, canPick, save, pick } = useWorkingFolder(bot);
+  const { draft, setDraft, error, saving, save } = useWorkingFolder(bot);
   const task = bot.tasks?.find((t) => t.threadId === bot.threadId);
   const pinned = task?.cwd;
   const pinnedElsewhere = pinned !== undefined && (pinned ?? undefined) !== bot.cwd && !isOwnThreadFolder(pinned, bot.id, bot.threadId);
@@ -83,44 +72,28 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
       <div className="text-[15px] font-medium text-ink">{t("botAccess.folder.title")}</div>
       <div className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.folder.description")}</div>
       <ProposalStatus bot={bot} kind="chief" />
-      {canPick ? (
-        <div className="mt-3 flex items-center gap-2">
-          <div className="min-w-0 flex-1 truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={bot.cwd}>
-            {bot.cwd ? shortPath(bot.cwd, home) : <span className="text-ink-secondary">{t("botAccess.folder.private")}</span>}
-          </div>
-          <button onClick={() => void pick()} disabled={saving} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
-            <FolderOpen size={14} /> {t("botAccess.folder.choose")}
-          </button>
-          {bot.cwd && (
-            <button onClick={() => void save(null)} disabled={saving} className="shrink-0 rounded-lg px-2 py-2 text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50">
-              {t("botAccess.folder.clear")}
-            </button>
-          )}
-        </div>
-      ) : (
-        <form
-          className="mt-3 flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save((draft ?? bot.cwd ?? "").trim() || null);
-          }}
-        >
-          <input
-            className={cn(inputCls, "font-mono text-[13px]")}
-            aria-label={t("botAccess.folder.title")}
-            placeholder={t("botAccess.folder.placeholder")}
-            value={draft ?? bot.cwd ?? ""}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <button type="submit" disabled={saving || draft === null} className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
-            {t("botAccess.folder.save")}
-          </button>
-        </form>
-      )}
+      <form
+        className="mt-3 flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save((draft ?? bot.cwd ?? "").trim() || null);
+        }}
+      >
+        <input
+          className={cn(inputCls, "font-mono text-[13px]")}
+          aria-label={t("botAccess.folder.title")}
+          placeholder={t("botAccess.folder.placeholder")}
+          value={draft ?? bot.cwd ?? ""}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button type="submit" disabled={saving || draft === null} className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
+          {t("botAccess.folder.save")}
+        </button>
+      </form>
       {error && <div className="mt-2 text-[12px] text-danger">{error}</div>}
       {pinnedElsewhere && (
         <div className="mt-2 text-[12px] text-ink-secondary">
-          {t("botAccess.folder.pinned", { path: pinned ? shortPath(pinned, home) : t("botAccess.folder.home") })}
+          {t("botAccess.folder.pinned", { path: pinned || t("botAccess.folder.home") })}
         </div>
       )}
     </div>
@@ -598,31 +571,24 @@ export function CloudPreference({ bot, patch }: { bot: Bot; patch: ReturnType<ty
 
 function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof useBotSettingsDerived>["patch"]; seat: PlaceSeat }) {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields);
-  const { capabilities } = useDesktopCapabilities();
-  const providerSupportsLocal = instanceSupportsLocalComputer(state.instances, bot);
-  const localReason = localComputerDisabledReason({ capabilities, providerSupportsLocal });
   const named = { ...bot, name: bot.name || t("sidebar.newBotSimple") };
-  const options = worksOnChoices(capabilities).map(([mode, labelKey, descriptionKey, Icon]) => {
+  const options = worksOnChoices().map(([mode, labelKey, descriptionKey, Icon]) => {
     const view = placeViewFor(placeFacts({
       bot: named, place: mode ?? "auto", seat, config: state.config, instances: state.instances,
-      local: {
-        ready: localComputerSelectable({ capabilities, providerSupportsLocal }),
-        reason: localReason ?? t("computer.unavailableLocal"),
-      },
     }));
     const managedBy = placeManagedBy(mode, bot.cloudBackend, state.config?.managedPolicy);
     return {
       mode, labelKey, descriptionKey, Icon, view, managedBy,
-      selected: worksOnSelected(mode, shownPlace(bot.computer, bot, state.config), capabilities),
+      selected: worksOnSelected(mode, shownPlace(bot.computer, bot, state.config)),
       disabled: Boolean(managedBy) || placeBlocked(view),
       issue: !managedBy && placeHasIssue(view),
-      note: placeHasIssue(view) ? view.line : mode === "local" ? localReason ?? undefined : undefined,
+      note: placeHasIssue(view) ? view.line : undefined,
     };
   });
   const choose = (mode: WorksOnMode) => patch(mode === "browser" ? { computer: mode, browser: true } : { computer: mode });
   return <>
     <div className="text-[15px] font-medium text-ink">{t("computer.worksOn")}</div>
-    <p className="mt-1 text-[12px] leading-5 text-ink-secondary">{t(worksOnHintKey(state.config, capabilities))}</p>
+    <p className="mt-1 text-[12px] leading-5 text-ink-secondary">{t(worksOnHintKey(state.config))}</p>
     <WorksOnGrid options={options} onSelect={choose} />
   </>;
 }
@@ -656,8 +622,7 @@ export function AccessSection({
     browserEnabled,
   } = derived;
   const browserInstallable = state.config?.browserEngine?.installable === true;
-  const { capabilities } = useDesktopCapabilities();
-  const placeSeat = usePlaceSeat(state.config, capabilities);
+  const placeSeat = usePlaceSeat(state.config);
   const worksOn = placeViewFor(placeFacts({
     bot, place: bot.computer ?? "auto", seat: placeSeat, config: state.config, instances: state.instances,
   }));
@@ -690,7 +655,6 @@ export function AccessSection({
           </button>
         </>}
         <CloudPreference bot={bot} patch={patch} />
-        <KeepDesktopRunning bot={bot} patch={patch} />
       </div>}
 
       {shows("folder") && <WorkingFolder bot={bot} />}

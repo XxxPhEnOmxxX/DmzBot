@@ -9,7 +9,7 @@ import { api, ApiError, currentTaskBot, type Bot, type BotSettingsSection, type 
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { ComputerFilesPane } from "./ComputerFilesPane";
-import { effectivePlace, isComputerPlace, personPin, placeLabelKey, shownPlace } from "@/lib/place";
+import { effectivePlace, isComputerPlace, personPin, pinnedPlace, placeLabelKey, shownPlace } from "@/lib/place";
 import type { CloudBackend } from "../../shared/wire";
 import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/key-focus";
 import { cn } from "@/lib/cn";
@@ -20,7 +20,6 @@ import { isActiveTurnRefusal, isRemoteScreenshotContention } from "@/lib/remote-
 import { CloudBackendPicker } from "./CloudBackendPicker";
 import { SimpleVpsChoices } from "./SimpleVpsChoices";
 import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected } from "./WorksOnGrid";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
@@ -113,7 +112,6 @@ export function ComputerPanel({
     `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
   [profileBot.id, profileBot.threadId]);
   const canManageCloud = profileBot.computer === "cloud" && livePlace === "cloud";
-  const { ready: capabilitiesReady } = useDesktopCapabilities();
   const placeSeat = usePlaceSeat(state.config);
   const [phase, setPhase] = useState<Phase>("checking");
   const [persistedComputerSelection, setPersistedComputerSelection] = useState<{
@@ -324,7 +322,6 @@ export function ComputerPanel({
       setPhase("error");
       return;
     }
-    if (bot.computer !== "cloud" && !capabilitiesReady) return;
     if (cloudBackend === "vps") {
       api(threadPath("computer"))
         .then((rawStatus) => {
@@ -443,7 +440,6 @@ export function ComputerPanel({
     bot.autoStartVps, bot.vpsAlias,
     cloudBackend,
     retry,
-    capabilitiesReady,
     selectedInstance?.driverKind,
     cloudSupported,
     state.config?.vps?.sshAlias,
@@ -864,7 +860,7 @@ export function ComputerPanel({
   const unpinToWorksOn = () => {
     dispatch({ type: "updateTask", botId: profileBot.id, threadId: profileBot.threadId, patch: { surface: null } });
   };
-  const heldPin = livePin && profileBot.computer !== "off" && livePin !== profileBot.computer ? livePin : undefined;
+  const heldPin = livePin && profileBot.computer !== "off" && livePin !== pinnedPlace(profileBot.computer) ? livePin : undefined;
 
   const tabClass = (active: boolean) => cn(
     "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[13px] transition-colors @max-[28rem]/paneltabs:[&>svg]:hidden @max-[22rem]/paneltabs:px-2",
@@ -924,7 +920,7 @@ export function ComputerPanel({
         onPointerCancel={onResizeEnd}
         className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
-      {/* ml-1.5 keeps the drag region clear of the resize handle: a later drag region in the DOM wins. */}
+      {/* ml-1.5 keeps the header clear of the resize handle. */}
       <div className="@container/paneltabs ml-1.5 py-3 pl-2.5 pr-4">
         <div className={cn("relative flex items-center justify-center", advanced ? "min-h-7" : "min-h-[34px]")}>
           {advanced && <PanelBotSettingsButton onClick={() => leavePanel({ section: "access" })} />}

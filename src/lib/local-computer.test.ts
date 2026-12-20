@@ -1,62 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { browserCapabilities } from "@/lib/browser-capabilities";
 import en from "@/locales/en.json";
-import type { Bot, InstanceInfo } from "@/state/store";
 import {
   busyBoatView,
-  instanceSupportsLocalComputer,
-  localComputerDisabledReason,
-  localComputerSelectable,
   persistedComputerSelectionMatches,
   resolveBoatPanelAction,
   shouldPollCloudPreview,
 } from "./local-computer";
 
 describe("local computer UI eligibility", () => {
-  it("requires the selected instance to advertise approval-capable local MCP", () => {
-    const bot = {
-      modelSelection: { instanceId: "claude", model: "test" },
-      approvalMode: "ask" as const,
-    } satisfies Pick<Bot, "modelSelection" | "approvalMode">;
-    const instances = [
-      {
-        instanceId: "claude",
-        capabilities: { localComputerMcp: true },
-      },
-    ] satisfies Array<Pick<InstanceInfo, "instanceId" | "capabilities">>;
-    expect(instanceSupportsLocalComputer(instances as InstanceInfo[], bot)).toBe(true);
-    expect(
-      instanceSupportsLocalComputer(
-        [{ ...instances[0], capabilities: {} }] as InstanceInfo[],
-        bot,
-      ),
-    ).toBe(false);
-    expect(
-      instanceSupportsLocalComputer(
-        [{ ...instances[0], capabilities: { computerMcp: true } }] as InstanceInfo[],
-        bot,
-      ),
-    ).toBe(true);
-    expect(
-      instanceSupportsLocalComputer(
-        [{ ...instances[0], capabilities: { localComputerMcp: "full-access" } }] as InstanceInfo[],
-        bot,
-      ),
-    ).toBe(false);
-    expect(
-      instanceSupportsLocalComputer(
-        [{ ...instances[0], capabilities: { localComputerMcp: "full-access", computerMcp: true } }] as InstanceInfo[],
-        bot,
-      ),
-    ).toBe(false);
-    expect(
-      instanceSupportsLocalComputer(
-        [{ ...instances[0], capabilities: { localComputerMcp: "full-access" } }] as InstanceInfo[],
-        { ...bot, approvalMode: "full" },
-      ),
-    ).toBe(true);
-  });
-
   it("reports an inherited team Boat without choosing a private Boat or local fallback", () => {
     for (const configured of [false, true]) {
       for (const boatState of [null, "idle", "archived", "provisioning"]) {
@@ -190,14 +141,6 @@ describe("local computer UI eligibility", () => {
 });
 
 describe("what the person reads about using this computer", () => {
-  const capabilities = browserCapabilities();
-
-  it("offers it to no bot, and never sends the person to an app", () => {
-    expect(localComputerSelectable({ capabilities, providerSupportsLocal: true })).toBe(false);
-    expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: true })).toBeNull();
-    expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: false })).toBe(en["computer.problem.localAiCannot"]);
-  });
-
   it("keeps the same plain words in the questions and the place lines the app shows", () => {
     const shown = Object.entries(en as Record<string, string>).filter(([key]) =>
       key.startsWith("approval.yourComputer.") || key.startsWith("computer.problem.local") || key.startsWith("place.view.") || key.startsWith("place.action."));

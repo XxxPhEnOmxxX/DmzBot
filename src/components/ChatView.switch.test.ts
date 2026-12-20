@@ -8,10 +8,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MESSAGE_ROW } from "./MessageActions";
 import type { BotAnnouncement, InstanceInfo, Message } from "@/state/store";
 
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
-}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 // The frame after the click's paint, run by the test: rows queued for it are drawn exactly when `paint()` says.
 const painted = vi.hoisted(() => [] as (() => void)[]);

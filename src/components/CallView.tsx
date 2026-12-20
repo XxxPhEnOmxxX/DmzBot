@@ -14,6 +14,7 @@ import { useCallLevel } from "@/lib/call-level";
 import { CALL_MODES, callModeHint, effectiveCallMode, setCallMode, useCallMode, type CallMode } from "@/lib/call-mode";
 import { chineseConsent, NO, YES } from "../../shared/call-consent";
 import { dismissStartPrompt, hangUpLiveCall, isLiveCallRunning, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
+import { browserCapabilities } from "@/lib/browser-capabilities";
 import { t } from "@/lib/i18n";
 import { speaker } from "@/lib/tts";
 import { localSystemVoiceActive } from "@/lib/local-voice";
@@ -26,7 +27,6 @@ import { liveLineHeldElsewhere } from "./LiveCallBar";
 import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPrompt } from "./PendingApproval";
 import { titledCard } from "./ApprovalCard";
 import { callStarted } from "@/lib/product-events";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp, type CallCapabilityHelp } from "@/lib/call-capability";
 import { onCallStartRequest } from "@/lib/call-start-request";
 import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, listenKeyId, missingListenKey, speechBridge } from "@/lib/speech";
@@ -110,7 +110,7 @@ export function CallTargetButton({
 }) {
   const { config, liveCall } = useStoreSelector((state) => ({ config: state.config, liveCall: state.liveCall }), sameFields);
   const { dispatch, flushBotPatches } = useStoreActions();
-  const { capabilities, ready: capabilitiesReady } = useDesktopCapabilities();
+  const capabilities = browserCapabilities();
   const media = useLiveMedia();
   const liveThreadId = liveCapable ? threadId : undefined;
   const canLive = liveThreadId !== undefined;
@@ -120,24 +120,22 @@ export function CallTargetButton({
   const liveElsewhere = liveRunning && media.botId !== targetId;
   const onCall = useOnCall() === targetId;
   const active = onCall || onLiveCall;
-  const missingKey = capabilitiesReady ? missingListenKey(config) : null;
-  const capabilityHelp = capabilitiesReady
-    ? callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingKey)
-    : null;
-  const supported = capabilitiesReady && !capabilityHelp;
+  const missingKey = missingListenKey(config);
+  const capabilityHelp = callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingKey);
+  const supported = !capabilityHelp;
   const localVoice = localSystemVoiceActive();
   const configured = localVoice || Boolean(config?.tts?.configured);
   const everyTargetHasVoice = voices.length > 0 && voices.every((voice) => Boolean(voice));
   const voiceReady =
     localVoice ||
     (configured && (requireExplicitVoices ? everyTargetHasVoice : Boolean(config?.tts?.ready || everyTargetHasVoice)));
-  const turnsCanRun = !capabilitiesReady || capabilities.dictation.available;
+  const turnsCanRun = capabilities.dictation.available;
   const mode = effectiveCallMode(useCallMode(), { turnsCanRun, canLive });
   const liveMode = canLive && mode === "live";
-  const turnsReady = capabilitiesReady && supported && voiceReady;
+  const turnsReady = supported && voiceReady;
   const unavailable = !active && !liveElsewhere && !liveMode && !turnsReady;
   const lineHeldElsewhere = liveMode && !onCall && liveLineHeldElsewhere(media, liveCall);
-  const voiceSetupRequired = capabilitiesReady && supported && !voiceReady;
+  const voiceSetupRequired = supported && !voiceReady;
   const cloudHome = config?.cloudHome === true;
   const [helpOpen, setHelpOpen] = useState(false);
   const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
@@ -167,8 +165,6 @@ export function CallTargetButton({
       ? elsewhereName ? t("call.live.pill", { name: elsewhereName }) : t("call.live.badge")
       : liveMode
       ? t("call.live.callWith", { name: targetName })
-      : !capabilitiesReady
-      ? t("call.turns.checking")
       : !supported
         ? capabilityHelp?.label ?? t("call.turns.unavailable")
         : !configured
@@ -177,9 +173,7 @@ export function CallTargetButton({
             ? t("call.turns.pickVoice")
             : t("call.turns.callName", { name: targetName });
 
-  const reason = !capabilitiesReady
-    ? t("call.turns.checkingReason")
-    : capabilityHelp
+  const reason = capabilityHelp
       ? capabilityHelp.reason
         : !configured
           ? t("call.turns.setUpVoiceReason")

@@ -18,7 +18,6 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOrig
 vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "session", id: "s", label: "", expiresAt: 0 }) }));
 // The full menu: the Simple one keeps the owner under More.
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 
 import { restrictedCopyRequest } from "@/lib/bot-duplicate";
 import { AdminOnly } from "./AdminOnly";
