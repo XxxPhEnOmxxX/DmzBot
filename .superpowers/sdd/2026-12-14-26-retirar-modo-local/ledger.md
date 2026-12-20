@@ -3781,3 +3781,4 @@ Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador
 - **Chave sem leitor** (para o 7-C4): `localApps.card.openWindow`.
 - **Fora, visto:** `PersonRecord.desktopSeen` (`announcement-history.ts`) também é sempre vazio; `ctx.desktop` e `scripts/testing/{threads,call-bar}-preview` ficam como estavam.
 - **Provas:** `pnpm typecheck` 0 (web, servidor, phone-protocol), `oxlint src shared scripts/testing` limpo, `i18n:check` ok, catracas e testes dos arquivos tocados (37 arquivos, 215 casos) verdes.
+- **`desktopSeen` e `RecordWriter.desktop` (aceitos à parte):** dois restos da ponte nos anúncios, sempre vazios na web (a fonte saiu em `889717064c`). Testes antes, pelo caminho vivo (`record.hintsSeen` não acende o ponto; abrir grava por `saved`). Saiu o dublê `desktop.seen` do caso "on a page of one's own" e a asserção dele: só provava a chamada à ponte, que não existe no navegador.

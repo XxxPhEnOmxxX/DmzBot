@@ -133,13 +133,11 @@ export function announcementsUnread(items: readonly HistoryItem[], person: Perso
 }
 
 export interface RecordWriter {
-  desktop?: { seen(id: string): Promise<void> };
   /** The place's new record, once saved. */
   saved: (config: ConfigStatus) => void;
 }
 
-function savePersonal(hints: readonly string[], hintsSeen: string[] | null, writer: RecordWriter): void {
-  for (const hint of hints) void writer.desktop?.seen(hint).catch(() => {});
+function savePersonal(hintsSeen: string[] | null, writer: RecordWriter): void {
   const saving = hintsSeen ? api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) }) : null;
   void saving?.then(writer.saved).catch(() => {});
 }
@@ -149,6 +147,6 @@ export function markAnnouncementsRead(now: number, record: OnboardingStatus | un
   const mark = readMark(now), hints = record?.hintsSeen ?? [];
   store(READ_KEY, String(Math.floor(now)));
   const next = [...hints.filter(hint => !ANNOUNCEMENTS_READ_HINT.test(hint)), mark];
-  savePersonal([mark], next.length > 100 ? null : next, writer);
+  savePersonal(next.length > 100 ? null : next, writer);
   changed();
 }
