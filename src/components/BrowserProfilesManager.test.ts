@@ -87,7 +87,7 @@ describe("browser profile manager", () => {
     fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
     expect(html).toContain('<option value="chrome" disabled="" selected="">My Chrome</option>');
-    expect(html).toContain("My Chrome is for the desktop app, where bots run on your own computer. Anywhere else, such as the Cloud, there is no Chrome of yours to use, so every profile uses the built-in browser.");
+    expect(html).toContain("My Chrome needs a Chrome this installation can reach, set in its configuration. Until then, every profile uses the built-in browser.");
     expect(html).not.toContain("act inside your real Chrome");
     expect(html).toContain("Signed-in sites");
   });
@@ -125,11 +125,11 @@ describe("browser profile manager", () => {
     expect(render()).toContain(`your ${device}`);
   });
 
-  it("on My Cloud with nothing lent, it says how to lend Chrome", () => {
+  it("on My Cloud with no Chrome set, it says how to set one", () => {
     fixture.engine = { myChrome: false, myChromeLendable: true };
     fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
-    expect(html).toContain("it shares its Chrome by itself");
+    expect(html).toContain("set a Chrome this installation can reach");
     expect(html).toContain("bots on a My Chrome profile can&#x27;t browse");
     expect(html).toContain("switching a profile to Built-in works too");
     expect(html).not.toContain("there is no Chrome of yours to use");
@@ -139,11 +139,11 @@ describe("browser profile manager", () => {
     fixture.engine = { myChrome: false, myChromeLendable: true };
     fixture.profiles = [{ id: "work", name: "Work" }];
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
-    expect(html).toContain("it shares its Chrome by itself");
+    expect(html).toContain("set a Chrome this installation can reach");
     expect(html).not.toContain("this profile&#x27;s bots");
   });
 
-  it("on My Cloud with nothing lent, a My Chrome profile shows the My Chrome note and how to lend it, never a sign-ins list", () => {
+  it("on My Cloud with no Chrome set, a My Chrome profile shows the My Chrome note and how to set one, never a sign-ins list", () => {
     fixture.engine = { myChrome: false, myChromeLendable: true };
     fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
@@ -151,7 +151,7 @@ describe("browser profile manager", () => {
     expect(html).not.toContain("Signed-in sites");
     const botPanel = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot })).split("<details")[0]!;
     expect(botPanel).toContain("act inside your real Chrome");
-    expect(botPanel).toContain("it shares its Chrome by itself");
+    expect(botPanel).toContain("set a Chrome this installation can reach");
     expect(botPanel).not.toContain("Signed-in sites");
   });
 

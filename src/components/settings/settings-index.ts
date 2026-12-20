@@ -57,7 +57,7 @@ const advancedOnly = (when: (ctx: SettingsContext) => boolean) => (ctx: Settings
 export const ADVANCED_PAGES: readonly SettingsPageId[] = ["bots", "desktops", "data", "general"];
 
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
-  { id: "overview", owner: "place", labelKey: "settings.page.overview", synonyms: ["overview", "place", "status", "version", "domain", "address", "sidebar"], when: () => true },
+  { id: "overview", owner: "place", labelKey: "settings.page.overview", synonyms: ["overview", "place", "status", "version", "sidebar"], when: () => true },
   { id: "devices", owner: "place", labelKey: "settings.page.devices", icon: Network, when: byPermission("server.manage"),
     synonyms: ["devices", "device", "my devices", "all devices", "device map", "map", "computers", "laptops", "servers", "mac mini", "vps", "cloud",
       "phone", "phones", "phone & devices", "iphone", "android", "mobile", "tablet", "remote", "this server",
@@ -65,7 +65,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "ai", owner: "place", labelKey: "settings.group.ai", icon: Sparkles, when: byPermission("providers.manage"),
     synonyms: ["ai", "models", "model providers", "providers", "engines", "api keys", "keys", "key", "claude", "codex", "openai", "anthropic", "ollama", "lm studio", "local model"] },
   { id: "bots", owner: "place", labelKey: "settings.page.bots", icon: Bot, when: advancedOnly(notClient),
-    synonyms: ["all bots", "bots", "about you", "about me", "profile", "new bots", "defaults", "effort", "limits", "rules"] },
+    synonyms: ["all bots", "bots", "about you", "about me", "profile", "rules"] },
   { id: "desktops", owner: "place", labelKey: "settings.page.desktops", icon: Monitor, when: advancedOnly(byPermission("bots.trust")),
     synonyms: ["bot desktops", "computer", "desktop", "desktops", "browser", "built-in browser", "proxy", "socks5", "vps", "own server", "cloud desktops"] },
   { id: "vault", owner: "place", labelKey: "settings.section.vault", icon: LockKeyhole, when: notClient,
