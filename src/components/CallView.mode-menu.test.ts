@@ -153,7 +153,6 @@ describe("the call button", () => {
 
   it("tells a blocked microphone on a server's page who blocked it, whatever the page's config says", async () => {
     for (const [pageMic, notice] of [
-      ["allowed", "Allow microphone access for this app in your computer's privacy settings"],
       ["refused", "Open it in your web browser to make the Live call."],
     ] as const) {
       for (const cloudHome of [true, false]) {
@@ -161,7 +160,6 @@ describe("the call button", () => {
         fixture.cloudHome = cloudHome;
         configureLiveMedia({
           getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-          capabilities: () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities,
           pageMicrophone: async () => pageMic,
         });
         setCallMode("live");

@@ -4,7 +4,6 @@ import type { LiveCallState, LiveElevenLabsSession, LiveElevenLabsTransport, Liv
 import { api, ApiError } from "@/state/store";
 import { openExternalLink } from "./app-links";
 import { endCall, startCall } from "./call";
-import { desktopCapabilitiesNow } from "./desktop";
 import { FishCall, isFishMicDenied, startFishAgentSession, type FishCallHooks, type FishSessionStarter } from "./live-call-fish";
 import { startElevenLabsLiveSession } from "./live-call-elevenlabs";
 import { startGeminiLiveSession } from "./live-call-gemini";
@@ -49,7 +48,6 @@ export interface LiveMediaDeps {
   playRemote(track: MediaStreamTrack): Promise<void> | void;
   stopRemote(): void;
   iceTimeoutMs: number;
-  capabilities(): DesktopCapabilities;
   pageMicrophone(): Promise<"allowed" | "refused" | undefined>;
   openInBrowser(url: string): void;
   startFish: FishSessionStarter;
@@ -90,7 +88,6 @@ const defaults: LiveMediaDeps = {
     if (audio) audio.srcObject = null;
   },
   iceTimeoutMs: 10_000,
-  capabilities: desktopCapabilitiesNow,
   pageMicrophone: async () => undefined,
   openInBrowser: (url) => void openExternalLink(url).catch(() => undefined),
   startFish: startFishAgentSession,
@@ -176,20 +173,9 @@ export function endNotice(reason: LiveEndReason | undefined): { text: string; dr
   }
 }
 
-function inWebBrowser(capabilities: DesktopCapabilities): boolean {
-  return capabilities.host?.label === "Browser" || capabilities.dictation.reasonCode === "desktop-app-required";
-}
-
-function micBlocked(capabilities: DesktopCapabilities, pageMic: "allowed" | "refused" | undefined): { notice: string; action: LiveCallAction; micSettings?: true } {
-  if (pageMic === "refused" || (pageMic === undefined && capabilities.dictation.reasonCode === "remote-server")) {
-    return { notice: t("call.live.micAppRefused"), action: "open-in-browser" };
-  }
-  return inWebBrowser(capabilities) ? { notice: t("call.live.micBlockedBrowser"), action: "retry" }
-    : { notice: t("call.live.micBlocked"), action: "retry", micSettings: true };
-}
-
-function liveClient(capabilities: DesktopCapabilities): "desktop" | "web" {
-  return inWebBrowser(capabilities) ? "web" : "desktop";
+function micBlocked(pageMic: "allowed" | "refused" | undefined): { notice: string; action: LiveCallAction } {
+  if (pageMic === "refused") return { notice: t("call.live.micAppRefused"), action: "open-in-browser" };
+  return { notice: t("call.live.micBlockedBrowser"), action: "retry" };
 }
 
 /** A Gemini call that only hears, and the bot's read-aloud voice that then speaks it. */
@@ -255,7 +241,7 @@ export async function startLiveCall(target: { botId: string; threadId: string; p
     if (!sdp) throw new Error(t("call.live.noOffer"));
     const result = await deps.request<{ call: LiveCallState; transport: { sdp: string } }>("/api/live/session", {
       method: "POST",
-      body: JSON.stringify({ botId: target.botId, threadId: target.threadId, sdp, client: liveClient(deps.capabilities()) }),
+      body: JSON.stringify({ botId: target.botId, threadId: target.threadId, sdp, client: "web" }),
       timeoutMs: 35_000,
     });
     if (mine !== generation) {
@@ -287,7 +273,7 @@ export async function startLiveCall(target: { botId: string; threadId: string; p
     if ((error instanceof DOMException && error.name === "NotAllowedError") || isFishMicDenied(error)) {
       const pageMic = await deps.pageMicrophone();
       if (mine !== generation) return;
-      return set({ ...failed, ...micBlocked(deps.capabilities(), pageMic) });
+      return set({ ...failed, ...micBlocked(pageMic) });
     }
     const hopeless = error instanceof LiveUnsupportedError || (error instanceof ApiError && (error.status === 401 || error.status === 403));
     set({ ...failed, action: hopeless ? null : "retry", notice: error instanceof Error ? error.message : String(error) });
@@ -301,7 +287,7 @@ async function startFishCall(target: { botId: string; threadId: string; provider
   const verbatim = wish ? { verbatim: true } : {};
   const result = await deps.request<{ call: LiveCallState; transport: LiveFishTransport | LiveGeminiTransport | LiveElevenLabsTransport | { type: "webrtc" } }>("/api/live/session", {
     method: "POST",
-    body: JSON.stringify({ botId: target.botId, threadId: target.threadId, client: liveClient(deps.capabilities()), ...verbatim }),
+    body: JSON.stringify({ botId: target.botId, threadId: target.threadId, client: "web", ...verbatim }),
     timeoutMs: 35_000,
   });
   if (mine !== generation) {

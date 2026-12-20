@@ -96,12 +96,10 @@ describe("LiveCallBar", () => {
 
   it.each([
     ["refused", "The app didn&#x27;t let this page use the microphone. Open it in your web browser to make the Live call.", "Open in browser", "Try again"],
-    ["allowed", "Allow microphone access for this app in your computer&#x27;s privacy settings, then try again.", "Try again", "Open in browser"],
   ] as const)("shows a microphone the app %s with its one action", async (pageMic, text, action, other) => {
     vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
     configureLiveMedia({
       getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-      capabilities: () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities,
       pageMicrophone: async () => pageMic,
     });
     await startLiveCall({ botId: bot.id, threadId: bot.threadId });
@@ -109,20 +107,6 @@ describe("LiveCallBar", () => {
     expect(markup).toContain(text);
     expect(markup).toContain(`aria-label="${action}"`);
     expect(markup).not.toContain(`aria-label="${other}"`);
-  });
-
-  it("offers Open System Settings with a microphone this computer refused", async () => {
-    const permOpenSettings = vi.fn(async () => {});
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}), permOpenSettings } });
-    configureLiveMedia({
-      getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-      capabilities: () => ({ dictation: { available: true, engine: "none", onDevice: false } }) as unknown as DesktopCapabilities,
-      pageMicrophone: async () => undefined,
-    });
-    await startLiveCall({ botId: bot.id, threadId: bot.threadId });
-    const markup = render(createElement(LiveCallBar, { bot }));
-    expect(markup).toContain('data-open-system-settings="mic"');
-    expect(markup).toContain("Open System Settings");
   });
 
   it("names the keyboard chords on the mute and hang-up buttons", () => {

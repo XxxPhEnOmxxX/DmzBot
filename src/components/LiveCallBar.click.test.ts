@@ -22,7 +22,6 @@ const bot: Bot = {
   messages: [],
 };
 const call = { callId: "c1", botId: bot.id, threadId: bot.threadId, client: "desktop", voice: "marin", startedAt: 5, status: "connecting" } as const;
-const onServerPage = () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities;
 const blocked = async (): Promise<MediaStream> => { throw new DOMException("denied", "NotAllowedError"); };
 const track = { enabled: true, stop: () => {} };
 const microphone = async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) as unknown as MediaStream;
@@ -60,7 +59,7 @@ describe("LiveCallBar's notice button", () => {
   it("Open in browser opens this page in the web browser", async () => {
     const openInBrowser = vi.fn();
     const request = vi.fn();
-    configureLiveMedia({ getUserMedia: blocked, capabilities: onServerPage, pageMicrophone: async () => "refused", openInBrowser, request: request as never });
+    configureLiveMedia({ getUserMedia: blocked, pageMicrophone: async () => "refused", openInBrowser, request: request as never });
     await startLiveCall({ botId: bot.id, threadId: bot.threadId });
     render();
     const open = button("Open in browser");
@@ -82,7 +81,6 @@ describe("LiveCallBar's notice button", () => {
       createPeer: peer,
       request: request as never,
       iceTimeoutMs: 50,
-      capabilities: onServerPage,
       pageMicrophone: async () => "allowed",
       openInBrowser,
     });
