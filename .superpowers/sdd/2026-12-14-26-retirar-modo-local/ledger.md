@@ -3588,3 +3588,4 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 **Chaves sem leitor (para o 7-C4):** `githubSignIn.source.cli`, `githubSignIn.cliReason`.
 
 **Não provado:** num servidor Windows, se o `gh auth login --insecure-storage` toca entradas do Credential Manager do host (a guarda antiga só valia fora de equipe, então já não rodava no servidor).
+- retiredPlace, servidor (20/12): `effectivePlace` (surface.ts) lê `vm`/`local` salvos como o navegador, ou como Off com ele desligado, sem regravar; saem a nota de lugar aposentado, o aviso do Auto neste computador (`acknowledgeLocalAuto`), o ramo que regravava `local` como Auto na troca de modelo, `POST /api/local-computer/interrupt`, `server/local-routing.ts` e a VM e este computador do enum de `bots.settings`. `server/retired-place.e2e.test.ts` prova o turno inteiro (falha na main, passa aqui). O cliente ainda manda `acknowledgeLocalAuto`: sai neste mesmo PR.
