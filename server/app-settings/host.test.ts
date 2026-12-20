@@ -611,7 +611,7 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     // One rule for Custom, whoever asks: it is set in Settings, by someone allowed to change bots' trust.
     expect(String((await fx.host.handle({ action: "get", id: "bots.approvalModes" }, fx.turn)).body.text)).toContain("Custom is set in Settings by a person allowed to change bots' trust");
     (fx.bots[1] as { approvalMode?: string }).approvalMode = "custom";
-    expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "ask" }))).body.error).toBe("Clive is on Custom approval, which is changed only in Settings, by a person allowed to change bots' trust. Tell the user where.");
+    expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "ask" }))).body.error).toBe("Clive is on Custom approval; a person with bots' trust permission changes it in Clive's Settings. Tell the user where.");
     delete (fx.bots[1] as { approvalMode?: string }).approvalMode;
     (fx.bots[1] as { computer?: string }).computer = "local";
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "auto" }))).body.error).toMatch(/needs a warning only Clive's Settings shows/);
