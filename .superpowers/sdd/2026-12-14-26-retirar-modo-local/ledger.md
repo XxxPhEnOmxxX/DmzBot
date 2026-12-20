@@ -3733,3 +3733,7 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 - **`cloud-preview.e2e`:** saem os passos que capturavam a VM local (quadro da VM, resposta retida da VM) porque a web não oferece mais VM; entra a regra: conversa em VM, fixada ou escolhida pelo Auto, mostra o navegador e não chama `/local-computer/screenshot`. As demais trocas de conversa do roteiro usam `off` ou `cloud-pin`. Vermelho no `auto-vm` antes do conserto, verde depois.
 - **`AccessSection.test`:** os três casos esperavam o cartão "This computer".
 - **`room-authorship.e2e`:** 5/5 na VM; a (c) não toca no caminho. Falha do CI tratada como instável.
+
+## retiredPlace, parte da interface na barra lateral (20/12, desenho da exec-passo-7)
+
+`Sidebar.tsx` deixa de abrir o aviso do Auto neste computador ao atualizar as permissões de uma conversa: só despacha `refreshTaskPermissions`. Saem `permissionRefresh`, o import e o uso de `LocalComputerAutoWarning`; o componente e os campos de tipo ficam para a exec-passo-7. **Ordem:** `server/routes/tasks.ts:324` ainda exige `acknowledgeLocalAuto` quando o bot está salvo em `local` e a cópia é para Auto; até o `retiredPlace` do servidor entrar, esse caso responde 400.
