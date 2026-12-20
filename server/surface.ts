@@ -53,9 +53,9 @@ export function effectivePlace<T>(saved: T, browserOn: boolean): Exclude<T, "vm"
 }
 
 /** Whether a conversation is Off. The person's Off beats any pin; a saved place that only reads as Off (`vm` or `local`
- * with no browser) does not take a conversation's pinned computer away. */
+ * with no browser) does not take a conversation's own pin away. A `vm` or `local` pin is a browser pin, never Off. */
 export function isOffPlace(saved: unknown, pinned: unknown, browserOn: boolean): boolean {
-  return saved === "off" || effectivePlace(pinned || saved, browserOn) === "off";
+  return saved === "off" || pinned === "off" || (!pinned && effectivePlace(saved, browserOn) === "off");
 }
 
 /** One computer per turn, with the built-in browser beside it whenever the browser is on, so one task can use a website
@@ -73,8 +73,8 @@ export function resolveSurface(input: {
 function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean }): SurfacePlan {
   const { browserOn } = input;
   const destination = effectivePlace(input.destination, browserOn);
-  const read = effectivePlace(input.pinnedSurface ?? null, browserOn);
-  // An Off pin was answered above.
+  // A `vm` or `local` pin is a browser pin whether the browser is there or not; an Off pin was answered above.
+  const read = effectivePlace(input.pinnedSurface ?? null, true);
   const pin = read === "off" ? null : read;
   if (isOffPlace(input.destination, input.pinnedSurface, browserOn)) {
     return { computer: "off", browser: false, pinned: null, note: OFF_NOTE };

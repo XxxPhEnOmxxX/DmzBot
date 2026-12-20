@@ -9814,12 +9814,12 @@ function recordTurnPlace(botId: string, threadId: string, place: Surface | null)
 function signInPlace(bot: BotRecord, threadId: string): Surface | null {
   const turn = turnPlaces.get(threadId);
   if (turn?.botId === bot.id) return turn.place;
-  return parseSurface(effectivePlace(store.taskByThread(bot.id, threadId)?.surface ?? bot.computer, browserAllowed(bot))) ?? null;
+  return parseSurface(effectivePlace(store.taskByThread(bot.id, threadId)?.surface ?? bot.computer, Boolean(store.taskByThread(bot.id, threadId)?.surface) || browserAllowed(bot))) ?? null;
 }
 
 const handoffRequests = createHandoffRequests({
   store, owner: connectorThread, place: signInPlace, browserOn: (bot) => builtInBrowserEnabled(cfg) && bot.browser !== false, threadsWithCards: threadsWithCardsSince, botOf: (threadId) => store.botByThread(threadId)?.id ?? null,
-  computer: (bot, threadId) => { const surface = parseSurface(effectivePlace(store.taskByThread(bot.id, threadId)?.surface ?? bot.computer, browserAllowed(bot))) ?? null; return surface === "browser" ? null : surface; },
+  computer: (bot, threadId) => { const surface = parseSurface(effectivePlace(store.taskByThread(bot.id, threadId)?.surface ?? bot.computer, Boolean(store.taskByThread(bot.id, threadId)?.surface) || browserAllowed(bot))) ?? null; return surface === "browser" ? null : surface; },
   pageNow: async (bot, threadId) => { const browser = await botBrowserTarget(botForThread(bot.id, threadId) ?? bot, threadId); return browser ? (await observeSignInPage(loginInput(browser.session, browser.spec, browser.env).engine))?.page ?? null : null; },
   cardText: (name, site, threadId) => signInCardText(name, site, threadLanguage(threadId)), expire: (botId, threadId, messageId) => void signInSettle.expire(botId, threadId, messageId),
   supersede: (threadId, prior, next) => { store.patchMessage(threadId, prior.id, { signIn: { ...prior.signIn!, superseded: true } }); coordinator.followCard(threadId, prior.id, next.id); computerControl.settleHelp(prior.id); },

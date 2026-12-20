@@ -478,7 +478,14 @@ describe("a bot saved on a place no server has", () => {
     expect(isOffPlace(saved, "cloud", false)).toBe(false);
     expect(isOffPlace(saved, undefined, false)).toBe(true);
     expect(isOffPlace("off", "cloud", false)).toBe(true);
-    expect(isOffPlace("cloud", saved, false)).toBe(true);
+    expect(isOffPlace("cloud", saved, false)).toBe(false);
+  });
+
+  it.each(["vm", "local"] as const)("reads a conversation pinned to %s with the browser off as a browser pin it cannot honour", (pinned) => {
+    const plan = resolveSurface({ destination: "cloud", pinnedSurface: pinned, browserOn: false });
+    expect(plan).toMatchObject({ computer: "off", browser: false, pinned: "browser" });
+    expect(plan.note).toContain("This conversation is pinned to the built-in browser, but its tools are unavailable");
+    expect(plan.note).not.toContain("setting is Off");
   });
 
   it("leaves every other saved place as it is", () => {
@@ -495,7 +502,7 @@ describe("a bot saved on a place no server has", () => {
   it.each(["vm", "local"] as const)("reads a conversation pinned to %s the same way", (pin) => {
     for (const destination of ["cloud", undefined] as const) {
       expect(resolveSurface({ destination, pinnedSurface: pin, browserOn: true })).toEqual(resolveSurface({ destination, pinnedSurface: "browser", browserOn: true }));
-      expect(resolveSurface({ destination, pinnedSurface: pin, browserOn: false })).toEqual(resolveSurface({ destination: "off", browserOn: false }));
+      expect(resolveSurface({ destination, pinnedSurface: pin, browserOn: false })).toEqual(resolveSurface({ destination, pinnedSurface: "browser", browserOn: false }));
     }
   });
 });
