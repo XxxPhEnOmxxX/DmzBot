@@ -16,10 +16,10 @@ export interface SettingsPlace {
 export const SETTINGS_HOW_TO_OPEN = "Settings opens from the menu under the person's name at the bottom of the sidebar (or Cmd+, on a Mac, Ctrl+, elsewhere). Its first entry is named after the place (My Cloud, or the server's name).";
 
 export const SETTINGS_PLACES = [
-  {"id":"page:overview","path":"Settings → (the place's own name, at the top)","words":["overview","place","status","version","domain","address","sidebar"]},
+  {"id":"page:overview","path":"Settings → (the place's own name, at the top)","words":["overview","place","status","version","sidebar"]},
   {"id":"page:devices","path":"Settings → Devices","words":["devices","device","my devices","all devices","device map","map","computers","laptops","servers","mac mini","vps","cloud","phone","phones","phone & devices","iphone","android","mobile","tablet","remote","this server","office network","on-prem","on premises","network connector","connector","intranet","internal sites"]},
   {"id":"page:ai","path":"Settings → AI","words":["ai","models","model providers","providers","engines","api keys","keys","key","claude","codex","openai","anthropic","ollama","lm studio","local model"]},
-  {"id":"page:bots","path":"Settings → You and your bots","words":["all bots","bots","about you","about me","profile","new bots","defaults","effort","limits","rules"],"advanced":true},
+  {"id":"page:bots","path":"Settings → You and your bots","words":["all bots","bots","about you","about me","profile","rules"],"advanced":true},
   {"id":"page:desktops","path":"Settings → Desktops & browser","words":["bot desktops","computer","desktop","desktops","browser","built-in browser","proxy","socks5","vps","own server","cloud desktops"],"advanced":true},
   {"id":"page:vault","path":"Settings → Vault","words":["vault","password","passwords","login","logins","secrets","1password","2fa"]},
   {"id":"page:usage","path":"Settings → Spending","words":["spending","usage","cost","costs","tokens","money","runs","export csv"]},

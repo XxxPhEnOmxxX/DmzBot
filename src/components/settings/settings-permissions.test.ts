@@ -147,3 +147,18 @@ describe("a search row follows the permission of what it opens", () => {
     expect(lists(id, [])).toBe(false);
   });
 });
+
+describe("a person who cannot change a setting is not sent to its page by a word", () => {
+  const where = (query: string, held: Permission[]) => searchSettings(query, person(held), (entry) => t(entry.labelKey), (page) => t(page.labelKey))
+    .map((hit) => hit.entry.id);
+
+  it.each(["address", "domain", "limits", "new bots", "effort", "defaults"])("finds nothing for “%s” with no permission", (query) => {
+    expect(where(query, [])).toEqual([]);
+  });
+
+  it.each([
+    ["address", "domain"], ["domain", "domain"], ["limits", "limits"], ["new bots", "new-bots"], ["effort", "new-bots"], ["defaults", "new-bots"],
+  ])("finds the row for “%s” for who holds server.manage", (query, row) => {
+    expect(where(query, ["server.manage"])).toContain(row);
+  });
+});
