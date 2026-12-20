@@ -68,7 +68,7 @@ describe("room header", () => {
   };
 
   it("wraps into a name line and a control line when the column is narrow in Advanced mode", () => {
-    vi.stubGlobal("window", { ogb: undefined });
+    vi.stubGlobal("window", {});
     mode.advanced = true;
     let markup: string;
     try {
