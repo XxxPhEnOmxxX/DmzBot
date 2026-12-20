@@ -207,7 +207,7 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
       id: "bots.approvalModes", label: "Approval mode", help: "What one or more bots may do without asking you, on every one of their conversations.", where: "bot-settings",
       synonyms: ["permissions", "full access", "approve", "ask", "approval", "autonomy", "approve for me", "auto-accept edits"],
       value: forBot({ mode: z.enum(["ask", "edits", "auto", "full"]) }),
-      allowed: `{${BOT_TARGET},"mode"} with mode ask (Ask for approval), edits (Auto-accept edits), auto (Approve for me) or full (Full access). Custom is set in Settings by a person allowed to change bots' trust`,
+      allowed: `{${BOT_TARGET},"mode"} with mode ask (Ask for approval), edits (Auto-accept edits), auto (Approve for me) or full (Full access). Custom: in Settings, needs bots' trust`,
       read: everyBot((one) => approvalName(approvalModeFor(one))),
       effect: (one, { mode }) => {
         if (approvalModeFor(one) === "custom") return { refusal: `${one.name} is on Custom approval; a person with bots' trust permission changes it in ${one.name}'s Settings. Tell the user where.` };
