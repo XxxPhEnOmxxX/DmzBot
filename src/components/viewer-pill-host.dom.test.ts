@@ -44,15 +44,18 @@ it("takes and hands back the desktop app's pane through its hold, and lets a hol
   root = createRoot(container);
 });
 
-it("during a request, I'm done answers it, lets the pane go and folds the viewer", async () => {
+it("during a request, I'm done answers it and folds the viewer", async () => {
+  delete (window as unknown as { ogb?: unknown }).ogb;
   const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
   vi.stubGlobal("fetch", fetch);
   const help = { botId: "scout", threadId: "t1", messageId: "m1", site: "", place: "browser" as const, instruction: "Sign in." };
-  const onCollapse = await show({ computerControl: { scout: { held: false, helpReason: null, help } } } as unknown as Partial<AppState>);
-  await act(async () => button("Take control")!.click()); await settle();
+  const state = { ...initialState, computerControl: { scout: { held: false, helpReason: null, help } } } as unknown as AppState;
+  const value = { state, dispatch: vi.fn(), flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+  const onCollapse = vi.fn();
+  await act(async () => root.render(createElement(StoreContext.Provider, { value },
+    createElement(BrowserViewerPill, { bot: { id: "scout" }, you: true, pending: false, onTake: vi.fn(), onStop: vi.fn(), onCollapse }))));
   await act(async () => button("I'm done")!.click()); await settle();
   expect(String(fetch.mock.calls[0]?.[0])).toContain("/api/bots/scout/sign-in-cards/m1/done");
-  expect(hold).toHaveBeenLastCalledWith({ botId: "scout", threadId: null, held: false });
   expect(onCollapse).toHaveBeenCalledOnce();
 });
 

@@ -102,8 +102,10 @@ describe("a step the bot handed to the person", () => {
   });
 
   it("offers the app a sign-in site belongs to, and not for other kinds", async () => {
-    await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))]);
+    await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
     expect(container.querySelector("[data-handoff-suggestion]")?.textContent).toContain("Connect GitHub so Scout can work with it directly");
+    expect(container.querySelector("[data-handoff-import]")).toBeNull();
+    expect(button("Take over")).toBeDefined();
     await show([row("m2", handoff({ need: "captcha", site: "github.com", url: "https://github.com/" }))]);
     expect(container.querySelector("[data-handoff-suggestion]")).toBeNull();
   });
