@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { RequestAuth } from "../request-auth.ts";
 import { createSettingsApps, type SettingsAppsDeps } from "./settings-own-apps.ts";
 
-const auth = { kind: "session", session: { identityPerson: "p1", userId: "u1", email: "ada@example.test" }, scopes: ["admin", "client"] } as unknown as RequestAuth;
+const auth = { kind: "session", session: { identityPerson: "p1", userId: "u1", email: "ada@example.test" }, } as unknown as RequestAuth;
 const company = { gmail: { connected: true }, slack: { connected: true } };
 
 const apps = (available: boolean, checking = false) => createSettingsApps({

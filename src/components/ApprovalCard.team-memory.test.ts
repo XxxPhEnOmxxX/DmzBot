@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ admin: false as boolean | null }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 
 const { ApprovalCard } = await import("./ApprovalCard");
 
@@ -25,6 +25,11 @@ it("offers no Undo on a department memory notice to a session that may not revie
   const html = render();
   expect(html).toContain("Luna saved to department memory: Person: Ada Lovelace");
   expect(html).not.toContain(">Undo<");
+});
+
+it("offers no Undo until /api/identity/me has said what this person may do", () => {
+  fixture.admin = null;
+  expect(render()).not.toContain(">Undo<");
 });
 
 it("keeps Undo for an admin", () => {

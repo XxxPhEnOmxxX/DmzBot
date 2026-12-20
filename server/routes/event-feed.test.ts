@@ -65,7 +65,7 @@ it("disconnects a stalled socket without stalling a healthy event stream", async
   const writers = new Set<EventWriter>();
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     let current: EventWriter;
-    feed(req, res, { kind: "session", via: "cookie", scopes: ["client"], session: { id: "reader", tokenHash: "0".repeat(64), label: "fixture", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: Date.now() + 60_000 } }, writer => {
+    feed(req, res, { kind: "session", via: "cookie", session: { id: "reader", tokenHash: "0".repeat(64), label: "fixture", createdAt: 0, lastSeenAt: 0, expiresAt: Date.now() + 60_000 } }, writer => {
       current = writer;
       writers.add(writer);
       writer.send("hello", '{"kind":"hello"}');
@@ -110,7 +110,7 @@ it("keeps pinging sockets and streams on the shared heartbeat, closes them once 
     const query = new URL(req.url ?? "/", "http://x").searchParams;
     const id = query.get("id") ?? "a", tag = query.get("tag") ?? id;
     const expiresAt = Date.now() + Number(query.get("ttl") ?? 60_000);
-    feed(req, res, { kind: "session", via: "cookie", scopes: ["client"], session: { id, tokenHash: "0".repeat(64), label: "fixture", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt } }, () => {},
+    feed(req, res, { kind: "session", via: "cookie", session: { id, tokenHash: "0".repeat(64), label: "fixture", createdAt: 0, lastSeenAt: 0, expiresAt } }, () => {},
       () => closes.set(tag, (closes.get(tag) ?? 0) + 1));
   };
   const server = createServer(handle);

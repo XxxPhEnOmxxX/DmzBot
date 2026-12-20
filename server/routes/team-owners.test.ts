@@ -13,10 +13,10 @@ import { createTeamOwnerRoutes, TEAM_PEOPLE_PATH } from "./team-owners.ts";
 const ADA = "ada@acme.test", BOB = "bob@acme.test";
 
 const session = (over: Partial<SessionRecord> = {}): SessionRecord => ({
-  id: "s-bob", tokenHash: "0".repeat(64), label: "Desktop", scopes: ["client"], createdAt: 1_000, lastSeenAt: 1_000, expiresAt: 9_000,
+  id: "s-bob", tokenHash: "0".repeat(64), label: "Desktop", createdAt: 1_000, lastSeenAt: 1_000, expiresAt: 9_000,
   email: BOB, teamRole: "member", membershipAuthority: "team", ...over,
 });
-const asSession = (record: SessionRecord): RequestAuth => ({ kind: "session", scopes: record.scopes, session: record, via: "cookie" }) as unknown as RequestAuth;
+const asSession = (record: SessionRecord): RequestAuth => ({ kind: "session", session: record, via: "cookie" }) as unknown as RequestAuth;
 const BOB_SESSION = asSession(session());
 
 describe("teammates' pictures", () => {
@@ -47,7 +47,7 @@ describe("the people a server-mode app can name", () => {
     const directory = { active: () => ["ana", "mia"].map((id) => ({ key: `p_${id}`, id, name: id, email: `${id}@acme.test` })), isActive: () => true, nameOf: () => null, managersOfBots: () => ["p_mia"] };
     const route = createTeamOwnerRoutes({ directory, store: {} as never, sees: () => true, publicBot: (bot) => bot });
     const asked = async (permissions: string[]) => {
-      const auth = { kind: "session", scopes: ["client"], session: { id: "s", userId: "x", identityPerson: true }, principal: { permissions: new Set(permissions) } } as unknown as RequestAuth;
+      const auth = { kind: "session", session: { id: "s", userId: "x", identityPerson: true }, principal: { permissions: new Set(permissions) } } as unknown as RequestAuth;
       return ((await callRoute(route, { method: "GET", path: TEAM_PEOPLE_PATH, auth })).body.people as Array<{ key: string; managesBots?: true }>).map((one) => [one.key, one.managesBots]);
     };
     expect(await asked(["bots.manage"])).toEqual([["p_ana", undefined], ["p_mia", true]]);
@@ -57,10 +57,10 @@ describe("the people a server-mode app can name", () => {
 
 describe("who owns a bot on a server", () => {
   const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), GONE = personKeyOf("gone");
-  const person = (id: string, permissions: string[] = [], admin = false): RequestAuth => ({
-    kind: "session", scopes: admin ? ["admin", "client"] : ["client"], session: { id: `s-${id}`, userId: id, identityPerson: true }, principal: { permissions: new Set(permissions) },
+  const person = (id: string, permissions: string[] = []): RequestAuth => ({
+    kind: "session", session: { id: `s-${id}`, userId: id, identityPerson: true }, principal: { permissions: new Set(permissions) },
   }) as unknown as RequestAuth;
-  const ana = person("ana"), diego = person("diego"), mia = person("mia", ["bots.manage"]), otto = person("otto", ["server.manage"], true);
+  const ana = person("ana"), diego = person("diego"), mia = person("mia", ["bots.manage"]), otto = person("otto", ["server.manage"]);
 
   function server(extra: Array<Partial<BotRecord> & { id: string }> = []) {
     const bots = [

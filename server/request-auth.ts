@@ -6,7 +6,7 @@ import { normalizeClientPlatform, type SessionClientPlatform } from "../shared/s
 import type { SessionEndCode } from "../shared/session-end.ts";
 
 import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
-import type { Scope, SessionRecord, SessionDirectory } from "./identity/session-record.ts";
+import type { SessionRecord, SessionDirectory } from "./identity/session-record.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, userErrorFields, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
@@ -20,7 +20,7 @@ export type RequestAuth =
   /** A bot's live turn, on the internal routes alone. Who asked for it is turnActors.turnActorOf; what it may do, mayTurn. */
   | { kind: "turn" }
   | {
-    kind: "session"; session: SessionRecord; via: "bearer" | "cookie" | "ticket"; scopes: readonly Scope[];
+    kind: "session"; session: SessionRecord; via: "bearer" | "cookie" | "ticket";
     /** Server mode only: who is calling and what their profile gives them now. */
     principal?: Principal;
   };
@@ -434,7 +434,6 @@ export function requireSender(req: IncomingMessage, auth: RequestAuth): RequestA
   if (!again.auth) throw Object.assign(new Error(again.error), { status: again.status }, userErrorFields(again));
   const held = found.auth;
   if (held.kind === "session" && again.auth.kind === "session") {
-    held.scopes = again.auth.scopes;
     const now = again.auth.principal;
     if (held.principal && now) Object.assign(held.principal, { profile: now.profile, permissions: now.permissions });
   }
@@ -507,8 +506,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     }
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
     if (via !== "ticket") (identity!).renew(session.id);
-    const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
-    const auth: RequestAuth = { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) };
+    const auth: RequestAuth = { kind: "session", session, via, ...(principal ? { principal } : {}) };
     // The first judgement is the gate's own; a later caller with narrower options does not replace it.
     if (!admitted.has(req)) {
       admitted.set(req, { auth, again: () => resolveRequestAuth(req, options) });

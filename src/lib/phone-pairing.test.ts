@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale, t } from "@/lib/i18n";
 import type { SessionState } from "./session";
+/** Whether /api/identity/me says this person manages the server: the session itself no longer carries it. */
+const fixture = vi.hoisted(() => ({ manages: true }));
+vi.mock("./use-permission", () => ({ serverGrants: () => fixture.manages }));
+
 import {
   connectPhoneEntry,
   currentPhonePairingTarget,
@@ -16,13 +20,12 @@ import {
   type PhonePairingAccess,
 } from "./phone-pairing";
 
-const owner: SessionState = { kind: "loopback" };
-const admin: SessionState = { kind: "session", id: "s", label: "Mac", scopes: ["admin", "client"], expiresAt: 1 };
-const chatOnly: SessionState = { kind: "session", id: "s", label: "Staff phone", scopes: ["client"], expiresAt: 1 };
+const admin: SessionState = { kind: "session", id: "s", label: "Mac", expiresAt: 1 };
+const chatOnly = admin;
 const access = (session: SessionState | null, pairingCodes = true): PhonePairingAccess => ({ session, pairingCodes });
 const subtitle = (entry: ReturnType<typeof connectPhoneEntry>) => (entry ? t(entry.subtitleKey) : null);
 
-beforeEach(() => setLocale("en"));
+beforeEach(() => { setLocale("en"); fixture.manages = true; });
 afterEach(() => {
   vi.unstubAllGlobals();
   resetPhonePairingAccess();
@@ -43,11 +46,12 @@ describe("Connect your phone in the account menu", () => {
 
   it("on the person's own Cloud: to the Cloud, for the owner's session", () => {
     expect(subtitle(connectPhoneEntry("cloud", access(admin)))).toBe("to the Cloud");
+    fixture.manages = false;
     expect(connectPhoneEntry("cloud", access(chatOnly))).toBeNull();
   });
 
   it("on a Team Cloud: to the team, for every member, whatever their role", () => {
-    const member = { kind: "session" as const, id: "s", label: "Desktop", scopes: ["client"], expiresAt: 1, team: { id: "team-acme-1", name: "Acme", role: "member" } };
+    const member = { kind: "session" as const, id: "s", label: "Desktop", expiresAt: 1, team: { id: "team-acme-1", name: "Acme", role: "member" } };
     const entry = connectPhoneEntry("cloud", access(member, false));
     expect(entry).toMatchObject({ target: "cloud", team: "Acme" });
     expect(t("sidebar.menu.connectPhone.team", { team: entry!.team! })).toBe("to Acme");
@@ -55,9 +59,9 @@ describe("Connect your phone in the account menu", () => {
 
   it("on another server: to the bots here, only for a session that may make a pairing code", () => {
     expect(subtitle(connectPhoneEntry("server", access(admin)))).toBe("to the bots here");
-    expect(subtitle(connectPhoneEntry("server", access(owner)))).toBe("to the bots here");
+    fixture.manages = false;
     expect(connectPhoneEntry("server", access(chatOnly))).toBeNull();
-    expect(connectPhoneEntry("server", access({ kind: "loopback", trust: "service" }))).toBeNull();
+    fixture.manages = true;
     expect(connectPhoneEntry("server", access({ kind: "unauthenticated", error: "pair" }))).toBeNull();
     expect(connectPhoneEntry("server", access(admin, false))).toBeNull();
   });
@@ -78,19 +82,20 @@ describe("asking the server", () => {
     }) as unknown as typeof fetch;
 
   it("reads the session, then whether pairing codes are on", async () => {
-    const fetchImpl = respond({ "/api/auth/session": { kind: "session", id: "s", label: "Mac", scopes: ["admin"], expiresAt: 1 }, "/api/config": { membership: { authority: "portal", pairingCodes: false } } });
+    const fetchImpl = respond({ "/api/auth/session": { kind: "session", id: "s", label: "Mac", expiresAt: 1 }, "/api/config": { membership: { authority: "portal", pairingCodes: false } } });
     expect(await loadPhonePairingAccess(fetchImpl)).toMatchObject({ session: { kind: "session" }, pairingCodes: false });
   });
 
   it("does not ask for the config of a session that cannot pair anyway", async () => {
-    const fetchImpl = respond({ "/api/auth/session": { kind: "session", id: "s", label: "Phone", scopes: ["client"], expiresAt: 1 } });
+    fixture.manages = false;
+    const fetchImpl = respond({ "/api/auth/session": { kind: "session", id: "s", label: "Phone", expiresAt: 1 } });
     expect(await loadPhonePairingAccess(fetchImpl)).toMatchObject({ pairingCodes: false });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("a config it cannot read means codes on, as an older server's does; asked once per page", async () => {
-    const fetchImpl = respond({ "/api/auth/session": {}, "/api/config": new Error("offline") });
-    expect(await loadPhonePairingAccess(fetchImpl)).toEqual({ session: { kind: "loopback" }, pairingCodes: true });
+    const fetchImpl = respond({ "/api/auth/session": { kind: "session", id: "s", label: "Mac", expiresAt: 1 }, "/api/config": new Error("offline") });
+    expect(await loadPhonePairingAccess(fetchImpl)).toEqual({ session: { kind: "session", id: "s", label: "Mac", expiresAt: 1 }, pairingCodes: true });
     await loadPhonePairingAccess(fetchImpl);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });

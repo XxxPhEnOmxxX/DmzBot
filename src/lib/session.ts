@@ -13,19 +13,18 @@ export interface EnvironmentDescriptor {
 export interface TeamSession { id: string; name: string; role: string }
 
 export type SessionState =
-  | { kind: "loopback"; trust?: "service"; speaker?: string }
-  | { kind: "session"; id: string; label: string; email?: string; scopes: string[]; expiresAt: number; reactor?: string; speaker?: string; team?: TeamSession; teamSignIn?: string }
+  | { kind: "session"; id: string; label: string; email?: string; expiresAt: number; reactor?: string; speaker?: string; team?: TeamSession; teamSignIn?: string }
   | { kind: "unauthenticated"; error: string; errorKey?: string }
   | { kind: "unreachable"; error: string };
 
 type SessionProfile = { name?: string; email?: string; avatarUrl?: string };
 
-/** The sidebar's "you". The configured profile is the owner's: an admin (the owner on a My Cloud) keeps it, and a Team
- * Cloud already sends each person their own. Anyone else sees their own email, never the owner's name or picture. */
-export function profileForSession(profile: SessionProfile | undefined, sessionState: SessionState | null): SessionProfile | undefined {
-  if (!sessionState) return undefined;
-  if (sessionState.kind !== "session") return sessionState.kind === "loopback" ? profile : undefined;
-  if (sessionState.team || sessionState.scopes.includes("admin")) return profile;
+/** The sidebar's "you". The configured profile is the server owner's: whoever manages the server keeps it (`canManageServer`,
+ * from /api/identity/me; null until it answers), and a team already sends each person their own. Anyone else sees their
+ * own email, never the owner's name or picture. */
+export function profileForSession(profile: SessionProfile | undefined, sessionState: SessionState | null, canManageServer: boolean | null): SessionProfile | undefined {
+  if (sessionState?.kind !== "session") return undefined;
+  if (sessionState.team || canManageServer === true) return profile;
   const email = sessionState.email;
   if (!email?.trim()) return undefined;
   return profile?.email?.trim().toLowerCase() === email.trim().toLowerCase() ? profile : { email };
@@ -52,7 +51,6 @@ export async function readSessionState(fetchImpl: typeof serverFetch = serverFet
       id: record.id,
       label: typeof record.label === "string" ? record.label : "",
       ...(typeof record.email === "string" ? { email: record.email } : {}),
-      scopes: Array.isArray(record.scopes) ? record.scopes.filter((s): s is string => typeof s === "string") : [],
       expiresAt: typeof record.expiresAt === "number" ? record.expiresAt : 0,
       ...(typeof record.reactor === "string" ? { reactor: record.reactor } : {}),
       ...(typeof record.speaker === "string" ? { speaker: record.speaker } : {}),
@@ -60,15 +58,10 @@ export async function readSessionState(fetchImpl: typeof serverFetch = serverFet
       ...(teamSessionOf(record.team) ? { team: teamSessionOf(record.team)! } : {}),
     };
   }
-  return record.trust === "service" ? { kind: "loopback", trust: "service" } : { kind: "loopback", ...(typeof record.speaker === "string" ? { speaker: record.speaker } : {}) };
+  return { kind: "unreachable", error: "no session in the answer" };
 }
 
 function teamSessionOf(value: unknown): TeamSession | null {
   const team = Object(value) as { id?: unknown; name?: unknown; role?: unknown };
   return typeof team.id === "string" && typeof team.name === "string" && typeof team.role === "string" ? { id: team.id, name: team.name, role: team.role } : null;
-}
-
-export function isOwnerOrAdmin(state: SessionState | null): boolean {
-  if (!state) return false;
-  return state.kind === "loopback" ? state.trust !== "service" : state.kind === "session" && state.scopes.includes("admin");
 }

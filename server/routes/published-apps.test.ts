@@ -15,7 +15,7 @@ const servers: Server[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done)))); });
 
 const APP: PublishedApp = { id: "netlify-mira-s1", source: "netlify", title: "Bakery", url: "https://bakery.netlify.app/", bot: { id: "mira", name: "Mira" }, publishedAt: 5, access: "public", canDelete: true };
-const AUTH = { kind: "session", scopes: ["client"], session: { id: "s1", email: "ada@acme.test" } } as unknown as RequestAuth;
+const AUTH = { kind: "session", session: { id: "s1", email: "ada@acme.test" } } as unknown as RequestAuth;
 const VISIBLE = { marker: "ada's view" } as unknown as VisibleSet;
 
 async function fixture() {

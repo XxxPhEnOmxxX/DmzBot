@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { ownerTestSession, testSession } from "../testing/session.ts";
 import { createPresenceRoutes } from "./presence.ts";
 
@@ -8,7 +8,7 @@ function call(auth: RequestAuth, body: unknown, active = vi.fn(async () => ({ re
   const answers: Array<[number, unknown]> = [];
   const heard = vi.fn((_auth: RequestAuth, _language: string) => {});
   const sawChat = vi.fn((_auth: RequestAuth, _threadId: string, _typing: boolean) => {});
-  const route = createPresenceRoutes({ isOwner: (who) => who.kind !== "turn" && who.scopes.includes("admin"), active, heard, sawChat, ...(team ? { member: () => ({ returned: false }) } : {}) });
+  const route = createPresenceRoutes({ isOwner: (who) => may(who, "server.manage"), active, heard, sawChat, ...(team ? { member: () => ({ returned: false }) } : {}) });
   const done = route({
     req: {} as never, res: {} as never, url: new URL("http://x/api/presence/active"), path: "/api/presence/active", method: "POST", auth,
     json: ((_res: unknown, status: number, value: unknown) => { answers.push([status, value]); }) as never, readBody: (async () => body) as never,

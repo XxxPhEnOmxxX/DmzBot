@@ -14,7 +14,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const record = { id: "op-1", scopes: ["client"], email: "boss@example.test" };
+const record = { id: "op-1", email: "boss@example.test" };
 const principal = { personId: "p1", profile: { id: "pr", kind: "member" }, permissions: new Set<Permission>(["bots.manage"]), credential: "operator" };
 const gate = (): IdentityGate => ({
   session: () => null,

@@ -56,18 +56,18 @@ describe("the id on the viewer's own lines", () => {
 });
 
 describe("whether a session is the server's own person", () => {
-  const session = (scopes: string[], extra: { kind?: "owner" | "admin"; audience?: "own" } = {}) => ({
-    kind: "session", scopes, via: "cookie", session: { scopes, ...(extra.audience ? { audience: extra.audience } : {}) },
+  const session = (extra: { kind?: "owner" | "admin"; audience?: "own" } = {}) => ({
+    kind: "session", via: "cookie", session: extra.audience ? { audience: extra.audience } : {},
     ...(extra.kind ? { principal: { personId: "ada", profile: { id: extra.kind, kind: extra.kind }, permissions: new Set(), credential: "browser" } } : {}),
   }) as unknown as RequestAuth & { kind: "session" };
 
   it("is the Owner profile in server mode, whatever else a session may do", () => {
-    expect(sessionOwnsServer(session(["client"], { kind: "owner" }))).toBe(true);
-    expect(sessionOwnsServer(session(["admin", "client"], { kind: "admin" }))).toBe(false);
+    expect(sessionOwnsServer(session({ kind: "owner" }))).toBe(true);
+    expect(sessionOwnsServer(session({ kind: "admin" }))).toBe(false);
   });
 
   it("is, with no principal, only a device shared to the person's own devices", () => {
-    expect(sessionOwnsServer(session(["client"], { audience: "own" }))).toBe(true);
-    expect(sessionOwnsServer(session(["client"]))).toBe(false);
+    expect(sessionOwnsServer(session({ audience: "own" }))).toBe(true);
+    expect(sessionOwnsServer(session())).toBe(false);
   });
 });

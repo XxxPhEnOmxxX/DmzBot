@@ -352,7 +352,7 @@ describe("places that want one routine or one run no longer ask for the whole li
 
   it("a member's request that names a routine or a run: the access check looks up that one, with the same answer", () => {
     const visible = { member: true, filtersThreads: true, level: (botId: string) => (botId === "bot1" ? "view" : "chat") } as unknown as VisibleSet;
-    const auth = { kind: "session", scopes: ["client"], session: { id: "s1", email: "bob@acme.test" } } as unknown as RequestAuth;
+    const auth = { kind: "session", session: { id: "s1", email: "bob@acme.test" } } as unknown as RequestAuth;
     const answers = (routines: ReturnType<typeof countingManager>, which: "manager" | "listsOnly") => {
       const host = createBotAccessHost({ visibleFor: () => visible, store: () => ({ bot: (id: string) => ({ name: id }), group: () => undefined }) as never,
         routines: () => routines[which] as never, threadOwner: () => undefined, routineWriter: () => undefined });

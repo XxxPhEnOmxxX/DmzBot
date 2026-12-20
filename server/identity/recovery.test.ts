@@ -41,7 +41,7 @@ const ask = async (service: ReturnType<typeof createRecovery>, email: string) =>
   return answer;
 };
 const live = () => Number(db.prepare("SELECT count(*) AS n FROM sessions WHERE ended_at IS NULL").get()!.n);
-const addToken = (person: Person) => db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t' || random(), ?, 'ci', 'h' || random(), 'dmzt_ab', 'client', 0, ?)")
+const addToken = (person: Person) => db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t' || random(), ?, 'ci', 'h' || random(), 'dmzt_ab', 0, ?)")
   .run(person.id, clock.now() + HOUR);
 const openTokens = () => Number(db.prepare("SELECT count(*) AS n FROM script_tokens WHERE revoked_at IS NULL").get()!.n);
 const reset = (service: ReturnType<typeof createRecovery>, password = NEW_PASSWORD) =>

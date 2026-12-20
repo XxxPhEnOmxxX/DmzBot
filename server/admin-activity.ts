@@ -19,7 +19,7 @@ export interface AdminActionRow {
   at: string;
   category: AdminActivityCategory;
   /** `<thing>.<verb>`: config.update, people.update, bot.create, bot.update,
-   * bot.delete, visibility.update, webhook.create, session.revoke, … */
+   * bot.delete, visibility.update, webhook.create, … */
   action: string;
   target?: { kind: string; id?: string; name?: string };
   /** The setting paths or fields that changed. Never their secret values. */

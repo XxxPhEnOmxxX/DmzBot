@@ -48,7 +48,7 @@ const CONFIG = {
 };
 const ANSWERS: Record<string, unknown> = {
   "/api/instances": { instances: [] }, "/api/config": CONFIG,
-  "/api/auth/session": { kind: "session", id: "s1", label: "Chrome on Mac", email: "maya@example.com", scopes: ["admin", "client"], expiresAt: 0 },
+  "/api/auth/session": { kind: "session", id: "s1", label: "Chrome on Mac", email: "maya@example.com", expiresAt: 0 },
   "/api/auth/sessions": { sessions: [{ id: "s1" }], current: "s1" }, "/api/routines": { routines: [], runs: [] }, "/api/webhooks": { webhooks: [], attempts: [] },
   "/api/bots": { bots: [{ id: "chief", name: "Chief", threadId: "t-chief" }, { id: "research", name: "Research", threadId: "t-research" }, { id: "inbox", name: "Inbox", threadId: "t-inbox" }], groups: [] },
   "/api/diagnostics/storage": storage,

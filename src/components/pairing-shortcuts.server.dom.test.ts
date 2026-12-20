@@ -146,6 +146,8 @@ describe("the Overview's Devices row", () => {
   });
 
   it("keeps the phone line in the local mode", async () => {
+    serverAs("server.manage");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ kind: "session", id: "s", label: "Mac", expiresAt: 0 })));
     await render(overview(fullContext({ desktop: false, here: false })));
     expect($("[data-glance='devices']")?.textContent).toContain("Not set up");
   });
