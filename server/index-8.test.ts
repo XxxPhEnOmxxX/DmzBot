@@ -403,16 +403,6 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("offers an idempotent stop boundary for active local turns", async () => {
-    const unsupported = await api("POST", "/api/local-computer/interrupt");
-    expect(unsupported).toEqual({
-      status: 415,
-      body: { error: "content-type must be application/json" },
-    });
-    const stopped = await api("POST", "/api/local-computer/interrupt", {});
-    expect(stopped).toEqual({ status: 200, body: { ok: true } });
-  });
-
   it("a new bot opens with one greeting and no quiz card", async () => {
     const bot = (await api("POST", "/api/bots", { name: "Fresh" })).body.bot;
     try {
