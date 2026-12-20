@@ -3566,3 +3566,31 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 Desde o #184, o servidor oferece o único cartão (`ai-sign-in`) e nunca sabe se um ajuste está ligado. Saíram `cardElsewhere` (a resposta que mandava ao app desktop), a dependência `cards` de `app-settings/host.ts` (constante nos dois membros), o ramo de cartão que não é ação em `cardShownStatus` e a marca `action`. O caminho vivo segue provado por `cards.test.ts` (a linha do cartão e o texto fixo que o bot recebe, sem mudança). `cardNotInRoom` fica como está.
 - 7-C2c, cliente (20/12): o `app_snapshot` perde `paired_devices`, `phone_paired` e `members` (documentos no mesmo commit) e a página de dispositivos deixa de ler `GET /api/auth/sessions`; saem o leitor, o `Remover` e o acesso e o e-mail da ficha. 10 chaves sem leitor vão para o 7-C4. Ficou sem produtor, fora deste corte: o grupo de telefones (e a entrada de busca `paired`) e o ponto verde de telefone conectado.
 - 7-C2c, decisão A (20/12): saem o grupo "Phones", a entrada de busca `paired` e o ponto verde de telefone, sem produtor desde o 7-C2b. Busca, antes → depois: "phone", "phones" e "mobile" traziam a página Devices aberta no bloco de telefones e a linha "Phones and tablets"; agora trazem só a página Devices, no topo. Os links antigos `phone`, `companion` e `remote` abrem Devices. `shared/settings-places.ts` (lugares que os bots citam) perde a linha `paired`; o resto da busca não muda. `SettingsModal.keys.dom.test.ts` falha 2 casos também na main 3d0bd77f71 limpa (não é deste corte).
+
+## 4b.11b, segunda passada, e a cadeia do launch (20/12; branch `dev/2026-12-14-26-p4b11c`, com a main `93ddff7d7b` junta)
+
+**Cadeia do launch.** Saíram `POST /api/diagnostics/launch`, `launch-timings.ts`, `launch-report.ts`, a chave `launches` do health e as linhas "App launches" (na web já nasciam vazias), `launchSettled`/`launchServerPart`, a entrada de disco e a linha da rota na catraca `late-body`.
+
+**Sessão presa a uma instalação.** Saíram `dmzbotMayReach`, o ramo do portão, `session.installation`, a opção `scopeRefusal`, `liveScopeRefusal` (só alcançado por esse ramo; a recusa de Live continua nas funções `*LiveCallRefusal` do manipulador) e a linha `off` de `/api/browser/extension-link/*`. O leitor `session.installation` em `src/lib/devices.ts` (tipo próprio do cliente) **sai no 7-C2c**.
+
+**Recusas que mandavam ao app desktop** (antes → depois, aceitos pelo Chefe em 20/12): `bot-patch.ts` "Only a person allowed to change bots' trust can make this approval change" e "… can take a thread off Custom"; `routes/tasks.ts` (4) e `index.ts` (troca de modelo) "Needs a person allowed to change bots' trust."; aprovação de equipe: "Only a person allowed to manage bots and change bots' trust can approve team setup or deletion." A recusa irmã do cartão de MCP era ramo morto (`mcpReview` = qualquer sessão, e `cardAnswerRefusal` barra quem não é sessão): saiu com o parâmetro `ownerReview`. Teste "allow without ownerReview is refused" apagado; o caminho vivo está em `bot-messages-mcp.test`.
+
+**Opções que o servidor sempre passava iguais.** `perPerson`, `team`, `enabled`, `profileAddress`/`service` do e-mail, `identity?.`/ternários do `index.ts` e `serverPeople | null` (donos, acesso, criar e editar bot, canais, hoje). Ramos e testes do modo local saíram junto; cada teste apagado tinha a linha que o desligava e um par no caminho do servidor.
+
+**Provas sobre a junção:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, 66 arquivos / 617 testes (todos os tocados e as catracas).
+
+**Falta:**
+- Cartões (`cardElsewhere`, `deps.cards.here`, ramo não-`action`, `cards.test`): o #184 não tinha entrado.
+- Alcançáveis só por teste, não tocados: `threadAudienceFrom`, o caminho sem `directory` de `team-messages`/`place-inbox`, `routing?` de `chief-notices`, `asks?` de `person-briefs`/`TodayViewer`, `personKeyOf`/`gone?` de `ask-routing`.
+- Mortos no servidor, ligados ao GitHub CLI pessoal, não apagados (pedem decisão): `github/personal-hosts.ts` (sem importador), `personal()`/`windowsGhCredentials`/`personalGhEnv`/`GH_SIGN_IN_FLOOR`/`personalAllowed` em `gh-cli.ts`, a origem `"cli"` em `shared/` e na tela, `VaultStore.githubToken`/`setGithubToken`.
+- `late-visibility.test`: a rechecagem depois do corpo em `routes/github-sign-in.ts` já não dispara por mudança de permissão; o teste passou a tirar a pessoa da sessão no meio do corpo (caso artificial).
+
+## GitHub CLI pessoal e helper de git fora da caixa (20/12; branch `dev/2026-12-14-26-p4b11d`, empilhada na `p4b11c`)
+
+Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em `gh-cli.ts`); a origem `"cli"` na tela, no tipo e na documentação; o campo `github` de `VaultStore` (o token colado vive em `person-tokens.ts`); e o helper de git do bot fora da caixa, com a rota `git-credential` e a linha `/api/github/*` da tabela. Nada muda para quem usa o servidor.
+
+**Achado para o report (o usuário precisa saber que isto não existe):** no servidor, o bot **fora da caixa** não usa o login GitHub da pessoa para git. Ele só alcança o que a conta do sistema do servidor já tiver configurado. O login GitHub da pessoa serve o bot **dentro da caixa**, pelo broker.
+
+**Chaves sem leitor (para o 7-C4):** `githubSignIn.source.cli`, `githubSignIn.cliReason`.
+
+**Não provado:** num servidor Windows, se o `gh auth login --insecure-storage` toca entradas do Credential Manager do host (a guarda antiga só valia fora de equipe, então já não rodava no servidor).

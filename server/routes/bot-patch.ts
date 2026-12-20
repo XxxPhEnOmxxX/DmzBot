@@ -88,7 +88,7 @@ export interface BotPatchRouteDeps {
   /** What this session may do with the bot: off a Team Cloud a member chats with every bot they see. */
   levelOf(auth: RequestAuth, botId: string): "none" | "view" | "chat" | "edit";
   /** The people of server mode, where a bot's visibility follows its sharing by key; null in local mode. */
-  serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
+  serverPeople: Pick<PeopleDirectory, "isActive">;
   /** The bot's conversations the main-thread resolver may pick: a Team Cloud keeps only team-visible ones. */
   mainThreadTasks(botId: string): readonly TaskRecord[];
   /** A Team Cloud: marks a bot's shared conversation read or unread for this person alone; false for a private chat. */
@@ -594,14 +594,14 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           error: "This provider does not support the selected approval level, or changing providers requires choosing Ask first",
         });
       }
-      // Full access applies from any client that can reach this API; Custom moves only through the
-      // desktop's private channel because it holds restrictions the person wrote.
+      // Full access applies from any client that can reach this API; Custom moves only for a person with
+      // bots.trust because it holds restrictions someone wrote.
       const requiresPrivateApprovalTransition =
         (requestedApprovalMode === "custom" && currentApprovalMode !== "custom") ||
         (currentApprovalMode === "custom" && requestedApprovalMode !== "custom");
       if (requiresPrivateApprovalTransition && !mayMoveCustom(auth)) {
         return json(res, 403, {
-          error: "This approval-level change can only be made from the packaged desktop app",
+          error: "Only a person allowed to change bots' trust can make this approval change",
         });
       }
       // Read before the patch: a turn running under Custom would finish with its rules.
@@ -615,7 +615,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.applyToAllThreads === true && existingBot) {
         const threads = store.tasks(existingBot.id);
         if (!mayMoveCustom(auth) && threads.some((task) => approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "custom")) {
-          return json(res, 403, { error: "A thread on Custom approval can only leave it from the packaged desktop app" });
+          return json(res, 403, { error: "Only a person allowed to change bots' trust can take a thread off Custom" });
         }
         if (threads.some((task) => !supportsApprovalMode(task.modelSelection ?? targetSelection, requestedApprovalMode))) {
           return json(res, 400, { error: "Every thread's provider must support this approval level" });
@@ -675,8 +675,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.chiefOfStaff === false) patch.managedSections = [];
       // "everyone" (default), "admins" or { people: [...] }; members' PATCHes never get here.
       if (Object.hasOwn(body, "visibility")) {
-        const shared = deps.serverPeople ? store.bot(m[1]) : null;
-        const parsed = parseVisibility(body.visibility, deps.serverPeople ? serverEntries(shared, deps.serverPeople) : undefined);
+        const shared = store.bot(m[1]);
+        const parsed = parseVisibility(body.visibility, serverEntries(shared, deps.serverPeople));
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
         patch.visibility = parsed.visibility;
         if (shared) {

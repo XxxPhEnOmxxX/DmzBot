@@ -106,7 +106,7 @@ describe("a room's memory, for who doesn't manage bots", () => {
 describe("a turn an automation began", () => {
   it("is told apart from a person's, however it was handed on", async () => {
     const { createTurnActors } = await import("./host/turn-actor.ts");
-    const actors = createTurnActors({ enabled: true, lines: () => [], handedFor: () => undefined, root: () => ({ id: "1", threadId: "a" }) });
+    const actors = createTurnActors({ lines: () => [], handedFor: () => undefined, root: () => ({ id: "1", threadId: "a" }) });
     actors.registerTurnActor("a", "1", { kind: "author", person: ANA });
     actors.registerTurnActor("office", "2", { kind: "handoff", from: { kind: "handoff", from: { kind: "author", person: ANA } } });
     actors.registerTurnActor("office", "3", { kind: "handoff", from: { kind: "person", person: ANA } });

@@ -15,8 +15,6 @@ export const createAutomationPerson = (ownerOfDmzBot: (botId: string) => string 
   };
 
 export interface RunAudienceDeps {
-  /** Server mode. Off, no run is anyone else's. */
-  perPerson: boolean;
   /** The person whose private chat the routine lives in (team-routines.ts homeOf). */
   home(routineId: string): string | null;
   item(routineId: string): { createdBy?: string } | undefined;
@@ -30,7 +28,7 @@ export interface RunAudienceDeps {
 export function createRunAudience(deps: RunAudienceDeps) {
   /** The person this run is for, when that is someone other than the bot's owner; null otherwise, and for one with no author. */
   function another(run: { routineId: string; botId: string }): string | null {
-    const item = deps.perPerson ? deps.item(run.routineId) : undefined;
+    const item = deps.item(run.routineId);
     if (!item) return null;
     const person = deps.home(run.routineId) ?? deps.runPerson(run.botId, item);
     return person === CLOUD_NOBODY_KEY || person === deps.ownerOf(run.botId) ? null : person;

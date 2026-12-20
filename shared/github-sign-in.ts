@@ -6,9 +6,8 @@
 //   POST /api/github/sign-in/sign-out        → GithubSignInStatus
 export const GITHUB_SIGN_IN_PATH = "/api/github/sign-in";
 
-/** Where the sign-in comes from: DmzBot's own GitHub CLI sign-in, a pasted token, or the person's own GitHub CLI
- * on this computer (which DmzBot reads and never changes). */
-export type GithubSignInSource = "dmzbot" | "token" | "cli";
+/** Where the sign-in comes from: DmzBot's own GitHub CLI sign-in or a pasted token. */
+export type GithubSignInSource = "dmzbot" | "token";
 
 /** How the last sign-in attempt ended, when it did not sign in. */
 export interface GithubSignInLast {

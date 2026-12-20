@@ -3,7 +3,6 @@
 import { z } from "zod";
 
 import type { PersonEmail } from "../email/people.ts";
-import type { EmailService } from "../email/service.ts";
 import { may } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -27,8 +26,7 @@ const body = outgoing.extend({
 
 const ACCOUNT = /^\/api\/email\/accounts\/([^/]{3,960})(?:\/(outgoing|test))?$/u;
 
-/** `service` is no longer read (every mailbox is a person's); server/index.ts still passes it and drops it with its own change. */
-export function createEmailRoutes(deps: { service?: EmailService; people: PersonEmail }): RouteHandler {
+export function createEmailRoutes(deps: { people: PersonEmail }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/email" && !path.startsWith("/api/email/")) return PASS;
     const who = sessionPerson(auth);

@@ -7,7 +7,7 @@ const ANA = "p_ana", BIA = "p_bia", BOT = "bot";
 function setup(overrides: Partial<PrestartPersonDeps> = {}) {
   const state = { active: new Set([ANA, BIA]), serves: new Set([ANA]), reads: true };
   const shape = createPrestartPerson({
-    perPerson: true, audienceOf: (threadId) => `member:${threadId.split(":")[0]}`, privateTo: (threadId) => threadId.split(":")[0]!,
+    audienceOf: (threadId) => `member:${threadId.split(":")[0]}`, privateTo: (threadId) => threadId.split(":")[0]!,
     active: (person) => state.active.has(person), view: () => ({ thread: () => state.reads, level: () => "chat" }),
     ownApps: (person) => state.serves.has(person), ...overrides,
   });
@@ -42,10 +42,8 @@ describe("what a launch's shape says about a person's own apps", () => {
     expect(asked).toEqual([`${ANA}/${BOT}`]);
   });
 
-  it("adds nothing to a conversation nobody owns, and nothing in local mode", () => {
+  it("adds only the audience to a conversation nobody owns", () => {
     const { shape } = setup({ privateTo: () => null });
     expect(shape(BOT, "team:1")).toEqual(["member:team"]);
-    const local = createPrestartPerson({ perPerson: false, audienceOf: () => "team", privateTo: () => null, active: () => true, view: () => ({ thread: () => true, level: () => "chat" }) });
-    expect(local(BOT, "x")).toEqual([]);
   });
 });

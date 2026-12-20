@@ -123,7 +123,7 @@ describe("whose a run's notices are", () => {
   const item = (createdBy?: string) => ({ createdBy });
   const items: Record<string, { createdBy?: string }> = { routine: item(BIA), hook: item(BIA), trigger: item(BIA), owners: item(OWNER), authorless: item(), private: item(OWNER) };
   const audience = createRunAudience({
-    perPerson: true, home: (id) => (id === "private" ? BIA : null), item: (id) => items[id],
+    home: (id) => (id === "private" ? BIA : null), item: (id) => items[id],
     runPerson: personOf, ownerOf: (botId) => (botId === "shared" || botId === "dmz" ? OWNER : null),
     askedPerson: (_botId, threadId) => (threadId === "bias" ? BIA : OWNER),
   });

@@ -2,7 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { azureLiveCallRefusal, codexLiveCallRefusal, LIVE_CODEX_REFUSAL, elevenLabsLiveCallRefusal, fishLiveCallRefusal, geminiLiveCallRefusal, LIVE_AZURE_REFUSAL, LIVE_ELEVENLABS_REFUSAL, LIVE_FISH_REFUSAL, LIVE_GEMINI_REFUSAL, liveScopeRefusal } from "./live-access.ts";
+import { azureLiveCallRefusal, codexLiveCallRefusal, LIVE_CODEX_REFUSAL, elevenLabsLiveCallRefusal, fishLiveCallRefusal, geminiLiveCallRefusal, LIVE_AZURE_REFUSAL, LIVE_ELEVENLABS_REFUSAL, LIVE_FISH_REFUSAL, LIVE_GEMINI_REFUSAL } from "./live-access.ts";
 import { createSessionShell, type SessionRecord } from "./identity/session-record.ts";
 import { IDENTITY_SESSION_COOKIE } from "./identity/server-mode.ts";
 import { createIdentityGate, createSession } from "./identity/sessions.ts";
@@ -28,7 +28,6 @@ interface Place { provider?: "azure" | "openai" | "fish" | "gemini" | "elevenlab
 function verdict(headers: Record<string, string>, place: Place = {}): string {
   const { auth, status, error } = resolveRequestAuth({ headers, method: "POST" } as unknown as IncomingMessage, {
     sessions, ...(signedIn.has(headers) ? { identity: createIdentityGate(identity.db) } : {}), cookieName: COOKIE, streamPath: "/api/events", url: new URL(LIVE, "http://x"),
-    scopeRefusal: (method, path) => liveScopeRefusal({ live: { provider: place.provider ?? "azure" } }, method, path),
   });
   if (!auth) return `sign-in gate ${status}: ${error}`;
   const refuse = place.provider === "fish" ? fishLiveCallRefusal : place.provider === "gemini" ? geminiLiveCallRefusal
@@ -95,17 +94,7 @@ describe("an Azure Live call", () => {
   });
 });
 
-describe("the words for a session without the permission", () => {
-  it("name the provider only for a call start, and only with Azure chosen", () => {
-    expect(liveScopeRefusal({ live: { provider: "azure" } }, "post", LIVE)).toBe(LIVE_AZURE_REFUSAL);
-    expect(liveScopeRefusal({ live: { provider: "azure" } }, "GET", "/api/live/call")).toBeNull();
-    expect(liveScopeRefusal({ live: { provider: "azure" } }, "PATCH", "/api/live/settings")).toBeNull();
-    expect(liveScopeRefusal({}, "POST", LIVE)).toBeNull();
-    expect(liveScopeRefusal({ live: { provider: "fish" } }, "POST", LIVE)).toBe(LIVE_FISH_REFUSAL);
-    expect(liveScopeRefusal({ live: { provider: "fish" } }, "POST", "/api/live/relay")).toBeNull();
-    expect(liveScopeRefusal({ live: { provider: "gemini" } }, "POST", LIVE)).toBe(LIVE_GEMINI_REFUSAL);
-    expect(liveScopeRefusal({ live: { provider: "elevenlabs" } }, "POST", LIVE)).toBe(LIVE_ELEVENLABS_REFUSAL);
-  });
+describe("the Live routes", () => {
   it("change no one's permission: the table keeps each Live route as it is", () => {
     for (const [method, path, rule] of [["POST", LIVE, "base"], ["POST", "/api/live/call/end", "base"], ["GET", "/api/live/call", "base"], ["PATCH", "/api/live/settings", "providers.manage"],
       ["POST", "/api/live/device-revoked", "providers.manage"], ["POST", "/api/live/relay", "base"]] as const) {
@@ -159,6 +148,5 @@ describe("an ElevenLabs Live call", () => {
 describe("the Codex Live call", () => {
   it("is refused to everyone: it needed this machine's own desktop app, which the server does not have", () => {
     expect(codexLiveCallRefusal()).toBe(LIVE_CODEX_REFUSAL);
-    expect(liveScopeRefusal({ live: { provider: "codex" } } as never, "POST", LIVE)).toBe(LIVE_CODEX_REFUSAL);
   });
 });

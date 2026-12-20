@@ -15,6 +15,7 @@ const migration = await import("./skills-library-migration.ts");
 const everywhere = await import("./skills-for-all-bots.ts");
 const ops = await import("./skills-for-all-bots-ops.ts");
 const { createSkillsForAllBotsHost } = await import("./host/skills-for-all-bots-host.ts");
+const { personKeyOf } = await import("./person-key.ts");
 const { learnSource } = await import("./skill-learn.ts");
 
 const SKILL = (name: string) => `---\nname: ${name}\ndescription: Reads PDFs.\n---\n\n# ${name}\n\nDo it.\n`;
@@ -29,10 +30,12 @@ function adaImports(botId: string, name = "pdf", owner: string | null = "p_ada")
   if ("error" in applied) throw new Error(applied.error);
 }
 
-interface Bot { id: string; name: string; section?: string; assignedSkills?: string[]; color: string; threadId: string }
+/** Whose all these bots are. */
+const OWNER = personKeyOf("ada");
+interface Bot { createdBy?: string; id: string; name: string; section?: string; assignedSkills?: string[]; color: string; threadId: string }
 let bots: Bot[] = [];
 const newBot = (name: string, section = "Team"): Bot => {
-  const made = { id: unique(name.toLowerCase()), name, section, assignedSkills: [], color: "blue", threadId: unique("t") };
+  const made = { id: unique(name.toLowerCase()), name, section, assignedSkills: [], color: "blue", threadId: unique("t"), createdBy: OWNER };
   bots.push(made);
   return made;
 };
@@ -131,7 +134,7 @@ describe("all the person's bots", () => {
     const ada = newBot("Ada"), other = newBot("Second");
     const made = host();
     const body = { action: "create", all_bots: true, skill_md: SKILL("notes-pdf"), source: "mcp:notes:skill://pdf/SKILL.md", owner: "p_ada" };
-    const result = await made.stage(ada as never, "t1", body, () => "full-access", async (asked) => asked, () => true);
+    const result = await made.stage(ada as never, "t1", body, () => "full-access", async (asked) => asked, () => true, OWNER);
     expect(result).toMatchObject({ status: 422, body: { error: expect.stringMatching(NAMED) } });
     expect(skills.listSkills(other.id).map((skill) => skill.name)).not.toContain("notes-pdf");
     expect(skills.listSkills(ada.id).map((skill) => skill.name)).not.toContain("notes-pdf");

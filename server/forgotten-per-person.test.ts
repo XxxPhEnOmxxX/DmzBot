@@ -82,7 +82,7 @@ describe("what a forget reaches", () => {
   it("lifts for the person who says it again as a preference", () => {
     ensureWorkspace(ANA);
     forget();
-    const preference = createPersonPreference({ team: true, aboutMe: { learn: () => 1 }, requester: () => `p_${"a".repeat(22)}`, userStarted: () => false, personName: () => "Ana" });
+    const preference = createPersonPreference({ aboutMe: { learn: () => 1 }, requester: () => `p_${"a".repeat(22)}`, personName: () => "Ana" });
     preference.target({ threadId: "t", generation: "g" }, { id: "forgetter", name: "F" })!.save(`Gosto de ${PHRASE}`);
     expect(isForgotten(PHRASE, ANA)).toBe(false);
   });

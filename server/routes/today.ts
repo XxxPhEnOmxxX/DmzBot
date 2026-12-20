@@ -7,10 +7,10 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface TodayRouteDeps {
   sources: () => TodaySources;
   visibleFor: (auth: RequestAuth) => VisibleSet;
-  /** A Team Cloud: whether an ask in this conversation is this session's person's. */
-  asks?: (auth: RequestAuth, botId: string | undefined, threadId: string) => boolean;
-  /** A Team Cloud: the teammate tags and passed messages waiting for this session's person, after everything else. */
-  messages?: (auth: RequestAuth) => NeedsYouItem[];
+  /** Whether an ask in this conversation is this session's person's. */
+  asks: (auth: RequestAuth, botId: string | undefined, threadId: string) => boolean;
+  /** The teammate tags and passed messages waiting for this session's person, after everything else. */
+  messages: (auth: RequestAuth) => NeedsYouItem[];
   now?: () => number;
 }
 
@@ -19,25 +19,24 @@ export interface TodayRouteDeps {
 export function createTodayRoutes(deps: TodayRouteDeps): RouteHandler {
   const viewerFor = (auth: RequestAuth): TodayViewer => {
     const visible = deps.visibleFor(auth);
-    const asks = deps.asks;
     return {
       // What an engine, a plan or a connected app needs fixed is told to who can fix it.
       admin: may(auth, "providers.manage") || may(auth, "connectors.manage") || may(auth, "usage.manage"),
       thread: (threadId) => visible.thread(threadId),
       routine: (run) => routineVisible(run, visible),
-      ...(asks ? { asks: (botId: string | undefined, threadId: string) => asks(auth, botId, threadId) } : {}),
+      asks: (botId: string | undefined, threadId: string) => deps.asks(auth, botId, threadId),
     };
   };
   return async ({ res, path, method, url, auth, json }) => {
     if (path === "/api/needs-you") {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
-      return json(res, 200, { items: [...needsYouNow(deps.sources(), viewerFor(auth), deps.now?.() ?? Date.now()), ...(deps.messages?.(auth) ?? [])] });
+      return json(res, 200, { items: [...needsYouNow(deps.sources(), viewerFor(auth), deps.now?.() ?? Date.now()), ...deps.messages(auth)] });
     }
     if (path !== "/api/today") return PASS;
     if (method !== "GET") return json(res, 405, { error: "method not allowed" });
     const since = Number(url.searchParams.get("since") ?? Number.NaN);
     if (!Number.isFinite(since)) return json(res, 400, { error: "since must be a time in milliseconds" });
     const report = todayReport(deps.sources(), viewerFor(auth), since, deps.now?.() ?? Date.now());
-    return json(res, 200, { ...report, needsYou: [...report.needsYou, ...(deps.messages?.(auth) ?? [])] });
+    return json(res, 200, { ...report, needsYou: [...report.needsYou, ...deps.messages(auth)] });
   };
 }

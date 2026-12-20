@@ -1,27 +1,16 @@
-// Finding and running GitHub CLI for the sign-in (sign-in.ts). Two copies can run:
-//   - the person's own `gh` on This computer, found on PATH: read for their own sign-in, and run for DmzBot's sign-in
-//     when it is new enough (GH_SIGN_IN_FLOOR) to take every flag below;
-//   - the app's pinned copy (gh-release.ts), downloaded and checked on the first sign-in that needs it.
+// Finding and running GitHub CLI for the sign-in (sign-in.ts): the app's pinned copy (gh-release.ts), downloaded and
+// checked on the first sign-in that needs it.
 // Security: gh keeps a sign-in in the OS credential store under one name whatever its config folder, and its login and
-// logout delete entries there. DmzBot's own runs therefore get a private HOME (macOS finds no login keychain
-// through it), a D-Bus session address that leads nowhere (godbus uses a set address as it is, and without one it would
-// find /run/user/<uid>/bus by the uid: the person's Secret Service) and `--insecure-storage`, so the token is only ever
-// in the private config folder; and they never run `gh auth logout` (sign-in.ts deletes the folder instead). Windows'
-// Credential Manager cannot be redirected: there sign-in.ts starts a sign-in only when the person's own gh positively
-// has none and Credential Manager holds no gh entry (windowsGhCredentials).
+// logout delete entries there. DmzBot's runs therefore get a private HOME (macOS finds no login keychain through it), a
+// D-Bus session address that leads nowhere (godbus uses a set address as it is, and without one it would find
+// /run/user/<uid>/bus by the uid: the host's Secret Service) and `--insecure-storage`, so the token is only ever in the
+// private config folder; and they never run `gh auth logout` (sign-in.ts deletes the folder instead).
 import { spawn, execFile, type ChildProcess } from "node:child_process";
-import { homedir } from "node:os";
-import { delimiter, isAbsolute, join, relative } from "node:path";
 
-import { stripWorkspaceCredentialEnv } from "../credential-env.ts";
-import { installStandaloneEngine, standaloneCurrentVersion, standaloneRoot, type StandaloneInstallOptions } from "../engine-standalone.ts";
-import { augmentedPath, findCliCandidates } from "../env-path.ts";
+import { installStandaloneEngine, standaloneCurrentVersion, type StandaloneInstallOptions } from "../engine-standalone.ts";
 import { GH_STANDALONE } from "./gh-release.ts";
 import { parseGhVersion, versionAtLeast } from "./gh-output.ts";
 
-/** The first release recorded taking `--clipboard=false` and `--insecure-storage` (fixtures/2.102.0); 2.40.1 refuses
- * `--clipboard`, and without it 2.102.0 copies the code to the computer's clipboard. */
-export const GH_SIGN_IN_FLOOR = [2, 102, 0] as const;
 /** From here gh takes `--expiring=false`, which asks GitHub for a token that does not expire. */
 const EXPIRING_FLAG_FROM = [2, 103, 0] as const;
 const OUTPUT_MAX = 64 * 1024;
@@ -38,9 +27,6 @@ export interface GhChild {
 
 /** Everything sign-in.ts asks of the machine, so its tests can stand a fake gh in. */
 export interface GhTools {
-  /** The person's own gh on This computer, never the app's copy; null where their own may not be used (a Cloud home, a
-   * boxed server) or there is none. */
-  personal(): string | null;
   version(file: string): Promise<[number, number, number] | null>;
   /** The app's pinned copy when it is installed and checked in this run, without downloading. */
   pinnedReady(): string | null;
@@ -50,22 +36,6 @@ export interface GhTools {
   install(): Promise<string>;
   spawn(file: string, args: readonly string[], env: Record<string, string>): GhChild;
   run(file: string, args: readonly string[], env: Record<string, string>, timeoutMs?: number): Promise<GhRun>;
-  /** Windows only: the gh entries in the person's Credential Manager (`cmdkey /list`), null when it could not be read. */
-  windowsGhCredentials(): Promise<string[] | null>;
-}
-
-/** Where GitHub CLI's own Windows installers put gh, which a server started before the install may not have on PATH:
- * the MSI, WinGet's links and scoop's shims. */
-export function windowsGhDirs(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string[] {
-  const localAppData = env.LOCALAPPDATA ?? join(home, "AppData", "Local");
-  return [join(env.ProgramFiles ?? "C:\\Program Files", "GitHub CLI"), join(localAppData, "Microsoft", "WinGet", "Links"), join(env.SCOOP ?? join(home, "scoop"), "shims")];
-}
-
-/** gh's Credential Manager targets in `cmdkey /list` output: `gh:github.com:<login>`, `gh:_refreshable:github.com:...`. */
-export function ghCredentialTargets(output: string): string[] {
-  const found = new Set<string>();
-  for (const match of output.matchAll(/Target:\s*(?:LegacyGeneric:target=)?(gh:(?:_refreshable:)?github\.com\S*)/giu)) found.add(match[1]!);
-  return [...found];
 }
 
 /** gh's `auth login` for DmzBot's own sign-in. */
@@ -112,23 +82,8 @@ export function ownGhEnv(folders: { home: string; config: string }, base: NodeJS
   return env;
 }
 
-/** The person's own gh reads their own sign-in: their environment, without the workspace's credentials. */
-export function personalGhEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const env: Record<string, string | undefined> = { ...base, PATH: augmentedPath(), GH_NO_UPDATE_NOTIFIER: "1", GH_TELEMETRY: "false", GH_PROMPT_DISABLED: "1", GH_SPINNER_DISABLED: "1", NO_COLOR: "1" };
-  stripWorkspaceCredentialEnv(env);
-  for (const name of Object.keys(env)) if (name.startsWith("DMZ_")) delete env[name];
-  return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-}
-
-function inside(parent: string, child: string): boolean {
-  const rel = relative(parent, child);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-}
-
 export interface GhToolsOptions {
   dataDir: string;
-  /** Whether the person's own gh may be used here: This computer, with no bot box. */
-  personalAllowed(): boolean;
   install?: StandaloneInstallOptions;
 }
 
@@ -142,12 +97,6 @@ export function createGhTools(options: GhToolsOptions): GhTools {
     });
   });
   return {
-    personal() {
-      if (!options.personalAllowed()) return null;
-      const own = standaloneRoot(options.dataDir);
-      const path = process.platform === "win32" ? [augmentedPath(), ...windowsGhDirs()].join(delimiter) : augmentedPath();
-      return findCliCandidates("gh", path).find((found) => !inside(own, found)) ?? null;
-    },
     version(file) {
       let known = versions.get(file);
       if (!known) {
@@ -168,10 +117,5 @@ export function createGhTools(options: GhToolsOptions): GhTools {
       return child as unknown as GhChild;
     },
     run,
-    async windowsGhCredentials() {
-      const system = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
-      const result = await run(join(system, "System32", "cmdkey.exe"), ["/list"], { SystemRoot: system, PATH: process.env.PATH ?? "" });
-      return result.code === 0 ? ghCredentialTargets(result.stdout) : null;
-    },
   };
 }
