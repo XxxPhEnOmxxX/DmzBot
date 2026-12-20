@@ -364,7 +364,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // Whoever created a room deletes it (2026-12-17-10).
   { ...row(["DELETE"], "/api/groups/:id", "server.manage"), ownerToo: true },
   need("server.manage", "/api/tts/*"),
-  need("server.manage", "/api/auth/sessions/*"),
   need("server.manage", "/api/files", ["GET", "PUT", "PATCH", "DELETE"]),
   need("server.manage", "/api/me/*"),
   // A bot's own setup, which its owner makes too (2026-12-17-09).

@@ -95,19 +95,19 @@ function IdentityRow({ page, current, badge, name, line, onOpen, narrow }: {
 
 type Dot = { tone: NavDot; label: string };
 
-/** The mark beside Devices, said in words too: amber while a device or the private network needs the person, green while
- * a phone is connected and nothing does. Nothing until Devices has been read. */
+/** The mark beside Devices, said in words too: amber while a device or the private network needs the person. Nothing
+ * until Devices has been read. */
 function useDevicesDot(place: SettingsPlace): Dot | null {
   const seen = useDevicesSignal(devicesPlaceKey(place));
   if (seen) {
     const tone = devicesDot(seen);
-    return tone && { tone, label: t(tone === "warning" ? "settings.nav.devicesNeedYou" : "settings.nav.phoneConnectedAllClear") };
+    return tone && { tone, label: t("settings.nav.devicesNeedYou") };
   }
   return null;
 }
 
 function PageDot({ dot }: { dot: Dot }) {
-  return <span role="img" aria-label={dot.label} title={dot.label} data-settings-dot={dot.tone} className={cn("size-1.5 shrink-0 rounded-full", dot.tone === "success" ? "bg-success" : "bg-warning")} />;
+  return <span role="img" aria-label={dot.label} title={dot.label} data-settings-dot={dot.tone} className={"size-1.5 shrink-0 rounded-full bg-warning"} />;
 }
 
 function PageItem({ page, label, current, dot, onOpen }: { page: SettingsPage; label: string; current: boolean; dot?: Dot | null; onOpen: () => void }) {

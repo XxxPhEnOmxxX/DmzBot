@@ -34,7 +34,6 @@ const answers: Record<string, unknown> = {
   "/api/instances": { instances: [] },
   "/api/config": CONFIG,
   "/api/auth/session": SESSION,
-  "/api/auth/sessions": { sessions: [{ id: "s1" }], current: "s1" },
   "/api/routines": { routines: [], runs: [] },
   "/api/webhooks": { webhooks: [], attempts: [] },
   "/api/bots": { bots: [], groups: [] },
@@ -94,7 +93,6 @@ describe("opening Settings on Overview", () => {
     expect(seen.config, "the store holds the config before Settings opens").not.toBeNull();
     await open();
     expect(gets("/api/auth/session")).toBe(1);
-    expect(gets("/api/auth/sessions"), "the Devices row no longer reads the sessions").toBe(0);
     expect(gets("/api/config"), "the config is already in the store, and no row needs it again").toBe(0);
     expect(document.querySelector("[data-glance='devices']")?.textContent).not.toContain("Not set up");
     await close();

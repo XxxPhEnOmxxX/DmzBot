@@ -14,24 +14,14 @@ afterEach(async () => {
 });
 
 describe("seat count", () => {
-  it("counts people once each: listed addresses and signed-in addresses, never devices or API tokens", () => {
-    const list = { admins: ["ada@example.test"], members: ["grace@example.test", "@example.test"] };
-    expect(seatCount(list, [])).toBe(2);
-    expect(seatCount(list, [{ email: "Ada@Example.test" }, { email: "ada@example.test" }, {}])).toBe(2);
-    expect(seatCount(list, [{ email: "linus@example.test" }])).toBe(3);
-    expect(seatCount(list, [{ email: "bot@example.test", token: true }])).toBe(2);
-  });
-
-  it("counts an empty server as none", () => {
-    expect(seatCount({ admins: [], members: [] }, [])).toBe(0);
-    expect(seatCount({ admins: [], members: ["@example.test"] }, [])).toBe(0);
+  it("counts each listed address once, whatever its case, and no `@domain` entry", () => {
+    expect(seatCount({ admins: ["ada@example.test"], members: ["Ada@Example.test", "grace@example.test", "@example.test"] })).toBe(2);
+    expect(seatCount({ admins: [], members: ["@example.test"] })).toBe(0);
+    expect(seatCount({ admins: [], members: [] })).toBe(0);
   });
 
   it("answers with the number alone, to an admin and to the server's own loopback, never to a chat-only session", async () => {
-    const routes = [createSeatsRoutes({
-      signInList: () => ({ admins: ["ada@example.test"], members: [] }),
-      sessions: () => [{ email: "grace@example.test" }],
-    })];
+    const routes = [createSeatsRoutes({ signInList: () => ({ admins: ["ada@example.test"], members: ["grace@example.test"] }) })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });

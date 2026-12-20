@@ -54,7 +54,7 @@ async function openSettings({ storage, config = CONFIG, section = "overview", bo
   FixtureEventSource.opened = [];
   const answers: Record<string, unknown> = {
     "/api/instances": { instances: [] }, "/api/config": config, "/api/auth/session": SESSION,
-    "/api/auth/sessions": { sessions: [{ id: "s1" }], current: "s1" }, "/api/routines": { routines: [], runs: [] },
+    "/api/routines": { routines: [], runs: [] },
     "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots, groups: [] }, "/api/identity/me": me,
   };
   vi.stubGlobal("EventSource", FixtureEventSource);

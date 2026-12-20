@@ -31,7 +31,6 @@ describe("each rule against each caller", () => {
     expect(status("POST", "/api/identity/me/tokens", operator)).toBe(403);
     expect(status("POST", "/api/identity/reauth/password", operator)).toBe(403);
     expect(status("POST", "/api/auth/logout", operator)).toBe(403);
-    expect(status("GET", "/api/auth/sessions", operator)).toBe("allow");
     expect(status("POST", "/api/bots", operator)).toBe("allow");
     expect(status("GET", "/api/bots", person([], "operator"))).toBe("allow");
   });

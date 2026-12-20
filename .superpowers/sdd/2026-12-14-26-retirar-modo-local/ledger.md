@@ -3671,6 +3671,12 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 - `use-composer-dictation.ts`: fica o lado da leva (c): os ditados da web só terminam com `code` 1 e sem os motivos do app desktop (`speech-not-authorized` etc.), que caíam no mesmo `composer.dictation.failed`.
 - `LiveCallBar.render.test.ts`: fica o caso web; o par `refused`/`allowed` da main injetava `capabilities` e `pageMicrophone`, que a leva retirou.
 
+## Cartões de Ajustes (20/12; branch `dev/2026-12-14-26-p4b11e`, depois do #184)
+
+Desde o #184, o servidor oferece o único cartão (`ai-sign-in`) e nunca sabe se um ajuste está ligado. Saíram `cardElsewhere` (a resposta que mandava ao app desktop), a dependência `cards` de `app-settings/host.ts` (constante nos dois membros), o ramo de cartão que não é ação em `cardShownStatus` e a marca `action`. O caminho vivo segue provado por `cards.test.ts` (a linha do cartão e o texto fixo que o bot recebe, sem mudança). `cardNotInRoom` fica como está.
+- 7-C2c, cliente (20/12): o `app_snapshot` perde `paired_devices`, `phone_paired` e `members` (documentos no mesmo commit) e a página de dispositivos deixa de ler `GET /api/auth/sessions`; saem o leitor, o `Remover` e o acesso e o e-mail da ficha. 10 chaves sem leitor vão para o 7-C4. Ficou sem produtor, fora deste corte: o grupo de telefones (e a entrada de busca `paired`) e o ponto verde de telefone conectado.
+- 7-C2c, decisão A (20/12): saem o grupo "Phones", a entrada de busca `paired` e o ponto verde de telefone, sem produtor desde o 7-C2b. Busca, antes → depois: "phone", "phones" e "mobile" traziam a página Devices aberta no bloco de telefones e a linha "Phones and tablets"; agora trazem só a página Devices, no topo. Os links antigos `phone`, `companion` e `remote` abrem Devices. `shared/settings-places.ts` (lugares que os bots citam) perde a linha `paired`; o resto da busca não muda. `SettingsModal.keys.dom.test.ts` falha 2 casos também na main 3d0bd77f71 limpa (não é deste corte).
+
 ## 4b.11b, segunda passada, e a cadeia do launch (20/12; branch `dev/2026-12-14-26-p4b11c`, com a main `93ddff7d7b` junta)
 
 **Cadeia do launch.** Saíram `POST /api/diagnostics/launch`, `launch-timings.ts`, `launch-report.ts`, a chave `launches` do health e as linhas "App launches" (na web já nasciam vazias), `launchSettled`/`launchServerPart`, a entrada de disco e a linha da rota na catraca `late-body`.
@@ -3705,3 +3711,5 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 - **`cloud-preview.e2e`:** saem os passos que capturavam a VM local (quadro da VM, resposta retida da VM) porque a web não oferece mais VM; entra a regra: conversa em VM, fixada ou escolhida pelo Auto, mostra o navegador e não chama `/local-computer/screenshot`. As demais trocas de conversa do roteiro usam `off` ou `cloud-pin`. Vermelho no `auto-vm` antes do conserto, verde depois.
 - **`AccessSection.test`:** os três casos esperavam o cartão "This computer".
 - **`room-authorship.e2e`:** 5/5 na VM; a (c) não toca no caminho. Falha do CI tratada como instável.
+
+- 7-C2c, servidor (20/12): saem `GET/DELETE /api/auth/sessions`, `list`/`removeDevice`/`PublicSession` e o argumento de sessões dos assentos (que somava zero pessoas); o `scripts/verify-websocket-feed.ts`, quebrado em modo servidor, sai e a receita aponta para `event-socket.e2e.test.ts`. Sem a rota: quem não entrou segue com 401; quem entrou recebe 403 `route_undeclared`. `/api/seats` fica sem consumidor na interface (relatório final). **Só entra depois do #191**: até o cliente sair da main, `route-permission-ratchet` reprova.
