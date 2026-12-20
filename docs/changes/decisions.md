@@ -2938,3 +2938,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - cada mudança se divide entre executoras em sessões separadas (Sonnet 5.5 médio, com Remote Control) e subagentes delas, e várias mudanças correm ao mesmo tempo;
   - subagentes podem alterar arquivos, desde que os arquivos de cada um não se cruzem; os arquivos comuns (por exemplo `server/index.ts`, catálogos de locale, catracas, ledger e relatório) ficam com um só agente;
   - os testes continuam pela trava de no máximo três ao mesmo tempo; commits, push e PR seguem com a executora e o orquestrador.
+
+<a id="chave-navegador-rede-local"></a>
+
+## 2026-12-20 — Sai a chave “Browser on your local network”
+
+- **Citação:** “Sim concordo e vou seguir com as recomendações” (sobre a opção A; repassada pelo CHEFE em 2026-12-20, ~04:10 UTC).
+- **Escopo:** chave `desktops.browserLocalNetwork` e docs na 2026-12-14-26 (7-C4).
+- **Validade:** até o merge do 7-C4.
+- **Efeito:** a chave sai do registro de ajustes e os docs deixam de dizer que ela ou `egress.allow` abrem algo. O bloqueio não muda; o schema `browserEngine.egress` fica (remoção em dois tempos).
