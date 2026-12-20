@@ -35,7 +35,7 @@ describe.skipIf(process.platform === "win32")("a person's own MCP server between
     const custom = brokerRemoteMcp(mine("ana-own-key-000000"), { botId: "bot", threadId: ANA_FIRST }, await broker());
     vi.useFakeTimers();
     const person = createPrestartPerson({
-      perPerson: true, audienceOf: (threadId) => `member:${OWNER[threadId]}`, privateTo: (threadId) => OWNER[threadId] ?? null,
+      audienceOf: (threadId) => `member:${OWNER[threadId]}`, privateTo: (threadId) => OWNER[threadId] ?? null,
       active: () => true, view: () => ({ thread: () => true, level: () => "chat" }),
     });
     const started: SendTurnInput[] = [];

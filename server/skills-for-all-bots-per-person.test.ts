@@ -30,7 +30,7 @@ let bots: Bot[] = [];
 let deactivated = new Set<string>();
 
 const wire = () => ops.wireAllBotsSkills({
-  perPerson: true, active: (person) => !deactivated.has(person), sharedWithoutTeam: () => false,
+  active: (person) => !deactivated.has(person), sharedWithoutTeam: () => false,
   bot: (id) => bots.find((bot) => bot.id === id), bots: () => bots,
 });
 function bot(name: string, owner: string | null): Bot {

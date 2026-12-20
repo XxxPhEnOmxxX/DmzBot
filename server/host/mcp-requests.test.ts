@@ -41,21 +41,13 @@ function service(options: Partial<McpRequestOptions> & { store?: ReturnType<type
   });
   const propose = (action: "enable" | "update" = "enable") => cards.propose({ botId: BOT, threadId: THREAD, action, name: "linear", targetHash: "0".repeat(64) },
     "https://mcp.linear.app/mcp", action === "update" ? { resultBudget: 4000 } : undefined);
-  const respond = (requestId: string, behavior: "allow" | "deny", ownerReview = true) =>
-    cards.respond({ botId: BOT, threadId: THREAD, requestId, behavior }, ownerReview);
+  const respond = (requestId: string, behavior: "allow" | "deny") =>
+    cards.respond({ botId: BOT, threadId: THREAD, requestId, behavior });
   const waiting = () => resumableCards(store as unknown as Pick<Store, "activePath">, THREAD, 0);
   return { store, cards, apply, answers, decisions, propose, respond, waiting, noTurnParked: () => { parked = false; } };
 }
 
 describe("MCP approval cards", () => {
-  it("allow without ownerReview is refused with 403", async () => {
-    const local = service();
-    const { requestId } = local.propose();
-    expect(await local.respond(requestId, "allow", false)).toMatchObject({ status: 403 });
-    expect(local.apply).not.toHaveBeenCalled();
-    expect(local.store.rows[0]!.card).not.toHaveProperty("answered");
-  });
-
   it("a newer card about the same server supersedes the open one, which can no longer be allowed", async () => {
     const { store, propose, respond, apply, waiting } = service();
     const older = propose();

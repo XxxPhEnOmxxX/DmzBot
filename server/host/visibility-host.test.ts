@@ -39,7 +39,7 @@ const starters = new Map([["ana-chat", keyOf(ana)], ["diego-chat", keyOf(diego)]
 // Nobody is recorded on it: whoever manages bots and reads the bot reads it, and not the owner for being the owner.
 bots[0]!.createdBy = keyOf(diego);
 
-function host(perPerson: boolean) {
+function host() {
   const store = {
     bots, groups,
     bot: (id: string) => bots.find((bot) => bot.id === id),
@@ -47,9 +47,9 @@ function host(perPerson: boolean) {
     botByThread: (id: string) => bots.find((bot) => bot.tasks.some((task) => task.threadId === id)),
     groupByThread: (id: string) => groups.find((group) => group.threadId === id),
   };
-  const team = createCloudTeamHost({ perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-visibility-")), store, starters, markers: new Set<string>(), nobody: "nobody" });
+  const team = createCloudTeamHost({ dataDir: mkdtempSync(join(tmpdir(), "dmz-visibility-")), store, starters, markers: new Set<string>(), nobody: "nobody" });
   return createVisibilityHost({
-    store: () => store as never, routines: () => null, perPerson,
+    store: () => store as never, routines: () => null,
     audiencesFor: (viewer) => team.audiencesFor(viewer),
     threadsReferencing: () => [],
   });
@@ -61,7 +61,7 @@ const reads = (visibility: ReturnType<typeof host>, auth: RequestAuth) => {
 };
 
 describe("server mode", () => {
-  const server = host(true);
+  const server = host();
 
   it("shows a person their own private chat alone, and the bot's owner not the one nobody is recorded on", () => {
     expect(reads(server, ana)).toEqual(["ana-chat"]);
@@ -107,16 +107,5 @@ describe("server mode", () => {
     const visible = server.visibleTo(server.viewerFor(ana));
     expect(server.subjectVisible({ kind: "bot", id: "nobody-here" }, visible)).toBe(false);
     expect(server.subjectVisible({ kind: "bot", id: "locked" }, visible)).toBe(false);
-  });
-});
-
-describe("local mode", () => {
-  const local = host(false);
-
-  it("shows an admin session everything and a member every conversation of the bots they see", () => {
-    expect(local.viewerFor(everyPermission)).toEqual({ kind: "all" });
-    expect(local.viewerFor(ana)).toEqual({ kind: "member", email: "ana@acme.test" });
-    expect(reads(local, ana)).toEqual(["helper-main", "ana-chat", "diego-chat", "gone-chat"]);
-    expect(local.visibleTo(local.viewerFor(ana)).filtersThreads).toBe(false);
   });
 });

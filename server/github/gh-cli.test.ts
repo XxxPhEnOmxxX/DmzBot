@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ghCredentialTargets, loginArgs, ownGhEnv, windowsGhDirs } from "./gh-cli.ts";
+import { loginArgs, ownGhEnv } from "./gh-cli.ts";
 
 describe("running GitHub CLI for DmzBot's own sign-in", () => {
   it("passes on no token, no D-Bus session and none of the server's HOME", () => {
@@ -18,25 +18,5 @@ describe("running GitHub CLI for DmzBot's own sign-in", () => {
     expect(loginArgs([2, 103, 3])).toContain("--expiring=false");
     expect(loginArgs([2, 102, 0])).not.toContain("--expiring=false");
     expect(loginArgs([2, 102, 0])).toEqual(expect.arrayContaining(["--insecure-storage", "--clipboard=false", "--web"]));
-  });
-
-  it("looks for gh where GitHub CLI's Windows installers put it", () => {
-    const dirs = windowsGhDirs({ ProgramFiles: "C:\\Program Files", LOCALAPPDATA: "C:\\Users\\ada\\AppData\\Local" }, "C:\\Users\\ada");
-    expect(dirs.join("|")).toMatch(/Program Files.GitHub CLI/u);
-    expect(dirs.join("|")).toMatch(/WinGet.Links/u);
-    expect(dirs.join("|")).toMatch(/scoop.shims/u);
-  });
-
-  it("finds gh's entries in Credential Manager's list", () => {
-    const listing = [
-      "Currently stored credentials:", "",
-      "    Target: LegacyGeneric:target=gh:github.com:octo-fixture", "    Type: Generic", "    User: octo-fixture", "",
-      "    Target: LegacyGeneric:target=gh:github.com:", "    Type: Generic", "",
-      "    Target: LegacyGeneric:target=gh:_refreshable:github.com:octo-fixture", "",
-      "    Target: LegacyGeneric:target=git:https://github.com", "",
-      "    Target: MicrosoftAccount:target=SSO_POP_Device", "",
-    ].join("\r\n");
-    expect(ghCredentialTargets(listing)).toEqual(["gh:github.com:octo-fixture", "gh:github.com:", "gh:_refreshable:github.com:octo-fixture"]);
-    expect(ghCredentialTargets("Currently stored credentials:\r\n\r\n* NONE *\r\n")).toEqual([]);
   });
 });

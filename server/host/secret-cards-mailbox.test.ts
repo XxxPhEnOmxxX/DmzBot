@@ -56,9 +56,9 @@ function setup() {
 
     connectorThread: () => ({ bot, group: undefined }), answerCardNode: () => true, followCard: () => {}, dataDir, layerFolder: () => dataDir,
     email: cardMailbox({
-      service, people, keeper: (threadId) => THREADS[threadId] ?? null,
+      people, keeper: (threadId) => THREADS[threadId] ?? null,
       turnPerson: (threadId, botId) => (acting[threadId] && released.has(`${acting[threadId]}:${botId}`) ? acting[threadId]! : null),
-      addressOf: (person) => (person === ANA ? "ana@acme.test" : "bia@acme.test"), profileAddress: () => "company@acme.test",
+      addressOf: (person) => (person === ANA ? "ana@acme.test" : "bia@acme.test"),
     }),
   });
   const routes = createSecretCardRoutes({
@@ -85,7 +85,7 @@ describe("the mailbox card on a server", () => {
   it("is filled only by the person whose private chat it is, into their own store", async () => {
     const { ask, card, save, saved, service } = setup();
     expect(await ask("ana-chat")).toMatchObject({ status: 201, body: { delivery: "email" } });
-    expect(card().secret!.address, "their own address, not the company's").toBe("ana@acme.test");
+    expect(card().secret!.address, "their own address").toBe("ana@acme.test");
     for (const auth of [session("bia"), session("bia", ["connections.own", "connectors.manage"]), ownerTestSession("root@acme.test"), { kind: "turn" } as unknown as RequestAuth]) {
       expect((await save(auth, card().id)).status).toBe(403);
     }

@@ -120,4 +120,15 @@ describe("GET /api/diagnostics/performance", () => {
     expect(sent).toEqual([{ status: 200, body: { text: "## Performance\nLast hour: 0 turns" } }]);
     expect(headers["cache-control"]).toBe("no-store");
   });
+
+  it("has no launch record: no route for one, and no launches in the health read", async () => {
+    const route = createPerfDiagnosticsRoutes({ text: () => "" });
+    const context = { path: "/api/diagnostics/launch", method: "POST", res: { setHeader: () => {} }, json: () => {} } as unknown as RouteContext;
+    expect(await route(context)).toBe(PASS);
+    const dir = mkdtempSync(join(tmpdir(), "perf-no-launch-"));
+    const host = createPerfHost({ dataDir: dir, timer: false, log: () => {}, bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null } });
+    expect(Object.keys(host.health() ?? {})).not.toContain("launches");
+    host.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
 });

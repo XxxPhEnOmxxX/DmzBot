@@ -1,4 +1,4 @@
-// Who uploaded a file to attachments/: the file's uploader alone may discard it before it is sent, and on a Team Cloud a
+// Who uploaded a file to attachments/: the file's uploader alone may discard it before it is sent, and a
 // member's uploads are kept in people/<person>/uploads.json, so the ones nothing uses go when they leave.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ export function memberUploads(dataDir: string, person: string): string[] {
   }
 }
 
-/** `member`: the uploader's person key when they are a Team Cloud member, so their uploads are remembered past a restart. */
+/** `member`: the uploader's person key when they are a person of the identity database, so their uploads are remembered past a restart. */
 export function createUploadOwners(dataDir: string) {
   const recent = new Map<string, string>();
   return {
@@ -42,14 +42,12 @@ export function createUploadOwners(dataDir: string) {
 }
 
 /** The thread routes' `uploads` (server/routes/threads.ts): a session's uploader is its person, anything else
- * "local". A person's are remembered past a restart in server mode (`perPerson`, for a person of
- * the identity database). */
-export function uploadsFor(owners: ReturnType<typeof createUploadOwners>, modes: { perPerson: boolean }) {
+ * "local". Those of a person of the identity database are remembered past a restart. */
+export function uploadsFor(owners: ReturnType<typeof createUploadOwners>) {
   const uploaderOf = (auth: RequestAuth) => auth.kind === "session" ? personKey(auth.session) : "local";
   const rememberedOf = (auth: RequestAuth) => {
     if (auth.kind !== "session") return undefined;
-    const remembered = modes.perPerson && auth.session.identityPerson === true;
-    return remembered ? personKey(auth.session) : undefined;
+    return auth.session.identityPerson === true ? personKey(auth.session) : undefined;
   };
   return {
     note: (auth: RequestAuth, name: string) => owners.note(uploaderOf(auth), name, rememberedOf(auth)),

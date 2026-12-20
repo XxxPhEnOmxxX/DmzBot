@@ -34,7 +34,7 @@ export function GithubRowAction({ view, store, className = PILL }: { view: Githu
       </button>
     );
   }
-  if (state === "signed-in" && view.status?.state === "signed-in" && view.status.source !== "cli") {
+  if (state === "signed-in") {
     return (
       <button type="button" data-github-disconnect disabled={view.busy !== null} onClick={() => void store.signOut()} className={className}>
         {view.busy === "sign-out" ? spinner : t("connectors.disconnect")}

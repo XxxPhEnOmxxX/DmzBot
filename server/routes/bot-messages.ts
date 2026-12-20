@@ -100,7 +100,7 @@ export interface BotMessageRouteDeps {
   answeringCardAs(auth: RequestAuth, threadId: string, requestId: string, work: () => Promise<unknown>): Promise<void>;
   resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: Behavior): boolean;
   resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean>;
-  resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer, ownerReview: boolean): Promise<boolean>;
+  resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer): Promise<boolean>;
   resolveAndSendRoutine(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendProfile(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendModel(res: ServerResponse, args: CardAnswer): boolean;
@@ -173,8 +173,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
   const pinnedClientThread = pinnedClientThreadGuard(store);
   /** Security: a bot's own shell must never approve its own card, so only a person who may set a team up counts. */
   const teamReview = (auth: RequestAuth) => auth.kind === "session" && may(auth, "bots.manage") && may(auth, "bots.trust");
-  /** The same for the card of an MCP server: any person; whether they manage connectors is asked with `manages`, and answered in their words. */
-  const mcpReview = (auth: RequestAuth) => auth.kind === "session";
   /** widget -> sendId of a press on its way in: a second tap before acceptance must not send a second answer. */
   const pressesInFlight = new Map<string, string | undefined>();
   const appMessageRate = new AppMessageRate();
@@ -599,7 +597,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
         const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, manages: may(auth, "connectors.manage") };
         if (await resolveAndSendTeamSetup(res, answer, teamReview(auth))) return;
-        if (await resolveAndSendMcp(res, answer, mcpReview(auth))) return;
+        if (await resolveAndSendMcp(res, answer)) return;
         if (resolveAndSendRoutine(res, {
           botId: bot.id,
           botName: bot.name,
@@ -712,7 +710,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (mcpCard) {
           const mcpBotId = mcpCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!mcpBotId) return json(res, 400, { error: "This MCP server card has no valid owner" });
-          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") }, mcpReview(auth))) return;
+          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") })) return;
         }
         const profileCard = store.messagesFor(threadId).find(
           (message) => message.card?.requestId === requestId && message.card.profileRequest,

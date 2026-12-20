@@ -5,8 +5,7 @@
 // Replying to a line answers it: the answer goes back to the bot that asked, which carries on, or to the teammate's own
 // inbox. A question that a fact the person shares with the team answers, their assistant may answer (representative.ts).
 // Security: a line carries only what was addressed to the person, and links its conversation only when they may read
-// it. The state is ids, names and short excerpts, in person-inbox.json. Off a team nothing here exists: place-inbox.ts is
-// the inbox there.
+// it. The state is ids, names and short excerpts, in person-inbox.json.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -92,8 +91,6 @@ export interface Delivery {
 }
 
 export interface PersonInboxDeps {
-  /** Server mode: no Cloud team, and the inbox works as a team's does. */
-  perPerson?: boolean;
   dataDir: string;
   store: Pick<Store, "bots" | "bot" | "tasks" | "taskByThread" | "createTask" | "patchTask" | "patchGroup" | "appendMessage" | "patchMessage" | "messagesFor" | "groupByThread" | "groupTaskByThread" | "onChange">;
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
@@ -133,20 +130,17 @@ function reasoned(wire: InboxItem, reason: InboxItem["reason"]): InboxItem {
 
 export function createPersonInbox(deps: PersonInboxDeps) {
   const { store } = deps;
-  const on = deps.perPerson === true;
   const now = deps.now ?? Date.now;
   const file = join(deps.dataDir, PERSON_INBOX_FILE);
   let homes: Record<string, { botId: string; threadId: string }> = {};
   let items: Item[] = [];
   let stopped = false;
-  if (on) {
-    try {
-      const parsed = fileSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
-      if (parsed.success) ({ homes, items } = parsed.data);
-      else console.warn(`person inbox: ${file} is not an inbox file; starting fresh`);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`person inbox: ${file} is unreadable; starting fresh`);
-    }
+  try {
+    const parsed = fileSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+    if (parsed.success) ({ homes, items } = parsed.data);
+    else console.warn(`person inbox: ${file} is not an inbox file; starting fresh`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`person inbox: ${file} is unreadable; starting fresh`);
   }
   const save = () => {
     items = items.filter((item) => now() - item.at < KEEP_MS).slice(-MAX_ITEMS);
@@ -169,7 +163,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
   /** The person's inbox: the one it was, while its bot still represents them, else their own chat with that bot (the one
    * their brief was in first), else a new one. */
   function home(person: string): { bot: BotRecord; threadId: string } | null {
-    if (!on || !deps.person(person)) return null;
+    if (!deps.person(person)) return null;
     const email = representativeOf(person) ? undefined : deps.person(person)?.email;
     if (email) deps.ensureOwnBot?.(email);
     const bot = representativeOf(person);
@@ -201,7 +195,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
 
   /** Whether this conversation is the person's inbox, or the one `home` would make it, before anything reached it. */
   function isHomeOf(threadId: string, person: string | null): boolean {
-    const bot = on && person && deps.person(person) ? representativeOf(person) : null;
+    const bot = person && deps.person(person) ? representativeOf(person) : null;
     return bot ? standingHome(person!, bot)?.threadId === threadId : false;
   }
 
@@ -433,7 +427,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
    * comes from there. Anything else, and an ask in the person's own chat where they are, goes out as it is. */
   function route(notification: Notification, how: { routine?: boolean } = {}): Notification | null {
     const result = notification.kind === "done" && how.routine === true;
-    if (!on || notification.forPerson || (!ASK_NOTIFICATIONS.has(notification.kind) && !result)) return notification;
+    if (notification.forPerson || (!ASK_NOTIFICATIONS.has(notification.kind) && !result)) return notification;
     const person = deps.askedPerson(notification.botId, notification.threadId);
     if (!person || personOf(notification.threadId)) return notification;
     const own = audienceMember(deps.audienceOf(notification.threadId)) === person;
@@ -470,7 +464,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
     if (Boolean(liveCardKind(copy.card)) !== Boolean(liveCardKind(next))) touch(item.threadId);
   }
 
-  const unsubscribe = on ? store.onChange((change: StoreChange) => {
+  const unsubscribe = store.onChange((change: StoreChange) => {
     if (change.type === "message.patch" && change.message.card?.requestId && !change.message.inbox) {
       const card = change.message.card;
       for (const item of items) if (item.requestId === card.requestId && item.origin?.threadId === change.threadId) follow(item, card);
@@ -482,7 +476,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       indexHomes();
       if (items.length !== before) save();
     }
-  }) : () => {};
+  });
 
   return {
     home,
@@ -539,7 +533,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
     view(person: string): InboxView | null {
       const at = homes[person];
       if (!at || personOf(at.threadId) !== person) {
-        const bot = on && deps.person(person) ? representativeOf(person) : null;
+        const bot = deps.person(person) ? representativeOf(person) : null;
         return bot ? { botId: bot.id, threadId: null, rows: [], anchor: null } : null;
       }
       const lines = new Map(store.messagesFor(at.threadId).map((message) => [message.id, message]));

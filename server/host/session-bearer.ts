@@ -1,6 +1,6 @@
 // The bearer an engine is launched with for a conversation. It is part of the engine's launch contract, so it stays the
 // same from turn to turn while what it grants does; the record behind it (index.ts internalCapabilities) is per turn.
-// Security invariant: in server mode whoever asked for the turn (turn-actor.ts) is part of what it grants, so what one
+// Security invariant: whoever asked for the turn (turn-actor.ts) is part of what it grants, so what one
 // person's turn left running never calls with the permissions of the person whose turn came next: its bearer is refused.
 // The conversation holds one bearer per slot, so a person asking again after someone else gets a new one, and the engine
 // starts again whenever the person asking changes.
@@ -11,7 +11,7 @@ export type BearerCapability = {
   botId: string;
   kind: string;
   connectorsFor?: string;
-  /** Server mode: the person key of whoever asked for this turn; absent: nobody. */
+  /** The person key of whoever asked for this turn; absent: nobody. */
   actor?: string;
   generation?: unknown;
   depth?: unknown;

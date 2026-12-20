@@ -1,8 +1,8 @@
 // A Team Cloud's routines, and a server's (ADR 0011, item 2.1), and the audience rule: the person whose private chat a routine
 // lives in (routine-home.ts), whether a bot's turn may know of it, who its runs and results chats are opened as (its
 // person's for a private one, the team's for one of a shared place, whoever made it), what a person may point it at,
-// and what happens to a leaver's routines (team-member-left.ts). A server has only the home and what follows from it; in
-// local mode every answer here is the plain one.
+// and what happens to a leaver's routines (team-member-left.ts). Without `team`, a server has the home and what follows
+// from it, and nothing else of a team's.
 import { basename } from "node:path";
 
 import { RESULTS_JUST_ME } from "../../shared/routines.ts";
@@ -21,8 +21,6 @@ export { NO_SUCH_TRIGGER };
 
 export interface TeamRoutinesDeps extends RoutineHomeDeps {
   team: boolean;
-  /** Server mode: a routine has a home, and nothing else of a team's here. */
-  perPerson?: boolean;
   /** Server mode: whether this person holds bots.manage. */
   managesBots?(person: string): boolean;
   /** Server mode: the webhook or app trigger with this id. */
@@ -40,8 +38,8 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
 }
 
 export function createTeamRoutines(deps: TeamRoutinesDeps) {
-  /** The person whose private chat a routine lives in on a Team Cloud and on a server; null anywhere else. */
-  const home = (routine: RoutinePlace): string | null => (deps.team || deps.perPerson ? routineHome(routine, deps) : null);
+  /** The person whose private chat a routine lives in; null for one of a shared place. */
+  const home = (routine: RoutinePlace): string | null => routineHome(routine, deps);
   /** A turn's bot tools reach a private routine only in its person's own conversations, and on a server one that
    * someone made on a bot only in its author's, or in the private chat of who manages bots. A turn with nobody behind it
    * (a room's, say) reaches the rooms' own and those with no author. */

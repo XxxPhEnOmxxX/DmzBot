@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 process.env.DMZ_DATA_DIR = mkdtempSync(join(tmpdir(), "dmz-all-bots-"));
 
 const skills = await import("./skills.ts");
-const { ownerTestSession } = await import("./testing/session.ts");
 const { skillsSystemPrompt } = await import("./skills-index.ts");
 const library = await import("./skill-library.ts");
 const everywhere = await import("./skills-for-all-bots.ts");
@@ -20,6 +19,7 @@ const { flushDecisionLog } = await import("./decision-log.ts");
 const { workspaceDir } = await import("./workspace.ts");
 const { saveWorkflowSkill, workflowSkillsPrompt } = await import("./skill-burger/store.ts");
 const { DATA_DIR } = await import("./config.ts");
+const { personKey } = await import("./person-key.ts");
 
 type Bot = { id: string; name: string; color: string; threadId: string; createdBy?: string; reportsTo?: string; home?: unknown };
 
@@ -28,6 +28,10 @@ const SKILL = (name: string, body = "Do the thing.", description = "Sets up a ne
 /** A path as the index line writes it: inside JSON quotes, so Windows backslashes come doubled. */
 const quoted = (path: string) => JSON.stringify(path).slice(1, -1);
 const unique = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+/** Every bot here is this person's, unless a test says otherwise. */
+const ANA = personKey({ id: "s", userId: "ana", identityPerson: true } as never);
+const ANA_SESSION = { kind: "session", session: { id: "s", userId: "ana", identityPerson: true } } as never;
+const SCOPE = everywhere.allBotsScopeOfPerson(ANA);
 let bots: Bot[] = [];
 let sharedWithoutTeam = false;
 
@@ -35,7 +39,7 @@ function wire() {
   ops.wireAllBotsSkills({ sharedWithoutTeam: () => sharedWithoutTeam, bot: (id) => bots.find((bot) => bot.id === id), bots: () => bots });
 }
 function bot(name: string, more: Partial<Bot> = {}): Bot {
-  const made = { id: unique(name.toLowerCase().replace(/[^a-z]/g, "")), name, color: "blue", threadId: unique("t"), ...more };
+  const made = { id: unique(name.toLowerCase().replace(/[^a-z]/g, "")), name, color: "blue", threadId: unique("t"), createdBy: ANA, ...more };
   bots.push(made);
   return made;
 }
@@ -84,7 +88,7 @@ describe("a skill on all of the person's bots", () => {
     expect(skills.readSkillFile(keeper.id, "client-onboarding")).toContain("Keeper's own different way.");
 
     // Removing it takes the copies away, and the bot that had it first keeps the one it had.
-    const removed = ops.removeFromAllBots("mine", "client-onboarding");
+    const removed = ops.removeFromAllBots(SCOPE, "client-onboarding");
     expect("removed" in removed && removed.failed).toEqual([]);
     expect([on(chief.id), on(writer.id), on(later.id), on(keeper.id)]).toEqual([["client-onboarding"], [], [], ["client-onboarding"]]);
     expect(shared(chief.id)).toEqual([]);
@@ -97,7 +101,7 @@ describe("a skill on all of the person's bots", () => {
     skills.setSkillEnabled(writer.id, "weekly-report", false);
     expect([on(chief.id), on(writer.id)]).toEqual([["weekly-report"], []]);
     expect(indexLines(writer.id, "weekly-report")).toEqual([]);
-    const put = ops.putOnAllBots("mine", "weekly-report", { skillMd: SKILL("weekly-report", "New way."), files: [], source: "learned:conversation" });
+    const put = ops.putOnAllBots(SCOPE, "weekly-report", { skillMd: SKILL("weekly-report", "New way."), files: [], source: "learned:conversation" });
     expect(put).toEqual({ kept: [], failed: [] });
     expect([on(chief.id), on(writer.id)]).toEqual([["weekly-report"], []]);
     expect(skills.readSkillFile(writer.id, "weekly-report")).toContain("New way.");
@@ -106,10 +110,10 @@ describe("a skill on all of the person's bots", () => {
   it("an update that cannot be stored leaves the copy it would replace on every bot", () => {
     const chief = bot("Chief"), writer = bot("Writer");
     const refs = [{ path: "references/steps.md", content: "# Steps\n" }];
-    expect(ops.putOnAllBots("mine", "with-notes", { skillMd: SKILL("with-notes"), files: refs, source: "learned:conversation" })).toEqual({ kept: [], failed: [] });
-    const broken = ops.putOnAllBots("mine", "with-notes", { skillMd: SKILL("misnamed"), files: refs, source: "learned:conversation" });
+    expect(ops.putOnAllBots(SCOPE, "with-notes", { skillMd: SKILL("with-notes"), files: refs, source: "learned:conversation" })).toEqual({ kept: [], failed: [] });
+    const broken = ops.putOnAllBots(SCOPE, "with-notes", { skillMd: SKILL("misnamed"), files: refs, source: "learned:conversation" });
     expect(broken).toMatchObject({ error: expect.stringContaining("misnamed") });
-    expect(ops.sharedCopy("mine", "with-notes")?.skillMd).toBe(SKILL("with-notes"));
+    expect(ops.sharedCopy(SCOPE, "with-notes")?.skillMd).toBe(SKILL("with-notes"));
     expect([shared(chief.id), shared(writer.id)]).toEqual([["with-notes"], ["with-notes"]]);
   });
 
@@ -117,12 +121,12 @@ describe("a skill on all of the person's bots", () => {
     const chief = bot("Chief");
     expect(skills.listSkills(chief.id)).toEqual([]);
     // Written behind the cache's back: a listing does not look.
-    const root = everywhere.allBotsRoot("mine");
+    const root = everywhere.allBotsRoot(SCOPE);
     mkdirSync(root, { recursive: true });
-    writeFileSync(join(root, "store.json"), JSON.stringify({ id: "00000000-0000-4000-8000-000000000000" }));
+    writeFileSync(join(root, "store.json"), JSON.stringify({ id: "00000000-0000-4000-8000-000000000000", owner: ANA }));
     library.installLibrarySkill({ name: "behind", instructions: SKILL("behind"), source: "test", reviewState: "approved", root });
     expect(skills.listSkills(chief.id)).toEqual([]);
-    everywhere.forgetAllBotsStore("mine");
+    everywhere.forgetAllBotsStore(SCOPE);
     expect(shared(chief.id)).toEqual(["behind"]);
   });
 
@@ -132,12 +136,12 @@ describe("a skill on all of the person's bots", () => {
     const installed = library.installLibrarySkill({ name: "release-notes", instructions: SKILL("release-notes", "Library way.", "The library's copy."), source: "test", reviewState: "approved", root: libraryRoot });
     if ("error" in installed) throw new Error(installed.error);
     library.setLibrarySkillEveryBot("release-notes", true, libraryRoot);
-    ops.putOnAllBots("mine", "release-notes", { skillMd: SKILL("release-notes", "The person's way."), files: [], source: "learned:conversation" });
+    ops.putOnAllBots(SCOPE, "release-notes", { skillMd: SKILL("release-notes", "The person's way."), files: [], source: "learned:conversation" });
     const listed = skills.resolveBotSkills({ id: chief.id }, []).filter((skill) => skill.name === "release-notes");
     expect(listed).toEqual([expect.objectContaining({ allBots: true, description: "Sets up a new client the way this person does." })]);
     expect(skills.listBotSkillsWithOrigin({ id: chief.id }, []).skills.map((skill) => [skill.name, skill.origin])).toEqual([["release-notes", "private"]]);
     expect(skills.enabledSkillFile({ id: chief.id }, "release-notes", [])).toContain(join(workspaceDir(chief.id), "skills"));
-    ops.removeFromAllBots("mine", "release-notes");
+    ops.removeFromAllBots(SCOPE, "release-notes");
     expect(skills.resolveBotSkills({ id: chief.id }, [])[0]).toMatchObject({ name: "release-notes", description: "The library's copy." });
     library.retireLibrarySkill("release-notes", library.readSkillLibraryIndex(libraryRoot)["release-notes"]!.sha256, libraryRoot);
   });
@@ -158,7 +162,7 @@ describe("whose bots", () => {
     sharedWithoutTeam = true;
     const chief = bot("Chief");
     expect(everywhere.allBotsScopeOfBot(chief)).toBeNull();
-    expect(requesterScope(chief as never, ownerTestSession() as never)).toEqual({ status: 409, error: everywhere.SHARED_WITHOUT_TEAM });
+    expect(requesterScope(chief as never, ANA_SESSION)).toEqual({ status: 409, error: everywhere.SHARED_WITHOUT_TEAM });
     const { call } = host(true);
     expect(await call(chief, { action: "create", all_bots: true, skill_md: SKILL("x-skill"), source: "conversation" })).toEqual({ status: 422, body: { error: everywhere.SHARED_WITHOUT_TEAM } });
   });
@@ -185,7 +189,7 @@ function host(direct: boolean, room = false) {
     noteSkillChange: vi.fn(),
   });
   const call = (from: Bot, body: Record<string, unknown>) =>
-    made.stage(from as never, "t1", body, () => (direct ? "full-access" : null), async (asked) => asked, () => true);
+    made.stage(from as never, "t1", body, () => (direct ? "full-access" : null), async (asked) => asked, () => true, ANA);
   const last = () => messages.at(-1)!;
   const undo = (from: Bot) => made.undo(from.id, last().threadId, last() as never, last().card.skillRequest);
   const answer = (from: Bot, behavior: "allow" | "deny") =>
@@ -217,10 +221,10 @@ describe("changing them through skill_manage and the Skills page", () => {
     await call(chief, { action: "create", all_bots: true, skill_md: SKILL("weekly-report"), references, source: "conversation" });
     const updated = await call(writer, { action: "update", skill_name: "weekly-report", skill_md: SKILL("weekly-report", "New way."), source: "conversation" });
     expect(updated).toMatchObject({ status: 201, body: { state: "applied", action: "update" } });
-    expect(ops.sharedCopy("mine", "weekly-report")?.files.map((file) => file.path)).toEqual(["references/steps.md", "references/tone.md"]);
+    expect(ops.sharedCopy(SCOPE, "weekly-report")?.files.map((file) => file.path)).toEqual(["references/steps.md", "references/tone.md"]);
     expect(skills.readSkillFile(chief.id, "weekly-report")).toContain("New way.");
     await call(chief, { action: "update", skill_name: "weekly-report", skill_md: SKILL("weekly-report", "Newer."), references: [{ path: "references/tone.md", content: "" }], source: "conversation" });
-    expect(ops.sharedCopy("mine", "weekly-report")?.files.map((file) => file.path)).toEqual(["references/steps.md"]);
+    expect(ops.sharedCopy(SCOPE, "weekly-report")?.files.map((file) => file.path)).toEqual(["references/steps.md"]);
     expect(undo(chief)).toEqual({ claimed: true, state: "undone" });
     expect(skills.readSkillFile(writer.id, "weekly-report")).toContain("New way.");
 
@@ -270,11 +274,11 @@ describe("changing them through skill_manage and the Skills page", () => {
     learn(chief.id, "client-onboarding");
     learn(keeper.id, "client-onboarding", "Different.");
     const { made, last, undo } = host(true);
-    expect(made.fromSkillsPage(chief as never, "client-onboarding", "mine")).toEqual({ status: 200, body: { name: "client-onboarding", kept: ["Keeper"], failed: [] } });
+    expect(made.fromSkillsPage(chief as never, "client-onboarding", SCOPE)).toEqual({ status: 200, body: { name: "client-onboarding", kept: ["Keeper"], failed: [] } });
     expect(last()).toMatchObject({ threadId: chief.threadId, card: { autoApplied: true, skillRequest: { allBots: true, action: "create" } } });
     expect(shared(writer.id)).toEqual(["client-onboarding"]);
     // From the bot that kept a different copy, it is refused rather than replacing the shared one.
-    expect(made.fromSkillsPage(keeper as never, "client-onboarding", "mine")).toMatchObject({ status: 409 });
+    expect(made.fromSkillsPage(keeper as never, "client-onboarding", SCOPE)).toMatchObject({ status: 409 });
     expect(undo(chief)).toEqual({ claimed: true, state: "undone" });
     expect([on(chief.id), on(writer.id), on(keeper.id)]).toEqual([["client-onboarding"], [], ["client-onboarding"]]);
     expect(skills.readSkillFile(keeper.id, "client-onboarding")).toContain("Different.");

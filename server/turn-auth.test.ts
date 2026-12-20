@@ -52,13 +52,13 @@ describe("a live turn's auth", () => {
   it("is neither owner nor admin", () => {
     expect([may(turn, "bots.manage"), may(turn, "server.manage")]).toEqual([false, false]);
     expect([mayOpenDepartmentGroup(turn, "Ops"), mayManageDepartment(turn, "Ops")]).toEqual([false, false]);
-    expect(githubAudience(turn, false)).toBeNull();
+    expect(githubAudience(turn)).toBeNull();
     expect(codexLiveCallRefusal()).not.toBeNull();
     expect(azureLiveCallRefusal(turn)).not.toBeNull();
   });
 
   it("does not see everything", () => {
-    const host = createVisibilityHost({ perPerson: true, store: () => ({}) as never, audiencesFor: () => undefined, threadsReferencing: () => [], routines: () => null });
+    const host = createVisibilityHost({ store: () => ({}) as never, audiencesFor: () => undefined, threadsReferencing: () => [], routines: () => null });
     expect(host.viewerFor(turn)).toEqual({ kind: "member" });
   });
 

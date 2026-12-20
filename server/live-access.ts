@@ -1,8 +1,6 @@
 // Who may hold a Live call through Azure OpenAI, a custom endpoint, Fish Audio, Gemini or ElevenLabs. LIVE_DATA_CHANNEL in live-call.ts says why Azure is
 // limited; on the relayed providers the harness hears the call only through its client's own reports (FishRelay in live-fish.ts).
-import type { AppConfig } from "./config.ts";
 import { may, type RequestAuth } from "./request-auth.ts";
-import { liveProvider } from "./live-config.ts";
 
 export const LIVE_CODEX_REFUSAL = "Codex Live calls require the local desktop app on macOS or Windows with Codex set up in Settings → AI.";
 export const LIVE_AZURE_REFUSAL = "Live calls here go through Azure OpenAI, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
@@ -39,12 +37,4 @@ export function elevenLabsLiveCallRefusal(auth: RequestAuth): string | null {
 /** Codex Live calls ran only from the desktop app's own window, which this server no longer has: always refused. */
 export function codexLiveCallRefusal(): string {
   return LIVE_CODEX_REFUSAL;
-}
-
-/** The words for a session without the admin scope, which never reaches a Live route. Only the words: the request is refused either way. */
-export function liveScopeRefusal(cfg: Pick<AppConfig, "live">, method: string, path: string): string | null {
-  if (method.toUpperCase() !== "POST" || path !== "/api/live/session") return null;
-  const provider = liveProvider(cfg.live);
-  return provider === "codex" ? LIVE_CODEX_REFUSAL : provider === "azure" ? LIVE_AZURE_REFUSAL : provider === "fish" ? LIVE_FISH_REFUSAL : provider === "gemini" ? LIVE_GEMINI_REFUSAL
-    : provider === "elevenlabs" ? LIVE_ELEVENLABS_REFUSAL : provider === "custom" ? LIVE_CUSTOM_REFUSAL : null;
 }
