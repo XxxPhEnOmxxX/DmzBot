@@ -3469,3 +3469,4 @@ Na leitura, `local`/`vm` valem `"browser"` quando o navegador embutido está lig
 
 ### 7-B1 passo final: junção com a main depois do #174 (20/12)
 `origin/main` (`6fb164be24`, com o #174) juntada na `p7b1-final` (`6d6043530c`): merge `954dad2cd6`. Conflito só neste ledger (acréscimos dos dois lados; ficaram os dois). Gate na VM: `pnpm typecheck`, `pnpm lint` e `pnpm i18n:check` sem erro; esbuild das 35 páginas de prévia sem export nem módulo faltando; os 138 arquivos de teste que o PR toca, mais as catracas de `scripts/testing`, passaram (1658 testes, 0 falhas). Não rodado na VM: os e2e de `control-dmz ui` (ficam ao CI).
+- CI do #186 (20/12): o `preflight` reprovou porque `server/identity/auth-sessions.e2e.test.ts` (novo) faltava em `RENDERER_TESTS_ELSEWHERE` (`scripts/ci-scope.mjs`); incluído, os 4 arquivos do preflight passam (295/295). Teste novo fora de `src/` e `scripts/`: rodar `scripts/ci-scope.test.ts`.
