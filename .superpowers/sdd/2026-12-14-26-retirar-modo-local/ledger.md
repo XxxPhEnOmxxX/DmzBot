@@ -3563,3 +3563,13 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 - Alcançáveis só por teste, não tocados: `threadAudienceFrom`, o caminho sem `directory` de `team-messages`/`place-inbox`, `routing?` de `chief-notices`, `asks?` de `person-briefs`/`TodayViewer`, `personKeyOf`/`gone?` de `ask-routing`.
 - Mortos no servidor, ligados ao GitHub CLI pessoal, não apagados (pedem decisão): `github/personal-hosts.ts` (sem importador), `personal()`/`windowsGhCredentials`/`personalGhEnv`/`GH_SIGN_IN_FLOOR`/`personalAllowed` em `gh-cli.ts`, a origem `"cli"` em `shared/` e na tela, `VaultStore.githubToken`/`setGithubToken`.
 - `late-visibility.test`: a rechecagem depois do corpo em `routes/github-sign-in.ts` já não dispara por mudança de permissão; o teste passou a tirar a pessoa da sessão no meio do corpo (caso artificial).
+
+## GitHub CLI pessoal e helper de git fora da caixa (20/12; branch `dev/2026-12-14-26-p4b11d`, empilhada na `p4b11c`)
+
+Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em `gh-cli.ts`); a origem `"cli"` na tela, no tipo e na documentação; o campo `github` de `VaultStore` (o token colado vive em `person-tokens.ts`); e o helper de git do bot fora da caixa, com a rota `git-credential` e a linha `/api/github/*` da tabela. Nada muda para quem usa o servidor.
+
+**Achado para o report (o usuário precisa saber que isto não existe):** no servidor, o bot **fora da caixa** não usa o login GitHub da pessoa para git. Ele só alcança o que a conta do sistema do servidor já tiver configurado. O login GitHub da pessoa serve o bot **dentro da caixa**, pelo broker.
+
+**Chaves sem leitor (para o 7-C4):** `githubSignIn.source.cli`, `githubSignIn.cliReason`.
+
+**Não provado:** num servidor Windows, se o `gh auth login --insecure-storage` toca entradas do Credential Manager do host (a guarda antiga só valia fora de equipe, então já não rodava no servidor).
