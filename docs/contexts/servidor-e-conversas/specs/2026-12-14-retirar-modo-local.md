@@ -12,6 +12,23 @@ Pela decisão de 2026-12-18 ([sem desktop nem celular por enquanto](../../../cha
 - **Charters:** a descrição do shell (ponte e capabilities) sai com o desktop no passo 6, não "no 6a e no 6b". O 7 só confere a sobra.
 - **Passo 7:** as telas e leituras da ponte saem como o plano diz, em vários PRs: o que já saiu do servidor antes do 4b e do 6 vai primeiro; o resto espera cada um. Sem mudança de escopo.
 
+## Emenda de 2026-12-20: critério 1 não lê registros históricos
+
+O critério 1 pede que `DMZ_MODE`, `DESKTOP_MANAGED`, `DMZ_DEV_TRUST_LOCAL_BROWSER`, `SERVICE_ALLOW`, `ownerOrAdmin` e `LOOPBACK_SCOPES` não apareçam fora de `docs/history/`, `docs/changes/` e da mensagem de recusa. Specs, planos, ADRs e os registros de execução citam esses nomes para dizer o que saiu e por quê; reescrevê-los apagaria o registro. O critério passa a ser:
+
+```sh
+git grep -nwE "DMZ_MODE|DESKTOP_MANAGED|DMZ_DEV_TRUST_LOCAL_BROWSER|SERVICE_ALLOW|ownerOrAdmin|LOOPBACK_SCOPES" -- . \
+  ':!docs/history' ':!docs/changes' ':!docs/contexts/**/specs/**' ':!docs/contexts/**/plans/**' \
+  ':!docs/architecture/decisions' ':!docs/superpowers/plans' ':!.superpowers'
+```
+
+O resultado só pode conter:
+
+- a recusa de partida e o texto dela (`server/identity/server-mode.ts`) e a documentação da recusa nos charters (`docs/contexts/identidade-e-acesso/context.md`, `docs/contexts/servidor-e-conversas/context.md`);
+- testes e verificações que provam a recusa ou a ausência dessas variáveis (hoje: `server-mode.test.ts`, `server-mode.e2e.test.ts`, `identity/cli.test.ts`, `bot-box/env.test.ts`, `dev-server-env.test.ts`, `testing/fixture-default.test.ts`, `scripts/docker-image.test.ts`, `scripts/server-installer.test.ts`, `scripts/smoke-packaged-server.mjs`).
+
+Qualquer outra ocorrência é uma falha do critério.
+
 ## Objetivo e experiência
 
 O DmzBot passa a ter um modo só, o servidor da empresa. Some o modo local nos três sabores: o servidor embutido que o desktop sobe, o headless com o dono no loopback e o servidor com lista de e-mails. O desktop vira um cliente do servidor da empresa, sem servidor dentro.
