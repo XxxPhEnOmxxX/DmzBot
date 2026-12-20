@@ -1,4 +1,4 @@
-import type { CloudColor, CloudSwatch } from "../types/desktop-bridge";
+import type { CloudColor, CloudSwatch } from "../types/app";
 import type { LocaleKey } from "@/locales";
 import { cloudColorFill } from "@/lib/cloud-look";
 
