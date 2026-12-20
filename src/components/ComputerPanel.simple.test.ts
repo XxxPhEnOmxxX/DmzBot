@@ -572,7 +572,7 @@ describe("A chat pinned to a place", () => {
   });
 
   it("says nothing of a pin Auto recorded, one matching Works on, or one Off overrides", () => {
-    for (const bot of [pinnedOn(undefined, { surface: "browser", surfaceAuto: true }), pinnedOn("cloud"), pinnedOn("off")]) {
+    for (const bot of [pinnedOn(undefined, { surface: "browser", surfaceAuto: true }), pinnedOn("cloud"), pinnedOn("off"), pinnedOn("vm", { surface: "vm" }), pinnedOn("local", { surface: "vm" })]) {
       fresh();
       const rendered = render(bot);
       expect(rendered.nodes.some((node) => node.props["data-testid"] === "place-pinned-note"), JSON.stringify([bot.computer, bot.tasks])).toBe(false);
