@@ -70,6 +70,12 @@ describe("the red dot", () => {
     expect(announcementsReadAt(person([readMark(Date.parse("2026-11-18T00:00:00Z"))], [readMark(Date.parse("2026-11-21T00:00:00Z"))]))).toBe(Date.parse("2026-11-21T00:00:00Z"));
     expect(announcementsReadAt(person([readMark(Date.parse("2026-11-22T00:00:00Z"))]))).toBe(Date.parse("2026-11-22T00:00:00Z"));
   });
+
+  it("leaves no dot for a newer card the workspace record says was seen", () => {
+    const listed = items([card("later", { starts: "2026-11-20T00:00:00Z" })]);
+    expect(announcementsUnread(listed, person())).toBe(true);
+    expect(announcementsUnread(listed, person(["announcement:later"]))).toBe(false);
+  });
 });
 
 describe("releases", () => {
