@@ -9729,6 +9729,7 @@
   "identity.signIn.busy": "Entrando…",
   "identity.signIn.forgot": "Esqueci a senha",
   "identity.signIn.failed": "Não foi possível entrar. Confira o e-mail e a senha e tente de novo.",
+  "identity.signIn.ended": "Sua sessão terminou. Entre de novo.",
   "identity.code.title": "Veja seu e-mail",
   "identity.code.sent": "Enviamos um código para {email}.",
   "identity.code.label": "Código de verificação",

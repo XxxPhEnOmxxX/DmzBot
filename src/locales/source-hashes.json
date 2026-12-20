@@ -10071,7 +10071,8 @@
       "settings.addresses.rowLabel": "95fe5124f17c3a3d4e4675271fc911f4669c905411b09870daa5ef2fdaf7bdbd",
       "settings.addresses.agentPolicyHint": "24a7de50e14628ecc48a1cd17aea539e007da84466729f61ce832e3e480dc22f",
       "settings.addresses.checked": "2b5eb824ae92882805e03d2fb0f7b53de9d769441dbc203aba128ed1aa62de43",
-      "settings.addresses.example": "713e7ef0a3ea2946239190b9e1a6523c946b1cdfddd8036d23f7324de7715101"
+      "settings.addresses.example": "713e7ef0a3ea2946239190b9e1a6523c946b1cdfddd8036d23f7324de7715101",
+      "identity.signIn.ended": "c7847b1f544e1b5dd474dca7baabc45e31e9375d122b22257e8f7d9d91516dd7"
     }
   }
 }

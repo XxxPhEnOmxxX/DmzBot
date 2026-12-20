@@ -7823,6 +7823,7 @@
   "identity.signIn.busy": "Signing in…",
   "identity.signIn.forgot": "Forgot your password?",
   "identity.signIn.failed": "Couldn't sign in. Check your email and password, then try again.",
+  "identity.signIn.ended": "Your session ended. Sign in again.",
   "identity.code.title": "Check your email",
   "identity.code.sent": "We sent a code to {email}.",
   "identity.code.label": "Verification code",
