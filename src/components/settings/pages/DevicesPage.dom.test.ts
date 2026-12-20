@@ -20,8 +20,6 @@ const NOW = Date.now();
 
 let host: HTMLDivElement;
 let root: Root;
-let session: unknown;
-let sessions: Array<{ id: string; label: string; lastSeenAt: number } & Record<string, unknown>>;
 let requests: string[];
 let botRows: unknown[] | "forbidden";
 let config: Record<string, unknown>;
@@ -31,15 +29,11 @@ beforeEach(() => {
   setLocale("en");
   forgetSharedSession();
   requests = [];
-  session = { kind: "session", id: "s0", label: "Ada's Mac", expiresAt: 0 };
-  sessions = [];
   botRows = [];
   config = { profile: { email: "ada@example.com" }, managedPolicy: null };
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const path = new URL(input, "http://127.0.0.1").pathname;
     requests.push(`${init?.method ?? "GET"} ${path}`);
-    if (path === "/api/auth/session") return Response.json(session);
-    if (path === "/api/auth/sessions") return Response.json({ sessions, current: null });
     if (path === "/api/computers/bots") return botRows === "forbidden" ? Response.json({ error: "admin only" }, { status: 403 }) : Response.json({ now: NOW, rows: botRows });
     if (path === "/api/config" && init?.method === "PUT") return Response.json({ notice: "GPU box is no longer used. Its desktops stay on it.", vps: { configured: false, sshAlias: "", servers: [] } });
     if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true } });

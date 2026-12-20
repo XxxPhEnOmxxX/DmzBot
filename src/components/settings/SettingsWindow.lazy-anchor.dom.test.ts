@@ -48,7 +48,7 @@ afterEach(() => {
 it("a link to a row on a page that is still loading lands on that row when the page arrives", async () => {
   const answers: Record<string, unknown> = {
     "/api/instances": { instances: [] }, "/api/config": CONFIG, "/api/auth/session": ADMIN,
-    "/api/auth/sessions": { sessions: [{ id: "s1" }], current: "s1" }, "/api/routines": { routines: [], runs: [] },
+    "/api/routines": { routines: [], runs: [] },
     "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots: [{ id: "chief", name: "Chief", threadId: "t1" }], groups: [] },
   };
   vi.stubGlobal("EventSource", FixtureEventSource);

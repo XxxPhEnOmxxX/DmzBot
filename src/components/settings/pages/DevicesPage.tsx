@@ -5,7 +5,6 @@ import { deviceGroup, groupByKind, type Device, type DeviceAction, type DeviceGr
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useDevices } from "@/lib/use-devices";
-import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
 import { Segmented } from "../../bot-panel/rows";
 import { withinPage } from "../../devices/page-input";
@@ -25,8 +24,7 @@ export function DevicesPage() {
   const config = useStoreSelector((state) => state.config);
   // A server in server mode has no lent computers or Cloud phones: the page offers none and asks none of them.
   const server = ctx.identity === true;
-  const { devices, loaded, refresh } = useDevices({ client: ctx.client, name: place.name, kind: place.kind,
-    serverSessions: server ? ctx.can("server.manage") : undefined });
+  const { devices, loaded, refresh } = useDevices({ client: ctx.client, name: place.name, kind: place.kind });
   const [view, setView] = useState<DevicesView>(() => (anchor === "map" ? "map" : "list"));
   const [open, setOpen] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -82,12 +80,6 @@ export function DevicesPage() {
         case "copy-address": await copyText(action.address); return;
         case "copy-update": setOpen(device.id); return;
         case "manage": go(action.page, action.anchor); return;
-        case "remove": {
-          if (action.source.type === "session") await api(`/api/auth/sessions/${encodeURIComponent(action.source.id)}`, { method: "DELETE" });
-          if (open === device.id) setOpen(null);
-          setNotice({ text: t("devicesPage.removed", { name: device.name }), group: deviceGroup(device) });
-          break;
-        }
       }
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
