@@ -59,7 +59,6 @@ describe("the device address", () => {
   it("manages a pasted token on the tokens page and a code sign-in among authorized apps", () => {
     expect(githubManageUrl("token")).toBe("https://github.com/settings/personal-access-tokens");
     expect(githubManageUrl("dmzbot")).toBe("https://github.com/settings/applications");
-    expect(githubManageUrl("cli")).toBe("https://github.com/settings/applications");
   });
 });
 
@@ -140,15 +139,15 @@ describe("the shared status", () => {
     expect(store.snapshot()).toMatchObject({ refused: true, error: null, busy: null });
   });
 
-  it("shows the sign-in instead of a refusal when the person's own GitHub CLI turns out to be signed in", async () => {
+  it("shows the sign-in instead of a refusal when someone turns out to be signed in already", async () => {
     const { store } = harness({
-      "/api/github/sign-in": [SIGNED_OUT, { ...SIGNED_IN, source: "cli" }],
-      "/api/github/sign-in/start": [new ApiError("GitHub is already signed in on this computer as octo", 409)],
+      "/api/github/sign-in": [SIGNED_OUT, { ...SIGNED_IN, source: "token" }],
+      "/api/github/sign-in/start": [new ApiError("GitHub is already signed in here. Sign out first to use another account.", 409)],
     });
     store.subscribe(() => {});
     await flush();
     await store.start();
-    expect(store.snapshot()).toMatchObject({ refused: false, status: { state: "signed-in", source: "cli" } });
+    expect(store.snapshot()).toMatchObject({ refused: false, status: { state: "signed-in", source: "token" } });
   });
 
   it("hides everything for a person the sign-in isn't for", async () => {
