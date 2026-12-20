@@ -23,7 +23,7 @@ import { t } from "@/lib/i18n";
 import { serverErrorText } from "@/lib/server-error";
 import { FilePreviewButton } from "./FilePreviewButton";
 import { chipNameAction, SaveIconButton, useHtmlPreview } from "./HtmlFilePreview";
-import { ImageLoading } from "./ImageLoading"; import { OutsideWorkspaceFile } from "./OutsideWorkspacePreview"; import { openLinkedFolder } from "./RevealOriginalMenu"; import { isPlaceId } from "@/lib/place-chat"; import { serverFetch } from "@/lib/relay-server";
+import { ImageLoading } from "./ImageLoading"; import { OutsideWorkspaceFile } from "./OutsideWorkspacePreview"; import { openLinkedFolder } from "./RevealOriginalMenu"; import { isPlaceId } from "../../shared/place-ids"; import { serverFetch } from "@/lib/relay-server";
 import { lazyScreen } from "./lazy-screens";
 import { useMediaBesideChat } from "./media-pane/open-media";
 import { resolvePreviewQueue, useTranscriptImageQueue } from "./image-preview-queue-context";

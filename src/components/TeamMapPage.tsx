@@ -1,4 +1,4 @@
-import { isPlaceId } from "@/lib/place-chat";
+import { isPlaceId } from "../../shared/place-ids";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, BookOpen, Box, Loader2, Monitor, Network, Plus, Save, Users, UsersRound, X } from "lucide-react";

@@ -7,10 +7,10 @@ import { sanitizePageText } from "../../browser-page-health.ts";
 import { checkAgentConnection, type AgentNetworkSource } from "../../agent-network/policy.ts";
 import { released } from "../../internal-addresses.ts";
 import { openGate, resolveTarget, type EgressGate, type GateTarget, type ResolvedAddress } from "./gate.ts";
-import { parseSocks5Proxy, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal } from "./policy.ts";
+import { parseSocks5Proxy, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressRules, type Refusal } from "./policy.ts";
 
-/** The server (and its fallbacks), webhooks, the desktop client relay, the companion, its control page and its
- * private origin, the Vite dev server and the Local VM's noVNC. */
+/** The server (and its fallbacks), webhooks, and ports the retired desktop app, companion, Vite dev server and Local VM
+ * held: an administrator can never release one of them (server/internal-addresses.ts). */
 const DEFAULT_PORTS = [8799, 18799, 28799, 8800, 8798, 18798, 28798, 8810, 8811, 8812, 5199, 6080];
 /** Ports a host that ran several workspaces side by side used: still closed to the bots' browser. */
 const FLEET_FIRST_PORT = 8810;
@@ -25,8 +25,8 @@ const NOTICE_SHOWN = 3;
 
 const validPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0 && (value as number) < 65_536;
 
-export function staticOwnPorts(host: EgressHost, env: NodeJS.ProcessEnv = process.env): Set<number> {
-  const ports = new Set([...DEFAULT_PORTS, ...(host === "desktop" ? [] : SERVER_PORTS)]);
+export function staticOwnPorts(env: NodeJS.ProcessEnv = process.env): Set<number> {
+  const ports = new Set([...DEFAULT_PORTS, ...SERVER_PORTS]);
   for (const name of PORT_ENV) {
     const port = Number(env[name]);
     if (validPort(port)) ports.add(port);
@@ -49,8 +49,8 @@ export class OwnListeners {
   private readonly devToolsPorts: () => number[];
   private readonly now: () => number;
 
-  constructor(host: EgressHost, options: { env?: NodeJS.ProcessEnv; streamPorts?: () => number[]; devToolsPorts?: () => number[]; now?: () => number } = {}) {
-    this.fixed = staticOwnPorts(host, options.env);
+  constructor(options: { env?: NodeJS.ProcessEnv; streamPorts?: () => number[]; devToolsPorts?: () => number[]; now?: () => number } = {}) {
+    this.fixed = staticOwnPorts(options.env);
     this.streamPorts = options.streamPorts ?? (() => agentBrowserStreamPorts());
     this.devToolsPorts = options.devToolsPorts ?? (() => agentBrowserDevToolsPorts());
     this.now = options.now ?? Date.now;
@@ -69,7 +69,6 @@ export class OwnListeners {
 }
 
 export interface EgressSetup {
-  host: EgressHost;
   config(): BrowserEgressConfig | undefined;
   listeners?: OwnListeners;
   /** How a gate looks names up: the system's resolver unless a test passes one. */
@@ -99,7 +98,7 @@ export class BrowserEgress {
   configure(setup: EgressSetup): void {
     this.setup = {
       ...setup,
-      listeners: setup.listeners ?? new OwnListeners(setup.host),
+      listeners: setup.listeners ?? new OwnListeners(),
       resolve: setup.resolve ?? resolveTarget,
     };
   }
@@ -107,7 +106,7 @@ export class BrowserEgress {
   rules(): EgressRules {
     const setup = this.setup;
     if (!setup) throw new Error("The browser's network gate is not set up.");
-    return { host: setup.host, ownPort: (port) => setup.listeners.has(port), botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true, released: releasedSite };
+    return { released: releasedSite };
   }
 
   /** The gate port for `session`'s Chrome, opened on first use. */

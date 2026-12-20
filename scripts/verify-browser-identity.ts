@@ -162,7 +162,7 @@ export type BotCall = (name: string, args: Record<string, unknown>) => Promise<u
 /** A bot's browser as the server starts it, on a throwaway profile, for as long as `work` runs: agent-browser drives the
  * Chrome named here through the same launcher, identity connection and egress gate. `work` gets the bot's tool calls and
  * the ports the gate let through. */
-export async function withBotBrowser<T>(options: BotBrowserOptions, work: (call: BotCall, gated: ReadonlySet<number>, launcher: ChromeLauncher) => Promise<T>): Promise<T> {
+export async function withBotBrowser<T>(options: BotBrowserOptions, pagePort: number, work: (call: BotCall, gated: ReadonlySet<number>, launcher: ChromeLauncher) => Promise<T>): Promise<T> {
   const log = options.log ?? (() => {});
   mkdirSync(options.out, { recursive: true });
   const scratch = mkdtempSync(join(options.out, "run-"));
@@ -178,11 +178,14 @@ export async function withBotBrowser<T>(options: BotBrowserOptions, work: (call:
   // Where the launcher adds nothing (DMZ_BROWSER_LEGACY_SHELL=1, a headless shell), agent-browser would otherwise look for a
   // browser of its own, such as an installed Google Chrome, instead of the one named here.
   const launcherEnv = launcher.env();
-  // Like every bot browser, this one browses through an egress gate; desktop rules let it reach loopback pages.
+  // Like every bot browser, this one browses through an egress gate under the server's fixed blocks; only `pagePort` on
+  // loopback is released, as an administrator releases a site.
   const decided = new Set<number>();
   const gate = await openGate({ decide: (target, addresses) => {
     decided.add(target.port);
-    return refusalFor(target, addresses, { host: "desktop", ownPort: () => false, botPort: async () => false, localNetwork: true, allowed: () => false });
+    return refusalFor(target, addresses, {
+      released: (site, resolved) => site.port === pagePort && resolved.every((address) => address === "127.0.0.1" || address === "::1"),
+    });
   } });
   const integration = agentBrowserIntegration({
     binaryPath: options.engine, session, encryptionKey: randomBytes(32).toString("hex"), persistent: false, launcher: launcherEnv, egressPort: gate.port,
@@ -211,7 +214,7 @@ export async function verifyBrowserIdentity(options: BotBrowserOptions & { publi
   const log = options.log ?? (() => {});
   const probe = await startIdentityProbe();
   try {
-    return await withBotBrowser(options, async (call, decided, launcher) => {
+    return await withBotBrowser(options, Number(new URL(probe.url).port), async (call, decided, launcher) => {
       const failed = await openOwnPageAsBot(call, probe.url, log);
       if (failed) throw new Error(`the bot's browser could not open the probe page: ${failed}`);
       const reports = await probe.complete(30_000);

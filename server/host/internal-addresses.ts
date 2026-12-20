@@ -15,7 +15,7 @@ export interface InternalAddressHostDeps {
 }
 
 export function createInternalAddressHost(deps: InternalAddressHostDeps): RouteHandler[] {
-  const listeners = new OwnListeners("server");
+  const listeners = new OwnListeners();
   const entries = () => deps.config().internalAddresses ?? [];
   const ownPort = (port: number) => listeners.has(port);
   setReleaseSource({ entries, ownPort });

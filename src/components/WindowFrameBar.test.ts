@@ -3,19 +3,14 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { UpdaterState } from "@/types/ogb";
-
-type Place = { local: boolean; name: string; origin?: string; color?: string; home?: boolean; role?: string; localPath?: string };
 const fixture = vi.hoisted(() => ({
   windowChrome: "mac-inset" as "mac-inset" | "win-caption" | "native",
   windowFrame: undefined as boolean | undefined,
-  update: null as UpdaterState | null,
   dispatch: vi.fn(),
   config: {} as { team?: { name: string } },
   notifications: [] as Array<{ read: boolean }>,
   notificationsOpen: false,
 }));
-vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.update }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: fixture.config, notifications: fixture.notifications, notificationsOpen: fixture.notificationsOpen }, dispatch: fixture.dispatch }) }));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -26,12 +21,10 @@ import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { tilesClearCorner } from "./SidebarTiles";
 import { NotificationRail } from "./NotificationsPanel";
-import { UpdateIndicator } from "./UpdateIndicator";
 import { WindowFrameBar } from "./WindowFrameBar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root | null = null;
-let place: Place | null;
 beforeEach(() => {
   setLocale("en");
   setAdvancedMode(true);
@@ -39,13 +32,10 @@ beforeEach(() => {
   document.body.append(host);
   fixture.windowChrome = "mac-inset";
   fixture.windowFrame = undefined;
-  fixture.update = null;
   fixture.config = {};
   fixture.dispatch.mockClear();
   fixture.notifications = [];
   fixture.notificationsOpen = false;
-  place = { local: false, name: "My Cloud", origin: "https://cloud.example", color: "blue" };
-  Object.assign(window, { ogb: { workspaces: { state: async () => place, onChanged: () => () => {}, menu: async () => {} } } });
 });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); delete (window as { ogb?: unknown }).ogb; });
 
@@ -55,7 +45,6 @@ async function mount(element: ReturnType<typeof createElement>) {
   await act(async () => { await Promise.resolve(); });
 }
 const bar = () => host.querySelector<HTMLElement>("[data-window-frame-bar]");
-const middle = () => host.querySelector<HTMLElement>("[data-window-place]");
 
 describe("the window frame's top bar", () => {
   it("is drawn on macOS, as thin as the traffic lights allow, and drags the window; its first button starts after the lights", async () => {
@@ -68,44 +57,19 @@ describe("the window frame's top bar", () => {
     expect(buttons, "the app's settings; no update while there is none").toEqual(["Settings"]);
   });
 
-  it("spans the window under its rail, so the place it names sits in the window's middle with equal sides", async () => {
+  it("spans the window under its rail, with a middle of its own and equal sides", async () => {
     await mount(createElement(WindowFrameBar));
     const classes = bar()!.className.split(" ");
     expect(classes, "out under the rail, as far as the page moved").toContain("ml-[calc(-1*var(--rail-beside,0px))]");
     expect(classes, "three columns: the two sides share what is left equally and never shrink below their buttons; the middle gives way first")
       .toContain("grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]");
-    expect([...bar()!.children].map((child) => child.getAttribute("data-frame-bar-start") !== null ? "start" : child.hasAttribute("data-window-place") ? "place" : "end"))
-      .toEqual(["start", "place", "end"]);
+    expect([...bar()!.children].map((child) => child.getAttribute("data-frame-bar-start") !== null ? "start" : child.hasAttribute("data-frame-bar-end") ? "end" : "middle"))
+      .toEqual(["start", "middle", "end"]);
   });
 
-  it("names the place on screen in its middle, with its mark, quiet and in one line, and keeps it part of the drag region", async () => {
+  it("names nothing in its middle: a page in a browser has no place of the window's own", async () => {
     await mount(createElement(WindowFrameBar));
-    expect(middle()!.textContent).toBe("MCMy Cloud");
-    expect(middle()!.className.split(" ")).toEqual(expect.arrayContaining(["text-ink-secondary", "min-w-0"]));
-    expect(middle()!.querySelector("span:last-child")!.className).toContain("truncate");
-    expect(middle()!.querySelector("[aria-hidden='true']")!.getAttribute("style"), "the rail's tile, small, in the place's colour").toContain("width: 16px; height: 16px");
-    expect(middle()!.closest("button, a, [role='button']"), "no control: it drags the window like the rest of the bar").toBeNull();
-  });
-
-  it.each([
-    [{ local: true, name: "Mac mini" }, {}, "This computer"],
-    [{ local: true, name: "Lab", localPath: "/Users/me/lab" }, {}, "Lab"],
-    [{ local: false, name: "Saved name", home: true }, {}, "Saved name"],
-    [{ local: false, name: "My Cloud", home: true }, {}, "My Cloud"],
-    [{ local: false, name: "Acme", role: "Admin" }, { team: { name: "Acme" } }, "Acme"],
-    [{ local: false, name: "Office", origin: "https://office.example" }, {}, "Office"],
-  ] as const)("names %o as it should", async (shown, config, name) => {
-    place = { ...shown };
-    fixture.config = config;
-    await mount(createElement(WindowFrameBar));
-    expect(middle()!.querySelector("span:last-child")!.textContent).toBe(name);
-    expect(Boolean(middle()!.querySelector("svg.lucide-laptop")), "This computer's laptop").toBe(shown.local);
-  });
-
-  it("names nothing where main says nothing (a browser, a remote client, an older app)", async () => {
-    delete (window as { ogb?: unknown }).ogb;
-    await mount(createElement(WindowFrameBar));
-    expect(middle()).toBeNull();
+    expect(host.querySelector("[data-window-place]")).toBeNull();
     expect(bar()!.children).toHaveLength(3);
   });
 
@@ -156,64 +120,6 @@ describe("the window frame's top bar", () => {
   it("has no bell where the tray is off (turned off, a remote client, the calendar)", async () => {
     await mount(createElement(WindowFrameBar));
     expect(bar()!.querySelector("[data-notification-bell]")).toBeNull();
-  });
-
-  it("shows a download arrow in the accent while an update waits, its words in its name, and the sidebar's round buttons step aside for it", async () => {
-    fixture.update = { status: "downloading", percent: 45.4 };
-    await mount(createElement("div", null, createElement(WindowFrameBar), createElement("aside", null, createElement(UpdateIndicator))));
-    const arrow = () => bar()!.querySelector<HTMLButtonElement>("[data-update-indicator]")!;
-    expect(arrow().textContent, "an icon, no words on the bar").toBe("");
-    expect(arrow().getAttribute("aria-label")).toBe("Downloading an update, 45%");
-    expect(arrow().className.split(" ")).toEqual(expect.arrayContaining(["size-[22px]", "text-accent"]));
-    expect(arrow().querySelector("svg")!.getAttribute("class"), "it pulses while it downloads").toContain("animate-pulse");
-    expect(host.querySelector("aside")!.innerHTML, "one update button in a framed window").toBe("");
-    const order = [...bar()!.querySelectorAll("button")].map((button) => button.hasAttribute("data-update-indicator") ? "update" : button.getAttribute("aria-label"));
-    expect(order, "before Settings, at the right end").toEqual(["update", "Settings"]);
-    fixture.update = { status: "downloaded", version: "0.1.136" };
-    await act(async () => root!.render(createElement(WindowFrameBar)));
-    expect(arrow().getAttribute("aria-label")).toContain("0.1.136");
-    expect(arrow().querySelector("svg")!.getAttribute("class")).not.toContain("animate-pulse");
-    fixture.windowChrome = "native";
-    await act(async () => root!.render(createElement(UpdateIndicator)));
-    expect(host.querySelector("[data-update-indicator='downloaded']"), "unframed, the sidebar keeps its own").not.toBeNull();
-  });
-
-  const simpleWindow = (sidebarUpdate: boolean) =>
-    createElement("div", null, createElement(WindowFrameBar, { sidebarUpdate }), createElement("aside", null, createElement(UpdateIndicator)));
-  const sidebarButton = () => host.querySelector<HTMLButtonElement>("aside [data-update-indicator]");
-
-  it("in Simple leaves the update to the sidebar's blue button, the only one, while the sidebar is on screen", async () => {
-    setAdvancedMode(false);
-    fixture.update = { status: "downloaded", version: "0.1.176" };
-    await mount(simpleWindow(true));
-    expect(bar()!.querySelector("[data-update-indicator]"), "no arrow on the bar").toBeNull();
-    expect(sidebarButton()!.className.split(" ")).toEqual(expect.arrayContaining(["bot-button", "size-9", "rounded-full"]));
-    expect(host.querySelectorAll("[data-update-indicator]")).toHaveLength(1);
-  });
-
-  it("in Simple keeps the bar's arrow while the sidebar is hidden, so an update always has a button", async () => {
-    setAdvancedMode(false);
-    fixture.update = { status: "downloaded", version: "0.1.176" };
-    await mount(createElement(WindowFrameBar, { sidebarUpdate: false }));
-    expect(bar()!.querySelector("[data-update-indicator='downloaded']")).not.toBeNull();
-  });
-
-  it("in Advanced keeps the bar's arrow and the sidebar's round buttons step aside", async () => {
-    fixture.update = { status: "downloading", percent: 10 };
-    await mount(simpleWindow(false));
-    expect(bar()!.querySelector("[data-update-indicator='downloading']")).not.toBeNull();
-    expect(sidebarButton()).toBeNull();
-  });
-
-  it("shows no update button anywhere while there is none, or once the app has updated", async () => {
-    for (const [advanced, update] of [[false, null], [false, { status: "idle" }], [false, { status: "checking" }], [true, { status: "idle" }], [false, { status: "handed-off" }]] as const) {
-      setAdvancedMode(advanced);
-      fixture.update = update;
-      await mount(simpleWindow(!advanced));
-      expect(host.querySelector("[data-update-indicator]"), `${advanced ? "Advanced" : "Simple"}, ${update?.status ?? "no updater"}`).toBeNull();
-      await act(async () => root!.unmount());
-      root = null;
-    }
   });
 });
 

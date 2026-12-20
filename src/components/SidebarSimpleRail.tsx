@@ -7,7 +7,6 @@ import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarInboxButton } from "./SidebarInboxRow";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
 import { SIMPLE_TOP_BUTTON } from "./SidebarSimpleTop";
-import { UpdateIndicator } from "./UpdateIndicator";
 
 export function SidebarRailSeparator() {
   return <div aria-hidden="true" data-sidebar-rail-separator="" className="mx-auto my-1.5 h-px w-8 shrink-0 bg-hairline/70" />;
@@ -34,7 +33,6 @@ export function SimpleRailFooter({ owner = null, archived }: {
   return (
     <div data-sidebar-rail-footer="" className="relative flex flex-col items-center gap-2 px-2 pb-4 pt-2">
       <SidebarConnectApps circle />
-      <UpdateIndicator />
       <SidebarProfileMenu iconOnly rail simple={account} />
     </div>
   );

@@ -12,7 +12,7 @@ import { appendDraftAttachments } from "@/lib/drafts";
 import { randomUuid } from "@/lib/random-uuid";
 import { ChatBusyContext } from "@/components/MessageActions";
 import { ShimmerPhrase } from "@/components/TurnPresence";
-import { useNow } from "@/lib/cloud-work";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/cn";
 import { useMediaBesideChat } from "@/components/media-pane/open-media";
 import { resolvePreviewQueue, useTranscriptImageQueue } from "@/components/image-preview-queue-context";

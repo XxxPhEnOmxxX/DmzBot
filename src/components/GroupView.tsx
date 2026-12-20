@@ -346,7 +346,6 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
     sameItems,
   );
   const dispatch = useStoreDispatch();
-  const remoteClient = window.ogb?.remoteClient?.active === true;
   const composerDockRef = useRef<HTMLDivElement>(null);
   const composerDock = useComposerDockPad(composerDockRef);
   const pinnedSignIns = useMemo(() => group.messages.flatMap((m) => {
@@ -372,7 +371,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
   const threadSpeakerId = roomThreadSpeakerId(group, group.threadId);
   const threadSpeaker = threadSpeakerId ? members.find((b) => b.id === threadSpeakerId) : undefined;
   const advancedMode = useAdvancedMode();
-  const simpleHeader = simpleRoomHeader({ advanced: advancedMode, remoteClient, group });
+  const simpleHeader = simpleRoomHeader({ advanced: advancedMode, group });
 
   const lastGroupMessage = group.messages.at(-1);
   const toolInFlight = lastGroupMessage?.kind === "activity" && lastGroupMessage.tool?.ok === undefined;
@@ -458,16 +457,15 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
   return (
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       <ChatBackdrop />
-      {membersOpen && !remoteClient && !group.dm && (
+      {membersOpen && !group.dm && (
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />
       )}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
-      <GlassBar edge="top" fade={!advancedMode && !remoteClient} className="z-[25]">
+      <GlassBar edge="top" fade={!advancedMode} className="z-[25]">
       {!bare && <RoomHeader
         group={group}
         members={members}
         simple={simpleHeader}
-        remoteClient={remoteClient}
         findOpen={findOpen}
         onToggleFind={() => setFindOpen((open) => !open)}
         onToggleFolder={() => setFolderOpen((open) => !open)}
@@ -478,9 +476,9 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
       {findOpen && <ChatFindBar threadId={group.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
       <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />
       <ChatNotice notice={state.notice} />
-      <RoomContextWarnings group={group} members={members} />{!remoteClient && !bare && !simpleHeader && <RoomChiefAbsent group={group} />}
+      <RoomContextWarnings group={group} members={members} />{!bare && !simpleHeader && <RoomChiefAbsent group={group} />}
 
-      {!bare && !group.dm && !remoteClient && state.config && group.defaultResponder.kind === "auto" && !jevRoomRoutingOn(state.config) && (
+      {!bare && !group.dm && state.config && group.defaultResponder.kind === "auto" && !jevRoomRoutingOn(state.config) && (
         <div className="w-full px-5">
           <p data-testid="room-jev-off" className="mb-1 px-2 text-[12px] text-ink-secondary">
             {t("room.responder.jevOffHint", { name: defaultResponderName(group, members) ?? t("room.responder.leadFallback") })}{" "}
@@ -497,7 +495,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
 
       {!group.dm && <RoomHoldsBanner group={group} members={members} />}
 
-      {!simpleHeader && !bare && <RoomBulletin group={group} remoteClient={remoteClient} />}
+      {!simpleHeader && !bare && <RoomBulletin group={group} />}
 
       {folderOpen && !group.dm && (
         <div className="w-full px-5">

@@ -87,14 +87,6 @@ it("still shows a failed install as the error it is", () => {
   expect(host.querySelector("[role=alert]")?.textContent).toBe("Could not reach Google's download server.");
 });
 
-it("never offers this computer's terminal on a server's page, even where the server would", async () => {
-  render(createElement(ClaudeSignIn, { instance: claude }), { claudeSignIn: "terminal" });
-  await vi.waitFor(() => expect(host.querySelector("[data-claude-sign-in]")?.getAttribute("data-claude-sign-in")).toBe("in-app"));
-  expect(host.querySelector("[data-claude-terminal]")).toBeNull();
-  expect(host.textContent).not.toContain("Sign in with Terminal");
-  await vi.waitFor(() => expect(host.querySelector("[data-sign-in-place]")).not.toBeNull());
-});
-
 it("offers the terminal on this computer's own page when the server says so", async () => {
   render(createElement(ClaudeSignIn, { instance: claude }), { place: { local: true, name: "This computer" }, claudeSignIn: "terminal" });
   await vi.waitFor(() => expect(host.querySelector("[data-claude-terminal]")).not.toBeNull());
@@ -110,9 +102,3 @@ it("opens the provider's page in the browser, with no place line", async () => {
   expect(host.querySelector("[data-copy-sign-in-link]")).toBeNull();
 });
 
-it("tells a server's page, before Google's sign-in starts, where it is kept and what to paste back from the CLI's page", async () => {
-  render(createElement(EngineSetup, { instance: antigravity({ state: "available", authenticated: false, nativeCli: true, version: "1.5.20" }) }));
-  await vi.waitFor(() => expect(host.querySelector("[data-sign-in-place]")?.textContent).toBe("You'll sign in in this browser. The sign-in is saved on croissant.home.arpa."));
-  expect(host.textContent).toContain("Then paste the code it shows");
-  expect(host.textContent).not.toContain("won’t load");
-});

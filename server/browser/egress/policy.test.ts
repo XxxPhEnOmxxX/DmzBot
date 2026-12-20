@@ -1,7 +1,7 @@
 import { BlockList } from "node:net";
 import { describe, expect, it } from "vitest";
 
-import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, refusalFor, type EgressHost, type EgressRules } from "./policy.ts";
+import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, refusalFor, type EgressRules } from "./policy.ts";
 
 // A public address this machine holds, and its LAN address.
 const own = new BlockList();
@@ -10,19 +10,9 @@ own.addAddress("192.168.1.5", "ipv4");
 // The address a fake-IP proxy (Clash, Surge) gives its own TUN interface.
 own.addAddress("198.18.0.1", "ipv4");
 
-const rules = (host: EgressHost, over: Partial<EgressRules> = {}): EgressRules => ({
-  host,
-  ownPort: (port) => port === 8799,
-  botPort: async (port) => port === 3000,
-  // As in BrowserEgress.rules(): the desktop's local network is open by default, a server's switch is off.
-  localNetwork: host !== "server",
-  allowed: () => false,
-  ...over,
-});
-
-const decide = (host: EgressHost, target: string, addresses: string[], over: Partial<EgressRules> = {}) => {
+const decide = (target: string, addresses: string[], rules: EgressRules = {}) => {
   const [name, port] = target.split(/:(?=\d+$)/);
-  return refusalFor({ host: name!, port: Number(port) }, addresses.map((address) => ({ address })), rules(host, over), own);
+  return refusalFor({ host: name!, port: Number(port) }, addresses.map((address) => ({ address })), rules, own);
 };
 
 describe("address classes", () => {
@@ -77,104 +67,51 @@ describe("address classes", () => {
   });
 });
 
-describe("what each host lets a bot's browser reach", () => {
-  it("lets every host reach the public internet", async () => {
-    for (const host of ["desktop", "server"] as const) {
-      expect(await decide(host, "example.com:443", ["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"])).toBeNull();
-    }
+describe("what a bot's browser reaches", () => {
+  it("reaches the public internet", async () => {
+    expect(await decide("example.com:443", ["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"])).toBeNull();
   });
 
   it("never reaches DmzBot's own ports, on loopback or on this machine's own addresses", async () => {
-    for (const host of ["desktop", "server"] as const) {
-      for (const [target, address] of [["127.0.0.1:8799", "127.0.0.1"], ["localhost:8799", "::1"], ["::ffff:7f00:1:8799", "::ffff:7f00:1"], ["192.168.1.5:8799", "192.168.1.5"], ["198.51.100.7:8799", "198.51.100.7"]]) {
-        expect(await decide(host, target!, [address!], { allowed: () => true, botPort: async () => true }), `${host} ${target}`).toBe("dmz");
-      }
+    for (const [target, address] of [["127.0.0.1:8799", "127.0.0.1"], ["localhost:8799", "::1"], ["::ffff:7f00:1:8799", "::ffff:7f00:1"], ["192.168.1.5:8799", "192.168.1.5"], ["198.51.100.7:8799", "198.51.100.7"]]) {
+      expect(await decide(target!, [address!]), target).toBe("this-computer");
     }
   });
 
-  it("never reaches cloud metadata, link-local or reserved addresses, whatever the allow-list says", async () => {
-    for (const host of ["desktop", "server"] as const) {
-      const open = { allowed: () => true, localNetwork: true };
-      expect(await decide(host, "169.254.169.254:80", ["169.254.169.254"], open)).toBe("metadata");
-      expect(await decide(host, "metadata.google.internal:80", ["169.254.169.254"], open)).toBe("metadata");
-      expect(await decide(host, "fd00:ec2::254:80", ["fd00:ec2::254"], open)).toBe("metadata");
-      expect(await decide(host, "100.100.100.200:80", ["100.100.100.200"], open)).toBe("metadata");
-      expect(await decide(host, "printer:631", ["169.254.7.7"], open)).toBe("link-local");
-      expect(await decide(host, "0.0.0.0:8080", ["0.0.0.0"], open)).toBe("reserved");
-      expect(await decide(host, "224.0.0.1:80", ["224.0.0.1"], open)).toBe("reserved");
-    }
+  it("never reaches cloud metadata, link-local or reserved addresses", async () => {
+    expect(await decide("169.254.169.254:80", ["169.254.169.254"])).toBe("metadata");
+    expect(await decide("metadata.google.internal:80", ["169.254.169.254"])).toBe("metadata");
+    expect(await decide("fd00:ec2::254:80", ["fd00:ec2::254"])).toBe("metadata");
+    expect(await decide("100.100.100.200:80", ["100.100.100.200"])).toBe("metadata");
+    expect(await decide("printer:631", ["169.254.7.7"])).toBe("link-local");
+    expect(await decide("0.0.0.0:8080", ["0.0.0.0"])).toBe("reserved");
+    expect(await decide("224.0.0.1:80", ["224.0.0.1"])).toBe("reserved");
   });
 
-  it("lets the desktop reach dev servers on this machine by name or address, never through a public name", async () => {
-    expect(await decide("desktop", "localhost:5173", ["127.0.0.1", "::1"])).toBeNull();
-    expect(await decide("desktop", "app.localhost:5173", ["127.0.0.1"])).toBeNull();
-    expect(await decide("desktop", "127.0.0.1:3000", ["127.0.0.1"])).toBeNull();
-    expect(await decide("desktop", "192.168.1.5:3000", ["192.168.1.5"])).toBeNull();
-    expect(await decide("desktop", "rebind.example:3000", ["127.0.0.1"])).toBe("rebinding");
-    expect(await decide("desktop", "rebind.example:3000", ["93.184.215.14", "127.0.0.1"])).toBe("rebinding");
+  it("reports the specific refusal for the benchmarking range", async () => {
+    expect(await decide("example.com:443", ["198.18.0.7"])).toBe("fakeIp");
+    expect(await decide("mixed.example:443", ["203.0.113.7", "::ffff:198.19.255.254"])).toBe("fakeIp");
+    expect(await decide("198.18.0.7:443", ["198.18.0.7"])).toBe("fakeIp");
+    expect(await decide("example.com:443", ["64:ff9b::c612:7"])).toBe("fakeIp");
+    expect(await decide("example.com:443", ["2002:c612:7::1"])).toBe("fakeIp");
   });
 
-  it("lets the desktop reach the local network unless the person turned it off", async () => {
-    expect(await decide("desktop", "nas.local:443", ["192.168.1.20"])).toBeNull();
-    expect(await decide("desktop", "[fd12::5]:443", ["fd12::5"])).toBeNull();
-    expect(await decide("desktop", "nas.local:443", ["192.168.1.20"], { localNetwork: false })).toBe("local-network");
-  });
-
-  it("lets the desktop reach Fake-IP answers in 198.18.0.0/15 under local-network rules", async () => {
-    expect(await decide("desktop", "example.com:443", ["198.18.0.7"])).toBeNull();
-    expect(await decide("desktop", "github.com:443", ["198.19.255.254", "::ffff:198.18.1.2"])).toBeNull();
-    expect(await decide("desktop", "example.com:443", ["198.18.0.7"], { localNetwork: false })).toBe("local-network");
-    // The proxy's own interface is this computer: only a name for this machine reaches it, never a public one.
-    expect(await decide("desktop", "example.com:443", ["198.18.0.1"])).toBe("rebinding");
-    expect(await decide("desktop", "198.18.0.1:8080", ["198.18.0.1"])).toBeNull();
-    // The proxy may route a fake-IP answer to this computer, so DmzBot's own ports stay closed through it.
-    expect(await decide("desktop", "example.com:8799", ["198.18.0.7"])).toBe("dmz");
-  });
-
-  it.each(["server"] as const)("reports the specific refusal for the benchmarking range on %s", async (host) => {
-    const open = { allowed: allowList(["198.18.0.0/15"]), localNetwork: true };
-    expect(await decide(host, "example.com:443", ["198.18.0.7"], open)).toBe("fakeIp");
-    expect(await decide(host, "mixed.example:443", ["203.0.113.7", "::ffff:198.19.255.254"], open)).toBe("fakeIp");
-    expect(await decide(host, "198.18.0.7:443", ["198.18.0.7"], open)).toBe("fakeIp");
-    expect(await decide(host, "example.com:443", ["64:ff9b::c612:7"], open)).toBe("fakeIp");
-    expect(await decide(host, "example.com:443", ["2002:c612:7::1"], open)).toBe("fakeIp");
-  });
-
-  it("lets a server reach only the loopback ports a bot's own processes opened, or that an admin allowed", async () => {
-    expect(await decide("server", "localhost:3000", ["127.0.0.1"])).toBeNull();
-    expect(await decide("server", "localhost:3001", ["127.0.0.1"])).toBe("this-computer");
-    expect(await decide("server", "127.0.0.1:9000", ["127.0.0.1"], { allowed: (address, port) => address === "127.0.0.1" && port === 9000 })).toBeNull();
-  });
-
-  it("lets a server's owner open this server's own sites and its local network, but never DmzBot or metadata", async () => {
-    const on = { localNetwork: true };
-    expect(await decide("server", "app.example:443", ["198.51.100.7"], on)).toBeNull();
-    expect(await decide("server", "localhost:5173", ["127.0.0.1"], on)).toBeNull();
-    expect(await decide("server", "127.0.0.1:5173", ["127.0.0.1"], on)).toBeNull();
-    expect(await decide("server", "evil.example:5173", ["127.0.0.1"], on)).toBe("this-computer");
-    expect(await decide("server", "nas:443", ["10.0.0.20"], on)).toBeNull();
-    expect(await decide("server", "app.example:8799", ["198.51.100.7"], on)).toBe("dmz");
-    expect(await decide("server", "169.254.169.254:80", ["169.254.169.254"], on)).toBe("metadata");
-    expect(await decide("server", "172.17.0.1:8799", ["172.17.0.1"], on)).toBe("dmz");
-    const off = { localNetwork: false };
-    expect(await decide("server", "app.example:443", ["198.51.100.7"], off)).toBe("this-computer");
-    expect(await decide("server", "nas:443", ["10.0.0.20"], off)).toBe("local-network");
-  });
-
-  it("keeps a server off the local network unless an admin allowed it", async () => {
-    expect(await decide("server", "nas:443", ["10.0.0.20"])).toBe("local-network");
-    expect(await decide("server", "nas:443", ["10.0.0.20"], { allowed: (address) => address === "10.0.0.20" })).toBeNull();
-  });
-
-  it("keeps DmzBot's own ports shut inside an allow entry, as the owner's switch already does", async () => {
-    const entry = { allowed: () => true, localNetwork: false };
-    expect(await decide("server", "172.18.0.1:8799", ["172.18.0.1"], entry)).toBe("dmz");
-    // The entry still opens the rest of that range.
-    expect(await decide("server", "172.18.0.1:5432", ["172.18.0.1"], entry)).toBeNull();
+  it("keeps a bot's browser off this server's loopback, its own sites and the local network", async () => {
+    expect(await decide("localhost:3000", ["127.0.0.1"])).toBe("this-computer");
+    expect(await decide("app.example:443", ["198.51.100.7"])).toBe("this-computer");
+    expect(await decide("evil.example:5173", ["127.0.0.1"])).toBe("this-computer");
+    expect(await decide("nas:443", ["10.0.0.20"])).toBe("local-network");
   });
 
   it("refuses when any address a name resolves to is refused", async () => {
-    expect(await decide("server", "mixed.example:443", ["93.184.215.14", "10.0.0.1"])).toBe("local-network");
+    expect(await decide("mixed.example:443", ["93.184.215.14", "10.0.0.1"])).toBe("local-network");
+  });
+
+  it("opens a fixed block only for the exact site an administrator released", async () => {
+    const released: EgressRules = { released: (target, addresses) => target.host === "nas" && target.port === 443 && addresses.every((address) => address === "10.0.0.20") };
+    expect(await decide("nas:443", ["10.0.0.20"], released)).toBeNull();
+    expect(await decide("nas:444", ["10.0.0.20"], released)).toBe("local-network");
+    expect(await decide("nas:443", ["10.0.0.21"], released)).toBe("local-network");
   });
 });
 
@@ -205,7 +142,7 @@ describe("browserEngine.egress.allow", () => {
     expect(allowList(undefined)("10.0.0.5", 80)).toBe(false);
   });
 
-  it("lets an entry for one loopback address cover the other on the same port only", async () => {
+  it("lets an entry for one loopback address cover the other on the same port only", () => {
     const v4 = allowList(["127.0.0.1:4321"]);
     expect(v4("127.0.0.1", 4321)).toBe(true);
     expect(v4("::1", 4321)).toBe(true);
@@ -217,9 +154,6 @@ describe("browserEngine.egress.allow", () => {
     expect(allowList(["10.0.0.5:4321"])("::1", 4321)).toBe(false);
     expect(allowList(["127.0.0.1"])("::1", 4321)).toBe(false);
     expect(allowList(["::1"])("127.0.0.1", 4321)).toBe(false);
-    // `localhost` resolves to both, so the page opens with only the IPv4 entry configured.
-    expect(await decide("server", "localhost:4321", ["127.0.0.1", "::1"], { allowed: v4 })).toBeNull();
-    expect(await decide("server", "localhost:4322", ["127.0.0.1", "::1"], { allowed: v4 })).toBe("this-computer");
   });
 
   it("refuses a config entry it cannot read", () => {
@@ -235,10 +169,7 @@ describe("names that mean this machine", () => {
   });
 });
 
-describe("server mode's fixed blocks", () => {
-  // Every door a self-hosted server has, open: the owner's switch, an allow-list that names every range, a bot's port.
-  const open: Partial<EgressRules> = { fixedBlocks: true, localNetwork: true, allowed: () => true, botPort: async () => true, ownPort: () => false };
-
+describe("the fixed blocks", () => {
   it.each([
     ["loopback by address", "127.0.0.1:3000", ["127.0.0.1"]],
     ["localhost", "localhost:3000", ["127.0.0.1", "::1"]],
@@ -252,17 +183,11 @@ describe("server mode's fixed blocks", () => {
     ["a reserved address", "x.test:80", ["0.0.0.0"]],
     ["NAT64 of a private address", "x.test:80", ["64:ff9b::a00:1"]],
     ["a name with one public and one private address", "mixed.test:443", ["93.184.215.14", "10.0.0.9"]],
-  ])("refuses %s whatever the switch, the allow-list and the bot's ports say", async (_label, target, addresses) => {
-    expect(await decide("server", target, addresses, open)).not.toBeNull();
+  ])("refuses %s", async (_label, target, addresses) => {
+    expect(await decide(target, addresses)).not.toBeNull();
   });
 
   it("still lets a public address through", async () => {
-    expect(await decide("server", "example.com:443", ["93.184.215.14"], open)).toBeNull();
-  });
-
-  it("leaves a self-hosted server in local mode as it is: the switch and the allow-list open what they name", async () => {
-    const local = { ...open, fixedBlocks: false };
-    expect(await decide("server", "nas.test:443", ["192.168.1.20"], local)).toBeNull();
-    expect(await decide("server", "127.0.0.1:3000", ["127.0.0.1"], local)).toBeNull();
+    expect(await decide("example.com:443", ["93.184.215.14"])).toBeNull();
   });
 });

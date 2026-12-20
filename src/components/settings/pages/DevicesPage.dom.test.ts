@@ -311,7 +311,7 @@ describe("phones and how they reach this computer, on Devices", () => {
     install();
     await render();
     const deviceBlocks = [...document.querySelectorAll("section[data-settings-block]")].map((section) => section.getAttribute("data-settings-block"));
-    expect(deviceBlocks).toEqual(["attention", "phones", "group-computers", "group-servers", "other-places"]);
+    expect(deviceBlocks).toEqual(["attention", "phones", "group-computers", "group-servers"]);
     await openThisComputer();
     const localBlocks = [...document.querySelectorAll("section[data-settings-block]")].map((section) => section.getAttribute("data-settings-block"));
     expect(localBlocks).toEqual(["attention", "here", "reach", "access"]);

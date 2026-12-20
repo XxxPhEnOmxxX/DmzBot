@@ -1,7 +1,6 @@
 import { connect } from "node:net";
 import { describe, expect, it } from "vitest";
 
-import type { EgressHost } from "./policy.ts";
 import { isRedditAddress, isRedditHost, REDDIT_HOSTS } from "./reddit.ts";
 import { BrowserEgress, OwnListeners } from "./registry.ts";
 
@@ -41,14 +40,14 @@ describe("Reddit's names", () => {
   });
 });
 
-describe("the egress gate on the desktop and a self-hosted server", () => {
+describe("the egress gate on a self-hosted server", () => {
   /** Every name a gate looks up. None resolves, so nothing here reaches the network. */
-  const egressOn = (host: EgressHost) => {
+  const egressOn = () => {
     const looked: string[] = [];
     const egress = new BrowserEgress();
     egress.configure({
-      host, config: () => ({}),
-      listeners: new OwnListeners(host, { env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
+      config: () => ({}),
+      listeners: new OwnListeners({ env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
       resolve: async (name) => { looked.push(name); return []; },
     });
     return { egress, looked };
@@ -66,17 +65,15 @@ describe("the egress gate on the desktop and a self-hosted server", () => {
     socket.on("close", () => resolve(received[3] ?? -1));
   });
 
-  it("lets the desktop's and a self-hosted server's browsers look Reddit up and open it", async () => {
-    for (const host of ["desktop", "server"] as const) {
-      const { egress, looked } = egressOn(host);
-      const port = await egress.open("bot-1");
-      try {
-        for (const name of ["www.reddit.com", "i.redd.it"]) expect(await ask(port, name), `${host} ${name}`).toBe(4);
-        expect(looked, host).toEqual(["www.reddit.com", "i.redd.it"]);
-        expect(egress.takeNotice("bot-1"), host).toBeNull();
-      } finally {
-        await egress.close();
-      }
+  it("lets a self-hosted server's browser look Reddit up and open it", async () => {
+    const { egress, looked } = egressOn();
+    const port = await egress.open("bot-1");
+    try {
+      for (const name of ["www.reddit.com", "i.redd.it"]) expect(await ask(port, name), name).toBe(4);
+      expect(looked).toEqual(["www.reddit.com", "i.redd.it"]);
+      expect(egress.takeNotice("bot-1")).toBeNull();
+    } finally {
+      await egress.close();
     }
   });
 });
