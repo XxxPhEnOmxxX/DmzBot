@@ -537,8 +537,18 @@ describe("A chat pinned to a place", () => {
 
   const pinnedOn = (computer: Bot["computer"], task: Partial<Task> = {}) =>
     makeBot({ computer, tasks: [{ threadId: "thread-scout", title: "", createdAt: 1, surface: "cloud", ...task }] } as Partial<Bot>);
-  const unpin = (rendered: ReturnType<typeof render>) => rendered.nodes.find((node) => node.props["data-testid"] === "place-unpin");
   const fresh = () => { fixture.values = []; phaseIndex = -1; };
+
+  it("calls an old pin on a VM or this computer the browser, even with the browser off", () => {
+    fixture.config = { features: { browser: false } };
+    fixture.advanced = true;
+    for (const surface of ["vm", "local"] as const) {
+      fresh();
+      expect(note(render(pinnedOn(undefined, { surface })))).toBe("This conversation is pinned to Browser. Change it from the composer.");
+    }
+  });
+
+  const unpin = (rendered: ReturnType<typeof render>) => rendered.nodes.find((node) => node.props["data-testid"] === "place-unpin");
 
   it("leads a person's pin back to the grid's choice, which Simple has no composer chip for", () => {
     const button = unpin(render(pinned()))!;
