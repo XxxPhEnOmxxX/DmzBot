@@ -9,7 +9,7 @@ import { api, ApiError, currentTaskBot, type Bot, type BotSettingsSection, type 
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { ComputerFilesPane } from "./ComputerFilesPane";
-import { effectivePlace, isComputerPlace, personPin, placeLabelKey, shownPlace } from "@/lib/place";
+import { effectivePlace, isComputerPlace, personPin, pinnedPlace, placeLabelKey, shownPlace } from "@/lib/place";
 import type { CloudBackend } from "../../shared/wire";
 import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/key-focus";
 import { cn } from "@/lib/cn";
@@ -860,7 +860,7 @@ export function ComputerPanel({
   const unpinToWorksOn = () => {
     dispatch({ type: "updateTask", botId: profileBot.id, threadId: profileBot.threadId, patch: { surface: null } });
   };
-  const heldPin = livePin && profileBot.computer !== "off" && livePin !== profileBot.computer ? livePin : undefined;
+  const heldPin = livePin && profileBot.computer !== "off" && livePin !== pinnedPlace(profileBot.computer) ? livePin : undefined;
 
   const tabClass = (active: boolean) => cn(
     "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[13px] transition-colors @max-[28rem]/paneltabs:[&>svg]:hidden @max-[22rem]/paneltabs:px-2",
