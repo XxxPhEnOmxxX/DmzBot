@@ -5,7 +5,7 @@
 import { basename } from "node:path";
 
 import { baseBotId } from "../audience.ts";
-import { audienceEquals, audienceWithin, narrowestAudience, roomFeeds, routineRunVisible, routineVisible, SEES_EVERYTHING, VisibleSet, type PathSubject, type ThreadAudiences, type ThreadOwner, type Viewer } from "../bot-visibility.ts";
+import { audienceEquals, audienceWithin, narrowestAudience, roomFeeds, routineRunVisible, routineVisible, VisibleSet, type PathSubject, type ThreadAudiences, type ThreadOwner, type Viewer } from "../bot-visibility.ts";
 import { audienceOf as botAudience, departmentHasExtraPeople, departmentLevel, departmentShares, inDepartment } from "../department-access.ts";
 import { personKey } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -17,8 +17,6 @@ export interface VisibilityHostDeps {
   /** index.ts's store, made after this host. */
   store(): Pick<Store, "bots" | "groups" | "bot" | "group" | "botByThread" | "groupByThread" | "patchGroup">;
   routines(): Pick<RoutineManager, "listRoutines" | "listRuns"> | null;
-  /** Server mode: conversations, memory and bots are each person's (index.ts PER_PERSON). */
-  perPerson: boolean;
   audiencesFor(viewer: Viewer): ThreadAudiences | undefined;
   threadsReferencing(name: string): readonly string[];
 }
@@ -29,9 +27,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
   function viewerFor(auth: RequestAuth): Viewer {
     // A turn is no person, so it is nobody here; the request gate does not ask this of a turn (index.ts).
     if (auth.kind === "turn") return { kind: "member" };
-    if (!deps.perPerson && may(auth, "bots.manage")) return SEES_EVERYTHING;
     const email = auth.session.email ? { email: auth.session.email } : {};
-    if (!deps.perPerson) return { kind: "member", ...email };
     return { kind: "member", ...email, person: personKey(auth.session), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
   }
 
@@ -96,8 +92,8 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
       case "bot": {
         // Security invariant: in server mode a bot hidden from the viewer and an id no bot has are refused here alike,
         // before any route can answer them differently.
-        const bot = store.bot(subject.id) ?? (deps.perPerson ? store.bot(baseBotId(subject.id)) : undefined);
-        return bot ? visible.bot(bot.id) : !deps.perPerson;
+        const bot = store.bot(subject.id) ?? store.bot(baseBotId(subject.id));
+        return bot ? visible.bot(bot.id) : false;
       }
       case "thread":
         return !threadOwner(subject.id) || visible.thread(subject.id);

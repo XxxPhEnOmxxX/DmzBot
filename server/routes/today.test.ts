@@ -26,6 +26,7 @@ function setup() {
   const route = createTodayRoutes({
     visibleFor: () => new VisibleSet(store.bots, store.groups, SEES_EVERYTHING),
     sources: () => ({ bots: store.bots, groups: store.groups, routines: null, engines: [], parked: [] }),
+    asks: () => true, messages: () => [],
     now: () => NOW,
   });
   const call = async (method: string, target: string, scopes: readonly ("admin" | "client")[] = ["admin", "client"], permissions?: string[]) => {

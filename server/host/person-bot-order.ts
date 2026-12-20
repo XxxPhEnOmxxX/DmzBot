@@ -1,6 +1,5 @@
-// The order of the bots, and of the rooms, is each person's own (`bot-orders.json`, `room-orders.json`): in server mode
-// everyone's, the Owner included; on a Team Cloud a User's, and an Owner's or Admin's is the team's. Whoever has never
-// ordered theirs sees the fleet's own order.
+// The order of the bots, and of the rooms, is each person's own (`bot-orders.json`, `room-orders.json`), the Owner's and
+// admins' included. Whoever has never ordered theirs sees the fleet's own order.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -8,7 +7,7 @@ import { z } from "zod";
 import { reorderStable } from "../../shared/bot-order.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { personKey } from "../person-key.ts";
-import { may, type RequestAuth } from "../request-auth.ts";
+import type { RequestAuth } from "../request-auth.ts";
 
 const fileSchema = z.object({ version: z.literal(1), orders: z.record(z.string(), z.array(z.string())) });
 
@@ -30,8 +29,8 @@ function createPersonList(dataDir: string, name: string, what: string, frame: { 
       console.warn(`${what} orders: could not save ${file}: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  /** The team's list as this person orders it: what they ordered keeps its order among the places it holds in the
-   * team's; what was made since keeps its place in the team's. */
+  /** The fleet's list as this person orders it: what they ordered keeps its order among the places it holds in the
+   * fleet's; what was made since keeps its place in the fleet's. */
   function ordered<T extends { id: string }>(person: string, items: readonly T[]): T[] {
     const own = orders[person];
     return own ? reorderStable(items, own) : [...items];
@@ -61,9 +60,7 @@ function createPersonList(dataDir: string, name: string, what: string, frame: { 
   };
 }
 
-export function createPersonBotOrder(dataDir: string, options: { perPerson?: boolean } = {}) {
-  /** An admin's order is the team's only on a Team Cloud. */
-  const theirOwn = (admin: boolean) => options.perPerson === true || !admin;
+export function createPersonBotOrder(dataDir: string) {
   const bots = createPersonList(dataDir, "bot-orders.json", "bot", { kind: "bots.order", ids: "botIds" });
   const rooms = createPersonList(dataDir, "room-orders.json", "room", { kind: "groups.order", ids: "groupIds" });
   return {
@@ -72,10 +69,10 @@ export function createPersonBotOrder(dataDir: string, options: { perPerson?: boo
     ownOrderFrame: bots.ownFrame,
     rooms,
     /** Whose own order a request reads and writes; null where it is the fleet's own. */
-    personOf: (auth: RequestAuth): string | null => (auth.kind === "session" && theirOwn(may(auth, "bots.manage")) ? personKey(auth.session) : null),
+    personOf: (auth: RequestAuth): string | null => (auth.kind === "session" ? personKey(auth.session) : null),
     /** An order frame as that person's stream should get it; null when it goes as it is. */
-    streamFrame(client: { person?: Parameters<typeof personKey>[0]; admin: boolean }, payload: Record<string, unknown>): Record<string, unknown> | null {
-      if (!client.person || !theirOwn(client.admin)) return null;
+    streamFrame(client: { person?: Parameters<typeof personKey>[0] }, payload: Record<string, unknown>): Record<string, unknown> | null {
+      if (!client.person) return null;
       const person = personKey(client.person);
       return bots.ownFrame(person, payload) ?? rooms.ownFrame(person, payload);
     },

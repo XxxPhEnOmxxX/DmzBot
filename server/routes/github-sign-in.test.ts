@@ -7,7 +7,7 @@ import { type RequestAuth } from "../request-auth.ts";
 import { routeRule } from "../testing/route-rule.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
-import { ownerTestSession, testSession } from "../testing/session.ts";
+import { testSession } from "../testing/session.ts";
 import { createGithubSignInRoutes, githubAudience } from "./github-sign-in.ts";
 import { PASS } from "./table.ts";
 
@@ -16,7 +16,6 @@ const session = (fields: Partial<SessionRecord>, permissions: Permission[] | "ev
   ...testSession({ permissions }),
   session: { id: "s-1", tokenHash: "0".repeat(64), label: "Desktop", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000, ...fields } as SessionRecord,
 }) as RequestAuth;
-const OWNER_WINDOW: RequestAuth = ownerTestSession();
 const NO_SESSION: RequestAuth = { kind: "turn" };
 const ADMIN_DEVICE = session({}, ["server.manage"]);
 const PHONE = session({}, "everyday");
@@ -39,9 +38,9 @@ function fakeSignIn() {
   return { signIn, seen };
 }
 
-async function call(team: boolean, auth: RequestAuth, method: string, path: string, options: { body?: unknown; headers?: Record<string, string> } = {}) {
+async function call(auth: RequestAuth, method: string, path: string, options: { body?: unknown; headers?: Record<string, string> } = {}) {
   const { signIn, seen } = fakeSignIn();
-  const route = createGithubSignInRoutes({ signIn, team });
+  const route = createGithubSignInRoutes({ signIn });
   const answers: Array<{ status: number; body: unknown }> = [];
   const headers: Record<string, string> = { host: "127.0.0.1:8799", ...options.headers };
   const out = await route({
@@ -53,31 +52,18 @@ async function call(team: boolean, auth: RequestAuth, method: string, path: stri
 }
 
 describe("GitHub sign-in routes", () => {
-  it("off a Team Cloud: the owner's window and an admin reach the server's one sign-in, nobody else", async () => {
-    for (const auth of [OWNER_WINDOW, ADMIN_DEVICE]) {
-      const { answer, seen } = await call(false, auth, "POST", "/api/github/sign-in/start");
-      expect(answer?.status).toBe(200);
-      expect(seen).toEqual([{ action: "start", audience: "owner" }]);
-    }
-    for (const auth of [NO_SESSION, PHONE, ADA]) {
-      const { answer, seen } = await call(false, auth, "GET", "/api/github/sign-in");
-      expect(answer?.status).toBe(403);
-      expect(seen).toEqual([]);
-    }
-  });
-
-  it("on a Team Cloud: each member reaches only their own, and a caller with no session or a session without membership none", async () => {
-    const ada = await call(true, ADA, "GET", "/api/github/sign-in?check=1");
+  it("lets each member reach only their own, and a caller with no session or a session without membership none", async () => {
+    const ada = await call(ADA, "GET", "/api/github/sign-in?check=1");
     expect(ada.answer?.status).toBe(200);
     expect(ada.seen).toEqual([{ action: "status", audience: personKey({ id: "", email: "ada@example.com" }) }]);
-    const bo = await call(true, TEAM_ADMIN, "POST", "/api/github/sign-in/cancel");
+    const bo = await call(TEAM_ADMIN, "POST", "/api/github/sign-in/cancel");
     expect(bo.seen).toEqual([{ action: "cancel", audience: personKey({ id: "", email: "bo@example.com" }) }]);
     for (const auth of [NO_SESSION, ADMIN_DEVICE, PHONE]) {
-      const { answer, seen } = await call(true, auth, "POST", "/api/github/sign-in/start");
+      const { answer, seen } = await call(auth, "POST", "/api/github/sign-in/start");
       expect(answer?.status).toBe(403);
       expect(seen).toEqual([]);
     }
-    expect(githubAudience(ADA, true)).not.toBe(githubAudience(TEAM_ADMIN, true));
+    expect(githubAudience(ADA)).not.toBe(githubAudience(TEAM_ADMIN));
   });
 
   it("is a signed-in person's own connection: the table asks connections.own of every path under it", () => {
@@ -88,29 +74,29 @@ describe("GitHub sign-in routes", () => {
   });
 
   it("takes changes only from this server's own page", async () => {
-    const cross = await call(false, ADMIN_DEVICE, "POST", "/api/github/sign-in/start", { headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } });
+    const cross = await call(ADA, "POST", "/api/github/sign-in/start", { headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } });
     expect(cross.answer?.status).toBe(403);
     expect(cross.seen).toEqual([]);
-    const own = await call(false, ADMIN_DEVICE, "POST", "/api/github/sign-in/start", { headers: { origin: "http://127.0.0.1:8799", "sec-fetch-site": "same-origin" } });
+    const own = await call(ADA, "POST", "/api/github/sign-in/start", { headers: { origin: "http://127.0.0.1:8799", "sec-fetch-site": "same-origin" } });
     expect(own.answer?.status).toBe(200);
   });
 
   it("never answers with a token, even from an error", async () => {
-    const saved = await call(false, OWNER_WINDOW, "POST", "/api/github/sign-in/token", { body: { token: PASTED } });
+    const saved = await call(ADA, "POST", "/api/github/sign-in/token", { body: { token: PASTED } });
     expect(saved.answer?.status).toBe(200);
     expect(JSON.stringify(saved.answer)).not.toContain(PASTED);
-    const refused = await call(false, OWNER_WINDOW, "POST", "/api/github/sign-in/token", { body: { token: "wrong" } });
+    const refused = await call(ADA, "POST", "/api/github/sign-in/token", { body: { token: "wrong" } });
     expect(refused.answer).toEqual({ status: 400, body: { error: "GitHub did not accept this token. Check it and paste it again." } });
-    const failed = await call(false, OWNER_WINDOW, "POST", "/api/github/sign-in/sign-out");
+    const failed = await call(ADA, "POST", "/api/github/sign-in/sign-out");
     expect(failed.answer?.status).toBe(500);
     expect(JSON.stringify(failed.answer)).not.toContain(PASTED);
-    expect((await call(false, OWNER_WINDOW, "POST", "/api/github/sign-in/token", { body: {} })).answer?.status).toBe(400);
+    expect((await call(ADA, "POST", "/api/github/sign-in/token", { body: {} })).answer?.status).toBe(400);
   });
 
   it("passes other paths on and refuses wrong methods", async () => {
-    expect((await call(false, OWNER_WINDOW, "GET", "/api/github/other-thing")).out).toBe(PASS);
-    expect((await call(false, OWNER_WINDOW, "POST", "/api/github/sign-in")).answer?.status).toBe(405);
-    expect((await call(false, OWNER_WINDOW, "GET", "/api/github/sign-in/start")).answer?.status).toBe(405);
-    expect((await call(false, OWNER_WINDOW, "POST", "/api/github/sign-in/nope")).answer?.status).toBe(404);
+    expect((await call(ADA, "GET", "/api/github/other-thing")).out).toBe(PASS);
+    expect((await call(ADA, "POST", "/api/github/sign-in")).answer?.status).toBe(405);
+    expect((await call(ADA, "GET", "/api/github/sign-in/start")).answer?.status).toBe(405);
+    expect((await call(ADA, "POST", "/api/github/sign-in/nope")).answer?.status).toBe(404);
   });
 });

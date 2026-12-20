@@ -1,11 +1,9 @@
 // GitHub sign-in for the server's own git and GitHub actions: GitHub CLI's device-code login (the person types a code on
-// github.com; nothing is registered by the person or by DmzBot), or a pasted fine-grained token, or on This computer
-// the person's own GitHub CLI sign-in, which is only ever read.
+// github.com; nothing is registered by the person or by DmzBot), or a pasted fine-grained token.
 //
-// One sign-in per audience: `owner` in local mode (the server's one), in <data>/github/owner/; in server mode (`team`)
-// each person's own, by their person key, in <data>/people-connections/github/<key>/, with a pasted token beside it
-// (person-tokens.ts). config/ is gh's config with the token, home/ gh's HOME. The data folder is never in a bot's box.
-// A token is never logged, never in a route's answer and
+// Each person has their own sign-in, by their person key, in <data>/people-connections/github/<key>/, with a pasted
+// token beside it (person-tokens.ts). config/ is gh's config with the token, home/ gh's HOME. The data folder is never
+// in a bot's box. A token is never logged, never in a route's answer and
 // never in a bot's environment: server code asks githubToken() for it.
 //
 // Nothing here runs at start-up and nothing runs on a timer. A login lives in memory only: after a restart it is gone
@@ -15,11 +13,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { GithubSignInLast, GithubSignInSource, GithubSignInStatus } from "../../shared/github-sign-in.ts";
-import type { VaultStore } from "../vault-store.ts";
-import { GH_SIGN_IN_FLOOR, loginArgs, ownGhEnv, personalGhEnv, type GhChild, type GhTools } from "./gh-cli.ts";
-import { hostsFileLogin, hostsFileToken, loginFailure, parseDeviceCode, parseScopes, parseStatusJson, parseStatusText, plain, tokenFrom, versionAtLeast, type GhAccount } from "./gh-output.ts";
-import { personalGhLogin } from "./personal-hosts.ts";
+import type { GithubSignInLast, GithubSignInStatus } from "../../shared/github-sign-in.ts";
+import { loginArgs, ownGhEnv, type GhChild, type GhTools } from "./gh-cli.ts";
+import { hostsFileLogin, hostsFileToken, loginFailure, parseDeviceCode, parseScopes, parseStatusJson, parseStatusText, plain, tokenFrom, type GhAccount } from "./gh-output.ts";
 import { personTokens } from "./person-tokens.ts";
 
 /** GitHub's device codes last 15 minutes (its `expires_in`, 900 s); gh does not print it. */
@@ -27,8 +23,7 @@ export const DEVICE_CODE_TTL_MS = 15 * 60_000;
 /** A gh that has printed no code this long after it started is not going to. */
 const NO_CODE_MS = 2 * 60_000;
 const OUTPUT_MAX = 64 * 1024;
-const AUDIENCE = /^(?:owner|p_[\w-]{22})$/u;
-const OWNER = "owner";
+const AUDIENCE = /^p_[\w-]{22}$/u;
 
 export class GithubSignInError extends Error {
   readonly status: 400 | 403 | 409 | 502;
@@ -59,21 +54,14 @@ interface Audience {
   last?: GithubSignInLast;
   /** The last answer GitHub gave about the saved sign-in, until it changes or someone asks again. */
   known?: Known;
-  /** The person's own GitHub CLI was read in this run and had no sign-in: not read again until asked to check. */
-  personalNone?: boolean;
   stale: boolean;
 }
 
 export interface GithubSignInDeps {
   dataDir: string;
-  /** A Team Cloud: every audience is a member's person key, and none is the server's. */
-  team: boolean;
   tools: GhTools;
-  vault: Pick<VaultStore, "githubToken" | "setGithubToken">;
   fetchImpl?: typeof fetch;
   now?: () => number;
-  /** Tests only: the platform whose credential-store rules apply. */
-  platform?: NodeJS.Platform;
   /** A token just read, so held-secret redaction masks it wherever text reaches a bot or a transcript. */
   remember?(token: string): void;
 }
@@ -92,13 +80,13 @@ export interface GithubSignIn {
    * spawn that must decide at once whether to set git up (server/github/git-access.ts). It may say yes for a sign-in
    * GitHub no longer accepts; token() is still the answer. */
   signedIn(audience?: string | null): boolean;
-  /** A member who left a Team Cloud: their sign-in folder and pasted token go. */
+  /** A person who left: their sign-in folder and pasted token go. */
   forgetPerson(person: string): void;
 }
 
-export function githubFolders(dataDir: string, audience: string, team = false): { root: string; config: string; home: string } {
+export function githubFolders(dataDir: string, audience: string): { root: string; config: string; home: string } {
   if (!AUDIENCE.test(audience)) throw new GithubSignInError(403, "Sign in to this server to connect GitHub.");
-  const root = team ? join(dataDir, "people-connections", "github", audience) : join(dataDir, "github", audience);
+  const root = join(dataDir, "people-connections", "github", audience);
   return { root, config: join(root, "config"), home: join(root, "home") };
 }
 
@@ -106,8 +94,8 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
   const now = deps.now ?? Date.now;
   const fetchImpl = deps.fetchImpl ?? fetch;
   const audiences = new Map<string, Audience>();
-  const folders = (audience: string) => githubFolders(deps.dataDir, audience, deps.team);
-  const vault = deps.team ? personTokens((person) => folders(person).root) : deps.vault;
+  const folders = (audience: string) => githubFolders(deps.dataDir, audience);
+  const vault = personTokens((person) => folders(person).root);
   const of = (audience: string): Audience => {
     let found = audiences.get(audience);
     if (!found) {
@@ -116,11 +104,8 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     }
     return found;
   };
-  /** Off a Team Cloud the one audience is the server's; on one, only a member's own key, and never a fallback. */
-  const resolve = (audience: string | null | undefined): string | null => {
-    if (deps.team) return audience && audience !== OWNER && AUDIENCE.test(audience) ? audience : null;
-    return audience === undefined || audience === null || audience === OWNER ? OWNER : null;
-  };
+  /** Only a person's own key, and never a fallback. */
+  const resolve = (audience: string | null | undefined): string | null => (audience && AUDIENCE.test(audience) ? audience : null);
   const must = (audience: string): string => {
     const key = resolve(audience);
     if (!key) throw new GithubSignInError(403, "Sign in to this server to connect GitHub.");
@@ -135,15 +120,9 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     }
   };
   const ownSignedIn = (audience: string) => ownLogin(audience) !== undefined;
-  /** The person's own gh may run DmzBot's sign-in only off a Team Cloud and when it takes every flag. */
-  const personalForLogin = async (): Promise<string | null> => {
-    const own = deps.team ? null : deps.tools.personal();
-    return own && versionAtLeast(await deps.tools.version(own), GH_SIGN_IN_FLOOR) ? own : null;
-  };
-  /** A gh for DmzBot's own sign-in folder: the one that signed it in this run, the person's own, or the pinned copy. */
-  /** A gh for DmzBot's own sign-in folder, never a download: only Start installs. The pinned copy is checked again
+  /** A gh for a person's own sign-in folder, never a download: only Start installs. The pinned copy is checked again
    * (installStandaloneEngine's reuse path) only when its folder names the pinned version, so a newer pin waits for Start. */
-  const ownGh = async (audience: string): Promise<string | null> => of(audience).attempt?.gh ?? (await personalForLogin()) ?? deps.tools.pinnedReady()
+  const ownGh = async (audience: string): Promise<string | null> => of(audience).attempt?.gh ?? deps.tools.pinnedReady()
     ?? (deps.tools.pinnedOnDisk() ? await deps.tools.install().catch(() => null) : null);
   const ownEnv = (audience: string) => {
     const own = folders(audience);
@@ -165,13 +144,13 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     return plain(result.stdout).split("\n").map((line) => line.trim()).filter((line) => /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u.test(line)).slice(0, 200);
   }
 
-  function known(source: GithubSignInSource, account: GhAccount, fallbackLogin: string | null, orgs?: string[]): Known {
+  function known(account: GhAccount, fallbackLogin: string | null, orgs?: string[]): Known {
     const login = account.login ?? fallbackLogin;
     if (account.state === "invalid" || (!login && account.state === "success")) {
-      return { state: "invalid", login, source, reason: source === "cli" ? "GitHub no longer accepts your GitHub CLI's sign-in. Sign in again there with `gh auth login`." : "GitHub no longer accepts this sign-in. Sign in again." };
+      return { state: "invalid", login, source: "dmzbot", reason: "GitHub no longer accepts this sign-in. Sign in again." };
     }
     // Unknown (no network, a timeout, an answer gh could not give): the sign-in is there and stays, just not checked.
-    return { state: "signed-in", login: login ?? "unknown", source, scopes: account.scopes, ...(orgs ? { orgs } : {}), checkedAt: account.state === "success" ? now() : null };
+    return { state: "signed-in", login: login ?? "unknown", source: "dmzbot", scopes: account.scopes, ...(orgs ? { orgs } : {}), checkedAt: account.state === "success" ? now() : null };
   }
 
   /** What GitHub says of DmzBot's own gh sign-in. */
@@ -185,7 +164,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       // The config file is there, so an answer gh could not give is not a refusal: shown as signed in, unchecked.
       if (account === "signed-out" || account === null) return { state: "signed-in", login: login ?? "unknown", source: "dmzbot", scopes: [], checkedAt: null };
       const orgs = withOrgs && account.state === "success" ? await orgsOf(file, env) : of(audience).known?.state === "signed-in" ? (of(audience).known as { orgs?: string[] }).orgs : undefined;
-      return known("dmzbot", account, login, orgs);
+      return known(account, login, orgs);
     } catch {
       // gh could not be put in place or run: the sign-in is there, its check is not.
       return { state: "signed-in", login: login ?? "unknown", source: "dmzbot", scopes: [], checkedAt: null };
@@ -209,17 +188,6 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     const login = typeof body?.login === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u.test(body.login) ? body.login : savedLogin;
     if (!login) return "unreachable";
     return { state: "signed-in", login, source: "token", scopes: parseScopes(response.headers.get("x-oauth-scopes")), checkedAt: now() };
-  }
-
-  /** The person's own GitHub CLI sign-in on This computer, read and never changed: null when they have no gh (or may not
-   * use it here), "signed-out" when it says so, "unreadable" when its answer could not be read. */
-  async function personalAccount(): Promise<Known | "signed-out" | "unreadable" | null> {
-    const own = deps.team ? null : deps.tools.personal();
-    if (!own) return null;
-    const account = await ghAccount(own, personalGhEnv()).catch(() => null);
-    if (account === "signed-out") return "signed-out";
-    if (account === null) return "unreadable";
-    return known("cli", account, null);
   }
 
   /** Ends an attempt whose time is up: a code past its expiry, or a gh that never printed one. No timer: asked on read. */
@@ -285,17 +253,8 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       }
       return state.known;
     }
-    if (!deps.team && deps.tools.personal()) {
-      if (options.check === true || state.stale || (state.known?.source !== "cli" && !state.personalNone)) {
-        const account = await personalAccount();
-        state.known = typeof account === "object" && account !== null ? account : undefined;
-        state.personalNone = state.known === undefined;
-        state.stale = false;
-      }
-      if (state.known?.source === "cli") return state.known;
-    }
     state.known = undefined;
-    const download = !(await personalForLogin()) && !deps.tools.pinnedReady() && !deps.tools.pinnedOnDisk();
+    const download = !deps.tools.pinnedReady() && !deps.tools.pinnedOnDisk();
     return withLast(audience, { state: "signed-out", download });
   }
 
@@ -357,25 +316,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     state.last = undefined;
     const stillOurs = () => state.attempt === attempt && !attempt.cancelled;
     try {
-      // Security: the person's own gh keeps its sign-in in the OS credential store, which a gh login touches whatever its
-      // folder (gh-cli.ts). While their own sign-in works, DmzBot never starts one of its own.
-      // Only a positive answer lets it go ahead: no gh of theirs, theirs signed out, or GitHub refusing theirs (401).
-      const theirs = deps.team ? null : await personalAccount();
-      if (theirs === "unreadable") throw new GithubSignInError(409, "Your own GitHub CLI's sign-in could not be checked, so nothing was changed. Try again.");
-      if (theirs !== null && theirs !== "signed-out" && theirs.state === "signed-in") {
-        state.known = theirs;
-        throw new GithubSignInError(409, `GitHub is already signed in on this computer as ${theirs.login}, with your own GitHub CLI.`);
-      }
-      // Windows' Credential Manager is one store whatever gh's folder (gh-cli.ts), so there only a positive "none" will do:
-      // their gh saying signed out, or no gh entry there at all. A refused sign-in of theirs (401) is not enough either:
-      // its entry, under the same login, would be what our new sign-in resolves to.
-      if ((deps.platform ?? process.platform) === "win32" && !deps.team && theirs !== "signed-out") {
-        const entries = theirs === null ? await deps.tools.windowsGhCredentials() : null;
-        if (theirs !== null || entries === null || entries.length > 0) {
-          throw new GithubSignInError(409, "This computer's Windows Credential Manager already holds a GitHub CLI sign-in, which signing in here could change. Paste a GitHub token instead, or sign in again with your own GitHub CLI.");
-        }
-      }
-      const file = (await personalForLogin()) ?? deps.tools.pinnedReady();
+      const file = deps.tools.pinnedReady();
       if (file) {
         const version = await deps.tools.version(file);
         if (stillOurs()) launch(audience, attempt, file, version);
@@ -436,15 +377,9 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     const audience = must(audienceIn);
     stopAttempt(audience);
     const ours = ownSignedIn(audience) || existsSync(folders(audience).root) || vault.githubToken(audience) !== null;
-    if (!ours) {
-      const shown = await readStatus(audience, {});
-      if (shown.state !== "signed-out" && "source" in shown && shown.source === "cli") {
-        throw new GithubSignInError(409, "This sign-in is your own GitHub CLI's. Sign out there with `gh auth logout`.");
-      }
-      return shown;
-    }
-    // Never `gh auth logout`: it also deletes the OS credential store's entries for github.com, which on This computer are
-    // the person's own (gh-cli.ts). The token was only ever in this folder, so removing the folder forgets it; neither
+    if (!ours) return readStatus(audience, {});
+    // Never `gh auth logout`: it also deletes the OS credential store's entries for github.com, which are not this
+    // sign-in's (gh-cli.ts). The token was only ever in this folder, so removing the folder forgets it; neither
     // revokes it on GitHub (docs: GitHub sign-in).
     rmSync(folders(audience).root, { recursive: true, force: true });
     if (vault.githubToken(audience)) vault.setGithubToken(audience, null);
@@ -469,11 +404,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
         return remember(result.code === 0 ? tokenFrom(result.stdout) : null);
       }
       const saved = vault.githubToken(audience);
-      if (saved) return remember(saved.token);
-      const own = deps.team ? null : deps.tools.personal();
-      if (!own) return null;
-      const result = await deps.tools.run(own, ["auth", "token", "--hostname", "github.com"], personalGhEnv());
-      return remember(result.code === 0 ? tokenFrom(result.stdout) : null);
+      return saved ? remember(saved.token) : null;
     } catch {
       return null;
     }
@@ -489,13 +420,13 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       const audience = resolve(audienceIn);
       if (!audience) return false;
       try {
-        return ownSignedIn(audience) || vault.githubToken(audience) !== null || (!deps.team && deps.tools.personal() !== null && personalGhLogin() !== null);
+        return ownSignedIn(audience) || vault.githubToken(audience) !== null;
       } catch {
         return false;
       }
     },
     forgetPerson(person) {
-      if (!AUDIENCE.test(person) || person === OWNER) return;
+      if (!AUDIENCE.test(person)) return;
       const state = audiences.get(person);
       if (state?.attempt) {
         state.attempt.cancelled = true;

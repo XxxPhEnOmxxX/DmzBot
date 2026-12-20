@@ -11,7 +11,7 @@ const BOB = "bob@acme.test", bob = personKey({ id: "", email: BOB });
 const OLIVE = "olive@acme.test", olive = personKey({ id: "", email: OLIVE });
 const session = (email: string) => ({ kind: "session", session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
 
-function fixture(team = true, perPerson = false) {
+function fixture(team = true) {
   const starters = new Map<string, string>([["bob-chat", bob], ["bob-old-results", bob]]);
   const tasks = [
     { threadId: "main", title: "Scout" },
@@ -22,7 +22,6 @@ function fixture(team = true, perPerson = false) {
   const opened: Array<[string, string, string]> = [];
   const deps: TeamRoutinesDeps = {
     team,
-    perPerson,
     privateTo: (threadId) => starters.get(threadId) ?? null,
     task: (_botId, threadId) => tasks.find((task) => task.threadId === threadId),
     ownBot: (botId) => (botId === "bobs-dmzbot" ? bob : null),
@@ -101,7 +100,7 @@ describe("createTeamRoutines", () => {
   });
 
   it("gives a server's routine its home and what follows from it, and nothing else of a team's", () => {
-    const { host } = fixture(false, true);
+    const { host } = fixture(false);
     const private_ = routine({ sourceThreadId: "bob-chat" });
     expect([host.home(private_), host.opener(private_), host.homeOf("bobs")]).toEqual([bob, bob, bob]);
     expect([host.home(routine({})), host.opener(routine({})), host.homeOf("anyones"), host.homeOf("gone")], "one with no home stays the bot's owner's").toEqual([null, null, null, null]);
@@ -111,8 +110,6 @@ describe("createTeamRoutines", () => {
     const unsaid = { botId: "scout", name: "Kumquat" };
     expect(host.justMe(session(BOB), unsaid)).toBe(unsaid);
     expect(host.reportsElsewhere(routine({ sourceThreadId: "bob-chat", resultsThreadId: "main" }))).toBe(false);
-    const local = fixture(false).host;
-    expect([local.home(private_), local.opener(private_), local.homeOf("bobs"), local.inTurn(private_, "main")]).toEqual([null, null, null, true]);
   });
 
   it("never falls back to the shared place when no private chat can be opened", () => {

@@ -149,11 +149,9 @@ describe("the GitHub row in Apps", () => {
     expect(timers).toEqual([]);
   });
 
-  it("the person's own GitHub CLI: no Disconnect, and one line on how to sign out of it there", async () => {
-    await show({ "/api/github/sign-in": [{ state: "signed-in", login: "octo", source: "cli", scopes: [], checkedAt: null }] });
-    expect(card()!.textContent).toContain("Using your GitHub CLI");
-    expect(host.querySelector("[data-github-cli-reason]")!.textContent).toContain("gh auth logout");
-    expect(button("Disconnect")).toBeUndefined();
+  it("DmzBot's own sign-in: offers Disconnect", async () => {
+    await show({ "/api/github/sign-in": [{ state: "signed-in", login: "octo", source: "dmzbot", scopes: ["repo"], checkedAt: 1 }] });
+    expect(button("Disconnect")).toBeDefined();
   });
 
   it("a pasted token: managed on GitHub's tokens page, and Disconnect signs it out", async () => {

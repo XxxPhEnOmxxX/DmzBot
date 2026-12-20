@@ -82,7 +82,7 @@ describe("what a Chief is told about its teammates' questions", () => {
     }
   });
 
-  it("on a team, lists only the questions for the person the Chief's turn acts for", () => {
+  it("lists only the questions for the person the Chief's turn acts for", () => {
     const asked: Array<[string, string, string]> = [];
     const forOther = questions(true, NOW - 60_000, NOW, { asksActingPerson: (chiefThread) => (threadId, botId) => { asked.push([chiefThread, threadId, botId]); return false; } });
     expect(forOther).toBe("");
@@ -90,8 +90,8 @@ describe("what a Chief is told about its teammates' questions", () => {
     expect(questions(true)).toContain("Keep the old page?");
   });
 
-  it("on a team, a question counts only for the person the Chief's turn acts for; a room's turn names them through its generation", () => {
-    const asks = createAsksActingPerson({ team: true,
+  it("counts a question only for the person the Chief's turn acts for; a room's turn names them through its generation", () => {
+    const asks = createAsksActingPerson({
       requester: (threadId, generation) => (threadId === "room" ? (generation === "turn" ? "ada" : null) : threadId === "ada-chat" ? "ada" : null),
       askedPerson: (botId) => (botId === "mira" ? "ada" : botId === "fox" ? "bob" : null) });
     expect(asks("ada-chat")("t1", "mira")).toBe(true);
@@ -99,7 +99,6 @@ describe("what a Chief is told about its teammates' questions", () => {
     expect(asks("room", "turn")("t1", "mira")).toBe(true);
     expect(asks("room")("t1", "mira")).toBe(false);
     expect(asks("nobody")("t1", "stray")).toBe(false);
-    expect(createAsksActingPerson({ team: false, requester: () => null, askedPerson: () => null })("nobody")("t1", "stray")).toBe(true);
   });
 
   it("a teammate's words stay in the JSON list, never loose in the sentence that tells the Chief what to do", () => {

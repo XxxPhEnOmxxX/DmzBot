@@ -26,7 +26,6 @@ export interface SessionRecord {
   homeAddress?: string;
   audience?: "own" | "guest";
   pairedAgainAt?: number;
-  installation?: string;
   /** Security: `userId` is a person's id in identity.db. Only that database's gate sets it; no sign-in input carries it. */
   identityPerson?: true;
 }
@@ -47,7 +46,6 @@ export interface PublicSession {
   deviceKind?: SessionDeviceKind;
   audience?: "own" | "guest";
   pairedAgainAt?: number;
-  installation?: string;
 }
 
 /** What the listeners hear about a session just opened. */

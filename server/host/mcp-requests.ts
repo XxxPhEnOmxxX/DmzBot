@@ -90,15 +90,12 @@ export class McpRequestService {
   }
 
   /** Null when no MCP card has this id. */
-  async respond(args: McpCardAnswer, ownerReview: boolean): Promise<Respond | null> {
+  async respond(args: McpCardAnswer): Promise<Respond | null> {
     const message = this.find(args.threadId, args.requestId);
     const card = message?.card, request = card?.mcpRequest;
     if (!message || !card || !request) return null;
     if (request.botId !== args.botId || request.threadId !== args.threadId) return { status: 403, body: { error: "This card belongs to another conversation." } };
     if (args.behavior !== "allow" && args.behavior !== "deny") return { status: 400, body: { error: `Answer with ${card.options.join(" or ")}.` } };
-    if (args.behavior === "allow" && !ownerReview) {
-      return { status: 403, body: { error: "Approve MCP server changes from the desktop app or a paired Full-access device. In a local browser, wait until every bot is idle." } };
-    }
     const duplicate = Boolean(card.answered || card.dismissed || card.expired);
     // Security: whoever answers, not whoever asked or whose chat it is, holds the permission now. The card stays for them.
     if (args.behavior === "allow" && !duplicate && args.manages !== true && this.options.needsManager?.(request)) {
