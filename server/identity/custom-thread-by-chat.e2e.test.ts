@@ -54,9 +54,9 @@ describe("changing a bot's approval mode by chat", () => {
 
     const before = answers().length;
     writeFileSync(plan, JSON.stringify({ [made.id]: { script: [
-      { key: "go", match: ["[go]"], steps: [{ tool: "app_settings", arguments: { action: "set", id: "bots.approvalModes", value: JSON.stringify({ botId: made.id, mode: "full" }) } }], reply: "Done." },
+      { key: "go", match: ["[go]"], steps: [{ tool: "app_settings", arguments: { action: "set", id: "bots.approvalModes", value: JSON.stringify({ botId: made.id, mode: "ask" }) } }], reply: "Done." },
       { key: "plain", repeat: true, match: [], steps: [], reply: "Done." }] } }));
-    const sent = await server.answer("POST", `/api/bots/${made.id}/messages`, owner, {}, { text: "Give yourself full access [go]", threadId: made.threadId, sendId: randomUUID(), followUp: "queue" });
+    const sent = await server.answer("POST", `/api/bots/${made.id}/messages`, owner, {}, { text: "Ask me before acting [go]", threadId: made.threadId, sendId: randomUUID(), followUp: "queue" });
     expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
     await expect.poll(() => answers().length, { timeout: 60_000 }).toBe(before + 1);
     const after = await mine();
