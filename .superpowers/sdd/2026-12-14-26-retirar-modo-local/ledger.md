@@ -3516,3 +3516,16 @@ Desenhos: `orquestracao/7c1d4-etapa1-ui.md` e `-semdono.md`. Aceito pelo Chefe: 
 - **Ressalva para o report:** `?from=folder` não tinha chamador em tela, CLI, headless, scripts, docs nem skill do bot; um script de terceiro com token poderia chamá-la (não é documentada).
 - **Sem dono:** (a) `dmzbotMayReach`/`session.installation` (`request-auth.ts:240-258,498-510`, ninguém grava o campo) vai para a segunda passada do 4b.11b (exec-4b0). (b) **Achado para o report:** a sessão sintética admin do `app-settings` (`registry.ts:386-393`) não é resto do modo local. (c) **Achado para o report:** `slack-management` é resto do modo hospedado; o cliente chama, não há handler (404).
 - **Achado (20/12, PROVADO com e2e vermelho em `dev/2026-12-14-26-achado-custom`, commits 3f3de3196c e 81962fb076; o Desfazer leva a conversa a Full access), ligado a (b):** `app_settings set bots.approvalModes` usa o principal sintético (`mayMoveCustom` verdadeiro); a guarda de `registry-bots.ts:213` olha só o nível do bot, e `applyToAllThreads: true` passa por `bot-patch.ts:617`: uma conversa em Custom sai de Custom com o bot fora dele, e o Desfazer só restaura o nível do bot. Enviado ao Chefe.
+
+### 7-C1d4: feito (20/12; branch `dev/2026-12-14-26-p7c1d4`, sem push)
+**Saiu:** `onOpenAppSettings` em `SettingsWindow`; no navegador do bot, os ramos de `browserPane`/`browserCookies` (`BrowserPanel`, `viewer-pill-host`/`usePaneHold`, `HandoffSuggestion`/`useSignInImport`, `HandoffCard`, `browser-logins`, `MoreMenu`), os campos `pane`/`cookieImport` de `config-status`, `CookieImportDialog` (e o nome em `crash-area`), `cookie-import`, `lib/native-view-obscured`, `lib/follow-bounds` e os 4 testes deles; a rota `POST /api/bots/:id/skills?from=folder` com os 3 casos de `bot-skills.test` e a linha "a skill folder" de `upload-session.e2e`. Nenhum ramo era alcançável na web.
+
+**Provas:** testes de presença verdes no código antigo; o da rota vermelho antes (201 em vez de 400). Depois: `pnpm typecheck` 0, `oxlint --deny-warnings` 0, `i18n:check` ok, 54 arquivos de teste dos tocados e de quem os importa mais 5 catracas (786 passam, 2 falham, abaixo), `bot-skills` + `upload-session.e2e` + todas as `*ratchet*` (133 passam, 4 puladas). `BRIDGE_READERS` 45/20 → **36/14**.
+
+**Falha anterior:** `SettingsModal.keys.dom.test.ts` ("lists it by name and section…") falha também na base `85c2b8328e` intocada (1 ou 2 casos, varia).
+
+**Ressalva:** `?from=folder` não tinha chamador; um script de terceiro com token poderia chamá-la (não era documentada). Agora cai no ramo JSON e responde 400.
+
+**Chaves sem leitor (não apagadas):** `browser.cookieImport.*` (24), `handoff.importSignIn`, `botSettings.simple.importLogin`.
+
+**Pontas que ficam:** atributos `data-native-view-overlay` sem leitor (`Select.tsx`, `Sidebar.tsx`, `SidebarNewChatPanel.tsx`); `SkillFolderUpload`/`SkillFolderProblem`/`PickedSkillFolder` (`shared/skill-import.ts`) e os tipos da ponte em `types/*.d.ts` (PR do fim); no servidor, `browserPaneWanted`, `surface`/`paneIdentity` no schema, o tratamento de `covered` em `stream-v2.ts` e `browser/cookies/importer.ts`.
