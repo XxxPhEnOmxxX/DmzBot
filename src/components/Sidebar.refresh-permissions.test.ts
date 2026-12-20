@@ -61,10 +61,10 @@ describe("refresh permissions from the sidebar", () => {
     expect(dialogs()).toBe(0);
   });
 
-  it("still shows the warning before copying Auto on this computer", () => {
+  it("copies Auto at once for a bot saved on this computer, which the web no longer offers", () => {
     render(bot({ approvalMode: "auto", computer: "local" }));
     refresh("older");
-    expect(dispatch).not.toHaveBeenCalled();
-    expect(dialogs()).toBe(1);
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "refreshTaskPermissions", botId: "pepper", threadId: "older" });
+    expect(dialogs()).toBe(0);
   });
 });
