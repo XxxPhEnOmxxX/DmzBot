@@ -1162,7 +1162,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       ref={sidebarRef} data-look="sidebar" data-sidebar-root={!phone || open ? "" : undefined}
       tabIndex={-1}
       aria-label={t("sidebar.aria")}
-      data-native-view-overlay
       data-sidebar
       onClick={(event) => {
         // The phone's list covers the whole screen: choosing the bot that is already open has to dismiss it too.

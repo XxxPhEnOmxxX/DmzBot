@@ -133,7 +133,6 @@ export function SidebarNewChatPanel({
       aria-modal="false"
       aria-label={t("sidebar.newChat.title")}
       data-new-chat-panel=""
-      data-native-view-overlay=""
       data-floating={place.floating ? "" : undefined}
       onKeyDown={onKeyDown}
       style={{ left: place.left, width: place.width }}
