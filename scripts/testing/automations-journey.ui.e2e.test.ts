@@ -392,8 +392,10 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     expect(await rowText(FAILING)).toContain("Needs you: It's signed out. Sign in again so it can run.\nSign in");
     await screenshot("needs-you");
     await click("Calendar");
+    // The next week: the calendar's week starts on Monday, so late on a Sunday the current one has no future day left.
+    await click("Next dates");
     await expect.poll(() => evaluate(`[...document.querySelectorAll('[data-event-card][aria-label^="Sales inbox check"]')].filter((card) => !card.getAttribute("aria-label").includes("Failed")).map((card) => card.querySelector("[data-event-status]")?.dataset.eventStatus)`))
-      .toEqual(expect.arrayContaining(["needs-you"]));
+      .toEqual(Array(7).fill("needs-you"));
     expect(await evaluate(`[...document.querySelectorAll('[data-event-card][aria-label^="Morning inbox summary"] [data-event-status]')].map((dot) => dot.dataset.eventStatus).filter((status) => status !== "working")`)).toEqual([]);
     await evaluate(`[...document.querySelectorAll('[data-event-card][aria-label^="Sales inbox check"]')].find((card) => card.querySelector('[data-event-status="needs-you"]') && !card.getAttribute("aria-label").includes("Failed")).scrollIntoView({ block: "center" }); true`);
     await screenshot("calendar-needs-you");
@@ -443,7 +445,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // 9. Restart the server mid-way: everything is still there, in the same state, and a schedule still runs on time.
     const dueAt = Date.now() + 45_000;
     await api("POST", "/api/routines", { name: "Lead count", prompt: "Count the new leads.", botId: scout, schedule: { type: "interval", everyMinutes: 60, anchorAt: dueAt } });
-    await expect.poll(() => rowText("Scout counts the new leads")).toMatch(/First run today/);
+    await expect.poll(() => rowText("Scout counts the new leads")).toMatch(/First run (today|tomorrow)/);
     const before = await evaluate(`[...document.querySelectorAll("[data-automation]")].map((item) => item.dataset.automationStatus + " " + item.innerText.split("\\n")[0])`);
     await live.stop();
     await live.start();
